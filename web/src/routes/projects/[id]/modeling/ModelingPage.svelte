@@ -2998,6 +2998,9 @@
     if (!selected.has(index)) selectOnly(index);
     selectedConnection = null;
     const target = detailTarget(index);
+    // Same placement and parent as the double-click on a node.
+    const parentKey = getComponentKey(index);
+    const world = svgPoint(root_svg, event.clientX, event.clientY);
     // Frozen while someone else holds the project: navigation rows (docs,
     // jumping to an existing detail view) stay, mutating rows go.
     contextMenu = {
@@ -3007,6 +3010,18 @@
         ...(readonly
           ? []
           : [
+              {
+                label: "New child component",
+                action: () =>
+                  openCreateComponentModal(
+                    nodeTopLeftAt(
+                      world,
+                      DEFAULT_NODE_WIDTH,
+                      DEFAULT_NODE_HEIGHT,
+                    ),
+                    parentKey,
+                  ),
+              },
               {
                 label: "Hide from this view",
                 shortcut: "H",
