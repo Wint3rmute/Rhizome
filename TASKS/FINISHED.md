@@ -4,6 +4,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Renaming a component keeps its state in every view
+
+- **Bug:** renaming a placed component re-keyed only the open view's own node (`checked`, `savedLayout`, `visiblePorts`). Descendant keys (`old/child`) and `portPositions` were left behind, every other view file kept `node "<old key>"` (silently dropping the node, W016), and the MCP `rename_component` tool touched no view at all.
+- **Core (`crates/rhizome-core/src/mutation/rename_component.rs`):** `rename` compares `Model::component_keys()` before and after (a rename relabels in place, so component order is stable; a shape change reports nothing) and returns every changed key as `MutationResult.component_renames` (`ComponentRename { from, to }`): the instance, its descendants, and every copy when it sits in a definition. `rename_components_in_views` re-keys a view file's `node` blocks, keeping a leading `/`.
+- **WASM:** `apply_model_op` returns `componentRenames`; new `rename_components_in_views` binding.
+- **Server/MCP:** `mutate_project` re-keys every view file after a component rename (shared `rewrite_view_files`).
+- **Web:** `runModelLayoutTransaction` re-keys the open view's `checked`, `savedLayout`, `portPositions`, `visiblePorts` and selection (`componentRenames.ts`) and rewrites the other view files (`viewFiles.ts`); undo restores them. `handleRenameSelectedComponent` no longer moves keys itself.
+- **Tests:** 6 Rust unit tests (placed instance with descendants, rename inside a definition, idle, shape guard, views re-keying), 1 MCP test; vitest `componentRenames.test.ts`; e2e `component-rename.spec.ts` (open and non-open view, child node, port spot, undo).
+- **Docs:** `SPEC/frontend.md` "Renaming a component".
+
+---
+
 ## Task <N> — Delete the connection the open view shows, not the first by name
 
 - **Bug:** connection names are unique within a system, not across systems. Deleting `link` from a view over system `beta` (inspector button or sidebar trash) deleted system `alpha`'s `link`, because both the dialog (`buildDeleteConnectionRequest`) and the core op (`find_connection`) took the first match by name.

@@ -133,6 +133,7 @@ pub fn connect_components(
         }],
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
+        component_renames: Vec::new(),
     })
 }
 
