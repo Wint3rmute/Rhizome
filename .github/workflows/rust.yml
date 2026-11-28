@@ -56,6 +56,25 @@ jobs:
           name: rust-coverage
           path: target/coverage/lcov.info
 
+  # Scans Cargo.lock against the current RustSec advisory database via the
+  # `audit` task script. Separate from `check` because it needs no target/ or
+  # rust-cache and finishes in seconds, so it runs in parallel and fails with a
+  # clear "advisory" signal. `cargo audit` exits non-zero on real
+  # vulnerabilities but only warns on informational advisories
+  # (unmaintained/unsound/notice), which is the intended gate. It runs on PRs
+  # and on pushes to main, but not on a schedule: a new advisory against an
+  # unchanged lockfile surfaces on the next PR or push.
+  audit:
+    name: audit (RustSec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#audit
+
   # Builds the production server through its Nix derivation (nix/backend.nix),
   # which runs the whole pipeline: rhizome-wasm-pkg → rhizome-frontend →
   # rhizome-server (with the frontend embedded). The derivation brings its own
