@@ -8,14 +8,14 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-hcl-rs  = "0.19.6"
+hcl-rs  = "0.20"
 anyhow  = "1"
 serde   = { version = "1", features = ["derive"] }
 thiserror = "2"
 tracing = "0.1"
 
 [build-dependencies]
-hcl-rs = "0.19.6"
+hcl-rs = "0.20"
 
 [dev-dependencies]
 proptest = "1"
