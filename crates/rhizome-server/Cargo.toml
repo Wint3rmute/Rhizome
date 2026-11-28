@@ -15,7 +15,12 @@ workspace = true
 anyhow = "1"
 axum = "0.8"
 mime_guess = "2"
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# reqwest 0.13 defaults its `rustls` feature to the aws-lc-rs provider, whose C
+# build does not work in the Nix sandbox. `rustls-no-provider` plus the `ring`
+# feature on the direct `rustls` dependency below keeps `ring` as the only
+# provider; `sentry::build_client` installs it as the process default.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rhizome-core = { path = "../rhizome-core" }
 rmcp = { version = "3.9", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
