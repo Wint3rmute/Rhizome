@@ -1129,7 +1129,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a placed instance (`ModelOp rename_component`). `path` (e.g. `demo/motor`) + `newLabel`. Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Rename a placed instance (`ModelOp rename_component`). `path` (e.g. `demo/motor`) + `newLabel`; endpoints and view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
     async fn rename_component(
         &self,
@@ -3385,6 +3385,30 @@ system "demo" {
             std::fs::read(tmp.path().join("demo/views/main.hcl")).unwrap(),
             view
         );
+    }
+
+    #[tokio::test]
+    async fn tools_call_rename_component_rekeys_view_nodes() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_port_rename_project(tmp.path());
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            89,
+            "rename_component",
+            json!({ "project": "demo", "path": "demo/router", "newLabel": "gateway" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+
+        let view = std::fs::read_to_string(tmp.path().join("demo/views/main.hcl")).unwrap();
+        assert!(view.contains(r#"node "demo/gateway""#), "{view}");
+        assert!(!view.contains("demo/router"), "{view}");
+        // The node keeps its per-view port state.
+        assert!(view.contains(r#"port "link""#), "{view}");
     }
 
     /// `write_port_rename_project` plus a view that hides `ethernet`.

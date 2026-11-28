@@ -22,6 +22,7 @@ import type {
 import { recordModelAction } from "../mutationObserver";
 import {
   apply_model_op,
+  type ComponentRename,
   type ConnectionRename,
   type PortRename,
 } from "../rhizome_wasm_wrapper";
@@ -142,6 +143,9 @@ export interface ApplyMutationResult {
   /** Connection labels that changed (`rename_connection` only), for
    * re-keying the views' `connection` blocks. */
   connectionRenames?: ConnectionRename[];
+  /** Component keys that changed (`rename_component` only), for re-keying
+   * the views' `node` blocks. */
+  componentRenames?: ComponentRename[];
 }
 
 type MutationPlan =
@@ -152,6 +156,7 @@ type MutationPlan =
       actions: ModelAction[];
       portRenames: PortRename[];
       connectionRenames: ConnectionRename[];
+      componentRenames: ComponentRename[];
     }
   | { ok: false; refusal: string };
 
@@ -196,6 +201,7 @@ function planModelMutation(
     actions: result.actions,
     portRenames: result.portRenames,
     connectionRenames: result.connectionRenames,
+    componentRenames: result.componentRenames,
   };
 }
 
@@ -235,5 +241,7 @@ export async function applyModelMutation(
   if (plan.portRenames.length > 0) result.portRenames = plan.portRenames;
   if (plan.connectionRenames.length > 0)
     result.connectionRenames = plan.connectionRenames;
+  if (plan.componentRenames.length > 0)
+    result.componentRenames = plan.componentRenames;
   return result;
 }

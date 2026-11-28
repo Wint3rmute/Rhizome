@@ -1313,6 +1313,11 @@ pub fn mutate_project(
                     rhizome_core::rename_ports_in_views(content, &result.port_renames)
                 })?;
             }
+            if !result.component_renames.is_empty() {
+                rewrite_view_files(data_dir, project_id, &root, "rename_component", |content| {
+                    rhizome_core::rename_components_in_views(content, &result.component_renames)
+                })?;
+            }
             if !result.connection_renames.is_empty() {
                 rewrite_view_files(
                     data_dir,

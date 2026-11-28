@@ -30,10 +30,12 @@ use crate::parse::{
 use crate::{Source, resolve, serialize};
 
 mod connect;
+mod rename_component;
 mod rename_connection;
 mod rename_port;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
+pub use rename_component::{ComponentRename, rename_components_in_views};
 pub use rename_connection::{ConnectionRename, rename_connections_in_views};
 pub use rename_port::{PortRename, rename_ports_in_views};
 
@@ -518,6 +520,8 @@ pub struct ApplyOutcome {
     /// Connection labels that changed (`RenameConnection` only), for
     /// re-keying view files.
     pub connection_renames: Vec<ConnectionRename>,
+    /// Component keys that changed (`Rename` only), for re-keying view files.
+    pub component_renames: Vec<ComponentRename>,
 }
 
 /// Malformed op input (as opposed to guard refusals, which are `applied:
@@ -555,6 +559,10 @@ pub struct MutationResult {
     /// Connection labels that changed (`RenameConnection` only). Callers
     /// re-key every view file with [`rename_connections_in_views`].
     pub connection_renames: Vec<ConnectionRename>,
+    /// Component keys that changed (`Rename` only: the instance, its
+    /// descendants, and every copy of them). Callers re-key every view file
+    /// with [`rename_components_in_views`].
+    pub component_renames: Vec<ComponentRename>,
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -586,6 +594,7 @@ pub fn mutate_to_hcl(
             warnings: Vec::new(),
             port_renames: Vec::new(),
             connection_renames: Vec::new(),
+            component_renames: Vec::new(),
         });
     }
     if removes_connections(op) {
@@ -621,6 +630,7 @@ pub fn mutate_to_hcl(
                 .collect(),
             port_renames: outcome.port_renames,
             connection_renames: outcome.connection_renames,
+            component_renames: outcome.component_renames,
         }),
         Err(diagnostics) => Err(diagnostics),
     }
@@ -806,11 +816,8 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             };
             let action = add_instance(raw, scope, label, source)?;
             Ok(ApplyOutcome {
-                applied: true,
                 path: Some(format!("{parent_path}/{label}")),
-                actions: action.into_iter().collect(),
-                port_renames: Vec::new(),
-                connection_renames: Vec::new(),
+                ..applied(action.into_iter().collect())
             })
         }
         ModelOp::CreateComponent {
@@ -898,6 +905,7 @@ const fn idle() -> ApplyOutcome {
         actions: Vec::new(),
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
+        component_renames: Vec::new(),
     }
 }
 
@@ -908,6 +916,7 @@ const fn applied(actions: Vec<LoggedAction>) -> ApplyOutcome {
         actions,
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
+        component_renames: Vec::new(),
     }
 }
 
@@ -1156,6 +1165,7 @@ fn create_component(
         actions,
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
+        component_renames: Vec::new(),
     })
 }
 
@@ -1230,10 +1240,19 @@ fn rename(raw: &mut RawFile, path: &str, new_label: &str) -> Result<ApplyOutcome
     let Some(scope) = resolve_scope_or_idle(raw, &parent_path) else {
         return Ok(idle());
     };
-    let instances = scope_instances_mut(raw, scope)?;
-    if instances.iter().any(|i| i.label == new_label) {
+    if scope_instances(raw, scope)
+        .iter()
+        .any(|i| i.label == new_label)
+        || !scope_instances(raw, scope)
+            .iter()
+            .any(|i| i.label == old_label)
+    {
         return Ok(idle());
     }
+    // Views key nodes by component key; compare every key before and after
+    // to report the instance, its descendants and every copy of them.
+    let keys_before = rename_component::component_keys(raw);
+    let instances = scope_instances_mut(raw, scope)?;
     let Some(entry) = instances.iter_mut().find(|i| i.label == old_label) else {
         return Ok(idle());
     };
@@ -1245,10 +1264,17 @@ fn rename(raw: &mut RawFile, path: &str, new_label: &str) -> Result<ApplyOutcome
     // Ancestor system connections can reach the renamed instance through a
     // longer path (`outer/inner/p`); rewrite those too.
     rewrite_ancestor_connections_for_rename(raw, &parent_path, old_label, new_label);
-    Ok(applied(vec![LoggedAction::RenameComponent {
-        path: path.to_owned(),
-        new_label: new_label.to_owned(),
-    }]))
+    let component_renames = keys_before
+        .zip(rename_component::component_keys(raw))
+        .map(|(before, after)| rename_component::changed_keys(&before, &after))
+        .unwrap_or_default();
+    Ok(ApplyOutcome {
+        component_renames,
+        ..applied(vec![LoggedAction::RenameComponent {
+            path: path.to_owned(),
+            new_label: new_label.to_owned(),
+        }])
+    })
 }
 
 /// Rewrite one endpoint that names `old` as its first component segment.

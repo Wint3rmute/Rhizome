@@ -189,6 +189,23 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
   removal shows a success toast: ``connection `name` removed!`` (the name is
   inline code).
 
+## Renaming a component
+
+The Node Inspector's *Instance Name* field renames a placed instance with one
+`rename_component` op, committed when the field loses focus.
+
+- Views key a node by its component key (`system/instance/child`), so the
+  rename changes the key of the instance and of every component below it,
+  in every copy when the instance sits inside a reusable definition. The op
+  finds them by comparing the model's component keys before and after the
+  rename and reports them (`componentRenames`).
+- The open view's per-node state (placement, size, port spots, shown ports,
+  selection) is re-keyed in memory, and every other view file is rewritten
+  with `rename_components_in_views`, so the nodes keep their layout
+  everywhere.
+- Model and view rewrites are one undo step. The MCP `rename_component` tool
+  re-keys every view file on disk.
+
 ## Renaming a port
 
 A port's name field in the Node Inspector renames the port with one

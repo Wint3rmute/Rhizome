@@ -5,6 +5,7 @@ import {
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
   parse_views as wasm_parse_views,
+  rename_components_in_views as wasm_rename_components_in_views,
   rename_connections_in_views as wasm_rename_connections_in_views,
   rename_ports_in_views as wasm_rename_ports_in_views,
   serialize_model as wasm_serialize_model,
@@ -118,6 +119,14 @@ export interface ConnectionRename {
   to: string;
 }
 
+/** A component key that changed (`rename_component`): the renamed instance,
+ * each of its descendants, and every copy of them. Views key `node` blocks by
+ * these keys. */
+export interface ComponentRename {
+  from: string;
+  to: string;
+}
+
 export interface ApplyModelOpResult {
   applied: boolean;
   hcl?: string;
@@ -128,6 +137,8 @@ export interface ApplyModelOpResult {
   portRenames: PortRename[];
   /** Connection labels that changed (`rename_connection` only). */
   connectionRenames: ConnectionRename[];
+  /** Component keys that changed (`rename_component` only). */
+  componentRenames: ComponentRename[];
 }
 
 /** Applies one declarative model mutation via Rust; refusals come back as
@@ -166,6 +177,16 @@ export function rename_connections_in_views(
   renames: readonly ConnectionRename[],
 ): string | undefined {
   return wasm_rename_connections_in_views(hcl, renames);
+}
+
+/** Re-keys one view file's `node` blocks after a component rename.
+ * `undefined` when the file names none of the renamed components (nothing to
+ * write). Throws when the view HCL does not parse. */
+export function rename_components_in_views(
+  hcl: string,
+  renames: readonly ComponentRename[],
+): string | undefined {
+  return wasm_rename_components_in_views(hcl, renames);
 }
 
 export interface ExampleFile {

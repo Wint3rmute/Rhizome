@@ -48,6 +48,10 @@
     renameSavedConnections,
   } from "./connectionRenames";
   import {
+    renameComponentKeys,
+    renameComponentsInViewFiles,
+  } from "./componentRenames";
+  import {
     type DetailViewTarget,
     detailViewTarget,
   } from "../explore/navigation";
@@ -1801,7 +1805,7 @@
     }
     const diagramBefore = snapshotDiagram();
     const { path: targetPath, content: systemBefore } = await readMainContent();
-    // Other views a port or connection rename rewrote, with their content
+    // Other views a port, connection or component rename rewrote, with their content
     // before it, so the undo puts them back too. Refilled by every do (redo
     // included).
     let otherViewsBefore = new Map<string, string>();
@@ -1828,6 +1832,28 @@
             otherViewsBefore = await renamePortsInViewFiles(
               fs,
               result.portRenames,
+              fullDiagramPath,
+            );
+          } catch (error) {
+            if (!isLockRefusal(error)) throw error;
+            await handleModelingLockLost();
+          }
+        }
+        if (result.componentRenames !== undefined) {
+          // Every per-node map of the open view follows the renamed keys (the
+          // node and its descendants); the other views are rewritten on disk.
+          const renames = result.componentRenames;
+          checked = renameComponentKeys(checked, renames);
+          savedLayout = renameComponentKeys(savedLayout, renames);
+          portPositions = renameComponentKeys(portPositions, renames);
+          visiblePorts = renameComponentKeys(visiblePorts, renames);
+          for (const { from, to } of renames) {
+            if (selectedKeys.delete(from)) selectedKeys.add(to);
+          }
+          try {
+            otherViewsBefore = await renameComponentsInViewFiles(
+              fs,
+              renames,
               fullDiagramPath,
             );
           } catch (error) {
@@ -2677,36 +2703,17 @@
     const parts = selectedKey.split("/").filter(Boolean);
     const oldLabel = parts[parts.length - 1];
     if (newLabel === oldLabel) return;
-    const parentPath = parts.slice(0, -1).join("/");
-    const newKey = `${parentPath}/${newLabel}`;
     const oldKey = selectedKey;
 
-    // Routed through the store API (not a direct label assignment) so the
-    // sibling-collision check runs and the mutation observer records the
-    // rename for the action log.
-    await runModelLayoutTransaction(
-      `rename ${oldKey}`,
-      {
-        kind: "rename_component",
-        path: oldKey,
-        newLabel,
-      },
-      () => {
-        if (checked[oldKey]) {
-          checked[newKey] = checked[oldKey];
-          delete checked[oldKey];
-        }
-        if (savedLayout[oldKey]) {
-          savedLayout[newKey] = savedLayout[oldKey];
-          delete savedLayout[oldKey];
-        }
-        if (visiblePorts[oldKey]) {
-          visiblePorts[newKey] = visiblePorts[oldKey];
-          delete visiblePorts[oldKey];
-        }
-        if (selectedKeys.delete(oldKey)) selectedKeys.add(newKey);
-      },
-    );
+    // Routed through the model op (not a direct label assignment) so the
+    // sibling-collision check runs and the action log records the rename.
+    // The op reports every key it changed (the node, its descendants, every
+    // copy), and the transaction re-keys this view and the others with them.
+    await runModelLayoutTransaction(`rename ${oldKey}`, {
+      kind: "rename_component",
+      path: oldKey,
+      newLabel,
+    });
   }
 
   async function handleDeleteSelectedComponent(): Promise<void> {

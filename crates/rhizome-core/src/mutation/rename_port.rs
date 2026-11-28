@@ -132,6 +132,7 @@ pub(super) fn rename_port(
         }],
         port_renames,
         connection_renames: Vec::new(),
+        component_renames: Vec::new(),
     })
 }
 
