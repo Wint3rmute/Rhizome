@@ -189,6 +189,8 @@ system "beta" {
     const model = compile_system([
       { filename: "system.hcl", content: TWO_SYSTEMS },
     ]).model();
+    expect(model).toBeDefined();
+    if (model === undefined) return;
     const beta = model.connections().find((c) => c.scope_path === "beta");
     expect(beta).toBeDefined();
     if (beta === undefined) return;
