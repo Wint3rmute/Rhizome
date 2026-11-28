@@ -267,9 +267,10 @@
             if (e.key === "Escape") cancelName(e.currentTarget);
           }}
           disabled={readonly || onrename === undefined}
-          class="input input-sm input-ghost font-bold text-base px-1 -mx-1 min-w-0 flex-1"
+          class="input input-sm input-bordered font-bold text-base min-w-0 flex-1"
           class:input-error={nameError !== null}
           aria-label="Connection name"
+          title="Rename the connection (Enter to save, Escape to cancel)"
           aria-invalid={nameError !== null}
           data-testid="connection-name-input"
         />
