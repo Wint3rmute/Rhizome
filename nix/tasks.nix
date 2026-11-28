@@ -229,7 +229,7 @@ let
       '';
     };
 
-    # Advisory scan of Cargo.lock (audit.yml): `cargo audit` exits non-zero on
+    # Advisory scan of Cargo.lock (the `audit` job in rust.yml): `cargo audit` exits non-zero on
     # real vulnerabilities but allows informational warnings, which is the
     # intended gate.
     audit = write {
