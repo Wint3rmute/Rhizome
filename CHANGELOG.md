@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: edit component, connection and protocol tags as chips
 - **web**: rename a connection from the Connection Inspector
 - **language**: add `full_name` and `description` to the `project` block
 - **web**: jump from a diagnostic to its line in the Code page
