@@ -38,6 +38,9 @@ export interface KeptConnectionPort extends ConnectionPortCleanup {
 /** Everything the dialog renders for one connection. */
 export interface DeleteConnectionRequest {
   label: string;
+  /** Declaring scope of the addressed connection, sent with the delete op so
+   * it removes this connection and not another one with the same name. */
+  scopePath?: string | undefined;
   from: DeleteConnectionEndpoint;
   to: DeleteConnectionEndpoint;
   /** Endpoint ports no other connection uses; the checkbox removes these. */
@@ -46,9 +49,20 @@ export interface DeleteConnectionRequest {
   keptPorts: KeptConnectionPort[];
 }
 
+/** Which copy of a same-named connection is meant: its address and the
+ * component indices it runs between (as `ConnectionJS` reports them). */
+export interface DeleteConnectionTarget {
+  scopePath: string;
+  from: number;
+  to: number;
+}
+
 /**
  * Builds the dialog's view of connection `label`, or `undefined` when the
  * model is unavailable or has no such connection.
+ *
+ * Names repeat across systems, so callers that know which connection they
+ * mean pass `at`; without it, the first connection by name is described.
  *
  * Resolved connections include one copy per instance of a definition, and
  * copies share both their label and `decl`. Copies of the deleted connection
@@ -58,13 +72,20 @@ export interface DeleteConnectionRequest {
 export function buildDeleteConnectionRequest(
   model: ModelJS | undefined,
   label: string,
+  at?: DeleteConnectionTarget,
 ): DeleteConnectionRequest | undefined {
   if (model === undefined) return undefined;
   const raw = model.to_js() as RawModelPayload;
   const components = raw.components ?? [];
   const ports = raw.ports ?? [];
   const connections = raw.connections ?? [];
-  const target = connections.find((connection) => connection.label === label);
+  const target = connections.find(
+    (connection) =>
+      connection.label === label &&
+      (at === undefined ||
+        (connection.from.component === at.from &&
+          connection.to.component === at.to)),
+  );
   if (target === undefined) return undefined;
 
   // The definition a port block lives in: an instance's `source`, or the
@@ -127,6 +148,7 @@ export function buildDeleteConnectionRequest(
 
   return {
     label,
+    scopePath: at?.scopePath,
     from: { component: from.component, port: from.port },
     to: { component: to.component, port: to.port },
     removablePorts,

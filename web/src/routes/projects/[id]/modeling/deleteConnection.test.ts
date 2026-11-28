@@ -159,3 +159,57 @@ system "demo" {
     ]);
   });
 });
+
+describe("deleteConnectionRequest with the view's connection", () => {
+  const TWO_SYSTEMS = `
+component "box" {
+  leaf = true
+  port "p" {}
+  port "q" {}
+}
+system "alpha" {
+  instance "a1" { source = "box" }
+  instance "a2" { source = "box" }
+  connection "link" {
+    from = "a1/p"
+    to   = "a2/p"
+  }
+}
+system "beta" {
+  instance "b1" { source = "box" }
+  instance "b2" { source = "box" }
+  connection "link" {
+    from = "b1/q"
+    to   = "b2/q"
+  }
+}
+`;
+
+  it("describes the addressed connection and carries its scope", () => {
+    const model = compile_system([
+      { filename: "system.hcl", content: TWO_SYSTEMS },
+    ]).model();
+    const beta = model.connections().find((c) => c.scope_path === "beta");
+    expect(beta).toBeDefined();
+    if (beta === undefined) return;
+    const found = buildDeleteConnectionRequest(model, "link", {
+      scopePath: beta.scope_path,
+      from: beta.from,
+      to: beta.to,
+    });
+    expect(found?.scopePath).toBe("beta");
+    expect(found?.from).toEqual({ component: "b1", port: "q" });
+    expect(found?.to).toEqual({ component: "b2", port: "q" });
+    // alpha's `link` ends on `p`, beta's on `q`: different declarations, so
+    // `q` is removable while `p` is not this connection's port at all.
+    expect(found?.removablePorts).toEqual([
+      expect.objectContaining({ definition: "box", port: "q" }),
+    ]);
+  });
+
+  it("without an address, describes the first by name and carries no scope", () => {
+    const found = request(TWO_SYSTEMS, "link");
+    expect(found?.from).toEqual({ component: "a1", port: "p" });
+    expect(found?.scopePath).toBeUndefined();
+  });
+});

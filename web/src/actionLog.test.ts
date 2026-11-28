@@ -71,7 +71,7 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"delete_connection_by_label","label":"rf-link"});',
+      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"delete_connection_by_label","label":"rf-link","scopePath":"main"});',
     );
   });
 
@@ -89,6 +89,7 @@ describe("actionLog", () => {
     expect(JSON.parse(opJson)).toEqual({
       kind: "delete_connection_by_label",
       label: "rf-link",
+      scopePath: "main",
       removePorts: true,
     });
   });
@@ -108,6 +109,7 @@ describe("actionLog", () => {
     expect(JSON.parse(opJson)).toEqual({
       kind: "delete_connection_by_label",
       label: "rf-link",
+      scopePath: "main",
       removePorts: true,
       ports: ["a/out"],
     });

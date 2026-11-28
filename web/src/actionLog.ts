@@ -289,11 +289,12 @@ function toMutationOp(action: ModelAction): unknown {
       return { kind: op, ...fields };
     }
     case "delete_connection":
-      // The dispatcher resolves the scope itself; the recorded scope is
-      // redundant for replay.
+      // The recorded scope is the block the connection was declared in, so
+      // the replay deletes that one even when another system reuses the name.
       return {
         kind: "delete_connection_by_label",
         label: action.label,
+        scopePath: action.scopePath,
         // Absent unless the user asked for the port cleanup, keeping old
         // debug dumps byte-identical.
         ...(action.removePorts === true ? { removePorts: true } : {}),

@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Delete the connection the open view shows, not the first by name
+
+- **Bug:** connection names are unique within a system, not across systems. Deleting `link` from a view over system `beta` (inspector button or sidebar trash) deleted system `alpha`'s `link`, because both the dialog (`buildDeleteConnectionRequest`) and the core op (`find_connection`) took the first match by name.
+- **Core:** `ModelOp::DeleteConnectionByLabel` takes an optional `scopePath` (system, definition, or instance path that redirects to its definition; `connection_in_scope`). Absent keeps the old systems-then-definitions search, so older action-log dumps still replay. A scope that does not declare the label is idle. The logged `delete_connection` still records the declaring block's label.
+- **Web:** `deleteConnectionFromModel` resolves the view's connection with `findViewConnection`; `buildDeleteConnectionRequest(model, label, at)` describes that copy (matched by label and endpoint component indices) and carries `scopePath`, which `handleDeleteConnection` sends. Action-log replay of `delete_connection` now passes the recorded `scopePath`.
+- **MCP:** `delete_connection_by_label` accepts optional `scopePath`.
+- **Tests:** 3 Rust unit tests (scoped delete in a system, through an instance path, idle misses; unscoped still first-by-name), 1 MCP test; vitest `deleteConnection.test.ts` (addressed copy + scope, unaddressed fallback), `actionLog.test.ts` (replay carries scope); e2e `delete-connection-popup.spec.ts` (two systems sharing a name). `seedView` moved to `e2e/helpers.ts` (was copied in two specs).
+- **Docs:** `SPEC/frontend.md` "Deleting a connection".
+
+---
+
 ## Task <N> — Rename a connection from the Modeling editor
 
 - **Core (`crates/rhizome-core/src/mutation/rename_connection.rs`):** new `ModelOp::RenameConnection { scopePath, label, newLabel }` / `LoggedAction::RenameConnection` (`rename_connection`), addressed like `update_connection` (instance paths go to the declaring definition). Refuses empty, `/` and taken names (taken anywhere in the model, the New-connection rule) with E000; unknown scope/label or unchanged name is idle. `realized_by` entries to rewrite are found by resolving the baseline (`resolve::connection_references`, comparing resolved targets by declaration) and only their last segment changes. `MutationResult.connection_renames` lists the systems holding a copy; `rename_connections_in_views` re-keys a view file's `connection` blocks in views over those systems. `UnresolvedRealizedBy` became `RawRealizedByEntry`.
