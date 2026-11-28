@@ -15,7 +15,7 @@ workspace = true
 anyhow = "1"
 axum = "0.8"
 mime_guess = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rhizome-core = { path = "../rhizome-core" }
 rmcp = { version = "3.9", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
