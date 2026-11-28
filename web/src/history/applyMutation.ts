@@ -101,6 +101,10 @@ export type ModelMutationOp =
   | {
       kind: "delete_connection_by_label";
       label: string;
+      /** Declaring scope: names repeat across systems, so this picks the
+       * connection. Absent means the first by name (systems, then
+       * definitions). */
+      scopePath?: string;
       /** Also delete the endpoint ports no other connection uses. */
       removePorts?: boolean;
       /** Only delete these endpoint ports (`definition/port`). Shared ones are kept. */

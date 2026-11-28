@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { createNewProject, replaceModel, storedFiles } from "./helpers";
+import {
+  createNewProject,
+  replaceModel,
+  seedView,
+  storedFiles,
+} from "./helpers";
 
 // The "Delete connection" dialog replaces the browser prompt: it names the
 // connection and both endpoints, and the port cleanup is a separate,
@@ -290,4 +295,64 @@ test("a single port can be selected while the other is kept", async ({
   const hcl = await modelText(page);
   expect(hcl).not.toContain('port "out"');
   expect(hcl).toContain('port "in"');
+});
+
+// Names are unique within a system, not across systems: with a `link` in both
+// `alpha` (listed first) and `beta`, deleting `link` from a view over `beta`
+// removes beta's, not the first one by name.
+const TWO_SYSTEMS = `component "box" {
+  leaf = true
+  port "p" {}
+  port "q" {}
+}
+
+system "alpha" {
+  instance "a1" { source = "box" }
+  instance "a2" { source = "box" }
+
+  connection "link" {
+    full_name = "Alpha link"
+    from      = "a1/p"
+    to        = "a2/p"
+  }
+}
+
+system "beta" {
+  instance "b1" { source = "box" }
+  instance "b2" { source = "box" }
+
+  connection "link" {
+    full_name = "Beta link"
+    from      = "b1/q"
+    to        = "b2/q"
+  }
+}
+`;
+
+test("deleting a same-named connection removes the open view's own", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E delete same-named connection");
+  await replaceModel(page, TWO_SYSTEMS);
+  await seedView(page, id, "beta.hcl", 'view "beta" {\n  system = "beta"\n}\n');
+  await page.goto(`/projects/${id}/modeling/beta.hcl`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  const boxes = page
+    .getByTestId("modeling-pane-right")
+    .locator('li input[type="checkbox"]');
+  for (let i = 0; i < (await boxes.count()); i++) {
+    const box = boxes.nth(i);
+    if (!(await box.isChecked())) await box.check();
+  }
+
+  const modal = await openDeleteDialog(page);
+  // The dialog describes beta's connection...
+  await expect(modal.getByTestId("delete-connection-from")).toHaveText("b1");
+  await expect(modal.getByTestId("delete-connection-to")).toHaveText("b2");
+  await modal.getByTestId("delete-connection-confirm").click();
+  await expect(modal).toBeHidden();
+
+  // ...and deletes it, leaving alpha's alone.
+  await expect.poll(() => modelText(page)).not.toContain("Beta link");
+  expect(await modelText(page)).toContain("Alpha link");
 });

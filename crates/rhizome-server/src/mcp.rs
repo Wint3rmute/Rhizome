@@ -407,9 +407,14 @@ struct DeleteConnectionByLabelParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
-    /// Connection label (systems are searched first, then definitions).
+    /// Connection label.
     #[schemars(length(min = 1))]
     label: String,
+    /// Declaring system or definition (or an instance path that redirects to
+    /// its definition). Without it, systems are searched first, then
+    /// definitions; names repeat across systems, so pass it when they do.
+    #[serde(default)]
+    scope_path: Option<String>,
     /// Also delete endpoint ports no other connection uses. Ports still used
     /// elsewhere are kept while the unshared endpoint ports are removed.
     #[serde(default)]
@@ -1276,7 +1281,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Delete a connection by label (`ModelOp delete_connection_by_label`, systems then definitions). `label` + optional `removePorts`/`ports` (`definition/port` subset; shared ports are kept). Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Delete a connection by label (`ModelOp delete_connection_by_label`). `label` + optional `scopePath` (else systems then definitions), `removePorts`/`ports` (`definition/port` subset; shared ports are kept). Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
     async fn delete_connection_by_label(
         &self,
@@ -1284,6 +1289,7 @@ impl RhizomeMcp {
     ) -> Result<CallToolResult, ErrorData> {
         let op = rhizome_core::mutation::ModelOp::DeleteConnectionByLabel {
             label: params.0.label.clone(),
+            scope_path: params.0.scope_path.clone(),
             remove_ports: params.0.remove_ports,
             ports: params.0.ports.clone(),
         };
@@ -3986,6 +3992,35 @@ system "demo" {
     }
 
     #[tokio::test]
+    async fn tools_call_delete_connection_scope_path_picks_the_system() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("demo");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("system.hcl"),
+            "component \"box\" {\n  leaf = true\n  port \"p\" {}\n}\nsystem \"alpha\" {\n  instance \"a1\" { source = \"box\" }\n  instance \"a2\" { source = \"box\" }\n  connection \"link\" {\n    full_name = \"Alpha link\"\n    from = \"a1/p\"\n    to = \"a2/p\"\n  }\n}\nsystem \"beta\" {\n  instance \"b1\" { source = \"box\" }\n  instance \"b2\" { source = \"box\" }\n  connection \"link\" {\n    full_name = \"Beta link\"\n    from = \"b1/p\"\n    to = \"b2/p\"\n  }\n}\n",
+        )
+        .unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            98,
+            "delete_connection_by_label",
+            json!({ "project": "demo", "label": "link", "scopePath": "beta" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+
+        let content = std::fs::read_to_string(project.join("system.hcl")).unwrap();
+        assert!(content.contains("Alpha link"), "{content}");
+        assert!(!content.contains("Beta link"), "{content}");
+    }
+
+    #[tokio::test]
     async fn tools_call_delete_instanced_definition_is_refused_byte_identical() {
         let tmp = tempfile::tempdir().unwrap();
         write_connected_project(tmp.path());
@@ -4430,6 +4465,7 @@ system "demo" {
             },
             ModelOp::DeleteConnectionByLabel {
                 label: "l".to_owned(),
+                scope_path: None,
                 remove_ports: false,
                 ports: None,
             },

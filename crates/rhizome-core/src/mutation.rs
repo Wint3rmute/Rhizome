@@ -150,7 +150,12 @@ pub enum ModelOp {
         #[serde(default)]
         convert_outer_to_proxy: bool,
     },
-    /// Delete a connection by label, searching systems then definitions.
+    /// Delete a connection by label. With `scope_path` (a system, a
+    /// definition, or an instance path that redirects to its definition) the
+    /// connection declared there is deleted; without it, systems then
+    /// definitions are searched and the first match goes. Labels are unique
+    /// within a system, not across systems, so callers that know which
+    /// connection they mean send the scope.
     ///
     /// With `remove_ports`, also delete the endpoint ports it was the only
     /// user of. Ports live on component *definitions*, so a port another
@@ -161,6 +166,8 @@ pub enum ModelOp {
     #[serde(rename_all = "camelCase")]
     DeleteConnectionByLabel {
         label: String,
+        #[serde(default)]
+        scope_path: Option<String>,
         #[serde(default)]
         remove_ports: bool,
         #[serde(default)]
@@ -858,9 +865,16 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
         ),
         ModelOp::DeleteConnectionByLabel {
             label,
+            scope_path,
             remove_ports,
             ports,
-        } => delete_connection_by_label(raw, label, *remove_ports, ports.as_deref()),
+        } => delete_connection_by_label(
+            raw,
+            label,
+            scope_path.as_deref(),
+            *remove_ports,
+            ports.as_deref(),
+        ),
         ModelOp::UpdateConnection {
             scope_path,
             label,
@@ -1737,6 +1751,26 @@ fn delete_system(raw: &mut RawFile, path: &str) -> ApplyOutcome {
 
 /// The scope that declares `label` (systems first, then definitions, matching
 /// the dispatcher's search order) and that scope's label.
+/// The scope `path` resolves to, with its label, when it declares connection
+/// `label`. An instance path redirects to its definition.
+fn connection_in_scope(raw: &RawFile, path: &str, label: &str) -> Option<(Scope, String)> {
+    let scope = resolve_scope_or_idle(raw, path)?;
+    let (connections, scope_label) = match scope {
+        Scope::System(i) => raw
+            .systems
+            .get(i)
+            .map(|s| (&s.inner.connections, &s.label))?,
+        Scope::Definition(i) => raw
+            .components
+            .get(i)
+            .map(|c| (&c.inner.connections, &c.label))?,
+    };
+    connections
+        .iter()
+        .any(|c| c.label == label)
+        .then(|| (scope, scope_label.clone()))
+}
+
 fn find_connection(raw: &RawFile, label: &str) -> Option<(Scope, String)> {
     if let Some(index) = raw
         .systems
@@ -1773,10 +1807,15 @@ fn find_connection(raw: &RawFile, label: &str) -> Option<(Scope, String)> {
 fn delete_connection_by_label(
     raw: &mut RawFile,
     label: &str,
+    scope_path: Option<&str>,
     remove_ports: bool,
     only_ports: Option<&[String]>,
 ) -> Result<ApplyOutcome, MutationError> {
-    let Some((scope, scope_label)) = find_connection(raw, label) else {
+    let found = scope_path.map_or_else(
+        || find_connection(raw, label),
+        |path| connection_in_scope(raw, path, label),
+    );
+    let Some((scope, scope_label)) = found else {
         return Ok(idle());
     };
     let ports = if remove_ports || only_ports.is_some_and(|ports| !ports.is_empty()) {
@@ -2945,6 +2984,101 @@ component "svc" {
         )
         .expect("ok");
         assert!(!missing.applied);
+    }
+
+    /// Systems `alpha` and `beta` each declare their own `link`; definition
+    /// `pair` declares a third, copied into `beta/p`.
+    const SAME_NAMED: &str = r#"
+component "box" {
+  leaf = true
+  port "p" {}
+}
+component "pair" {
+  instance "l" { source = "box" }
+  instance "r" { source = "box" }
+  connection "inner" {
+    from = "l/p"
+    to   = "r/p"
+  }
+}
+system "alpha" {
+  instance "a1" { source = "box" }
+  instance "a2" { source = "box" }
+  connection "link" {
+    full_name = "Alpha link"
+    from      = "a1/p"
+    to        = "a2/p"
+  }
+}
+system "beta" {
+  instance "b1" { source = "box" }
+  instance "b2" { source = "box" }
+  instance "p" { source = "pair" }
+  connection "link" {
+    full_name = "Beta link"
+    from      = "b1/p"
+    to        = "b2/p"
+  }
+}
+"#;
+
+    #[test]
+    fn delete_connection_scope_path_picks_the_addressed_connection() {
+        let deleted = mutate(
+            SAME_NAMED,
+            r#"{"kind":"delete_connection_by_label","label":"link","scopePath":"beta"}"#,
+        )
+        .expect("ok");
+        assert!(deleted.applied);
+        let hcl = deleted.hcl.expect("hcl");
+        assert!(hcl.contains("Alpha link"), "{hcl}");
+        assert!(!hcl.contains("Beta link"), "{hcl}");
+        assert_eq!(
+            deleted.actions,
+            vec![LoggedAction::DeleteConnection {
+                scope_path: "beta".to_owned(),
+                label: "link".to_owned(),
+                remove_ports: None,
+                ports: None,
+            }]
+        );
+
+        // Without a scope, the first one by name still goes (old dumps).
+        let unscoped = mutate(
+            SAME_NAMED,
+            r#"{"kind":"delete_connection_by_label","label":"link"}"#,
+        )
+        .expect("ok")
+        .hcl
+        .expect("hcl");
+        assert!(!unscoped.contains("Alpha link"), "{unscoped}");
+        assert!(unscoped.contains("Beta link"), "{unscoped}");
+    }
+
+    #[test]
+    fn delete_connection_scope_path_through_an_instance_reaches_the_definition() {
+        let deleted = mutate(
+            SAME_NAMED,
+            r#"{"kind":"delete_connection_by_label","label":"inner","scopePath":"beta/p"}"#,
+        )
+        .expect("ok");
+        assert!(deleted.applied);
+        assert!(!deleted.hcl.expect("hcl").contains(r#"connection "inner""#));
+        assert!(matches!(
+            deleted.actions.as_slice(),
+            [LoggedAction::DeleteConnection { scope_path, .. }] if scope_path == "pair"
+        ));
+    }
+
+    #[test]
+    fn delete_connection_scope_path_misses_are_idle() {
+        for json in [
+            r#"{"kind":"delete_connection_by_label","label":"link","scopePath":"gamma"}"#,
+            r#"{"kind":"delete_connection_by_label","label":"inner","scopePath":"alpha"}"#,
+        ] {
+            let result = mutate(SAME_NAMED, json).expect("idle, not an error");
+            assert!(!result.applied, "{json}");
+        }
     }
 
     const LINKED: &str = r#"

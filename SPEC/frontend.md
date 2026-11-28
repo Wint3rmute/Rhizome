@@ -171,6 +171,12 @@ Both the connection inspector's button and the Connections sidebar trash open
 the **Delete connection** dialog instead of a browser prompt. It names the
 connection and both endpoints. Delete/Enter confirms and Esc cancels.
 
+- Names are unique within a system (E001), not across systems. The dialog and
+  the op address the connection the open view's system holds: the op carries
+  its declaring `scopePath`. Without `scopePath` (older action-log dumps, MCP
+  callers that omit it), `delete_connection_by_label` deletes the first
+  connection with that name, searching systems and then definitions.
+
 - **"Also remove ports on connected components"** is unchecked by default,
   because removing the ports is the destructive choice. The dialog lists the
   endpoint ports and marks each *Keep* or *Used by <connections>*.

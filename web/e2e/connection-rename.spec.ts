@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createNewProject, replaceModel, storedFiles } from "./helpers";
+import {
+  createNewProject,
+  replaceModel,
+  seedView,
+  storedFiles,
+} from "./helpers";
 
 // Renaming a connection from the Connection Inspector renames its HCL label,
 // rewrites the `realized_by` entries that name it, and keeps its per-view
@@ -37,55 +42,6 @@ const OTHER_VIEW = `view "other" {
   }
 }
 `;
-
-const VFS_KEY = "rhizome:vfs:v1";
-
-/** Adds `views/<name>` to project `projectId` before the page loads it. */
-async function seedView(
-  page: Page,
-  projectId: string,
-  name: string,
-  content: string,
-): Promise<void> {
-  await page.evaluate(
-    ({ key, projectId, name, content }) => {
-      const raw = window.localStorage.getItem(key);
-      if (raw === null) throw new Error("no VFS in localStorage");
-      const blob = JSON.parse(raw) as {
-        nodes: Record<string, unknown>[];
-      };
-      let views = blob.nodes.find(
-        (n) =>
-          n.projectId === projectId &&
-          n.kind === "directory" &&
-          n.parentId === null &&
-          n.name === "views",
-      );
-      if (views === undefined) {
-        views = {
-          id: `${projectId}-e2e-views`,
-          projectId,
-          parentId: null,
-          name: "views",
-          kind: "directory",
-        };
-        blob.nodes.push(views);
-      }
-      blob.nodes.push({
-        id: `${projectId}-e2e-${name}`,
-        projectId,
-        parentId: views.id,
-        name,
-        kind: "file",
-        content,
-        revision: 0,
-        updatedAt: new Date().toISOString(),
-      });
-      window.localStorage.setItem(key, JSON.stringify(blob));
-    },
-    { key: VFS_KEY, projectId, name, content },
-  );
-}
 
 /**
  * Clicks a point on the named edge's own path where that edge is the topmost

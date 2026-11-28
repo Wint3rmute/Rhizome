@@ -3945,9 +3945,18 @@
 
   // Opens the delete dialog for a connection from the system model (not just
   // this view). The dialog decides which endpoint ports to also remove;
-  // `handleDeleteConnection` runs the single atomic op.
+  // `handleDeleteConnection` runs the single atomic op. Names repeat across
+  // systems, so the connection is the one this view's system holds, and the
+  // op carries its scope.
   function deleteConnectionFromModel(label: string): void {
-    const request = buildDeleteConnectionRequest(model, label);
+    const conn = findViewConnection(connections, label, isInViewSystem);
+    const request = buildDeleteConnectionRequest(
+      model,
+      label,
+      conn === undefined
+        ? undefined
+        : { scopePath: conn.scope_path, from: conn.from, to: conn.to },
+    );
     if (request !== undefined) deleteConnectionRequest = request;
   }
 
@@ -3961,10 +3970,12 @@
     const op: ModelMutationOp = {
       kind: "delete_connection_by_label",
       label,
+      ...(request.scopePath !== undefined
+        ? { scopePath: request.scopePath }
+        : {}),
       ...(ports.length > 0 ? { removePorts: true, ports } : {}),
     };
     if (!(await canApplyModelOp(op))) return;
-    // Scope search lives in the dispatcher (`delete_connection_by_label`).
     const applied = await runModelLayoutTransaction(
       `disconnect ${label}`,
       op,
