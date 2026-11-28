@@ -61,6 +61,10 @@ test("component right-click shows menu; Hide removes from view, keeps model", as
   ).toBeVisible();
   await expect(menu.locator("kbd", { hasText: "H" })).toBeVisible();
 
+  await expect(
+    menu.getByRole("menuitem", { name: /new child component/i }),
+  ).toBeVisible();
+
   await menu.getByRole("menuitem", { name: /hide from this view/i }).click();
   await expect(menu).toBeHidden();
   await expect(canvas.getByText("e2e-ctx").first()).toBeHidden();
@@ -345,6 +349,31 @@ test("an annotation in the selection comes across into the new view", async ({
   await expect(canvas.getByText("e2e-note-b").first()).toBeVisible();
   // ...and so, being part of the selection, the note should have too.
   await expect(note).toBeVisible();
+});
+
+test("context menu rows open the create-component modal", async ({ page }) => {
+  await openDiagram(page);
+  await createComponent(page, "e2e-parent");
+  const canvas = page.getByTestId("diagram-canvas");
+  const modal = page.getByTestId("create-component-modal");
+  const menu = page.getByTestId("context-menu");
+
+  // Empty space: "New component".
+  await canvas.click({ button: "right", position: { x: 30, y: 300 } });
+  await menu.getByRole("menuitem", { name: /^new component/i }).click();
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+
+  // On a component: "New child component", parent preselected.
+  const box = await canvas.getByText("e2e-parent").first().boundingBox();
+  if (!box) throw new Error("node has no bounding box");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    button: "right",
+  });
+  await menu.getByRole("menuitem", { name: /new child component/i }).click();
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText("e2e-parent");
 });
 
 test("empty canvas right-click shows canvas menu with shortcuts", async ({
