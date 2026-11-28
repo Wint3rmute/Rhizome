@@ -2,6 +2,7 @@
 name = "rhizome-book"
 version = "0.1.0"
 edition = "2024"
+rust-version.workspace = true
 description = "mdBook preprocessor that compiles ```rhizome code blocks with the rhizome compiler and verifies them against book.lock"
 license.workspace = true
 
