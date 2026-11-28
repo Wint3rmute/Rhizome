@@ -70,10 +70,19 @@ pub fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
 /// Shared HTTP client, so connections and TLS state are reused across envelopes.
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
+/// Builds the HTTP client, first making `ring` the process-wide rustls crypto
+/// provider: reqwest's `rustls-no-provider` feature panics at client
+/// construction when none is installed. Installing fails only when a provider
+/// is already set, which is fine, so that result is ignored.
+fn build_client() -> reqwest::Client {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::new()
+}
+
 /// Posts the envelope to the configured project's Sentry endpoint and returns
 /// the status Sentry answered with (for example 200, or 429 when rate limited).
 pub async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
-    let client = CLIENT.get_or_init(reqwest::Client::new);
+    let client = CLIENT.get_or_init(build_client);
     let upstream = format!("https://{INGEST_HOST}/api/{PROJECT_ID}/envelope/");
     let response = client
         .post(upstream)
@@ -92,6 +101,13 @@ mod tests {
 
     fn envelope_with_dsn(dsn: &str) -> Vec<u8> {
         format!("{{\"dsn\":\"{dsn}\"}}\n{{}}\n{{}}").into_bytes()
+    }
+
+    /// reqwest 0.13 panics while building a client when rustls has no crypto
+    /// provider, so this guards the explicit `ring` installation.
+    #[test]
+    fn http_client_builds_with_the_ring_tls_provider() {
+        build_client();
     }
 
     #[test]
