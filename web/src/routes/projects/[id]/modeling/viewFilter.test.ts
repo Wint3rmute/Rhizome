@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  addFilterTag,
   type FilterableComponent,
   missingFilteredComponents,
-  removeFilterTag,
 } from "./viewFilter";
 
 // quad (system 0): drone > battery[power], esc[power, motor], camera[video]
@@ -69,21 +67,5 @@ describe("missingFilteredComponents", () => {
       new Set(["quad/drone/battery", "quad/drone/esc"]),
     );
     expect(missing).toEqual([]);
-  });
-});
-
-describe("addFilterTag / removeFilterTag", () => {
-  it("adds a trimmed tag", () => {
-    expect(addFilterTag(["power"], " video ")).toEqual(["power", "video"]);
-  });
-
-  it("ignores empty, duplicate and multi-word input", () => {
-    expect(addFilterTag(["power"], "   ")).toEqual(["power"]);
-    expect(addFilterTag(["power"], "power")).toEqual(["power"]);
-    expect(addFilterTag(["power"], "two words")).toEqual(["power"]);
-  });
-
-  it("removes a tag", () => {
-    expect(removeFilterTag(["power", "video"], "power")).toEqual(["video"]);
   });
 });

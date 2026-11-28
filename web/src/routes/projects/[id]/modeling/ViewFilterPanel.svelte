@@ -1,9 +1,6 @@
 <script lang="ts">
-  import {
-    addFilterTag,
-    removeFilterTag,
-    type MissingComponent,
-  } from "./viewFilter";
+  import TagInput from "../../../../components/TagInput.svelte";
+  import type { MissingComponent } from "./viewFilter";
 
   interface Props {
     /** The open view's `filter.include_tags`. */
@@ -23,26 +20,6 @@
     readonly = false,
     onchange,
   }: Props = $props();
-
-  let draft = $state("");
-
-  let suggestions = $derived(knownTags.filter((t) => !includeTags.includes(t)));
-
-  function commit(): void {
-    const next = addFilterTag(includeTags, draft);
-    draft = "";
-    if (next.length !== includeTags.length) onchange(next);
-  }
-
-  function onkeydown(event: KeyboardEvent): void {
-    if (event.key === " " || event.key === "Enter") {
-      event.preventDefault();
-      commit();
-    } else if (event.key === "Backspace" && draft === "") {
-      const last = includeTags[includeTags.length - 1];
-      if (last !== undefined) onchange(removeFilterTag(includeTags, last));
-    }
-  }
 </script>
 
 <section data-testid="view-filters" aria-label="Filters">
@@ -70,39 +47,13 @@
         >
       </span>
     </div>
-    <div class="flex flex-wrap gap-1 items-center">
-      {#each includeTags as tag (tag)}
-        <span
-          class="badge badge-primary badge-sm gap-1"
-          data-testid="filter-tag"
-        >
-          {tag}
-          <button
-            type="button"
-            class="cursor-pointer"
-            aria-label={`Remove tag ${tag}`}
-            onclick={() => onchange(removeFilterTag(includeTags, tag))}
-          >
-            ✕
-          </button>
-        </span>
-      {/each}
-    </div>
-    <input
+    <TagInput
       id="view-filter-tag-input"
-      class="input input-sm w-full"
-      placeholder="Type a tag, press space"
-      list="view-filter-known-tags"
-      autocomplete="off"
-      bind:value={draft}
-      {onkeydown}
-      onblur={commit}
+      tags={includeTags}
+      {knownTags}
+      disabled={readonly}
+      {onchange}
     />
-    <datalist id="view-filter-known-tags">
-      {#each suggestions as tag (tag)}
-        <option value={tag}></option>
-      {/each}
-    </datalist>
   </fieldset>
 
   {#if includeTags.length > 0}

@@ -11,6 +11,7 @@
     ProtocolUsage,
   } from "../../../../modelView";
   import { inventoryEntityHref, inventoryProtocolHref } from "./protocolLink";
+  import TagInput from "../../../../components/TagInput.svelte";
 
   let {
     projectId,
@@ -100,11 +101,15 @@
     if (!applied) input.value = protocol.full_name;
   }
 
-  async function commitTags(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement;
-    const applied = await onupdate({ tags: parseList(input.value) });
-    if (!applied) input.value = protocol.tags.join(", ");
+  // Chips are drawn from the model, so a refused edit needs no rollback.
+  function commitTags(tags: string[]): void {
+    void onupdate({ tags });
   }
+
+  // Tags on any protocol in the model, offered as completions.
+  let knownProtocolTags = $derived(
+    [...new Set(allProtocols.flatMap((p) => p.tags))].sort(),
+  );
 
   async function commitRoles(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
@@ -215,19 +220,20 @@
           />
         </label>
 
-        <label class="form-control">
-          <span
+        <div class="form-control">
+          <label
             class="label-text text-xs font-semibold text-base-content/70 py-1"
+            for="protocol-tags-input"
           >
-            Tags <span class="font-normal">(comma-separated)</span>
-          </span>
-          <input
-            type="text"
-            class="input input-sm input-bordered w-full"
-            value={protocol.tags.join(", ")}
-            onchange={(e) => void commitTags(e)}
+            Tags
+          </label>
+          <TagInput
+            id="protocol-tags-input"
+            tags={protocol.tags}
+            knownTags={knownProtocolTags}
+            onchange={commitTags}
           />
-        </label>
+        </div>
 
         <label class="form-control">
           <span

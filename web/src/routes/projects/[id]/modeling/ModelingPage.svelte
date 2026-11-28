@@ -4705,6 +4705,7 @@
           {projectId}
           textAlign={selectedBox?.textAlign ?? DEFAULT_TEXT_ALIGN}
           {readonly}
+          {knownTags}
           onupdate={(patch) =>
             void handleUpdateSelectedComponent(patch).catch(reportDiagramError)}
           onrename={(newLabel) =>

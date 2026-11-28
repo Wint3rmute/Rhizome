@@ -279,16 +279,28 @@ and show nothing.
 - `DiagnosticJS` carries the location as `file` and `line` (both optional).
   The book embed's verdict panel shares the row but shows no location.
 
+## Tag chips
+
+Every tag list in the web app (the view filter's include tags, the Node and
+Connection Inspectors' tags, a protocol's tags in the Inventory) is edited with
+the same chip input (`TagInput.svelte`):
+
+- Typing a tag and pressing Space, Comma or Enter (or leaving the field) adds
+  it as a chip. Spaces and commas separate tags, so pasting `power, video` adds
+  two chips; duplicates are ignored.
+- Tags already used on the same kind of element in the model are listed in a
+  dropdown under the field, filtered by what is typed. Clicking one, or
+  highlighting it with the arrow keys and pressing Enter, adds it as a chip at
+  once.
+- A chip's ✕, or Backspace in the empty field, removes a tag.
+- Each added or removed chip is written at once, as one undo step.
+
 ## View filters
 
 With nothing selected, the Modeling page's left sidebar shows a **Filters**
 section below the Diagrams tree. It edits the open view's
-`filter.include_tags` (SPEC.md §2.10) as chips:
+`filter.include_tags` (SPEC.md §2.10) as chips (see [Tag chips](#tag-chips)).
 
-- Typing a tag and pressing Space (or Enter, or leaving the field) adds it as a
-  chip. Tags cannot contain spaces, and duplicates are ignored. Tags used in the
-  model are offered as completions.
-- A chip's ✕, or Backspace in the empty field, removes a tag.
 - Each change is one undo step and is saved with the view, like a drag.
 - Under the chips, the section lists the tagged components the view does not
   show yet. This is the editor-side mirror of W023, computed on the unsaved

@@ -10,6 +10,7 @@
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { resolveIcon } from "../../../../iconHelper";
   import { connectionNameProblem } from "./newConnection";
+  import TagInput from "../../../../components/TagInput.svelte";
 
   interface Props {
     /** The project the inspector belongs to, for the protocol deep link. */
@@ -91,12 +92,15 @@
   // Editable fields mirror the model until committed. Committing on blur keeps
   // one undo step per edit, and an unchanged value writes nothing.
   let editFullName = $state("");
-  let editTags = $state("");
+
+  // Tags on any connection in the model, offered as completions.
+  let knownTags = $derived(
+    [...new Set(connections.flatMap((other) => other.tags))].sort(),
+  );
   let editLevel = $state(0);
 
   $effect(() => {
     editFullName = connection.full_name;
-    editTags = connection.tags.join(", ");
     editLevel = connection.level;
   });
 
@@ -142,15 +146,6 @@
   function commitFullName(): void {
     if (editFullName === connection.full_name) return;
     onupdate({ full_name: editFullName });
-  }
-
-  function commitTags(): void {
-    const tags = editTags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter((tag) => tag !== "");
-    if (tags.join("\u0000") === connection.tags.join("\u0000")) return;
-    onupdate({ tags });
   }
 
   function commitLevel(): void {
@@ -461,16 +456,15 @@
       <label class="label py-1" for="conn-tags-input">
         <span
           class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >Tags (comma-separated)</span
+          >Tags</span
         >
       </label>
-      <input
+      <TagInput
         id="conn-tags-input"
-        type="text"
-        bind:value={editTags}
-        onblur={commitTags}
+        tags={connection.tags}
+        {knownTags}
         disabled={readonly}
-        class="input input-sm input-bordered w-full"
+        onchange={(tags) => onupdate({ tags })}
       />
     </div>
 
