@@ -99,8 +99,9 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
     .toContain('node "home/q/l"');
   const other = await fileEnding(page, "views/other.hcl");
   expect(other).toContain('node "home/q"');
-  expect(other).toContain("x = 220");
-  expect(other).toContain('side = "left"');
+  // Canonical output aligns the `=` signs.
+  expect(other).toMatch(/x\s+= 220/);
+  expect(other).toMatch(/side\s+= "left"/);
   expect(other).not.toContain("home/p");
 
   // One undo puts the model and the other view back.
