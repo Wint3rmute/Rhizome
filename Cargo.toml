@@ -9,6 +9,9 @@ members = [
 resolver = "3"
 
 [workspace.package]
+# Floor set by the newest dependency requirement in the build graph (`notify` 9
+# needs 1.91). Raise it when a dependency bump does; the Nix toolchain is newer.
+rust-version = "1.91"
 license = "EUPL-1.2"
 repository = "https://github.com/Wint3rmute/Rhizome"
 
