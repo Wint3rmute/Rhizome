@@ -87,6 +87,35 @@ async function seedView(
   );
 }
 
+/**
+ * Clicks the midpoint of the named edge's own path. Both connections run
+ * between the same two components, so the centre of one edge's bounding box
+ * can sit on the other edge.
+ */
+async function clickEdge(page: Page, label: string): Promise<void> {
+  const edge = page
+    .getByTestId("diagram-canvas")
+    .getByTestId("diagram-edge")
+    .filter({ hasText: label })
+    .first();
+  await expect(edge).toBeVisible();
+  const point = await edge.evaluate((group) => {
+    const paths = [...group.querySelectorAll("path")];
+    const path = paths.sort(
+      (a, b) => b.getTotalLength() - a.getTotalLength(),
+    )[0];
+    if (path === undefined) throw new Error("edge has no path");
+    const mid = path.getPointAtLength(path.getTotalLength() / 2);
+    const m = path.getScreenCTM();
+    if (m === null) throw new Error("edge is not rendered");
+    return {
+      x: mid.x * m.a + mid.y * m.c + m.e,
+      y: mid.x * m.b + mid.y * m.d + m.f,
+    };
+  });
+  await page.mouse.click(point.x, point.y);
+}
+
 /** The stored content of the first file whose path ends with `suffix`. */
 async function fileEnding(page: Page, suffix: string): Promise<string> {
   const files = await storedFiles(page);
@@ -129,12 +158,7 @@ test("renaming a connection keeps its realizations, views and undo", async ({
   await tree.getByRole("button", { name: "b", exact: true }).click();
   for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
 
-  const edge = canvas
-    .getByTestId("diagram-edge")
-    .filter({ hasText: "ethernet" })
-    .first();
-  await expect(edge).toBeVisible();
-  await edge.click({ force: true });
+  await clickEdge(page, "ethernet");
   const inspector = page.getByTestId("connection-inspector");
   const name = inspector.getByLabel("Connection name");
   await expect(name).toHaveValue("ethernet");
