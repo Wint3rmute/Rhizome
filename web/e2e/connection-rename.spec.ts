@@ -88,9 +88,10 @@ async function seedView(
 }
 
 /**
- * Clicks the midpoint of the named edge's own path. Both connections run
- * between the same two components, so the centre of one edge's bounding box
- * can sit on the other edge.
+ * Clicks a point on the named edge's own path where that edge is the topmost
+ * element. Both connections run between the same two components and can be
+ * drawn on one line, so a fixed point (the centre, the midpoint) can land on
+ * the other edge.
  */
 async function clickEdge(page: Page, label: string): Promise<void> {
   const edge = page
@@ -104,14 +105,20 @@ async function clickEdge(page: Page, label: string): Promise<void> {
     const path = paths.sort(
       (a, b) => b.getTotalLength() - a.getTotalLength(),
     )[0];
-    if (path === undefined) throw new Error("edge has no path");
-    const mid = path.getPointAtLength(path.getTotalLength() / 2);
-    const m = path.getScreenCTM();
-    if (m === null) throw new Error("edge is not rendered");
-    return {
-      x: mid.x * m.a + mid.y * m.c + m.e,
-      y: mid.x * m.b + mid.y * m.d + m.f,
-    };
+    const m = path?.getScreenCTM();
+    if (path === undefined || m === null || m === undefined) {
+      throw new Error("edge is not rendered");
+    }
+    for (let i = 1; i < 20; i++) {
+      const at = path.getPointAtLength((path.getTotalLength() * i) / 20);
+      const x = at.x * m.a + at.y * m.c + m.e;
+      const y = at.x * m.b + at.y * m.d + m.f;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('[data-testid="diagram-edge"]') === group) {
+        return { x, y };
+      }
+    }
+    throw new Error("no point of the edge is on top");
   });
   await page.mouse.click(point.x, point.y);
 }
