@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: add "New child component" to the component right-click menu
 - **web**: edit component, connection and protocol tags as chips
 - **web**: rename a connection from the Connection Inspector
 - **language**: add `full_name` and `description` to the `project` block
