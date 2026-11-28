@@ -46,23 +46,3 @@ export function missingFilteredComponents(
   });
   return missing.sort((a, b) => a.key.localeCompare(b.key));
 }
-
-/**
- * Adds the tag typed into the chip input. Whitespace is trimmed (a tag can
- * never contain a space: space is what confirms a chip), and empty or
- * duplicate tags leave the list unchanged — the same array is returned so
- * callers can skip a no-op write.
- */
-export function addFilterTag(tags: readonly string[], raw: string): string[] {
-  const tag = raw.trim();
-  if (tag === "" || /\s/.test(tag) || tags.includes(tag)) return [...tags];
-  return [...tags, tag];
-}
-
-/** Removes one tag chip. */
-export function removeFilterTag(
-  tags: readonly string[],
-  tag: string,
-): string[] {
-  return tags.filter((t) => t !== tag);
-}

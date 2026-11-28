@@ -31,7 +31,7 @@ test("tag chips edit the view filter and list components it misses", async ({
   const filters = page.getByTestId("view-filters");
   await expect(filters).toBeVisible();
   // The example places every power-tagged component.
-  await expect(filters.getByTestId("filter-tag")).toHaveText(["power ✕"]);
+  await expect(filters.getByTestId("tag-chip")).toHaveText(["power ✕"]);
   await expect(filters.getByTestId("filter-complete")).toBeVisible();
 
   // Space confirms a chip. The drone's video parts are not on this view.
@@ -39,7 +39,7 @@ test("tag chips edit the view filter and list components it misses", async ({
   await input.fill("video");
   await input.press("Space");
   await expect(input).toHaveValue("");
-  await expect(filters.getByTestId("filter-tag")).toHaveText([
+  await expect(filters.getByTestId("tag-chip")).toHaveText([
     "power ✕",
     "video ✕",
   ]);
@@ -53,11 +53,11 @@ test("tag chips edit the view filter and list components it misses", async ({
 
   // Ctrl+Z takes the chip back, like any other edit of the view.
   await page.locator("body").press("ControlOrMeta+z");
-  await expect(filters.getByTestId("filter-tag")).toHaveText(["power ✕"]);
+  await expect(filters.getByTestId("tag-chip")).toHaveText(["power ✕"]);
   await expect(filters.getByTestId("filter-complete")).toBeVisible();
 
   await filters.getByRole("button", { name: "Remove tag power" }).click();
-  await expect(filters.getByTestId("filter-tag")).toHaveCount(0);
+  await expect(filters.getByTestId("tag-chip")).toHaveCount(0);
   await expect
     .poll(async () => viewHcl(await storedFiles(page)))
     .not.toContain("filter {");

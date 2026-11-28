@@ -4,6 +4,7 @@
   import type { TextAlign } from "./geometry";
   import type { ComponentData, PortData } from "../../../../modelView";
   import ComponentStyleFields from "../../../../components/ComponentStyleFields.svelte";
+  import TagInput from "../../../../components/TagInput.svelte";
   import { portNameProblem } from "./portName";
 
   interface Props {
@@ -42,6 +43,8 @@
      * so the definition behind the instance remains reachable.
      */
     readonly?: boolean;
+    /** Tags used elsewhere in the model, offered as completions. */
+    knownTags?: readonly string[];
   }
 
   // Which file each panel's attributes are written to, named the way the user
@@ -62,6 +65,7 @@
     showName = true,
     projectId = undefined,
     readonly = false,
+    knownTags = [],
   }: Props = $props();
 
   // Where "Source" goes. Inventory addresses a definition by its bare label, so
@@ -76,12 +80,10 @@
   );
 
   let editLabel = $state("");
-  let editTagsStr = $state("");
   let editLeaf = $state(false);
 
   $effect(() => {
     editLabel = component.label;
-    editTagsStr = (component.tags || []).join(", ");
     editLeaf = component.leaf;
   });
 
@@ -92,14 +94,6 @@
     } else {
       editLabel = component.label;
     }
-  }
-
-  function handleTagsBlur() {
-    const tags = editTagsStr
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    onupdate({ tags });
   }
 
   function handleLeafChange(e: Event) {
@@ -280,16 +274,14 @@
           <span
             class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
           >
-            Tags (comma-separated)
+            Tags
           </span>
         </label>
-        <input
+        <TagInput
           id="comp-tags-input"
-          type="text"
-          bind:value={editTagsStr}
-          onblur={handleTagsBlur}
-          class="input input-sm input-bordered w-full"
-          placeholder="e.g. sensor, power, compute"
+          tags={component.tags ?? []}
+          {knownTags}
+          onchange={(tags) => onupdate({ tags })}
         />
       </div>
 
