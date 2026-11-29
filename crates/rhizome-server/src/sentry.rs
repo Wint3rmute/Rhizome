@@ -6,8 +6,10 @@
 //! server reports to, then re-posts the untouched bytes to that project.
 
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 
 /// Ingest host of the Sentry project browser events are forwarded to. Must
@@ -67,20 +69,36 @@ pub fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
     Ok(())
 }
 
+/// How long to wait for the TCP and TLS connection to Sentry.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long one whole upload may take, from connecting to the last response
+/// byte. Without it a Sentry that accepts the connection and then stalls would
+/// keep the tunnel request, and its envelope of up to 10 MB, open forever.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Shared HTTP client, so connections and TLS state are reused across envelopes.
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
-/// Builds the HTTP client, first making `ring` the process-wide rustls crypto
-/// provider: reqwest's `rustls-no-provider` feature panics at client
-/// construction when none is installed. Installing fails only when a provider
-/// is already set, which is fine, so that result is ignored.
+/// Makes `ring` the process-wide rustls crypto provider: reqwest's
+/// `rustls-no-provider` feature panics at client construction when none is
+/// installed. Installing fails only when a provider is already set, which is
+/// fine, so that result is ignored.
+fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+/// Builds the HTTP client, first installing the crypto provider.
 ///
 /// Certificates come from the platform's trust store, and `build` fails when
 /// that store is empty (a minimal container without CA certificates). That is
 /// returned as an error, unlike `Client::new`, which would panic.
 fn build_client() -> Result<reqwest::Client, reqwest::Error> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder().build()
+    install_crypto_provider();
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(UPLOAD_TIMEOUT)
+        .build()
 }
 
 /// The shared client, built on first use. A failed build is not cached, so a
@@ -96,15 +114,58 @@ fn client() -> Result<reqwest::Client, reqwest::Error> {
 /// Posts the envelope to the configured project's Sentry endpoint and returns
 /// the status Sentry answered with (for example 200, or 429 when rate limited).
 pub async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
-    let client = client()?;
     let upstream = format!("https://{INGEST_HOST}/api/{PROJECT_ID}/envelope/");
+    send(&client()?, &upstream, envelope).await
+}
+
+/// Posts `envelope` to `url`. Split from [`forward`] so tests can aim it at a
+/// local server instead of Sentry.
+async fn send(
+    client: &reqwest::Client,
+    url: &str,
+    envelope: Bytes,
+) -> Result<reqwest::StatusCode, reqwest::Error> {
     let response = client
-        .post(upstream)
+        .post(url)
         .header(CONTENT_TYPE, "application/x-sentry-envelope")
         .body(envelope)
         .send()
         .await?;
     Ok(response.status())
+}
+
+/// Logs how an upload ended and returns the status to answer the browser with.
+///
+/// Telemetry is best effort, so a failed upload is a warning, not an error:
+/// the envelope is dropped and the app keeps working. A warning is logged for
+/// a timeout, a connection or TLS failure, and any reply other than success
+/// from Sentry (a 429 means we are being rate limited). Sentry's own status is
+/// passed back so the SDK can back off; a transport failure becomes `504` for
+/// a timeout and `502` otherwise.
+pub fn answer(result: Result<reqwest::StatusCode, reqwest::Error>) -> StatusCode {
+    match result {
+        Ok(status) if status.is_success() => {
+            tracing::debug!(%status, "forwarded sentry envelope");
+            status
+        }
+        Ok(status) => {
+            tracing::warn!(%status, "sentry did not accept the forwarded envelope; it was dropped");
+            status
+        }
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                timed_out = error.is_timeout(),
+                connect_failed = error.is_connect(),
+                "failed to upload sentry envelope; it was dropped"
+            );
+            if error.is_timeout() {
+                StatusCode::GATEWAY_TIMEOUT
+            } else {
+                StatusCode::BAD_GATEWAY
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -123,6 +184,107 @@ mod tests {
     #[test]
     fn http_client_builds_with_the_ring_tls_provider() {
         assert!(build_client().is_ok());
+    }
+
+    /// Runs `f` with a subscriber that records every event, returning its
+    /// result and the formatted log lines.
+    fn capture_logs<T>(f: impl FnOnce() -> T) -> (T, String) {
+        use std::io;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone)]
+        struct Sink(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for Sink {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let sink = Sink(Arc::new(Mutex::new(Vec::new())));
+        let writer = sink.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let result = tracing::subscriber::with_default(subscriber, f);
+        let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        (result, logs)
+    }
+
+    /// A local server that accepts connections and never answers.
+    async fn silent_server() -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                // Keep the connection open without ever replying.
+                tokio::spawn(async move {
+                    let _socket = socket;
+                    std::future::pending::<()>().await;
+                });
+            }
+        });
+        url
+    }
+
+    fn short_client() -> reqwest::Client {
+        // Each test may run alone, so do not rely on another one installing it.
+        install_crypto_provider();
+        reqwest::Client::builder()
+            .timeout(Duration::from_millis(100))
+            .build()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn upload_that_never_gets_a_reply_times_out_and_is_logged_as_a_warning() {
+        let url = silent_server().await;
+        let error = send(&short_client(), &url, Bytes::from_static(b"{}"))
+            .await
+            .unwrap_err();
+        assert!(error.is_timeout());
+
+        let (status, logs) = capture_logs(|| answer(Err(error)));
+        assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+        assert!(logs.contains("WARN"), "{logs}");
+        assert!(logs.contains("timed_out=true"), "{logs}");
+        assert!(logs.contains("failed to upload sentry envelope"), "{logs}");
+    }
+
+    #[tokio::test]
+    async fn refused_connection_is_logged_as_a_warning_and_answers_bad_gateway() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let error = send(&short_client(), &url, Bytes::from_static(b"{}"))
+            .await
+            .unwrap_err();
+
+        let (status, logs) = capture_logs(|| answer(Err(error)));
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(logs.contains("WARN"), "{logs}");
+        assert!(logs.contains("connect_failed=true"), "{logs}");
+        assert!(logs.contains("timed_out=false"), "{logs}");
+    }
+
+    #[test]
+    fn rejection_from_sentry_is_logged_as_a_warning_and_passed_back() {
+        let (status, logs) = capture_logs(|| answer(Ok(StatusCode::TOO_MANY_REQUESTS)));
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(logs.contains("WARN"), "{logs}");
+        assert!(logs.contains("429"), "{logs}");
+    }
+
+    #[test]
+    fn accepted_upload_is_not_logged_as_a_warning() {
+        let (status, logs) = capture_logs(|| answer(Ok(StatusCode::OK)));
+        assert_eq!(status, StatusCode::OK);
+        assert!(!logs.contains("WARN"), "{logs}");
     }
 
     #[test]

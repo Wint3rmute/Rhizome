@@ -90,18 +90,7 @@ async fn sentry_tunnel(body: Bytes) -> Response {
         tracing::warn!(%error, "rejected sentry envelope");
         return (StatusCode::BAD_REQUEST, error.to_string()).into_response();
     }
-    match sentry::forward(body).await {
-        Ok(status) => {
-            tracing::debug!(%status, "forwarded sentry envelope");
-            StatusCode::from_u16(status.as_u16())
-                .unwrap_or(StatusCode::BAD_GATEWAY)
-                .into_response()
-        }
-        Err(error) => {
-            tracing::error!(%error, "failed to forward sentry envelope");
-            StatusCode::BAD_GATEWAY.into_response()
-        }
-    }
+    sentry::answer(sentry::forward(body).await).into_response()
 }
 
 /// The commit this binary was built from, injected by the build (see
