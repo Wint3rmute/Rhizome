@@ -149,6 +149,7 @@ let
     # pinned one. gcc is the linker driver for build scripts and proc macros.
     msrv = [ rustup gcc gnugrep gnused coreutils bash ];
     "install-web" = [ nodejs coreutils bash ];
+    "web-add" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld coreutils bash ];
     "examples-readme" = [ cargo rustc lld coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
@@ -295,6 +296,20 @@ let
         set -euo pipefail
         cd web || exit 1
         exec ${pkgs.nodejs}/bin/npm ci
+      '';
+    };
+
+    # Adds (or bumps) web/ dependencies: `just web-add <pkg>[@version] ...`.
+    # The only sanctioned way to change web/package.json and its lockfile,
+    # since npm is not called directly. Extra npm flags pass through
+    # (e.g. `just web-add -D <pkg>` for a devDependency).
+    web-add = write {
+      name = "web-add";
+      runtimeInputs = taskInputs."web-add";
+      text = ''
+        set -euo pipefail
+        cd web || exit 1
+        exec ${pkgs.nodejs}/bin/npm install --no-audit --no-fund "$@"
       '';
     };
 
