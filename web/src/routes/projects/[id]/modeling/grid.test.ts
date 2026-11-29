@@ -12,10 +12,12 @@ describe("GRID_GRADUATIONS", () => {
   });
 
   it("makes each level more visible than the previous one", () => {
+    // Every level is a hairline of the same weight (CanvasNode README); the
+    // coarser one stands out by opacity alone.
     let previous: GridGraduation | undefined;
     for (const g of GRID_GRADUATIONS) {
       if (previous !== undefined) {
-        expect(g.strokeWidth).toBeGreaterThan(previous.strokeWidth);
+        expect(g.strokeWidth).toBeGreaterThanOrEqual(previous.strokeWidth);
         expect(g.strokeOpacity).toBeGreaterThan(previous.strokeOpacity);
       }
       previous = g;

@@ -96,7 +96,7 @@ export function inventoryItems(
     icon: resolveModelIcon(entity.icon)?.icon ?? null,
     // Searchable without being drawn: "stores" and "power" both find the
     // battery, which neither the label nor the subtitle guarantees. The
-    // icon's *name* stays out of it — nobody types "battery-three-quarters"
+    // icon's *name* stays out of it — nobody types "battery-medium"
     // looking for the battery.
     hint: [entity.fullName, ...entity.tags].filter((t) => t !== "").join(" "),
     group: INVENTORY_GROUP,
