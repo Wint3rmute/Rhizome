@@ -4,6 +4,19 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Adopt `eslint-plugin-svelte` 3.24 (`no-navigation-without-resolve`)
+
+- **Result:** `eslint-plugin-svelte` 3.23.0 → 3.24.1. Chose wrapping in `resolve()` from `$app/paths` over disabling the rule. All 20 `goto()` / `replaceState()` / `href` hits fixed (PaletteHost, BuildInfo, DiagnosticRow, LandingPage, Navbar, OnboardingTour, CodePage, Explore, Inventory, ProtocolDetailPane, ConnectionInspector, ModelingPage).
+- **How wrapping works with 3.24.1:** the rule only accepts a bare `resolve()` call or a value typed as `ResolvedPathname` from `$app/types` — it does not follow `resolve() + "?query"` concatenations or helper-function returns. So shared URL helpers (`workspacePages.href`, `inventoryEntityHref`, `inventoryProtocolHref`, `labelUrl`, `viewUrl`, `codeHref` chain) now return `ResolvedPathname`, and every `resolve() + query` site casts the concatenated string (`as ResolvedPathname`). The base path is still prefixed by `resolve()` at runtime, so URLs are unchanged (e2e asserts on them).
+- **External links:** GitHub release/commit links (BuildInfo), SPEC links (DiagnosticRow) and the book link (LandingPage) are absolute URLs built from imported constants, which the rule cannot statically resolve — they now carry `rel="external ..."` (which the rule skips, and is correct: SvelteKit must not handle them as client navigation).
+- **Tour base-path fix:** `tour/Tour.ts` built paths as `` `/projects/${id}/${page}` ``, missing the static-adapter `BASE_PATH` prefix. It now uses `resolve()` per page (overview/modeling/inventory/explore/code) returning `ResolvedPathname`; `OnboardingTour.svelte` does `goto(href)` directly.
+- **Explore:** same-page `goto(pathname+search+hash)` rebuilt as `resolve("/projects/[id]/explore") + ?diagram + hash` (preserving other params), via `SvelteURLSearchParams` (the `prefer-svelte-reactivity` rule forbids bare `URLSearchParams`).
+- **CodePage:** the SvelteKit 3.4-deprecated `replaceState(url, state)` (which logged `replace_state_deprecated` in e2e) is now `goto(target, { state: page.state, shallow: true, replace: true })`, with the target built from `resolve("/projects/[id]/code")` + surviving `?file=` params.
+- **Checks:** `just lint-frontend` clean (eslint + svelte-check), `nix run .#test-web` 1502 passed, `nix run .#test-e2e` 208 passed (incl. `tour.spec.ts` and `diagnostic-location.spec.ts`), `nix run .#vrt` 178 unchanged, `nix build .#rhizome-frontend` succeeds. Rust tasks (`test-rust`/`lint-rust`) untouched (web-only change; they fail locally on missing `cc`, as on main).
+- **Not touched:** Playwright 1.65, TypeScript 7 and the Svelte pin each keep their own task in `TODO.md`.
+
+---
+
 ## Task <N> — Bump monaco-editor to 0.58
 
 - **Result:** `monaco-editor` 0.55.1 → 0.58.0 (adds `@vscode/diff` as a dependency). Nothing needed migrating: the app uses the default entry with `monaco.editor.create` / `defineTheme` / `updateOptions` only (`MonacoEditor.svelte`), and has no worker or loader setup. No new types errors (lint run with the ESLint cache deleted).
