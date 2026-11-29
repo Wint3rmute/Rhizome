@@ -62,10 +62,6 @@ doc:
 install-web:
     nix run .#install-web
 
-# Add or bump web/ dependencies, e.g. `just web-add @fontsource-variable/inter`.
-web-add *args:
-    nix run .#web-add -- {{args}}
-
 test: wasm
     nix run .#test-rust
     nix run .#test-web

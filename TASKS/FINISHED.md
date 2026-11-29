@@ -12,7 +12,7 @@ Completed tasks are listed here, most recent first.
 - **`chromeColorFor`:** `#F7F7F7` / `#0A0A0A` (`bg`), also in `app.html`'s pre-paint script and the toolbar e2e test, which now also asserts the computed page background equals the theme-color.
 - **Meaning shifts handled:** `base-300` is now `line` (a hairline colour), so its uses as a *fill* moved: canvases (Modeling, Inventory, Explore, embed) to `base-200` (= `bg`), hovers to `bg-sunken`, inline code and Monaco's recessed surface / line highlight to `--sunken`. `neutral` is now `inverse`, which flipped prose code blocks light in dark mode; `.prose` now draws them as Code blocks (`surface`, `ink`, `line` border).
 - **Hard-coded colours removed:** the modal / palette `bg-black/60` scrims → `bg-scrim` (`rgba(0,0,0,.45)`, the design's scrim); the tour backdrop → `--scrim` and its spotlight → `--accent` (dropped the stale `#570df8`-style fallbacks); the diagnostics panel shadow → `--shadow-overlay`; the book example's HCL highlighting → `ink` keywords and `syntax-string` strings. The embed-snippet iframe style is for third-party pages and stays.
-- **Tooling:** `just web-add <pkg>` (`nix/tasks.nix` `web-add`) adds web dependencies, since npm is never called directly.
+- **Tooling:** a `just web-add` recipe was added to install the font packages, then removed again at the maintainer's request.
 - **Expected, left for later stages:** `secondary`/`accent` now render as ink (e.g. the overview's Ports bar), buttons/badges/toasts are still daisyUI-shaped (stage 2), the canvas and Monaco syntax colours are unchanged (stage 3).
 - **VRT:** all 178 baselines regenerated after reviewing every pair in both themes.
 
