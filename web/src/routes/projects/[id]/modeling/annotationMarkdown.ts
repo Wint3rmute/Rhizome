@@ -175,6 +175,25 @@ function prefixSpan(text: string): AnnotationSpan {
   return { text };
 }
 
+/**
+ * The block tokens worth drawing. marked 15+ also emits tokens that older
+ * versions swallowed, and the rows drawn must not change with them:
+ * - `def` (link/footnote reference definitions) are not content,
+ * - `checkbox` (task-list marker) is dropped, as before: the item reads
+ *   "• todo",
+ * - the blank-line `space` right after a heading is dropped, so a heading
+ *   sits directly above the block it introduces.
+ */
+function blockTokens(tokens: LexToken[] | undefined): LexToken[] {
+  const out: LexToken[] = [];
+  for (const t of tokens ?? []) {
+    if (t.type === "def" || t.type === "checkbox") continue;
+    if (t.type === "space" && out.at(-1)?.type === "heading") continue;
+    out.push(t);
+  }
+  return out;
+}
+
 function blockLines(
   token: LexToken,
   indent: number,
@@ -224,7 +243,7 @@ function blockLines(
     }
     case "blockquote": {
       const start = out.length;
-      for (const t of token.tokens ?? []) blockLines(t, capped, out);
+      for (const t of blockTokens(token.tokens)) blockLines(t, capped, out);
       for (let i = start; i < out.length; i++) {
         const line = out[i];
         if (line !== undefined) {
@@ -286,7 +305,7 @@ function itemBlockLines(
 ): void {
   let first = true;
   const nested: LexToken[] = [];
-  for (const t of item.tokens ?? []) {
+  for (const t of blockTokens(item.tokens)) {
     if (t.type === "list") {
       nested.push(t);
       continue;
@@ -326,7 +345,7 @@ export function annotationSvgLines(text: string): AnnotationSvgLine[] {
     }));
   }
   const out: AnnotationSvgLine[] = [];
-  for (const t of tokens) blockLines(t, 0, out);
+  for (const t of blockTokens(tokens)) blockLines(t, 0, out);
   return out.length > 0 ? out : [{ spans: [] }];
 }
 

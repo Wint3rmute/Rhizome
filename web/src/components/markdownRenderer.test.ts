@@ -94,6 +94,27 @@ describe("diagnostic messages", () => {
     expect(html).toContain("&lt;img");
   });
 
+  it("keeps escaped HTML blocks on separate lines", () => {
+    // marked 15+ trims the trailing blank line off a block-level HTML token;
+    // the escaped text of two blocks must still not run together.
+    const html = renderMarkdown("<div>one</div>\n\n<div>two</div>");
+    expect(html).toContain("&lt;/div&gt;\n");
+    expect(html).not.toContain("&lt;/div&gt;&lt;div&gt;");
+  });
+
+  it("never turns numeric entities into live markup", () => {
+    const html = renderMarkdown(
+      "&#60;script&#62;alert(1)&#60;/script&#62; and &#x3C;img src=x onerror=alert(1)&#x3E;",
+    );
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<img");
+  });
+
+  it("keeps quotes in link targets from breaking out of the attribute", () => {
+    const html = renderMarkdown('<https://e.com/"onmouseover="alert(1)>');
+    expect(html).not.toContain('"onmouseover="');
+  });
+
   it("renders inline markdown without a block wrapper", () => {
     const html = renderMarkdownInline("port `tx` is not referenced");
     expect(html).toBe(

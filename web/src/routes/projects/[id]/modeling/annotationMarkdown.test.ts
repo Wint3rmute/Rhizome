@@ -85,6 +85,46 @@ describe("annotationSvgLines", () => {
     ]);
   });
 
+  // The lexer's token stream differs between marked majors (blank-line `space`
+  // tokens, `checkbox` and `def` tokens, HTML-escaped text), so the rendered
+  // lines are pinned here rather than the tokens.
+  it("puts no blank row between a heading and the block after it", () => {
+    expect(texts(annotationSvgLines("# Title\n\nbody"))).toEqual([
+      "Title",
+      "body",
+    ]);
+    expect(texts(annotationSvgLines("# A\n\n## B\n\nbody"))).toEqual([
+      "A",
+      "B",
+      "body",
+    ]);
+    expect(texts(annotationSvgLines("Setext\n======\n\nbody"))).toEqual([
+      "Setext",
+      "body",
+    ]);
+  });
+
+  it("renders task-list items on one line, without the checkbox", () => {
+    expect(
+      texts(annotationSvgLines("- [ ] todo\n- [x] done\n- plain")),
+    ).toEqual(["• todo", "• done", "• plain"]);
+  });
+
+  it("does not show link/footnote reference definitions as text", () => {
+    expect(
+      texts(annotationSvgLines("see [r]\n\n[r]: https://example.com")),
+    ).not.toContain("[r]: https://example.com");
+    expect(
+      texts(annotationSvgLines("Footnote[^1]\n\n[^1]: note")).join("\n"),
+    ).not.toContain("[^1]: note");
+  });
+
+  it("shows raw HTML as plain text on its own row", () => {
+    const rows = texts(annotationSvgLines("<div>hi</div>\n\nafter"));
+    expect(rows[0]).toBe("<div>hi</div>");
+    expect(rows.at(-1)).toBe("after");
+  });
+
   it("never throws on hostile input", () => {
     expect(() =>
       annotationSvgLines("**unclosed\n\n# \n\n- \n\n[bad]("),

@@ -38,7 +38,7 @@
     "d3-force": "^3.0.0",
     "daisyui": "^5.8.3",
     "fuse.js": "^7.5.0",
-    "marked": "^14.0.0",
+    "marked": "^18.3.0",
     "rhizome": "file:../crates/rhizome-wasm/pkg/",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",

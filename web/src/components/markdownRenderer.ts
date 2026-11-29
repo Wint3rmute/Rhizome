@@ -21,18 +21,25 @@ function escapeHtml(src: string): string {
     .replace(/'/g, "&#39;");
 }
 
+// marked's own renderer methods. Since marked 16 `Renderer` is generic, so its
+// prototype is typed `Renderer<any, any>`; pin it to the string renderer.
+const baseRenderer = Renderer.prototype as Renderer;
+
 // Default `<a>` rendering, so href sanitization and title handling stay
 // identical to marked's own output.
 // `marked.use` invokes the override with `this` set to the live renderer,
 // and the default implementation needs `this.parser` to render the link
 // text — hence the explicit `this` parameter instead of a detached method.
 function renderDefaultLink(this: Renderer, token: Tokens.Link): string {
-  return Renderer.prototype.link.call(this, token);
+  return baseRenderer.link.call(this, token);
 }
 
 marked.use({
   renderer: {
-    html: (token: Tokens.HTML | Tokens.Tag) => escapeHtml(token.text),
+    // marked 15+ trims the trailing blank line off a block-level HTML token;
+    // keep a newline after it so escaped blocks don't run together.
+    html: (token: Tokens.HTML | Tokens.Tag) =>
+      escapeHtml(token.text) + (token.block ? "\n" : ""),
     // Open doc links in a new tab: docs render inside the app, and following
     // a link must not navigate the workspace away. `noopener` keeps the new
     // page from reaching back via `window.opener`.
@@ -44,7 +51,7 @@ marked.use({
     // Tag inline code spans so the shared `.inline-code` rule (app.css) can
     // style them — the same look the SVG annotation renderer draws.
     codespan(token: Tokens.Codespan): string {
-      return Renderer.prototype.codespan
+      return baseRenderer.codespan
         .call(this, token)
         .replace(/^<code>/, '<code class="inline-code">');
     },
