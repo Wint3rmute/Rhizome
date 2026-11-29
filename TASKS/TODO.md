@@ -34,7 +34,7 @@ ModelingPage). The plugin is held at 3.23 until this is decided.
 3. Bump the plugin to the latest 3.x.
 
 **Done when:** `just lint` is clean with the new plugin, and `just test`,
-`just test-e2e` and `just vrt` pass with no behaviour or screenshot changes.
+`nix run .#test-e2e` (part of `just test`) and `just vrt` pass with no behaviour or screenshot changes.
 
 ---
 
@@ -52,7 +52,7 @@ e2e and VRT.
 3. Run e2e and VRT; browser upgrades can shift screenshots, so review every
    diff before accepting baselines.
 
-**Done when:** `just test-e2e` passes the browser-match check, and `just vrt`
+**Done when:** `nix run .#test-e2e` (part of `just test`) passes the browser-match check, and `just vrt`
 shows only reviewed, intended changes (or none).
 
 ---
@@ -83,7 +83,7 @@ Code page and the diagnostics line jump.
    Monaco (command-palette file open, `diagnostic-location.spec.ts`, code layout).
 3. Check VRT for any editor styling change.
 
-**Done when:** `just test`, `just test-e2e`, `just build` and `just vrt` pass and
+**Done when:** `just test`, `nix run .#test-e2e` (part of `just test`), `just build` and `just vrt` pass and
 the Code page loads, edits and jumps to a diagnostic line as before.
 
 ---
@@ -152,4 +152,4 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 3. Once a release works, replace the exact pin with a caret range.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
-`just test-e2e` passes.
+`nix run .#test-e2e` (part of `just test`) passes.

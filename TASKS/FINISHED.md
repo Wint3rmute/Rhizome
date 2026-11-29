@@ -8,7 +8,7 @@ Completed tasks are listed here, most recent first.
 
 - **Result:** `@zag-js/svelte` and `@zag-js/tour` 1.44 → 1.49; `svelte` 5.57.3 → **5.58.0, pinned exactly**. Svelte 5.58.1 and later (5.59.2 checked) overflow the call stack in `destroy_effect` when the zag tour machine unmounts, even with zag 1.49, so the tour never opens in the real app. Bisected with a real-app probe: 5.57.3 and 5.58.0 work, 5.58.1 and 5.59.x fail. 5.58.1 rewrites the reactivity internals; not debugged further. Follow-up task filed to lift the pin.
 - **Role change:** zag 1.49 renders the tour popup with `role="dialog"` instead of `alertdialog`. All 23 queries (`web/e2e/*.spec.ts`, `e2e/helpers.ts`, `vrt/backgrounds.spec.ts`) now use `page.locator(".tour-root").getByRole("dialog")`, scoped to the tour overlay so the app's own modals can't match; `TourWalk.stories.ts` does the same inside the story canvas.
-- **Why the earlier PR missed it:** only the Storybook tests ran locally; the failure is only visible in the real app, i.e. the e2e suite. This time the whole `just test-e2e` was run.
+- **Why the earlier PR missed it:** only the Storybook tests ran locally; the failure is only visible in the real app, i.e. the e2e suite. This time the whole e2e suite (`nix run .#test-e2e`) was run.
 - **Not done here:** `eslint-plugin-svelte` 3.24, Playwright 1.65, Prettier, monaco-editor, marked, TypeScript 7 and adapter-auto 9 each have their own task in `TODO.md`.
 
 ---
