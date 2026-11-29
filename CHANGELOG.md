@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: restyle buttons, badges and form fields as square mono controls
+- **web**: show toasts at the bottom right and keep warnings and errors until dismissed
 - **web**: restyle the app on the 0.17.0 neutral light and dark themes in Inter and JetBrains Mono
 - **logo**: set the Rhizome wordmark in Inter
 
