@@ -23,7 +23,7 @@ export function actionItems({
     {
       id: "command:open-settings",
       label: "Open settings",
-      icon: resolveIcon("gear"),
+      icon: resolveIcon("settings"),
       group: ACTIONS_GROUP,
       // The bare word is on screen already, so the hint carries what it is
       // not: the synonyms a user guesses ("preferences").
@@ -35,7 +35,7 @@ export function actionItems({
     {
       id: "command:toggle-theme",
       label: "Toggle theme",
-      icon: resolveIcon("circle-half-stroke"),
+      icon: resolveIcon("sun-moon"),
       group: ACTIONS_GROUP,
       // "theme" is on screen; the modes and synonyms are not.
       hint: "dark light mode appearance theme",

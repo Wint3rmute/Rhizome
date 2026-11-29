@@ -23,11 +23,7 @@
     type PortAnchor,
     type ResizeHandle,
   } from "./geometry";
-  import { resolveIcon } from "../../../../iconHelper";
-  import {
-    SELECTION_OUTLINE_DASHARRAY,
-    SELECTION_OUTLINE_OPACITY,
-  } from "./visuals";
+  import { resolveModelIcon } from "../../../../iconHelper";
   import type { DiagramNode, DiagramScene } from "./scene";
   import { portsUsedByEdges, portLabelOpacity } from "./scene";
 
@@ -207,12 +203,6 @@
     return { x: node.box.x + local.x, y: node.box.y + local.y };
   }
 
-  function portFill(role: DiagramNode["ports"][number]["role"]): string {
-    if (role === "provider") return "var(--color-success)";
-    if (role === "consumer") return "var(--color-warning)";
-    return "var(--color-info)";
-  }
-
   function detailLabel(node: DiagramNode): string {
     return `${node.label}${
       node.dimmed ? ", no detailed view" : ", open detailed view"
@@ -229,11 +219,7 @@
     refY="3"
     orient="auto"
   >
-    <polygon
-      points="0 0, 8 3, 0 6"
-      fill="var(--color-base-content)"
-      fill-opacity="0.5"
-    />
+    <polygon points="0 0, 8 3, 0 6" fill="var(--line-strong)" />
   </marker>
   <marker
     id={selectedMarkerId}
@@ -243,7 +229,7 @@
     refY="3"
     orient="auto"
   >
-    <polygon points="0 0, 8 3, 0 6" fill="var(--color-primary)" />
+    <polygon points="0 0, 8 3, 0 6" fill="var(--accent)" />
   </marker>
 </defs>
 
@@ -291,7 +277,7 @@
       height={node.box.height}
       textAlign={node.box.textAlign}
       labelTween={node.labelTween}
-      icon={resolveIcon(node.icon)}
+      icon={resolveModelIcon(node.icon)?.icon ?? null}
       color={node.color}
       border={node.border}
       font={node.font}
@@ -304,9 +290,8 @@
         y={-4}
         width={node.box.width + 8}
         height={node.box.height + 8}
-        rx="8"
         fill="none"
-        stroke="var(--color-primary)"
+        stroke="var(--accent)"
         stroke-width="2"
         stroke-dasharray="4 4"
         class="animate-pulse"
@@ -353,11 +338,13 @@
           >
             <title>Drag connection from {handle.side}</title>
           </circle>
-          <circle
-            r="3.5"
-            fill="var(--color-primary)"
-            fill-opacity="0.85"
-            stroke="var(--color-base-100)"
+          <rect
+            x="-3.5"
+            y="-3.5"
+            width="7"
+            height="7"
+            fill="var(--accent)"
+            stroke="var(--bg)"
             stroke-width="1"
             style="pointer-events: none"
           />
@@ -438,11 +425,9 @@
     {/if}
     <path
       d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation)}
-      stroke={conn.selected
-        ? "var(--color-primary)"
-        : "var(--color-base-content)"}
-      stroke-opacity={conn.selected ? 1 : 0.35}
-      stroke-width={conn.selected ? 2.5 : 1.5}
+      stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
+      stroke-width={conn.selected ? 1.5 : 1}
+      stroke-dasharray={conn.selected ? undefined : "4 4"}
       fill="none"
       style={edgeInteractive ? undefined : "pointer-events: none"}
     />
@@ -455,10 +440,7 @@
             endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
             endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
           )}
-          fill={conn.selected
-            ? "var(--color-primary)"
-            : "var(--color-base-content)"}
-          fill-opacity={conn.selected ? 1 : 0.5}
+          fill={conn.selected ? "var(--accent)" : "var(--line-strong)"}
           style="pointer-events: none"
         />
       {/if}
@@ -476,10 +458,7 @@
               endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
               endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
             )}
-        fill={conn.selected
-          ? "var(--color-primary)"
-          : "var(--color-base-content)"}
-        fill-opacity={conn.selected ? 1 : 0.5}
+        fill={conn.selected ? "var(--accent)" : "var(--line-strong)"}
         style="pointer-events: none"
       />
     {/if}
@@ -592,15 +571,19 @@
               {`${port.label} (${port.role}, ${port.protocol || "untyped"}) — drag to move${port.label.includes("/") ? "" : ", Alt+drag to connect"}`}
             </title>
           </circle>
-          <circle
-            r="4"
-            fill={portFill(port.role)}
-            fill-opacity={hovered ? 1 : 0.85}
-            stroke="var(--color-base-100)"
-            stroke-width={hovered ? 2 : 1.5}
-            style="pointer-events: none; transform-box: fill-box; transform-origin: center; transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), fill-opacity 150ms ease-out, stroke-width 150ms ease-out; transform: scale({hovered
-              ? 1.4
-              : 1})"
+          <!-- CanvasNode: a 7px square pin on the outline, bg-filled with a
+               line-strong stroke; hover marks it in accent. The role is in
+               the tooltip, not a color. -->
+          <rect
+            data-testid="diagram-port-pin"
+            x="-3.5"
+            y="-3.5"
+            width="7"
+            height="7"
+            fill={hovered ? "var(--accent)" : "var(--bg)"}
+            stroke={hovered ? "var(--accent)" : "var(--line-strong)"}
+            stroke-width="1"
+            style="pointer-events: none; transition: fill 100ms ease-out, stroke 100ms ease-out"
           />
         {/if}
       </g>
@@ -644,12 +627,9 @@
         y={hit.y}
         width={hit.width}
         height={hit.height}
-        rx="3"
         fill="none"
-        stroke="var(--color-primary)"
-        stroke-opacity={SELECTION_OUTLINE_OPACITY}
-        stroke-width="1.5"
-        stroke-dasharray={SELECTION_OUTLINE_DASHARRAY}
+        stroke="var(--accent)"
+        stroke-width="1"
         style="pointer-events: none"
       />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -659,7 +639,7 @@
         y={hit.y}
         width={CORNER_HANDLE_SIZE}
         height={CORNER_HANDLE_SIZE}
-        fill="var(--color-primary)"
+        fill="var(--accent)"
         fill-opacity="0.9"
         style="cursor: nesw-resize"
         onmousedown={onNoteResizePointerDown
@@ -672,9 +652,7 @@
       x={note.x}
       y={note.y}
       scale={note.scale}
-      fill={note.selected
-        ? "var(--color-primary)"
-        : "var(--color-base-content)"}
+      fill={note.selected ? "var(--accent)" : "var(--ink)"}
     />
   </g>
 {/each}
@@ -687,9 +665,9 @@
       y={overlay.box.y}
       width={overlay.box.width}
       height={overlay.box.height}
-      fill="var(--color-primary)"
+      fill="var(--accent)"
       fill-opacity="0.15"
-      stroke="var(--color-primary)"
+      stroke="var(--accent)"
       stroke-width="1"
       style="pointer-events: none"
     />
@@ -704,7 +682,7 @@
         overlay.orientation,
       )}
       fill="none"
-      stroke="var(--color-primary)"
+      stroke="var(--accent)"
       stroke-width="2"
       stroke-dasharray="4 4"
       marker-end="url(#{markerId})"

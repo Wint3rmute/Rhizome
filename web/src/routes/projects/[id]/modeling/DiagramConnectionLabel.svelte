@@ -32,16 +32,16 @@
 
   // Fallback estimate until measurement lands (first frame). ~6px per glyph
   // at 10px font (port labels use 5.2 at 9px).
-  let textW = $derived(measured ?? label.length * 6);
-  const padX = 5;
-  const boxH = 15;
+  let textW = $derived(measured ?? label.length * 7);
+  const padX = 6;
+  const boxH = 17;
   // Baseline-relative: ~11px above baseline, ~4px below for 10px font.
-  let boxY = $derived(y - 11);
+  let boxY = $derived(y - 12);
   let boxX = $derived(x - textW / 2 - padX);
   let boxW = $derived(textW + padX * 2);
-  let fill = $derived(
-    selected ? "var(--color-primary)" : "var(--color-base-content)",
-  );
+  // CanvasNode: a square mono uppercase label on `surface` with a hairline
+  // border, outlined in accent while its connection is selected.
+  let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
 </script>
 
 <rect
@@ -49,8 +49,9 @@
   y={boxY}
   width={boxW}
   height={boxH}
-  rx="4"
-  {fill}
+  fill="var(--surface)"
+  {stroke}
+  stroke-width="1"
   style="pointer-events: none"
 />
 <text
@@ -59,7 +60,11 @@
   {y}
   text-anchor="middle"
   font-size="10"
-  fill="var(--color-base-200)"
+  font-family="var(--font-mono)"
+  font-weight="500"
+  letter-spacing="0.06em"
+  fill="var(--ink)"
+  style:text-transform="uppercase"
   style="pointer-events: none; user-select: none"
 >
   {label}

@@ -568,20 +568,20 @@ export const StyleTabEditsTheComponent: Story = {
     await expect(style.getByLabelText(/^border$/i)).toHaveValue("solid");
     await expect(style.getByLabelText(/^font$/i)).toHaveValue("unstyled");
 
-    await userEvent.selectOptions(style.getByLabelText(/^color$/i), "warning");
+    await userEvent.selectOptions(style.getByLabelText(/^color$/i), "amber");
     await userEvent.selectOptions(style.getByLabelText(/^border$/i), "dashed");
     await userEvent.selectOptions(style.getByLabelText(/^font$/i), "bold");
 
     // Persisted to the model file, on the definition and not on an instance.
     // Matched with a whitespace-tolerant pattern: the serializer aligns `=`
-    // within a block, so an exact `color        = "warning"` would be
+    // within a block, so an exact `color        = "amber"` would be
     // asserting a formatter property instead of the edit.
     const readModel = async (): Promise<string> =>
       await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile("main.hcl");
 
     await waitFor(async () => {
       const hcl = await readModel();
-      await expect(hcl).toMatch(/color\s+= "warning"/);
+      await expect(hcl).toMatch(/color\s+= "amber"/);
       await expect(hcl).toMatch(/border\s+= "dashed"/);
       await expect(hcl).toMatch(/font\s+= "bold"/);
     });
@@ -593,7 +593,7 @@ export const StyleTabEditsTheComponent: Story = {
       hcl.indexOf('component "styled-module"'),
       hcl.indexOf('system "demo-system"'),
     );
-    await expect(block).toMatch(/color\s+= "warning"/);
+    await expect(block).toMatch(/color\s+= "amber"/);
     await expect(block).toMatch(/font\s+= "bold"/);
   },
 };
@@ -621,7 +621,7 @@ export const StyleTabEditsTheSystem: Story = {
     await expect(style.queryByLabelText(/^font$/i)).toBeNull();
 
     // Type an icon name into the autocomplete and commit it.
-    const iconInput = style.getByLabelText(/fontawesome/i);
+    const iconInput = style.getByLabelText(/lucide/i);
     await userEvent.click(iconInput);
     await userEvent.clear(iconInput);
     await userEvent.type(iconInput, "microchip");

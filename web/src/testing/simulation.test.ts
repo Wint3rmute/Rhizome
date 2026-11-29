@@ -8,7 +8,7 @@ import {
 const FIXTURES = ["empty", "drone", "software-house", "apollo-11"] as const;
 type Fixture = (typeof FIXTURES)[number];
 
-const COLORS = [undefined, "primary", "success", "warning"] as const;
+const COLORS = [undefined, "violet", "green", "amber"] as const;
 const BORDERS = [undefined, "solid", "dashed", "dotted"] as const;
 const FONTS = [undefined, "bold", "italic", "underline"] as const;
 

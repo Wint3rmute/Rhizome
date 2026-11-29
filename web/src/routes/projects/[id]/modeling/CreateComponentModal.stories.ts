@@ -37,7 +37,7 @@ const meta = {
       {
         sourceLabel: "gps-module",
         label: "gps-module",
-        icon: "location-crosshairs",
+        icon: "locate-fixed",
       },
     ],
     oncreate: fn(),

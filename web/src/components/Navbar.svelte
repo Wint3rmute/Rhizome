@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -53,8 +54,8 @@
   let activeProject = $derived(getCurrentProject());
 
   // Magnifier for the command palette button, gear for the settings button.
-  let searchIcon = $derived(resolveIcon("magnifying-glass"));
-  let settingsIcon = $derived(resolveIcon("gear"));
+  let searchIcon = $derived(resolveIcon("search"));
+  let settingsIcon = $derived(resolveIcon("settings"));
 
   function toggleMenu() {
     isOpen = !isOpen;
@@ -175,13 +176,7 @@
             type="button"
           >
             {#if searchIcon}
-              <svg
-                viewBox={`0 0 ${searchIcon.width} ${searchIcon.height}`}
-                class="w-4 h-4 fill-current"
-                aria-hidden="true"
-              >
-                <path d={searchIcon.svgPath} />
-              </svg>
+              <Icon icon={searchIcon} class="w-4 h-4" />
             {/if}
           </button>
         {/if}
@@ -193,13 +188,7 @@
           type="button"
         >
           {#if settingsIcon}
-            <svg
-              viewBox={`0 0 ${settingsIcon.width} ${settingsIcon.height}`}
-              class="w-4 h-4 fill-current"
-              aria-hidden="true"
-            >
-              <path d={settingsIcon.svgPath} />
-            </svg>
+            <Icon icon={settingsIcon} class="w-4 h-4" />
           {/if}
         </button>
       </div>
@@ -254,13 +243,7 @@
         }}
       >
         {#if settingsIcon}
-          <svg
-            viewBox={`0 0 ${settingsIcon.width} ${settingsIcon.height}`}
-            class="w-4 h-4 fill-current shrink-0"
-            aria-hidden="true"
-          >
-            <path d={settingsIcon.svgPath} />
-          </svg>
+          <Icon icon={settingsIcon} class="w-4 h-4 shrink-0" />
         {/if}
         Settings
       </button>

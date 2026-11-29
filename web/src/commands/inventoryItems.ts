@@ -9,7 +9,7 @@
 // the match, so a system row lands exactly where it says.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import type { RawModelPayload } from "../modelView";
-import { resolveIcon } from "../iconHelper";
+import { resolveModelIcon } from "../iconHelper";
 
 export const INVENTORY_GROUP = "Inventory";
 
@@ -93,7 +93,7 @@ export function inventoryItems(
     // free-form string, so a typo or another icon set's name is a value the
     // model legitimately holds) lands here too rather than becoming an
     // empty <svg>.
-    icon: resolveIcon(entity.icon),
+    icon: resolveModelIcon(entity.icon)?.icon ?? null,
     // Searchable without being drawn: "stores" and "power" both find the
     // battery, which neither the label nor the subtitle guarantees. The
     // icon's *name* stays out of it — nobody types "battery-three-quarters"

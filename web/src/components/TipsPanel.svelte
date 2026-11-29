@@ -51,6 +51,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import { resolveIcon } from "../iconHelper";
 
@@ -63,7 +64,7 @@
 
   let { index = null }: Props = $props();
 
-  // Star glyph, resolved through the shared FontAwesome helper.
+  // Star glyph, resolved through the shared Lucide helper.
   let starIcon = $derived(resolveIcon("star"));
 
   // Computed once, at init — never re-rolled on re-render, so the tip cannot
@@ -77,13 +78,10 @@
   class="alert alert-warning alert-soft text-base-content shadow-sm"
 >
   {#if starIcon}
-    <svg
-      viewBox={`0 0 ${starIcon.width} ${starIcon.height}`}
-      class="w-5 h-5 fill-current shrink-0 self-start mt-0.5 text-warning-ink"
-      aria-hidden="true"
-    >
-      <path d={starIcon.svgPath} />
-    </svg>
+    <Icon
+      icon={starIcon}
+      class="w-5 h-5 shrink-0 self-start mt-0.5 text-warning-ink"
+    />
   {/if}
   <div class="min-w-0">
     <h2 class="font-semibold">Tips</h2>

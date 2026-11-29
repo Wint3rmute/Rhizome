@@ -9,26 +9,27 @@ export type FontStyle = "bold" | "italic" | "underline";
 // Explicit "no value" sentinels the inspector sends for its reset options
 // (and the read model normalizes to). `undefined` means "untouched" on the
 // wire and empty strings predate the inspector, so neither can spell a
-// clear — these do. Colors stay open (hex/CSS passthrough is real), so the
-// types keep `(string & {})`: known values get autocomplete, anything else
-// still typechecks and passes through to CSS.
+// clear — these do. The stored types keep `(string & {})` because a model
+// read from disk can hold anything; the compiler refuses a color outside the
+// palette (E023) and the renderer draws it uncolored.
 export const DEFAULT_COLOR = "default";
 export const DEFAULT_FONT = "unstyled";
 
 export type ComponentColor = ColorOption | typeof DEFAULT_COLOR | (string & {});
 export type ComponentFont = FontStyle | typeof DEFAULT_FONT | (string & {});
 
-// The limited set of color choices offered by the inspector. Each maps to a
-// daisyUI theme token, so the rendered color follows the active theme (and
-// automatically adapts to dark mode) instead of being a fixed CSS color.
+// The model palette (SPEC.md §2.3): the closed set of component colors, in
+// palette order. Each is a per-theme token in app.css (`--blue`, …), so the
+// drawn color follows the theme. They are only ever a 1px line (outline and
+// icon), never a fill, and are separate from the status colors.
 export const COLOR_OPTIONS = [
-  "primary",
-  "secondary",
-  "accent",
-  "success",
-  "warning",
-  "error",
-  "info",
+  "blue",
+  "teal",
+  "green",
+  "amber",
+  "red",
+  "violet",
+  "magenta",
 ] as const;
 
 export type ColorOption = (typeof COLOR_OPTIONS)[number];
@@ -73,38 +74,6 @@ export interface SvgFont {
   textDecoration?: string;
 }
 
-// Presentation of the selection outline drawn on top of a selected node.
-// A partially-transparent dotted outline (rather than a solid bold border) so
-// the node's own border style stays visible and isn't obscured by the
-// selection indicator.
-export const SELECTION_OUTLINE_OPACITY = 0.75;
-export const SELECTION_OUTLINE_DASHARRAY = "1.5 3";
-
-// Fraction of the node's *shorter* side by which the selection outline is
-// enlarged beyond the node's own box, so the outline sits slightly outside the
-// node's border while staying centered on the same place. Basing it on the
-// shorter side keeps the gap uniform (a wide-but-short node gets the same
-// outline clearance on all four sides). Tweak this in a dev build to tune the
-// visual gap.
-export const SELECTION_OUTLINE_SCALE = 0.05;
-
-// Returns the selection outline's rect for a node of the given size, expanded
-// by SELECTION_OUTLINE_SCALE of the shorter side on each axis and centered on
-// the node's origin. Coordinates are relative to the node's top-left corner
-// (the caller renders this inside a `translate(x, y)` group).
-export function selectionOutlineRect(
-  width: number,
-  height: number,
-): { x: number; y: number; width: number; height: number } {
-  const expansion = Math.min(width, height) * SELECTION_OUTLINE_SCALE;
-  return {
-    x: -expansion / 2,
-    y: -expansion / 2,
-    width: width + expansion,
-    height: height + expansion,
-  };
-}
-
 export function isColorOption(c: string): c is ColorOption {
   return (COLOR_OPTIONS as readonly string[]).includes(c);
 }
@@ -127,13 +96,12 @@ export function toBorderStyle(border: string | undefined): BorderStyle {
   return border === "dashed" || border === "dotted" ? border : "solid";
 }
 
-// Maps a stored color to an SVG stroke value. daisyUI tokens become CSS
-// variables (so they follow the theme / dark mode); anything else is passed
-// through as-is (hex or named CSS color). The explicit default (and empty
-// values) map to no stroke so the renderer falls back.
+// Maps a stored color to an SVG stroke value: a model color becomes its
+// palette token (so it follows the theme). Anything else — no color, the
+// explicit default, or a value the compiler refuses — maps to no stroke, and
+// the renderer draws the uncolored outline.
 export function colorToSvgStroke(color?: string): string | undefined {
-  if (!color || color === DEFAULT_COLOR) return undefined;
-  return isColorOption(color) ? `var(--color-${color})` : color;
+  return color && isColorOption(color) ? `var(--${color})` : undefined;
 }
 
 // Maps a border style to an SVG stroke dash-array. Solid (and any unknown

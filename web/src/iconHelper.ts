@@ -1,124 +1,88 @@
-// Helper module for resolving and rendering FontAwesome solid SVG icons.
+// Lucide icons (lucide-static, ISC licence): the one icon set for the UI and
+// for the icons users put on their model components (`icon = "<name>"`).
+//
+// Icons are line drawings on a 24-unit grid, drawn by `Icon.svelte` in
+// `currentColor` with round caps and joins. Since 0.17.0 a model's `icon`
+// takes a Lucide name only: Font Awesome names were migrated once (see the
+// design system's `fa-to-lucide.json`) and are not aliased.
 
-import * as solidIcons from "@fortawesome/free-solid-svg-icons";
+import iconNodes from "lucide-static/icon-nodes.json";
+import iconTags from "lucide-static/tags.json";
+
+/** One SVG element of an icon: its tag and attributes. */
+export type IconElement = [tag: string, attrs: Record<string, string>];
 
 export interface ResolvedIcon {
-  width: number;
-  height: number;
-  svgPath: string;
+  /** The Lucide name. */
+  name: string;
+  /** The SVG elements to draw inside a `0 0 24 24` viewBox. */
+  nodes: IconElement[];
 }
 
-function toSvgPath(rawPath: string | string[]): string {
-  return Array.isArray(rawPath) ? rawPath.join(" ") : rawPath;
-}
+const NODES = iconNodes as unknown as Record<string, IconElement[]>;
+const TAGS = iconTags as Record<string, string[]>;
 
-/**
- * Normalizes an icon name (e.g. "microchip", "fa-microchip", "battery-full", "faServer")
- * into the FontAwesome export name (e.g. "faMicrochip", "faBatteryFull", "faServer").
- */
-export function normalizeIconName(name: string): string {
-  if (!name) return "";
-  let clean = name.trim();
-  if (clean.startsWith("fa-")) {
-    clean = clean.slice(3);
-  } else if (
-    clean.startsWith("fa") &&
-    clean.length > 2 &&
-    clean.charAt(2) === clean.charAt(2).toUpperCase()
-  ) {
-    clean = clean.slice(2);
-  }
+/** What a model icon with an unknown name is drawn as. */
+export const UNKNOWN_ICON_NAME = "package";
 
-  // Convert kebab-case or snake_case to PascalCase with 'fa' prefix
-  const pascal = clean
-    .split(/[-_\s]+/)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
+/** Every Lucide icon name, sorted. */
+export const ALL_ICON_NAMES: string[] = Object.keys(NODES).sort();
 
-  return `fa${pascal}`;
-}
-
-/**
- * Resolves an icon name into SVG geometry (width, height, path) if valid.
- */
+/** The icon called `name` (trimmed), or `null` when there is none. */
 export function resolveIcon(name?: string | null): ResolvedIcon | null {
-  if (!name) return null;
-  const exportKey = normalizeIconName(name);
-  const iconDef = (solidIcons as Record<string, unknown>)[exportKey] as
-    | { icon: [number, number, unknown[], string, string | string[]] }
-    | undefined;
+  const key = name?.trim();
+  if (!key) return null;
+  const nodes = NODES[key];
+  return nodes ? { name: key, nodes } : null;
+}
 
-  if (iconDef && Array.isArray(iconDef.icon)) {
-    const icon = iconDef.icon as
-      | [number, number, unknown[], string, string | string[]]
-      | [number, number, unknown[], string, string | string[], unknown];
-    const [, , , , svgPath] = icon;
-    return {
-      width: icon[0],
-      height: icon[1],
-      svgPath: toSvgPath(svgPath),
-    };
-  }
+/** Resolves `name`, which must exist: for the UI's own icons. */
+function builtin(name: string): ResolvedIcon {
+  const icon = resolveIcon(name);
+  if (!icon) throw new Error(`missing Lucide icon "${name}"`);
+  return icon;
+}
 
-  return null;
+/**
+ * A model component's icon. A name Lucide doesn't know draws the `package`
+ * placeholder, with `known: false` so the inspector can mark the field.
+ * `null` when the component has no icon.
+ */
+export function resolveModelIcon(
+  name?: string | null,
+): { icon: ResolvedIcon; known: boolean } | null {
+  if (!name?.trim()) return null;
+  const icon = resolveIcon(name);
+  return icon
+    ? { icon, known: true }
+    : { icon: builtin(UNKNOWN_ICON_NAME), known: false };
 }
 
 // Built-in file-tree icons (the folder/file glyphs FileTree renders).
-export const folderIcon: ResolvedIcon = {
-  width: solidIcons.faFolder.icon[0],
-  height: solidIcons.faFolder.icon[1],
-  svgPath: toSvgPath(solidIcons.faFolder.icon[4]),
-};
-
-export const folderOpenIcon: ResolvedIcon = {
-  width: solidIcons.faFolderOpen.icon[0],
-  height: solidIcons.faFolderOpen.icon[1],
-  svgPath: toSvgPath(solidIcons.faFolderOpen.icon[4]),
-};
-
-export const fileCodeIcon: ResolvedIcon = {
-  width: solidIcons.faFileCode.icon[0],
-  height: solidIcons.faFileCode.icon[1],
-  svgPath: toSvgPath(solidIcons.faFileCode.icon[4]),
-};
-
-// All available FontAwesome solid icon names in kebab-case
-export const ALL_ICON_NAMES: string[] = Object.keys(solidIcons)
-  .filter(
-    (key) =>
-      key.startsWith("fa") &&
-      key.length > 2 &&
-      key.charAt(2) === key.charAt(2).toUpperCase() &&
-      key !== "fas",
-  )
-  .map((key) => {
-    const nameWithoutFa = key.slice(2);
-    return nameWithoutFa.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-  })
-  .sort();
+export const folderIcon = builtin("folder");
+export const folderOpenIcon = builtin("folder-open");
+export const fileCodeIcon = builtin("file-code");
 
 /**
- * Searches available FontAwesome solid icons matching query substring.
+ * Icons for the picker: names containing `query` first, then icons whose
+ * Lucide keywords (`tags.json`) contain it, each icon once, up to `limit`.
  */
 export function searchIcons(
   query?: string | null,
   limit = 8,
 ): { name: string; icon: ResolvedIcon }[] {
-  if (!query || query.trim().length === 0) {
-    return [];
-  }
-  const q = query.toLowerCase().trim().replace(/^fa-?/, "");
-  const results: { name: string; icon: ResolvedIcon }[] = [];
+  const q = query?.toLowerCase().trim();
+  if (!q) return [];
 
+  const names: string[] = [];
   for (const name of ALL_ICON_NAMES) {
-    if (name.includes(q)) {
-      const icon = resolveIcon(name);
-      if (icon) {
-        results.push({ name, icon });
-        if (results.length >= limit) break;
-      }
-    }
+    if (names.length >= limit) break;
+    if (name.includes(q)) names.push(name);
   }
-
-  return results;
+  for (const name of ALL_ICON_NAMES) {
+    if (names.length >= limit) break;
+    if (name.includes(q)) continue;
+    if (TAGS[name]?.some((tag) => tag.includes(q))) names.push(name);
+  }
+  return names.map((name) => ({ name, icon: builtin(name) }));
 }

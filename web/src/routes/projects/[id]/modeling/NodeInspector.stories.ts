@@ -60,7 +60,7 @@ export const Styled: Story = {
     component: {
       ...meta.args.component,
       icon: "microchip",
-      color: "#ff0000",
+      color: "red",
       border: "dashed",
       font: "bold",
     },

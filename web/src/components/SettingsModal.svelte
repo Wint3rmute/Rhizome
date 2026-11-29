@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { getSelection, setSelection } from "../ThemeState.svelte";
   import type { ThemeSelection } from "../theme";
   import {
@@ -28,7 +29,7 @@
     onstarttour?: () => void;
   } = $props();
 
-  const tourIcon = resolveIcon("question");
+  const tourIcon = resolveIcon("circle-question-mark");
 
   const THEME_OPTIONS: { value: ThemeSelection; label: string }[] = [
     { value: "auto", label: "Auto (follow browser)" },
@@ -184,13 +185,7 @@
             aria-label="Start the guided tour"
           >
             {#if tourIcon}
-              <svg
-                viewBox={`0 0 ${tourIcon.width} ${tourIcon.height}`}
-                class="w-4 h-4 fill-current"
-                aria-hidden="true"
-              >
-                <path d={tourIcon.svgPath} />
-              </svg>
+              <Icon icon={tourIcon} class="w-4 h-4" />
             {/if}
             Start tour
           </button>

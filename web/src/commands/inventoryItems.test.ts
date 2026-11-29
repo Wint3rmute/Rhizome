@@ -22,7 +22,7 @@ const MODEL: RawModelPayload = {
     {
       label: "battery",
       full_name: "Stores power",
-      icon: "battery-three-quarters",
+      icon: "battery-medium",
       tags: ["power"],
     },
     { label: "flight-controller", full_name: "Flies the thing" },
@@ -169,11 +169,11 @@ describe("inventoryItems", () => {
 
   it("draws the definition's own icon, where a command row draws its glyph", () => {
     // The same leading slot, filled from the model rather than from the
-    // page list. A component's icon is a FontAwesome *name*, so the row
-    // carries resolved geometry and the shell never learns what a
-    // "battery-three-quarters" is — it only draws the path it is handed.
+    // page list. A component's icon is a Lucide *name*, so the row carries
+    // the resolved icon and the shell never learns what a "battery-medium"
+    // is — it only draws the elements it is handed.
     const [battery, , barometer] = inventoryItems(entities, () => {});
-    expect(battery?.icon).toEqual(resolveIcon("battery-three-quarters"));
+    expect(battery?.icon).toEqual(resolveIcon("battery-medium"));
     expect(barometer?.icon).toEqual(resolveIcon("gauge"));
   });
 
@@ -185,10 +185,10 @@ describe("inventoryItems", () => {
     expect(controller?.icon).toBeNull();
   });
 
-  it("keeps the slot empty for an icon name that resolves to no icon", () => {
-    // `icon` is a free-form string in the schema, so a typo or an icon from
-    // another icon set is a value the model legitimately holds. It must not
-    // become an empty <svg> on the row.
+  it("draws the package placeholder for an icon name Lucide doesn't know", () => {
+    // `icon` is a free-form string in the schema, so a typo or an unmigrated
+    // Font Awesome name is a value the model legitimately holds. Like the
+    // diagram, the row draws `package` for it rather than an empty <svg>.
     const [broken] = inventoryItems(
       [
         {
@@ -201,7 +201,7 @@ describe("inventoryItems", () => {
       ],
       () => {},
     );
-    expect(broken?.icon).toBeNull();
+    expect(broken?.icon).toEqual(resolveIcon("package"));
   });
 
   it("gives every row a distinct id, since the list is keyed on it", () => {

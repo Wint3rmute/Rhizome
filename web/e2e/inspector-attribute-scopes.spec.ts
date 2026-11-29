@@ -105,7 +105,7 @@ test("a style edit rewrites the model and an alignment edit rewrites the view", 
 }) => {
   const id = await openInspector(page, "E2E inspector destinations");
 
-  await page.locator("#comp-color-input").selectOption("warning");
+  await page.locator("#comp-color-input").selectOption("amber");
   await page.getByRole("button", { name: "Top-left", exact: true }).click();
 
   // The layout write is debounced (500ms, Task 118), so wait for the view
@@ -122,7 +122,7 @@ test("a style edit rewrites the model and an alignment edit rewrites the view", 
 
   const files = await storedFiles(page);
   const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
-  expect(model).toMatch(/color\s+= "warning"/);
+  expect(model).toMatch(/color\s+= "amber"/);
 
   // ...and each file carries only its own half. A color leaking into the view
   // would be invisible on screen until the file was opened.
@@ -135,7 +135,7 @@ test("the Inventory Style tab writes to the model, not the view", async ({
   page,
 }) => {
   const id = await openInspector(page, "E2E inventory style write");
-  await page.locator("#comp-color-input").selectOption("accent");
+  await page.locator("#comp-color-input").selectOption("teal");
 
   await page.goto(`/projects/${id}/inventory/e2e-scopes`);
   const pane = page.getByTestId("inventory-detail-pane");
@@ -144,7 +144,7 @@ test("the Inventory Style tab writes to the model, not the view", async ({
 
   // The value Modeling set is the value the tab opens on — the same model,
   // read through a different projection.
-  await expect(pane.locator("#comp-color-input")).toHaveValue("accent");
+  await expect(pane.locator("#comp-color-input")).toHaveValue("teal");
 
   await pane.locator("#comp-border-input").selectOption("dotted");
 
@@ -160,7 +160,7 @@ test("the Inventory Style tab writes to the model, not the view", async ({
 
   const files = await storedFiles(page);
   const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
-  expect(model).toMatch(/color\s+= "accent"/);
+  expect(model).toMatch(/color\s+= "teal"/);
   expect(model).toMatch(/border\s+= "dotted"/);
   // The definition is what the Inventory addresses, so the edit has to land
   // on the definition block and not on an instance of it.
