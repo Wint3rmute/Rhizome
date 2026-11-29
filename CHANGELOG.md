@@ -24,6 +24,7 @@
 
 ### Fix
 
+- **web**: draw & < > and quotes in annotation text as typed
 - **server**: stop waiting on a stalled Sentry upload and log a warning
 - **server**: answer 502 instead of crashing when the host has no CA certificates
 - **web**: keep a renamed component's nodes in every view
