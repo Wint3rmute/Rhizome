@@ -80,32 +80,6 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 ---
 
-## Task — Design 0.17.0, stage 2: buttons, status, fields and toasts
-
-Stage 2 of the 0.17.0 design system
-(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
-stage 1 merged.
-
-1. Restyle `.btn` and `.badge` once in `app.css` (not per call site), per the
-   Button and Status READMEs: square, mono uppercase labels, a 1.5px ink outline
-   by default, solid primary / inverse / danger, hover inverting to `inverse`, a
-   1px press nudge (off under reduced motion); status blocks as solid `*-solid`
-   fills with near-black `on-status` text, plus the quiet tinted variant for
-   dense matrices.
-2. Map call sites: `btn-error` → danger; `badge-success/warning/error` → status
-   blocks; the diagnostics bar's `badge-outline badge-info` score → mono tabular
-   text (`SCORE 84%`).
-3. Fields per the Field README: square inputs and selects on `sunken`, square
-   toggle, 2px checkboxes.
-4. Toasts (`ToastContainer.svelte`, `ToastState.svelte.ts`) per the Toast
-   README: the four levels map to the four status marks (info = ink outline);
-   warnings and errors stay until dismissed.
-
-**Done when:** no rounded or soft-filled button or badge remains, e2e tests
-pass, and the VRT baselines are refreshed and reviewed.
-
----
-
 ## Task — Design 0.17.0, stage 3: model palette, Lucide icons, diagram, code editor
 
 Stage 3 of the 0.17.0 design system
