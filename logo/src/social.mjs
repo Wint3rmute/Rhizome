@@ -4,7 +4,9 @@
 // screenshots of the app (captured by social-shots.mjs). The lockup is the
 // committed SVG, so the brand cannot drift from this image.
 //
-// Run through `just assets`: it provides Chromium.
+// Run through `just assets`: it provides Chromium, and Inter (the brand sans)
+// via INTER_VARIABLE, embedded as a webfont so the text never depends on
+// the fonts installed where it renders.
 //
 //   node src/social.mjs --out renders/social/social-preview.png
 
@@ -22,11 +24,13 @@ const H = 640;
 
 const dataUrl = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
 
-export function composeHtml({ lockup, gradient, back, front }) {
+export function composeHtml({ lockup, gradient, back, front, font }) {
+  const fontFace = font ? `@font-face{font-family:Inter;src:url(${font}) format('truetype');font-weight:100 900}` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
+  ${fontFace}
   html,body{margin:0}
   body{width:${W}px;height:${H}px;overflow:hidden;position:relative;
-       background:url(${gradient}) center/cover;font-family:Roboto,Inter,'Helvetica Neue',Arial,sans-serif}
+       background:url(${gradient}) center/cover;font-family:Inter,'Helvetica Neue',Arial,sans-serif}
   /* the gradient is pale: a veil keeps the dark text and shots crisp */
   .veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,.55) 0,rgba(255,255,255,.2) 45%,rgba(255,255,255,0) 70%)}
   .lockup{position:absolute;left:72px;top:206px;width:400px}
@@ -46,12 +50,13 @@ export function composeHtml({ lockup, gradient, back, front }) {
   </body></html>`;
 }
 
-export async function renderSocial({ out, shots, lockupSvg, gradientJpg }) {
+export async function renderSocial({ out, shots, lockupSvg, gradientJpg, fontTtf }) {
   const html = composeHtml({
     lockup: dataUrl(lockupSvg, 'image/svg+xml'),
     gradient: dataUrl(gradientJpg, 'image/jpeg'),
     back: dataUrl(path.join(shots, 'drone-overview.png'), 'image/png'),
     front: dataUrl(path.join(shots, 'drone-main.png'), 'image/png'),
+    font: fontTtf ? dataUrl(fontTtf, 'font/ttf') : null,
   });
   const browser = await chromium.launch();
   try {
@@ -76,5 +81,6 @@ if (isCLI) {
     shots: opt('shots', path.join(here, '../renders/social/shots')),
     lockupSvg: opt('lockup', path.join(here, '../renders/molecule/lockup-ref.svg')),
     gradientJpg: opt('gradient', path.join(here, '../../web/assets/landing-gradient.jpg')),
+    fontTtf: opt('font', process.env.INTER_VARIABLE),
   });
 }

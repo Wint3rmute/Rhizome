@@ -1,4 +1,4 @@
-// lockup.mjs — "<mark> Rhizome" lockup: paper.js mark + Roboto Bold wordmark as outlines.
+// lockup.mjs — "<mark> Rhizome" lockup: paper.js mark + Inter Display Bold wordmark as outlines.
 // Text is converted to paths (opentype.js) so the SVG needs no webfont —
 // what you see in resvg/browser is the final artifact.
 //
@@ -24,10 +24,10 @@ const markPath = get('mark', 'renders/paper-rhizome-001.svg');
 const outPath = get('out', 'renders/lockup-001.svg');
 const text = get('text', 'Rhizome');
 const fill = get('fill', '#000'); // '#fff' for the dark-background variant
-// Roboto Bold comes from nixpkgs: the `assets` task in nix/tasks.nix exports ROBOTO_BOLD.
-const fontPath = get('font', process.env.ROBOTO_BOLD);
+// Inter Display Bold comes from nixpkgs: the `assets` task in nix/tasks.nix exports WORDMARK_FONT.
+const fontPath = get('font', process.env.WORDMARK_FONT);
 if (!fontPath) {
-  console.error('No font: set ROBOTO_BOLD (`nix run .#assets` sets it) or pass --font <path-to-Roboto-Bold.ttf>');
+  console.error('No font: set WORDMARK_FONT (`nix run .#assets` sets it) or pass --font <path-to-InterDisplay-Bold.ttf>');
   process.exit(1);
 }
 const fontSize = parseFloat(get('font-size', '200'));
@@ -42,7 +42,7 @@ const upm = font.unitsPerEm;
 const capH = ((font.tables.os2 && font.tables.os2.sCapHeight) || 0.71 * upm) * (fontSize / upm);
 
 // --- wordmark outlines, baseline at y=0, starting x=0 ---
-// NOTE: font.getPath() runs full GSUB shaping and crashes on Roboto's ccmp lookup
+// NOTE: font.getPath() runs full GSUB shaping, which crashed on Roboto's ccmp lookup
 // (opentype.js lacks substFormat 2). Manual per-glyph layout avoids shaping entirely.
 const { Path: OPath } = pkg;
 const scale = fontSize / font.unitsPerEm;
