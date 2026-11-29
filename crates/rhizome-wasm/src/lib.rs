@@ -683,14 +683,14 @@ impl ComponentJS {
         self.full_name.clone()
     }
 
-    /// Optional `FontAwesome` icon name.
+    /// Optional Lucide icon name.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn icon(&self) -> Option<String> {
         self.icon.clone()
     }
 
-    /// Optional border color.
+    /// Optional model color: one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn color(&self) -> Option<String> {

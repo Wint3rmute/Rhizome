@@ -516,7 +516,7 @@ component "cm-optics" {
 
 component "cm-rcs" {
   full_name = "Command Module Reaction Control System (12x 93-lbf monomethylhydrazine/N2O4 thrusters for re-entry)"
-  icon        = "arrows-to-circle"
+  icon        = "locate"
   tags        = ["csm", "propulsion", "rcs"]
   leaf        = true
 
@@ -532,7 +532,7 @@ component "cm-rcs" {
 component "command-module" {
   full_name = "Apollo Command Module (CM-107 'Columbia') Crew Compartment and PGNCS Avionics"
   icon        = "satellite"
-  color       = "info"
+  color       = "blue"
   tags        = ["csm", "cm", "spacecraft"]
 
   instance "agc" { source = "cm-agc" }
@@ -615,7 +615,7 @@ component "instrument-unit" {
 
 component "lm-aps-propellant-tanks" {
   full_name = "Ascent stage hypergolic Aerozine-50 and N2O4 propellant storage tanks"
-  icon        = "gas-pump"
+  icon        = "fuel"
   tags        = ["lm", "ascent", "propellant", "tanks"]
   leaf        = true
 
@@ -630,7 +630,7 @@ component "lm-aps-propellant-tanks" {
 
 component "lm-ascent-propulsion" {
   full_name = "Ascent Propulsion System (APS - Bell Aerosystems 3,500 lbf fixed-thrust hypergolic engine)"
-  icon        = "fire"
+  icon        = "flame"
   tags        = ["lm", "ascent", "propulsion"]
   leaf        = true
 
@@ -645,7 +645,7 @@ component "lm-ascent-propulsion" {
 
 component "lm-batteries" {
   full_name = "Silver-Zinc primary batteries (4x descent stage 400 Ah batteries + 2x ascent stage 296 Ah)"
-  icon        = "battery-three-quarters"
+  icon        = "battery-medium"
   tags        = ["lm", "eps", "power"]
   leaf        = true
 
@@ -660,7 +660,7 @@ component "lm-batteries" {
 
 component "lm-cabin" {
   full_name = "Ascent stage pressurized crew cabin, stand-up astronaut stations, and overhead docking drogue"
-  icon        = "user-astronaut"
+  icon        = "user-round"
   font        = "italic"
   tags        = ["lm", "ascent", "crew"]
   leaf        = true
@@ -707,7 +707,7 @@ component "lm-comms-subsystem" {
 
 component "lm-descent-propulsion" {
   full_name = "Descent Propulsion System (DPS - TRW throttleable 1,050 to 9,850 lbf engine for lunar landing)"
-  icon        = "fire"
+  icon        = "flame"
   tags        = ["lm", "descent", "propulsion", "landing"]
   leaf        = true
 
@@ -722,7 +722,7 @@ component "lm-descent-propulsion" {
 
 component "lm-dps-propellant-tanks" {
   full_name = "Descent stage propellant tanks (4x large cylindrical Aerozine-50 and N2O4 tanks)"
-  icon        = "gas-pump"
+  icon        = "fuel"
   tags        = ["lm", "descent", "propellant", "tanks"]
   leaf        = true
 
@@ -830,7 +830,7 @@ component "lm-lgc" {
 
 component "lm-rcs-quads" {
   full_name = "LM RCS (4x Marquardt 100-lbf thruster clusters mounted on ascent stage)"
-  icon        = "arrows-to-dot"
+  icon        = "locate-fixed"
   tags        = ["lm", "ascent", "rcs"]
   leaf        = true
 
@@ -846,7 +846,7 @@ component "lm-rcs-quads" {
 component "lunar-module-ascent" {
   full_name = "Apollo Lunar Module Ascent Stage (Cabin, LGC, DSKY, IMU, APS, and Comms)"
   icon        = "moon"
-  color       = "success"
+  color       = "green"
   tags        = ["lm", "ascent"]
 
   instance "aps" { source = "lm-ascent-propulsion" }
@@ -903,8 +903,8 @@ component "lunar-module-ascent" {
 
 component "lunar-module-descent" {
   full_name = "Apollo Lunar Module Descent Stage (Throttleable DPS Engine, Landing Radar, Batteries)"
-  icon        = "circle-down"
-  color       = "warning"
+  icon        = "circle-arrow-down"
+  color       = "amber"
   tags        = ["lm", "descent"]
 
   instance "batteries" { source = "lm-batteries" }
@@ -925,8 +925,8 @@ component "lunar-module-descent" {
 
 component "mission-control-center" {
   full_name = "Manned Space Flight Network (MSFN) & Houston Mission Control Center (MCC)"
-  icon        = "tower-broadcast"
-  color       = "accent"
+  icon        = "radio-tower"
+  color       = "teal"
   border      = "dashed"
   tags        = ["ground", "telemetry"]
   leaf        = true
@@ -951,7 +951,7 @@ component "mission-control-center" {
 component "saturn-v-stack" {
   full_name = "Saturn V Launch Vehicle Stack (S-IC First Stage, S-II Second Stage, S-IVB Third Stage, Instrument Unit)"
   icon        = "rocket"
-  color       = "primary"
+  color       = "violet"
   tags        = ["saturn-v", "launch-vehicle"]
 
   instance "iu" { source = "instrument-unit" }
@@ -987,7 +987,7 @@ component "saturn-v-stack" {
 component "service-module" {
   full_name = "Apollo Service Module (SM-107) Propulsion, Fuel Cells, Cryogenics, and High Gain Antenna"
   icon        = "solar-panel"
-  color       = "secondary"
+  color       = "magenta"
   tags        = ["csm", "sm", "spacecraft"]
 
   instance "cryo-tanks" { source = "sm-cryogenic-storage" }
@@ -1080,7 +1080,7 @@ component "sm-high-gain-antenna" {
 
 component "sm-rcs-quads" {
   full_name = "Service Module RCS (4x quads of Marquardt R-4D 100-lbf thrusters for translation & attitude)"
-  icon        = "arrows-to-dot"
+  icon        = "locate-fixed"
   tags        = ["csm", "sm", "rcs"]
   leaf        = true
 
@@ -1095,7 +1095,7 @@ component "sm-rcs-quads" {
 
 component "sm-service-propulsion" {
   full_name = "Service Propulsion System (Aerojet AJ10-137 engine, 20,500 lbf, LOI / TEI burns)"
-  icon        = "fire"
+  icon        = "flame"
   tags        = ["csm", "sm", "propulsion"]
   leaf        = true
 
@@ -1110,7 +1110,7 @@ component "sm-service-propulsion" {
 
 component "sm-sps-propellant-tanks" {
   full_name = "Service Propulsion System Aerozine-50 fuel and N2O4 oxidizer storage tanks"
-  icon        = "gas-pump"
+  icon        = "fuel"
   tags        = ["csm", "sm", "propellant", "tanks"]
   leaf        = true
 
@@ -1125,7 +1125,7 @@ component "sm-sps-propellant-tanks" {
 
 component "stage-s-ic" {
   full_name = "Saturn V First Stage (5x Rocketdyne F-1 engines, 7.5M lbf thrust, LOX/RP-1)"
-  icon        = "fire"
+  icon        = "flame"
   tags        = ["saturn-v", "booster", "propulsion"]
   leaf        = true
 
@@ -1140,7 +1140,7 @@ component "stage-s-ic" {
 
 component "stage-s-ii" {
   full_name = "Saturn V Second Stage (5x Rocketdyne J-2 engines, 1.15M lbf thrust, LOX/LH2)"
-  icon        = "fire"
+  icon        = "flame"
   tags        = ["saturn-v", "propulsion"]
   leaf        = true
 

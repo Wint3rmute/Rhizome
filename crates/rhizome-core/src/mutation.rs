@@ -229,9 +229,9 @@ pub struct DefinitionOptions {
     pub full_name: Option<String>,
     /// Filtering tags.
     pub tags: Option<Vec<String>>,
-    /// Optional icon name.
+    /// Optional Lucide icon name.
     pub icon: Option<String>,
-    /// Optional border color.
+    /// Optional model color: one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`.
     pub color: Option<String>,
     /// Border style (`"dashed"` / `"dotted"`; `"solid"` and empty clear it).
     pub border: Option<String>,
@@ -278,10 +278,10 @@ pub struct PatchJson {
     /// Full official name, expanding abbreviations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_name: Option<String>,
-    /// Optional icon name.
+    /// Optional Lucide icon name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// Optional border color; `"default"` clears it.
+    /// Optional model color, one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`; `"default"` clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// Border style; `"solid"` and empty clear it.
@@ -360,7 +360,7 @@ pub struct SystemPatchJson {
     /// Full official name, expanding abbreviations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_name: Option<String>,
-    /// Optional icon name.
+    /// Optional Lucide icon name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
@@ -530,12 +530,18 @@ pub struct ApplyOutcome {
 pub enum MutationError {
     /// The op itself is unusable (empty label, unknown border, …).
     InvalidInput(String),
+    /// A component color outside the model palette (E023).
+    UnknownColor(String),
 }
 
 impl MutationError {
     fn into_diagnostic(self) -> Diagnostic {
         match self {
             Self::InvalidInput(message) => Diagnostic::error(DiagnosticCode::E000, message),
+            Self::UnknownColor(color) => Diagnostic::error(
+                DiagnosticCode::E023,
+                crate::model::unknown_color_message(&color),
+            ),
         }
     }
 }
@@ -758,6 +764,16 @@ fn non_empty(value: &str) -> Option<String> {
         None
     } else {
         Some(value.to_owned())
+    }
+}
+
+/// A component color from the wire: empty or [`DEFAULT_COLOR`] clears it,
+/// a model color sets it, anything else is refused (E023).
+fn parse_color(value: &str) -> Result<Option<String>, MutationError> {
+    match value {
+        "" | DEFAULT_COLOR => Ok(None),
+        c if crate::model::is_model_color(c) => Ok(Some(c.to_owned())),
+        other => Err(MutationError::UnknownColor(other.to_owned())),
     }
 }
 
@@ -1018,7 +1034,10 @@ fn add_definition(
         inner: RawComponent {
             full_name: options.full_name.clone().and_then(|d| non_empty(&d)),
             icon: options.icon.clone().and_then(|i| non_empty(&i)),
-            color: options.color.clone().and_then(|c| non_empty(&c)),
+            color: match &options.color {
+                None => None,
+                Some(color) => parse_color(color)?,
+            },
             border: match &options.border {
                 None => None,
                 Some(border) => parse_border(border)?,
@@ -1642,11 +1661,7 @@ fn apply_patch(body: &mut RawComponent, patch: &PatchJson) -> Result<(), Mutatio
         body.icon = non_empty(icon);
     }
     if let Some(color) = &patch.color {
-        body.color = if color == DEFAULT_COLOR {
-            None
-        } else {
-            non_empty(color)
-        };
+        body.color = parse_color(color)?;
     }
     if let Some(border) = &patch.border {
         body.border = parse_border(border)?;
@@ -3436,6 +3451,7 @@ system "demo" {
 mod leaf_and_visual_tests {
     use super::{DEFAULT_COLOR, DEFAULT_FONT};
     use super::{DefinitionOptions, ModelOp, PatchJson, mutate_to_hcl};
+    use crate::diagnostics::DiagnosticCode;
 
     #[test]
     fn adding_child_clears_definition_leaf() {
@@ -3506,7 +3522,7 @@ mod leaf_and_visual_tests {
             &ModelOp::Update {
                 path: "comp".to_owned(),
                 patch: PatchJson {
-                    color: Some("#00ff00".to_owned()),
+                    color: Some("teal".to_owned()),
                     border: Some("dotted".to_owned()),
                     font: Some("italic".to_owned()),
                     ..Default::default()
@@ -3516,7 +3532,7 @@ mod leaf_and_visual_tests {
         .expect("ok")
         .hcl
         .expect("hcl");
-        assert!(hcl.contains(r##"color       = "#00ff00""##));
+        assert!(hcl.contains(r#"color       = "teal""#));
         assert!(hcl.contains(r#"border      = "dotted""#));
         assert!(hcl.contains(r#"font        = "italic""#));
 
@@ -3554,6 +3570,72 @@ mod leaf_and_visual_tests {
     }
 
     #[test]
+    fn color_outside_the_model_palette_is_refused() {
+        let hcl = mutate_to_hcl(
+            "system.hcl",
+            "",
+            &ModelOp::AddDefinition {
+                label: "comp".to_owned(),
+                options: DefinitionOptions {
+                    leaf: Some(true),
+                    ..Default::default()
+                },
+            },
+        )
+        .expect("ok")
+        .hcl
+        .expect("hcl");
+        for color in ["warning", "#00ff00", "rebeccapurple"] {
+            let update = mutate_to_hcl(
+                "system.hcl",
+                &hcl,
+                &ModelOp::Update {
+                    path: "comp".to_owned(),
+                    patch: PatchJson {
+                        color: Some(color.to_owned()),
+                        ..Default::default()
+                    },
+                },
+            );
+            let Err(diags) = update else {
+                panic!("{color}: expected a refusal, got {update:?}");
+            };
+            assert_eq!(
+                diags.iter().map(|d| d.code).collect::<Vec<_>>(),
+                vec![DiagnosticCode::E023],
+                "{color}"
+            );
+            for name in crate::model::MODEL_COLORS {
+                assert!(
+                    diags[0].message.contains(name),
+                    "{color}: {}",
+                    diags[0].message
+                );
+            }
+
+            let create = mutate_to_hcl(
+                "system.hcl",
+                "",
+                &ModelOp::AddDefinition {
+                    label: "other".to_owned(),
+                    options: DefinitionOptions {
+                        color: Some(color.to_owned()),
+                        ..Default::default()
+                    },
+                },
+            );
+            let Err(diags) = create else {
+                panic!("{color}: expected a refusal on create, got {create:?}");
+            };
+            assert_eq!(
+                diags.iter().map(|d| d.code).collect::<Vec<_>>(),
+                vec![DiagnosticCode::E023],
+                "{color}"
+            );
+        }
+    }
+
+    #[test]
     fn update_clears_visuals_on_explicit_defaults() {
         let hcl = mutate_to_hcl(
             "system.hcl",
@@ -3575,7 +3657,7 @@ mod leaf_and_visual_tests {
             &ModelOp::Update {
                 path: "comp".to_owned(),
                 patch: PatchJson {
-                    color: Some("warning".to_owned()),
+                    color: Some("amber".to_owned()),
                     border: Some("dotted".to_owned()),
                     font: Some("bold".to_owned()),
                     ..Default::default()
@@ -3585,7 +3667,7 @@ mod leaf_and_visual_tests {
         .expect("ok")
         .hcl
         .expect("hcl");
-        assert!(hcl.contains(r#"color       = "warning""#));
+        assert!(hcl.contains(r#"color       = "amber""#));
         assert!(hcl.contains(r#"border      = "dotted""#));
         assert!(hcl.contains(r#"font        = "bold""#));
 

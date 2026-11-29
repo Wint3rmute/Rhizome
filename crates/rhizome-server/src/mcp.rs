@@ -178,10 +178,10 @@ struct DefinitionOptionsJson {
     /// Filtering tags.
     #[serde(default)]
     tags: Option<Vec<String>>,
-    /// Optional icon name.
+    /// Optional Lucide icon name (e.g. `cpu`, `server`, `wifi`).
     #[serde(default)]
     icon: Option<String>,
-    /// Optional border color.
+    /// Optional model color: one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`.
     #[serde(default)]
     color: Option<String>,
     /// Border style: `solid` clears it (the default), `dashed`/`dotted` set it.
@@ -315,10 +315,10 @@ struct ComponentPatchJson {
     /// Full official name, expanding abbreviations.
     #[serde(default)]
     full_name: Option<String>,
-    /// Optional icon name.
+    /// Optional Lucide icon name (e.g. `cpu`, `server`, `wifi`).
     #[serde(default)]
     icon: Option<String>,
-    /// Optional border color; `"default"` clears it.
+    /// Optional model color, one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`; `"default"` clears it.
     #[serde(default)]
     color: Option<String>,
     /// Border style; `"solid"` clears it.
@@ -347,7 +347,7 @@ struct SystemPatchJsonMcp {
     /// Full official name, expanding abbreviations.
     #[serde(default)]
     full_name: Option<String>,
-    /// Optional icon name.
+    /// Optional Lucide icon name (e.g. `cpu`, `server`, `wifi`).
     #[serde(default)]
     icon: Option<String>,
 }

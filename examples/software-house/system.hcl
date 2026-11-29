@@ -134,7 +134,7 @@ protocol "tickets" {
 
 component "automation-qa" {
   full_name = "Test automation engineers"
-  icon        = "robot"
+  icon        = "bot"
   tags        = ["team", "testing", "technical"]
   leaf        = true
 
@@ -177,7 +177,7 @@ component "designers" {
 
 component "engineering" {
   full_name = "Product engineering department"
-  icon        = "gears"
+  icon        = "cog"
   tags        = ["department", "technical"]
 
   port "bug-in" {
@@ -219,7 +219,7 @@ component "engineering" {
 
 component "frontend-team" {
   full_name = "Web and mobile client engineers"
-  icon        = "desktop"
+  icon        = "monitor"
   tags        = ["team", "technical"]
   leaf        = true
 
@@ -328,7 +328,7 @@ component "product-managers" {
 
 component "qa" {
   full_name = "Quality assurance department"
-  icon        = "vial"
+  icon        = "test-tube"
   tags        = ["department", "technical"]
 
   port "bug-out" {

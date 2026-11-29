@@ -36,7 +36,7 @@ fn valid_sources() -> Vec<rhizome_core::Source> {
                     component "server" {
                         full_name = "HTTP server"
                         icon        = "server"
-                        color       = "#00ff00"
+                        color       = "green"
                         border      = "dashed"
                         font        = "bold"
                         tags        = []
@@ -85,7 +85,7 @@ fn components_returns_typed_wrappers() {
     assert!(server.leaf(), "server should be a leaf component");
     assert_eq!(server.full_name(), "HTTP server");
     assert_eq!(server.icon(), Some("server".to_string()));
-    assert_eq!(server.color(), Some("#00ff00".to_string()));
+    assert_eq!(server.color(), Some("green".to_string()));
     assert_eq!(server.border(), Some("dashed".to_string()));
     assert_eq!(server.font(), Some("bold".to_string()));
 }
