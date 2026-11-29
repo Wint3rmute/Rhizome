@@ -1400,7 +1400,7 @@ protocol "spi" {
 
     #[test]
     fn parse_top_level_component_visual_attributes() {
-        let src = r##"
+        let src = r#"
             component "styled" {
                 color  = "red"
                 border = "dashed"
@@ -1408,7 +1408,7 @@ protocol "spi" {
             }
             component "plain" {
             }
-        "##;
+        "#;
         let path = PathBuf::from("test.hcl");
         let raw = parse_file(src, &path).unwrap();
 

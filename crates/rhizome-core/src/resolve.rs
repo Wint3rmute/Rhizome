@@ -496,9 +496,7 @@ fn register_component_inner(
     // itself (no `source`) reports it.
     let color = match body.color.as_deref() {
         Some(c) if !crate::model::is_model_color(c) => {
-            if source.is_some() {
-                None
-            } else {
+            if source.is_none() {
                 r.push_error(
                     DiagnosticCode::E023,
                     location.as_ref(),
@@ -507,8 +505,8 @@ fn register_component_inner(
                         crate::model::unknown_color_message(c)
                     ),
                 );
-                None
             }
+            None
         }
         _ => body.color.clone(),
     };

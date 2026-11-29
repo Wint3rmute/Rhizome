@@ -1636,7 +1636,7 @@ system "s" {
 
     #[test]
     fn test_component_visual_attributes_roundtrip() {
-        let src = r##"component "danger" {
+        let src = r#"component "danger" {
     color  = "red"
     border = "dashed"
     font   = "bold"
@@ -1646,7 +1646,7 @@ system "style-demo" {
     source = "danger"
   }
 }
-"##;
+"#;
 
         let res1 = compile(&[Source {
             filename: "system.hcl".to_string(),

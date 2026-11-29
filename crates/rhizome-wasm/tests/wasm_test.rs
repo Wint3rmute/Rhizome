@@ -27,7 +27,7 @@ fn valid_sources() -> Vec<rhizome_core::Source> {
         },
         rhizome_core::Source {
             filename: "system.hcl".to_string(),
-            content: r##"
+            content: r#"
                 system "web" {
                     full_name = "Simple web system"
                     tags        = []
@@ -43,7 +43,7 @@ fn valid_sources() -> Vec<rhizome_core::Source> {
                         leaf        = true
                     }
                 }
-            "##
+            "#
             .to_string(),
         },
     ]
