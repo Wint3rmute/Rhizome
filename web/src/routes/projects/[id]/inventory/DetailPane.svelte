@@ -259,7 +259,7 @@
           aria-selected={activeTab === tab}
           class="tab shrink-0 whitespace-nowrap {activeTab === tab
             ? 'tab-active'
-            : ''} {tab === 'Delete' ? 'text-error' : ''}"
+            : ''} {tab === 'Delete' ? 'text-error-ink' : ''}"
           onclick={() => (activeTab = tab)}
         >
           {tab}{#if tab === "Ports"}
@@ -434,7 +434,9 @@
             {:else}
               <div class="flex flex-wrap gap-1">
                 {#each flattenTags(definition) as tag (tag)}
-                  <span class="badge badge-ghost badge-sm">{tag}</span>
+                  <span class="badge badge-ghost badge-sm normal-case">
+                    {tag}
+                  </span>
                 {/each}
               </div>
             {/if}
@@ -452,7 +454,7 @@
           -->
         <div class="flex flex-col gap-3" data-testid="inventory-delete-tab">
           <p
-            class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error"
+            class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
           >
             Delete <code class="font-mono">{definition.label}</code> from the system
             model? This cannot be undone.
@@ -500,7 +502,7 @@
               data-testid="inventory-delete-blockers"
             >
               <p
-                class="text-xs font-semibold uppercase tracking-wider text-warning"
+                class="text-xs font-semibold uppercase tracking-wider text-warning-ink"
               >
                 {#if deleteBlockerKind === "instance"}
                   Still used in the project — remove these first
@@ -513,7 +515,7 @@
                 {#each deleteBlockers as blocker (blocker)}
                   <li class="flex items-center gap-2 min-w-0 py-0.5">
                     <span
-                      class="shrink-0 w-4 text-center text-warning"
+                      class="shrink-0 w-4 text-center text-warning-ink"
                       aria-hidden="true"
                     >
                       ⚠

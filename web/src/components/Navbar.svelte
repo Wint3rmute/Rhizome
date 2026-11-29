@@ -103,7 +103,7 @@
     <div class="flex items-center gap-2 min-w-0">
       <a
         href={resolve("/projects")}
-        class="btn btn-ghost btn-sm sm:btn-md text-lg sm:text-xl shrink-0 font-bold gap-2 ps-1"
+        class="btn btn-ghost btn-sm sm:btn-md text-lg sm:text-xl shrink-0 font-sans font-bold normal-case tracking-normal gap-2 ps-1"
       >
         <!-- The mark is a single-colour shape used as a mask over
              currentColor, so it follows the theme's text colour (light and

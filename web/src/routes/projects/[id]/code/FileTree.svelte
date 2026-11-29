@@ -57,7 +57,7 @@
   {#if entry.isExpandable}
     <svg
       viewBox={`0 0 ${collapsed ? folderIcon.width : folderOpenIcon.width} ${collapsed ? folderIcon.height : folderOpenIcon.height}`}
-      class="w-3.5 h-3.5 shrink-0 fill-current text-warning/80"
+      class="w-3.5 h-3.5 shrink-0 fill-current text-warning-ink/80"
       aria-hidden="true"
     >
       <path d={collapsed ? folderIcon.svgPath : folderOpenIcon.svgPath} />
@@ -106,7 +106,7 @@
     {/if}
     {#if ondelete}
       <button
-        class="text-xs text-base-content/60 hover:text-error"
+        class="text-xs text-base-content/60 hover:text-error-ink"
         title="Delete"
         onclick={() => ondelete(entry.id)}
       >

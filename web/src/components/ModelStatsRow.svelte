@@ -118,7 +118,7 @@
   </div>
 
   <div class="stat">
-    <div class="stat-figure text-success">
+    <div class="stat-figure text-success-ink">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         class="h-8 w-8"
@@ -137,10 +137,10 @@
     <div class="stat-title text-base-content/60">Completion</div>
     <div
       class="stat-value {overallPct >= 80
-        ? 'text-success'
+        ? 'text-success-ink'
         : overallPct >= 50
-          ? 'text-warning'
-          : 'text-error'}"
+          ? 'text-warning-ink'
+          : 'text-error-ink'}"
     >
       {overallPct}%
     </div>

@@ -4979,8 +4979,8 @@
           <div
             class="card bg-base-100/95 border border-error/50 shadow-2xl p-6 text-center max-w-xl pointer-events-auto backdrop-blur-xs"
           >
-            <div class="text-error text-3xl mb-2">⚠️</div>
-            <h3 class="font-bold text-lg text-error mb-1">
+            <div class="text-error-ink text-3xl mb-2">⚠️</div>
+            <h3 class="font-bold text-lg text-error-ink mb-1">
               Model failed to compile
             </h3>
             <p class="text-sm text-base-content/70 mb-3">
@@ -4989,7 +4989,7 @@
             </p>
             {#if firstError}
               <div
-                class="bg-base-200 p-2.5 rounded text-xs font-mono text-left text-error/90 mb-4 border border-error/20 break-words whitespace-normal"
+                class="bg-base-200 p-2.5 rounded text-xs font-mono text-left text-error-ink/90 mb-4 border border-error/20 break-words whitespace-normal"
                 title={firstError.message}
               >
                 <span class="font-bold">[{firstError.code}]</span>
@@ -5077,7 +5077,7 @@
             title="This tree shows components of this system only. The view is bound to it (immutable after creation) — delete and recreate, or hand-edit in Code, to re-bind."
           >
             {#if isSystemDangling}
-              <span class="text-warning">
+              <span class="text-warning-ink">
                 system: {selectedSystem} (missing)
               </span>
             {:else if effectiveSystem !== ""}
@@ -5095,7 +5095,10 @@
             No components found.<br />Open the editor and define some systems.
           </p>
         {:else if isSystemDangling}
-          <p class="text-warning text-sm" data-testid="dangling-system-hint">
+          <p
+            class="text-warning-ink text-sm"
+            data-testid="dangling-system-hint"
+          >
             Bound system "{selectedSystem}" not found.<br />Fix
             <span class="font-mono">system =</span> in Code, or delete and recreate
             this diagram.
@@ -5125,7 +5128,7 @@
                   )}
           />
           {#if hiddenForeignCount > 0}
-            <p class="text-xs text-warning mt-2">
+            <p class="text-xs text-warning-ink mt-2">
               +{hiddenForeignCount} placed node{hiddenForeignCount === 1
                 ? ""
                 : "s"} from other systems hidden.
@@ -5181,7 +5184,7 @@
                 {/if}
                 <button
                   type="button"
-                  class="ml-auto shrink-0 invisible group-hover:visible text-xs text-base-content/60 hover:text-error"
+                  class="ml-auto shrink-0 invisible group-hover:visible text-xs text-base-content/60 hover:text-error-ink"
                   title="Delete connection from the model"
                   aria-label={`Delete connection ${connection.label}`}
                   onclick={() => deleteConnectionFromModel(connection.label)}

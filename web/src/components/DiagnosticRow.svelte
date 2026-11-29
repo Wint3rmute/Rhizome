@@ -33,7 +33,9 @@
   class="flex items-center gap-2 min-w-0 px-2 py-1.5 rounded hover:bg-base-200"
 >
   <span
-    class="shrink-0 w-4 text-center {isError ? ' text-error' : 'text-warning'}"
+    class="shrink-0 w-4 text-center {isError
+      ? ' text-error-ink'
+      : 'text-warning-ink'}"
     aria-hidden="true"
   >
     {isError ? "✕" : "⚠"}

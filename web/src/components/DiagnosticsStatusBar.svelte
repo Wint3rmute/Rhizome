@@ -299,7 +299,7 @@
             data-state="saved"
             class="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-xs text-base-content/60 pointer-events-none"
           >
-            <span aria-hidden="true" class="text-success">✓</span>
+            <span aria-hidden="true" class="text-success-ink">✓</span>
             <span>Project Saved</span>
           </span>
         {/if}

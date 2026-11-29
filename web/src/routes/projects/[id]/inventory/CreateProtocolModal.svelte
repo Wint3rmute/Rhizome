@@ -88,7 +88,7 @@
             <span
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
-              Label <span class="text-error">*</span>
+              Label <span class="text-error-ink">*</span>
             </span>
           </label>
           <!-- svelte-ignore a11y_autofocus -->
@@ -105,7 +105,7 @@
           />
           {#if problem !== null}
             <p
-              class="text-xs text-error mt-1"
+              class="text-xs text-error-ink mt-1"
               data-testid="create-protocol-problem"
             >
               {problem}

@@ -172,7 +172,7 @@
                     Rename
                   </button>
                   <button
-                    class="btn btn-ghost btn-sm text-error"
+                    class="btn btn-ghost btn-sm text-error-ink"
                     onclick={() => deleteProject(project)}
                   >
                     Delete

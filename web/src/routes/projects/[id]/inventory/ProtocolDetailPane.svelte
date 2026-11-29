@@ -195,7 +195,7 @@
         aria-selected={activeTab === tab}
         class="tab shrink-0 whitespace-nowrap {activeTab === tab
           ? 'tab-active'
-          : ''} {tab === 'Delete' ? 'text-error' : ''}"
+          : ''} {tab === 'Delete' ? 'text-error-ink' : ''}"
         onclick={() => (activeTab = tab)}
       >
         {tab}
@@ -291,7 +291,7 @@
                   <span class="font-mono text-sm">{label}</span>
                   <button
                     type="button"
-                    class="btn btn-xs btn-ghost btn-square text-error"
+                    class="btn btn-xs btn-ghost btn-square text-error-ink"
                     aria-label="Remove {label}"
                     title="Remove {label}"
                     onclick={() => void removeCarried(label)}
@@ -499,7 +499,7 @@
            the blockers only disable it, so the reason sits next to the button. -->
       <div class="flex flex-col gap-3" data-testid="protocol-delete-tab">
         <p
-          class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error"
+          class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
         >
           Delete <code class="font-mono">{protocol.label}</code> from the system model?
           This cannot be undone.
@@ -543,7 +543,7 @@
             data-testid="inventory-delete-blockers"
           >
             <p
-              class="text-xs font-semibold uppercase tracking-wider text-warning"
+              class="text-xs font-semibold uppercase tracking-wider text-warning-ink"
             >
               Still used — remove these first
             </p>
@@ -551,7 +551,7 @@
               {#each usage.ports as port (`${port.componentKey}/${port.portLabel}`)}
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
-                    class="shrink-0 w-4 text-center text-warning"
+                    class="shrink-0 w-4 text-center text-warning-ink"
                     aria-hidden="true"
                   >
                     ⚠
@@ -567,7 +567,7 @@
               {#each usage.listedBy as label (label)}
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
-                    class="shrink-0 w-4 text-center text-warning"
+                    class="shrink-0 w-4 text-center text-warning-ink"
                     aria-hidden="true"
                   >
                     ⚠

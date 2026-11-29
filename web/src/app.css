@@ -211,6 +211,12 @@
   --color-warning-solid: var(--warning-solid);
   --color-error-solid: var(--error-solid);
   --color-on-status: var(--on-status);
+  /* Status colours for text and icons (`text-error-ink`, …). daisyUI's
+     `error`/`warning`/`success` are the solid block fills, too light for
+     text on a light ground. */
+  --color-error-ink: var(--error);
+  --color-warning-ink: var(--warning);
+  --color-success-ink: var(--success);
   --color-model-blue: var(--blue);
   --color-model-teal: var(--teal);
   --color-model-green: var(--green);
@@ -307,4 +313,322 @@ body.pane-dragging,
 body.pane-dragging * {
   -webkit-user-select: none !important;
   user-select: none !important;
+}
+
+/* ── Controls (design system 0.17.0, stage 2) ─────────────────────────────
+   Buttons, badges, status marks and fields, restyled once here rather than
+   at each call site. daisyUI draws its components in sub-layers of
+   Tailwind's `utilities` layer; this later sibling sub-layer wins over them,
+   while Tailwind's own utilities (unlayered inside `utilities`) still win
+   over it, so a call site's `w-full`, `text-lg` or `normal-case` keeps
+   working. */
+@layer utilities {
+  @layer rhizome {
+    /* Button: square, mono uppercase. Default is a 1.5px ink outline;
+       primary, inverse and danger are solid blocks; ghost has no outline.
+       Hover inverts every button to an `inverse` block. */
+    .btn {
+      --size: 36px;
+      --btn-p: 1rem;
+      height: var(--size);
+      border-radius: 0;
+      border: var(--border-strong) solid var(--btn-border);
+      background-color: var(--btn-bg);
+      color: var(--btn-fg);
+      box-shadow: none;
+      background-image: none;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      transition:
+        background-color 0.1s ease-out,
+        color 0.1s ease-out,
+        border-color 0.1s ease-out;
+      --btn-bg: transparent;
+      --btn-border: var(--ink);
+      --btn-fg: var(--ink);
+    }
+    .btn-xs {
+      --size: 24px;
+      --btn-p: 0.5rem;
+      font-size: 11px;
+    }
+    .btn-sm {
+      --size: 28px;
+      --btn-p: 0.625rem;
+      font-size: 12px;
+    }
+    .btn-lg {
+      --size: 44px;
+      --btn-p: 1.25rem;
+      font-size: 14px;
+    }
+    .btn-circle,
+    .btn-square {
+      width: var(--size);
+      padding-inline: 0;
+      border-radius: 0;
+    }
+    .btn-primary {
+      --btn-bg: var(--accent-fill);
+      --btn-border: var(--accent-fill);
+      --btn-fg: var(--on-accent);
+    }
+    .btn-neutral {
+      --btn-bg: var(--inverse);
+      --btn-border: var(--inverse);
+      --btn-fg: var(--inverse-ink);
+    }
+    .btn-error {
+      --btn-bg: var(--error-solid);
+      --btn-border: var(--error-solid);
+      --btn-fg: var(--on-status);
+    }
+    /* Feedback states (e.g. "Copied") use the status blocks. */
+    .btn-success {
+      --btn-bg: var(--success-solid);
+      --btn-border: var(--success-solid);
+      --btn-fg: var(--on-status);
+    }
+    .btn-warning {
+      --btn-bg: var(--warning-solid);
+      --btn-border: var(--warning-solid);
+      --btn-fg: var(--on-status);
+    }
+    /* Outlined buttons are the default button, whatever colour they name:
+       the design has one primary per view and solid danger only to confirm. */
+    .btn-outline,
+    .btn-secondary,
+    .btn-accent,
+    .btn-info {
+      --btn-bg: transparent;
+      --btn-border: var(--ink);
+      --btn-fg: var(--ink);
+    }
+    .btn-ghost {
+      --btn-bg: transparent;
+      --btn-border: transparent;
+      --btn-fg: var(--ink);
+    }
+    .btn-link {
+      --btn-border: transparent;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    @media (hover: hover) {
+      .btn:hover {
+        --btn-bg: var(--inverse);
+        --btn-border: var(--inverse);
+        --btn-fg: var(--inverse-ink);
+        color: var(--btn-fg);
+      }
+      .btn-neutral:hover {
+        --btn-bg: var(--accent-fill);
+        --btn-border: var(--accent-fill);
+        --btn-fg: var(--on-accent);
+      }
+      .btn-ghost:hover {
+        --btn-bg: var(--sunken);
+        --btn-border: var(--sunken);
+        --btn-fg: var(--ink);
+      }
+    }
+    .btn:active {
+      translate: 1px 1px;
+    }
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .btn:is(:disabled, [disabled], .btn-disabled, [aria-disabled="true"]) {
+      opacity: 0.4;
+      translate: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .btn {
+        transition: none;
+      }
+      .btn:active {
+        translate: none;
+      }
+    }
+
+    /* Badge: a Tag by default (square, mono uppercase, line-strong outline
+       on surface). Model values shown in a badge (tags, port and protocol
+       names) keep their case with `normal-case` at the call site. */
+    .badge {
+      --size: 24px;
+      height: var(--size);
+      padding-inline: 0.5rem;
+      gap: 0.25rem;
+      border-radius: 0;
+      border: var(--hairline) solid var(--line-strong);
+      background-color: var(--surface);
+      color: var(--ink);
+      background-image: none;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge-sm {
+      --size: 20px;
+      padding-inline: 0.375rem;
+      font-size: 11px;
+    }
+    .badge-xs {
+      --size: 16px;
+      padding-inline: 0.25rem;
+      font-size: 10px;
+    }
+    .badge-ghost,
+    .badge-outline {
+      border-color: var(--line);
+      background-color: transparent;
+    }
+    .badge-neutral {
+      border-color: var(--inverse);
+      background-color: var(--inverse);
+      color: var(--inverse-ink);
+    }
+    .badge-primary {
+      border-color: var(--accent-fill);
+      background-color: var(--accent-fill);
+      color: var(--on-accent);
+    }
+    /* Results are Status blocks: solid fill, near-black text in both themes. */
+    .badge-success {
+      border-color: var(--success-solid);
+      background-color: var(--success-solid);
+      color: var(--on-status);
+    }
+    .badge-warning {
+      border-color: var(--warning-solid);
+      background-color: var(--warning-solid);
+      color: var(--on-status);
+    }
+    .badge-error {
+      border-color: var(--error-solid);
+      background-color: var(--error-solid);
+      color: var(--on-status);
+    }
+    /* Quiet status, for dense lists and matrices: tint ground, coloured text. */
+    .badge-soft {
+      border-color: transparent;
+    }
+    .badge-soft.badge-success {
+      background-color: var(--success-tint);
+      color: var(--success);
+    }
+    .badge-soft.badge-warning {
+      background-color: var(--warning-tint);
+      color: var(--warning);
+    }
+    .badge-soft.badge-error {
+      background-color: var(--error-tint);
+      color: var(--error);
+    }
+
+    /* Status marks (the toast's level square). */
+    .status-ok {
+      background-color: var(--success-solid);
+      color: var(--on-status);
+    }
+    .status-warn {
+      background-color: var(--warning-solid);
+      color: var(--on-status);
+    }
+    .status-err {
+      background-color: var(--error-solid);
+      color: var(--on-status);
+    }
+    .status-none {
+      background-color: transparent;
+      color: var(--ink);
+      box-shadow: inset 0 0 0 var(--border-strong) var(--ink);
+    }
+
+    /* Fields: square, on `sunken`, a line-strong border; focus turns the
+       border accent and adds the focus ring. */
+    .input,
+    .select,
+    .textarea {
+      border-radius: 0;
+      border: var(--hairline) solid var(--line-strong);
+      background-color: var(--sunken);
+      color: var(--ink);
+      box-shadow: none;
+    }
+    .input,
+    .select {
+      --size: 36px;
+      height: var(--size);
+    }
+    .input-sm,
+    .select-sm {
+      --size: 28px;
+      font-size: 13px;
+    }
+    .input-xs,
+    .select-xs {
+      --size: 24px;
+      font-size: 12px;
+    }
+    .textarea-sm {
+      font-size: 13px;
+    }
+    .input::placeholder,
+    .textarea::placeholder {
+      color: var(--muted);
+    }
+    .input:is(:focus, :focus-within),
+    .select:is(:focus, :focus-within),
+    .textarea:is(:focus, :focus-within) {
+      border-color: var(--accent);
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+    .input-error,
+    .select-error,
+    .textarea-error {
+      border-color: var(--error);
+    }
+    .input-ghost,
+    .select-ghost {
+      border-color: transparent;
+      background-color: transparent;
+    }
+    /* Toggle: a square switch, line-strong off, accent-fill on. */
+    .toggle {
+      border-radius: 0;
+      border-color: var(--line-strong);
+      background-color: var(--line-strong);
+      color: var(--surface);
+      --radius-selector: 0;
+    }
+    .toggle:is(:checked, [aria-checked="true"]) {
+      border-color: var(--accent-fill);
+      background-color: var(--accent-fill);
+      color: var(--on-accent);
+    }
+    /* Checkbox: the only control with a 2px corner. */
+    .checkbox {
+      border-radius: 2px;
+      border-color: var(--line-strong);
+      background-color: var(--surface);
+      color: var(--on-accent);
+    }
+    .checkbox:is(:checked, [aria-checked="true"], :indeterminate) {
+      border-color: var(--accent-fill);
+      background-color: var(--accent-fill);
+      color: var(--on-accent);
+    }
+    .range {
+      color: var(--accent-fill);
+    }
+  }
 }

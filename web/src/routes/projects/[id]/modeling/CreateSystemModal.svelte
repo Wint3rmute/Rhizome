@@ -67,7 +67,7 @@
             <span
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
-              System Name <span class="text-error">*</span>
+              System Name <span class="text-error-ink">*</span>
             </span>
           </label>
           <!-- svelte-ignore a11y_autofocus -->

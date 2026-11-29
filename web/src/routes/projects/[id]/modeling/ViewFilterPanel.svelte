@@ -59,7 +59,7 @@
 
   {#if includeTags.length > 0}
     {#if missing.length === 0}
-      <p class="text-xs text-success mt-2" data-testid="filter-complete">
+      <p class="text-xs text-success-ink mt-2" data-testid="filter-complete">
         Every matching component is shown.
       </p>
     {:else}

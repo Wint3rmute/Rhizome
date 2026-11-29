@@ -232,7 +232,7 @@
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
               {mode === "new" ? "Definition Name" : "Instance Name"}
-              <span class="text-error">*</span>
+              <span class="text-error-ink">*</span>
             </span>
           </label>
           <!-- svelte-ignore a11y_autofocus -->
@@ -260,7 +260,7 @@
               <span
                 class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
               >
-                Parent System / Container <span class="text-error">*</span>
+                Parent System / Container <span class="text-error-ink">*</span>
               </span>
             </label>
 
@@ -308,7 +308,7 @@
                           <span class="truncate font-mono">{parent.path}</span>
                           <span
                             class="badge badge-xs {parent.isSystem
-                              ? 'badge-primary'
+                              ? ''
                               : 'badge-ghost'}"
                           >
                             {parent.isSystem ? "System" : "Component"}
@@ -330,7 +330,7 @@
               <span
                 class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
               >
-                Reusable Definition <span class="text-error">*</span>
+                Reusable Definition <span class="text-error-ink">*</span>
               </span>
             </label>
             <div class="relative">

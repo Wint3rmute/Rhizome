@@ -65,7 +65,7 @@
       type="button"
       role="menuitem"
       class="flex w-full items-center justify-between gap-4 px-3 py-2 text-sm hover:bg-base-200 {item.dangerous
-        ? 'text-error'
+        ? 'text-error-ink'
         : 'text-base-content'}"
       onclick={() => {
         item.action();
