@@ -274,12 +274,12 @@ export const IconsAndTextAlignments: Story = {
 };
 
 // The model-level visual attributes (color / border / font) reach the shared
-// node body: a dashed error-colored border and a bold italic label.
+// node body: a dashed red outline and a bold italic label.
 export const NodeVisualStyles: Story = {
   args: {
     components: [
-      { label: "styled", color: "error", border: "dashed", font: "bold" },
-      { label: "dotted", color: "primary", border: "dotted", font: "italic" },
+      { label: "styled", color: "red", border: "dashed", font: "bold" },
+      { label: "dotted", color: "violet", border: "dotted", font: "italic" },
       { label: "plain" },
     ],
     connections: [],
@@ -294,24 +294,28 @@ export const NodeVisualStyles: Story = {
     const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
     await expect(bodies.length).toBe(3);
 
-    // Each body's first rect is the node box itself (the selection outline,
-    // when present, is the second one).
+    // Each body's first rect is the node box itself (the selection frames,
+    // when present, follow it).
     const nodeRects = bodies.map((body) => body.querySelector("rect"));
     const [styled, dotted, plain] = nodeRects;
-    await expect(styled?.getAttribute("stroke")).toBe("var(--color-error)");
+    // A model color is the 1px outline, drawn from its palette token.
+    await expect(styled?.getAttribute("stroke")).toBe("var(--red)");
     await expect(styled?.getAttribute("stroke-dasharray")).toBe("6 4");
-    await expect(dotted?.getAttribute("stroke")).toBe("var(--color-primary)");
+    // Selection is the only accent on the canvas: it takes over the outline
+    // (the border pattern stays).
+    await expect(dotted?.getAttribute("stroke")).toBe("var(--accent)");
     await expect(dotted?.getAttribute("stroke-dasharray")).toBe("1.5 3");
-    // An unstyled node keeps the default solid base-content border.
-    await expect(plain?.getAttribute("stroke")).toBe(
-      "var(--color-base-content)",
-    );
+    // An uncolored node has a solid line-strong outline.
+    await expect(plain?.getAttribute("stroke")).toBe("var(--line-strong)");
     await expect(plain?.getAttribute("stroke-dasharray")).toBeNull();
 
-    // The selected node also carries the dotted primary outline on top.
-    const outline = bodies[1]?.querySelectorAll("rect")[1];
-    await expect(outline?.getAttribute("stroke")).toBe("var(--color-primary)");
-    await expect(outline?.getAttribute("fill")).toBe("none");
+    // The selected node gains two nested frames: line-strong, then accent-tint.
+    const frames = bodies[1]?.querySelectorAll(
+      '[data-testid="diagram-selection-frame"]',
+    );
+    await expect(
+      Array.from(frames ?? []).map((f) => f.getAttribute("stroke")),
+    ).toEqual(["var(--line-strong)", "var(--accent-tint)"]);
   },
 };
 
@@ -367,8 +371,7 @@ export const WithPorts: Story = {
     await expect(labels).toEqual(["i2c", "i2c-in"]);
     // Labels only: no dots (and no hit areas) without port handlers.
     await expect(
-      canvasElement.querySelectorAll("[data-testid='diagram-port'] circle")
-        .length,
+      canvasElement.querySelectorAll("[data-testid='diagram-port-pin']").length,
     ).toBe(0);
     // The edge anchors to the dragged spot, not the box midpoint.
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");

@@ -96,14 +96,14 @@ export const EditorChrome: Story = {
       "[data-testid='diagram-edge']",
     );
     const selectedPath = selectedEdge?.querySelector(
-      'path[stroke-width="2.5"]',
+      'path[stroke-width="1.5"]',
     );
     await expect(selectedPath?.getAttribute("d")).toBe(
       elbowPath(edge.a.x, edge.a.y, edge.b.x, edge.b.y, edge.orientation),
     );
     await expect(
       selectedEdge?.querySelector("polygon")?.getAttribute("fill"),
-    ).toBe("var(--color-primary)");
+    ).toBe("var(--accent)");
 
     const rubber = canvasElement.querySelector(
       "[data-testid='diagram-rubber-band']",
@@ -347,8 +347,7 @@ export const DotsHiddenWhenNothingSelected: Story = {
     await expect(canvasElement.textContent).toContain("out");
     await expect(canvasElement.textContent).toContain("in");
     await expect(
-      canvasElement.querySelectorAll("[data-testid=diagram-port] circle")
-        .length,
+      canvasElement.querySelectorAll("[data-testid=diagram-port-pin]").length,
     ).toBe(0);
   },
 };
@@ -362,9 +361,8 @@ export const DotsShownWhenNodeSelected: Story = {
     const ports = canvasElement.querySelectorAll("[data-testid=diagram-port]");
     await expect(ports.length).toBe(2);
     await expect(
-      canvasElement.querySelectorAll("[data-testid=diagram-port] circle")
-        .length,
-    ).toBe(2);
+      canvasElement.querySelectorAll("[data-testid=diagram-port-pin]").length,
+    ).toBe(1);
   },
 };
 
@@ -377,22 +375,23 @@ export const DotsShownWhenEdgeSelected: Story = {
     const ports = canvasElement.querySelectorAll("[data-testid=diagram-port]");
     await expect(ports.length).toBe(2);
     await expect(
-      canvasElement.querySelectorAll("[data-testid=diagram-port] circle")
-        .length,
-    ).toBe(4);
+      canvasElement.querySelectorAll("[data-testid=diagram-port-pin]").length,
+    ).toBe(2);
   },
 };
 
-// Connection labels render as pills like port labels.
+// Connection labels render as square hairline tags on `surface`, like port
+// labels (CanvasNode README).
 export const ConnectionLabelPill: Story = {
   args: { scene: dotScene({ selectNode: false, selectEdge: false }) },
   play: async ({ canvasElement }) => {
     const edge = canvasElement.querySelector("[data-testid=diagram-edge]");
     const rect = edge?.querySelector("rect");
-    await expect(rect?.getAttribute("fill")).toBe("var(--color-base-content)");
+    await expect(rect?.getAttribute("fill")).toBe("var(--surface)");
+    await expect(rect?.getAttribute("stroke")).toBe("var(--line-strong)");
     const text = edge?.querySelector("text");
     await expect(text?.textContent).toBe("wire");
-    await expect(text?.getAttribute("fill")).toBe("var(--color-base-200)");
+    await expect(text?.getAttribute("fill")).toBe("var(--ink)");
   },
 };
 
@@ -401,10 +400,11 @@ export const ConnectionLabelSelectedPill: Story = {
   play: async ({ canvasElement }) => {
     const edge = canvasElement.querySelector("[data-testid=diagram-edge]");
     const rect = edge?.querySelector("rect");
-    await expect(rect?.getAttribute("fill")).toBe("var(--color-primary)");
+    await expect(rect?.getAttribute("fill")).toBe("var(--surface)");
+    await expect(rect?.getAttribute("stroke")).toBe("var(--accent)");
     const text = edge?.querySelector("text");
     await expect(text?.textContent).toBe("wire");
-    await expect(text?.getAttribute("fill")).toBe("var(--color-base-200)");
+    await expect(text?.getAttribute("fill")).toBe("var(--ink)");
   },
 };
 

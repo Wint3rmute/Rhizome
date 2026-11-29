@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// Inspector color reset: setting a color and then back to "None" must clear
-// the node's stroke to the default base-content grey. Regression test —
+// Inspector color reset: setting a color and then back to "Default" must clear
+// the node's stroke to the default line-strong grey. Regression test —
 // "None" used to leave the previously selected color stuck on the node.
 async function openDiagram(page, name = "E2E color reset") {
   await page.goto("/");
@@ -23,6 +23,16 @@ async function openDiagram(page, name = "E2E color reset") {
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
 }
 
+// A selected node's outline is the accent (selection is the only accent on
+// the canvas), so a model color shows on the outline once it is deselected.
+// Bottom-left: toasts stack at the bottom right.
+async function deselect(page) {
+  const box = await page.getByTestId("diagram-canvas").boundingBox();
+  if (!box) throw new Error("no canvas box");
+  await page.mouse.click(box.x + 60, box.y + box.height - 60);
+  await expect(page.getByTestId("node-inspector")).toBeHidden();
+}
+
 async function createComponent(page, label: string) {
   await page.getByRole("button", { name: "+ Component" }).click();
   const modal = page.getByTestId("create-component-modal");
@@ -34,7 +44,7 @@ async function createComponent(page, label: string) {
   await expect(canvas.getByText(label).first()).toBeVisible();
 }
 
-test("resetting color to Default clears the warning stroke", async ({
+test("resetting color to Default clears the colored stroke", async ({
   page,
 }) => {
   await openDiagram(page);
@@ -44,21 +54,26 @@ test("resetting color to Default clears the warning stroke", async ({
   const node = canvas.getByText("e2e-color").first();
   const box = await node.boundingBox();
   if (!box) throw new Error("created node has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const select = () =>
+    page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await select();
   await expect(page.getByTestId("node-inspector")).toBeVisible();
 
   const colorSelect = page.locator("#comp-color-input");
-  const warningStroke = 'rect[stroke="var(--color-warning)"]';
-  const defaultStroke = 'rect[stroke="var(--color-base-content)"]';
+  const amberStroke = 'rect[stroke="var(--amber)"]';
+  const defaultStroke = 'rect[stroke="var(--line-strong)"]';
 
-  // Fresh node: default stroke, no warning stroke.
-  await expect(canvas.locator(warningStroke)).toBeHidden();
+  // Fresh node: default stroke, no colored stroke.
+  await expect(canvas.locator(amberStroke)).toBeHidden();
 
-  await colorSelect.selectOption("warning");
-  await expect(canvas.locator(warningStroke).first()).toBeVisible();
+  await colorSelect.selectOption("amber");
+  await deselect(page);
+  await expect(canvas.locator(amberStroke).first()).toBeVisible();
 
+  await select();
   await colorSelect.selectOption("default");
-  await expect(canvas.locator(warningStroke)).toBeHidden();
+  await deselect(page);
+  await expect(canvas.locator(amberStroke)).toBeHidden();
   await expect(canvas.locator(defaultStroke).first()).toBeVisible();
 });
 
@@ -115,19 +130,19 @@ test("pressing c cycles colors back to Default", async ({ page }) => {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByTestId("node-inspector")).toBeVisible();
 
-  const warningStroke = 'rect[stroke="var(--color-warning)"]';
-  const defaultStroke = 'rect[stroke="var(--color-base-content)"]';
+  const amberStroke = 'rect[stroke="var(--amber)"]';
+  const defaultStroke = 'rect[stroke="var(--line-strong)"]';
 
-  await page.locator("#comp-color-input").selectOption("warning");
-  await expect(canvas.locator(warningStroke).first()).toBeVisible();
+  await page.locator("#comp-color-input").selectOption("amber");
+  await deselect(page);
+  await expect(canvas.locator(amberStroke).first()).toBeVisible();
 
-  // warning -> error -> info -> default. The click above focused the
-  // canvas, so the shortcuts fire.
+  // amber -> red -> violet -> magenta -> default. Clicking the node selects
+  // it and focuses the canvas, so the shortcuts fire.
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.keyboard.press("c");
-  await page.keyboard.press("c");
-  await page.keyboard.press("c");
-  await expect(canvas.locator(warningStroke)).toBeHidden();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("c");
+  await deselect(page);
+  await expect(canvas.locator(amberStroke)).toBeHidden();
   await expect(canvas.locator(defaultStroke).first()).toBeVisible();
 });
 

@@ -12,8 +12,6 @@
 // edge lines drawn on top. A canvas <rect> fills with the coarsest
 // pattern, so lines at every level stay aligned to world coordinates and
 // pan/zoom for free with the SVG viewBox — no JS math needed.
-import { colorToSvgStroke } from "./visuals";
-
 /** Spacing of the finest grid lines, in world (SVG) units. */
 export const GRID_BASE_SPACING = 10;
 
@@ -25,7 +23,7 @@ export interface GridGraduation {
   strokeWidth: number;
   /** Stroke opacity — coarser levels are more opaque than finer ones. */
   strokeOpacity: number;
-  /** daisyUI theme token or raw CSS color; falls back to base-content when unset. */
+  /** CSS color (e.g. `var(--line)`); the renderer's fallback when unset. */
   stroke?: string | undefined;
 }
 
@@ -34,8 +32,10 @@ export interface GridGraduation {
 // specific values, only on the ordering (finest → coarsest) and on each
 // multiple being a multiple of GRID_BASE_SPACING.
 export const GRID_GRADUATIONS: readonly GridGraduation[] = [
-  { multiple: 10, strokeWidth: 1, strokeOpacity: 0.08 },
-  { multiple: 100, strokeWidth: 1.5, strokeOpacity: 0.28 },
+  // The design system's two-level grid (CanvasNode README): minor lines at
+  // 45% of `line`, major lines in `line`.
+  { multiple: 10, strokeWidth: 1, strokeOpacity: 0.45, stroke: "var(--line)" },
+  { multiple: 100, strokeWidth: 1, strokeOpacity: 1, stroke: "var(--line)" },
   // Maybe add this later if users complain..
   // { multiple: 1000, strokeWidth: 2.0, strokeOpacity: 0.35 },
 ] as const;
@@ -88,7 +88,7 @@ export function buildGraduatedGridPatterns(
     return {
       id: `${idPrefix}-g${String(g.multiple)}`,
       size: g.multiple,
-      stroke: colorToSvgStroke(g.stroke),
+      stroke: g.stroke,
       strokeWidth: g.strokeWidth,
       strokeOpacity: g.strokeOpacity,
       fill:

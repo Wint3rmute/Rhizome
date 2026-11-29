@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../../components/Icon.svelte";
   import { resolveIcon } from "../../iconHelper";
   import { componentKeyIndex } from "../../modelKeys";
   import { staticPortsByIndex } from "../../modelView";
@@ -52,7 +53,7 @@
     return candidates.find((path) => path.split("/").pop() === target) ?? null;
   }
   const codeIcon = resolveIcon("code");
-  const diagramIcon = resolveIcon("diagram-project");
+  const diagramIcon = resolveIcon("workflow");
   const clipboardIcon = resolveIcon("clipboard");
   const checkIcon = resolveIcon("check");
   const sunIcon = resolveIcon("sun");
@@ -358,15 +359,7 @@
           }}
         >
           {#if toggleIcon}
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 {toggleIcon.width} {toggleIcon.height}"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d={toggleIcon.svgPath} />
-            </svg>
+            <Icon icon={toggleIcon} width="16" height="16" />
           {/if}
         </button>
       </div>
@@ -399,25 +392,9 @@
         }}
       >
         {#if getTheme() === "dark" && moonIcon}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 {moonIcon.width} {moonIcon.height}"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d={moonIcon.svgPath} />
-          </svg>
+          <Icon icon={moonIcon} width="16" height="16" />
         {:else if sunIcon}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 {sunIcon.width} {sunIcon.height}"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d={sunIcon.svgPath} />
-          </svg>
+          <Icon icon={sunIcon} width="16" height="16" />
         {/if}
       </button>
     </div>
@@ -458,26 +435,14 @@
             }}
           >
             {#if copied && checkIcon}
-              <svg
+              <Icon
+                icon={checkIcon}
                 width="14"
                 height="14"
-                viewBox="0 0 {checkIcon.width} {checkIcon.height}"
-                fill="currentColor"
                 class="text-success-ink"
-                aria-hidden="true"
-              >
-                <path d={checkIcon.svgPath} />
-              </svg>
+              />
             {:else if clipboardIcon}
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 {clipboardIcon.width} {clipboardIcon.height}"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path d={clipboardIcon.svgPath} />
-              </svg>
+              <Icon icon={clipboardIcon} width="14" height="14" />
             {/if}
           </button>
         </div>

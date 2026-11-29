@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   // The generic command-palette shell: a fuzzy-filtered list with live
   // match highlighting, arrow-key navigation and Escape-to-close. It knows
   // nothing about projects, files or routes — it is handed a `PaletteItem[]`
@@ -285,12 +286,10 @@
                    an icon row read as one list. -->
               <span class="shrink-0 w-5 text-center" aria-hidden="true">
                 {#if typeof row.item.icon === "string"}{row.item
-                    .icon}{:else if row.item.icon}<svg
-                    viewBox="0 0 {row.item.icon.width} {row.item.icon.height}"
-                    class="w-3.5 h-3.5 fill-current align-text-bottom"
-                  >
-                    <path d={row.item.icon.svgPath} />
-                  </svg>{/if}
+                    .icon}{:else if row.item.icon}<Icon
+                    icon={row.item.icon}
+                    class="w-3.5 h-3.5 align-text-bottom"
+                  />{/if}
               </span>
             {/if}
             <span class="shrink-0 truncate font-mono">

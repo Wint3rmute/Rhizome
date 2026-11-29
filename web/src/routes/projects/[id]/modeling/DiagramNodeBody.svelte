@@ -7,19 +7,14 @@
   //
   // Icon and label placement comes from geometry.nodeLabelLayout, a pure
   // function, so the three text alignments can't drift between renderers.
+  import Icon from "../../../../components/Icon.svelte";
   import type { ResolvedIcon } from "../../../../iconHelper";
   import {
     blendLabelLayout,
     nodeLabelLayout,
     type TextAlign,
   } from "./geometry";
-  import {
-    borderStyleToSvg,
-    fontStyleToSvg,
-    SELECTION_OUTLINE_DASHARRAY,
-    SELECTION_OUTLINE_OPACITY,
-    selectionOutlineRect,
-  } from "./visuals";
+  import { borderStyleToSvg, fontStyleToSvg } from "./visuals";
 
   let {
     label,
@@ -40,19 +35,25 @@
     /** Set only mid-transition when the alignment changes: the label slides
      * from the `from` layout to `textAlign`'s, `t` of the way there. */
     labelTween?: { from: TextAlign; t: number } | undefined;
-    /** Resolved FontAwesome glyph, or null to render the label alone. */
+    /** Resolved Lucide icon, or null to render the label alone. */
     icon?: ResolvedIcon | null;
     /** Model-level visuals; mapped to SVG presentation values by ./visuals. */
     color?: string | undefined;
     border?: string | undefined;
     font?: string | undefined;
-    /** Draws the dotted primary outline on top of the node's own border. */
+    /** Draws the accent outline and the two nested selection frames. */
     selected?: boolean;
   } = $props();
 
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
-  let iconFill = $derived(borderSvg.stroke ?? "var(--color-base-content)");
+  // CanvasNode: a model color is only ever the 1px outline and the icon; an
+  // uncolored part has a line-strong outline and an ink icon. Selection is
+  // the only accent on the canvas.
+  let outlineStroke = $derived(
+    selected ? "var(--accent)" : (borderSvg.stroke ?? "var(--line-strong)"),
+  );
+  let iconColor = $derived(borderSvg.stroke ?? "var(--ink)");
 
   // The rendered width of the label, measured from the DOM. Only the
   // top-center layout needs it (to center the icon+label row), and it is
@@ -121,58 +122,55 @@
     );
   });
   let iconBox = $derived(layout.icon);
-  let outline = $derived(selectionOutlineRect(width, height));
 </script>
 
 <g>
   <rect
     {width}
     {height}
-    rx="5"
-    stroke={borderSvg.stroke ?? "var(--color-base-content)"}
+    stroke={outlineStroke}
     stroke-width="1"
     stroke-dasharray={borderSvg.dasharray}
-    fill="var(--color-base-200)"
+    fill="var(--bg)"
   />
 
   {#if selected}
-    <!-- Selection indicator: a partly-transparent dotted outline drawn on top
-         of the node's own border, so the component's style (color / border)
-         stays visible and isn't obscured. -->
-    <rect
-      x={outline.x}
-      y={outline.y}
-      width={outline.width}
-      height={outline.height}
-      rx="5"
-      fill="none"
-      stroke="var(--color-primary)"
-      stroke-opacity={SELECTION_OUTLINE_OPACITY}
-      stroke-width="1.5"
-      stroke-dasharray={SELECTION_OUTLINE_DASHARRAY}
-      style="pointer-events: none"
-    />
+    <!-- Selection: two nested 1px frames around the accent outline, at 4px
+         (line-strong) and 9px (accent-tint), as in the CanvasNode preview. -->
+    {#each [{ gap: 4.5, stroke: "var(--line-strong)" }, { gap: 9.5, stroke: "var(--accent-tint)" }] as frame (frame.gap)}
+      <rect
+        data-testid="diagram-selection-frame"
+        x={-frame.gap}
+        y={-frame.gap}
+        width={width + frame.gap * 2}
+        height={height + frame.gap * 2}
+        fill="none"
+        stroke={frame.stroke}
+        stroke-width="1"
+        style="pointer-events: none"
+      />
+    {/each}
   {/if}
 
   {#if icon && iconBox}
-    <svg
+    <Icon
+      {icon}
       x={iconBox.x}
       y={iconBox.y}
       width={iconBox.size}
       height={iconBox.size}
-      viewBox="0 0 {icon.width} {icon.height}"
-      fill={iconFill}
-      opacity="0.85"
-    >
-      <path d={icon.svgPath} />
-    </svg>
+      strokeWidth={1.5}
+      style="color: {iconColor}"
+    />
   {/if}
 
   <text
     bind:this={labelEl}
     x={layout.text.x}
     y={layout.text.y}
-    fill="var(--color-base-content)"
+    fill="var(--ink)"
+    font-family="var(--font-mono)"
+    font-size="13"
     text-anchor={layout.text.anchor}
     dominant-baseline={layout.text.baseline}
     font-weight={fontSvg.fontWeight}

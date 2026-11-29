@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
   // The component-hierarchy sidebar for Modeling. Reuses the shared
   // `Tree` shell to render the nested component tree with expand/collapse,
   // mirroring how FileTree renders file/diagram hierarchies.
@@ -17,7 +18,7 @@
   // readProjectSources/compile/write logic stays in ModelingPage.svelte.
   import Tree from "../../../../components/Tree.svelte";
   import type { TreeNode } from "../../../../components/treeTypes";
-  import { resolveIcon } from "../../../../iconHelper";
+  import { resolveIcon, resolveModelIcon } from "../../../../iconHelper";
   import {
     buildComponentTree,
     buildSystemSubtree,
@@ -144,7 +145,7 @@
   {@const state = portState?.(index, label) ?? "hidden"}
   {@const port = portsOf?.(index).find((entry) => entry.label === label)}
   {@const on = state === "connected" || state === "shown"}
-  {@const icon = resolveIcon(on ? "eye" : "eye-slash")}
+  {@const icon = resolveIcon(on ? "eye" : "eye-off")}
   <!-- An eye toggle, not a checkbox: sets port rows apart from subcomponent
        rows, whose checkbox places them on the canvas. -->
   <!-- A disabled button swallows pointer events (no cursor, no title), so the
@@ -170,13 +171,7 @@
       onclick={() => onTogglePort?.(index, label)}
     >
       {#if icon}
-        <svg
-          viewBox={`0 0 ${icon.width} ${icon.height}`}
-          class="w-3 h-3 fill-current"
-          aria-hidden="true"
-        >
-          <path d={icon.svgPath} />
-        </svg>
+        <Icon {icon} class="w-3 h-3" />
       {/if}
     </button>
   </span>
@@ -200,7 +195,9 @@
 
 {#snippet componentLeading(index: number | null)}
   {@const icon =
-    index !== null ? resolveIcon(components[index]?.icon ?? "") : null}
+    index !== null
+      ? (resolveModelIcon(components[index]?.icon)?.icon ?? null)
+      : null}
   {#if index !== null}
     <input
       type="checkbox"
@@ -213,13 +210,7 @@
     <span class="w-4 shrink-0"></span>
   {/if}
   {#if icon}
-    <svg
-      viewBox={`0 0 ${icon.width} ${icon.height}`}
-      class="w-3.5 h-3.5 shrink-0 fill-current text-base-content/60"
-      aria-hidden="true"
-    >
-      <path d={icon.svgPath} />
-    </svg>
+    <Icon {icon} class="w-3.5 h-3.5 shrink-0 text-base-content/60" />
   {/if}
 {/snippet}
 

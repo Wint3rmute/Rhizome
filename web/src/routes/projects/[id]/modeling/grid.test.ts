@@ -52,16 +52,30 @@ describe("buildGraduatedGridPatterns", () => {
     expect(mid?.fill).toBe("Grid-g10");
   });
 
-  it("converts theme-token strokes to CSS variables and passes raw colors through", () => {
+  it("passes each level's stroke through as a CSS color", () => {
     const patterns = buildGraduatedGridPatterns([
-      { multiple: 10, strokeWidth: 1, strokeOpacity: 0.1, stroke: "primary" },
+      {
+        multiple: 10,
+        strokeWidth: 1,
+        strokeOpacity: 0.1,
+        stroke: "var(--line)",
+      },
       { multiple: 20, strokeWidth: 1, strokeOpacity: 0.1, stroke: "#ff0000" },
       { multiple: 40, strokeWidth: 1, strokeOpacity: 0.1 },
     ]);
     const [p10, p20, p40] = patterns;
-    expect(p10?.stroke).toBe("var(--color-primary)");
+    expect(p10?.stroke).toBe("var(--line)");
     expect(p20?.stroke).toBe("#ff0000");
     expect(p40?.stroke).toBeUndefined();
+  });
+
+  it("draws the design's two-level grid in the `line` token", () => {
+    // CanvasNode README: minor lines at 45% of `line`, major lines in `line`.
+    const [minor, major] = buildGraduatedGridPatterns();
+    expect(minor?.stroke).toBe("var(--line)");
+    expect(minor?.strokeOpacity).toBe(0.45);
+    expect(major?.stroke).toBe("var(--line)");
+    expect(major?.strokeOpacity).toBe(1);
   });
 
   it("sorts and deduplicates unsorted input", () => {
@@ -81,16 +95,5 @@ describe("buildGraduatedGridPatterns", () => {
         { multiple: 25, strokeWidth: 1, strokeOpacity: 0.1 },
       ]),
     ).toThrow(/not a multiple of the base spacing/);
-  });
-
-  it("defaults the stroke fallback to base-content only at render time", () => {
-    const patterns = buildGraduatedGridPatterns();
-    // Levels without a configured stroke leave it undefined; the renderer
-    // substitutes `var(--color-base-content)`.
-    expect(
-      patterns.every(
-        (p) => p.stroke === undefined || p.stroke.startsWith("var("),
-      ),
-    ).toBe(true);
   });
 });

@@ -16,7 +16,7 @@ const box = (x: number, y: number) => ({
 
 describe("buildReadOnlyScene", () => {
   const components = [
-    { label: "root", icon: "microchip", color: "error" },
+    { label: "root", icon: "microchip", color: "red" },
     { label: "mid", parent_component_index: 0 },
     { label: "leaf", parent_component_index: 1, border: "dashed" },
     { label: "unplaced" },
@@ -39,7 +39,7 @@ describe("buildReadOnlyScene", () => {
     expect(scene.nodes[0]).toMatchObject({
       index: 0,
       icon: "microchip",
-      color: "error",
+      color: "red",
       selected: false,
       dimmed: false,
       reparentTarget: false,

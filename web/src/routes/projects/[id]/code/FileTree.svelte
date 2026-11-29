@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
   // The editor's file-tree sidebar — now a thin adapter over the reusable
   // `Tree` shell. Talks to the page only through paths (a Dirent[] listing in,
   // a selected path bound out, and callback props for the CRUD actions) — it
@@ -55,21 +56,15 @@
 
 {#snippet fileLeading(entry: TreeNode, collapsed: boolean)}
   {#if entry.isExpandable}
-    <svg
-      viewBox={`0 0 ${collapsed ? folderIcon.width : folderOpenIcon.width} ${collapsed ? folderIcon.height : folderOpenIcon.height}`}
-      class="w-3.5 h-3.5 shrink-0 fill-current text-warning-ink/80"
-      aria-hidden="true"
-    >
-      <path d={collapsed ? folderIcon.svgPath : folderOpenIcon.svgPath} />
-    </svg>
+    <Icon
+      icon={collapsed ? folderIcon : folderOpenIcon}
+      class="w-3.5 h-3.5 shrink-0 text-warning-ink/80"
+    />
   {:else}
-    <svg
-      viewBox={`0 0 ${fileCodeIcon.width} ${fileCodeIcon.height}`}
-      class="w-3.5 h-3.5 shrink-0 fill-current text-base-content/50"
-      aria-hidden="true"
-    >
-      <path d={fileCodeIcon.svgPath} />
-    </svg>
+    <Icon
+      icon={fileCodeIcon}
+      class="w-3.5 h-3.5 shrink-0 text-base-content/50"
+    />
   {/if}
 {/snippet}
 

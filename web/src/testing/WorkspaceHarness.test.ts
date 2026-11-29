@@ -32,7 +32,7 @@ describe("WorkspaceHarness", () => {
     const selectedKey = "acme-software/engineering/frontend-team";
     workspace.selectComponent(selectedKey);
 
-    await workspace.setSelectedComponentVisuals({ color: "primary" });
+    await workspace.setSelectedComponentVisuals({ color: "violet" });
     expect(workspace.selectedComponentKey).toBe(selectedKey);
 
     await workspace.setSelectedComponentVisuals({ border: "dotted" });
@@ -50,7 +50,7 @@ describe("WorkspaceHarness", () => {
     await workspace.dispatch({
       type: "set-node-visuals",
       component: key,
-      color: "primary",
+      color: "violet",
       border: "dashed",
     });
 

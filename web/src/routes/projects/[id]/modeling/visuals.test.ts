@@ -11,28 +11,32 @@ import {
   fontStyleToSvg,
   isColorOption,
   isFontStyle,
-  SELECTION_OUTLINE_DASHARRAY,
-  SELECTION_OUTLINE_OPACITY,
-  SELECTION_OUTLINE_SCALE,
-  selectionOutlineRect,
 } from "./visuals";
 
 describe("colorToSvgStroke", () => {
-  it("maps daisyUI theme tokens to CSS variables", () => {
-    expect(colorToSvgStroke("primary")).toBe("var(--color-primary)");
-    expect(colorToSvgStroke("success")).toBe("var(--color-success)");
-    expect(colorToSvgStroke("info")).toBe("var(--color-info)");
+  it("maps model colors to their per-theme palette tokens", () => {
+    expect(colorToSvgStroke("blue")).toBe("var(--blue)");
+    expect(colorToSvgStroke("amber")).toBe("var(--amber)");
+    expect(colorToSvgStroke("magenta")).toBe("var(--magenta)");
   });
 
-  it("exposes the limited curatved color set", () => {
-    expect(COLOR_OPTIONS).toContain("primary");
-    expect(COLOR_OPTIONS.length).toBeGreaterThanOrEqual(5);
-    expect(COLOR_OPTIONS.length).toBeLessThanOrEqual(7);
+  it("offers exactly the seven model colors, in palette order", () => {
+    expect(COLOR_OPTIONS).toEqual([
+      "blue",
+      "teal",
+      "green",
+      "amber",
+      "red",
+      "violet",
+      "magenta",
+    ]);
   });
 
-  it("passes through raw CSS colors unchanged", () => {
-    expect(colorToSvgStroke("#ff0000")).toBe("#ff0000");
-    expect(colorToSvgStroke("red")).toBe("red");
+  it("draws anything else uncolored: hex, CSS names and the 0.16 names", () => {
+    // The compiler refuses them (E023); a stale value must not leak into CSS.
+    for (const c of ["#ff0000", "rebeccapurple", "primary", "warning"]) {
+      expect(colorToSvgStroke(c)).toBeUndefined();
+    }
   });
 
   it("returns undefined for no color", () => {
@@ -45,7 +49,8 @@ describe("colorToSvgStroke", () => {
   });
 
   it("guards theme tokens and font styles", () => {
-    expect(isColorOption("warning")).toBe(true);
+    expect(isColorOption("teal")).toBe(true);
+    expect(isColorOption("warning")).toBe(false);
     expect(isColorOption(DEFAULT_COLOR)).toBe(false);
     expect(isColorOption("#ff0000")).toBe(false);
     expect(isFontStyle("bold")).toBe(true);
@@ -112,38 +117,11 @@ describe("fontStyleToSvg", () => {
   });
 });
 
-describe("selection outline", () => {
-  it("uses a 75% opaque dotted outline", () => {
-    expect(SELECTION_OUTLINE_OPACITY).toBe(0.75);
-    expect(SELECTION_OUTLINE_DASHARRAY).toBe("1.5 3");
-  });
-
-  it("expands uniformly by the scale of the shorter side, centered on the box", () => {
-    // Wide-but-short: the shorter side (height) drives the expansion, so the
-    // outline clearance is the same on all four sides.
-    const rect = selectionOutlineRect(400, 100);
-    const expansion = 100 * SELECTION_OUTLINE_SCALE;
-    expect(rect).toEqual({
-      x: -expansion / 2,
-      y: -expansion / 2,
-      width: 400 + expansion,
-      height: 100 + expansion,
-    });
-  });
-});
-
 describe("borderStyleToSvg", () => {
   it("combines a token color and border into stroke + dasharray", () => {
-    expect(borderStyleToSvg({ color: "primary", border: "dashed" })).toEqual({
+    expect(borderStyleToSvg({ color: "violet", border: "dashed" })).toEqual({
       dasharray: "6 4",
-      stroke: "var(--color-primary)",
-    });
-  });
-
-  it("passes a raw CSS color through as the stroke", () => {
-    expect(borderStyleToSvg({ color: "#ff0000", border: "dashed" })).toEqual({
-      dasharray: "6 4",
-      stroke: "#ff0000",
+      stroke: "var(--violet)",
     });
   });
 

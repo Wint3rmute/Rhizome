@@ -15,7 +15,7 @@ const meta = {
     style: {
       full_name: "Central processing unit for flight stabilization",
       icon: "microchip",
-      color: "primary",
+      color: "violet",
       border: "solid",
       font: "unstyled",
     },
@@ -43,7 +43,7 @@ const record = (patch: Record<string, unknown>): void => {
  */
 export const ResetsSendExplicitDefaults: Story = {
   args: {
-    style: { color: "warning", border: "dashed", font: "bold" },
+    style: { color: "amber", border: "dashed", font: "bold" },
     onchange: record,
   },
   play: async ({ canvasElement }) => {
@@ -51,7 +51,7 @@ export const ResetsSendExplicitDefaults: Story = {
     const color = canvas.getByLabelText(/^color$/i);
     const border = canvas.getByLabelText(/^border$/i);
     const font = canvas.getByLabelText(/^font$/i);
-    await expect(color).toHaveValue("warning");
+    await expect(color).toHaveValue("amber");
 
     emitted.length = 0;
     await userEvent.selectOptions(color, "default");

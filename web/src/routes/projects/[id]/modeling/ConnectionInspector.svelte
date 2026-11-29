@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
   import type { ConnectionPatch, ConnectionRef } from "../../../../actionLog";
   import {
     connectionByRef,
@@ -8,7 +9,7 @@
     type ProtocolData,
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
-  import { resolveIcon } from "../../../../iconHelper";
+  import { resolveModelIcon } from "../../../../iconHelper";
   import { connectionNameProblem } from "./newConnection";
   import TagInput from "../../../../components/TagInput.svelte";
 
@@ -22,7 +23,7 @@
     /** Labels of the components at each end. */
     fromLabel: string;
     toLabel: string;
-    /** FontAwesome icon names of the endpoint components, drawn before the labels. */
+    /** Lucide icon names of the endpoint components, drawn before the labels. */
     fromIcon?: string | undefined;
     toIcon?: string | undefined;
     /** Ports declared on the from/to endpoint component instances. */
@@ -198,10 +199,10 @@
   }
 
   // Endpoint component icons, resolved the same way as the component tree
-  // (`ComponentHierarchyTree`): a FontAwesome name to drawable SVG geometry.
+  // (`ComponentHierarchyTree`): a Lucide name to its drawable SVG elements.
   // Missing/unknown names draw nothing, keeping the label's left edge straight.
-  let fromIconData = $derived(resolveIcon(fromIcon ?? ""));
-  let toIconData = $derived(resolveIcon(toIcon ?? ""));
+  let fromIconData = $derived(resolveModelIcon(fromIcon)?.icon ?? null);
+  let toIconData = $derived(resolveModelIcon(toIcon)?.icon ?? null);
 
   let roleSummary = $derived(
     protocol === undefined || protocol.roles.length === 0
@@ -304,13 +305,10 @@
         class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
       >
         {#if fromIconData}
-          <svg
-            viewBox={`0 0 ${fromIconData.width} ${fromIconData.height}`}
-            class="w-3.5 h-3.5 shrink-0 fill-current text-base-content/60"
-            aria-hidden="true"
-          >
-            <path d={fromIconData.svgPath} />
-          </svg>
+          <Icon
+            icon={fromIconData}
+            class="w-3.5 h-3.5 shrink-0 text-base-content/60"
+          />
         {/if}
         <span class="truncate">
           {fromLabel}{connection.from_port ? `.${connection.from_port}` : ""}
@@ -323,13 +321,10 @@
         class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
       >
         {#if toIconData}
-          <svg
-            viewBox={`0 0 ${toIconData.width} ${toIconData.height}`}
-            class="w-3.5 h-3.5 shrink-0 fill-current text-base-content/60"
-            aria-hidden="true"
-          >
-            <path d={toIconData.svgPath} />
-          </svg>
+          <Icon
+            icon={toIconData}
+            class="w-3.5 h-3.5 shrink-0 text-base-content/60"
+          />
         {/if}
         <span class="truncate">
           {toLabel}{connection.to_port ? `.${connection.to_port}` : ""}

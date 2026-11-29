@@ -77,7 +77,7 @@ system "main" {
 
   it("reads component visual attributes (color, border, font)", () => {
     const view = viewOf(`component "danger" {
-  color  = "#ff0000"
+  color  = "red"
   border = "dashed"
   font   = "bold"
 }
@@ -87,7 +87,7 @@ component "plain" {
 }
 `);
     const danger = view.get("danger");
-    expect(danger?.color).toBe("#ff0000");
+    expect(danger?.color).toBe("red");
     expect(danger?.border).toBe("dashed");
     expect(danger?.font).toBe("bold");
 

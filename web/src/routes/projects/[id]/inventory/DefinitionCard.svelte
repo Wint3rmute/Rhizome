@@ -1,7 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
   // One entity card in the Inventory Browser sidebar: icon, label, completion
   // + level badges, and a short full name. Purely presentational.
-  import { resolveIcon } from "../../../../iconHelper";
+  import { resolveModelIcon } from "../../../../iconHelper";
   import {
     completionBadge,
     definitionDepth,
@@ -21,7 +22,7 @@
     onselect?: (label: string) => void;
   } = $props();
 
-  let icon = $derived(resolveIcon(definition.icon));
+  let icon = $derived(resolveModelIcon(definition.icon)?.icon ?? null);
   let depth = $derived(definitionDepth(definition));
   let badge = $derived(completionBadge(definition));
 
@@ -49,15 +50,7 @@
   <div class="flex items-start gap-2">
     <span class="mt-0.5 shrink-0 text-base-content/80">
       {#if icon}
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 {icon.width} {icon.height}"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d={icon.svgPath} />
-        </svg>
+        <Icon {icon} width="16" height="16" />
       {:else}
         <svg
           width="16"
