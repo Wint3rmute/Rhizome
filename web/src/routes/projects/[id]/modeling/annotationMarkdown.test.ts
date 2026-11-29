@@ -119,6 +119,14 @@ describe("annotationSvgLines", () => {
     ).not.toContain("[^1]: note");
   });
 
+  it("keeps & < > quotes as the characters themselves, not HTML entities", () => {
+    // Spans are drawn as SVG text nodes, which escape on their own — an
+    // entity here would show up literally on the canvas.
+    expect(texts(annotationSvgLines(`a & b < c > d "q" 'e'`))).toEqual([
+      `a & b < c > d "q" 'e'`,
+    ]);
+  });
+
   it("shows raw HTML as plain text on its own row", () => {
     const rows = texts(annotationSvgLines("<div>hi</div>\n\nafter"));
     expect(rows[0]).toBe("<div>hi</div>");
