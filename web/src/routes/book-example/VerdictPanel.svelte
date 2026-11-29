@@ -82,15 +82,15 @@
     <ul class="w-full list-none flex flex-wrap gap-x-6 gap-y-1 m-0 px-4 pt-2">
       {#each stats.rows as row (row.label)}
         <li>
-          <span class="opacity-70">{row.label}</span><b class="ml-1"
-            >{row.complete}/{row.total}</b
-          >
+          <span class="opacity-70">{row.label}</span><b class="ml-1">
+            {row.complete}/{row.total}
+          </b>
         </li>
       {/each}
       <li>
-        <span class="opacity-70">Overall</span><b class="ml-1"
-          >{stats.overall.toFixed(1)}%</b
-        >
+        <span class="opacity-70">Overall</span><b class="ml-1">
+          {stats.overall.toFixed(1)}%
+        </b>
       </li>
     </ul>
   {/if}

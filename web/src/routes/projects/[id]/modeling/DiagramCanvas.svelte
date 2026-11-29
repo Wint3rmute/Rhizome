@@ -588,9 +588,9 @@
               }
             }}
           >
-            <title
-              >{`${port.label} (${port.role}, ${port.protocol || "untyped"}) — drag to move${port.label.includes("/") ? "" : ", Alt+drag to connect"}`}</title
-            >
+            <title>
+              {`${port.label} (${port.role}, ${port.protocol || "untyped"}) — drag to move${port.label.includes("/") ? "" : ", Alt+drag to connect"}`}
+            </title>
           </circle>
           <circle
             r="4"

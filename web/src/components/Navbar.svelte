@@ -135,8 +135,10 @@
             <a
               href={link.href(activeProjectId)}
               data-tour={link.tour}
-              class="btn btn-ghost btn-sm">{link.label}</a
+              class="btn btn-ghost btn-sm"
             >
+              {link.label}
+            </a>
           {/each}
         {/if}
       </div>

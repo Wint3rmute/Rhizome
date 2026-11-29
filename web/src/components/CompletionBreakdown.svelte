@@ -81,8 +81,10 @@
             ? 'text-success'
             : overallPct >= 50
               ? 'text-warning'
-              : 'text-error'}">{overallPct}%</span
+              : 'text-error'}"
         >
+          {overallPct}%
+        </span>
       </div>
       <div class="flex-1 text-center sm:text-left">
         <div class="text-xl font-semibold text-base-content mb-1">
@@ -135,8 +137,10 @@
                 ? 'text-success'
                 : row.cat.pct >= 50
                   ? 'text-warning'
-                  : 'text-error'}">{row.cat.pct}%</span
+                  : 'text-error'}"
             >
+              {row.cat.pct}%
+            </span>
           </div>
           <progress
             class="progress {row.color} w-full h-2"
@@ -146,19 +150,19 @@
           </progress>
           <div class="flex gap-2 text-xs flex-wrap">
             {#if total === 0}
-              <span class="badge badge-sm badge-ghost text-base-content/50"
-                >none defined</span
-              >
+              <span class="badge badge-sm badge-ghost text-base-content/50">
+                none defined
+              </span>
             {:else}
-              <span class="badge badge-sm badge-soft badge-success"
-                >{row.cat.complete} complete</span
-              >
-              <span class="badge badge-sm badge-soft badge-warning"
-                >{row.cat.partial} partial</span
-              >
-              <span class="badge badge-sm badge-ghost text-base-content/50"
-                >{row.cat.incomplete} incomplete</span
-              >
+              <span class="badge badge-sm badge-soft badge-success">
+                {row.cat.complete} complete
+              </span>
+              <span class="badge badge-sm badge-soft badge-warning">
+                {row.cat.partial} partial
+              </span>
+              <span class="badge badge-sm badge-ghost text-base-content/50">
+                {row.cat.incomplete} incomplete
+              </span>
             {/if}
           </div>
         </div>

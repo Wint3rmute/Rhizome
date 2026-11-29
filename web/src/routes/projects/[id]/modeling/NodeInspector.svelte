@@ -396,8 +396,9 @@
                   title={port.inferredFrom !== undefined
                     ? `Proxy port: inherits ${port.inferredFrom.owner}/${port.inferredFrom.port}. Edit the terminal port or remove the delegation edge to change it.`
                     : "Proxy port: inherits its type from the delegation target."}
-                  >proxy</span
                 >
+                  proxy
+                </span>
               {/if}
               <button
                 onclick={() => handleDeletePort(portIdx)}
@@ -414,11 +415,11 @@
             {/if}
             {#if port.inferred}
               <p class="text-xs text-base-content/60">
-                Inherits <span class="font-mono"
-                  >{port.inferredFrom !== undefined
+                Inherits <span class="font-mono">
+                  {port.inferredFrom !== undefined
                     ? `${port.inferredFrom.owner}/${port.inferredFrom.port}`
-                    : "its delegation target"}</span
-                > — protocol and role are read-only here.
+                    : "its delegation target"}
+                </span> — protocol and role are read-only here.
               </p>
             {/if}
 
@@ -426,8 +427,9 @@
               <div class="form-control">
                 <span
                   class="text-[10px] uppercase font-semibold text-base-content/60"
-                  >Protocol</span
                 >
+                  Protocol
+                </span>
                 <input
                   type="text"
                   value={port.protocol || ""}
@@ -447,8 +449,9 @@
               <div class="form-control">
                 <span
                   class="text-[10px] uppercase font-semibold text-base-content/60"
-                  >Role</span
                 >
+                  Role
+                </span>
                 <select
                   value={port.role || "peer"}
                   data-testid="node-inspector-port-role"

@@ -274,8 +274,9 @@
         <span
           class="badge badge-ghost badge-sm align-middle shrink-0"
           title="Delegation edge: forwards the boundary dot inward to a child port. Draws with an arrowhead showing flow direction and only when both ends are placed."
-          >Delegation</span
         >
+          Delegation
+        </span>
       {/if}
     </h4>
     {#if nameError !== null}
@@ -311,11 +312,9 @@
             <path d={fromIconData.svgPath} />
           </svg>
         {/if}
-        <span class="truncate"
-          >{fromLabel}{connection.from_port
-            ? `.${connection.from_port}`
-            : ""}</span
-        >
+        <span class="truncate">
+          {fromLabel}{connection.from_port ? `.${connection.from_port}` : ""}
+        </span>
       </span>
     </div>
     <div class="flex items-center justify-between">
@@ -332,9 +331,9 @@
             <path d={toIconData.svgPath} />
           </svg>
         {/if}
-        <span class="truncate"
-          >{toLabel}{connection.to_port ? `.${connection.to_port}` : ""}</span
-        >
+        <span class="truncate">
+          {toLabel}{connection.to_port ? `.${connection.to_port}` : ""}
+        </span>
       </span>
     </div>
 
@@ -401,11 +400,11 @@
       </div>
       <div class="text-xs text-base-content/70">
         Can carry:
-        <span class="font-mono"
-          >{protocol.encapsulates.length === 0
+        <span class="font-mono">
+          {protocol.encapsulates.length === 0
             ? "nothing"
-            : protocol.encapsulates.join(", ")}</span
-        >
+            : protocol.encapsulates.join(", ")}
+        </span>
       </div>
       {#if protocolUsage !== undefined}
         <div class="text-xs text-base-content/70">
@@ -439,8 +438,9 @@
       <label class="label py-1" for="conn-full-name-input">
         <span
           class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >Full name</span
         >
+          Full name
+        </span>
       </label>
       <input
         id="conn-full-name-input"
@@ -456,8 +456,9 @@
       <label class="label py-1" for="conn-tags-input">
         <span
           class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >Tags</span
         >
+          Tags
+        </span>
       </label>
       <TagInput
         id="conn-tags-input"
@@ -472,8 +473,9 @@
       <label class="label py-1" for="conn-level-input">
         <span
           class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >Level</span
         >
+          Level
+        </span>
       </label>
       <input
         id="conn-level-input"
@@ -490,8 +492,9 @@
       <div class="flex items-center justify-between">
         <span
           class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >Realization</span
         >
+          Realization
+        </span>
         <span
           class="badge badge-xs {connection.complete
             ? 'badge-success'
@@ -503,9 +506,9 @@
       </div>
       {#if !connection.complete && connection.blocking !== undefined}
         <p class="text-xs text-base-content/70">
-          Blocked by <span class="font-mono"
-            >{refLabel(connection.blocking)}</span
-          >
+          Blocked by <span class="font-mono">
+            {refLabel(connection.blocking)}
+          </span>
         </p>
       {/if}
 
@@ -532,8 +535,9 @@
                   class="badge badge-xs {row.complete
                     ? 'badge-success'
                     : 'badge-warning'}"
-                  >{row.complete ? "complete" : "incomplete"}</span
                 >
+                  {row.complete ? "complete" : "incomplete"}
+                </span>
               {:else}
                 <span class="badge badge-error badge-xs">unresolved</span>
               {/if}
@@ -544,16 +548,19 @@
                   ? "Select on canvas"
                   : "Not placed in this view"}
                 disabled={!row.placed}
-                onclick={() => onselect(row.ref)}>Show</button
+                onclick={() => onselect(row.ref)}
               >
+                Show
+              </button>
               <button
                 class="btn btn-xs btn-ghost text-error"
                 aria-label="Remove realization {row.ref.label}"
                 title="Remove realization"
                 disabled={readonly}
                 onclick={() => removeRealization(connectionRefKey(row.ref))}
-                >×</button
               >
+                ×
+              </button>
             </li>
           {/each}
         </ul>
@@ -572,9 +579,9 @@
         >
           <option value="">Add realization…</option>
           {#each realizationCandidates as candidate (connectionRefKey(candidate.ref))}
-            <option value={connectionRefKey(candidate.ref)}
-              >{refLabel(candidate.ref)}</option
-            >
+            <option value={connectionRefKey(candidate.ref)}>
+              {refLabel(candidate.ref)}
+            </option>
           {/each}
         </select>
       {/if}

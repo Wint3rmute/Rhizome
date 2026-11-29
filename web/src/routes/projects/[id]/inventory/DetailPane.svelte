@@ -398,8 +398,9 @@
                         title={port.inferredFrom !== undefined
                           ? `Proxy port: inherits ${port.inferredFrom.owner}/${port.inferredFrom.port}.`
                           : "Proxy port: inherits its type from the delegation target."}
-                        >proxy</span
                       >
+                        proxy
+                      </span>
                     {/if}
                   </td>
                   <td>{port.protocol || "—"}</td>

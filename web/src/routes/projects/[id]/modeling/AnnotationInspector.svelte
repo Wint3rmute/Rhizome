@@ -145,8 +145,7 @@
       rows={Math.max(2, annotationSvgLines(annotation.text).length)}
       placeholder="Markdown supported — Enter for a new line"
       title="Enter inserts a newline. Markdown: **bold**, *italic*, # heading, - list"
-      data-testid="annotation-text-input"
-    ></textarea>
+      data-testid="annotation-text-input"></textarea>
   </div>
 
   <div class="form-control">

@@ -142,8 +142,10 @@
           Delete connection
           <code
             class="font-mono font-semibold"
-            data-testid="delete-connection-label">{request.label}</code
+            data-testid="delete-connection-label"
           >
+            {request.label}
+          </code>
           from the system model?
         </p>
 
@@ -162,9 +164,9 @@
               {request.from.component}
             </div>
             {#if request.from.port !== undefined}
-              <code class="text-xs text-base-content/70"
-                >{request.from.port}</code
-              >
+              <code class="text-xs text-base-content/70">
+                {request.from.port}
+              </code>
             {/if}
           </div>
           <div class="text-primary" aria-hidden="true">→</div>
@@ -179,8 +181,9 @@
               {request.to.component}
             </div>
             {#if request.to.port !== undefined}
-              <code class="text-xs text-base-content/70">{request.to.port}</code
-              >
+              <code class="text-xs text-base-content/70">
+                {request.to.port}
+              </code>
             {/if}
           </div>
         </div>

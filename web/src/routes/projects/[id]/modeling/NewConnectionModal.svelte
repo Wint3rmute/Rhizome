@@ -409,16 +409,20 @@
               text-anchor="middle"
               font-size="14"
               font-weight="600"
-              fill="currentColor">{shorten(box.end.label, 20)}</text
+              fill="currentColor"
             >
+              {shorten(box.end.label, 20)}
+            </text>
             <text
               x={box.x + 80}
               y="75"
               text-anchor="middle"
               font-size="10"
               fill="currentColor"
-              opacity="0.55">{shorten(box.end.key, 28)}</text
+              opacity="0.55"
             >
+              {shorten(box.end.key, 28)}
+            </text>
           {/each}
           <line
             x1="170"
@@ -451,8 +455,9 @@
             font-size="11"
             fill="currentColor"
             data-testid="new-connection-preview-from-port"
-            >{shorten(fromPort, 18)}</text
           >
+            {shorten(fromPort, 18)}
+          </text>
           <text
             x="378"
             y="48"
@@ -460,8 +465,9 @@
             font-size="11"
             fill="currentColor"
             data-testid="new-connection-preview-to-port"
-            >{shorten(toPort, 18)}</text
           >
+            {shorten(toPort, 18)}
+          </text>
           <text
             x="280"
             y="82"
@@ -470,8 +476,9 @@
             font-weight="600"
             fill="currentColor"
             data-testid="new-connection-preview-name"
-            >{shorten(connectionName, 30)}</text
           >
+            {shorten(connectionName, 30)}
+          </text>
         </svg>
 
         {#if isDelegation && outerEnd !== undefined && innerEnd !== undefined}
@@ -490,15 +497,15 @@
             data-testid="new-connection-delegation"
           >
             <span>
-              Delegates inward — <code class="inline-code"
-                >./{outerPortName}</code
-              >
+              Delegates inward — <code class="inline-code">
+                ./{outerPortName}
+              </code>
               forwards to
               <code class="inline-code">{innerEnd.label}/{innerPortName}</code>.
               {#if convertsOuter && conversionSource && conversionSource.protocol !== ""}
-                Moves <code class="inline-code"
-                  >{conversionSource.protocol}</code
-                >
+                Moves <code class="inline-code">
+                  {conversionSource.protocol}
+                </code>
                 inward —
                 <code class="inline-code">./{outerPortName}</code> becomes a proxy.
               {:else if convertsOuter}
@@ -618,9 +625,9 @@
                     {#if option.kind === "existing"}
                       <span class="font-medium">{option.protocol.label}</span>
                       {#if option.protocol.roles.length > 0}
-                        <span class="text-xs text-base-content/60"
-                          >{option.protocol.roles.join(" / ")}</span
-                        >
+                        <span class="text-xs text-base-content/60">
+                          {option.protocol.roles.join(" / ")}
+                        </span>
                       {/if}
                     {:else}
                       <span>
@@ -661,9 +668,9 @@
               {#if column.end.existingPort !== undefined}
                 <p class="text-sm" data-testid="new-connection-existing-port">
                   Uses the existing port
-                  <span class="badge badge-sm badge-outline"
-                    >{column.end.existingPort}</span
-                  >
+                  <span class="badge badge-sm badge-outline">
+                    {column.end.existingPort}
+                  </span>
                 </p>
                 {#if column.isOuter}
                   <p class="text-xs text-base-content/60">
@@ -674,9 +681,9 @@
               {:else}
                 <div class="form-control">
                   <label class="label py-1" for="new-conn-{column.side}-name">
-                    <span class="label-text text-xs text-base-content/70"
-                      >Name</span
-                    >
+                    <span class="label-text text-xs text-base-content/70">
+                      Name
+                    </span>
                   </label>
                   <input
                     id="new-conn-{column.side}-name"
@@ -703,9 +710,9 @@
                 {:else}
                   <div class="form-control">
                     <label class="label py-1" for="new-conn-{column.side}-role">
-                      <span class="label-text text-xs text-base-content/70"
-                        >Role</span
-                      >
+                      <span class="label-text text-xs text-base-content/70">
+                        Role
+                      </span>
                     </label>
                     {#if activeProtocol !== undefined && activeProtocol.roles.length > 0}
                       <select

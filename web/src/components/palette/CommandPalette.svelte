@@ -207,9 +207,9 @@
       >
         {#if title}<span class="truncate">{title}</span>{/if}
         {#if items.length > 0}
-          <span class="ml-auto text-xs font-normal text-base-content/40"
-            >{rows.length} of {items.length}</span
-          >
+          <span class="ml-auto text-xs font-normal text-base-content/40">
+            {rows.length} of {items.length}
+          </span>
         {/if}
       </div>
 
@@ -283,15 +283,15 @@
                    in, and `align-text-bottom` sits it on the text rather than
                    the baseline an inline SVG would use, so an emoji row and
                    an icon row read as one list. -->
-              <span class="shrink-0 w-5 text-center" aria-hidden="true"
-                >{#if typeof row.item.icon === "string"}{row.item
+              <span class="shrink-0 w-5 text-center" aria-hidden="true">
+                {#if typeof row.item.icon === "string"}{row.item
                     .icon}{:else if row.item.icon}<svg
                     viewBox="0 0 {row.item.icon.width} {row.item.icon.height}"
                     class="w-3.5 h-3.5 fill-current align-text-bottom"
                   >
                     <path d={row.item.icon.svgPath} />
-                  </svg>{/if}</span
-              >
+                  </svg>{/if}
+              </span>
             {/if}
             <span class="shrink-0 truncate font-mono">
               {#each row.segments as segment, j (j)}
@@ -304,8 +304,10 @@
                   <mark
                     class="bg-transparent font-bold {highlightedIndex === i
                       ? 'underline decoration-2 underline-offset-2'
-                      : 'text-primary'}">{segment.text}</mark
+                      : 'text-primary'}"
                   >
+                    {segment.text}
+                  </mark>
                 {:else}{segment.text}{/if}
               {/each}
             </span>
@@ -313,8 +315,10 @@
               <span
                 class="min-w-0 flex-1 truncate text-xs {highlightedIndex === i
                   ? 'opacity-70'
-                  : 'text-base-content/50'}">{row.item.detail}</span
+                  : 'text-base-content/50'}"
               >
+                {row.item.detail}
+              </span>
             {/if}
           </li>
         {/each}
@@ -335,11 +339,11 @@
         <span>↑↓ navigate</span>
         <span>↵ select</span>
         <span>esc close</span>
-        <span class="ml-auto font-mono"
-          >{paletteShortcutHint(
+        <span class="ml-auto font-mono">
+          {paletteShortcutHint(
             typeof navigator === "undefined" ? "" : navigator.userAgent,
-          )}</span
-        >
+          )}
+        </span>
       </div>
     </div>
   </div>

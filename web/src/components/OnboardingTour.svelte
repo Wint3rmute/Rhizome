@@ -111,8 +111,10 @@
             <button
               {...api.getCloseTriggerProps()}
               class="btn btn-ghost btn-xs btn-square"
-              aria-label="Close tour">✕</button
+              aria-label="Close tour"
             >
+              ✕
+            </button>
           </div>
           <p {...api.getDescriptionProps()} class="text-sm opacity-80">
             {api.step?.description}

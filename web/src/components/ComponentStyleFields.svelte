@@ -76,8 +76,7 @@
       bind:value={draftFullName}
       onblur={commitFullName}
       class="textarea textarea-sm textarea-bordered w-full resize-y h-16"
-      placeholder="Full official name, expanding abbreviations..."
-    ></textarea>
+      placeholder="Full official name, expanding abbreviations..."></textarea>
   </div>
 
   <IconAutocompleteInput

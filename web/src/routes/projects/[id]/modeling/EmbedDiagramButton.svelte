@@ -79,9 +79,9 @@
       >
         <h3 class="font-bold text-base flex items-center gap-2">
           <span>🔗</span> Embed Diagram:
-          <span class="font-mono text-primary text-sm"
-            >{normalizeDiagramName(diagramPath)}</span
-          >
+          <span class="font-mono text-primary text-sm">
+            {normalizeDiagramName(diagramPath)}
+          </span>
         </h3>
         <button
           type="button"
@@ -130,8 +130,7 @@
             readonly
             rows="3"
             class="textarea textarea-bordered textarea-sm w-full font-mono text-xs bg-base-200 resize-none"
-            value={iframeSnippet}
-          ></textarea>
+            value={iframeSnippet}></textarea>
           <div class="flex justify-end">
             <button
               type="button"

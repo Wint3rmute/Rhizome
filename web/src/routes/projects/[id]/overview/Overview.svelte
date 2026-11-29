@@ -112,9 +112,9 @@
                     {project.name}
                   </h1>
                   {#if project.version}
-                    <span class="text-sm text-base-content/60"
-                      >v{project.version}</span
-                    >
+                    <span class="text-sm text-base-content/60">
+                      v{project.version}
+                    </span>
                   {/if}
                 </div>
                 {#if project.authors.length > 0}
@@ -188,20 +188,24 @@
                             <span
                               class="
                               badge badge-sm {levelBadge(comp.level)}
-                            ">L{comp.level}</span
+                            "
                             >
+                              L{comp.level}
+                            </span>
                           </td>
                           <td>
                             {#if comp.leaf}
                               <span
                                 class="badge badge-sm badge-outline text-base-content/70"
-                                >atomic</span
                               >
+                                atomic
+                              </span>
                             {:else}
                               <span
                                 class="badge badge-sm badge-outline text-base-content/60"
-                                >composite</span
                               >
+                                composite
+                              </span>
                             {/if}
                           </td>
                           <td
@@ -218,8 +222,9 @@
                               {#each comp.tags as tag, j (j)}
                                 <span
                                   class="badge badge-primary text-base-content"
-                                  >{tag}</span
                                 >
+                                  {tag}
+                                </span>
                               {/each}
                             </div>
                           </td>
