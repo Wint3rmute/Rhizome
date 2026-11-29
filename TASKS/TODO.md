@@ -65,21 +65,6 @@ shows only reviewed, intended changes (or none).
 
 ---
 
-## Task — Bump Prettier (and prettier-plugin-svelte 4)
-
-`prettier` 3.9.10 → 3.10.x and `prettier-plugin-svelte` 3.5.2 → 4.x (major).
-Both can reformat files, and CI's lint fails on unformatted files.
-
-1. Bump `prettier` first, run `just format`, and commit any reformatting
-   separately from the dependency change.
-2. Bump `prettier-plugin-svelte` to 4.x (check its Prettier/Svelte peer ranges
-   and changelog); run `just format` and review the reformatting.
-
-**Done when:** `just format` leaves the tree clean, and `just lint`,
-`just test` and `just build` pass.
-
----
-
 ## Task — Bump monaco-editor to 0.58
 
 `monaco-editor` 0.55.1 → 0.58 (0.x, so every minor can break). It powers the
@@ -124,21 +109,6 @@ Likeliest to need code changes, so do it last.
    use rather than just taking latest.
 
 **Done when:** `just lint` (incl. type checks), `just test` and `just build` pass.
-
----
-
-## Task — Bump @sveltejs/adapter-auto to 9
-
-`@sveltejs/adapter-auto` 8.0.1 → 9.0.0 (major). Check what the app actually
-deploys with (`web/sveltekit.config.ts`, `fly.toml`, the Docker build) and
-whether `adapter-auto` is even needed or should be replaced by the concrete
-adapter in use.
-
-1. Read the 9.0 release notes and the adapter configuration.
-2. Bump (or swap) and confirm the production build output is unchanged.
-
-**Done when:** `just build` produces the same web output as before and the
-Docker/fly build still works.
 
 ---
 

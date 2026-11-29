@@ -4,6 +4,20 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Bump Prettier and prettier-plugin-svelte 4
+
+- **Result:** `prettier` 3.9.10 → 3.10.1 (no formatting changes) and `prettier-plugin-svelte` 3.5.2 → 4.2.0, both still exact pins. The plugin reformats 24 Svelte files (text children of inline elements such as buttons and links now sit on their own lines); that went in as its own `style` commit. Rendering is unchanged: VRT reported 178 unchanged locally and in CI, and the full e2e suite passed.
+
+---
+
+## Task <N> — Drop the unused `@sveltejs/adapter-auto`
+
+- **Finding:** `adapter-auto` (8.0.1, a devDependency) was not used by anything: the app builds with `adapter-static` (`sveltekit.config.ts`), and nothing imports `adapter-auto`. Its only trace was a comment in `vite.config.ts` explaining that Sentry's adapter detection would otherwise find it and map it to Vercel; the Sentry adapter is already set explicitly to `"other"`. So instead of bumping to 9 it was removed (`package.json` + lockfile, 12 lines).
+- **Check:** built `.#rhizome-frontend` before and after and diffed the outputs: the same 168 files, byte-identical except the per-build `_app/version.json` timestamp and the random `__sveltekit_<id>` variable name in `404.html`.
+- **Comment:** the `vite.config.ts` note about the adapter now says adapter-static is not an adapter the Sentry plugin recognises, instead of naming the removed package.
+
+---
+
 ## Task <N> — Bump Svelte and the zag tour packages together
 
 - **Result:** `@zag-js/svelte` and `@zag-js/tour` 1.44 → 1.49; `svelte` 5.57.3 → **5.58.0, pinned exactly**. Svelte 5.58.1 and later (5.59.2 checked) overflow the call stack in `destroy_effect` when the zag tour machine unmounts, even with zag 1.49, so the tour never opens in the real app. Bisected with a real-app probe: 5.57.3 and 5.58.0 work, 5.58.1 and 5.59.x fail. 5.58.1 rewrites the reactivity internals; not debugged further. Follow-up task filed to lift the pin.
