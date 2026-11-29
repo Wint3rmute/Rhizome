@@ -74,15 +74,29 @@ static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 /// provider: reqwest's `rustls-no-provider` feature panics at client
 /// construction when none is installed. Installing fails only when a provider
 /// is already set, which is fine, so that result is ignored.
-fn build_client() -> reqwest::Client {
+///
+/// Certificates come from the platform's trust store, and `build` fails when
+/// that store is empty (a minimal container without CA certificates). That is
+/// returned as an error, unlike `Client::new`, which would panic.
+fn build_client() -> Result<reqwest::Client, reqwest::Error> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::new()
+    reqwest::Client::builder().build()
+}
+
+/// The shared client, built on first use. A failed build is not cached, so a
+/// trust store that appears later is picked up on the next envelope.
+fn client() -> Result<reqwest::Client, reqwest::Error> {
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = build_client()?;
+    Ok(CLIENT.get_or_init(|| client).clone())
 }
 
 /// Posts the envelope to the configured project's Sentry endpoint and returns
 /// the status Sentry answered with (for example 200, or 429 when rate limited).
 pub async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
-    let client = CLIENT.get_or_init(build_client);
+    let client = client()?;
     let upstream = format!("https://{INGEST_HOST}/api/{PROJECT_ID}/envelope/");
     let response = client
         .post(upstream)
@@ -104,10 +118,11 @@ mod tests {
     }
 
     /// reqwest 0.13 panics while building a client when rustls has no crypto
-    /// provider, so this guards the explicit `ring` installation.
+    /// provider, so this guards the explicit `ring` installation. It also needs
+    /// a system trust store, which every CI runner and the Docker image have.
     #[test]
     fn http_client_builds_with_the_ring_tls_provider() {
-        build_client();
+        assert!(build_client().is_ok());
     }
 
     #[test]
