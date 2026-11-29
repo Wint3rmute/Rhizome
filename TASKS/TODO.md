@@ -80,47 +80,6 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 ---
 
-## Task — Design 0.17.0, stage 3: model palette, Lucide icons, diagram, code editor
-
-Stage 3 of the 0.17.0 design system
-(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
-stage 2 merged. Breaking change: no aliases for old names.
-
-Core:
-
-1. `color` becomes the closed set `blue teal green amber red violet magenta`.
-   Anything else (the old `primary secondary accent success warning error info`,
-   hex values, CSS names) is a blocking error with a new `E`-code (next free one
-   in `SPEC/diagnostics.md`) whose message lists the seven names. Validate in
-   `crates/rhizome-core/src/resolve.rs` and in the component update patch in
-   `mutation.rs`; update the tests that use `"warning"` / `"#00ff00"`; assert
-   the exact code.
-2. `SPEC.md` §2.3: `color` row → the seven names; `icon` row → Lucide icon name.
-3. Migrate `examples/` (21 colour values in `drone`, `apollo-11`,
-   `weather-service`) and rewrite every `icon = "…"` using the design system's
-   `assets/Icons/fa-to-lucide.json`.
-
-Frontend:
-
-4. `web/src/routes/projects/[id]/modeling/visuals.ts`: `COLOR_OPTIONS` → the
-   seven names, rendered from the model-palette tokens.
-5. Canvas per the CanvasNode README: hairline square parts with an icon cell,
-   mono name + uppercase meta, square port pins, dashed orthogonal connections
-   with square mono protocol labels, nested-frame `accent` selection, system
-   frames with corner ticks, the two-level grid.
-6. Replace `@fortawesome/free-solid-svg-icons` with Lucide (≥ 1.72.0):
-   `web/src/iconHelper.ts` (+ test) is the only importer; the icon picker
-   (`IconAutocompleteInput.svelte`) searches Lucide names and `tags.json`
-   keywords; stroke widths per the brand book; unknown names render `package`
-   and the inspector marks the field.
-7. Monaco theme (`MonacoEditor.svelte`) per the CodeEditor README's table.
-
-**Done when:** the new diagnostic is tested with its exact code, every example
-compiles clean, Font Awesome is gone from `web/package.json`, the canvas matches
-the CanvasNode preview in both themes, and VRT baselines are refreshed.
-
----
-
 ## Task — Design 0.17.0, stage 4: remaining components
 
 Stage 4 of the 0.17.0 design system
