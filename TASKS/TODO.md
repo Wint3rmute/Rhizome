@@ -73,6 +73,24 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 2. If it is still broken, build a minimal reproduction (`useMachine` from
    `@zag-js/svelte` in a component that mounts and unmounts) and report it
    upstream to Svelte and zag.
+
+   **Status (2026-11-29): still broken on the latest (`svelte` 5.59.2,
+   `@zag-js/svelte`/`@zag-js/tour` 1.49.0 — no newer releases since the pin).
+   Retested via `e2e/tour.spec.ts`: both specs fail, tour never opens.
+   Root cause narrowed with minimal repros: under `experimental.async`
+   (which the app enables), an `$effect` that calls a nested `flushSync`
+   writing untracked state re-runs itself on every nested flush until the
+   stack overflows. Zag's `set` wraps its writes in `untrack` + `flushSync`,
+   so `api.start()` from `$effect` hits exactly this path; the visible
+   `destroy_effect` recursion happens when a boundary then destroys the
+   tour subtree, and error handling re-enters through the SvelteKit root
+   boundary. Reduced to a zag-free, Kit-free repro (an `$effect` with an
+   untracked `flushSync` write): fails on 5.59.2, passes on 5.58.0 and on
+   5.59.2 with async off.
+   - Repro + matrix: https://gist.github.com/Wint3rmute/f26c66acc2b0985398af4b765fc60413
+   - Upstream Svelte issue: https://github.com/sveltejs/svelte/issues/19484
+   - Upstream zag issue: https://github.com/chakra-ui/zag/issues/3708
+   Pin stays until an upstream release fixes it; retest each new release.
 3. Once a release works, replace the exact pin with a caret range.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
