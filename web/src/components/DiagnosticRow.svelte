@@ -7,6 +7,7 @@
   // embed's VerdictPanel so both surfaces render identical rows.
   import { renderMarkdownInline } from "./markdownRenderer";
   import { REPO_URL } from "../links";
+  import type { ResolvedPathname } from "$app/types";
 
   let {
     diagnostic,
@@ -18,7 +19,7 @@
      * links there (the Code page, scrolled to the line); without one it is
      * plain text. Null hides it (the book embed, project-wide diagnostics).
      */
-    location?: { label: string; href: string | null } | null;
+    location?: { label: string; href: ResolvedPathname | null } | null;
   } = $props();
 
   let isError = $derived(diagnostic.code.startsWith("E"));
@@ -40,6 +41,7 @@
   <a
     class="link underline shrink-0 font-mono text-xs"
     target="_blank"
+    rel="external noopener noreferrer"
     href={specUrl(diagnostic.code)}
     title={`Open the ${diagnostic.code} spec`}
   >

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import type { DiagnosticJS } from "rhizome";
+import type { ResolvedPathname } from "$app/types";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import DiagnosticsStatusBar from "./DiagnosticsStatusBar.svelte";
 import { forgetDiagnosticsLayout } from "./modular_ui/diagnosticsLayout";
@@ -27,7 +28,7 @@ const sampleDiagnostics = [
   { code: "W004", message: "component `esc` is missing a full_name" },
 ] satisfies StoryDiagnostic[];
 
-const CODE_HREF = "/projects/demo/code";
+const CODE_HREF = "/projects/demo/code" as ResolvedPathname;
 
 const meta = {
   title: "Overview/DiagnosticsStatusBar",

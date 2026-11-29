@@ -1,4 +1,5 @@
 import type * as tour from "@zag-js/tour";
+import type { ResolvedPathname } from "$app/types";
 import type { TourTargetKey } from "./tourTargets";
 
 export interface OnboardingStep {
@@ -12,6 +13,6 @@ export interface OnboardingStep {
    * waits up to 3s for the target to appear, so client-side page
    * changes land before the spotlight needs them.
    */
-  href?: string | undefined;
+  href?: ResolvedPathname | undefined;
   placement?: tour.StepPlacement | undefined;
 }

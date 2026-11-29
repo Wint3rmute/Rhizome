@@ -60,7 +60,7 @@
         class="link link-hover"
         href={`${TAG_URL}${encodeURIComponent(tag)}`}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="external noopener noreferrer"
         title="Open this build's release on GitHub"
       >
         rhizome build {tag} ({info.git_sha})
@@ -70,7 +70,7 @@
         class="link link-hover"
         href={`${COMMIT_URL}${info.git_sha}`}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="external noopener noreferrer"
         title="Open this build's commit on GitHub"
       >
         rhizome build {info.git_sha}

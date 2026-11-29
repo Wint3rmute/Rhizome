@@ -1,7 +1,9 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { page } from "$app/state";
+  import { SvelteURLSearchParams } from "svelte/reactivity";
   import {
     getCurrentProjectId,
     projectStore,
@@ -36,14 +38,22 @@
 
   function navigateToDiagram(path: string, replace = false) {
     // `page.url` is readonly, so the `diagram` param is set on a mutable copy
-    // that is then serialized into the `goto` target.
-    const url = new URL(page.url.href);
-    if (url.searchParams.get("diagram") === path) return;
-    url.searchParams.set("diagram", path);
-    void goto(`${url.pathname}${url.search}${url.hash}`, {
-      replace,
-      reset: false,
+    // that is then serialized into the `goto` target. Built from `resolve()`
+    // so the base path (static adapter under a sub-path) is preserved; the
+    // query selects the diagram.
+    const params = new SvelteURLSearchParams(page.url.search);
+    if (params.get("diagram") === path) return;
+    params.set("diagram", path);
+    const base = resolve("/projects/[id]/explore", {
+      id: effectiveProjectId ?? "",
     });
+    void goto(
+      `${base}?${params.toString()}${page.url.hash}` as ResolvedPathname,
+      {
+        replace,
+        reset: false,
+      },
+    );
   }
 
   $effect(() => {

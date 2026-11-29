@@ -8,6 +8,7 @@
   // indices needed to reconstruct definition trees and hierarchy paths.
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { page } from "$app/state";
   import { untrack } from "svelte";
   import {
@@ -285,7 +286,7 @@
   // of truth for rendering and the URL mirrors it in both directions — clicks go
   // through selectLabel, the URL is only ever *adopted* (see the effect below),
   // so the two can never fight. Same shape as Modeling's open view.
-  function labelUrl(label: string | null): string {
+  function labelUrl(label: string | null): ResolvedPathname {
     return resolve("/projects/[id]/inventory/[...label]", {
       id: projectId ?? "",
       label: label ?? "",
@@ -303,7 +304,7 @@
 
   // Moves to `url` unless the address bar already shows it. The query counts:
   // the Protocols tab is `?tab=protocols` on the same path an entity uses.
-  function navigateTo(url: string, replace = false): void {
+  function navigateTo(url: ResolvedPathname, replace = false): void {
     if (url === page.url.pathname + page.url.search) return;
     void goto(url, { replace, reset: false });
   }

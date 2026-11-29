@@ -3,13 +3,14 @@
 // protocol. A protocol is addressed by query parameter rather than by path, so
 // its label can never be mistaken for a component or system label.
 import { resolve } from "$app/paths";
+import type { ResolvedPathname } from "$app/types";
 import { protocolInventoryQuery } from "./inventory";
 
 /** The Inventory entity page for `label`, a component or a system. */
 export function inventoryEntityHref(
   projectId: string | null,
   label: string,
-): string {
+): ResolvedPathname {
   return resolve("/projects/[id]/inventory/[...label]", {
     id: projectId ?? "",
     label,
@@ -20,10 +21,10 @@ export function inventoryEntityHref(
 export function inventoryProtocolHref(
   projectId: string | null,
   label: string | null,
-): string {
+): ResolvedPathname {
   const base = resolve("/projects/[id]/inventory/[...label]", {
     id: projectId ?? "",
     label: "",
   });
-  return `${base}${protocolInventoryQuery(label)}`;
+  return `${base}${protocolInventoryQuery(label)}` as ResolvedPathname;
 }
