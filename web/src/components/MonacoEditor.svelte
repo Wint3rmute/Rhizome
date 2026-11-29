@@ -13,11 +13,9 @@
     /** The live editor, for callers that need `focus()` or a selection. */
     editor?: monaco.editor.IStandaloneCodeEditor | undefined;
     /**
-     * Background tone. `"base-200"` (default) sits on a panel; `"base-300"` is
-     * the darker recessed tone of a workspace's central content area, like the
-     * diagram canvas; `"base-100"` is the bright panel tone, for editors that
-     * sit beside a panel and should read as one surface with it. Create-time
-     * only, like `options`.
+     * Background tone. `"base-300"` is the recessed `sunken` tone, for an
+     * editor embedded in a panel; the others draw on `surface`, as the
+     * CodeEditor README asks. Create-time only, like `options`.
      */
     surface?: "base-100" | "base-200" | "base-300";
   }
@@ -33,25 +31,66 @@
 
   let editor_div: HTMLDivElement;
 
-  // One theme per surface, snapshotted from the live daisyUI variables so the
-  // editor matches the page around it. The snapshot is a function, not a
-  // one-off: daisyUI swaps the variables under us whenever `<html data-theme>`
-  // changes (a user theme toggle, the OS preference flipping under "auto",
-  // Storybook's theme switcher), and Monaco never re-reads them on its own —
-  // without re-snapshotting, the editor keeps the theme it mounted with while
-  // the page around it moves on.
+  // One theme per surface, snapshotted from the live design tokens so the
+  // editor matches the page around it (the CodeEditor README's table). The
+  // snapshot is a function, not a one-off: the tokens change under us
+  // whenever `<html data-theme>` changes (a user theme toggle, the OS
+  // preference flipping under "auto", Storybook's theme switcher), and
+  // Monaco never re-reads them on its own — without re-snapshotting, the
+  // editor keeps the theme it mounted with while the page around it moves on.
   function themeColors(backgroundVar: string): monaco.editor.IColors {
     return {
       "editor.background": cssVarToHex(backgroundVar),
-      "editor.foreground": cssVarToHex("--color-base-content"),
+      "editor.foreground": cssVarToHex("--ink"),
       "editor.lineHighlightBackground": cssVarToHex("--sunken"),
-      "editorLineNumber.foreground": cssVarToHex("--color-base-content"),
-      "editorCursor.foreground": cssVarToHex("--color-primary"),
-      "editor.selectionBackground": cssVarToHex("--color-primary") + "55",
-      "editorWidget.background": cssVarToHex("--color-base-100"),
-      "editorWidget.border": cssVarToHex("--color-base-100"),
+      "editorLineNumber.foreground": cssVarToHex("--muted"),
+      "editorLineNumber.activeForeground": cssVarToHex("--ink"),
+      "editorCursor.foreground": cssVarToHex("--accent"),
+      "editor.selectionBackground": cssVarToHex("--accent-tint"),
+      "editorIndentGuide.background1": cssVarToHex("--line"),
+      "editorError.foreground": cssVarToHex("--error"),
+      "editorWarning.foreground": cssVarToHex("--warning"),
+      "editorWidget.background": cssVarToHex("--surface"),
+      "editorWidget.border": cssVarToHex("--line-strong"),
+      "editorHoverWidget.background": cssVarToHex("--surface"),
+      "editorHoverWidget.border": cssVarToHex("--line-strong"),
       "input.background": cssVarToHex(backgroundVar),
-      "input.foreground": cssVarToHex("--color-base-content"),
+      "input.foreground": cssVarToHex("--ink"),
+    };
+  }
+
+  // Token colors: near-monochrome HCL. Block keywords in ink (bold), attribute
+  // names and punctuation in muted, strings and numbers the only hues,
+  // comments muted italic. Monaco wants hex without the `#`.
+  function tokenRules(): monaco.editor.ITokenThemeRule[] {
+    const hex = (v: string) => cssVarToHex(v).slice(1);
+    return [
+      { token: "", foreground: hex("--ink") },
+      { token: "identifier", foreground: hex("--ink"), fontStyle: "bold" },
+      { token: "type", foreground: hex("--ink"), fontStyle: "bold" },
+      { token: "variable", foreground: hex("--muted") },
+      { token: "delimiter", foreground: hex("--muted") },
+      { token: "operator", foreground: hex("--muted") },
+      { token: "string", foreground: hex("--syntax-string") },
+      { token: "number", foreground: hex("--syntax-number") },
+      { token: "keyword.true", foreground: hex("--syntax-number") },
+      { token: "keyword.false", foreground: hex("--syntax-number") },
+      { token: "keyword", foreground: hex("--ink") },
+      { token: "comment", foreground: hex("--muted"), fontStyle: "italic" },
+    ];
+  }
+
+  // Light and dark need their own Monaco base so widgets and scrollbars
+  // follow the page.
+  function themeData(
+    backgroundVar: string,
+  ): monaco.editor.IStandaloneThemeData {
+    return {
+      base:
+        document.documentElement.dataset.theme === "light" ? "vs" : "vs-dark",
+      inherit: true,
+      rules: tokenRules(),
+      colors: themeColors(backgroundVar),
     };
   }
 
@@ -59,24 +98,15 @@
     // The surface is create-time (untracked, like `options`): each surface
     // gets its own Monaco theme name with its own background.
     const current = untrack(() => surface);
-    const background =
-      current === "base-300"
-        ? "--sunken"
-        : current === "base-100"
-          ? "--color-base-100"
-          : "--color-base-200";
+    // CodeEditor: `surface`, or `sunken` when recessed into a panel.
+    const background = current === "base-300" ? "--sunken" : "--surface";
     const themeName =
       current === "base-300"
         ? "daisy-recessed"
         : current === "base-100"
           ? "daisy-panel"
           : "daisy";
-    monaco.editor.defineTheme(themeName, {
-      base: "vs-dark",
-      inherit: true,
-      rules: [],
-      colors: themeColors(background),
-    });
+    monaco.editor.defineTheme(themeName, themeData(background));
 
     const created = monaco.editor.create(editor_div, {
       value: untrack(() => value),
@@ -87,6 +117,13 @@
       readOnly: untrack(() => readOnly),
       theme: themeName,
       automaticLayout: true,
+      // CodeEditor: JetBrains Mono 13/20, no minimap.
+      fontFamily: getComputedStyle(document.documentElement)
+        .getPropertyValue("--font-mono")
+        .trim(),
+      fontSize: 13,
+      lineHeight: 20,
+      minimap: { enabled: false },
       // Untracked like `value`, and for a sharper reason: callers pass this
       // inline — `options={{ wordWrap: "on" }}` — which hands us a *new* object
       // on every render. Tracking it would tear the editor down and rebuild it
@@ -109,12 +146,7 @@
     // rather than the app's ThemeState so Storybook's theme switcher (which
     // sets `data-theme` directly) is followed the same way.
     const theme_observer = new MutationObserver(() => {
-      monaco.editor.defineTheme(themeName, {
-        base: "vs-dark",
-        inherit: true,
-        rules: [],
-        colors: themeColors(background),
-      });
+      monaco.editor.defineTheme(themeName, themeData(background));
       created.updateOptions({ theme: themeName });
     });
     theme_observer.observe(document.documentElement, {
