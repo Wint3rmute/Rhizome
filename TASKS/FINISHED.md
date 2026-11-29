@@ -4,6 +4,20 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Design 0.17.0, stage 1: theme, fonts and square corners
+
+- **Result:** daisyUI's stock themes are gone (`themes: false`). Two custom themes, still `light` and `dark` (dark is the default), map daisyUI's slots onto the design system's tokens per the brand book's "Implementing it in the app" table. The tokens themselves (`--bg`, `--surface`, `--sunken`, `--line`, `--line-strong`, `--ink`, `--muted`, `--inverse`/`--inverse-ink`, `--accent`/`--accent-fill`/`--on-accent`/`--accent-tint`, the status `*`/`*-tint`/`*-solid` + `--on-status`, the seven model colours, `--syntax-string`/`--syntax-number`, `--shadow-overlay`, `--focus-ring`) live under their own names in per-theme blocks, so stage 5 can paste bundle.css's Marathon rules unchanged. Tailwind utilities exist for the ones daisyUI has no slot for (`text-muted`, `bg-sunken`, `border-line-strong`, `bg-scrim`, `text-model-blue`, …). Radii 0, `--border: 1px`, `--depth: 0`, `--noise: 0`. `--root-bg` is `bg`, so every page sits on the design's ground.
+- **Specificity gotcha:** the dark token block is `:where(:root), [data-theme="dark"]`. A bare `:root` has the same specificity as `[data-theme="light"]` and, coming later, overrode light: the first VRT run showed light pages with dark modals. The new e2e assertion (page ground == theme-color) catches this.
+- **Fonts:** `@fontsource-variable/inter` (wght + wght-italic) and `@fontsource-variable/jetbrains-mono` 5.3.0, imported in `app.css` and bundled by Vite (subsets split by unicode-range). `--font-sans`/`--font-mono` point at them; inline code uses `--font-mono`.
+- **`chromeColorFor`:** `#F7F7F7` / `#0A0A0A` (`bg`), also in `app.html`'s pre-paint script and the toolbar e2e test, which now also asserts the computed page background equals the theme-color.
+- **Meaning shifts handled:** `base-300` is now `line` (a hairline colour), so its uses as a *fill* moved: canvases (Modeling, Inventory, Explore, embed) to `base-200` (= `bg`), hovers to `bg-sunken`, inline code and Monaco's recessed surface / line highlight to `--sunken`. `neutral` is now `inverse`, which flipped prose code blocks light in dark mode; `.prose` now draws them as Code blocks (`surface`, `ink`, `line` border).
+- **Hard-coded colours removed:** the modal / palette `bg-black/60` scrims → `bg-scrim` (`rgba(0,0,0,.45)`, the design's scrim); the tour backdrop → `--scrim` and its spotlight → `--accent` (dropped the stale `#570df8`-style fallbacks); the diagnostics panel shadow → `--shadow-overlay`; the book example's HCL highlighting → `ink` keywords and `syntax-string` strings. The embed-snippet iframe style is for third-party pages and stays.
+- **Tooling:** `just web-add <pkg>` (`nix/tasks.nix` `web-add`) adds web dependencies, since npm is never called directly.
+- **Expected, left for later stages:** `secondary`/`accent` now render as ink (e.g. the overview's Ports bar), buttons/badges/toasts are still daisyUI-shaped (stage 2), the canvas and Monaco syntax colours are unchanged (stage 3).
+- **VRT:** all 178 baselines regenerated after reviewing every pair in both themes.
+
+---
+
 ## Task — Adopt `eslint-plugin-svelte` 3.24 (`no-navigation-without-resolve`)
 
 - **Result:** `eslint-plugin-svelte` 3.23.0 → 3.24.1. Chose wrapping in `resolve()` from `$app/paths` over disabling the rule. All 20 `goto()` / `replaceState()` / `href` hits fixed (PaletteHost, BuildInfo, DiagnosticRow, LandingPage, Navbar, OnboardingTour, CodePage, Explore, Inventory, ProtocolDetailPane, ConnectionInspector, ModelingPage).

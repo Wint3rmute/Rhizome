@@ -80,36 +80,6 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 ---
 
-## Task — Design 0.17.0, stage 1: theme, fonts and square corners
-
-First of four stages implementing the Rhizome 0.17.0 design system:
-<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>. Read its README (brand
-book) and its "0.17.0 rollout" section first: the system is the source of
-truth, and breaking changes are fine. Each stage is its own PR, merged before
-the next one starts.
-
-1. `web/src/app.css`: replace daisyUI's stock themes with two custom themes,
-   still named `light` and `dark`, filled from the brand book's "Implementing it
-   in the app" table. Add the tokens daisyUI has no slot for (`muted`, `sunken`,
-   `line-strong`, `inverse-ink`, the `*-tint` / `*-solid` tokens, `on-status`,
-   the seven model colours, `syntax-string`, `syntax-number`) as custom
-   properties in the same blocks.
-2. `web/src/theme.ts` `chromeColorFor`: `#f7f7f7` light, `#0a0a0a` dark (the
-   `bg` token). Update its test.
-3. Self-host Inter (variable + italic) and JetBrains Mono (variable) via npm
-   packages pinned in `web/package-lock.json` (e.g. `@fontsource-variable/*`);
-   point Tailwind's `--font-sans` / `--font-mono` at them.
-4. daisyUI `--radius-field`, `--radius-selector`, `--radius-box` all `0`;
-   `--border: 1px`; `--depth: 0`; `--noise: 0`.
-5. Replace hard-coded colours that bypass the theme (e.g. the command palette's
-   `bg-black/60` scrim) with tokens.
-
-**Done when:** every page renders on the new grounds, ink and fonts in both
-themes, nothing reads a removed daisyUI colour, and the VRT baselines are
-regenerated (`just vrt`, every diff reviewed, `just vrt-accept`).
-
----
-
 ## Task — Design 0.17.0, stage 2: buttons, status, fields and toasts
 
 Stage 2 of the 0.17.0 design system
