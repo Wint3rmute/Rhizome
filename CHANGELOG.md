@@ -22,6 +22,7 @@
 
 ### Fix
 
+- **server**: answer 502 instead of crashing when the host has no CA certificates
 - **web**: keep a renamed component's nodes in every view
 - **web**: delete the connection the open view shows when another system uses its name
 - **web**: show the selected connection in the inspector when another system uses its name
