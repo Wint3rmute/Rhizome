@@ -114,7 +114,7 @@ async function hideBlinkingCursors(page: Page): Promise<void> {
 }
 
 async function skipTourIfPresent(page: Page): Promise<void> {
-  const tourDialog = page.getByRole("alertdialog");
+  const tourDialog = page.locator(".tour-root").getByRole("dialog");
   if (await tourDialog.isVisible()) {
     await tourDialog.getByRole("button", { name: "Skip" }).click();
     await expect(tourDialog).toBeHidden();
