@@ -45,6 +45,14 @@ ModelingPage). The plugin is held at 3.23 until this is decided.
 `nix/tasks.nix` (`test-e2e`) fails fast on a mismatch. Bumping npm alone breaks
 e2e and VRT.
 
+**Status (2026-11-29): blocked on nixpkgs.** Both `nixos-unstable` and `master`
+still package `playwright-driver` 1.64.1 (browsers: Chromium revision 1248),
+while npm `playwright` 1.65.1 expects Chromium revision 1255, so bumping npm now
+fails the browser-match check in `test-e2e`. Re-check by reading
+`pkgs/development/web/playwright/driver.nix` on `nixos-unstable`. Note that
+`nix flake update nixpkgs` cannot run in the Claude cloud sandbox (the `github:`
+fetcher is blocked there); run it locally or in CI.
+
 1. Check whether the nixpkgs revision in `flake.lock` ships `playwright-driver`
    1.65; if not, update the flake input (check `just` recipes still build) or
    wait for nixpkgs.
