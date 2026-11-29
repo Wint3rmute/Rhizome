@@ -169,7 +169,7 @@ pub struct RawComponent {
     pub full_name: Option<String>,
     /// Optional icon name (e.g. `FontAwesome` icon identifier).
     pub icon: Option<String>,
-    /// Optional border color for diagram rendering.
+    /// Optional model color (validated during resolution, E023).
     pub color: Option<String>,
     /// Optional border style (solid, dashed, dotted); solid when unset.
     pub border: Option<BorderStyle>,
@@ -316,7 +316,7 @@ struct ComponentAttrs {
     full_name: Option<String>,
     /// Optional icon name.
     icon: Option<String>,
-    /// Optional border color.
+    /// Optional model color.
     color: Option<String>,
     /// Optional border style.
     #[serde(default, deserialize_with = "deserialize_border_style")]
@@ -1402,7 +1402,7 @@ protocol "spi" {
     fn parse_top_level_component_visual_attributes() {
         let src = r##"
             component "styled" {
-                color  = "#ff0000"
+                color  = "red"
                 border = "dashed"
                 font   = "bold"
             }
@@ -1413,7 +1413,7 @@ protocol "spi" {
         let raw = parse_file(src, &path).unwrap();
 
         let styled = raw.components.iter().find(|c| c.label == "styled").unwrap();
-        assert_eq!(styled.inner.color.as_deref(), Some("#ff0000"));
+        assert_eq!(styled.inner.color.as_deref(), Some("red"));
         assert_eq!(styled.inner.border, Some(BorderStyle::Dashed));
         assert_eq!(styled.inner.font.as_deref(), Some("bold"));
 

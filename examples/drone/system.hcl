@@ -104,7 +104,7 @@ protocol "uart" {
 component "barometer" {
   full_name = "BMP390 barometric pressure sensor"
   icon        = "gauge"
-  color       = "success"
+  color       = "green"
   tags        = ["electronics", "sensor"]
   leaf        = true
 
@@ -119,7 +119,7 @@ component "barometer" {
 component "battery" {
   full_name = "4S 1300mAh LiPo"
   icon        = "battery-full"
-  color       = "warning"
+  color       = "amber"
   tags        = ["power"]
   leaf        = true
 
@@ -134,7 +134,7 @@ component "battery" {
 component "camera" {
   full_name = "FPV camera (analog)"
   icon        = "video"
-  color       = "accent"
+  color       = "teal"
   tags        = ["electronics", "video"]
   leaf        = true
 
@@ -210,8 +210,8 @@ component "drone" {
 
 component "esc" {
   full_name = "4-in-1 ESC board"
-  icon        = "bolt"
-  color       = "warning"
+  icon        = "zap"
+  color       = "amber"
   tags        = ["electronics", "power", "motor"]
   leaf        = true
 
@@ -240,7 +240,7 @@ component "esc" {
 component "flight-controller" {
   full_name = "Main flight computer"
   icon        = "computer"
-  color       = "primary"
+  color       = "violet"
   tags        = ["electronics", "compute"]
 
   port "gps-serial" {
@@ -298,8 +298,8 @@ component "flight-controller" {
 
 component "goggles" {
   full_name = "FPV goggles with DVR"
-  icon        = "vr-cardboard"
-  color       = "accent"
+  icon        = "glasses"
+  color       = "teal"
   tags        = ["electronics", "video"]
   leaf        = true
 
@@ -314,7 +314,7 @@ component "goggles" {
 component "gps" {
   full_name = "u-blox M10 GNSS receiver"
   icon        = "satellite"
-  color       = "success"
+  color       = "green"
   border      = "dashed"
   font        = "italic"
   tags        = ["electronics", "sensor", "navigation"]
@@ -330,7 +330,7 @@ component "gps" {
 
 component "ground-station-pc" {
   icon        = "laptop"
-  color       = "primary"
+  color       = "violet"
   tags        = ["compute"]
 
   port "control-in" {
@@ -351,7 +351,7 @@ component "ground-station-pc" {
 component "imu" {
   full_name = "BMI270 6-axis IMU"
   icon        = "compass"
-  color       = "success"
+  color       = "green"
   tags        = ["electronics", "sensor"]
   leaf        = true
 
@@ -366,7 +366,7 @@ component "imu" {
 component "mcu" {
   full_name = "STM32H7 ARM Cortex-M7"
   icon        = "microchip"
-  color       = "primary"
+  color       = "violet"
   tags        = ["electronics", "compute"]
   leaf        = true
 
@@ -388,7 +388,7 @@ component "mcu" {
 component "radio-rx" {
   full_name = "ELRS 868MHz receiver"
   icon        = "radio"
-  color       = "secondary"
+  color       = "magenta"
   tags        = ["electronics", "rf"]
   leaf        = true
 
@@ -402,8 +402,8 @@ component "radio-rx" {
 
 component "transmitter" {
   full_name = "ELRS radio transmitter"
-  icon        = "walkie-talkie"
-  color       = "secondary"
+  icon        = "radio"
+  color       = "magenta"
   tags        = ["electronics", "rf"]
   leaf        = true
 
@@ -417,8 +417,8 @@ component "transmitter" {
 
 component "vtx" {
   full_name = "5.8GHz video transmitter"
-  icon        = "tower-broadcast"
-  color       = "accent"
+  icon        = "radio-tower"
+  color       = "teal"
   tags        = ["electronics", "rf", "video"]
   leaf        = true
 

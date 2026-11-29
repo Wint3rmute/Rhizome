@@ -32,7 +32,7 @@ protocol "rest" {
 
 component "listener" {
   full_name = "HTTP listener socket"
-  color       = "secondary"
+  color       = "magenta"
   tags        = ["network"]
   leaf        = true
 
@@ -47,7 +47,7 @@ component "listener" {
 
 component "reverse-proxy" {
   full_name = "Reverse proxy terminating TLS"
-  color       = "primary"
+  color       = "violet"
   tags        = ["network"]
 
   port "http" {

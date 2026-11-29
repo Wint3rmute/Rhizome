@@ -353,9 +353,10 @@ pub struct Component {
     pub kind: ComponentKind,
     /// Full official name, expanding abbreviations.
     pub full_name: String,
-    /// Optional icon name (e.g. `FontAwesome` icon identifier).
+    /// Optional icon name (a Lucide icon name, e.g. `cpu`).
     pub icon: Option<String>,
-    /// Optional border color for diagram rendering.
+    /// Optional model color, one of [`MODEL_COLORS`]: drawn as the
+    /// component's outline and icon on the diagram.
     pub color: Option<String>,
     /// Optional border style (solid, dashed, dotted); solid when unset.
     pub border: Option<BorderStyle>,
@@ -632,6 +633,27 @@ pub struct PortLayout {
 /// Default position of a port dot along its side: the middle.
 const fn default_port_offset() -> f64 {
     0.5
+}
+
+/// The closed set of component colors (SPEC.md §2.3). Anything else is a
+/// blocking error (E023): there are no aliases for the semantic names of
+/// Rhizome 0.16, hex values or CSS color names.
+pub const MODEL_COLORS: [&str; 7] = ["blue", "teal", "green", "amber", "red", "violet", "magenta"];
+
+/// Whether `color` is one of [`MODEL_COLORS`] (case-sensitive).
+#[must_use]
+pub fn is_model_color(color: &str) -> bool {
+    MODEL_COLORS.contains(&color)
+}
+
+/// The E023 message for a color outside [`MODEL_COLORS`], naming the valid
+/// ones so the fix is in the error.
+#[must_use]
+pub fn unknown_color_message(color: &str) -> String {
+    format!(
+        "unknown color \"{color}\": use one of {}",
+        MODEL_COLORS.join(", ")
+    )
 }
 
 /// Optional rendering attributes for a component/connection box.

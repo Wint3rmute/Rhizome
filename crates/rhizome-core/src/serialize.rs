@@ -1637,7 +1637,7 @@ system "s" {
     #[test]
     fn test_component_visual_attributes_roundtrip() {
         let src = r##"component "danger" {
-    color  = "#ff0000"
+    color  = "red"
     border = "dashed"
     font   = "bold"
 }
@@ -1661,7 +1661,7 @@ system "style-demo" {
         let serialized1 = serialize_model(&model1);
 
         // The visual attributes survive serialization.
-        assert!(serialized1.contains("color       = \"#ff0000\""));
+        assert!(serialized1.contains("color       = \"red\""));
         assert!(serialized1.contains("border      = \"dashed\""));
         assert!(serialized1.contains("font        = \"bold\""));
 

@@ -490,6 +490,28 @@ fn register_component_inner(
         "component:{}",
         source.clone().unwrap_or_else(|| label.to_owned())
     );
+    // E023: the color must be one of the seven model colors. The component
+    // still resolves (uncolored) so the rest of the model is checked too.
+    // Placed copies of a definition share its body, so only the declaration
+    // itself (no `source`) reports it.
+    let color = match body.color.as_deref() {
+        Some(c) if !crate::model::is_model_color(c) => {
+            if source.is_some() {
+                None
+            } else {
+                r.push_error(
+                    DiagnosticCode::E023,
+                    location.as_ref(),
+                    format!(
+                        "component \"{label}\": {}",
+                        crate::model::unknown_color_message(c)
+                    ),
+                );
+                None
+            }
+        }
+        _ => body.color.clone(),
+    };
     // Push placeholder; children/ports/connections filled in below.
     r.model.components.push(Component {
         label: label.to_owned(),
@@ -497,7 +519,7 @@ fn register_component_inner(
         kind,
         full_name: body.full_name.clone().unwrap_or_default(),
         icon: body.icon.clone(),
-        color: body.color.clone(),
+        color,
         border: body.border,
         font: body.font.clone(),
         tags: body.tags.clone(),
@@ -2735,6 +2757,65 @@ mod tests {
             diags.iter().any(|d| d.code == DiagnosticCode::E005),
             "expected E005, got: {diags:?}"
         );
+    }
+
+    #[test]
+    fn e023_component_color_outside_the_model_palette() {
+        for color in ["warning", "primary", "#00ff00", "rebeccapurple", "Blue"] {
+            let src = format!(
+                r#"
+                component "esc" {{
+                  leaf  = true
+                  color = "{color}"
+                }}
+                system "s" {{
+                  instance "esc" {{ source = "esc" }}
+                }}
+            "#
+            );
+            let diags = resolve_src(&src).expect_err("an unknown color is an error");
+            let e023: Vec<_> = diags
+                .iter()
+                .filter(|d| d.code == DiagnosticCode::E023)
+                .collect();
+            assert_eq!(e023.len(), 1, "{color}: expected one E023, got {diags:?}");
+            // The message names the seven colours, so the fix is in the error.
+            for name in crate::model::MODEL_COLORS {
+                assert!(
+                    e023[0].message.contains(name),
+                    "{color}: message should list `{name}`: {}",
+                    e023[0].message
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn model_palette_colors_resolve_clean() {
+        for color in crate::model::MODEL_COLORS {
+            let src = format!(
+                r#"
+                component "esc" {{
+                  leaf  = true
+                  color = "{color}"
+                }}
+                system "s" {{
+                  instance "esc" {{ source = "esc" }}
+                }}
+            "#
+            );
+            let (model, diags) = resolve_src(&src).expect("a model color resolves");
+            assert!(
+                !diags.iter().any(|d| d.code == DiagnosticCode::E023),
+                "{color}: {diags:?}"
+            );
+            assert!(
+                model
+                    .components
+                    .iter()
+                    .any(|c| c.color.as_deref() == Some(color))
+            );
+        }
     }
 
     #[test]
