@@ -641,6 +641,7 @@
         "warnings": [
           {
             "code": "W016",
+            "line": 3,
             "message": "views/overview.hcl: view `overview` node `computer-setup/not-a-computer` does not reference a known component"
           },
           {

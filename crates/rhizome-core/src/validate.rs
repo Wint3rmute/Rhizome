@@ -2,7 +2,7 @@
 
 use crate::model::{
     ComponentId, ComponentKind, ComponentParent, ConnectionId, Diagnostic, DiagnosticCode, Model,
-    ProtocolId, ViewDefinition,
+    ProtocolId, SourceLine, ViewDefinition,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -581,9 +581,12 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
     let file = PathBuf::from(filename);
 
     if views.len() != 1 {
+        // A second view points at that block; no view at all has no line.
+        let line = views.get(1).map(|view| view.line).unwrap_or_default();
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E016,
             &file,
+            line,
             format!(
                 "{filename}: must contain exactly one `view` block, found {}",
                 views.len()
@@ -607,12 +610,14 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E004,
             &file,
+            view.line,
             format!("{filename}: view label must not be empty"),
         ));
     } else if view.label.contains('/') {
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E004,
             &file,
+            view.line,
             format!(
                 "{filename}: view label `{}` must not contain `/`",
                 view.label
@@ -623,6 +628,7 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E016,
             &file,
+            view.line,
             format!(
                 "{filename}: view label `{}` does not match filename stem `{stem}`",
                 view.label
@@ -634,6 +640,7 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E006,
             &file,
+            view.line,
             format!(
                 "{filename}: view `{}` does not specify a system",
                 view.label
@@ -648,6 +655,7 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
         diagnostics.push(view_diagnostic(
             DiagnosticCode::E006,
             &file,
+            view.line,
             format!(
                 "{filename}: view `{}` references undefined system `{}`",
                 view.label, view.system
@@ -687,6 +695,7 @@ fn validate_view_nodes(
             diagnostics.push(view_diagnostic(
                 DiagnosticCode::W016,
                 file,
+                node.line,
                 format!(
                     "{filename}: view `{}` node `{}` does not reference a known component",
                     view.label, node.component
@@ -708,6 +717,7 @@ fn validate_view_nodes(
         diagnostics.push(view_diagnostic(
             DiagnosticCode::W017,
             file,
+            node.line,
             format!(
                 "{filename}: view `{}` node `{}` belongs to system `{}`, not the view's system `{}`",
                 view.label, node.component, owner, view.system
@@ -756,6 +766,9 @@ fn validate_view_filter(
         diagnostics.push(view_diagnostic(
             DiagnosticCode::W023,
             file,
+            // The filter states the contract; a filter built without a
+            // block (no line) falls back to the view.
+            SourceLine(view.filter.line.0.or(view.line.0)),
             format!(
                 "{filename}: view `{}` filters on {} but does not show `{key}`",
                 view.label,
@@ -786,12 +799,18 @@ fn system_label_of(model: &Model, index: usize) -> Option<&str> {
     }
 }
 
-/// Build a view validation diagnostic carrying the offending `file`.
-fn view_diagnostic(code: DiagnosticCode, file: &Path, message: String) -> Diagnostic {
+/// Build a view validation diagnostic carrying the offending `file` and the
+/// line of the block it is about.
+fn view_diagnostic(
+    code: DiagnosticCode,
+    file: &Path,
+    line: SourceLine,
+    message: String,
+) -> Diagnostic {
     Diagnostic {
         code,
         file: Some(file.to_path_buf()),
-        line: None,
+        line: line.0,
         message,
     }
 }
@@ -1531,6 +1550,157 @@ component "user" {
         assert!(diags.is_empty(), "expected no diagnostics, got {diags:?}");
     }
 
+    // ── validate_view: lines (through `compile`) ────────────────────────
+
+    const LINES_MODEL: &str = r#"
+component "box" {
+  leaf = true
+  tags = ["core"]
+}
+
+system "s" {
+  instance "a" { source = "box" }
+  instance "b" { source = "box" }
+}
+
+system "t" {
+  instance "c" { source = "box" }
+}
+"#;
+
+    /// `(code, line)` of every diagnostic `compile` reports for the view file
+    /// `name`, compiled together with [`LINES_MODEL`].
+    fn view_lines(name: &str, view_src: &str) -> Vec<(DiagnosticCode, Option<u32>)> {
+        let sources = [
+            crate::Source {
+                filename: "system.hcl".to_owned(),
+                content: LINES_MODEL.to_owned(),
+            },
+            crate::Source {
+                filename: name.to_owned(),
+                content: view_src.to_owned(),
+            },
+        ];
+        crate::compile(&sources)
+            .diagnostics
+            .into_iter()
+            .filter(|d| d.file.as_deref() == Some(Path::new(name)))
+            .map(|d| (d.code, d.line))
+            .collect()
+    }
+
+    #[test]
+    fn node_and_filter_diagnostics_point_at_their_blocks() {
+        let view = r#"view "main" {
+  system = "s"
+
+  filter {
+    include_tags = ["core"]
+  }
+
+  node "s/a" {
+    x = 0
+    y = 0
+  }
+
+  node "s/nope" {
+    x = 0
+    y = 0
+  }
+
+  node "t/c" {
+    x = 0
+    y = 0
+  }
+}
+"#;
+        let mut lines = view_lines("views/main.hcl", view);
+        lines.sort_by_key(|(_, line)| *line);
+        assert_eq!(
+            lines,
+            [
+                (DiagnosticCode::W023, Some(4)),
+                (DiagnosticCode::W016, Some(13)),
+                (DiagnosticCode::W017, Some(18)),
+            ]
+        );
+    }
+
+    #[test]
+    fn view_block_diagnostics_point_at_the_view_block() {
+        let cases = [
+            // Label does not match the file name.
+            (
+                "views/other.hcl",
+                "\nview \"main\" {\n  system = \"s\"\n}\n",
+                DiagnosticCode::E016,
+                2,
+            ),
+            // Unknown system.
+            (
+                "views/main.hcl",
+                "view \"main\" {\n  system = \"nope\"\n}\n",
+                DiagnosticCode::E006,
+                1,
+            ),
+            // Missing system.
+            (
+                "views/main.hcl",
+                "\n\n\nview \"main\" {\n}\n",
+                DiagnosticCode::E006,
+                4,
+            ),
+        ];
+        for (name, view, code, line) in cases {
+            assert_eq!(
+                view_lines(name, view),
+                [(code, Some(line))],
+                "{name}: {view}"
+            );
+        }
+    }
+
+    #[test]
+    fn slashed_view_label_points_at_the_view_block() {
+        let lines = view_lines("views/a.hcl", "\nview \"a/b\" {\n  system = \"s\"\n}\n");
+        assert!(
+            lines.contains(&(DiagnosticCode::E004, Some(2))),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_second_view_block_points_at_that_block() {
+        let view = "view \"main\" {\n  system = \"s\"\n}\n\nview \"more\" {\n  system = \"s\"\n}\n";
+        assert_eq!(
+            view_lines("views/main.hcl", view),
+            [(DiagnosticCode::E016, Some(5))]
+        );
+        assert_eq!(
+            view_lines("views/main.hcl", "\n"),
+            [(DiagnosticCode::E016, None)]
+        );
+    }
+
+    #[test]
+    fn view_parse_errors_carry_a_line() {
+        // A syntax error, and a block that does not parse as a view.
+        let syntax = "view \"main\" {\n  system = \"s\"\n  node \"s/a\" {\n    x = \n  }\n}\n";
+        let lines = view_lines("views/main.hcl", syntax);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].0, DiagnosticCode::E000);
+        assert!(
+            lines[0].1.is_some_and(|line| (4..=5).contains(&line)),
+            "{lines:?}"
+        );
+
+        let unlabeled = "view \"main\" {\n  system = \"s\"\n\n  node {\n    x = 1\n  }\n}\n";
+        assert_eq!(
+            view_lines("views/main.hcl", unlabeled),
+            [(DiagnosticCode::E000, Some(4))]
+        );
+    }
+
     #[test]
     fn validate_view_diagnostic_carries_file() {
         let model = model_with_system("s");
@@ -1609,6 +1779,7 @@ system "other" {
                     height: None,
                     text_align: None,
                     ports: vec![],
+                    line: SourceLine::default(),
                 })
                 .collect(),
             ..ViewDefinition::default()

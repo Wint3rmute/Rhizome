@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Line numbers for view-file diagnostics
+
+- **Parser (`serialize::parse_views`):** walks the `hcl::edit` tree (spans) instead of `hcl::Body`, converting each block body to `hcl::Body` for the unchanged serde attribute structs. `ViewDefinition`, `NodeLayout` and `ViewFilterDefinition` gain `line: SourceLine` (1-based line of the block): `#[serde(skip)]`, and `SourceLine`'s `PartialEq` is always true, so views still round-trip and compare equal. Errors are a new `ViewParseError { message, line }` (the syntax error's line, or the innermost failing block's); `compile` passes the line into E000.
+- **Validator (`validate_view`):** `view_diagnostic` takes the line. E004/E006/E016 point at the `view` block (E016 for several views at the second one; a file with no view has no line), W016/W017 at the `node` block, W023 at the `filter` block (falling back to the view).
+- **Tests:** 5 Rust tests through `compile` asserting exact lines (W016/W017/W023, E016 label + count, E006 unknown + missing, E004, E000 syntax + unlabeled block); wasm wrapper test checks a view E006 line. `book.lock` re-accepted (a W016 now carries its line).
+- **Docs:** `SPEC/diagnostics.md` "Location", `SPEC/frontend.md` "Diagnostic locations". The web's location links (#612) pick the lines up unchanged.
+
+---
+
 ## Task <N> — Renaming a component keeps its state in every view
 
 - **Bug:** renaming a placed component re-keyed only the open view's own node (`checked`, `savedLayout`, `visiblePorts`). Descendant keys (`old/child`) and `portPositions` were left behind, every other view file kept `node "<old key>"` (silently dropping the node, W016), and the MCP `rename_component` tool touched no view at all.

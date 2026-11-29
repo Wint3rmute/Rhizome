@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use proptest::prelude::*;
 use rhizome_core::{
-    ConnectionLayout, ConnectionSide, NodeLayout, PortLayout, Source, ViewDefinition,
+    ConnectionLayout, ConnectionSide, NodeLayout, PortLayout, Source, SourceLine, ViewDefinition,
     ViewFilterDefinition, compile, parse_views, serialize_model, serialize_views,
 };
 
@@ -385,6 +385,7 @@ fn view_definition() -> impl Strategy<Value = ViewDefinition> {
                     max_level,
                     components,
                     show_messages,
+                    line: SourceLine::default(),
                 },
                 nodes: nodes
                     .into_iter()
@@ -410,6 +411,7 @@ fn view_definition() -> impl Strategy<Value = ViewDefinition> {
                                     visible: visible || side.is_none(),
                                 })
                                 .collect(),
+                            line: SourceLine::default(),
                         },
                     )
                     .collect(),
@@ -422,6 +424,7 @@ fn view_definition() -> impl Strategy<Value = ViewDefinition> {
                     })
                     .collect(),
                 annotations: vec![],
+                line: SourceLine::default(),
             },
         )
 }

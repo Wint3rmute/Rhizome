@@ -566,6 +566,23 @@ pub struct ConnectionRef {
 
 // ── View definitions and layout models ────────────────────────────────────────
 
+/// The 1-based line of a view-file block, for diagnostics (`None` when the
+/// view was not parsed from text, e.g. built by the editor).
+///
+/// It describes the source text, not the view, so it is never serialized and
+/// never compared: two views that differ only in where their blocks sit in the
+/// file are equal, and a round trip through canonical HCL stays equal.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SourceLine(pub Option<u32>);
+
+impl PartialEq for SourceLine {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for SourceLine {}
+
 /// Node layout metadata for visual diagrams.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeLayout {
@@ -587,6 +604,9 @@ pub struct NodeLayout {
     /// Per-view port outline spots. Empty means role defaults apply.
     #[serde(default)]
     pub ports: Vec<PortLayout>,
+    /// Line of the `node` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
 }
 
 /// Per-view presentation of one port of a placed node: where its dot sits on
@@ -738,6 +758,9 @@ pub struct ViewDefinition {
     /// Text annotations placed on this view's canvas.
     #[serde(default)]
     pub annotations: Vec<Annotation>,
+    /// Line of the `view` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
 }
 
 /// Filter settings for a view definition.
@@ -758,6 +781,9 @@ pub struct ViewFilterDefinition {
     /// Whether to show messages on connection edges.
     #[serde(default)]
     pub show_messages: Option<bool>,
+    /// Line of the `filter` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
 }
 
 // Diagnostic types live in their own module; re-export here so existing

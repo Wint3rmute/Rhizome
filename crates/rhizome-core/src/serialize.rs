@@ -19,9 +19,10 @@ use std::fmt::Write as _;
 use crate::model::{
     Annotation, BorderStyle, Component, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, Message, Model, NodeLayout, Port,
-    PortLayout, Project, Protocol, System, ViewDefinition, ViewFilterDefinition,
+    PortLayout, Project, Protocol, SourceLine, System, ViewDefinition, ViewFilterDefinition,
 };
 use anyhow::Context;
+use hcl::edit::Span as _;
 use serde::Deserialize;
 
 // ── Model Serialization ───────────────────────────────────────────────────────
@@ -901,111 +902,161 @@ fn view_attrs<T: for<'de> serde::Deserialize<'de>>(
     hcl::from_body(filtered).context(ctx.to_owned())
 }
 
+/// A views file that does not parse, with the 1-based line it failed at when
+/// known (the syntax error, or the block that does not read as a view).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewParseError {
+    /// What went wrong.
+    pub message: String,
+    /// Line of the error in the parsed text.
+    pub line: Option<u32>,
+}
+
+impl std::fmt::Display for ViewParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ViewParseError {}
+
+/// The 1-based line of `block`'s identifier in `text`.
+fn block_line(text: &str, block: &hcl::edit::structure::Block) -> SourceLine {
+    let line = block.ident.span().and_then(|span| {
+        let newlines = text.get(..span.start)?.matches('\n').count();
+        u32::try_from(newlines.saturating_add(1)).ok()
+    });
+    SourceLine(line)
+}
+
+/// The first label of `block`, or an error naming the block type.
+fn block_label(block: &hcl::edit::structure::Block, what: &str) -> anyhow::Result<String> {
+    block
+        .labels
+        .first()
+        .map(|l| l.as_str().to_owned())
+        .ok_or_else(|| anyhow::anyhow!("{what} block is missing a label"))
+}
+
 /// Parses an HCL string representing `views.hcl` into a vector of [`ViewDefinition`]s.
+///
+/// Each view, node and filter records the line of its block (see
+/// [`SourceLine`]), so view diagnostics can point at it.
 ///
 /// # Errors
 ///
-/// Returns an error if the HCL cannot be parsed or a `view` block is missing
-/// its label.
-pub fn parse_views(hcl_str: &str) -> anyhow::Result<Vec<ViewDefinition>> {
-    let body: hcl::Body = hcl::from_str(hcl_str).context("failed to parse HCL for views")?;
+/// Returns a [`ViewParseError`] if the HCL cannot be parsed or a block does
+/// not read as a view (e.g. a `view` or `node` block is missing its label),
+/// with the line of the syntax error or of that block.
+pub fn parse_views(hcl_str: &str) -> Result<Vec<ViewDefinition>, ViewParseError> {
+    let body = hcl::edit::parser::parse_body(hcl_str).map_err(|e| ViewParseError {
+        message: format!("failed to parse HCL for views: {e}"),
+        line: u32::try_from(e.location().line()).ok(),
+    })?;
     let mut views = Vec::new();
-
     for block in body.blocks() {
-        if block.identifier() == "view" {
-            let label = block
-                .labels()
-                .first()
-                .map(|l| l.as_str().to_owned())
-                .ok_or_else(|| anyhow::anyhow!("view block is missing a label"))?;
+        if block.ident.as_str() == "view" {
+            views.push(parse_view(hcl_str, block)?);
+        }
+    }
+    Ok(views)
+}
 
-            let attrs: RawViewAttrs =
-                view_attrs(block.body(), "failed to deserialize view attributes")?;
+/// Parse one `view` block. Errors carry the line of the innermost block that
+/// failed.
+fn parse_view(
+    text: &str,
+    block: &hcl::edit::structure::Block,
+) -> Result<ViewDefinition, ViewParseError> {
+    let line = block_line(text, block);
+    let at = |line: SourceLine| {
+        move |e: anyhow::Error| ViewParseError {
+            message: format!("{e:#}"),
+            line: line.0,
+        }
+    };
+    let label = block_label(block, "view").map_err(at(line))?;
+    let body: hcl::Body = block.body.clone().into();
+    let attrs: RawViewAttrs =
+        view_attrs(&body, "failed to deserialize view attributes").map_err(at(line))?;
 
-            let mut filter = ViewFilterDefinition::default();
-            let mut nodes = Vec::new();
-            let mut connections = Vec::new();
-            let mut annotations = Vec::new();
+    let mut filter = ViewFilterDefinition::default();
+    let mut nodes = Vec::new();
+    let mut connections = Vec::new();
+    let mut annotations = Vec::new();
 
-            for child in block.body().blocks() {
-                match child.identifier() {
-                    "filter" => {
-                        let fa: RawFilterAttrs =
-                            view_attrs(child.body(), "failed to deserialize filter attributes")?;
-                        filter = ViewFilterDefinition {
-                            include_tags: fa.include_tags.unwrap_or_default(),
-                            exclude_tags: fa.exclude_tags.unwrap_or_default(),
-                            max_level: fa.max_level,
-                            components: fa.components.unwrap_or_default(),
-                            show_messages: fa.show_messages,
-                        };
-                    }
-                    "node" => {
-                        let node_label = child
-                            .labels()
-                            .first()
-                            .map(|l| l.as_str().to_owned())
-                            .ok_or_else(|| anyhow::anyhow!("node block is missing a label"))?;
-                        let na: RawNodeAttrs =
-                            view_attrs(child.body(), "failed to deserialize node attributes")?;
-                        let ports = parse_port_layouts(child.body())?;
-                        nodes.push(NodeLayout {
-                            component: node_label,
-                            x: na.x.unwrap_or(0.0),
-                            y: na.y.unwrap_or(0.0),
-                            width: na.width,
-                            height: na.height,
-                            text_align: na.text_align,
-                            ports,
-                        });
-                    }
-                    "connection" => {
-                        let conn_label = child
-                            .labels()
-                            .first()
-                            .map(|l| l.as_str().to_owned())
-                            .ok_or_else(|| {
-                                anyhow::anyhow!("connection layout block is missing a label")
-                            })?;
-                        let ca: RawConnectionLayoutAttrs = view_attrs(
-                            child.body(),
-                            "failed to deserialize connection layout attributes",
-                        )?;
-                        connections.push(ConnectionLayout {
-                            connection: conn_label,
-                            hidden: ca.hidden.unwrap_or(false),
-                        });
-                    }
-                    "annotation" => {
-                        let aa: RawAnnotationAttrs = view_attrs(
-                            child.body(),
-                            "failed to deserialize annotation attributes",
-                        )?;
-                        annotations.push(Annotation {
-                            text: aa.text.unwrap_or_default(),
-                            x: aa.x.unwrap_or(0.0),
-                            y: aa.y.unwrap_or(0.0),
-                            scale: aa.scale.unwrap_or(1.0),
-                        });
-                    }
-                    _ => {}
-                }
+    for child in block.body.blocks() {
+        let child_line = block_line(text, child);
+        let child_body: hcl::Body = child.body.clone().into();
+        match child.ident.as_str() {
+            "filter" => {
+                let fa: RawFilterAttrs =
+                    view_attrs(&child_body, "failed to deserialize filter attributes")
+                        .map_err(at(child_line))?;
+                filter = ViewFilterDefinition {
+                    include_tags: fa.include_tags.unwrap_or_default(),
+                    exclude_tags: fa.exclude_tags.unwrap_or_default(),
+                    max_level: fa.max_level,
+                    components: fa.components.unwrap_or_default(),
+                    show_messages: fa.show_messages,
+                    line: child_line,
+                };
             }
-
-            views.push(ViewDefinition {
-                label,
-                full_name: attrs.full_name.unwrap_or_default(),
-                tags: attrs.tags.unwrap_or_default(),
-                system: attrs.system.unwrap_or_default(),
-                filter,
-                nodes,
-                connections,
-                annotations,
-            });
+            "node" => {
+                let node_label = block_label(child, "node").map_err(at(child_line))?;
+                let na: RawNodeAttrs =
+                    view_attrs(&child_body, "failed to deserialize node attributes")
+                        .map_err(at(child_line))?;
+                let ports = parse_port_layouts(&child_body).map_err(at(child_line))?;
+                nodes.push(NodeLayout {
+                    component: node_label,
+                    x: na.x.unwrap_or(0.0),
+                    y: na.y.unwrap_or(0.0),
+                    width: na.width,
+                    height: na.height,
+                    text_align: na.text_align,
+                    ports,
+                    line: child_line,
+                });
+            }
+            "connection" => {
+                let conn_label = block_label(child, "connection layout").map_err(at(child_line))?;
+                let ca: RawConnectionLayoutAttrs = view_attrs(
+                    &child_body,
+                    "failed to deserialize connection layout attributes",
+                )
+                .map_err(at(child_line))?;
+                connections.push(ConnectionLayout {
+                    connection: conn_label,
+                    hidden: ca.hidden.unwrap_or(false),
+                });
+            }
+            "annotation" => {
+                let aa: RawAnnotationAttrs =
+                    view_attrs(&child_body, "failed to deserialize annotation attributes")
+                        .map_err(at(child_line))?;
+                annotations.push(Annotation {
+                    text: aa.text.unwrap_or_default(),
+                    x: aa.x.unwrap_or(0.0),
+                    y: aa.y.unwrap_or(0.0),
+                    scale: aa.scale.unwrap_or(1.0),
+                });
+            }
+            _ => {}
         }
     }
 
-    Ok(views)
+    Ok(ViewDefinition {
+        label,
+        full_name: attrs.full_name.unwrap_or_default(),
+        tags: attrs.tags.unwrap_or_default(),
+        system: attrs.system.unwrap_or_default(),
+        filter,
+        nodes,
+        connections,
+        annotations,
+        line,
+    })
 }
 
 // ── Shared formatting helpers ─────────────────────────────────────────────────
@@ -2406,6 +2457,7 @@ system "main" {
                 hidden: false,
             }],
             annotations: vec![],
+            line: SourceLine::default(),
         }];
         let serialized = serialize_views(&views);
         assert!(

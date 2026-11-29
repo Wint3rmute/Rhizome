@@ -32,14 +32,14 @@ pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
     FieldId, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project, Protocol,
-    ProtocolId, System, SystemId, ViewDefinition, ViewFilterDefinition,
+    ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
     ComponentRename, ConnectionRename, LoggedAction, ModelOp, MutationResult, PortRename,
     mutate_to_hcl, rename_components_in_views, rename_connections_in_views, rename_ports_in_views,
 };
 pub use score::{CategoryScore, ScoreReport, score};
-pub use serialize::{parse_views, serialize_model, serialize_views};
+pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -172,7 +172,7 @@ pub fn compile(sources: &[Source]) -> CompileResult {
             Err(e) => result.diagnostics.push(Diagnostic {
                 code: DiagnosticCode::E000,
                 file: Some(PathBuf::from(&source.filename)),
-                line: None,
+                line: e.line,
                 message: format!("{}: {e}", source.filename),
             }),
         }
