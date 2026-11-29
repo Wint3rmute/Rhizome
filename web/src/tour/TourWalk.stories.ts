@@ -153,7 +153,10 @@ function stepStory(page: TourWalkPage, stepId: string, title: string): Story {
     args: { page, projectId: WALK_PROJECT_ID, stepId },
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
-      const dialog = canvas.getByRole("alertdialog");
+      // Scoped to the tour's own overlay so other dialogs on the page can't match.
+      const tourRoot = canvasElement.querySelector<HTMLElement>(".tour-root");
+      if (!tourRoot) throw new Error("the tour overlay did not render");
+      const dialog = within(tourRoot).getByRole("dialog");
       await expect(dialog).toBeVisible();
       const dialogQueries = within(dialog);
       await expect(

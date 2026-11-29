@@ -100,7 +100,7 @@ test("guided tour starts from settings", async ({ page }) => {
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Start the guided tour" }).click();
   await expect(page.getByTestId("settings-modal")).toBeHidden();
-  const dialog = page.getByRole("alertdialog");
+  const dialog = page.locator(".tour-root").getByRole("dialog");
   await expect(dialog).toBeVisible({ timeout: 20000 });
   await expect(dialog.getByText("Welcome to Rhizome 👋")).toBeVisible();
 });

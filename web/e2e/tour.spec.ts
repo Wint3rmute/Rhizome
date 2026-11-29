@@ -41,7 +41,7 @@ for (const source of ["example", "empty"] as const) {
     await createFirstProject(page, source);
 
     // First-run pending start: the welcome dialog opens on its own.
-    const dialog = page.getByRole("alertdialog");
+    const dialog = page.locator(".tour-root").getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Welcome to Rhizome 👋")).toBeVisible();
     await expectInViewport(dialog);

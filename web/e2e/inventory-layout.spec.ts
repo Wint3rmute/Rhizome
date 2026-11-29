@@ -15,7 +15,7 @@ async function openInventory(page, name: string) {
   page.once("dialog", (dialog) => void dialog.accept(name));
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.getByRole("alertdialog");
+  const tourDialog = page.locator(".tour-root").getByRole("dialog");
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();

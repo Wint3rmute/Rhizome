@@ -77,7 +77,7 @@ test("renaming a project re-addresses it", async ({ page }) => {
 });
 
 async function skipTour(page: Page) {
-  const tour = page.getByRole("alertdialog");
+  const tour = page.locator(".tour-root").getByRole("dialog");
   if (await tour.isVisible()) {
     await tour.getByRole("button", { name: "Skip" }).click();
     await expect(tour).toBeHidden();

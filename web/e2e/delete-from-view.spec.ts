@@ -13,7 +13,7 @@ async function openDiagram(page, name = "E2E delete view") {
   // overview — either landing proves creation. Silence the tour before
   // continuing: its backdrop would blanket the canvas under test.
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.getByRole("alertdialog");
+  const tourDialog = page.locator(".tour-root").getByRole("dialog");
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();

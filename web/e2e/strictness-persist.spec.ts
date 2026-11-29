@@ -13,7 +13,7 @@ async function openProject(page, name = "E2E strictness") {
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   // The tour only opens for the very first project; later tests in this
   // file reuse the same browser context, so dismiss conditionally.
-  const tourDialog = page.getByRole("alertdialog");
+  const tourDialog = page.locator(".tour-root").getByRole("dialog");
   if (await tourDialog.isVisible()) {
     await tourDialog.getByRole("button", { name: "Skip" }).click();
     await expect(tourDialog).toBeHidden();
