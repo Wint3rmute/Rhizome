@@ -74,9 +74,8 @@
           ? 0
           : count - 1
         : (highlighted + step + count) % count;
-    listElement
-      ?.querySelectorAll("[role=option]")
-      [highlighted]?.scrollIntoView({ block: "nearest" });
+    const options = listElement?.querySelectorAll("[role=option]");
+    options?.[highlighted]?.scrollIntoView({ block: "nearest" });
   }
 
   function onkeydown(event: KeyboardEvent): void {
