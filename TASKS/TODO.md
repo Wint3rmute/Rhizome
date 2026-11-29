@@ -16,33 +16,6 @@ How to work on this file:
 
 ---
 
-## Task — Adopt `eslint-plugin-svelte` 3.24 (`no-navigation-without-resolve`)
-
-`eslint-plugin-svelte` 3.24 turns on `svelte/no-navigation-without-resolve`,
-which flags 20 existing `goto()` / `replaceState()` calls and `href` links
-(PaletteHost, BuildInfo, DiagnosticRow, LandingPage, Navbar, OnboardingTour,
-CodePage, Explore, Inventory, ProtocolDetailPane, ConnectionInspector,
-ModelingPage). The plugin is held at 3.23 until this is decided.
-
-Related: SvelteKit 3.4 deprecates `replaceState(...)` (a `replace_state_deprecated`
-console warning shows up in the e2e log; the one call site is `CodePage.svelte`,
-one of the lint hits above). The replacement is
-`goto(url, { state, shallow: true, replace: true })`, so fix both together.
-
-1. Decide: wrap navigation in `resolve()` from `$app/paths` (preferred, matches
-   the rule's intent), or disable the rule with a written reason in
-   `eslint.config.js`. AGENTS.md says warnings are fixed, not suppressed, unless
-   there is a strong reason.
-2. If wrapping: check the app's base path handling (static adapter, book embed,
-   Storybook) so links and `goto` targets are unchanged at runtime; the e2e
-   specs assert on URLs.
-3. Bump the plugin to the latest 3.x.
-
-**Done when:** `just lint` is clean with the new plugin, and `just test`,
-`nix run .#test-e2e` (part of `just test`) and `just vrt` pass with no behaviour or screenshot changes.
-
----
-
 ## Task — Bump Playwright to 1.65
 
 `@playwright/test` and `playwright` are at 1.64.1. The Nix-provided browsers
