@@ -116,6 +116,25 @@ let
     echo "wrote $OUTPUT ($(magick identify -format '%wx%h' "$OUTPUT")) from $INPUT"
   '';
 
+  # The wordmark face for the logo lockup. nixpkgs ships Inter only as a
+  # variable TTF and a .ttc collection, and opentype.js (logo/src/lockup.mjs)
+  # reads neither, so the static "Inter Display Bold" face (Inter's optical
+  # size for large text) is pulled out of the collection. Pinned by flake.lock
+  # like every other input, so `assets-check` stays byte-stable.
+  wordmarkFont = pkgs.runCommand "inter-display-bold" {
+    nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fonttools ])) ];
+  } ''
+    mkdir -p "$out"
+    python3 - <<'EOF'
+    import os
+    from fontTools.ttLib import TTCollection
+    collection = TTCollection("${pkgs.inter}/share/fonts/truetype/Inter.ttc")
+    faces = [f for f in collection.fonts if f["name"].getDebugName(4) == "Inter Display Bold"]
+    assert len(faces) == 1, "Inter Display Bold not found in Inter.ttc"
+    faces[0].save(os.path.join(os.environ["out"], "InterDisplay-Bold.ttf"))
+    EOF
+  '';
+
   # Single source of truth for toolchain packages (see header).
   taskInputs = with pkgs; {
     bump = [ commitizen git coreutils bash ];
@@ -453,8 +472,8 @@ let
     #   - the logo SVGs (logo/renders/molecule/: mark, lockup and construction
     #     drawing, each with a dark-background variant, plus the navbar's copy of the
     #     mark at web/assets/logo-mark.svg, and the favicon at
-    #     web/static/favicon.svg and its legacy favicon.ico), with Roboto Bold from nixpkgs
-    #     (pinned by flake.lock) via ROBOTO_BOLD. `assets-check` is the CI guard.
+    #     web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
+    #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-check` is the CI guard.
     #   - the GitHub social preview (logo/renders/social/social-preview.png),
     #     composed by headless Chromium from the committed shots. Chromium
     #     output is not byte-stable, so `assets-check` cannot cover it.
@@ -471,7 +490,7 @@ let
       '' + landingLib + ''
 
         echo "== logo"
-        export ROBOTO_BOLD="${pkgs.roboto}/share/fonts/truetype/Roboto-Bold.ttf"
+        export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         (cd logo && npm run -s gen:mark && npm run -s gen:lockup && npm run -s gen:construction)
         # The web build (nix `src = ./web`) cannot see logo/, so the navbar's
@@ -487,6 +506,7 @@ let
         if [ ! -d web/node_modules/playwright ]; then
           npm ci --prefix web --no-audit --no-fund
         fi
+        export INTER_VARIABLE="${pkgs.inter}/share/fonts/truetype/InterVariable.ttf"
         (cd logo && node src/social.mjs)
       '';
     };
@@ -521,7 +541,7 @@ let
         fi
 
         echo "== logo"
-        export ROBOTO_BOLD="${pkgs.roboto}/share/fonts/truetype/Roboto-Bold.ttf"
+        export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         node logo/src/molecule.mjs --preset reference --out "$OUTDIR/molecule-ref.svg"
         node logo/src/lockup.mjs --mark "$OUTDIR/molecule-ref.svg" --out "$OUTDIR/lockup-ref.svg"

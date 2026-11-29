@@ -45,7 +45,9 @@ same circles and bars read as a technical diagram.
 
 ## Wordmark and lockup
 
-- **Typeface:** Roboto Bold, converted to outlines, so no webfont is needed.
+- **Typeface:** Inter Display Bold (Inter's optical size for large text, the
+  same family as the app's UI font), converted to outlines, so no webfont is
+  needed.
 - **Tracking:** tightened by 15 font units per glyph.
 - **Mark size:** the mark is 1.18 × the cap height, centred on the middle of
   the caps.
