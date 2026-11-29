@@ -260,7 +260,7 @@ export const Expanded: Story = {
     await expect(await bar.findByText("1 error")).toBeInTheDocument();
 
     // Reproduce the two backdrops the surfaces really sit on, so the baseline
-    // shows the seam: in the app the panel floats over the page (base-300)
+    // shows the seam: in the app the panel floats over the page (base-200, the canvas ground)
     // while the strip sits on the shell's own background (base-100). The panel
     // also pops *above* the bar, so anchor the story root to the bottom of
     // the frame — otherwise it renders off-screen and the VRT captures a
@@ -272,7 +272,7 @@ export const Expanded: Story = {
     canvasElement.style.background = "var(--color-base-100)";
     const page = document.createElement("div");
     page.style.flex = "1";
-    page.style.background = "var(--color-base-300)";
+    page.style.background = "var(--color-base-200)";
     canvasElement.prepend(page);
 
     await userEvent.click(await bar.findByRole("button"));
@@ -343,7 +343,7 @@ export const ResizablePanel: Story = {
     canvasElement.style.background = "var(--color-base-100)";
     const page = document.createElement("div");
     page.style.flex = "1";
-    page.style.background = "var(--color-base-300)";
+    page.style.background = "var(--color-base-200)";
     canvasElement.prepend(page);
 
     await userEvent.click(await bar.findByRole("button"));

@@ -39,7 +39,7 @@
   // Four cards of the same size; New project keeps the primary colour so a
   // first-time visitor sees where to start.
   const cardClass =
-    "card bg-base-200 shadow hover:bg-base-300 hover:border-primary/50 transition text-left p-5 cursor-pointer border border-base-content/10";
+    "card bg-base-200 shadow hover:bg-sunken hover:border-primary/50 transition text-left p-5 cursor-pointer border border-base-content/10";
   const primaryCardClass =
     "card bg-primary text-primary-content shadow hover:bg-primary/90 transition text-left p-5 cursor-pointer border border-primary/20";
 </script>

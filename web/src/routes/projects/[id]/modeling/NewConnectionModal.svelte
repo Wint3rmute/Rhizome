@@ -343,7 +343,7 @@
 
 {#if request !== null && draft !== null && fromEnd !== undefined && toEnd !== undefined}
   <div
-    class="modal modal-open z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center cursor-pointer"
+    class="modal modal-open z-50 bg-scrim backdrop-blur-xs flex items-center justify-center cursor-pointer"
     role="dialog"
     aria-modal="true"
     aria-label="New connection"

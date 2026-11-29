@@ -223,7 +223,7 @@
 
     <!-- Canvas -->
     <div
-      class="relative flex-1 min-w-0 min-h-0 w-full h-full bg-base-300 flex items-center justify-center overflow-hidden"
+      class="relative flex-1 min-w-0 min-h-0 w-full h-full bg-base-200 flex items-center justify-center overflow-hidden"
     >
       {#if selectedDiagramPath}
         <DiagramViewer

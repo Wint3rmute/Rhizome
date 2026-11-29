@@ -5,7 +5,7 @@
          rewrite the theme-color tag to avoid a wrong-colour first paint. -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1D232A" />
+    <meta name="theme-color" content="#0A0A0A" />
     <link
       rel="icon"
       href="%sveltekit.assets%/favicon.svg"
@@ -63,13 +63,13 @@
           // before first paint: without it the browser infers that colour
           // from painted content and re-infers on every repaint, so the
           // toolbar visibly jumps whenever the viewport repaints. The values
-          // are daisyUI's --color-base-100 per theme (see theme.ts's
+          // are the design system's --bg per theme (see theme.ts's
           // chromeColorFor, which keeps this tag in sync afterwards).
           var chrome = document.querySelector('meta[name="theme-color"]');
           if (chrome) {
             chrome.setAttribute(
               "content",
-              theme === "dark" ? "#1D232A" : "#FFFFFF",
+              theme === "dark" ? "#0A0A0A" : "#F7F7F7",
             );
           }
         } catch (e) {

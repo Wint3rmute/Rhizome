@@ -44,11 +44,11 @@
     return {
       "editor.background": cssVarToHex(backgroundVar),
       "editor.foreground": cssVarToHex("--color-base-content"),
-      "editor.lineHighlightBackground": cssVarToHex("--color-base-300"),
+      "editor.lineHighlightBackground": cssVarToHex("--sunken"),
       "editorLineNumber.foreground": cssVarToHex("--color-base-content"),
       "editorCursor.foreground": cssVarToHex("--color-primary"),
       "editor.selectionBackground": cssVarToHex("--color-primary") + "55",
-      "editorWidget.background": cssVarToHex("--color-base-300"),
+      "editorWidget.background": cssVarToHex("--color-base-100"),
       "editorWidget.border": cssVarToHex("--color-base-100"),
       "input.background": cssVarToHex(backgroundVar),
       "input.foreground": cssVarToHex("--color-base-content"),
@@ -61,7 +61,7 @@
     const current = untrack(() => surface);
     const background =
       current === "base-300"
-        ? "--color-base-300"
+        ? "--sunken"
         : current === "base-100"
           ? "--color-base-100"
           : "--color-base-200";

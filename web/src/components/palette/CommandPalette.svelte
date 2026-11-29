@@ -188,7 +188,7 @@
        was never written down here, and the VRT caught it the moment the class
        went. -->
   <div
-    class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] cursor-pointer bg-black/60"
+    class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] cursor-pointer bg-scrim"
     role="dialog"
     aria-modal="true"
     aria-label={title}

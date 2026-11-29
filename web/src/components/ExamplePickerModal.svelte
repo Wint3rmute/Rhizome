@@ -51,7 +51,7 @@
       >
         {#each examples as example (example.id)}
           <button
-            class="card bg-base-200 hover:bg-base-300 hover:border-primary/50 transition text-left p-4 cursor-pointer border border-base-content/10 flex flex-col justify-between"
+            class="card bg-base-200 hover:bg-sunken hover:border-primary/50 transition text-left p-4 cursor-pointer border border-base-content/10 flex flex-col justify-between"
             onclick={() => select(example)}
           >
             <div>

@@ -69,12 +69,11 @@ describe("isThemeSelection", () => {
 });
 
 describe("chromeColorFor", () => {
-  it("gives each theme the page background its own base-100 is", () => {
-    // Measured off the built stylesheet's `--color-base-100` per theme
-    // (oklch(100% 0 0) and oklch(25.33% .016 252.42)) and converted by
-    // pixel readback, so the toolbar matches the app rather than a guess.
-    expect(chromeColorFor("light")).toBe("#FFFFFF");
-    expect(chromeColorFor("dark")).toBe("#1D232A");
+  it("gives each theme the design system's page ground (the `bg` token)", () => {
+    // `--bg` in app.css: the ground behind the app shell, so the toolbar
+    // reads as the same surface as the page.
+    expect(chromeColorFor("light")).toBe("#F7F7F7");
+    expect(chromeColorFor("dark")).toBe("#0A0A0A");
   });
 
   it("is what a browser accepts as a theme-color", () => {

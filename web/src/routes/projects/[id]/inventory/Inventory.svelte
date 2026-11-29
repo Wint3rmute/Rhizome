@@ -939,7 +939,7 @@
 
 <div
   data-testid="inventory-workspace"
-  class="flex flex-col md:flex-row flex-1 w-full h-screen overflow-y-auto md:overflow-hidden bg-base-300"
+  class="flex flex-col md:flex-row flex-1 w-full h-screen overflow-y-auto md:overflow-hidden bg-base-200"
 >
   {#if !projectId}
     <div class="flex-1 flex items-center justify-center p-4">
@@ -1112,7 +1112,7 @@
     <div class="flex flex-none md:flex-1 min-w-0 min-h-0">
       <div
         data-testid="inventory-diagram"
-        class="relative flex-1 min-w-0 min-h-[320px] md:min-h-0 bg-base-300 flex items-center justify-center overflow-hidden"
+        class="relative flex-1 min-w-0 min-h-[320px] md:min-h-0 bg-base-200 flex items-center justify-center overflow-hidden"
       >
         {#if activeTab === InventoryTab.Protocols}
           <div
@@ -1141,7 +1141,7 @@
                     <p class="text-sm text-base-content/70">
                       Please create a default view diagram under
                       <code
-                        class="text-base-content bg-base-300 rounded px-1 py-0.5"
+                        class="text-base-content bg-sunken rounded px-1 py-0.5"
                       >
                         {emptyStatePath}
                       </code>
