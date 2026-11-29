@@ -62,7 +62,6 @@
       toastState.show(
         "Renamed — your old name still holds the lock until its lease lapses.",
         "warning",
-        8_000,
       );
     }
   }

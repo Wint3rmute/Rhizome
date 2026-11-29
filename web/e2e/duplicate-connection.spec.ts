@@ -56,8 +56,10 @@ test("a duplicate connection name is refused in the dialog", async ({
   // Clicking empty canvas clears the selection — and creating with a node
   // selected would parent the new component under it instead of placing a
   // flat sibling. The corner is safely away from the viewport-center spawn.
+  // Bottom-left: toasts stack at the bottom right (the "Created definition"
+  // one lingers for 5s) and would take a click there.
   const emptySpot = {
-    x: canvasBox.x + canvasBox.width - 60,
+    x: canvasBox.x + 60,
     y: canvasBox.y + canvasBox.height - 60,
   };
   for (const name of ["conn-a", "conn-b", "conn-c"]) {

@@ -5,13 +5,15 @@ import ToastContainer from "./ToastContainer.svelte";
 
 const STORY_TIMEOUT_MS = 3_600_000;
 
-function stateWithAll(): ToastState {
+// The design system's Toast shows at most three at once, so the levels are
+// split across the two stories: info, warning and error here, success (with
+// inline Markdown) below. Together they cover all four level marks.
+function stateWithLevels(): ToastState {
   const state = new ToastState();
   const levels: [string, ToastLevel][] = [
     ["Diagram view loaded", "info"],
     ["No detailed view for engine created", "warning"],
     ["Could not save project", "error"],
-    ["Project saved", "success"],
   ];
   for (const [message, level] of levels) {
     state.show(message, level, STORY_TIMEOUT_MS);
@@ -21,11 +23,7 @@ function stateWithAll(): ToastState {
 
 function stateWithMarkdown(): ToastState {
   const state = new ToastState();
-  state.show(
-    "Change refused: circular protocol encapsulation: `uart` -> `usb` -> `uart`",
-    "error",
-    STORY_TIMEOUT_MS,
-  );
+  state.show("connection `link` removed!", "success", STORY_TIMEOUT_MS);
   return state;
 }
 
@@ -41,14 +39,23 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const AllLevels: Story = {
+export const Levels: Story = {
   args: {
-    state: stateWithAll(),
+    state: stateWithLevels(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toasts = await canvas.findAllByRole("alert");
+    await expect(toasts.map((t) => t.dataset.level)).toEqual([
+      "info",
+      "warning",
+      "error",
+    ]);
   },
 };
 
-// A refusal message carries inline Markdown (the Rust diagnostics wrap protocol
-// labels in backticks), so the toast renders it as code rather than plain text.
+// Toast messages carry inline Markdown (connection and protocol labels are
+// wrapped in backticks), so the toast renders them as code, not plain text.
 export const MarkdownMessage: Story = {
   args: {
     state: stateWithMarkdown(),
@@ -56,11 +63,10 @@ export const MarkdownMessage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const toast = await canvas.findByRole("alert");
-    await expect(toast).toHaveTextContent(
-      "Change refused: circular protocol encapsulation: uart -> usb -> uart",
-    );
-    // The protocol labels render as inline code, not literal backticks.
-    await expect(toast.querySelector("code")?.textContent).toBe("uart");
+    await expect(toast).toHaveTextContent("connection link removed!");
+    await expect(toast.dataset.level).toBe("success");
+    // The label renders as inline code, not literal backticks.
+    await expect(toast.querySelector("code")?.textContent).toBe("link");
     await expect(toast.textContent).not.toContain("`");
   },
 };
