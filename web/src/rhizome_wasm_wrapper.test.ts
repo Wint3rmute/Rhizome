@@ -178,8 +178,13 @@ system "computer-setup" {
         filename: "system.hcl",
         content: 'component "a" { leaf = true }\n\ncomponent "b" {}\n',
       },
-      // A view diagnostic names its file but has no line yet.
+      // A file without any `view` block has no block to point at.
       { filename: "views/empty.hcl", content: 'project { name = "x" }' },
+      // A view diagnostic points at the block it is about.
+      {
+        filename: "views/main.hcl",
+        content: '\nview "main" {\n  system = "nope"\n}\n',
+      },
     ]);
     const w001 = result.diagnostics().find((d) => d.code === "W001");
     expect(w001?.file).toBe("system.hcl");
@@ -187,6 +192,9 @@ system "computer-setup" {
     const e016 = result.diagnostics().find((d) => d.code === "E016");
     expect(e016?.file).toBe("views/empty.hcl");
     expect(e016?.line).toBeUndefined();
+    const e006 = result.diagnostics().find((d) => d.code === "E006");
+    expect(e006?.file).toBe("views/main.hcl");
+    expect(e006?.line).toBe(2);
   });
 
   it("extracts connections from compiled model for diagram rendering", () => {

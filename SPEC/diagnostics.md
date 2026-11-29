@@ -160,11 +160,15 @@ copies it onto the resolved entity (`System`, `Component`, `Port`,
   reports the same line.
 - **Parse errors point at the innermost failing block**, and HCL syntax errors
   at the line the HCL parser reports.
+- **View-file diagnostics point at their block:** E004, E006 and E016 at the
+  `view` block (E016 for a second view at that second block), W016 and W017
+  at the offending `node` block, and W023 at the `filter` block. A view file
+  that does not parse (E000) points at the syntax error or the failing block.
 
 Some diagnostics have no line: project-wide checks (several files define
-systems), view-file diagnostics (`file` only; views are parsed separately),
-and the warnings an editor mutation returns, which describe re-serialized HCL
-whose layout differs from the text the lines were read from.
+systems), a view file with no `view` block at all (E016), and the warnings an
+editor mutation returns, which describe re-serialized HCL whose layout differs
+from the text the lines were read from.
 
 ## Adding a new diagnostic code
 

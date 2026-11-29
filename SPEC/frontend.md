@@ -264,10 +264,10 @@ on disk.
 ## Diagnostic locations
 
 Each row of the diagnostics panel (the status bar's expanded list) shows where
-the diagnostic points, between its code and its message: `system.hcl:14`, or
-just the path for a view-file diagnostic, which has no line yet (see
-"Location" in `SPEC/diagnostics.md`). Project-wide diagnostics name no file
-and show nothing.
+the diagnostic points, between its code and its message: `system.hcl:14` or
+`views/overview.hcl:8` (see "Location" in `SPEC/diagnostics.md`). A
+diagnostic with a file but no line (a view file with no `view` block) shows
+just the path; project-wide diagnostics name no file and show nothing.
 
 - The label links to the Code page with `?file=…&line=…`. The page opens that
   file, puts the cursor on the line (at its first non-blank column), scrolls it

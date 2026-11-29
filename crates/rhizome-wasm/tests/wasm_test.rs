@@ -363,6 +363,7 @@ fn annotations_round_trip_through_wasm_boundary() {
             y: -3.0,
             scale: 1.5,
         }],
+        line: rhizome_core::SourceLine::default(),
     };
     let js = serde_wasm_bindgen::to_value(&vec![view]).expect("to_value should succeed");
     let hcl = rhizome_wasm::serialize_views(js).expect("serialize_views should succeed");
