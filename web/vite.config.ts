@@ -35,9 +35,8 @@ export default defineConfig(({ mode }) => {
           // deleted explicitly — otherwise the static output (and the binary that
           // embeds it) ships the sources Sentry just received.
           sourcemaps: { filesToDeleteAfterUpload: ["./build/**/*.map"] },
-          // Set explicitly rather than left to detection: the plugin would
-          // otherwise guess from package.json and find the `@sveltejs/adapter-auto`
-          // devDependency, which it maps to Vercel.
+          // Set explicitly rather than left to detection from package.json:
+          // adapter-static is not an adapter the plugin recognises.
           adapter: "other",
         };
 
