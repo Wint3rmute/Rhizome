@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Bump monaco-editor to 0.58
+
+- **Result:** `monaco-editor` 0.55.1 → 0.58.0 (adds `@vscode/diff` as a dependency). Nothing needed migrating: the app uses the default entry with `monaco.editor.create` / `defineTheme` / `updateOptions` only (`MonacoEditor.svelte`), and has no worker or loader setup. No new types errors (lint run with the ESLint cache deleted).
+- **Checks:** `just test` (1502 unit/Storybook tests; full e2e suite, 208 passed, including the Code page, command-palette file open, diagnostic-line jump and the Monaco stories) and `just vrt` (178 unchanged, so no editor styling change). No Monaco warnings in the test log.
+- **Not touched:** `marked` stays 14.0.0 *inside* monaco-editor (it bundles its own copy); the app's own marked is a separate dependency.
+- **Spotted on the way:** the SvelteKit `replaceState` deprecation warning, now noted on the `eslint-plugin-svelte` task.
+
+---
+
 ## Task <N> — Bump marked to 18
 
 - **Result:** `marked` 14.0.0 → 18.3.0 (`monaco-editor` keeps its own nested 14.0.0, untouched). Two call sites: `markdownRenderer.ts` (docs popups, status-bar rows) and `annotationMarkdown.ts` (annotations drawn as SVG).

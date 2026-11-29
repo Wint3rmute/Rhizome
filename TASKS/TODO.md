@@ -24,6 +24,11 @@ which flags 20 existing `goto()` / `replaceState()` calls and `href` links
 CodePage, Explore, Inventory, ProtocolDetailPane, ConnectionInspector,
 ModelingPage). The plugin is held at 3.23 until this is decided.
 
+Related: SvelteKit 3.4 deprecates `replaceState(...)` (a `replace_state_deprecated`
+console warning shows up in the e2e log; the one call site is `CodePage.svelte`,
+one of the lint hits above). The replacement is
+`goto(url, { state, shallow: true, replace: true })`, so fix both together.
+
 1. Decide: wrap navigation in `resolve()` from `$app/paths` (preferred, matches
    the rule's intent), or disable the rule with a written reason in
    `eslint.config.js`. AGENTS.md says warnings are fixed, not suppressed, unless
@@ -62,22 +67,6 @@ fetcher is blocked there); run it locally or in CI.
 
 **Done when:** `nix run .#test-e2e` (part of `just test`) passes the browser-match check, and `just vrt`
 shows only reviewed, intended changes (or none).
-
----
-
-## Task — Bump monaco-editor to 0.58
-
-`monaco-editor` 0.55.1 → 0.58 (0.x, so every minor can break). It powers the
-Code page and the diagnostics line jump.
-
-1. Read the 0.56–0.58 breaking-change notes; check the worker/loader setup in
-   `web/` and the vite config still bundle it.
-2. Bump and exercise the Code page by hand and via the e2e specs that use
-   Monaco (command-palette file open, `diagnostic-location.spec.ts`, code layout).
-3. Check VRT for any editor styling change.
-
-**Done when:** `just test`, `nix run .#test-e2e` (part of `just test`), `just build` and `just vrt` pass and
-the Code page loads, edits and jumps to a diagnostic line as before.
 
 ---
 
