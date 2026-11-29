@@ -180,7 +180,7 @@
                     </thead>
                     <tbody>
                       {#each components as comp, i (i)}
-                        <tr class="border-base-300 hover:bg-base-300">
+                        <tr class="border-base-300 hover:bg-sunken">
                           <td class="font-mono text-primary text-sm">
                             {comp.label}
                           </td>

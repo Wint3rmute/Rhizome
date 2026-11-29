@@ -499,19 +499,13 @@
 </div>
 
 <style>
-  /* Read-only HCL highlighting, matching the book's highlight.js theme. */
+  /* Read-only HCL highlighting, in the design system's code colours
+     (CodeEditor): keywords in ink at 600, strings in syntax-string. */
   .hcl-keyword {
-    color: #9d00ec;
+    color: var(--ink);
     font-weight: 600;
   }
   .hcl-string {
-    color: #008200;
-  }
-  /* Dark-theme colors. */
-  :global(html[data-theme="dark"]) .hcl-keyword {
-    color: #b294bb;
-  }
-  :global(html[data-theme="dark"]) .hcl-string {
-    color: #b5bd68;
+    color: var(--syntax-string);
   }
 </style>

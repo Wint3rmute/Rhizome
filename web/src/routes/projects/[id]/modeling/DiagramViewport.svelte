@@ -167,7 +167,7 @@
 </script>
 
 <div
-  class="relative flex-1 w-full h-full bg-base-300 select-none overflow-hidden"
+  class="relative flex-1 w-full h-full bg-base-200 select-none overflow-hidden"
   bind:clientWidth={canvas_width}
   bind:clientHeight={canvas_height}
 >

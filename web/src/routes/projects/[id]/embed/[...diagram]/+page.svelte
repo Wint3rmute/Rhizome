@@ -35,7 +35,7 @@
      it is not an *endpoint* beside code/explore/inventory, which is why it
      has no navbar entry of its own. -->
 <div
-  class="fixed inset-0 z-40 w-screen h-screen bg-base-300 flex flex-col overflow-hidden"
+  class="fixed inset-0 z-40 w-screen h-screen bg-base-200 flex flex-col overflow-hidden"
 >
   <DiagramViewer
     {projectId}

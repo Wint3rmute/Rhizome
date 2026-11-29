@@ -162,11 +162,11 @@
   .tour-backdrop {
     position: absolute;
     inset: 0;
-    background: rgb(0 0 0 / 0.55);
+    background: var(--scrim);
     pointer-events: auto;
   }
   .tour-spotlight {
-    outline: 2px solid var(--color-primary, #570df8);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
     pointer-events: none;
   }
@@ -193,11 +193,11 @@
   }
   .tour-arrow {
     --arrow-size: 12px;
-    --arrow-bg: var(--color-base-100, #fff);
+    --arrow-bg: var(--color-base-100);
   }
   .tour-arrow-tip {
     border-top-width: 1px;
     border-left-width: 1px;
-    border-color: var(--color-base-300, #e5e6e6);
+    border-color: var(--color-base-300);
   }
 </style>

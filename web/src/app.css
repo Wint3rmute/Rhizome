@@ -1,9 +1,232 @@
+/* Self-hosted fonts (Latin and the other subsets are split by unicode-range,
+   so a page downloads only what it renders). Inter speaks, JetBrains Mono
+   labels and acts: see the design system's Typography section. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/inter/wght-italic.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+
+/* Rhizome 0.17.0 design system: https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga
+   (tokens.json is the source of truth for every value below).
+
+   The design tokens live under their own names (`--bg`, `--ink`, `--muted`,
+   …), one block per theme, so rules copied from the design system's
+   bundle.css read them unchanged. daisyUI's two themes, still named `light`
+   and `dark` so ThemeState and theme.ts keep working, only point daisyUI's
+   slots at those tokens, as in the brand book's "Implementing it in the app"
+   table. No stock daisyUI theme is shipped. */
 @plugin "daisyui" {
-  themes:
-    dark --default,
-    light;
+  themes: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: true;
+  prefersdark: false;
+  color-scheme: dark;
+  --root-bg: var(--bg);
+  --color-base-100: var(--surface);
+  --color-base-200: var(--bg);
+  --color-base-300: var(--line);
+  --color-base-content: var(--ink);
+  --color-primary: var(--accent-fill);
+  --color-primary-content: var(--on-accent);
+  --color-secondary: var(--ink);
+  --color-secondary-content: var(--inverse-ink);
+  --color-accent: var(--ink);
+  --color-accent-content: var(--inverse-ink);
+  --color-neutral: var(--inverse);
+  --color-neutral-content: var(--inverse-ink);
+  --color-info: var(--accent);
+  --color-info-content: var(--inverse-ink);
+  --color-success: var(--success-solid);
+  --color-success-content: var(--on-status);
+  --color-warning: var(--warning-solid);
+  --color-warning-content: var(--on-status);
+  --color-error: var(--error-solid);
+  --color-error-content: var(--on-status);
+  --radius-selector: 0;
+  --radius-field: 0;
+  --radius-box: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "light";
+  default: false;
+  prefersdark: false;
+  color-scheme: light;
+  --root-bg: var(--bg);
+  --color-base-100: var(--surface);
+  --color-base-200: var(--bg);
+  --color-base-300: var(--line);
+  --color-base-content: var(--ink);
+  --color-primary: var(--accent-fill);
+  --color-primary-content: var(--on-accent);
+  --color-secondary: var(--ink);
+  --color-secondary-content: var(--inverse-ink);
+  --color-accent: var(--ink);
+  --color-accent-content: var(--inverse-ink);
+  --color-neutral: var(--inverse);
+  --color-neutral-content: var(--inverse-ink);
+  --color-info: var(--accent);
+  --color-info-content: var(--inverse-ink);
+  --color-success: var(--success-solid);
+  --color-success-content: var(--on-status);
+  --color-warning: var(--warning-solid);
+  --color-warning-content: var(--on-status);
+  --color-error: var(--error-solid);
+  --color-error-content: var(--on-status);
+  --radius-selector: 0;
+  --radius-field: 0;
+  --radius-box: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* Design tokens, light. Dark is also the fallback for a page without
+   data-theme, matching daisyUI's default theme above; its `:where(:root)`
+   has no specificity, so it never beats `[data-theme="light"]`. */
+[data-theme="light"] {
+  --bg: #f7f7f7;
+  --surface: #fcfcfc;
+  --sunken: #efefef;
+  --line: #e3e3e3;
+  --line-strong: #c9c9c9;
+  --ink: #0d0d0d;
+  --muted: #5c5c5c;
+  --inverse: #0d0d0d;
+  --inverse-ink: #f7f7f7;
+  --accent: #0a5cff;
+  --accent-fill: #0a5cff;
+  --on-accent: #ffffff;
+  --accent-tint: #e9effc;
+  --success: #0f7a3d;
+  --success-tint: #ddf5e6;
+  --warning: #8a5300;
+  --warning-tint: #fbefd5;
+  --error: #b42318;
+  --error-tint: #fbe3e0;
+  --on-status: #0a0a0a;
+  --success-solid: #00b86b;
+  --warning-solid: #f5b02e;
+  --error-solid: #ff5a4f;
+  /* Model palette: only ever a 1px line on the diagram. */
+  --blue: #2769c6;
+  --teal: #007b87;
+  --green: #007b2a;
+  --amber: #965000;
+  --red: #b63b35;
+  --violet: #7b50b9;
+  --magenta: #a83c81;
+  --syntax-string: #1d6b62;
+  --syntax-number: #6a4fa3;
+  --shadow-overlay:
+    0 16px 40px -12px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --focus-ring: 0 0 0 2px #f7f7f7, 0 0 0 4px #0a5cff;
+}
+
+:where(:root),
+[data-theme="dark"] {
+  --bg: #0a0a0a;
+  --surface: #121212;
+  --sunken: #181818;
+  --line: #232323;
+  --line-strong: #333333;
+  --ink: #ededed;
+  --muted: #a3a3a3;
+  --inverse: #ededed;
+  --inverse-ink: #0a0a0a;
+  --accent: #6aa1ff;
+  --accent-fill: #2563eb;
+  --on-accent: #ffffff;
+  --accent-tint: #202938;
+  --success: #3ddc84;
+  --success-tint: #0f2a1b;
+  --warning: #f5b544;
+  --warning-tint: #2c2210;
+  --error: #ff6b5e;
+  --error-tint: #311513;
+  --on-status: #0a0a0a;
+  --success-solid: #00b86b;
+  --warning-solid: #f5b02e;
+  --error-solid: #ff5a4f;
+  --blue: #77b2ff;
+  --teal: #00cbd4;
+  --green: #68ca80;
+  --amber: #e4a339;
+  --red: #fe8c80;
+  --violet: #bf9bfc;
+  --magenta: #ef8bc5;
+  --syntax-string: #7cc9bb;
+  --syntax-number: #b8a2ee;
+  --shadow-overlay:
+    0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #6aa1ff;
+}
+
+/* Theme-independent tokens. */
+:root {
+  /* Behind modals and the command palette. */
+  --scrim: rgba(0, 0, 0, 0.45);
+  --hairline: 1px;
+  --border-strong: 1.5px;
+  --border-emphasis: 2px;
+}
+
+/* Tailwind utilities for the tokens daisyUI has no slot for (`text-muted`,
+   `bg-sunken`, `border-line-strong`, `bg-scrim`, …). `inline` so each utility
+   reads the per-theme token rather than a value frozen at :root. The model
+   palette is namespaced (`text-model-blue`) to stay clear of Tailwind's own
+   colour scales. */
+@theme {
+  --font-sans:
+    "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji";
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+}
+
+@theme inline {
+  --color-muted: var(--muted);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-inverse: var(--inverse);
+  --color-inverse-ink: var(--inverse-ink);
+  --color-accent-tint: var(--accent-tint);
+  --color-success-tint: var(--success-tint);
+  --color-warning-tint: var(--warning-tint);
+  --color-error-tint: var(--error-tint);
+  --color-success-solid: var(--success-solid);
+  --color-warning-solid: var(--warning-solid);
+  --color-error-solid: var(--error-solid);
+  --color-on-status: var(--on-status);
+  --color-model-blue: var(--blue);
+  --color-model-teal: var(--teal);
+  --color-model-green: var(--green);
+  --color-model-amber: var(--amber);
+  --color-model-red: var(--red);
+  --color-model-violet: var(--violet);
+  --color-model-magenta: var(--magenta);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-number: var(--syntax-number);
+  --color-scrim: var(--scrim);
+}
+
+/* The Inter feature settings the design system's own stylesheet sets. */
+body {
+  font-feature-settings: "cv11", "ss03";
+  -webkit-font-smoothing: antialiased;
 }
 
 /* One look for inline code spans, shared by every Markdown renderer: the HTML
@@ -12,7 +235,7 @@
    with the same `--inline-code-bg`). Kept in app.css because the HTML is
    injected with `{@html}`, so Svelte's scoped styles never reach it. */
 :root {
-  --inline-code-bg: var(--color-base-300);
+  --inline-code-bg: var(--sunken);
   --inline-code-radius: 0.25rem;
 }
 
@@ -20,7 +243,7 @@
   background-color: var(--inline-code-bg);
   border-radius: var(--inline-code-radius);
   padding: 0.1em 0.35em;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875em;
   font-weight: inherit;
   color: var(--color-base-content);
@@ -31,6 +254,19 @@
 .prose code::before,
 .prose code::after {
   content: none;
+}
+
+/* Code blocks are the Code component's block: `surface` with an `ink` text
+   and a `line` hairline. daisyUI draws them in `neutral`, which the design
+   system maps to `inverse`, and that would flip them to a light block in
+   the dark theme. */
+.prose {
+  --tw-prose-pre-bg: var(--surface);
+  --tw-prose-pre-code: var(--ink);
+}
+
+.prose pre {
+  border: var(--hairline) solid var(--line);
 }
 
 /* Slowly scrolls the landing-page screenshot strip horizontally. The strip

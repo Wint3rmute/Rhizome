@@ -150,7 +150,7 @@
          edge, or nudge it with Up/Down once focused) instead of hugging
          its content, like a docked tool panel. -->
     <div
-      class="absolute inset-x-0 bottom-full overflow-y-auto px-4 sm:px-6 lg:px-8 pb-2 bg-base-100 border-t border-base-300 shadow-[0_-8px_24px_rgba(0,0,0,0.25)]"
+      class="absolute inset-x-0 bottom-full overflow-y-auto px-4 sm:px-6 lg:px-8 pb-2 bg-base-100 border-t border-base-300 shadow-(--shadow-overlay)"
       style:height="{barLayout.height}px"
       id="diagnostics-panel"
       data-testid="diagnostics-panel"

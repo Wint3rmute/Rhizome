@@ -553,10 +553,20 @@ test("the toolbar colour follows the theme", async ({ page }) => {
         document
           .querySelector('meta[name="theme-color"]')
           ?.getAttribute("content") ?? null,
+      // The `bg` token as the page resolves it. Read as the token rather
+      // than <html>'s painted background, which daisyUI darkens behind an
+      // open modal (and settings is open here).
+      ground: getComputedStyle(document.documentElement)
+        .getPropertyValue("--bg")
+        .trim()
+        .toUpperCase(),
     }));
 
   const start = await applied();
-  expect(start.chrome).toBe(start.theme === "dark" ? "#1D232A" : "#FFFFFF");
+  expect(start.chrome).toBe(start.theme === "dark" ? "#0A0A0A" : "#F7F7F7");
+  // The toolbar is pinned to the page ground, so the two must be the same
+  // colour, not just each match a literal.
+  expect(start.ground).toBe(start.chrome);
 
   // Pinning the opposite theme in settings has to move the toolbar colour
   // with it — a toolbar stuck on the other theme's colour is the same class
@@ -565,7 +575,8 @@ test("the toolbar colour follows the theme", async ({ page }) => {
   await page.locator("select#settings-theme").selectOption(target);
   await expect.poll(async () => (await applied()).theme).toBe(target);
   const after = await applied();
-  expect(after.chrome).toBe(after.theme === "dark" ? "#1D232A" : "#FFFFFF");
+  expect(after.chrome).toBe(after.theme === "dark" ? "#0A0A0A" : "#F7F7F7");
+  expect(after.ground).toBe(after.chrome);
   expect(after.chrome).not.toBe(start.chrome);
 });
 
