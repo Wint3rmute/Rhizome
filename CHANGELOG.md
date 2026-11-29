@@ -1,7 +1,14 @@
+## Unreleased
+
+### Feat
+
+- **logo**: set the Rhizome wordmark in Inter
+
 ## 0.16.0 (2026-11-29)
 
 ### Feat
 
+- **logo**: set the Rhizome wordmark in Inter
 - **core**: report the line of the view-file block each view diagnostic is about
 - **web**: add "New child component" to the component right-click menu
 - **web**: edit component, connection and protocol tags as chips
