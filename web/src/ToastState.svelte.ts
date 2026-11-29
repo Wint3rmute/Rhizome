@@ -10,11 +10,22 @@ export interface Toast {
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
+/** The design system's Toast: at most this many show at once. */
+export const MAX_TOASTS = 3;
+
+/** Levels that report something to act on: they stay until dismissed. */
+const STICKY_LEVELS: ReadonlySet<ToastLevel> = new Set(["warning", "error"]);
+
 export class ToastState {
   toasts = $state<Toast[]>([]);
   #nextId = 0;
   #timeouts = new SvelteMap<number, ReturnType<typeof setTimeout>>();
 
+  /**
+   * Show a toast. Info and success toasts dismiss themselves after
+   * `timeoutMs`; warnings and errors stay until dismissed. Past
+   * {@link MAX_TOASTS}, the oldest toast makes room for the new one.
+   */
   show(
     message: string,
     level: ToastLevel = "info",
@@ -24,10 +35,18 @@ export class ToastState {
     this.#nextId += 1;
     this.toasts.push({ id, message, level });
 
-    const timeout = setTimeout(() => {
-      this.dismiss(id);
-    }, timeoutMs);
-    this.#timeouts.set(id, timeout);
+    while (this.toasts.length > MAX_TOASTS) {
+      const oldest = this.toasts[0];
+      if (oldest === undefined) break;
+      this.dismiss(oldest.id);
+    }
+
+    if (!STICKY_LEVELS.has(level)) {
+      const timeout = setTimeout(() => {
+        this.dismiss(id);
+      }, timeoutMs);
+      this.#timeouts.set(id, timeout);
+    }
 
     return id;
   }

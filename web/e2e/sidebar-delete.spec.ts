@@ -76,8 +76,10 @@ async function linkTwoComponents(
   const canvas = page.getByTestId("diagram-canvas");
   const canvasBox = await canvas.boundingBox();
   if (!canvasBox) throw new Error("no canvas box");
+  // Bottom-left: toasts stack at the bottom right (the "Created definition"
+  // one lingers for 5s) and would take a click there.
   const emptySpot = {
-    x: canvasBox.x + canvasBox.width - 60,
+    x: canvasBox.x + 60,
     y: canvasBox.y + canvasBox.height - 60,
   };
   for (const name of [from, to]) {

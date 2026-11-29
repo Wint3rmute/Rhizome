@@ -36,7 +36,7 @@ describe("ToastState", () => {
 
   it("dismisses a toast explicitly and cancels its timeout", () => {
     const state = new ToastState();
-    const id = state.show("Dismiss me", "warning", 2_000);
+    const id = state.show("Dismiss me", "info", 2_000);
 
     state.dismiss(id);
     expect(state.toasts).toHaveLength(0);
@@ -54,5 +54,52 @@ describe("ToastState", () => {
 
     vi.advanceTimersByTime(1);
     expect(state.toasts).toHaveLength(0);
+  });
+
+  // Toast README: info and success leave on their own; warnings and errors
+  // report something the user has to act on, so they stay until dismissed.
+  it.each(["warning", "error"] satisfies ToastLevel[])(
+    "keeps a %s toast until it is dismissed",
+    (level) => {
+      const state = new ToastState();
+      const id = state.show("Needs attention", level);
+
+      vi.advanceTimersByTime(60 * 60 * 1_000);
+      expect(state.toasts).toHaveLength(1);
+
+      state.dismiss(id);
+      expect(state.toasts).toHaveLength(0);
+    },
+  );
+
+  it("shows at most three toasts, dropping the oldest", () => {
+    const state = new ToastState();
+    const first = state.show("One", "error");
+    state.show("Two", "warning");
+    state.show("Three", "info");
+    state.show("Four", "success");
+
+    expect(state.toasts.map((t) => t.message)).toEqual([
+      "Two",
+      "Three",
+      "Four",
+    ]);
+    expect(state.toasts.some((t) => t.id === first)).toBe(false);
+  });
+
+  it("cancels the timeout of a toast dropped for space", () => {
+    const state = new ToastState();
+    state.show("One", "info", 2_000);
+    state.show("Two", "error");
+    state.show("Three", "error");
+    state.show("Four", "error");
+
+    // "One" is gone already; its timer firing must not remove anything else.
+    vi.advanceTimersByTime(2_000);
+    expect(state.toasts.map((t) => t.message)).toEqual([
+      "Two",
+      "Three",
+      "Four",
+    ]);
   });
 });

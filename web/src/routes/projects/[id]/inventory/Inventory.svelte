@@ -767,7 +767,6 @@
         toastState.show(
           `Change refused: ${result.refusal ?? "the model would become invalid"}`,
           "error",
-          8_000,
         );
         return false;
       }

@@ -1800,7 +1800,6 @@
           ? `This project is locked by ${holder} — read-only`
           : "This project is read-only",
         "warning",
-        8_000,
       );
       return false;
     }
@@ -3952,7 +3951,6 @@
     toastState.show(
       `Change refused: ${reason ?? "the model would become invalid"}`,
       "error",
-      8_000,
     );
   }
 
