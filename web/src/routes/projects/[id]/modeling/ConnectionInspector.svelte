@@ -281,7 +281,7 @@
     </h4>
     {#if nameError !== null}
       <p
-        class="text-xs text-error mt-1"
+        class="text-xs text-error-ink mt-1"
         role="alert"
         data-testid="connection-name-error"
       >
@@ -528,7 +528,9 @@
             >
               <span class="font-mono truncate">{refLabel(row.ref)}</span>
               {#if row.protocol}
-                <span class="badge badge-ghost badge-xs">{row.protocol}</span>
+                <span class="badge badge-ghost badge-xs normal-case">
+                  {row.protocol}
+                </span>
               {/if}
               {#if row.found}
                 <span
@@ -553,7 +555,7 @@
                 Show
               </button>
               <button
-                class="btn btn-xs btn-ghost text-error"
+                class="btn btn-xs btn-ghost text-error-ink"
                 aria-label="Remove realization {row.ref.label}"
                 title="Remove realization"
                 disabled={readonly}

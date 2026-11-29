@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The project's completion score, as the diagnostics bar shows it: one badge
-  // at the far left of the strip.
+  // The project's completion score, as the diagnostics bar shows it: mono
+  // tabular text at the far left of the strip.
   //
   // It takes the score as a prop instead of reading the ProjectState singleton
   // itself, so it renders whatever it is handed — and renders nothing at all when
@@ -25,10 +25,12 @@
 </script>
 
 {#if score !== null}
+  <!-- Mono tabular text, as in the design system's DiagnosticsBar
+       (`SCORE 84%`): a measurement, not a status block. -->
   <span
-    class="badge badge-sm badge-outline badge-info font-medium text-xs hidden sm:flex"
+    class="hidden sm:inline font-mono text-xs uppercase tracking-[0.06em] tabular-nums text-muted whitespace-nowrap"
     title={`Architecture maturity / completion score: ${score.overall_percentage.toFixed(1)}%`}
   >
-    Score: {score.overall_percentage.toFixed(0)}%
+    Score {score.overall_percentage.toFixed(0)}%
   </span>
 {/if}

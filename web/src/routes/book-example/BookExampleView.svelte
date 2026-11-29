@@ -463,7 +463,7 @@
                 height="14"
                 viewBox="0 0 {checkIcon.width} {checkIcon.height}"
                 fill="currentColor"
-                class="text-success"
+                class="text-success-ink"
                 aria-hidden="true"
               >
                 <path d={checkIcon.svgPath} />

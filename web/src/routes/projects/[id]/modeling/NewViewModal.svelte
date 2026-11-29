@@ -93,7 +93,7 @@
             <span
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
-              View Name <span class="text-error">*</span>
+              View Name <span class="text-error-ink">*</span>
             </span>
           </label>
           <!-- svelte-ignore a11y_autofocus -->
@@ -109,7 +109,7 @@
             }}
           />
           {#if nameError}
-            <span class="text-error text-xs mt-1">{nameError}</span>
+            <span class="text-error-ink text-xs mt-1">{nameError}</span>
           {/if}
         </div>
 
@@ -118,7 +118,7 @@
             <span
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
-              System <span class="text-error">*</span>
+              System <span class="text-error-ink">*</span>
             </span>
           </label>
           {#if systems.length === 0}

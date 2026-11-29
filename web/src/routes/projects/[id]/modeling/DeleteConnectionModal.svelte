@@ -126,7 +126,7 @@
         class="flex items-center justify-between pb-3 border-b border-base-300"
       >
         <h3 class="font-bold text-lg flex items-center gap-2">
-          <span class="text-error">🗑</span> Delete connection
+          <span class="text-error-ink">🗑</span> Delete connection
         </h3>
         <button
           onclick={onclose}

@@ -535,7 +535,7 @@
             <span
               class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
             >
-              Connection name <span class="text-error">*</span>
+              Connection name <span class="text-error-ink">*</span>
             </span>
           </label>
           <input
@@ -549,7 +549,7 @@
           />
           {#if validation?.problems.label !== undefined}
             <p
-              class="text-xs text-error mt-1"
+              class="text-xs text-error-ink mt-1"
               data-testid="new-connection-problem"
             >
               {validation.problems.label}
@@ -641,7 +641,7 @@
             </ul>
           {/if}
           {#if validation?.problems.protocol !== undefined}
-            <p class="text-xs text-error mt-1">
+            <p class="text-xs text-error-ink mt-1">
               {validation.problems.protocol}
             </p>
           {:else if isNewProtocol}
@@ -668,7 +668,7 @@
               {#if column.end.existingPort !== undefined}
                 <p class="text-sm" data-testid="new-connection-existing-port">
                   Uses the existing port
-                  <span class="badge badge-sm badge-outline">
+                  <span class="badge badge-sm badge-outline normal-case">
                     {column.end.existingPort}
                   </span>
                 </p>
@@ -695,7 +695,7 @@
                   />
                   {#if column.nameProblem !== undefined}
                     <p
-                      class="text-xs text-error mt-1"
+                      class="text-xs text-error-ink mt-1"
                       data-testid="new-connection-problem"
                     >
                       {column.nameProblem}
@@ -745,7 +745,7 @@
                       />
                     {/if}
                     {#if column.roleProblem !== undefined}
-                      <p class="text-xs text-error mt-1">
+                      <p class="text-xs text-error-ink mt-1">
                         {column.roleProblem}
                       </p>
                     {/if}
@@ -783,7 +783,7 @@
       </div>
 
       {#if validation?.problems.form !== undefined}
-        <p class="text-xs text-error" data-testid="new-connection-problem">
+        <p class="text-xs text-error-ink" data-testid="new-connection-problem">
           {validation.problems.form}
         </p>
       {/if}

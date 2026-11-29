@@ -27,7 +27,7 @@ export const WithScore: Story = {
   tags: ["no-vrt"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const badge = await canvas.findByText("Score: 73%");
+    const badge = await canvas.findByText("Score 73%");
     // The bar shows the rounded figure; the tooltip carries the exact one, so
     // hovering never disagrees with what the bar says.
     await expect(badge).toHaveAttribute(
@@ -47,6 +47,6 @@ export const NoScore: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByText(/Score:/)).toBeNull();
+    await expect(canvas.queryByText(/Score/)).toBeNull();
   },
 };

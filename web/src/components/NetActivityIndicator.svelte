@@ -27,7 +27,7 @@
   data-error={isError ? "true" : "false"}
   class="inline-flex items-center gap-1.5 text-xs transition-opacity duration-500 motion-reduce:transition-none {fading
     ? 'opacity-0'
-    : 'opacity-100'} {isError ? 'text-error' : 'text-base-content/60'}"
+    : 'opacity-100'} {isError ? 'text-error-ink' : 'text-base-content/60'}"
 >
   {#if !isError}
     <span

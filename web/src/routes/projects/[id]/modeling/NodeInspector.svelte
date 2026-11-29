@@ -402,14 +402,14 @@
               {/if}
               <button
                 onclick={() => handleDeletePort(portIdx)}
-                class="btn btn-xs btn-ghost btn-square text-error"
+                class="btn btn-xs btn-ghost btn-square text-error-ink"
                 title="Delete port"
               >
                 ✕
               </button>
             </div>
             {#if portNameError?.index === portIdx}
-              <p class="text-xs text-error" data-testid="port-name-error">
+              <p class="text-xs text-error-ink" data-testid="port-name-error">
                 {portNameError.message}
               </p>
             {/if}

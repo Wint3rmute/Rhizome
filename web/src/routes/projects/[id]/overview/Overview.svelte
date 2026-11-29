@@ -64,13 +64,6 @@
       catTotal(score?.connections ?? null) +
       catTotal(score?.messages ?? null),
   );
-
-  function levelBadge(level: number): string {
-    if (level <= 1) return "badge-primary";
-    if (level === 2) return "badge-secondary";
-    if (level === 3) return "badge-accent";
-    return "badge-neutral";
-  }
 </script>
 
 <div class="flex-1 w-full bg-base-100 flex flex-col min-h-0">
@@ -121,7 +114,7 @@
                   <div class="ml-auto flex gap-2 flex-wrap">
                     {#each project.authors as author, i (i)}
                       <div
-                        class="badge badge-outline badge-sm text-base-content/70"
+                        class="badge badge-outline badge-sm normal-case text-base-content/70"
                       >
                         {author}
                       </div>
@@ -185,11 +178,7 @@
                             {comp.label}
                           </td>
                           <td>
-                            <span
-                              class="
-                              badge badge-sm {levelBadge(comp.level)}
-                            "
-                            >
+                            <span class="badge badge-sm">
                               L{comp.level}
                             </span>
                           </td>
@@ -220,9 +209,7 @@
                           <td>
                             <div class="flex gap-1 flex-wrap">
                               {#each comp.tags as tag, j (j)}
-                                <span
-                                  class="badge badge-primary text-base-content"
-                                >
+                                <span class="badge badge-sm normal-case">
                                   {tag}
                                 </span>
                               {/each}

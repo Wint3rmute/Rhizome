@@ -79,7 +79,7 @@
   {#if starIcon}
     <svg
       viewBox={`0 0 ${starIcon.width} ${starIcon.height}`}
-      class="w-5 h-5 fill-current shrink-0 self-start mt-0.5 text-warning"
+      class="w-5 h-5 fill-current shrink-0 self-start mt-0.5 text-warning-ink"
       aria-hidden="true"
     >
       <path d={starIcon.svgPath} />

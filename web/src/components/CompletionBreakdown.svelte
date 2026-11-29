@@ -53,7 +53,7 @@
       icon: "✉",
       cat: messages,
       color: "progress-success",
-      ring: "text-success",
+      ring: "text-success-ink",
     },
   ]);
 </script>
@@ -68,20 +68,20 @@
     >
       <div
         class="radial-progress {overallPct >= 80
-          ? 'text-success'
+          ? 'text-success-ink'
           : overallPct >= 50
-            ? 'text-warning'
-            : 'text-error'} shrink-0"
+            ? 'text-warning-ink'
+            : 'text-error-ink'} shrink-0"
         style="--value: {overallPct}; --size: 8rem; --thickness: 8px"
         role="progressbar"
         aria-label="Overall completion"
       >
         <span
           class="text-2xl font-bold {overallPct >= 80
-            ? 'text-success'
+            ? 'text-success-ink'
             : overallPct >= 50
-              ? 'text-warning'
-              : 'text-error'}"
+              ? 'text-warning-ink'
+              : 'text-error-ink'}"
         >
           {overallPct}%
         </span>
@@ -134,10 +134,10 @@
             </div>
             <span
               class="text-lg font-bold tabular-nums {row.cat.pct >= 80
-                ? 'text-success'
+                ? 'text-success-ink'
                 : row.cat.pct >= 50
-                  ? 'text-warning'
-                  : 'text-error'}"
+                  ? 'text-warning-ink'
+                  : 'text-error-ink'}"
             >
               {row.cat.pct}%
             </span>
