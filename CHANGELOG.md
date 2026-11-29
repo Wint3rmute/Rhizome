@@ -1,7 +1,14 @@
 ## Unreleased
 
+### BREAKING CHANGE
+
+- a component color other than blue, teal, green, amber, red, violet or magenta fails to compile (E023), and Font Awesome icon names draw the `package` placeholder; migrate models with the design system's fa-to-lucide table.
+
 ### Feat
 
+- **web**: draw diagrams as hairline CAD parts with Lucide icons
+- **web**: theme the code editor in near-monochrome HCL
+- restrict component colors to seven model colors and icons to Lucide names
 - **web**: restyle buttons, badges and form fields as square mono controls
 - **web**: show toasts at the bottom right and keep warnings and errors until dismissed
 - **web**: restyle the app on the 0.17.0 neutral light and dark themes in Inter and JetBrains Mono
