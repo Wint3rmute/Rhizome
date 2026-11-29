@@ -48,6 +48,11 @@ lint-commit base="origin/main":
 audit:
     nix run .#audit
 
+# Type-checks on the oldest supported Rust (`rust-version` in Cargo.toml).
+# CI runs the same check.
+msrv:
+    nix run .#msrv
+
 # API reference (`cargo doc`). Also built as part of lint-rust.
 doc:
     nix run .#doc

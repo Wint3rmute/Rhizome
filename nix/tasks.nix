@@ -126,6 +126,9 @@ let
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
+    # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
+    # pinned one. gcc is the linker driver for build scripts and proc macros.
+    msrv = [ rustup gcc gnugrep gnused coreutils bash ];
     "install-web" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld coreutils bash ];
     "examples-readme" = [ cargo rustc lld coreutils bash ];
@@ -238,6 +241,27 @@ let
       text = ''
         set -euo pipefail
         exec ${pkgs.cargo}/bin/cargo audit
+      '';
+    };
+
+    # Type-checks the whole workspace (tests included) on the oldest Rust the
+    # manifests promise to support, so `rust-version` in Cargo.toml is tested
+    # instead of just declared. The version is read from there: raising the
+    # MSRV is one edit. `--locked` checks the committed Cargo.lock, the same
+    # dependency set every other job builds.
+    msrv = write {
+      name = "msrv";
+      runtimeInputs = taskInputs.msrv;
+      text = ''
+        set -euo pipefail
+        version=$(grep -m1 '^rust-version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+        if [ -z "$version" ]; then
+          echo "no rust-version in the workspace Cargo.toml" >&2
+          exit 1
+        fi
+        echo "Checking the workspace on Rust $version"
+        rustup toolchain install "$version" --profile minimal --no-self-update
+        exec cargo "+$version" check --workspace --all-targets --locked
       '';
     };
 
