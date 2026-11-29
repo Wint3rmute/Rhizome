@@ -74,7 +74,7 @@ describe("inventoryEntities", () => {
     // a caller resolves is its business. An absent icon is the empty string
     // rather than undefined, so the row builder has one thing to test.
     expect(inventoryEntities(MODEL).map((e) => e.icon)).toEqual([
-      "battery-three-quarters",
+      "battery-medium",
       "",
       "gauge",
       // Systems carry no icon: the schema has no such field, so the row
@@ -214,9 +214,9 @@ describe("inventoryItems", () => {
     expect(battery?.hint).toContain("Stores power");
     expect(battery?.hint).toContain("power");
     // The icon's *name* deliberately stays out of it: it is matched as text
-    // if it were there, and nobody types "battery-three-quarters" looking for
+    // if it were there, and nobody types "battery-medium" looking for
     // the battery. An icon makes a row recognisable once found, not findable.
-    expect(battery?.hint).not.toContain("battery-three-quarters");
+    expect(battery?.hint).not.toContain("battery-medium");
   });
 
   it("is still found by the bare name, now that the prefix is drawn", () => {

@@ -79,7 +79,7 @@ const GLYPH_ITEMS: PaletteItem[] = [
     label: "Go to component battery",
     detail: "Stores power",
     group: "Inventory",
-    ...glyph("battery-three-quarters"),
+    ...glyph("battery-medium"),
   },
   {
     id: "inventory:rotor",
