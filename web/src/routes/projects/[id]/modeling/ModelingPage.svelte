@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { goto } from "$app/navigation";
   import {
     clamp_zoom,
@@ -706,7 +707,7 @@
     );
   }
 
-  function viewUrl(path: string | null): string {
+  function viewUrl(path: string | null): ResolvedPathname {
     return resolve("/projects/[id]/modeling/[...view]", {
       id: projectId,
       view: path ?? "",
@@ -2758,7 +2759,7 @@
     await goto(
       `${resolve("/projects/[id]/code", { id: projectId })}?file=${encodeURIComponent(
         docPath,
-      )}`,
+      )}` as ResolvedPathname,
     );
   }
 

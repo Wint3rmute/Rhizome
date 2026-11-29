@@ -117,7 +117,7 @@
             class={cardClass}
             href={BOOK_URL}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="external noopener noreferrer"
           >
             <div class="text-2xl mb-2">📖</div>
             <div class="font-semibold text-base-content">Read the book</div>

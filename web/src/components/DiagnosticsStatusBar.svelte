@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DiagnosticJS } from "rhizome";
+  import type { ResolvedPathname } from "$app/types";
   import DiagnosticRow from "./DiagnosticRow.svelte";
   import {
     codeLocationQuery,
@@ -73,18 +74,21 @@
      * `?file=…&line=…`, which opens the file at that line; null leaves the
      * locations as plain text.
      */
-    codeHref?: string | null;
+    codeHref?: ResolvedPathname | null;
   } = $props();
 
   /** A row's location label, linked to the Code page when there is one. */
   function rowLocation(
     diagnostic: Locatable,
-  ): { label: string; href: string | null } | null {
+  ): { label: string; href: ResolvedPathname | null } | null {
     const location = diagnosticLocation(diagnostic);
     if (location === null) return null;
     return {
       label: location.label,
-      href: codeHref === null ? null : codeHref + codeLocationQuery(location),
+      href:
+        codeHref === null
+          ? null
+          : (`${codeHref}${codeLocationQuery(location)}` as ResolvedPathname),
     };
   }
 

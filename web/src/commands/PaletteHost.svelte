@@ -10,6 +10,7 @@
   // knows none of that.
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import CommandPalette from "../components/palette/CommandPalette.svelte";
@@ -169,7 +170,7 @@
     void goto(
       `${resolve("/projects/[id]/code", { id: projectId })}?file=${encodeURIComponent(
         target.path,
-      )}`,
+      )}` as ResolvedPathname,
     );
   }
 

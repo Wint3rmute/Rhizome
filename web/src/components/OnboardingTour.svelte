@@ -2,6 +2,7 @@
   import * as tour from "@zag-js/tour";
   import { normalizeProps, useMachine } from "@zag-js/svelte";
   import { goto } from "$app/navigation";
+  import type { ResolvedPathname } from "$app/types";
   import { untrack } from "svelte";
   import { tourSelector } from "../tour/tourTargets";
   import type { OnboardingStep } from "../tour/steps";
@@ -65,10 +66,9 @@
     onStepChange(details: tour.StepChangeDetails) {
       // Cross-page tours: route to the step's page (no-op when already
       // there). Zag's resolving state waits for the target to mount.
-      // A dynamic already-built path (same shape as Explore's
-      // navigateToDiagram) — resolve() only accepts route patterns.
       const href = steps.find((step) => step.id === details.stepId)?.href;
-      if (href && window.location.pathname !== href) void goto(`${href}`);
+      if (href !== undefined && window.location.pathname !== href)
+        void goto(href as ResolvedPathname);
     },
   }));
   const api = $derived(tour.connect(service, normalizeProps));

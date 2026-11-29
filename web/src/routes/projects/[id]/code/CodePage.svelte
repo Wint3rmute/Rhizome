@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { replaceState } from "$app/navigation";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import { page } from "$app/state";
   import type * as monaco from "monaco-editor";
   import { onDestroy, tick, untrack } from "svelte";
@@ -28,6 +30,7 @@
   import FileTree from "./FileTree.svelte";
   import { codePanes } from "./panes";
   import { isLockRefusal } from "../../../../vfs/vfsStore";
+  import { SvelteURLSearchParams } from "svelte/reactivity";
 
   let {
     projectId,
@@ -281,9 +284,21 @@
     target.setPosition({ lineNumber, column });
     target.revealLineNearTop(lineNumber);
     target.focus();
-    const url = new URL(page.url.href);
-    url.searchParams.delete("line");
-    void replaceState(url, page.state);
+    // Drop `?line=` so the same diagnostic link jumps again. `goto` with
+    // shallow routing replaces the deprecated `replaceState`: no reload, just
+    // the URL and history entry.
+    const params = new SvelteURLSearchParams(page.url.search);
+    params.delete("line");
+    const base = resolve("/projects/[id]/code", { id: projectId });
+    const query = params.toString();
+    const targetUrl = (
+      query === "" ? base : `${base}?${query}`
+    ) as ResolvedPathname;
+    void goto(targetUrl, {
+      state: page.state,
+      shallow: true,
+      replace: true,
+    });
   }
 
   // Navigating away (or otherwise unmounting) is the other way a pending write

@@ -1,4 +1,5 @@
 import { resolve } from "$app/paths";
+import type { ResolvedPathname } from "$app/types";
 import { TOUR_TARGETS } from "../tour/tourTargets";
 
 /**
@@ -20,7 +21,7 @@ export interface WorkspacePage {
   icon: string;
   /** The guided tour's anchor for this page, for the navbar's spotlight. */
   tour: string;
-  href: (projectId: string) => string;
+  href: (projectId: string) => ResolvedPathname;
 }
 
 export const WORKSPACE_PAGES: readonly WorkspacePage[] = [

@@ -1,7 +1,28 @@
+import { resolve } from "$app/paths";
+import type { ResolvedPathname } from "$app/types";
 import type { OnboardingStep } from "./steps";
 
-function page(projectId: string, page: string): string {
-  return `/projects/${projectId}/${page}`;
+function page(projectId: string, page: string): ResolvedPathname {
+  switch (page) {
+    case "overview":
+      return resolve("/projects/[id]/overview", { id: projectId });
+    case "modeling":
+      return resolve("/projects/[id]/modeling/[...view]", {
+        id: projectId,
+        view: "",
+      });
+    case "inventory":
+      return resolve("/projects/[id]/inventory/[...label]", {
+        id: projectId,
+        label: "",
+      });
+    case "explore":
+      return resolve("/projects/[id]/explore", { id: projectId });
+    case "code":
+      return resolve("/projects/[id]/code", { id: projectId });
+    default:
+      throw new Error(`Unknown tour page: ${page}`);
+  }
 }
 
 /**
