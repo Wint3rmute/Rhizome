@@ -77,3 +77,122 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
 `nix run .#test-e2e` (part of `just test`) passes.
+
+---
+
+## Task — Design 0.17.0, stage 1: theme, fonts and square corners
+
+First of four stages implementing the Rhizome 0.17.0 design system:
+<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>. Read its README (brand
+book) and its "0.17.0 rollout" section first: the system is the source of
+truth, and breaking changes are fine. Each stage is its own PR, merged before
+the next one starts.
+
+1. `web/src/app.css`: replace daisyUI's stock themes with two custom themes,
+   still named `light` and `dark`, filled from the brand book's "Implementing it
+   in the app" table. Add the tokens daisyUI has no slot for (`muted`, `sunken`,
+   `line-strong`, `inverse-ink`, the `*-tint` / `*-solid` tokens, `on-status`,
+   the seven model colours, `syntax-string`, `syntax-number`) as custom
+   properties in the same blocks.
+2. `web/src/theme.ts` `chromeColorFor`: `#f7f7f7` light, `#0a0a0a` dark (the
+   `bg` token). Update its test.
+3. Self-host Inter (variable + italic) and JetBrains Mono (variable) via npm
+   packages pinned in `web/package-lock.json` (e.g. `@fontsource-variable/*`);
+   point Tailwind's `--font-sans` / `--font-mono` at them.
+4. daisyUI `--radius-field`, `--radius-selector`, `--radius-box` all `0`;
+   `--border: 1px`; `--depth: 0`; `--noise: 0`.
+5. Replace hard-coded colours that bypass the theme (e.g. the command palette's
+   `bg-black/60` scrim) with tokens.
+
+**Done when:** every page renders on the new grounds, ink and fonts in both
+themes, nothing reads a removed daisyUI colour, and the VRT baselines are
+regenerated (`just vrt`, every diff reviewed, `just vrt-accept`).
+
+---
+
+## Task — Design 0.17.0, stage 2: buttons, status, fields and toasts
+
+Stage 2 of the 0.17.0 design system
+(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
+stage 1 merged.
+
+1. Restyle `.btn` and `.badge` once in `app.css` (not per call site), per the
+   Button and Status READMEs: square, mono uppercase labels, a 1.5px ink outline
+   by default, solid primary / inverse / danger, hover inverting to `inverse`, a
+   1px press nudge (off under reduced motion); status blocks as solid `*-solid`
+   fills with near-black `on-status` text, plus the quiet tinted variant for
+   dense matrices.
+2. Map call sites: `btn-error` → danger; `badge-success/warning/error` → status
+   blocks; the diagnostics bar's `badge-outline badge-info` score → mono tabular
+   text (`SCORE 84%`).
+3. Fields per the Field README: square inputs and selects on `sunken`, square
+   toggle, 2px checkboxes.
+4. Toasts (`ToastContainer.svelte`, `ToastState.svelte.ts`) per the Toast
+   README: the four levels map to the four status marks (info = ink outline);
+   warnings and errors stay until dismissed.
+
+**Done when:** no rounded or soft-filled button or badge remains, e2e tests
+pass, and the VRT baselines are refreshed and reviewed.
+
+---
+
+## Task — Design 0.17.0, stage 3: model palette, Lucide icons, diagram, code editor
+
+Stage 3 of the 0.17.0 design system
+(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
+stage 2 merged. Breaking change: no aliases for old names.
+
+Core:
+
+1. `color` becomes the closed set `blue teal green amber red violet magenta`.
+   Anything else (the old `primary secondary accent success warning error info`,
+   hex values, CSS names) is a blocking error with a new `E`-code (next free one
+   in `SPEC/diagnostics.md`) whose message lists the seven names. Validate in
+   `crates/rhizome-core/src/resolve.rs` and in the component update patch in
+   `mutation.rs`; update the tests that use `"warning"` / `"#00ff00"`; assert
+   the exact code.
+2. `SPEC.md` §2.3: `color` row → the seven names; `icon` row → Lucide icon name.
+3. Migrate `examples/` (21 colour values in `drone`, `apollo-11`,
+   `weather-service`) and rewrite every `icon = "…"` using the design system's
+   `assets/Icons/fa-to-lucide.json`.
+
+Frontend:
+
+4. `web/src/routes/projects/[id]/modeling/visuals.ts`: `COLOR_OPTIONS` → the
+   seven names, rendered from the model-palette tokens.
+5. Canvas per the CanvasNode README: hairline square parts with an icon cell,
+   mono name + uppercase meta, square port pins, dashed orthogonal connections
+   with square mono protocol labels, nested-frame `accent` selection, system
+   frames with corner ticks, the two-level grid.
+6. Replace `@fortawesome/free-solid-svg-icons` with Lucide (≥ 1.72.0):
+   `web/src/iconHelper.ts` (+ test) is the only importer; the icon picker
+   (`IconAutocompleteInput.svelte`) searches Lucide names and `tags.json`
+   keywords; stroke widths per the brand book; unknown names render `package`
+   and the inspector marks the field.
+7. Monaco theme (`MonacoEditor.svelte`) per the CodeEditor README's table.
+
+**Done when:** the new diagnostic is tested with its exact code, every example
+compiles clean, Font Awesome is gone from `web/package.json`, the canvas matches
+the CanvasNode preview in both themes, and VRT baselines are refreshed.
+
+---
+
+## Task — Design 0.17.0, stage 4: remaining components
+
+Stage 4 of the 0.17.0 design system
+(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
+stage 3 merged.
+
+1. Bring each to its README and preview: CommandPalette
+   (`components/palette/`), Menu (dropdown and right-click menus), Tooltip, Tour
+   (`OnboardingTour.svelte`, `tour/`), Tree (`Tree.svelte`), Pane
+   (`components/modular_ui/`), Prose (`Markdown.svelte`,
+   `markdownRenderer.ts`), EmptyState, Progress, Navbar, DiagnosticsBar,
+   Accordion, Card, DataTable, Tabs, Modal (`SettingsModal.svelte`,
+   `ExamplePickerModal.svelte`). Apply the brand book's Motion rules.
+2. Re-capture brand screenshots: `just logo-social-shots`, then `just assets`.
+3. Remove leftovers: unused daisyUI classes and callers of `css_var_to_hex.ts`
+   that read removed variables.
+
+**Done when:** every component in the design system has its counterpart in the
+app, and VRT baselines are refreshed and reviewed.
