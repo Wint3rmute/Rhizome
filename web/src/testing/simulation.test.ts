@@ -62,7 +62,7 @@ const editArbitrary = fc.record({
 });
 
 describe("deterministic workspace simulation", () => {
-  it("preserves invariants across 500 generated multi-step mutation sequences", async () => {
+  it("preserves invariants across 300 generated multi-step mutation sequences", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...FIXTURES),
@@ -180,7 +180,10 @@ describe("deterministic workspace simulation", () => {
         },
       ),
       {
-        numRuns: 500,
+        // 500 runs took 60-67 s on CI runners, at or over the 60 s timeout
+        // below, and failed the job at random. 300 keeps the run well under
+        // it while still generating many multi-step sequences per run.
+        numRuns: 300,
         endOnFailure: true,
       },
     );
