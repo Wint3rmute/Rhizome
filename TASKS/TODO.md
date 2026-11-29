@@ -81,22 +81,6 @@ the Code page loads, edits and jumps to a diagnostic line as before.
 
 ---
 
-## Task — Bump marked to 18
-
-`marked` 14.0.0 → 18.x (four majors; 14.1.4 is the in-range latest). It renders
-Markdown in the app and possibly the book embed.
-
-1. Find every `marked` call site; read the 15–18 migration notes (option
-   renames, async/sync API, extensions, removed options).
-2. Bump and fix call sites; add or extend unit tests so the rendered HTML for
-   the Markdown we actually use is asserted.
-3. Check VRT for rendering differences.
-
-**Done when:** `just test`, `just lint`, `just build` and `just vrt` pass and
-rendered Markdown is unchanged (or changes are reviewed and intended).
-
----
-
 ## Task — Bump TypeScript to 7 and @types/node to 26
 
 `typescript` 6.0.3 → 7.0.x (the native compiler) and `@types/node` 24 → 26.

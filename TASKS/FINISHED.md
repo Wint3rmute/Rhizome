@@ -4,6 +4,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task <N> — Bump marked to 18
+
+- **Result:** `marked` 14.0.0 → 18.3.0 (`monaco-editor` keeps its own nested 14.0.0, untouched). Two call sites: `markdownRenderer.ts` (docs popups, status-bar rows) and `annotationMarkdown.ts` (annotations drawn as SVG).
+- **How it was checked:** the existing tests all passed, but they did not pin the behaviour that moved, so a corpus of ~30 Markdown inputs (plus 20 XSS-style inputs) was rendered through both marked 14 and 18 with the app's exact overrides, comparing the HTML, the lexer tokens, and the final `annotationSvgLines` output.
+- **Regressions found and fixed (each with a new test, red first):** (1) headings gained a blank row below them (marked 15+ emits a `space` token after every block); (2) task-list items split into `• [ ] ` / `  todo` (new `checkbox` token); (3) link/footnote reference definitions showed up as visible text (new `def` token); (4) raw HTML blocks lost the newline that kept escaped blocks apart in the docs renderer (block `html` tokens are trimmed). The annotation mapper now filters those tokens (`blockTokens`), and the `html` override appends a newline for block tokens.
+- **Differences accepted:** `& < > " '` are no longer HTML-escaped in lexer text, which fixes a bug: annotation text is drawn as SVG text nodes, so a note with `a & b` used to show `a &amp; b`. Raw HTML in annotations is now a clean row instead of text with embedded `\n\n`. Image alt text drops its inline markup (`![alt *em*]` → `alt em`).
+- **Security:** none of the 20 XSS-style inputs (numeric/hex entities, `javascript:` links, quote-breaking titles and autolinks, HTML in headings/quotes/lists/code) yields a different set of live tags or attributes. Numeric entities for `<`/`>` are now escaped instead of passed through, and quotes in autolink hrefs are percent-encoded.
+- **Types:** `Renderer` is generic since marked 16, so `Renderer.prototype` is `Renderer<any, any>`; `markdownRenderer.ts` pins it with `Renderer.prototype as Renderer`. The ESLint cache had hidden the resulting `no-unsafe-*` errors until the file changed: delete `web/.eslintcache` when checking lint after a dependency bump.
+- **Node:** marked 18 requires Node >= 20; the Nix toolchain and CI are newer.
+
+---
+
 ## Task <N> — Bump Prettier and prettier-plugin-svelte 4
 
 - **Result:** `prettier` 3.9.10 → 3.10.1 (no formatting changes) and `prettier-plugin-svelte` 3.5.2 → 4.2.0, both still exact pins. The plugin reformats 24 Svelte files (text children of inline elements such as buttons and links now sit on their own lines); that went in as its own `style` commit. Rendering is unchanged: VRT reported 178 unchanged locally and in CI, and the full e2e suite passed.
