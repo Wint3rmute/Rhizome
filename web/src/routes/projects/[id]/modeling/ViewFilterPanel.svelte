@@ -43,8 +43,9 @@
           role="img"
           tabindex="0"
           aria-label="Components tagged with any of these must be shown in this view."
-          >?</span
         >
+          ?
+        </span>
       </span>
     </div>
     <TagInput
@@ -78,9 +79,9 @@
             {#each missing as item (item.key)}
               <li title={item.key}>
                 {item.label}
-                <span class="text-base-content/60"
-                  >({item.matchedTags.join(", ")})</span
-                >
+                <span class="text-base-content/60">
+                  ({item.matchedTags.join(", ")})
+                </span>
               </li>
             {/each}
           </ul>

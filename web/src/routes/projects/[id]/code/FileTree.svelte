@@ -80,30 +80,38 @@
         <button
           class="text-xs text-base-content/60 hover:text-base-content"
           title="New file"
-          onclick={() => oncreatefile(entry.id)}>+📄</button
+          onclick={() => oncreatefile(entry.id)}
         >
+          +📄
+        </button>
       {/if}
       {#if oncreatedirectory}
         <button
           class="text-xs text-base-content/60 hover:text-base-content"
           title="New folder"
-          onclick={() => oncreatedirectory(entry.id)}>+📁</button
+          onclick={() => oncreatedirectory(entry.id)}
         >
+          +📁
+        </button>
       {/if}
     {/if}
     {#if onrename}
       <button
         class="text-xs text-base-content/60 hover:text-base-content"
         title="Rename"
-        onclick={() => onrename(entry.id)}>✎</button
+        onclick={() => onrename(entry.id)}
       >
+        ✎
+      </button>
     {/if}
     {#if ondelete}
       <button
         class="text-xs text-base-content/60 hover:text-error"
         title="Delete"
-        onclick={() => ondelete(entry.id)}>🗑</button
+        onclick={() => ondelete(entry.id)}
       >
+        🗑
+      </button>
     {/if}
   {/if}
 {/snippet}
@@ -112,15 +120,17 @@
   {#if oncreatefile || oncreatedirectory}
     <div class="flex gap-2">
       {#if oncreatefile}
-        <button class="btn btn-ghost btn-xs" onclick={() => oncreatefile("")}
-          >+ File</button
-        >
+        <button class="btn btn-ghost btn-xs" onclick={() => oncreatefile("")}>
+          + File
+        </button>
       {/if}
       {#if oncreatedirectory}
         <button
           class="btn btn-ghost btn-xs"
-          onclick={() => oncreatedirectory("")}>+ Folder</button
+          onclick={() => oncreatedirectory("")}
         >
+          + Folder
+        </button>
       {/if}
     </div>
   {/if}

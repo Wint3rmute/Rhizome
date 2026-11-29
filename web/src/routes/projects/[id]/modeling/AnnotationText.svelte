@@ -136,8 +136,9 @@
                 : undefined}
             font-family={span.code || line.codeBlock ? "monospace" : undefined}
             fill={span.link ? "var(--color-primary)" : undefined}
-            >{span.text}</tspan
           >
+            {span.text}
+          </tspan>
         {/each}
       {/if}
     </tspan>

@@ -5078,9 +5078,9 @@
             title="This tree shows components of this system only. The view is bound to it (immutable after creation) — delete and recreate, or hand-edit in Code, to re-bind."
           >
             {#if isSystemDangling}
-              <span class="text-warning"
-                >system: {selectedSystem} (missing)</span
-              >
+              <span class="text-warning">
+                system: {selectedSystem} (missing)
+              </span>
             {:else if effectiveSystem !== ""}
               system: {effectiveSystem}
             {/if}
@@ -5176,8 +5176,9 @@
                     class="badge badge-ghost badge-xs shrink-0"
                     data-testid={`projected-badge-${connection.label}`}
                     title="Projected connection — its real endpoints are hidden inside the shown components. Place them to see the actual connection."
-                    >Projected</span
                   >
+                    Projected
+                  </span>
                 {/if}
                 <button
                   type="button"
@@ -5185,8 +5186,9 @@
                   title="Delete connection from the model"
                   aria-label={`Delete connection ${connection.label}`}
                   onclick={() => deleteConnectionFromModel(connection.label)}
-                  >🗑</button
                 >
+                  🗑
+                </button>
               </li>
             {/each}
           </ul>

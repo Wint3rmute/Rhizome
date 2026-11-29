@@ -41,20 +41,26 @@
     class="link underline shrink-0 font-mono text-xs"
     target="_blank"
     href={specUrl(diagnostic.code)}
-    title={`Open the ${diagnostic.code} spec`}>{diagnostic.code}</a
+    title={`Open the ${diagnostic.code} spec`}
   >
+    {diagnostic.code}
+  </a>
   {#if location?.href}
     <a
       class="link link-hover shrink-0 font-mono text-xs text-base-content/60"
       href={location.href}
       title={`Open ${location.label}`}
-      data-testid="diagnostic-location">{location.label}</a
+      data-testid="diagnostic-location"
     >
+      {location.label}
+    </a>
   {:else if location}
     <span
       class="shrink-0 font-mono text-xs text-base-content/60"
-      data-testid="diagnostic-location">{location.label}</span
+      data-testid="diagnostic-location"
     >
+      {location.label}
+    </span>
   {/if}
   <span class="truncate min-w-0 flex-1" title={diagnostic.message}>
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->

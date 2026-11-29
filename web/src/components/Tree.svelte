@@ -89,8 +89,9 @@
           class="w-4 shrink-0 text-xs text-base-content/60"
           onclick={() => toggleCollapsed(entry.id)}
           title={collapsed ? "Expand" : "Collapse"}
-          >{collapsed ? "▸" : "▾"}</button
         >
+          {collapsed ? "▸" : "▾"}
+        </button>
       {:else}
         <span class="w-4 shrink-0"></span>
       {/if}
@@ -107,8 +108,10 @@
         onclick={() => {
           selectedId = entry.id;
           onselect?.(entry);
-        }}>{entry.name}</button
+        }}
       >
+        {entry.name}
+      </button>
 
       {#if rowTail}
         <span class="hidden shrink-0 gap-1 group-hover/row:flex">
@@ -138,14 +141,18 @@
         class="btn btn-ghost btn-xs"
         onclick={collapseAll}
         disabled={expandableIds.length === 0}
-        title="Collapse every expandable node">Collapse all</button
+        title="Collapse every expandable node"
       >
+        Collapse all
+      </button>
       <button
         class="btn btn-ghost btn-xs"
         onclick={expandAll}
         disabled={expandableIds.length === 0}
-        title="Expand every expandable node">Expand all</button
+        title="Expand every expandable node"
       >
+        Expand all
+      </button>
     </div>
   {/if}
   <ul class="text-sm space-y-1">

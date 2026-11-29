@@ -133,8 +133,10 @@
       class="text-xs text-base-content/60 hover:text-error"
       title="Delete from the model"
       aria-label={`Delete component ${components[index]?.label ?? ""}`}
-      onclick={() => onDeleteComponent?.(index)}>🗑</button
+      onclick={() => onDeleteComponent?.(index)}
     >
+      🗑
+    </button>
   {/if}
 {/snippet}
 

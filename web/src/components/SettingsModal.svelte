@@ -136,8 +136,9 @@
             <span
               class="label-text-alt tabular-nums"
               data-testid="settings-transition-value"
-              >{transitionLabel(getTransitionMs())}</span
             >
+              {transitionLabel(getTransitionMs())}
+            </span>
           </label>
           <input
             id="settings-transition"

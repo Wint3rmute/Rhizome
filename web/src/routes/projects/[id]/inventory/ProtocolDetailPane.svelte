@@ -366,9 +366,9 @@
                     >
                       <span class="font-medium font-mono">{option.label}</span>
                       {#if option.full_name}
-                        <span class="text-xs text-base-content/60"
-                          >{option.full_name}</span
-                        >
+                        <span class="text-xs text-base-content/60">
+                          {option.full_name}
+                        </span>
                       {/if}
                     </button>
                   </li>
@@ -552,8 +552,10 @@
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
                     class="shrink-0 w-4 text-center text-warning"
-                    aria-hidden="true">⚠</span
+                    aria-hidden="true"
                   >
+                    ⚠
+                  </span>
                   <a
                     class="link link-hover truncate min-w-0 font-mono"
                     href={inventoryEntityHref(projectId, port.componentLabel)}
@@ -566,8 +568,10 @@
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
                     class="shrink-0 w-4 text-center text-warning"
-                    aria-hidden="true">⚠</span
+                    aria-hidden="true"
                   >
+                    ⚠
+                  </span>
                   <a
                     class="link link-hover truncate min-w-0 font-mono"
                     href={inventoryProtocolHref(projectId, label)}
