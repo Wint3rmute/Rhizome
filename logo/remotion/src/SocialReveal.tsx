@@ -9,7 +9,8 @@ import {
 } from "remotion";
 import { Video } from "@remotion/media";
 
-// Remotion version of logo/src/social-reveal.mjs (2560x1280, 30fps).
+// The social-preview video, staged in Remotion (2560x1280, 30fps). The old
+// headless-Chromium pipeline (social-reveal.mjs) is retired.
 // Same staging, not a 1:1 match: the gradient fades in, the mark springs in
 // large and centered with "Rhizome" rising letter by letter, the whole
 // lockup docks to the upper left, the two app screenshots slide up from

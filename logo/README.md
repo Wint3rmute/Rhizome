@@ -145,7 +145,7 @@ Other places only hold links to it, or copies that cannot be avoided:
 | `logo/remotion/public/` | mark, lockup SVGs (also the Remotion project's static assets) and the app screenshots feeding the videos | `just assets` (`just logo-social-shots` for the shots) |
 | `logo/renders/molecule/` | construction drawing SVGs | `just assets` |
 | `logo/renders/landing/` | README/book landing hero | `just assets` |
-| `logo/renders/video/` | brand videos incl. the social preview (Git LFS) | `just logo-video`, `just logo-intro`, `just logo-social-reveal`, Remotion renders |
+| `logo/renders/video/` | brand videos (Git LFS) | `just logo-video`, `just logo-intro`, Remotion renders |
 | `book/src/rhizome_landing.png`, `book/src/social-preview.jpg` | symlinks into `logo/renders/` (mdBook only serves `book/src`) | committed symlinks |
 | `web/assets/logo-mark.svg`, `web/static/favicon.{svg,ico}` | real copies: the web build only sees `web/` and cannot follow links out of it | `just assets`, checked by `assets-check` |
 | `web/vrt/__screenshots__/`, `web/src/screenshots/` | visual-test baselines and background images, owned by the tests | `just vrt-accept` |

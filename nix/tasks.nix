@@ -167,7 +167,6 @@ let
     "logo-video" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
-    "logo-social-reveal" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     remotion = [ nodejs coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
@@ -696,27 +695,6 @@ let
         done
         cd logo
         node src/social-shots.mjs --url "http://localhost:$PORT" "$@"
-      '';
-    };
-
-    # Renders the social preview reveal (logo/renders/video/rhizome-social-reveal.mp4):
-    # the gradient fades in, the logo intro replays large and centered at 1.5x,
-    # the lockup shrinks to its spot and freezes, the two app screenshots slide
-    # up from the bottom, the tagline fades in, and the end frame is the social
-    # preview itself. 2560x1280, 7.5 s. Same toolchain and same caveat as
-    # `logo-video`: not part of `assets`. Extra args go to logo/src/social-reveal.mjs.
-    logo-social-reveal = write {
-      name = "logo-social-reveal";
-      runtimeInputs = taskInputs."logo-social-reveal";
-      text = ''
-        set -euo pipefail
-      '' + playwrightEnv + ''
-        # social-reveal.mjs loads Playwright from web/ (pinned to the nix browsers).
-        if [ ! -d web/node_modules/playwright ]; then
-          npm ci --prefix web --no-audit --no-fund
-        fi
-        cd logo
-        node src/social-reveal.mjs --out renders/video/rhizome-social-reveal.mp4 "$@"
       '';
     };
 
