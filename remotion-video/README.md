@@ -9,7 +9,10 @@ from the brand assets in `logo/` (see `logo/README.md`).
   `public/`) springs in, "Rhizome" rises letter by letter, then the
   "Code-first systems modeling" subtitle and a source tag fade in.
 - Rendered output: `out/first-video.mp4` (gitignored, like the scaffold's
-  default — re-render with the command below).
+  default — re-render with the command below). A copy is committed through
+  Git LFS at `logo/renders/video/rhizome-remotion-title.mp4` (with a
+  `rhizome-remotion-title.jpg` poster still), alongside the other brand
+  videos.
 
 ## Commands
 
