@@ -27,7 +27,6 @@
     "gen:lockup": "node src/lockup.mjs --mark remotion/public/molecule-ref.svg --out remotion/public/lockup-ref.svg && node src/lockup.mjs --mark remotion/public/molecule-ref-white.svg --fill '#fff' --out remotion/public/lockup-ref-white.svg",
     "gen:construction": "node src/construction.mjs --out renders/molecule/construction-ref.svg && node src/construction.mjs --theme dark --out renders/molecule/construction-ref-dark.svg",
     "gen:favicon": "node src/favicon.mjs --out ../web/static/favicon.svg",
-    "gen:video": "node src/gradient.mjs --outdir renders/video",
     "gen:intro": "node src/intro.mjs --outdir renders/video",
     "gen:social-shots": "node src/social-shots.mjs --outdir remotion/public",
     "remotion": "remotion studio",

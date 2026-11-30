@@ -83,23 +83,8 @@ holds.
   <a href="renders/video/rhizome-intro-dark.mp4">Dark</a>
 </p>
 
-**Gradient loop.** Eight seconds of a pastel gradient flowing through the mark.
-It loops seamlessly, for backgrounds and holding screens.
-
-<p align="center">
-  <a href="renders/video/rhizome-gradient-light.mp4">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="renders/video/rhizome-gradient-dark.jpg">
-      <img src="renders/video/rhizome-gradient-light.jpg" alt="Still from the gradient loop: the mark filled with a pastel gradient" width="520">
-    </picture>
-  </a>
-  <br>
-  <a href="renders/video/rhizome-gradient-light.mp4">Light</a> ·
-  <a href="renders/video/rhizome-gradient-dark.mp4">Dark</a>
-</p>
-
-Both are Full HD MP4s. GitHub can't play video inline in a README, so these
-are stills: click one to open the video.
+The intro is a Full HD MP4. GitHub can't play video inline in a README, so
+this is a still: click it to open the video.
 
 ## Usage
 
@@ -130,10 +115,10 @@ run it through `just`/nix rather than calling the scripts directly. CI runs
 `just assets-check` and fails if a committed SVG differs from what the
 generators produce.
 
-`just logo-video` renders the Full HD gradient videos and `just logo-intro` the
-5-second logo intro (the network sprouts and settles into the mark, then the
-wordmark appears), both into `renders/video/`. The MP4s are committed through Git LFS: re-render
-and commit them whenever the generators change, since CI does not check them.
+`just logo-intro` renders the 5-second logo intro (the network sprouts and
+settles into the mark, then the wordmark appears) into `renders/video/`. The
+MP4s are committed through Git LFS: re-render and commit them whenever the
+generators change, since CI does not check them.
 
 ## Where generated assets live
 
@@ -145,7 +130,7 @@ Other places only hold links to it, or copies that cannot be avoided:
 | `logo/remotion/public/` | mark, lockup SVGs (also the Remotion project's static assets) and the app screenshots feeding the videos | `just assets` (`just logo-social-shots` for the shots) |
 | `logo/renders/molecule/` | construction drawing SVGs | `just assets` |
 | `logo/renders/landing/` | README/book landing hero | `just assets` |
-| `logo/renders/video/` | brand videos (Git LFS) | `just logo-video`, `just logo-intro`, Remotion renders |
+| `logo/renders/video/` | brand videos (Git LFS) | `just logo-intro`, Remotion renders |
 | `book/src/rhizome_landing.png`, `book/src/social-preview.jpg` | symlinks into `logo/renders/` (mdBook only serves `book/src`) | committed symlinks |
 | `web/assets/logo-mark.svg`, `web/static/favicon.{svg,ico}` | real copies: the web build only sees `web/` and cannot follow links out of it | `just assets`, checked by `assets-check` |
 | `web/vrt/__screenshots__/`, `web/src/screenshots/` | visual-test baselines and background images, owned by the tests | `just vrt-accept` |
