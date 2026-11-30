@@ -41,39 +41,72 @@ async function takeFrameAnimations(page: Page): Promise<string[]> {
   });
 }
 
-test("selection frames animate in and out, and the outline keeps its colour", async ({
+// The e2e config runs with reduced motion (diagram tweens cut, so undo
+// assertions read settled nodes). These tests set motion explicitly.
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("selection frames animate in and out, and the outline keeps its colour", async ({
+    page,
+  }) => {
+    await recordFrameAnimations(page);
+    const id = await createNewProject(page, "E2E selection frames");
+    await page.goto(`/projects/${id}/modeling`);
+    await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+    await addComponent(page, "framed");
+
+    const canvas = page.getByTestId("diagram-canvas");
+    const frames = canvas.getByTestId("diagram-selection-frame");
+    // A new component comes in selected; give it a colour, then deselect by
+    // clicking empty canvas (bottom-left, clear of the toasts).
+    await expect(page.getByTestId("node-inspector")).toBeVisible();
+    await page.locator("#comp-color-input").selectOption("amber");
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error("no canvas box");
+    await page.mouse.click(box.x + 60, box.y + box.height - 60);
+    await expect(frames).toHaveCount(0);
+    await takeFrameAnimations(page);
+
+    // Select: both frames appear, animating, around an amber outline.
+    // The label ignores the pointer, so click the node through its centre.
+    const node = await canvas.getByText("framed").first().boundingBox();
+    if (!node) throw new Error("no node box");
+    await page.mouse.click(node.x + node.width / 2, node.y + node.height / 2);
+    await expect(frames).toHaveCount(2);
+    await expect
+      .poll(() => takeFrameAnimations(page))
+      .toEqual(MARKS.toSorted());
+    await expect(canvas.locator('rect[stroke="var(--amber)"]')).toHaveCount(1);
+    await expect(canvas.locator('rect[stroke="var(--accent)"]')).toHaveCount(0);
+
+    // Deselect: the frames play out, then leave.
+    await page.mouse.click(box.x + 60, box.y + box.height - 60);
+    await expect(frames).toHaveCount(0);
+    expect(await takeFrameAnimations(page)).toEqual(MARKS.toSorted());
+  });
+});
+
+test("under reduced motion the selection marks appear without animating", async ({
   page,
 }) => {
   await recordFrameAnimations(page);
-  const id = await createNewProject(page, "E2E selection frames");
+  const id = await createNewProject(page, "E2E selection still");
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  await addComponent(page, "framed");
+  await addComponent(page, "still");
 
   const canvas = page.getByTestId("diagram-canvas");
   const frames = canvas.getByTestId("diagram-selection-frame");
-  // A new component comes in selected; give it a colour, then deselect by
-  // clicking empty canvas (bottom-left, clear of the toasts).
-  await expect(page.getByTestId("node-inspector")).toBeVisible();
-  await page.locator("#comp-color-input").selectOption("amber");
   const box = await canvas.boundingBox();
   if (!box) throw new Error("no canvas box");
   await page.mouse.click(box.x + 60, box.y + box.height - 60);
   await expect(frames).toHaveCount(0);
-  await takeFrameAnimations(page);
 
-  // Select: both frames appear, animating, around an amber outline.
-  // The label ignores the pointer, so click the node through its centre.
-  const node = await canvas.getByText("framed").first().boundingBox();
+  const node = await canvas.getByText("still").first().boundingBox();
   if (!node) throw new Error("no node box");
   await page.mouse.click(node.x + node.width / 2, node.y + node.height / 2);
   await expect(frames).toHaveCount(2);
-  await expect.poll(() => takeFrameAnimations(page)).toEqual(MARKS.toSorted());
-  await expect(canvas.locator('rect[stroke="var(--amber)"]')).toHaveCount(1);
-  await expect(canvas.locator('rect[stroke="var(--accent)"]')).toHaveCount(0);
-
-  // Deselect: the frames play out, then leave.
   await page.mouse.click(box.x + 60, box.y + box.height - 60);
   await expect(frames).toHaveCount(0);
-  expect(await takeFrameAnimations(page)).toEqual(MARKS.toSorted());
+  expect(await takeFrameAnimations(page)).toEqual([]);
 });
