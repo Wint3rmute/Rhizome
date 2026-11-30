@@ -159,7 +159,7 @@ committing another copy.
   <img src="renders/social/social-preview.png" alt="GitHub social preview: the lockup and tagline beside two real screenshots of the app" width="640">
 </p>
 
-The 1280×640 image GitHub shows when the repository is shared (upload it under
+The 2560×1280 image GitHub shows when the repository is shared (upload it under
 Settings → Social preview). It pairs the lockup with two **real screenshots of
 the app** — the drone example's `drone-overview.hcl` view in the dark theme
 behind, and `main.hcl` in the light theme in front — on the landing gradient.

@@ -598,9 +598,9 @@ let
         set -euo pipefail
         # file:max differing pixels. The hero is deterministic (ImageMagick), so
         # it must match exactly. Chromium's render of the social preview varies
-        # a little between machines (CI differed in ~0.6% of its 819200 pixels
+        # a little between machines (CI differed in ~0.6% of its 3276800 pixels
         # from a local run), so up to 1% may differ.
-        pngs=(logo/renders/landing/rhizome_landing.png:0 logo/renders/social/social-preview.png:8192)
+        pngs=(logo/renders/landing/rhizome_landing.png:0 logo/renders/social/social-preview.png:32768)
         saved=$(mktemp -d)
         trap 'rm -rf "$saved"' EXIT
         for entry in "''${pngs[@]}"; do
