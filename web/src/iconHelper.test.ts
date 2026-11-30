@@ -111,11 +111,11 @@ describe("iconHelper", () => {
   // `builtin(name)` throws for a name Lucide doesn't have, which takes the
   // whole page down; catch a typo (or a Font Awesome name) here instead.
   it("knows every icon name the UI asks for by literal", () => {
-    const sources = import.meta.glob("./**/*.{svelte,ts}", {
+    const sources = import.meta.glob<string>("./**/*.{svelte,ts}", {
       query: "?raw",
       import: "default",
       eager: true,
-    }) as Record<string, string>;
+    });
     const used = new Set<string>();
     for (const [path, text] of Object.entries(sources)) {
       if (path.endsWith(".test.ts")) continue;
