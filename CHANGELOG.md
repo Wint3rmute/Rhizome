@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **logo**: publish the Rhizome brandbook on GitHub Pages
 - **logo**: play the reveal intro large and centered, then dock it
 - **logo**: add a social preview reveal animation script
 - **web**: fade and scale a component's blue connect handles in and out with its selection
