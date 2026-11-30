@@ -206,6 +206,10 @@ dev: wasm
 storybook:
     nix run .#storybook
 
+# Starts Remotion Studio for the brand videos (logo/remotion/). If you're an AI, never use this. It will just hang forever.
+remotion:
+    nix run .#remotion
+
 # Serves the UI with examples/ as the server's data dir: each example is a
 # directory of plain HCL, which is exactly what the server persists, so the
 # examples come up as editable projects — and edits land in the working tree.
