@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **logo**: play the reveal intro large and centered, then dock it
+- **logo**: add a social preview reveal animation script
 - **web**: fade and scale a component's blue connect handles in and out with its selection
 - **web**: give undo/redo its own, quicker transition time (250 ms) next to the view transition (500 ms)
 - **web**: keep a selected component's colour and animate its selection frames in and out
