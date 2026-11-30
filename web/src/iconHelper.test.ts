@@ -110,7 +110,7 @@ describe("iconHelper", () => {
 
   // `builtin(name)` throws for a name Lucide doesn't have, which takes the
   // whole page down; catch a typo (or a Font Awesome name) here instead.
-  it("knows every icon name the UI asks for by literal", () => {
+  it("knows every icon name the UI asks for, and draws no Font Awesome glyph", () => {
     const sources = import.meta.glob<string>("./**/*.{svelte,ts}", {
       query: "?raw",
       import: "default",
@@ -128,5 +128,15 @@ describe("iconHelper", () => {
     expect(used.size).toBeGreaterThan(10);
     const missing = [...used].filter((name) => !ALL_ICON_NAMES.includes(name));
     expect(missing).toEqual([]);
+
+    // Font Awesome glyphs are 512 units tall; Lucide's are 24. An inline
+    // `viewBox="0 0 N 512"` is a Font Awesome icon pasted past the helper.
+    const fontAwesome = Object.entries(sources)
+      .filter(
+        ([path, text]) =>
+          !path.endsWith(".test.ts") && /viewBox="0 0 \d+ 512"/.test(text),
+      )
+      .map(([path]) => path);
+    expect(fontAwesome).toEqual([]);
   });
 });
