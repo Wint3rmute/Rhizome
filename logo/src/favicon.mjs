@@ -2,7 +2,7 @@
 // path on a white rounded square, centred on its bounds. One fixed look for every tab
 // colour (a favicon cannot inherit the page's text colour).
 //
-//   node src/favicon.mjs --mark renders/molecule/molecule-ref.svg --out ../web/static/favicon.svg
+//   node src/favicon.mjs --mark remotion/public/molecule-ref.svg --out ../web/static/favicon.svg
 
 import fsSync from 'node:fs';
 
@@ -12,7 +12,7 @@ const get = (k, d) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d;
 };
 
-const markPath = get('mark', 'renders/molecule/molecule-ref.svg');
+const markPath = get('mark', 'remotion/public/molecule-ref.svg');
 const boundsPath = get('bounds', markPath.replace(/\.svg$/, '.bounds.json'));
 const outPath = get('out', 'favicon.svg');
 const pad = parseFloat(get('pad', '0.095')); // fraction of the side kept clear

@@ -158,7 +158,8 @@ vrt-accept *args:
 
 # Regenerates all declaratively generated graphics: the 3D README/book hero
 # (logo/renders/landing/rhizome_landing.png, from the VRT landing screenshot) and the logo
-# SVGs (logo/renders/molecule/). Pass a custom screenshot to preview the hero
+# SVGs (mark and lockup in logo/remotion/public/, construction drawing in
+# logo/renders/molecule/). Pass a custom screenshot to preview the hero
 # with your own capture, e.g.:
 #   just assets my-apollo-shot.png
 assets input="web/vrt/__screenshots__/pages-landing--no-projects--light.png":

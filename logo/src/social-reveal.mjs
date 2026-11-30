@@ -275,7 +275,7 @@ export function drawReveal(k) {
 }
 
 export function revealSetupArg(fps = FPS) {
-  const lockupFile = path.join(here, '../renders/molecule/lockup-ref.svg');
+  const lockupFile = path.join(here, '../remotion/public/lockup-ref.svg');
   const lk = readLockup(lockupFile);
   const sim = simulate({ fps });
 
@@ -304,8 +304,8 @@ export function revealSetupArg(fps = FPS) {
     smC, smF,
     glyphs: lk.glyphs,
     gradient: dataUrl(path.join(here, '../remotion/public/gradient.jpg'), 'image/jpeg'),
-    back: dataUrl(path.join(here, '../renders/social/shots/drone-overview.png'), 'image/png'),
-    front: dataUrl(path.join(here, '../renders/social/shots/drone-main.png'), 'image/png'),
+    back: dataUrl(path.join(here, '../remotion/public/drone-overview.png'), 'image/png'),
+    front: dataUrl(path.join(here, '../remotion/public/drone-main.png'), 'image/png'),
     // The lockup SVG has a viewBox but no width/height, which
     // createImageBitmap cannot decode — stamp the placed size on it.
     lockup:

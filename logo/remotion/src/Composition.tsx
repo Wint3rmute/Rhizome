@@ -18,7 +18,7 @@ const Mark: React.FC = () => {
   const { fps } = useVideoConfig();
   return (
     <Img
-      src={staticFile("molecule-white.svg")}
+      src={staticFile("molecule-ref-white.svg")}
       style={{
         width: 160,
         height: 160,
@@ -131,7 +131,7 @@ const SourceTag: React.FC = () => {
         }),
       }}
     >
-      logo/renders/molecule/molecule-ref-white.svg
+      logo/remotion/public/molecule-ref-white.svg
     </div>
   );
 };

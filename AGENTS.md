@@ -128,7 +128,8 @@ use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
 ## Generated files and Git LFS
 
 - **Never hand-edit generated assets.** `just assets` regenerates the logo SVGs
-  (`logo/renders/molecule/`), the web app's copies of the mark
+  (mark and lockup in `logo/remotion/public/`, construction drawing in
+  `logo/renders/molecule/`), the web app's copies of the mark
   (`web/assets/logo-mark.svg`), the favicons (`web/static/favicon.svg` and
   `favicon.ico`) and the landing hero (`logo/renders/landing/rhizome_landing.png`). Change
   the generators in `logo/src/` or `nix/tasks.nix`, run `just assets` and commit

@@ -42,7 +42,7 @@ let
         # favicon), the black mark centred on it
         magick -size "''${s}x''${s}" xc:none -fill white \
           -draw "roundrectangle 0,0 $((s - 1)),$((s - 1)) $((s * 94 / 1000)),$((s * 94 / 1000))" "$tmp/bg$s.png"
-        magick -background none -density 1200 logo/renders/molecule/molecule-ref.svg \
+        magick -background none -density 1200 logo/remotion/public/molecule-ref.svg \
           -trim +repage -resize "''${inner}x''${inner}" "$tmp/mark$s.png"
         magick "$tmp/bg$s.png" "$tmp/mark$s.png" -gravity center -composite "$tmp/$s.png"
         frames+=("$tmp/$s.png")
@@ -470,10 +470,11 @@ let
     #   - the README/book landing hero (logo/renders/landing/rhizome_landing.png), from a
     #     screenshot (defaults to the VRT landing capture; pass another one as
     #     the first argument: `nix run .#assets -- my-shot.png`)
-    #   - the logo SVGs (logo/renders/molecule/: mark, lockup and construction
-    #     drawing, each with a dark-background variant, plus the navbar's copy of the
-    #     mark at web/assets/logo-mark.svg, and the favicon at
-    #     web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
+    #   - the logo SVGs (mark and lockup in logo/remotion/public/ — also the
+    #     Remotion project's static assets — and the construction drawing in
+    #     logo/renders/molecule/, each with a dark-background variant, plus
+    #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
+    #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
     #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-check` is the CI guard.
     #   - the GitHub social preview (logo/renders/social/social-preview.png),
     #     composed by headless Chromium from the committed shots. Chromium
@@ -496,7 +497,7 @@ let
         (cd logo && npm run -s gen:mark && npm run -s gen:lockup && npm run -s gen:construction)
         # The web build (nix `src = ./web`) cannot see logo/, so the navbar's
         # copy of the mark lives under web/assets.
-        cp logo/renders/molecule/molecule-ref.svg web/assets/logo-mark.svg
+        cp logo/remotion/public/molecule-ref.svg web/assets/logo-mark.svg
         # Browser-tab favicon (served from web/static), same reason.
         (cd logo && npm run -s gen:favicon)
       '' + faviconIcoLib + ''
@@ -551,8 +552,14 @@ let
         node logo/src/molecule.mjs --preset reference --fill '#fff' --out "$OUTDIR/molecule-ref-white.svg"
         node logo/src/lockup.mjs --mark "$OUTDIR/molecule-ref-white.svg" --fill '#fff' --out "$OUTDIR/lockup-ref-white.svg"
         node logo/src/construction.mjs --theme dark --out "$OUTDIR/construction-ref-dark.svg"
-        for f in molecule-ref.svg molecule-ref.bounds.json lockup-ref.svg construction-ref.svg \
-                 molecule-ref-white.svg molecule-ref-white.bounds.json lockup-ref-white.svg construction-ref-dark.svg; do
+        for f in molecule-ref.svg molecule-ref.bounds.json lockup-ref.svg \
+                 molecule-ref-white.svg molecule-ref-white.bounds.json lockup-ref-white.svg; do
+          if ! cmp -s "$OUTDIR/$f" "logo/remotion/public/$f"; then
+            echo "logo/remotion/public/$f is out of date" >&2
+            stale=1
+          fi
+        done
+        for f in construction-ref.svg construction-ref-dark.svg; do
           if ! cmp -s "$OUTDIR/$f" "logo/renders/molecule/$f"; then
             echo "logo/renders/molecule/$f is out of date" >&2
             stale=1
@@ -679,7 +686,7 @@ let
 
     # Re-captures the screenshots `assets` composes: starts the web dev
     # server, drives the Quadcopter Drone example in real Chromium and saves
-    # logo/renders/social/shots/*.png. Needs the wasm package (`just wasm`).
+    # logo/remotion/public/drone-*.png. Needs the wasm package (`just wasm`).
     logo-social-shots = write {
       name = "logo-social-shots";
       runtimeInputs = taskInputs."logo-social-shots";

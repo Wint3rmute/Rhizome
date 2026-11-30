@@ -66,7 +66,7 @@ const Mark: React.FC = () => {
   const { fps } = useVideoConfig();
   return (
     <Img
-      src={staticFile("molecule-dark.svg")}
+      src={staticFile("molecule-ref.svg")}
       style={{
         width: 200,
         height: 200,
@@ -255,8 +255,8 @@ export const SocialRevealCard: React.FC = () => {
     <AbsoluteFill style={{ backgroundColor: "#fff" }}>
       <Backdrop />
       <Lockup />
-      <Shot src="shot-back.png" x={1200} y={96} start={BACK_START} />
-      <Shot src="shot-front.png" x={1080} y={536} start={FRONT_START} />
+      <Shot src="drone-overview.png" x={1200} y={96} start={BACK_START} />
+      <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
       <Tagline />
     </AbsoluteFill>
   );
