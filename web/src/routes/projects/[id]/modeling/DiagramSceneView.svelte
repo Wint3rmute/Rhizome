@@ -147,6 +147,15 @@
             stroke-opacity={pattern.strokeOpacity}
             stroke-width={pattern.strokeWidth}
           />
+          {#if pattern.plusMarks}
+            <path
+              class="grid-plus"
+              d={pattern.plusMarks}
+              fill="none"
+              stroke="var(--line-strong)"
+              stroke-width="1.5"
+            />
+          {/if}
         </pattern>
       {/each}
     </defs>

@@ -1120,6 +1120,19 @@ body.pane-dragging * {
       background: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%)
         0 0 / 16px 16px;
     }
+    /* The checker marker: a 3×3 stencil of 8px squares in a corner of a
+       hero or an empty state. */
+    .motif-checker {
+      display: none;
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 24px;
+      height: 24px;
+    }
+    [data-theme="netrunner"] .motif-checker {
+      display: block;
+    }
     .hazard {
       display: none;
       height: 8px;
@@ -1238,7 +1251,50 @@ body.pane-dragging * {
       }
     }
 
-    /* The empty state's icon square in a 2px ink frame. */
+    /* Plus-marks at the major canvas grid crossings (grid.ts draws them on
+       the coarsest grid pattern). */
+    .grid-plus {
+      display: none;
+    }
+    [data-theme="netrunner"] .grid-plus {
+      display: inline;
+    }
+
+    /* The landing title becomes the display word: wide black Archivo in
+       acid lime on an electric field, the checker marker in its corner. */
+    [data-theme="netrunner"] .landing-title {
+      position: relative;
+      align-self: stretch;
+      padding: 40px 24px 20px;
+      background-color: var(--electric);
+      color: var(--accent-fill);
+      font: 900 56px/52px var(--font-sans);
+      font-variation-settings: "wdth" 125;
+      text-transform: uppercase;
+      letter-spacing: -0.01em;
+    }
+    @media (max-width: 640px) {
+      [data-theme="netrunner"] .landing-title {
+        padding: 44px 16px 16px;
+        font-size: 36px;
+        line-height: 36px;
+      }
+    }
+    [data-theme="netrunner"] .landing-title .motif-checker {
+      background: repeating-conic-gradient(
+          var(--on-electric) 0 25%,
+          transparent 0 50%
+        )
+        0 0 / 16px 16px;
+    }
+
+    /* The empty state's icon square: a hairline in light and dark, a 2px
+       ink frame in Netrunner. */
+    .empty-ico {
+      border: var(--hairline) solid var(--line-strong);
+      color: var(--muted);
+    }
+    /* In Netrunner, in a 2px ink frame. */
     [data-theme="netrunner"] .empty-ico {
       border: var(--border-strong) solid var(--ink);
       color: var(--ink);

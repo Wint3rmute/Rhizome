@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGraduatedGridPatterns,
   GRID_BASE_SPACING,
+  GRID_PLUS_ARM,
   GRID_GRADUATIONS,
   type GridGraduation,
 } from "./grid";
@@ -97,5 +98,32 @@ describe("buildGraduatedGridPatterns", () => {
         { multiple: 25, strokeWidth: 1, strokeOpacity: 0.1 },
       ]),
     ).toThrow(/not a multiple of the base spacing/);
+  });
+});
+
+describe("plus-marks (the Netrunner theme's crosshairs)", () => {
+  it("are drawn only by the coarsest level, at its line crossings", () => {
+    const patterns = buildGraduatedGridPatterns();
+    const coarsest = patterns[patterns.length - 1];
+    expect(coarsest?.plusMarks).toBeDefined();
+    for (const finer of patterns.slice(0, -1)) {
+      expect(finer.plusMarks).toBeUndefined();
+    }
+  });
+
+  it("reach GRID_PLUS_ARM along each line from the crossing", () => {
+    const [pattern] = buildGraduatedGridPatterns([
+      { multiple: 100, strokeWidth: 1, strokeOpacity: 1 },
+    ]);
+    const a = GRID_PLUS_ARM;
+    // The tile's own lines run along its right and bottom edges, so the
+    // crossing at (100, 100) gets its left and upper arms here; the arms
+    // pointing right and down come from the neighbouring tiles' (0, 100)
+    // and (100, 0) corners, so every crossing reads as a full cross.
+    expect(pattern?.plusMarks).toBe(
+      `M${String(100 - a)} 100H100V${String(100 - a)}` +
+        `M0 100H${String(a)}` +
+        `M100 0V${String(a)}`,
+    );
   });
 });

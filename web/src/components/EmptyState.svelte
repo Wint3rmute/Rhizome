@@ -27,9 +27,9 @@
   class="empty-state relative flex max-w-[380px] flex-col items-center gap-2 px-8 py-7 text-center"
   data-testid={testid}
 >
-  <div
-    class="empty-ico mb-1 grid h-12 w-12 place-items-center border border-line-strong text-muted"
-  >
+  <!-- Netrunner: a checker stencil marker in the corner (Motifs README). -->
+  <span class="checker motif-checker" aria-hidden="true"></span>
+  <div class="empty-ico mb-1 grid h-12 w-12 place-items-center">
     <Icon {icon} strokeWidth={1.5} class="h-6 w-6" />
   </div>
   <div class="title text-[15px] leading-[22px] font-semibold text-base-content">

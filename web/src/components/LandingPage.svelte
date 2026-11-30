@@ -67,9 +67,13 @@
     <div class="relative card shadow-(--shadow-overlay) max-w-2xl w-full mx-4">
       <div class="card-body items-center text-center p-6 sm:p-12">
         <!-- Mark sits inline before the wordmark, as in the navbar. -->
+        <!-- Netrunner: the display word on an electric field, with a checker
+             marker in its corner (Motifs README); see `.landing-title` in
+             app.css. Plain title in light and dark. -->
         <h1
-          class="flex items-center justify-center gap-3 text-3xl font-bold text-base-content"
+          class="landing-title flex items-center justify-center gap-3 text-3xl font-bold"
         >
+          <span class="checker motif-checker" aria-hidden="true"></span>
           <span
             data-testid="landing-logo"
             class="inline-block size-9 bg-current"
