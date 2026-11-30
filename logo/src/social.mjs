@@ -1,7 +1,8 @@
 // social.mjs — the GitHub social preview (1280x640 PNG).
 //
 // The brand lockup and tagline on the landing-page gradient, beside two real
-// screenshots of the app (captured by social-shots.mjs). The lockup is the
+// screenshots of the app (captured by social-shots.mjs): the back shot in the
+// dark theme, the front shot in light. The lockup is the
 // committed SVG, so the brand cannot drift from this image.
 //
 // Run through `just assets`: it provides Chromium, and Inter (the brand sans)
