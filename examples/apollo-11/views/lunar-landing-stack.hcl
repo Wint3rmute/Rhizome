@@ -11,11 +11,16 @@ view "lunar-landing-stack" {
   }
 
   node "apollo-11/lm-ascent/aps" {
-    x          = -170
-    y          = 0
+    x          = -160
+    y          = -30
     width      = 110
-    height     = 60
-    text_align = "center"
+    height     = 70
+    text_align = "top-center"
+
+    port "propellant-in" {
+      side   = "right"
+      offset = 0.7142857142857143
+    }
   }
 
   node "apollo-11/lm-ascent/aps-tanks" {
@@ -27,11 +32,16 @@ view "lunar-landing-stack" {
   }
 
   node "apollo-11/lm-ascent/cabin" {
-    x          = -400
-    y          = 200
+    x          = -470
+    y          = 120
     width      = 120
-    height     = 60
+    height     = 70
     text_align = "center"
+
+    port "power-in" {
+      side   = "bottom"
+      offset = 0.4166666666666667
+    }
   }
 
   node "apollo-11/lm-ascent/comms" {
@@ -46,7 +56,7 @@ view "lunar-landing-stack" {
     x          = -300
     y          = -30
     width      = 110
-    height     = 60
+    height     = 70
     text_align = "center"
   }
 
@@ -55,15 +65,45 @@ view "lunar-landing-stack" {
     y          = 200
     width      = 110
     height     = 60
-    text_align = "center"
+    text_align = "top-center"
+
+    port "lgc-coupling" {
+      side   = "left"
+      offset = 0.8333333333333334
+    }
   }
 
   node "apollo-11/lm-ascent/lgc" {
-    x          = -180
+    x          = -300
     y          = 200
-    width      = 110
+    width      = 230
     height     = 60
     text_align = "center"
+
+    port "dsky-bus" {
+      side   = "top"
+      offset = 0.21739130434782608
+    }
+
+    port "imu-bus" {
+      side   = "right"
+      offset = 0.8333333333333334
+    }
+
+    port "landing-radar-input" {
+      side   = "bottom"
+      offset = 0.45454545454545453
+    }
+
+    port "power-in" {
+      side   = "left"
+      offset = 0.5
+    }
+
+    port "rcs-commands" {
+      side   = "top"
+      offset = 0.8260869565217391
+    }
   }
 
   node "apollo-11/lm-ascent/rcs" {
@@ -83,19 +123,29 @@ view "lunar-landing-stack" {
   }
 
   node "apollo-11/lm-descent/batteries" {
-    x          = -420
+    x          = -460
     y          = 350
     width      = 110
-    height     = 60
+    height     = 70
     text_align = "center"
+
+    port "power-out" {
+      side   = "top"
+      offset = 0.36363636363636365
+    }
   }
 
   node "apollo-11/lm-descent/dps" {
     x          = -460
-    y          = 460
+    y          = 440
     width      = 160
-    height     = 60
+    height     = 100
     text_align = "center"
+
+    port "propellant-in" {
+      side   = "right"
+      offset = 0.8
+    }
   }
 
   node "apollo-11/lm-descent/dps-tanks" {
@@ -104,6 +154,11 @@ view "lunar-landing-stack" {
     width      = 220
     height     = 100
     text_align = "center"
+
+    port "propellant-out" {
+      side   = "left"
+      offset = 0.8
+    }
   }
 
   node "apollo-11/lm-descent/landing-radar" {
@@ -112,6 +167,10 @@ view "lunar-landing-stack" {
     width      = 240
     height     = 60
     text_align = "center"
-  }
 
+    port "radar-returns" {
+      side   = "top"
+      offset = 0.25
+    }
+  }
 }
