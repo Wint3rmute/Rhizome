@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Icon from "../../../../components/Icon.svelte";
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
+  import Modal from "../../../../components/Modal.svelte";
   import { builtin } from "../../../../iconHelper";
 
-  const closeIcon = builtin("x");
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
   import type { TextAlign } from "./geometry";
@@ -146,300 +146,256 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (isOpen && e.key === "Escape") onclose();
-  }}
-/>
+<Modal
+  open={isOpen}
+  {onclose}
+  title="Create New Component"
+  testid="create-component-modal"
+  width="2xl"
+>
+  {#snippet heading()}<span class="text-primary">+</span> Create New Component{/snippet}
 
-{#if isOpen}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div
-    class="modal modal-open z-50 bg-scrim backdrop-blur-xs flex items-center justify-center cursor-pointer"
-    role="dialog"
-    aria-modal="true"
-    data-testid="create-component-modal"
-    tabindex="-1"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onclose();
-    }}
-  >
-    <div
-      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
-    >
-      <div
-        class="flex items-center justify-between pb-3 border-b border-base-300"
-      >
-        <h3 class="font-bold text-lg flex items-center gap-2">
-          <span class="text-primary">+</span> Create New Component
-        </h3>
+  <div class="py-3">
+    {#if allowReuse}
+      <div class="seg w-full">
         <button
-          onclick={onclose}
-          class="btn btn-sm btn-ghost btn-circle"
-          title="Close (Esc)"
+          type="button"
+          class="seg-item flex-1"
+          aria-pressed={mode === "new"}
+          onclick={() => (mode = "new")}
         >
-          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
+          New Component Definition
         </button>
-      </div>
-
-      <div class="py-3">
-        {#if allowReuse}
-          <div class="seg w-full">
-            <button
-              type="button"
-              class="seg-item flex-1"
-              aria-pressed={mode === "new"}
-              onclick={() => (mode = "new")}
-            >
-              New Component Definition
-            </button>
-            <span
-              class="flex flex-1 {reusableDefinitions.length === 0
-                ? 'tooltip tooltip-bottom'
-                : ''}"
-              data-tip={reusableDefinitions.length === 0
-                ? "No components defined yet"
-                : null}
-            >
-              <button
-                type="button"
-                class="seg-item w-full"
-                aria-pressed={mode === "reuse"}
-                onclick={() => (mode = "reuse")}
-                disabled={reusableDefinitions.length === 0}
-              >
-                Use Existing Component
-              </button>
-            </span>
-          </div>
-        {:else}
-          <p class="text-xs text-base-content/50">
-            Creates a new reusable component definition.
-          </p>
-        {/if}
-        {#if allowReuse}
-          <p class="text-xs text-base-content/50 mt-2">
-            {mode === "new"
-              ? "Creates a new reusable component definition and places it in the current system."
-              : "Places an instance of an existing definition inside the chosen system/container."}
-          </p>
-        {/if}
-      </div>
-
-      <div class="overflow-y-auto flex-1 py-1 space-y-4 pr-1">
-        <!-- 1. Component Name -->
-        <div class="form-control">
-          <label class="label py-1" for="new-comp-name">
-            <span
-              class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
-            >
-              {mode === "new" ? "Definition Name" : "Instance Name"}
-              <span class="text-error-ink">*</span>
-            </span>
-          </label>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input
-            id="new-comp-name"
-            type="text"
-            bind:value={label}
-            placeholder={mode === "new"
-              ? "e.g. flight-controller, sensor, battery"
-              : "Local instance name"}
-            class="input input-sm w-full font-medium"
-            autofocus
-            onkeydown={(e) => {
-              if (e.key === "Enter" && label.trim()) {
-                handleCreate();
-              }
-            }}
-          />
-        </div>
-
-        {#if mode === "reuse"}
-          <!-- 2. Searchable Parent Container Selector (only for instances) -->
-          <div class="form-control relative">
-            <label class="label py-1" for="new-comp-parent">
-              <span
-                class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
-              >
-                Parent System / Container <span class="text-error-ink">*</span>
-              </span>
-            </label>
-
-            <div class="relative">
-              <button
-                id="new-comp-parent"
-                type="button"
-                class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
-                onclick={() => (parentDropdownOpen = !parentDropdownOpen)}
-              >
-                <span class="truncate">
-                  {selectedParentDisplay || "Select parent container..."}
-                </span>
-                <span class="text-base-content/50 ml-2">▾</span>
-              </button>
-
-              {#if parentDropdownOpen}
-                <div
-                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
-                >
-                  <input
-                    type="text"
-                    bind:value={parentSearch}
-                    placeholder="Search system or container..."
-                    class="input input-xs w-full"
-                  />
-                  <div class="overflow-y-auto flex-1 space-y-1">
-                    {#if filteredParents.length === 0}
-                      <div class="text-xs text-base-content/50 p-2 italic">
-                        No matching containers found
-                      </div>
-                    {:else}
-                      {#each filteredParents as parent (parent.key)}
-                        <button
-                          type="button"
-                          class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
-                          parent.key
-                            ? 'bg-primary/10 text-primary font-semibold'
-                            : ''}"
-                          onclick={() => {
-                            selectedParentKey = parent.key;
-                            parentDropdownOpen = false;
-                          }}
-                        >
-                          <span class="truncate font-mono">{parent.path}</span>
-                          <span
-                            class="badge badge-xs {parent.isSystem
-                              ? ''
-                              : 'badge-ghost'}"
-                          >
-                            {parent.isSystem ? "System" : "Component"}
-                          </span>
-                        </button>
-                      {/each}
-                    {/if}
-                  </div>
-                </div>
-              {/if}
-            </div>
-          </div>
-        {/if}
-
-        {#if mode === "reuse"}
-          <!-- Definition picker: pick which reusable definition to source -->
-          <div class="form-control relative">
-            <label class="label py-1" for="reuse-definition">
-              <span
-                class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
-              >
-                Reusable Definition <span class="text-error-ink">*</span>
-              </span>
-            </label>
-            <div class="relative">
-              <button
-                id="reuse-definition"
-                type="button"
-                class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
-                onclick={() =>
-                  (definitionDropdownOpen = !definitionDropdownOpen)}
-              >
-                <span class="truncate">
-                  {reusableDefinitions.find(
-                    (d) => d.sourceLabel === selectedSourceLabel,
-                  )?.label ?? "Select a definition..."}
-                </span>
-                <span class="text-base-content/50 ml-2">▾</span>
-              </button>
-              {#if definitionDropdownOpen}
-                <div
-                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
-                >
-                  <input
-                    type="text"
-                    bind:value={definitionSearch}
-                    placeholder="Search definitions..."
-                    class="input input-xs w-full"
-                  />
-                  <div class="overflow-y-auto flex-1 space-y-1">
-                    {#if filteredDefinitions.length === 0}
-                      <div class="text-xs text-base-content/50 p-2 italic">
-                        No matching definitions found
-                      </div>
-                    {:else}
-                      {#each filteredDefinitions as def (def.sourceLabel)}
-                        <button
-                          type="button"
-                          class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
-                          def.sourceLabel
-                            ? 'bg-primary/10 text-primary font-semibold'
-                            : ''}"
-                          onclick={() => {
-                            selectedSourceLabel = def.sourceLabel;
-                            definitionDropdownOpen = false;
-                          }}
-                        >
-                          <span class="truncate font-mono">{def.label}</span>
-                        </button>
-                      {/each}
-                    {/if}
-                  </div>
-                </div>
-              {/if}
-            </div>
-          </div>
-
-          <div class="divider my-1"></div>
-        {/if}
-
-        <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
-        {#if mode === "new"}
-          <div class="bg-base-200/50 p-4 border border-base-300">
-            <h4
-              class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-3"
-            >
-              Component Properties & Ports
-            </h4>
-            <NodeInspector
-              componentKey={selectedParentKey
-                ? `${selectedParentKey}/${label || "untitled"}`
-                : label || "untitled"}
-              component={{
-                ...compDetails,
-                label: label || "untitled",
-              }}
-              {textAlign}
-              showName={false}
-              onupdate={(patch) => {
-                Object.assign(compDetails, patch);
-              }}
-              onrename={(newLabel) => {
-                label = newLabel;
-              }}
-              onsettextalign={(align) => {
-                textAlign = align;
-              }}
-            />
-          </div>
-        {:else}
-          <p class="text-xs text-base-content/60">
-            The selected definition's body (including any children, ports, and
-            internal connections) is reused as-is. This instance references it
-            via
-            <code class="font-mono">source</code>.
-          </p>
-        {/if}
-      </div>
-
-      <div class="modal-action border-t border-base-300 pt-3 mt-0">
-        <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-        <button
-          onclick={handleCreate}
-          disabled={!label.trim() || (mode === "reuse" && !selectedParentKey)}
-          class="btn btn-sm btn-primary"
+        <span
+          class="flex flex-1 {reusableDefinitions.length === 0
+            ? 'tooltip tooltip-bottom'
+            : ''}"
+          data-tip={reusableDefinitions.length === 0
+            ? "No components defined yet"
+            : null}
         >
-          Create {mode === "new" ? "Definition" : "Instance"}
-        </button>
+          <button
+            type="button"
+            class="seg-item w-full"
+            aria-pressed={mode === "reuse"}
+            onclick={() => (mode = "reuse")}
+            disabled={reusableDefinitions.length === 0}
+          >
+            Use Existing Component
+          </button>
+        </span>
       </div>
-    </div>
+    {:else}
+      <p class="text-xs text-base-content/50">
+        Creates a new reusable component definition.
+      </p>
+    {/if}
+    {#if allowReuse}
+      <p class="text-xs text-base-content/50 mt-2">
+        {mode === "new"
+          ? "Creates a new reusable component definition and places it in the current system."
+          : "Places an instance of an existing definition inside the chosen system/container."}
+      </p>
+    {/if}
   </div>
-{/if}
+
+  <div class="overflow-y-auto flex-1 py-1 space-y-4 pr-1">
+    <!-- 1. Component Name -->
+    <div class="form-control">
+      <FieldLabel for="new-comp-name" required>
+        {mode === "new" ? "Definition Name" : "Instance Name"}
+      </FieldLabel>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        id="new-comp-name"
+        type="text"
+        bind:value={label}
+        placeholder={mode === "new"
+          ? "e.g. flight-controller, sensor, battery"
+          : "Local instance name"}
+        class="input input-sm w-full font-medium"
+        autofocus
+        onkeydown={(e) => {
+          if (e.key === "Enter" && label.trim()) {
+            handleCreate();
+          }
+        }}
+      />
+    </div>
+
+    {#if mode === "reuse"}
+      <!-- 2. Searchable Parent Container Selector (only for instances) -->
+      <div class="form-control relative">
+        <FieldLabel for="new-comp-parent" required>
+          Parent System / Container
+        </FieldLabel>
+
+        <div class="relative">
+          <button
+            id="new-comp-parent"
+            type="button"
+            class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
+            onclick={() => (parentDropdownOpen = !parentDropdownOpen)}
+          >
+            <span class="truncate">
+              {selectedParentDisplay || "Select parent container..."}
+            </span>
+            <span class="text-base-content/50 ml-2">▾</span>
+          </button>
+
+          {#if parentDropdownOpen}
+            <div
+              class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
+            >
+              <input
+                type="text"
+                bind:value={parentSearch}
+                placeholder="Search system or container..."
+                class="input input-xs w-full"
+              />
+              <div class="overflow-y-auto flex-1 space-y-1">
+                {#if filteredParents.length === 0}
+                  <div class="text-xs text-base-content/50 p-2 italic">
+                    No matching containers found
+                  </div>
+                {:else}
+                  {#each filteredParents as parent (parent.key)}
+                    <button
+                      type="button"
+                      class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
+                      parent.key
+                        ? 'bg-primary/10 text-primary font-semibold'
+                        : ''}"
+                      onclick={() => {
+                        selectedParentKey = parent.key;
+                        parentDropdownOpen = false;
+                      }}
+                    >
+                      <span class="truncate font-mono">{parent.path}</span>
+                      <span
+                        class="badge badge-xs {parent.isSystem
+                          ? ''
+                          : 'badge-ghost'}"
+                      >
+                        {parent.isSystem ? "System" : "Component"}
+                      </span>
+                    </button>
+                  {/each}
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    {#if mode === "reuse"}
+      <!-- Definition picker: pick which reusable definition to source -->
+      <div class="form-control relative">
+        <FieldLabel for="reuse-definition" required>
+          Reusable Definition
+        </FieldLabel>
+        <div class="relative">
+          <button
+            id="reuse-definition"
+            type="button"
+            class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
+            onclick={() => (definitionDropdownOpen = !definitionDropdownOpen)}
+          >
+            <span class="truncate">
+              {reusableDefinitions.find(
+                (d) => d.sourceLabel === selectedSourceLabel,
+              )?.label ?? "Select a definition..."}
+            </span>
+            <span class="text-base-content/50 ml-2">▾</span>
+          </button>
+          {#if definitionDropdownOpen}
+            <div
+              class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
+            >
+              <input
+                type="text"
+                bind:value={definitionSearch}
+                placeholder="Search definitions..."
+                class="input input-xs w-full"
+              />
+              <div class="overflow-y-auto flex-1 space-y-1">
+                {#if filteredDefinitions.length === 0}
+                  <div class="text-xs text-base-content/50 p-2 italic">
+                    No matching definitions found
+                  </div>
+                {:else}
+                  {#each filteredDefinitions as def (def.sourceLabel)}
+                    <button
+                      type="button"
+                      class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
+                      def.sourceLabel
+                        ? 'bg-primary/10 text-primary font-semibold'
+                        : ''}"
+                      onclick={() => {
+                        selectedSourceLabel = def.sourceLabel;
+                        definitionDropdownOpen = false;
+                      }}
+                    >
+                      <span class="truncate font-mono">{def.label}</span>
+                    </button>
+                  {/each}
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <div class="divider my-1"></div>
+    {/if}
+
+    <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
+    {#if mode === "new"}
+      <div class="bg-base-200/50 p-4 border border-base-300">
+        <h4
+          class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-3"
+        >
+          Component Properties & Ports
+        </h4>
+        <NodeInspector
+          componentKey={selectedParentKey
+            ? `${selectedParentKey}/${label || "untitled"}`
+            : label || "untitled"}
+          component={{
+            ...compDetails,
+            label: label || "untitled",
+          }}
+          {textAlign}
+          showName={false}
+          onupdate={(patch) => {
+            Object.assign(compDetails, patch);
+          }}
+          onrename={(newLabel) => {
+            label = newLabel;
+          }}
+          onsettextalign={(align) => {
+            textAlign = align;
+          }}
+        />
+      </div>
+    {:else}
+      <p class="text-xs text-base-content/60">
+        The selected definition's body (including any children, ports, and
+        internal connections) is reused as-is. This instance references it via
+        <code class="font-mono">source</code>.
+      </p>
+    {/if}
+  </div>
+
+  {#snippet actions()}
+    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
+    <button
+      onclick={handleCreate}
+      disabled={!label.trim() || (mode === "reuse" && !selectedParentKey)}
+      class="btn btn-sm btn-primary"
+    >
+      Create {mode === "new" ? "Definition" : "Instance"}
+    </button>
+  {/snippet}
+</Modal>

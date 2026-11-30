@@ -1,6 +1,7 @@
 <script lang="ts">
-  const warningIcon = builtin("triangle-exclamation-point");
   import Icon from "../../../../components/Icon.svelte";
+  import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
+  import TabBar from "../../../../components/TabBar.svelte";
   import { builtin } from "../../../../iconHelper";
 
   const closeIcon = builtin("x");
@@ -45,8 +46,6 @@
   const TABS: readonly Tab[] = ["Overview", "Messages", "Usage", "Delete"];
 
   let activeTab = $state<Tab>("Overview");
-  let deleteConfirmText = $state("");
-  let deletingProtocol = $state(false);
 
   // Reset the per-protocol delete confirmation when the open protocol changes,
   // so a half-typed label does not carry over. The tab itself is kept, like
@@ -56,7 +55,6 @@
   $effect(() => {
     if (protocol.label !== lastLabel) {
       lastLabel = protocol.label;
-      deleteConfirmText = "";
       carriesQuery = "";
       carriesListOpen = false;
       carriesActiveIndex = -1;
@@ -65,7 +63,6 @@
 
   // Blockers: every port that names the protocol and every protocol that lists
   // it in `encapsulates`. Both must be removed before the protocol can go.
-  let blockerCount = $derived(usage.ports.length + usage.listedBy.length);
 
   // Protocols this one already carries. Duplicates are collapsed for display;
   // the model stays authoritative and every edit replaces the whole list.
@@ -188,25 +185,12 @@
     {/if}
   </div>
 
-  <div
-    class="tabs tabs-border tabs-sm [--tab-height:1.25rem] mt-2 overflow-x-auto flex-nowrap"
-    role="tablist"
-    aria-label="Protocol details"
-  >
-    {#each TABS as tab (tab)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === tab}
-        class="tab shrink-0 whitespace-nowrap {activeTab === tab
-          ? 'tab-active'
-          : ''} {tab === 'Delete' ? 'text-error-ink' : ''}"
-        onclick={() => (activeTab = tab)}
-      >
-        {tab}
-      </button>
-    {/each}
-  </div>
+  <TabBar
+    tabs={TABS}
+    bind:active={activeTab}
+    label="Protocol details"
+    class="mt-2"
+  />
 
   <div class="flex-1 min-h-0 overflow-auto p-4 text-sm flex flex-col gap-4">
     {#if activeTab === "Overview"}
@@ -500,95 +484,26 @@
         </section>
       </div>
     {:else if activeTab === "Delete"}
-      <!-- Same shape as the component Delete tab: the form is always shown and
-           the blockers only disable it, so the reason sits next to the button. -->
-      <div class="flex flex-col gap-3" data-testid="protocol-delete-tab">
-        <p
-          class="text-sm font-medium border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
-        >
-          Delete <code class="font-mono">{protocol.label}</code> from the system model?
-          This cannot be undone.
-        </p>
-        <div class="form-control">
-          <label class="label py-1" for="protocol-delete-confirm-input">
-            <span
-              class="label-text text-xs font-semibold tracking-wider text-base-content/70"
-            >
-              Type "{protocol.label}" to confirm
-            </span>
-          </label>
-          <input
-            id="protocol-delete-confirm-input"
-            type="text"
-            bind:value={deleteConfirmText}
-            class="input input-sm w-full font-mono"
-            autocomplete="off"
-            disabled={blockerCount > 0}
-          />
-        </div>
-        <button
-          type="button"
-          class="btn btn-sm btn-error"
-          data-testid="protocol-delete-confirm"
-          disabled={blockerCount > 0 ||
-            deleteConfirmText !== protocol.label ||
-            deletingProtocol}
-          onclick={() => {
-            deletingProtocol = true;
-            void ondelete().finally(() => {
-              deletingProtocol = false;
-            });
-          }}
-        >
-          {deletingProtocol ? "Deleting…" : "Confirm deletion"}
-        </button>
-        {#if blockerCount > 0}
-          <div
-            class="border border-warning/40 bg-warning/10 px-3 py-2"
-            data-testid="inventory-delete-blockers"
-          >
-            <p
-              class="text-xs font-semibold uppercase tracking-wider text-warning-ink"
-            >
-              Still used — remove these first
-            </p>
-            <ul class="mt-1 text-sm">
-              {#each usage.ports as port (`${port.componentKey}/${port.portLabel}`)}
-                <li class="flex items-center gap-2 min-w-0 py-0.5">
-                  <span
-                    class="grid w-4 shrink-0 place-items-center text-warning-ink"
-                    aria-hidden="true"
-                  >
-                    <Icon icon={warningIcon} class="h-3.5 w-3.5" />
-                  </span>
-                  <a
-                    class="link link-hover truncate min-w-0 font-mono"
-                    href={inventoryEntityHref(projectId, port.componentLabel)}
-                  >
-                    {port.componentLabel} · {port.portLabel}
-                  </a>
-                </li>
-              {/each}
-              {#each usage.listedBy as label (label)}
-                <li class="flex items-center gap-2 min-w-0 py-0.5">
-                  <span
-                    class="grid w-4 shrink-0 place-items-center text-warning-ink"
-                    aria-hidden="true"
-                  >
-                    <Icon icon={warningIcon} class="h-3.5 w-3.5" />
-                  </span>
-                  <a
-                    class="link link-hover truncate min-w-0 font-mono"
-                    href={inventoryProtocolHref(projectId, label)}
-                  >
-                    {label} lists it in encapsulates
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-      </div>
+      <DeleteConfirmPanel
+        label={protocol.label}
+        blockers={[
+          ...usage.ports.map((port) => ({
+            key: `${port.componentKey}/${port.portLabel}`,
+            text: `${port.componentLabel} · ${port.portLabel}`,
+            href: inventoryEntityHref(projectId, port.componentLabel),
+          })),
+          ...usage.listedBy.map((label) => ({
+            key: `listed:${label}`,
+            text: `${label} lists it in encapsulates`,
+            href: inventoryProtocolHref(projectId, label),
+          })),
+        ]}
+        blockersTitle="Still used — remove these first"
+        {ondelete}
+        testid="protocol-delete-tab"
+        confirmTestid="protocol-delete-confirm"
+        inputId="protocol-delete-confirm-input"
+      />
     {/if}
   </div>
 </div>

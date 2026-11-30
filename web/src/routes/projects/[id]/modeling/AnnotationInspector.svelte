@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
   import type { Annotation } from "../../../../rhizome_wasm_wrapper";
   import { annotationSvgLines } from "./annotationMarkdown";
   import {
@@ -124,13 +125,7 @@
   </div>
 
   <div class="form-control">
-    <label class="label py-1" for="annotation-text-input">
-      <span
-        class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-      >
-        Text
-      </span>
-    </label>
+    <FieldLabel for="annotation-text-input">Text</FieldLabel>
     <textarea
       id="annotation-text-input"
       bind:this={textarea}
@@ -149,13 +144,7 @@
   </div>
 
   <div class="form-control">
-    <label class="label py-1" for="annotation-scale-input">
-      <span
-        class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-      >
-        Scale
-      </span>
-    </label>
+    <FieldLabel for="annotation-scale-input">Scale</FieldLabel>
     <input
       id="annotation-scale-input"
       type="number"

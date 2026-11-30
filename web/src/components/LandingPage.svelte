@@ -7,7 +7,7 @@
   const rocketIcon = builtin("rocket");
   const bookIcon = builtin("book-open");
   import { resolve } from "$app/paths";
-  import logoMarkUrl from "../../assets/logo-mark.svg";
+  import LogoMark from "./LogoMark.svelte";
   import { BOOK_URL } from "../links";
   import ExamplePickerModal from "./ExamplePickerModal.svelte";
   import ScrollingBackground from "./ScrollingBackground.svelte";
@@ -40,9 +40,6 @@
         : `${count} ${count === 1 ? "project" : "projects"} - pick up where you left off.`,
   );
 
-  // Quoted so the inlined data URI cannot break the url() token.
-  const maskImage = `url("${logoMarkUrl}")`;
-
   // Four cards of the same size; New project keeps the primary colour so a
   // first-time visitor sees where to start.
   const cardClass =
@@ -74,19 +71,7 @@
           class="landing-title flex items-center justify-center gap-3 text-3xl font-bold"
         >
           <span class="checker motif-checker" aria-hidden="true"></span>
-          <span
-            data-testid="landing-logo"
-            class="inline-block size-9 bg-current"
-            style:mask-image={maskImage}
-            style:-webkit-mask-image={maskImage}
-            style:mask-position="center"
-            style:mask-size="contain"
-            style:mask-repeat="no-repeat"
-            style:-webkit-mask-position="center"
-            style:-webkit-mask-size="contain"
-            style:-webkit-mask-repeat="no-repeat"
-            aria-hidden="true"
-          ></span>
+          <LogoMark class="size-9" testid="landing-logo" />
           Rhizome
         </h1>
         <p class="text-base-content py-4 max-w-xl">

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import Icon from "../../../../components/Icon.svelte";
-  import { builtin } from "../../../../iconHelper";
+  import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
+  import TabBar from "../../../../components/TabBar.svelte";
 
-  const warningIcon = builtin("triangle-exclamation-point");
   // Detail pane for the selected definition: one tab per facet of it.
   //
   // Fills the right `Pane` of the Inventory workspace, which owns the panel
@@ -127,8 +126,6 @@
   let lastLabel = $state<string | null>(null);
   let docMode = $state<"view" | "edit">("view");
   let editText = $state("");
-  let deleteConfirmText = $state("");
-  let deletingEntity = $state(false);
 
   // Edits auto-save once typing pauses — there is no Save button to forget.
   // The label is captured per call (not read live at write time), so a write
@@ -157,7 +154,6 @@
       scheduleDocSave.flush();
       lastLabel = label;
       docMode = "view";
-      deleteConfirmText = "";
       lastScheduledDocText = null;
     }
   });
@@ -251,26 +247,12 @@
         right edge — unreachable, not merely scrolled. Measured at 1280 wide
         the row now fits outright (383px of 383).
       -->
-    <div
-      class="tabs tabs-border tabs-sm [--tab-height:1.25rem] overflow-x-auto flex-nowrap"
-      role="tablist"
-      aria-label="Entity details"
-    >
-      {#each tabs as tab (tab)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab}
-          class="tab shrink-0 whitespace-nowrap {activeTab === tab
-            ? 'tab-active'
-            : ''} {tab === 'Delete' ? 'text-error-ink' : ''}"
-          onclick={() => (activeTab = tab)}
-        >
-          {tab}{#if tab === "Ports"}
-            ({portCount}){/if}
-        </button>
-      {/each}
-    </div>
+    <TabBar
+      {tabs}
+      bind:active={activeTab}
+      label="Entity details"
+      count={(tab) => (tab === "Ports" ? portCount : undefined)}
+    />
 
     <div class="flex-1 min-h-0 overflow-auto p-4 text-sm flex flex-col">
       {#if activeTab === "Description"}
@@ -449,93 +431,17 @@
           <dd>{definition.children.length}</dd>
         </dl>
       {:else if activeTab === "Delete"}
-        <!--
-            The confirm form is always shown; blockers only disable it. A
-            tab that hides its own action when it cannot run reads as
-            broken, and the usage list below is the reason the button is
-            grey — the two belong together, like the diagnostics bar's
-            count badges and its problem rows.
-          -->
-        <div class="flex flex-col gap-3" data-testid="inventory-delete-tab">
-          <p
-            class="text-sm font-medium border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
-          >
-            Delete <code class="font-mono">{definition.label}</code> from the system
-            model? This cannot be undone.
-          </p>
-          <div class="form-control">
-            <label class="label py-1" for="delete-confirm-input">
-              <span
-                class="label-text text-xs font-semibold tracking-wider text-base-content/70"
-              >
-                Type "{definition.label}" to confirm
-              </span>
-            </label>
-            <input
-              id="delete-confirm-input"
-              type="text"
-              bind:value={deleteConfirmText}
-              class="input input-sm w-full font-mono"
-              autocomplete="off"
-              disabled={deleteBlockers.length > 0}
-            />
-          </div>
-          <button
-            type="button"
-            class="btn btn-sm btn-error"
-            data-testid="inventory-delete-confirm"
-            disabled={deleteBlockers.length > 0 ||
-              deleteConfirmText !== definition.label ||
-              deletingEntity}
-            onclick={() => {
-              deletingEntity = true;
-              void ondelete().finally(() => {
-                deletingEntity = false;
-              });
-            }}
-          >
-            {deletingEntity ? "Deleting…" : "Confirm deletion"}
-          </button>
-          {#if deleteBlockers.length > 0}
-            <!-- One connected surface, not an alert plus a loose list: the
-                header names the reason, each row is a blocker with the
-                status bar's warning glyph — the same ⚠ + truncated-path
-                vocabulary as the Problems panel. -->
-            <div
-              class="border border-warning/40 bg-warning/10 px-3 py-2"
-              data-testid="inventory-delete-blockers"
-            >
-              <p
-                class="text-xs font-semibold uppercase tracking-wider text-warning-ink"
-              >
-                {#if deleteBlockerKind === "instance"}
-                  Still used in the project — remove these first
-                {:else}
-                  Still has bound views — delete them first (Code page or
-                  Modeling's view list)
-                {/if}
-              </p>
-              <ul class="mt-1 text-sm">
-                {#each deleteBlockers as blocker (blocker)}
-                  <li class="flex items-center gap-2 min-w-0 py-0.5">
-                    <span
-                      class="grid w-4 shrink-0 place-items-center text-warning-ink"
-                      aria-hidden="true"
-                    >
-                      <Icon icon={warningIcon} class="h-3.5 w-3.5" />
-                    </span>
-                    <span
-                      class="truncate min-w-0 flex-1 font-mono"
-                      title={blocker}
-                    >
-                      {blocker}
-                    </span>
-                  </li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-        </div>
+        <DeleteConfirmPanel
+          label={definition.label}
+          blockers={deleteBlockers.map((b) => ({ key: b, text: b }))}
+          blockersTitle={deleteBlockerKind === "instance"
+            ? "Still used in the project — remove these first"
+            : "Still has bound views — delete them first (Code page or Modeling's view list)"}
+          {ondelete}
+          testid="inventory-delete-tab"
+          confirmTestid="inventory-delete-confirm"
+          inputId="delete-confirm-input"
+        />
       {/if}
     </div>
   {/if}
