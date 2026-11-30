@@ -57,14 +57,18 @@
 <div
   role="menu"
   data-testid="context-menu"
-  class="fixed z-50 w-65 rounded-box border border-base-300 bg-base-100 shadow-xl py-1"
+  class="fixed z-50 w-65 border border-line bg-base-100 shadow-(--shadow-overlay) p-1"
   style="left: {clampedX}px; top: {clampedY}px; width: {MENU_WIDTH}px;"
 >
-  {#each items as item (item.label)}
+  {#each items as item, i (item.label)}
+    {#if item.dangerous && i > 0 && !items[i - 1]?.dangerous}
+      <!-- Menu README: destructive items come last, after a hairline. -->
+      <div class="my-1 h-px bg-line" role="separator"></div>
+    {/if}
     <button
       type="button"
       role="menuitem"
-      class="flex w-full items-center justify-between gap-4 px-3 py-2 text-sm hover:bg-base-200 {item.dangerous
+      class="flex h-7 w-full items-center justify-between gap-4 px-2 text-[13px] outline-none hover:bg-sunken focus-visible:bg-inverse focus-visible:text-inverse-ink {item.dangerous
         ? 'text-error-ink'
         : 'text-base-content'}"
       onclick={() => {
@@ -74,9 +78,7 @@
     >
       <span class="truncate">{item.label}</span>
       {#if item.shortcut}
-        <kbd
-          class="shrink-0 rounded border border-base-300 bg-base-200 px-1.5 py-0.5 font-mono text-[11px] text-base-content/50"
-        >
+        <kbd class="kbd kbd-sm shrink-0">
           {item.shortcut}
         </kbd>
       {/if}

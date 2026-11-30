@@ -1,4 +1,11 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const sparklesIcon = builtin("sparkles");
+  const folderIcon = builtin("folder-open");
+  const rocketIcon = builtin("rocket");
+  const bookIcon = builtin("book-open");
   import { resolve } from "$app/paths";
   import logoMarkUrl from "../../assets/logo-mark.svg";
   import { BOOK_URL } from "../links";
@@ -39,9 +46,9 @@
   // Four cards of the same size; New project keeps the primary colour so a
   // first-time visitor sees where to start.
   const cardClass =
-    "card bg-base-200 shadow hover:bg-sunken hover:border-primary/50 transition text-left p-5 cursor-pointer border border-base-content/10";
+    "card hover:bg-sunken transition-colors text-left p-5 cursor-pointer";
   const primaryCardClass =
-    "card bg-primary text-primary-content shadow hover:bg-primary/90 transition text-left p-5 cursor-pointer border border-primary/20";
+    "card bg-primary text-primary-content border-primary hover:bg-inverse hover:text-inverse-ink hover:border-inverse transition-colors text-left p-5 cursor-pointer";
 </script>
 
 <div class="flex-1 w-full bg-base-100 overflow-y-auto">
@@ -57,9 +64,7 @@
 
     <!-- Solid card holding the hero text and the ways in, sitting on top of
          the scrolling background. -->
-    <div
-      class="relative card bg-base-100 shadow-2xl border border-base-content/10 max-w-2xl w-full mx-4"
-    >
+    <div class="relative card shadow-(--shadow-overlay) max-w-2xl w-full mx-4">
       <div class="card-body items-center text-center p-6 sm:p-12">
         <!-- Mark sits inline before the wordmark, as in the navbar. -->
         <h1
@@ -92,19 +97,19 @@
              cards in the same order. -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full max-w-2xl">
           <button class={primaryCardClass} onclick={createEmptyProject}>
-            <div class="text-2xl mb-2">✨</div>
+            <Icon icon={sparklesIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
             <div class="font-semibold">New project</div>
             <p class="text-xs opacity-80 mt-1">
               Start from a blank model and build your own system.
             </p>
           </button>
           <a class={cardClass} href={resolve("/projects")}>
-            <div class="text-2xl mb-2">🗂️</div>
+            <Icon icon={folderIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
             <div class="font-semibold text-base-content">Your projects</div>
             <p class="text-xs text-base-content/70 mt-1">{projectsSummary}</p>
           </a>
           <button class={cardClass} onclick={() => (showExamples = true)}>
-            <div class="text-2xl mb-2">🚀</div>
+            <Icon icon={rocketIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
             <div class="font-semibold text-base-content">Learn by example</div>
             <p class="text-xs text-base-content/70 mt-1">
               Explore example systems - moon rocket, a drone, web app and more.
@@ -119,7 +124,7 @@
             target="_blank"
             rel="external noopener noreferrer"
           >
-            <div class="text-2xl mb-2">📖</div>
+            <Icon icon={bookIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
             <div class="font-semibold text-base-content">Read the book</div>
             <p class="text-xs text-base-content/70 mt-1">
               A guided tour of modeling in Rhizome - from basic to advanced

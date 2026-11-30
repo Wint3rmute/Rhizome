@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
   import type { TextAlign } from "./geometry";
@@ -161,7 +165,7 @@
     }}
   >
     <div
-      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -174,24 +178,23 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
       <div class="py-3">
         {#if allowReuse}
-          <div class="join w-full">
+          <div class="seg w-full">
             <button
               type="button"
-              class="btn btn-sm join-item flex-1 {mode === 'new'
-                ? 'btn-primary'
-                : 'btn-ghost'}"
+              class="seg-item flex-1"
+              aria-pressed={mode === "new"}
               onclick={() => (mode = "new")}
             >
               New Component Definition
             </button>
             <span
-              class="join-item flex-1 {reusableDefinitions.length === 0
+              class="flex flex-1 {reusableDefinitions.length === 0
                 ? 'tooltip tooltip-bottom'
                 : ''}"
               data-tip={reusableDefinitions.length === 0
@@ -200,9 +203,8 @@
             >
               <button
                 type="button"
-                class="btn btn-sm w-full {mode === 'reuse'
-                  ? 'btn-primary'
-                  : 'btn-ghost'}"
+                class="seg-item w-full"
+                aria-pressed={mode === "reuse"}
                 onclick={() => (mode = "reuse")}
                 disabled={reusableDefinitions.length === 0}
               >
@@ -243,7 +245,7 @@
             placeholder={mode === "new"
               ? "e.g. flight-controller, sensor, battery"
               : "Local instance name"}
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
             autofocus
             onkeydown={(e) => {
               if (e.key === "Enter" && label.trim()) {
@@ -268,7 +270,7 @@
               <button
                 id="new-comp-parent"
                 type="button"
-                class="input input-sm input-bordered w-full text-left flex items-center justify-between font-mono text-xs"
+                class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
                 onclick={() => (parentDropdownOpen = !parentDropdownOpen)}
               >
                 <span class="truncate">
@@ -279,13 +281,13 @@
 
               {#if parentDropdownOpen}
                 <div
-                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 rounded-box shadow-xl p-2 space-y-2 max-h-48 flex flex-col"
+                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
                 >
                   <input
                     type="text"
                     bind:value={parentSearch}
                     placeholder="Search system or container..."
-                    class="input input-xs input-bordered w-full"
+                    class="input input-xs w-full"
                   />
                   <div class="overflow-y-auto flex-1 space-y-1">
                     {#if filteredParents.length === 0}
@@ -296,7 +298,7 @@
                       {#each filteredParents as parent (parent.key)}
                         <button
                           type="button"
-                          class="w-full text-left px-2 py-1.5 rounded text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
+                          class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
                           parent.key
                             ? 'bg-primary/10 text-primary font-semibold'
                             : ''}"
@@ -337,7 +339,7 @@
               <button
                 id="reuse-definition"
                 type="button"
-                class="input input-sm input-bordered w-full text-left flex items-center justify-between font-mono text-xs"
+                class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
                 onclick={() =>
                   (definitionDropdownOpen = !definitionDropdownOpen)}
               >
@@ -350,13 +352,13 @@
               </button>
               {#if definitionDropdownOpen}
                 <div
-                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 rounded-box shadow-xl p-2 space-y-2 max-h-48 flex flex-col"
+                  class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
                 >
                   <input
                     type="text"
                     bind:value={definitionSearch}
                     placeholder="Search definitions..."
-                    class="input input-xs input-bordered w-full"
+                    class="input input-xs w-full"
                   />
                   <div class="overflow-y-auto flex-1 space-y-1">
                     {#if filteredDefinitions.length === 0}
@@ -367,7 +369,7 @@
                       {#each filteredDefinitions as def (def.sourceLabel)}
                         <button
                           type="button"
-                          class="w-full text-left px-2 py-1.5 rounded text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
+                          class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
                           def.sourceLabel
                             ? 'bg-primary/10 text-primary font-semibold'
                             : ''}"
@@ -391,7 +393,7 @@
 
         <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
         {#if mode === "new"}
-          <div class="bg-base-200/50 p-4 rounded-box border border-base-300">
+          <div class="bg-base-200/50 p-4 border border-base-300">
             <h4
               class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-3"
             >

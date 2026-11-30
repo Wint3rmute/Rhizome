@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const closeIcon = builtin("x");
+  const pad = (n: number) => String(n).padStart(2, "0");
   import * as tour from "@zag-js/tour";
   import { normalizeProps, useMachine } from "@zag-js/svelte";
   import { goto } from "$app/navigation";
@@ -94,18 +99,40 @@
 
     <!-- Floating card (tooltip) or centered card (dialog). -->
     <div {...api.getPositionerProps()} class="tour-positioner">
-      <div
-        {...api.getContentProps()}
-        class="tour-content card bg-base-100 shadow-xl"
-      >
+      <div {...api.getContentProps()} class="tour-content card">
         {#if api.step?.arrow}
           <div {...api.getArrowProps()} class="tour-arrow">
             <div {...api.getArrowTipProps()} class="tour-arrow-tip"></div>
           </div>
         {/if}
-        <div class="card-body gap-2 p-5">
+        <div class="flex flex-col gap-2 px-5 py-4">
+          <!-- Tour README: the step meter — "STEP 02 / 06" in mono label-sm
+               and a row of short bars (done ink, current accent, the rest
+               line-strong). -->
+          <div class="flex items-center justify-between gap-3">
+            <span
+              {...api.getProgressTextProps()}
+              class="font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted tabular-nums"
+            >
+              Step {pad(api.stepIndex + 1)} / {pad(api.totalSteps)}
+            </span>
+            <span class="flex items-center gap-[3px]" aria-hidden="true">
+              {#each { length: api.totalSteps } as _, i (i)}
+                <i
+                  class="block h-[3px] w-3 {i < api.stepIndex
+                    ? 'bg-base-content'
+                    : i === api.stepIndex
+                      ? 'bg-(--accent)'
+                      : 'bg-line-strong'}"
+                ></i>
+              {/each}
+            </span>
+          </div>
           <div class="flex items-start justify-between gap-4">
-            <h2 {...api.getTitleProps()} class="card-title text-base">
+            <h2
+              {...api.getTitleProps()}
+              class="text-[15px] leading-[22px] font-semibold"
+            >
               {api.step?.title}
             </h2>
             <button
@@ -113,16 +140,13 @@
               class="btn btn-ghost btn-xs btn-square"
               aria-label="Close tour"
             >
-              ✕
+              <Icon icon={closeIcon} class="h-3.5 w-3.5" />
             </button>
           </div>
-          <p {...api.getDescriptionProps()} class="text-sm opacity-80">
+          <p {...api.getDescriptionProps()} class="text-sm text-muted">
             {api.step?.description}
           </p>
-          <div class="mt-1 flex items-center justify-between gap-3">
-            <span {...api.getProgressTextProps()} class="text-xs opacity-60">
-              {api.getProgressText()}
-            </span>
+          <div class="mt-1 flex items-center justify-end gap-3">
             <div class="flex gap-2">
               {#each api.step?.actions ?? [] as action (action.label)}
                 <button
@@ -138,11 +162,6 @@
               {/each}
             </div>
           </div>
-          <progress
-            class="progress progress-primary w-full"
-            value={api.getProgressPercent()}
-            max="100"
-          ></progress>
         </div>
       </div>
     </div>
@@ -150,6 +169,12 @@
 {/if}
 
 <style>
+  /* Tour README: 340px, surface, a border-strong ink outline, square,
+     shadow-overlay — the brutalist frame of buttons and status. */
+  .tour-content {
+    border: var(--border-strong) solid var(--ink);
+    box-shadow: var(--shadow-overlay);
+  }
   /* Single fixed stacking context above all page content. The root itself
    never intercepts clicks; the backdrop swallows page clicks while the
    positioner stays interactive. */
@@ -162,12 +187,13 @@
   .tour-backdrop {
     position: absolute;
     inset: 0;
-    background: var(--scrim);
+    /* Tour README: a 35% scrim. */
+    background: rgb(0 0 0 / 0.35);
     pointer-events: auto;
   }
   .tour-spotlight {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 4px;
     pointer-events: none;
   }
   .tour-positioner {

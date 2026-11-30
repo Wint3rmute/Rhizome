@@ -1,4 +1,9 @@
 <script lang="ts">
+  const warningIcon = builtin("triangle-exclamation-point");
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // Detail pane for the selected protocol. Fills the right `Pane` of the
   // Inventory workspace, like DetailPane does for components. Overview edits
   // the protocol in the system model and reports a refusal back, so the caller
@@ -214,7 +219,7 @@
           </span>
           <input
             type="text"
-            class="input input-sm input-bordered w-full"
+            class="input input-sm w-full"
             value={protocol.full_name}
             onchange={(e) => void commitFullName(e)}
           />
@@ -243,7 +248,7 @@
           </span>
           <input
             type="text"
-            class="input input-sm input-bordered w-full"
+            class="input input-sm w-full"
             value={protocol.roles.join(", ")}
             onchange={(e) => void commitRoles(e)}
           />
@@ -286,7 +291,7 @@
             >
               {#each carriedLabels as label (label)}
                 <li
-                  class="flex items-center justify-between gap-2 rounded-box border border-base-300 bg-base-200 px-2 py-1"
+                  class="flex items-center justify-between gap-2 border border-base-300 bg-base-200 px-2 py-1"
                 >
                   <span class="font-mono text-sm">{label}</span>
                   <button
@@ -296,7 +301,7 @@
                     title="Remove {label}"
                     onclick={() => void removeCarried(label)}
                   >
-                    ✕
+                    <Icon icon={closeIcon} class="h-3.5 w-3.5" />
                   </button>
                 </li>
               {/each}
@@ -325,7 +330,7 @@
               placeholder={addableProtocols.length === 0
                 ? "No protocols left to add"
                 : "Type to search protocols"}
-              class="input input-sm input-bordered w-full"
+              class="input input-sm w-full"
               data-testid="protocol-encapsulates-search"
               autocomplete="off"
               disabled={addableProtocols.length === 0}
@@ -344,7 +349,7 @@
               <ul
                 id="protocol-encapsulates-options"
                 role="listbox"
-                class="menu menu-sm w-full bg-base-100 border border-base-300 rounded-box shadow-lg absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
+                class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
                 data-testid="protocol-encapsulates-options"
               >
                 {#each carriesOptions as option, index (option.label)}
@@ -499,7 +504,7 @@
            the blockers only disable it, so the reason sits next to the button. -->
       <div class="flex flex-col gap-3" data-testid="protocol-delete-tab">
         <p
-          class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
+          class="text-sm font-medium border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
         >
           Delete <code class="font-mono">{protocol.label}</code> from the system model?
           This cannot be undone.
@@ -516,7 +521,7 @@
             id="protocol-delete-confirm-input"
             type="text"
             bind:value={deleteConfirmText}
-            class="input input-sm input-bordered w-full font-mono"
+            class="input input-sm w-full font-mono"
             autocomplete="off"
             disabled={blockerCount > 0}
           />
@@ -539,7 +544,7 @@
         </button>
         {#if blockerCount > 0}
           <div
-            class="rounded-box border border-warning/40 bg-warning/10 px-3 py-2"
+            class="border border-warning/40 bg-warning/10 px-3 py-2"
             data-testid="inventory-delete-blockers"
           >
             <p
@@ -551,10 +556,10 @@
               {#each usage.ports as port (`${port.componentKey}/${port.portLabel}`)}
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
-                    class="shrink-0 w-4 text-center text-warning-ink"
+                    class="grid w-4 shrink-0 place-items-center text-warning-ink"
                     aria-hidden="true"
                   >
-                    ⚠
+                    <Icon icon={warningIcon} class="h-3.5 w-3.5" />
                   </span>
                   <a
                     class="link link-hover truncate min-w-0 font-mono"
@@ -567,10 +572,10 @@
               {#each usage.listedBy as label (label)}
                 <li class="flex items-center gap-2 min-w-0 py-0.5">
                   <span
-                    class="shrink-0 w-4 text-center text-warning-ink"
+                    class="grid w-4 shrink-0 place-items-center text-warning-ink"
                     aria-hidden="true"
                   >
-                    ⚠
+                    <Icon icon={warningIcon} class="h-3.5 w-3.5" />
                   </span>
                   <a
                     class="link link-hover truncate min-w-0 font-mono"

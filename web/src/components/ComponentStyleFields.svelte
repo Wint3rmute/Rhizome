@@ -75,7 +75,7 @@
       id="comp-fullname-input"
       bind:value={draftFullName}
       onblur={commitFullName}
-      class="textarea textarea-sm textarea-bordered w-full resize-y h-16"
+      class="textarea textarea-sm w-full resize-y h-16"
       placeholder="Full official name, expanding abbreviations..."></textarea>
   </div>
 
@@ -95,7 +95,7 @@
           onchange({
             color: (e.target as HTMLSelectElement).value as ComponentColor,
           })}
-        class="select select-sm select-bordered w-full"
+        class="select select-sm w-full"
       >
         <option value="default">Default</option>
         {#each COLOR_OPTIONS as option (option)}
@@ -115,7 +115,7 @@
           onchange({
             border: (e.target as HTMLSelectElement).value as BorderStyle,
           })}
-        class="select select-sm select-bordered w-full"
+        class="select select-sm w-full"
       >
         {#each BORDER_OPTIONS as option (option)}
           <option value={option}>
@@ -132,7 +132,7 @@
         value={style.font}
         onchange={(e) =>
           onchange({ font: (e.target as HTMLSelectElement).value })}
-        class="select select-sm select-bordered w-full"
+        class="select select-sm w-full"
       >
         {#each FONT_OPTIONS as option (option)}
           <option value={option}>

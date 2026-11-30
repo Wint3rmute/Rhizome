@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // Creation modal for a protocol: a label, an optional full name and a `leaf`
   // flag. The label is what ports and connections name the protocol by, so it
   // must be unique across protocols and contain no `/`. Chrome mirrors
@@ -65,7 +69,7 @@
     }}
   >
     <div
-      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -78,7 +82,7 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -97,7 +101,7 @@
             type="text"
             bind:value={label}
             placeholder="e.g. uart, can, http"
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
             autofocus
             onkeydown={(e) => {
               if (e.key === "Enter") handleCreate();
@@ -126,7 +130,7 @@
             type="text"
             bind:value={fullName}
             placeholder="e.g. Universal asynchronous receiver-transmitter"
-            class="input input-sm input-bordered w-full"
+            class="input input-sm w-full"
           />
         </div>
 

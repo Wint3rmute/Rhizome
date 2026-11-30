@@ -55,7 +55,7 @@
 <div
   data-testid="diagram-toolbar"
   data-tour={TOUR_TARGETS.diagramToolbar}
-  class="absolute top-2 left-1/2 w-max -translate-x-1/2 z-10 flex gap-2 bg-base-100 border border-base-300 rounded-box shadow-lg p-2"
+  class="absolute top-2 left-1/2 w-max -translate-x-1/2 z-10 flex gap-2 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2"
 >
   {#if showSnap}
     <div class="join">

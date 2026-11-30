@@ -36,8 +36,8 @@ export function resolveIcon(name?: string | null): ResolvedIcon | null {
   return nodes ? { name: key, nodes } : null;
 }
 
-/** Resolves `name`, which must exist: for the UI's own icons. */
-function builtin(name: string): ResolvedIcon {
+/** Resolves `name`, which must exist: for the UI's own icons (throws otherwise). */
+export function builtin(name: string): ResolvedIcon {
   const icon = resolveIcon(name);
   if (!icon) throw new Error(`missing Lucide icon "${name}"`);
   return icon;

@@ -123,7 +123,7 @@
 <div class="flex flex-col md:flex-row flex-1 w-full h-full overflow-hidden">
   {#if !effectiveProjectId}
     <div class="flex-1 flex items-center justify-center p-4">
-      <div class="card bg-base-200 shadow-xl">
+      <div class="card">
         <div class="card-body items-center text-center">
           <h2 class="card-title">No project selected</h2>
           <p class="text-base-content/60 text-sm">

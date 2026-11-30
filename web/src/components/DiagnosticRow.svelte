@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const errorIcon = builtin("x");
+  const warningIcon = builtin("triangle-exclamation-point");
   // One diagnostic row, in the app's canonical status-bar format: a severity
   // glyph, the code as a monospace link to its SPEC page, where it points
   // (`system.hcl:14`, when the caller passes a location), and the Markdown
@@ -29,16 +34,14 @@
   }
 </script>
 
-<li
-  class="flex items-center gap-2 min-w-0 px-2 py-1.5 rounded hover:bg-base-200"
->
+<li class="flex items-center gap-2 min-w-0 px-2 py-1.5 hover:bg-sunken">
   <span
-    class="shrink-0 w-4 text-center {isError
-      ? ' text-error-ink'
+    class="grid w-4 shrink-0 place-items-center {isError
+      ? 'text-error-ink'
       : 'text-warning-ink'}"
     aria-hidden="true"
   >
-    {isError ? "✕" : "⚠"}
+    <Icon icon={isError ? errorIcon : warningIcon} class="h-3.5 w-3.5" />
   </span>
   <a
     class="link underline shrink-0 font-mono text-xs"

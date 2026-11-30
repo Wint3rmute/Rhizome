@@ -1,6 +1,7 @@
 <script lang="ts">
+  const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
-  import { resolveModelIcon, searchIcons } from "../iconHelper";
+  import { resolveModelIcon, searchIcons, builtin } from "../iconHelper";
 
   interface Props {
     value?: string;
@@ -193,7 +194,7 @@
           onclick={() => handleSelect("")}
           title="Clear icon"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       {/if}
 
@@ -202,7 +203,7 @@
           id="{id}-listbox"
           role="listbox"
           bind:this={listElement}
-          class="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-box bg-base-200 p-1 shadow-lg border border-base-300 space-y-0.5 text-xs font-mono"
+          class="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-base-200 p-1 shadow-(--shadow-overlay) border border-base-300 space-y-0.5 text-xs font-mono"
           data-testid="icon-suggestions-list"
         >
           {#each suggestions as { name, icon }, i (name)}
@@ -214,7 +215,7 @@
               <button
                 type="button"
                 tabindex="-1"
-                class="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded text-left transition-colors {highlightedIndex ===
+                class="flex items-center gap-2.5 w-full px-2.5 py-1.5 text-left transition-colors {highlightedIndex ===
                 i
                   ? 'bg-inverse text-inverse-ink'
                   : 'hover:bg-sunken text-base-content'}"

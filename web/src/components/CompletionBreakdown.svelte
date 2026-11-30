@@ -58,13 +58,13 @@
   ]);
 </script>
 
-<div class="card bg-base-200 shadow">
+<div class="card">
   <div class="card-body">
     <h2 class="card-title text-base-content mb-6">Completion Breakdown</h2>
 
     <!-- Radial summary -->
     <div
-      class="flex flex-col sm:flex-row items-center gap-6 mb-8 p-4 rounded-xl bg-base-100"
+      class="flex flex-col sm:flex-row items-center gap-6 mb-8 p-4 bg-base-100"
     >
       <div
         class="radial-progress {overallPct >= 80
@@ -126,7 +126,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       {#each rows as row (row.label)}
         {@const total = row.cat.complete + row.cat.partial + row.cat.incomplete}
-        <div class="bg-base-100 rounded-xl p-4 flex flex-col gap-3">
+        <div class="bg-base-100 p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="text-lg {row.ring}">{row.icon}</span>

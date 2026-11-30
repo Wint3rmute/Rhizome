@@ -107,4 +107,26 @@ describe("iconHelper", () => {
       expect(searchIcons(null)).toEqual([]);
     });
   });
+
+  // `builtin(name)` throws for a name Lucide doesn't have, which takes the
+  // whole page down; catch a typo (or a Font Awesome name) here instead.
+  it("knows every icon name the UI asks for by literal", () => {
+    const sources = import.meta.glob("./**/*.{svelte,ts}", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    const used = new Set<string>();
+    for (const [path, text] of Object.entries(sources)) {
+      if (path.endsWith(".test.ts")) continue;
+      for (const m of text.matchAll(
+        /\b(?:builtin|resolveIcon)\("([a-z0-9-]+)"\)/g,
+      )) {
+        if (m[1] !== undefined) used.add(m[1]);
+      }
+    }
+    expect(used.size).toBeGreaterThan(10);
+    const missing = [...used].filter((name) => !ALL_ICON_NAMES.includes(name));
+    expect(missing).toEqual([]);
+  });
 });

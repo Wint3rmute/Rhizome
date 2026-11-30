@@ -1,4 +1,5 @@
 <script lang="ts">
+  const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
   import { getSelection, setSelection } from "../ThemeState.svelte";
   import type { ThemeSelection } from "../theme";
@@ -16,7 +17,7 @@
     TRANSITION_MS_MIN,
   } from "../TransitionState.svelte";
   import { WARNING_LEVELS } from "../rhizome_wasm_wrapper";
-  import { resolveIcon } from "../iconHelper";
+  import { resolveIcon, builtin } from "../iconHelper";
 
   let {
     open = false,
@@ -75,7 +76,7 @@
     }}
   >
     <div
-      class="modal-box max-w-md bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-md bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -87,7 +88,7 @@
           title="Close (Esc)"
           aria-label="Close settings"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -98,7 +99,7 @@
           </label>
           <select
             id="settings-theme"
-            class="select select-bordered w-full"
+            class="select w-full"
             value={getSelection()}
             onchange={(e) =>
               setSelection(e.currentTarget.value as ThemeSelection)}
@@ -118,7 +119,7 @@
           </label>
           <select
             id="settings-warning-level"
-            class="select select-bordered w-full"
+            class="select w-full"
             value={getWarningLevel()}
             onchange={(e) => setWarningLevel(e.currentTarget.value)}
           >

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   import { resolve } from "$app/paths";
   import type { ComponentPatch } from "../../../../actionLog";
   import type { TextAlign } from "./geometry";
@@ -225,7 +229,7 @@
             type="text"
             bind:value={editLabel}
             onblur={handleLabelBlur}
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
           />
         </div>
       {/if}
@@ -314,27 +318,24 @@
         >
           Text alignment
         </span>
-        <div class="join w-full">
+        <div class="seg w-full">
           <button
-            class="btn btn-xs join-item flex-1 {textAlign === 'center'
-              ? 'btn-primary'
-              : 'btn-ghost'}"
+            class="seg-item flex-1"
+            aria-pressed={textAlign === "center"}
             onclick={() => onsettextalign("center")}
           >
             Center
           </button>
           <button
-            class="btn btn-xs join-item flex-1 {textAlign === 'top-center'
-              ? 'btn-primary'
-              : 'btn-ghost'}"
+            class="seg-item flex-1"
+            aria-pressed={textAlign === "top-center"}
             onclick={() => onsettextalign("top-center")}
           >
             Top
           </button>
           <button
-            class="btn btn-xs join-item flex-1 {textAlign === 'top-left'
-              ? 'btn-primary'
-              : 'btn-ghost'}"
+            class="seg-item flex-1"
+            aria-pressed={textAlign === "top-left"}
             onclick={() => onsettextalign("top-left")}
           >
             Top-left
@@ -371,9 +372,7 @@
     {:else}
       <div class="space-y-3">
         {#each component.ports as port, portIdx (portIdx)}
-          <div
-            class="card bg-base-200 border border-base-300 p-3 space-y-2 rounded-box"
-          >
+          <div class="card bg-base-200 border border-base-300 p-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
               <input
                 type="text"
@@ -384,7 +383,7 @@
                   if (e.key === "Escape")
                     cancelPortName(portIdx, e.currentTarget);
                 }}
-                class="input input-xs input-bordered font-semibold flex-1"
+                class="input input-xs font-semibold flex-1"
                 class:input-error={portNameError?.index === portIdx}
                 aria-label="Port name"
                 aria-invalid={portNameError?.index === portIdx}
@@ -405,7 +404,7 @@
                 class="btn btn-xs btn-ghost btn-square text-error-ink"
                 title="Delete port"
               >
-                ✕
+                <Icon icon={closeIcon} class="h-3.5 w-3.5" />
               </button>
             </div>
             {#if portNameError?.index === portIdx}
@@ -442,7 +441,7 @@
                     handleUpdatePort(portIdx, {
                       protocol: (e.target as HTMLInputElement).value.trim(),
                     })}
-                  class="input input-xs input-bordered"
+                  class="input input-xs"
                   placeholder="e.g. spi, http"
                 />
               </div>
@@ -464,7 +463,7 @@
                       role: (e.target as HTMLSelectElement).value as
                         "provider" | "consumer" | "peer",
                     })}
-                  class="select select-xs select-bordered"
+                  class="select select-xs"
                 >
                   <option value="provider">Provider</option>
                   <option value="consumer">Consumer</option>

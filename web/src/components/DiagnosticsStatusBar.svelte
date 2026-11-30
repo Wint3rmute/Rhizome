@@ -232,7 +232,7 @@
   <div class="relative text-sm">
     <button
       type="button"
-      class="absolute inset-0 rounded cursor-pointer hover:bg-base-200/60"
+      class="absolute inset-0 cursor-pointer hover:bg-base-200/60"
       onclick={() =>
         (barLayout = expanded
           ? collapseDiagnosticsPanel(barLayout)

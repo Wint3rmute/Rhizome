@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const closeIcon = builtin("x");
   // The design system's Toast: a `surface` card that floats at the bottom
   // right, with the level as a solid square mark on the left (the same marks
   // as Status; info is an ink outline), the message in ink, and a dismiss
@@ -19,7 +23,7 @@
     success: "status-ok",
   };
 
-  // Lucide glyphs (ISC): info, triangle-alert, x, check.
+  // Lucide glyphs (ISC): info, triangle-exclamation-point, x, check.
   const markPaths: Record<ToastLevel, string[]> = {
     info: ["M12 16v-4", "M12 8h.01"],
     warning: [
@@ -66,7 +70,7 @@
         title="Dismiss"
         onclick={() => state.dismiss(toast.id)}
       >
-        ✕
+        <Icon icon={closeIcon} class="h-3.5 w-3.5" />
       </button>
     </div>
   {/each}

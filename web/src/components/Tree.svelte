@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
   // The reusable collapsible-tree shell shared by FileTree (file/diagram
   // hierarchies) and ComponentHierarchyTree (the component hierarchy in the
   // Diagrams sidebar). Like FileTree, it never imports ProjectFs/ProjectStore
@@ -76,21 +78,32 @@
   function expandAll() {
     collapsedIds.clear();
   }
+
+  // Tree README: Lucide chevrons in muted before each expandable row.
+  const chevronRight = builtin("chevron-right");
+  const chevronDown = builtin("chevron-down");
 </script>
 
 {#snippet node(entry: TreeNode, depth: number)}
   {@const collapsed = collapsedIds.has(entry.id)}
   <li>
     <div
-      class="flex items-center gap-1 group/row rounded hover:bg-base-200 {rowClass}"
+      class="flex h-7 items-center gap-1.5 pr-1 group/row {selectedId ===
+      entry.id
+        ? 'bg-accent-tint'
+        : 'hover:bg-sunken'} {rowClass}"
     >
       {#if entry.isExpandable}
         <button
-          class="w-4 shrink-0 text-xs text-base-content/60"
+          class="grid w-4 shrink-0 place-items-center text-muted"
           onclick={() => toggleCollapsed(entry.id)}
           title={collapsed ? "Expand" : "Collapse"}
+          aria-label={collapsed ? "Expand" : "Collapse"}
         >
-          {collapsed ? "▸" : "▾"}
+          <Icon
+            icon={collapsed ? chevronRight : chevronDown}
+            class="h-3.5 w-3.5"
+          />
         </button>
       {:else}
         <span class="w-4 shrink-0"></span>
@@ -101,9 +114,8 @@
       {/if}
 
       <button
-        class="flex-1 truncate text-left text-sm {selectedId === entry.id
-          ? 'font-semibold text-primary'
-          : ''} {entry.labelClass ?? ''}"
+        class="flex-1 truncate text-left font-mono text-[13px] text-base-content {entry.labelClass ??
+          ''}"
         aria-current={selectedId === entry.id ? "true" : undefined}
         onclick={() => {
           selectedId = entry.id;
@@ -121,8 +133,8 @@
     </div>
     {#if entry.isExpandable && !collapsed && entry.children.length > 0}
       <ul
-        class="tree-guides border-l border-base-content/20"
-        style="margin-left: {depth * 12 + 8}px; padding-left: 3px"
+        class="tree-guides border-l border-line"
+        style="margin-left: {depth * 16 + 8}px; padding-left: 7px"
       >
         {#each entry.children as child (child.id)}
           {@render node(child, depth + 1)}
@@ -133,7 +145,7 @@
 {/snippet}
 
 {#if nodes.length === 0}
-  <p class="text-sm text-base-content/50">{emptyMessage}</p>
+  <p class="text-sm text-muted">{emptyMessage}</p>
 {:else}
   {#if showExpandCollapseAll}
     <div class="flex gap-1 mb-1">
@@ -155,7 +167,7 @@
       </button>
     </div>
   {/if}
-  <ul class="text-sm space-y-1">
+  <ul class="text-sm">
     {#each nodes as entry (entry.id)}
       {@render node(entry, 0)}
     {/each}

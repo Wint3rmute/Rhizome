@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // "Delete connection" dialog. Replaces the browser confirm prompt and adds
   // the destructive opt-in: remove the endpoint ports too. Ports live on
   // component definitions, so the dialog lists the ports it would remove and
@@ -120,7 +124,7 @@
     }}
   >
     <div
-      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -133,7 +137,7 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -150,7 +154,7 @@
         </p>
 
         <div
-          class="rounded-box border border-base-300 bg-base-200/40 p-3 flex items-center gap-3"
+          class="border border-base-300 bg-base-200/40 p-3 flex items-center gap-3"
           data-testid="delete-connection-endpoints"
         >
           <div class="flex-1 min-w-0 text-center">
@@ -189,7 +193,7 @@
         </div>
 
         <label
-          class="label cursor-pointer justify-start gap-3 rounded-box border border-base-300 p-3"
+          class="label cursor-pointer justify-start gap-3 border border-base-300 p-3"
         >
           <input
             type="checkbox"

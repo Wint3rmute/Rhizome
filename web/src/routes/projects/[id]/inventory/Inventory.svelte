@@ -942,7 +942,7 @@
 >
   {#if !projectId}
     <div class="flex-1 flex items-center justify-center p-4">
-      <div class="card bg-base-200 shadow-xl">
+      <div class="card">
         <div class="card-body items-center text-center">
           <h2 class="card-title">No project selected</h2>
           <p class="text-base-content/60 text-sm">
@@ -1005,7 +1005,7 @@
         <!-- Free-text search -->
         <input
           type="search"
-          class="input input-sm input-bordered w-full"
+          class="input input-sm w-full"
           placeholder="Search inventory…"
           aria-label="Search inventory"
           bind:value={query}
@@ -1139,9 +1139,7 @@
                   <div class="card-body items-center max-w-md">
                     <p class="text-sm text-base-content/70">
                       Please create a default view diagram under
-                      <code
-                        class="text-base-content bg-sunken rounded px-1 py-0.5"
-                      >
+                      <code class="text-base-content bg-sunken px-1 py-0.5">
                         {emptyStatePath}
                       </code>
                     </p>

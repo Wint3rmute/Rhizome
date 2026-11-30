@@ -1,4 +1,11 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
+  import { builtin } from "../../iconHelper";
+
+  const panelLeftOpen = builtin("panel-left-open");
+  const panelLeftClose = builtin("panel-left-close");
+  const panelRightOpen = builtin("panel-right-open");
+  const panelRightClose = builtin("panel-right-close");
   // A side panel of a modular workspace: owns its header (title + hide
   // control), its width, and its restore rail. The panel content arrives as
   // `children` and is left unchanged.
@@ -74,13 +81,12 @@
   title={showLabel}
   aria-expanded="false"
   aria-controls={panelId}
-  class="shrink-0 flex md:flex-col items-center justify-center gap-1 bg-base-100 px-2 py-3 cursor-pointer hover:bg-base-200 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  class="shrink-0 flex md:flex-col items-center justify-center gap-1 bg-base-100 text-muted md:w-9 px-2 py-3 cursor-pointer hover:bg-sunken hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
 >
-  {#if side === "left"}
-    <span aria-hidden="true" class="text-base leading-none">»</span>
-  {:else}
-    <span aria-hidden="true" class="text-base leading-none">«</span>
-  {/if}
+  <Icon
+    icon={side === "left" ? panelLeftOpen : panelRightOpen}
+    class="h-4 w-4"
+  />
 </button>
 
 <section
@@ -94,11 +100,19 @@
     ? 'w-full md:w-[var(--pane-width)]'
     : 'w-[var(--pane-width)]'} bg-base-100 text-base-content flex flex-col min-h-0 overflow-hidden"
 >
-  <header class="flex items-center gap-2 px-3 py-2 border-b border-base-300">
-    <h2 class="font-semibold text-lg flex-1 min-w-0 truncate">{title}</h2>
+  <!-- Pane README: a 36px header, the title in mono label-sm muted, icon-only
+       ghost actions on the right, a line bottom edge. -->
+  <header
+    class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5 border-b border-line"
+  >
+    <h2
+      class="flex-1 min-w-0 truncate font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
+    >
+      {title}
+    </h2>
     <button
       type="button"
-      class="btn btn-ghost btn-xs"
+      class="btn btn-ghost btn-xs btn-square"
       onclick={onhide}
       aria-label={hideLabel}
       title={hideLabel}
@@ -106,11 +120,10 @@
       aria-controls={panelId}
       data-testid="{scope}-pane-hide-{side}"
     >
-      {#if side === "left"}
-        <span aria-hidden="true">«</span>
-      {:else}
-        <span aria-hidden="true">»</span>
-      {/if}
+      <Icon
+        icon={side === "left" ? panelLeftClose : panelRightClose}
+        class="h-4 w-4"
+      />
     </button>
   </header>
   <div class="flex-1 min-h-0 flex flex-col overflow-hidden">

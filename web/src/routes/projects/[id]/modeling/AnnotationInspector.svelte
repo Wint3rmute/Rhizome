@@ -141,7 +141,7 @@
       onkeydown={(e) => {
         if (e.key === "Escape") textarea?.blur();
       }}
-      class="textarea textarea-sm textarea-bordered w-full resize-y"
+      class="textarea textarea-sm w-full resize-y"
       rows={Math.max(2, annotationSvgLines(annotation.text).length)}
       placeholder="Markdown supported — Enter for a new line"
       title="Enter inserts a newline. Markdown: **bold**, *italic*, # heading, - list"
@@ -166,7 +166,7 @@
       onfocus={handleScaleFocus}
       oninput={handleScaleInput}
       onblur={handleScaleBlur}
-      class="input input-sm input-bordered w-full"
+      class="input input-sm w-full"
       data-testid="annotation-scale-input"
     />
   </div>
