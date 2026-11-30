@@ -4,6 +4,25 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Design 0.17.0, stage 4: remaining components
+
+- **Corrections from the stage 3 review:** an unknown component color is now warning **W024** (level Business) instead of the blocking E023: the component draws with the default outline, the rest of the model compiles, the value is kept as written in the model and the file (so an edit elsewhere never drops it), and the mutation API writes it and reports W024 in `warnings`. Navbar links are Inter, not mono.
+- **Shared CSS** (`app.css`, the `rhizome` sub-layer of stage 2): `.seg` segmented control (sunken track, active segment surface + hairline; the inspector's text alignment and the create-component mode use it), underline `.tabs` (muted, active ink with a 2px ink underline), `.menu` (surface, hairline, overlay shadow, 28px Inter 13px items, hover sunken, `menu-active` an inverse bar), `.tooltip` (inverse, Inter 12, square, no arrow), `.card` (surface, line border, never a shadow, interactive cards raise to line-strong), `.modal-box`, `.table` (mono label headers), `.stat`, `.alert` (quiet tinted status; info is a sunken note), `.progress` (4px square), `.kbd`, `.divider`. Prose (unlayered, via the typography variables): ink links underlined 1px/3px turning accent on hover, muted markers, line-strong blockquote rule, mono table headers; inline code on sunken with a hairline and a 2px corner.
+- **Markup:** card shadows and their background overrides removed (floating cards use `shadow-overlay`); Tailwind `rounded*` utilities stripped (only `rounded-full` dots stay); `input/select/textarea-bordered` (daisyUI 4 leftovers) removed.
+- **Navbar:** brand in Inter 600, workspace links `nav-link` (muted, ink on hover, the current page ink on sunken via `aria-current`); hamburger and settings in Lucide. Workspace page icons are Lucide (`layout-dashboard`, `workflow`, `boxes`, `compass`, `file-code`) instead of emoji, shared with the palette.
+- **CommandPalette:** 560px, no inner padding, mono input with a search icon, mono label-sm group headers, 32px rows with Inter labels, matches bold + underlined, the highlighted row an inverse bar.
+- **Menu:** the right-click menu has 28px Inter rows, hover sunken, keyboard focus inverse, a hairline before destructive items, shortcuts as `kbd`.
+- **Tour:** border-strong ink frame with overlay shadow, a "STEP 02 / 14" meter with short bars (done ink, current accent, rest line-strong), title-sm title, muted text, Lucide close, a 35% scrim and the accent ring 4px out.
+- **Tree:** 28px rows, Lucide chevrons, mono 13px names, 16px indent with line guides, hover sunken, selected accent-tint.
+- **Pane:** 36px headers with mono label-sm muted titles, Lucide panel icons for hide / restore rails, splitters turning a 2px accent line on hover and focus.
+- **EmptyState:** new `EmptyState.svelte` (corner-tick frame, 24px icon in a 48px hairline square, title-sm, one muted sentence, up to two actions), used for the projects list.
+- **Progress:** the activity spinner is Lucide `loader-circle` (0.8s, still under reduced motion).
+- **Glyphs:** emoji and text glyphs (✨🗂️🚀📖, ✕, ⚠, ☰, ✅❌) replaced with Lucide icons, except the tag chips' ✕ (an e2e test reads it). A unit test checks every literal `builtin(...)` / `resolveIcon(...)` name exists in Lucide (`triangle-alert` is `triangle-exclamation-point` in 1.72).
+- **Brand screenshots:** `just logo-social-shots` (its wait for the score now matches `Score 73%`), then `just assets`.
+- **Left as is (decide later):** the diagnostics bar's strictness stays a `<select>` (the design shows a segmented control; e2e drives the select); accordions are not used in the app; `css_var_to_hex` callers only read live tokens.
+
+---
+
 ## Task — Design 0.17.0, stage 3: model palette, Lucide icons, diagram, code editor
 
 - **Core:** `color` is the closed set `blue teal green amber red violet magenta` (`model::MODEL_COLORS`). Anything else is **E023** ("unknown color …: use one of …"), reported once per declaration (placed copies share the body and stay silent); the component still resolves uncolored so the rest of the model is checked. The mutation API refuses it too, on update and on create, as E023 (`MutationError::UnknownColor`), next to the existing `parse_border` check. Tests assert the exact code and that the message lists the seven names. SPEC.md §2.3: `color` row lists the seven names, `icon` row says Lucide; the MCP / wasm doc comments (tool schemas) say the same.

@@ -80,28 +80,6 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 ---
 
-## Task — Design 0.17.0, stage 4: remaining components
-
-Stage 4 of the 0.17.0 design system
-(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout"). Needs
-stage 3 merged.
-
-1. Bring each to its README and preview: CommandPalette
-   (`components/palette/`), Menu (dropdown and right-click menus), Tooltip, Tour
-   (`OnboardingTour.svelte`, `tour/`), Tree (`Tree.svelte`), Pane
-   (`components/modular_ui/`), Prose (`Markdown.svelte`,
-   `markdownRenderer.ts`), EmptyState, Progress, Navbar, DiagnosticsBar,
-   Accordion, Card, DataTable, Tabs, Modal (`SettingsModal.svelte`,
-   `ExamplePickerModal.svelte`). Apply the brand book's Motion rules.
-2. Re-capture brand screenshots: `just logo-social-shots`, then `just assets`.
-3. Remove leftovers: unused daisyUI classes and callers of `css_var_to_hex.ts`
-   that read removed variables.
-
-**Done when:** every component in the design system has its counterpart in the
-app, and VRT baselines are refreshed and reviewed.
-
----
-
 ## Task — Design 0.17.0, stage 5 (optional): Marathon theme
 
 Optional stage 5 of the 0.17.0 design system
