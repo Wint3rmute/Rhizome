@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: make diagram transitions last 500 ms by default
 - **web**: show the Netrunner theme's signage: grid crosshairs, a display-word landing title and checker markers
 - **web**: add the opt-in Netrunner theme, acid lime and ultramarine on black, to the theme picker
 - **logo**: render the social preview at double resolution
@@ -23,6 +24,8 @@
 
 ### Fix
 
+- **web**: make the view filter's help badge a keyboard-reachable button
+- **web**: go back to the projects list from an open project through the Rhizome link
 - **web**: show the package placeholder, not a leftover Font Awesome book, for Inventory components without an icon
 - **web**: draw checkboxes with square corners, like every other control
 - warn about an unknown component color instead of failing the model
