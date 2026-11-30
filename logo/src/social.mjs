@@ -1,4 +1,4 @@
-// social.mjs — the GitHub social preview (1280x640 PNG).
+// social.mjs — the GitHub social preview (2560x1280 PNG).
 //
 // The brand lockup and tagline on the landing-page gradient, beside two real
 // screenshots of the app (captured by social-shots.mjs): the back shot in the
@@ -22,6 +22,8 @@ const { chromium } = require('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const W = 1280;
 const H = 640;
+// Double-resolution output (2560x1280): the layout below stays in 1280x640 CSS
+// pixels and Chromium rasterizes at 2x, so no number needs rescaling.
 
 const dataUrl = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
 
@@ -61,13 +63,13 @@ export async function renderSocial({ out, shots, lockupSvg, gradientJpg, fontTtf
   });
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
     await page.setContent(html);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => [...document.images].every((i) => i.complete));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     await page.screenshot({ path: out });
-    console.log(`wrote ${out} (${W}x${H})`);
+    console.log(`wrote ${out} (${W * 2}x${H * 2})`);
   } finally {
     await browser.close();
   }
