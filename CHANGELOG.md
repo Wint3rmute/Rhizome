@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: give undo/redo its own, quicker transition time (250 ms) next to the view transition (500 ms)
 - **web**: keep a selected component's colour and animate its selection frames in and out
 - **web**: show connection names on diagrams in the case they have in the model
 - **web**: make diagram transitions last 500 ms by default
