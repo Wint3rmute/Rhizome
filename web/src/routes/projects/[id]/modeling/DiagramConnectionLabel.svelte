@@ -43,8 +43,9 @@
   let boxY = $derived(y - 12);
   let boxX = $derived(x - textW / 2 - padX);
   let boxW = $derived(textW + padX * 2);
-  // CanvasNode: a square mono uppercase label on `surface` with a hairline
-  // border, outlined in accent while its connection is selected.
+  // CanvasNode: a square mono label on `surface` with a hairline border,
+  // outlined in accent while its connection is selected. The name keeps the
+  // case it has in the model, like port and component names.
   let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
 </script>
 
@@ -66,9 +67,7 @@
   font-size="10"
   font-family="var(--font-mono)"
   font-weight="500"
-  letter-spacing="0.06em"
   fill="var(--ink)"
-  style:text-transform="uppercase"
   style="pointer-events: none; user-select: none"
 >
   {label}
