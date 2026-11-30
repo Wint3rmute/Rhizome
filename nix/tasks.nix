@@ -703,11 +703,11 @@ let
     };
 
     # Renders the social preview reveal (logo/renders/video/rhizome-social-reveal.mp4):
-    # the gradient fades in, the logo intro replays at the lockup's spot and
-    # freezes, the two app screenshots slide up from the bottom, the tagline
-    # fades in, and the end frame is the social preview itself. 2560x1280,
-    # 8.5 s. Same toolchain and same caveat as `logo-video`: not part of
-    # `assets`. Extra args go to logo/src/social-reveal.mjs.
+    # the gradient fades in, the logo intro replays large and centered at 1.5x,
+    # the lockup shrinks to its spot and freezes, the two app screenshots slide
+    # up from the bottom, the tagline fades in, and the end frame is the social
+    # preview itself. 2560x1280, 7.5 s. Same toolchain and same caveat as
+    # `logo-video`: not part of `assets`. Extra args go to logo/src/social-reveal.mjs.
     logo-social-reveal = write {
       name = "logo-social-reveal";
       runtimeInputs = taskInputs."logo-social-reveal";
