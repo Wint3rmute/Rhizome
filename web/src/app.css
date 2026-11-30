@@ -908,6 +908,16 @@ body.pane-dragging * {
       --divider-color: var(--line);
     }
 
+    /* Toolbar (Toolbar README): the floating bars over a diagram canvas.
+       Their buttons are plain ghost/primary buttons set in Inter at their
+       written case, not the mono uppercase button label — a row of six
+       tracked capitals reads as shouting next to the drawing. */
+    .toolbar .btn {
+      font: 500 13px/1 var(--font-sans);
+      letter-spacing: normal;
+      text-transform: none;
+    }
+
     /* Navbar (Navbar README): the brand in Inter 600; workspace links in
        Inter, muted, ink on hover, the current page ink on sunken. No accent
        in the navbar. */

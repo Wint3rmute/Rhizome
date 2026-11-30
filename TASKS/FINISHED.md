@@ -13,8 +13,9 @@ Completed tasks are listed here, most recent first.
 - **CommandPalette:** 560px, no inner padding, mono input with a search icon, mono label-sm group headers, 32px rows with Inter labels, matches bold + underlined, the highlighted row an inverse bar.
 - **Menu:** the right-click menu has 28px Inter rows, hover sunken, keyboard focus inverse, a hairline before destructive items, shortcuts as `kbd`.
 - **Tour:** border-strong ink frame with overlay shadow, a "STEP 02 / 14" meter with short bars (done ink, current accent, rest line-strong), title-sm title, muted text, Lucide close, a 35% scrim and the accent ring 4px out.
-- **Tree:** 28px rows, Lucide chevrons, mono 13px names, 16px indent with line guides, hover sunken, selected accent-tint.
-- **Pane:** 36px headers with mono label-sm muted titles, Lucide panel icons for hide / restore rails, splitters turning a 2px accent line on hover and focus.
+- **Tree:** compact rows (natural 20px, 4px between top-level rows), Lucide chevrons, Inter 14px names, 12px indent with line guides, hover sunken, selected accent-tint; row actions (new file/folder, rename, delete) are Lucide icon buttons with aria-labels. A first pass used 28px mono rows; on review it was too tall and too wide for the Modeling sidebar, and the design system's Tree README now says Inter.
+- **Pane:** 36px headers with Inter 13px semibold ink titles (mono on the first pass, changed on review), Lucide panel icons for hide / restore rails, splitters turning a 2px accent line on hover and focus.
+- **Canvas toolbars:** the Modeling toolbar and the viewer's mini toolbar carry `.toolbar`, which sets their buttons in Inter 13px at their written case (Button README's toolbar exception).
 - **EmptyState:** new `EmptyState.svelte` (corner-tick frame, 24px icon in a 48px hairline square, title-sm, one muted sentence, up to two actions), used for the projects list.
 - **Progress:** the activity spinner is Lucide `loader-circle` (0.8s, still under reduced motion).
 - **Glyphs:** emoji and text glyphs (✨🗂️🚀📖, ✕, ⚠, ☰, ✅❌) replaced with Lucide icons, except the tag chips' ✕ (an e2e test reads it). A unit test checks every literal `builtin(...)` / `resolveIcon(...)` name exists in Lucide (`triangle-alert` is `triangle-exclamation-point` in 1.72).

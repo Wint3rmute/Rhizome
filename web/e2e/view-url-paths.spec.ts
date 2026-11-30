@@ -144,14 +144,14 @@ test("deleting another view leaves the open one alone", async ({ page }) => {
   const kept = page.getByTestId("diagram-canvas").getByText("e2e-kept").first();
   await expect(kept).toBeVisible();
 
-  // The row's own buttons only appear on hover, and the delete one is a bare
-  // 🗑 next to ✎ — it is found by its glyph, not by an accessible name.
+  // The row's own buttons only appear on hover; the delete one is an icon
+  // button named "Delete".
   const spareRow = tree
     .getByRole("button", { name: "spare", exact: true })
     .locator("xpath=..");
   await spareRow.hover();
   page.once("dialog", (dialog) => void dialog.accept());
-  await spareRow.locator("button", { hasText: "🗑" }).click();
+  await spareRow.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect(
     tree.getByRole("button", { name: "spare", exact: true }),

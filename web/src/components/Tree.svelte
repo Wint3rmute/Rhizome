@@ -88,8 +88,7 @@
   {@const collapsed = collapsedIds.has(entry.id)}
   <li>
     <div
-      class="flex h-7 items-center gap-1.5 pr-1 group/row {selectedId ===
-      entry.id
+      class="flex items-center gap-1 pr-1 group/row {selectedId === entry.id
         ? 'bg-accent-tint'
         : 'hover:bg-sunken'} {rowClass}"
     >
@@ -114,7 +113,7 @@
       {/if}
 
       <button
-        class="flex-1 truncate text-left font-mono text-[13px] text-base-content {entry.labelClass ??
+        class="flex-1 truncate text-left text-sm text-base-content {entry.labelClass ??
           ''}"
         aria-current={selectedId === entry.id ? "true" : undefined}
         onclick={() => {
@@ -134,7 +133,7 @@
     {#if entry.isExpandable && !collapsed && entry.children.length > 0}
       <ul
         class="tree-guides border-l border-line"
-        style="margin-left: {depth * 16 + 8}px; padding-left: 7px"
+        style="margin-left: {depth * 12 + 8}px; padding-left: 3px"
       >
         {#each entry.children as child (child.id)}
           {@render node(child, depth + 1)}
@@ -167,7 +166,7 @@
       </button>
     </div>
   {/if}
-  <ul class="text-sm">
+  <ul class="text-sm space-y-1">
     {#each nodes as entry (entry.id)}
       {@render node(entry, 0)}
     {/each}
