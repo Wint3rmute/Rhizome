@@ -13,19 +13,38 @@ async function addComponent(page: Page, label: string): Promise<void> {
   await expect(modal).toBeHidden();
 }
 
-/** Running Web Animations on the selection frames (Svelte's transitions). */
-async function frameAnimations(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      [
-        ...document.querySelectorAll('[data-testid="diagram-selection-frame"]'),
-      ].flatMap((frame) => frame.getAnimations()).length,
-  );
+// Svelte runs transitions through Element.animate. Recording each call on a
+// selection frame shows the frames animated without racing the 160 ms
+// animation itself (a slow runner can finish it before a sample).
+async function recordFrameAnimations(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const calls: number[] = [];
+    (window as unknown as { frameAnimations: number[] }).frameAnimations =
+      calls;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- re-bound below with call()
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.getAttribute("data-testid") === "diagram-selection-frame") {
+        calls.push(Date.now());
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+}
+
+/** How many selection-frame animations have started, then forgets them. */
+async function takeFrameAnimations(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const calls = (window as unknown as { frameAnimations: number[] })
+      .frameAnimations;
+    return calls.splice(0).length;
+  });
 }
 
 test("selection frames animate in and out, and the outline keeps its colour", async ({
   page,
 }) => {
+  await recordFrameAnimations(page);
   const id = await createNewProject(page, "E2E selection frames");
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
@@ -41,6 +60,7 @@ test("selection frames animate in and out, and the outline keeps its colour", as
   if (!box) throw new Error("no canvas box");
   await page.mouse.click(box.x + 60, box.y + box.height - 60);
   await expect(frames).toHaveCount(0);
+  await takeFrameAnimations(page);
 
   // Select: both frames appear, animating, around an amber outline.
   // The label ignores the pointer, so click the node through its centre.
@@ -48,12 +68,12 @@ test("selection frames animate in and out, and the outline keeps its colour", as
   if (!node) throw new Error("no node box");
   await page.mouse.click(node.x + node.width / 2, node.y + node.height / 2);
   await expect(frames).toHaveCount(2);
-  expect(await frameAnimations(page)).toBeGreaterThan(0);
+  await expect.poll(() => takeFrameAnimations(page)).toBeGreaterThan(0);
   await expect(canvas.locator('rect[stroke="var(--amber)"]')).toHaveCount(1);
   await expect(canvas.locator('rect[stroke="var(--accent)"]')).toHaveCount(0);
 
   // Deselect: the frames play out, then leave.
   await page.mouse.click(box.x + 60, box.y + box.height - 60);
-  expect(await frameAnimations(page)).toBeGreaterThan(0);
   await expect(frames).toHaveCount(0);
+  expect(await takeFrameAnimations(page)).toBeGreaterThan(0);
 });
