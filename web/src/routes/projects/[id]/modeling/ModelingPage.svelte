@@ -19,6 +19,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import persisted from "../../../../Persisted.svelte";
   import { toastState } from "../../../../ToastState.svelte";
+  import { getUndoTransitionMs } from "../../../../TransitionState.svelte";
   import {
     handleLockLost,
     projectLock,
@@ -4291,6 +4292,10 @@
         {
           transition: mode !== "cut",
           moveCamera: mode === "view",
+          // Undo/redo and remote edits move nodes within the view: their
+          // own, quicker Settings duration. View switches use the stage's
+          // default (the view transition time).
+          durationMs: mode === "nodes" ? getUndoTransitionMs() : undefined,
           // zoomToFill and pan write editor_state directly. The stage camera
           // stays at the origin until the first tween, which is the jump.
           fromCamera: {

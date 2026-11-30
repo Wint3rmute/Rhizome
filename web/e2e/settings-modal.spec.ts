@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 const THEME_KEY = "THEME";
 const WARNING_KEY = "RHIZOME_WARNING_LEVEL";
 const TRANSITION_KEY = "RHIZOME_TRANSITION_MS";
+const UNDO_TRANSITION_KEY = "RHIZOME_UNDO_TRANSITION_MS";
 
 test("settings modal edits global settings and persists them", async ({
   page,
@@ -45,6 +46,24 @@ test("settings modal edits global settings and persists them", async ({
     )
     .toBe("1200");
 
+  // Undo/redo has its own duration, separate from view switches.
+  const undoTransition = page.locator("input#settings-undo-transition");
+  await expect(undoTransition).toHaveValue("250");
+  await undoTransition.fill("400");
+  await expect(
+    page.getByTestId("settings-undo-transition-value"),
+  ).toContainText("400");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(
+          (k) => localStorage.getItem(k),
+          UNDO_TRANSITION_KEY,
+        ),
+    )
+    .toBe("400");
+  await expect(transition).toHaveValue("1200");
+
   await page.getByRole("button", { name: "Close settings" }).click();
   await expect(dialog).toBeHidden();
 
@@ -55,6 +74,9 @@ test("settings modal edits global settings and persists them", async ({
     "business",
   );
   await expect(page.locator("input#settings-transition")).toHaveValue("1200");
+  await expect(page.locator("input#settings-undo-transition")).toHaveValue(
+    "400",
+  );
 });
 
 test("the Netrunner theme can be picked and survives a reload", async ({

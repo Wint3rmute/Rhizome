@@ -5,11 +5,25 @@ import {
   TRANSITION_MS_DEFAULT,
   TRANSITION_MS_MAX,
   TRANSITION_MS_MIN,
+  UNDO_TRANSITION_MS_DEFAULT,
 } from "./transitionSetting";
 
 describe("TRANSITION_MS_DEFAULT", () => {
   it("is half a second", () => {
     expect(TRANSITION_MS_DEFAULT).toBe(500);
+  });
+});
+
+describe("UNDO_TRANSITION_MS_DEFAULT", () => {
+  it("is a quarter second, quicker than a view switch", () => {
+    expect(UNDO_TRANSITION_MS_DEFAULT).toBe(250);
+  });
+
+  it("is what an unset or unusable undo/redo setting reads as", () => {
+    expect(parseTransitionMs(null, UNDO_TRANSITION_MS_DEFAULT)).toBe(250);
+    expect(parseTransitionMs("{oops", UNDO_TRANSITION_MS_DEFAULT)).toBe(250);
+    expect(clampTransitionMs(NaN, UNDO_TRANSITION_MS_DEFAULT)).toBe(250);
+    expect(parseTransitionMs("800", UNDO_TRANSITION_MS_DEFAULT)).toBe(800);
   });
 });
 
