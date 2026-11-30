@@ -778,7 +778,7 @@ body.pane-dragging * {
     }
     /* Checkbox: the only control with a 2px corner. */
     .checkbox {
-      border-radius: 2px;
+      border-radius: 0;
       border-color: var(--line-strong);
       background-color: var(--surface);
       color: var(--on-accent);
