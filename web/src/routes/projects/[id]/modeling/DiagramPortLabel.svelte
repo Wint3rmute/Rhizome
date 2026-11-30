@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fontLoads } from "../../../../FontLoadState.svelte";
   // Tight rectangular tag behind a port label. Measures its own text so the
   // box hugs the glyphs instead of using a per-character estimate, and uses
   // the same square hairline language as DiagramNodeBody so it reads as part
@@ -21,6 +22,9 @@
   let measured: number | undefined = $state();
 
   $effect(() => {
+    // Re-measure once the web fonts are in (see FontLoadState).
+    fontLoads.listen();
+    void fontLoads.tick;
     void label;
     if (!textEl) return;
     try {

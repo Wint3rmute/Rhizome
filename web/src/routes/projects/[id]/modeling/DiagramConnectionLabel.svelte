@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fontLoads } from "../../../../FontLoadState.svelte";
   // Centered pill behind a connection label, matching the port-label language:
   // solid fill (primary when selected, base-content otherwise) with
   // background-colored text on top, so the name stays readable over
@@ -20,6 +21,9 @@
   let measured: number | undefined = $state();
 
   $effect(() => {
+    // Re-measure once the web fonts are in (see FontLoadState).
+    fontLoads.listen();
+    void fontLoads.tick;
     void label;
     if (!textEl) return;
     try {

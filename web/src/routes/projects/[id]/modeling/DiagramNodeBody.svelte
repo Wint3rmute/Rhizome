@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fontLoads } from "../../../../FontLoadState.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
   // static/embed renderers have in common, so it lives here once — callers own
@@ -66,6 +67,9 @@
   let measuredLabelHeight: number | undefined = $state();
 
   $effect(() => {
+    // Re-measure once the web fonts are in (see FontLoadState).
+    fontLoads.listen();
+    void fontLoads.tick;
     // Re-measure when the text or its font changes; these are the only
     // inputs that change the rendered glyph advances.
     void label;
