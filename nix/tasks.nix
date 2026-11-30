@@ -477,9 +477,9 @@ let
     #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
     #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
     #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-check` is the CI guard.
-    #   - the GitHub social preview (logo/renders/social/social-preview.png),
-    #     composed by headless Chromium from the committed shots. Chromium
-    #     output is not byte-stable, so `assets-check` cannot cover it.
+    #   - the GitHub social preview: the last frame of the SocialReveal
+    #     Remotion composition (`logo/renders/video/rhizome-remotion-social.jpg`),
+    #     refreshed by re-rendering that frame (see `logo/remotion/README.md`).
     assets = write {
       name = "assets";
       runtimeInputs = taskInputs.assets;
@@ -503,14 +503,6 @@ let
         (cd logo && npm run -s gen:favicon)
       '' + faviconIcoLib + ''
         render_favicon_ico web/static/favicon.ico
-
-        echo "== social preview"
-      '' + playwrightEnv + ''
-        if [ ! -d web/node_modules/playwright ]; then
-          npm ci --prefix web --no-audit --no-fund
-        fi
-        export INTER_VARIABLE="${pkgs.inter}/share/fonts/truetype/InterVariable.ttf"
-        (cd logo && node src/social.mjs)
       '';
     };
 
@@ -595,10 +587,9 @@ let
     };
 
     # CI guard: runs `assets`, then fails if anything in the working tree
-    # changed. The two PNGs are the exception: `assets` rewrites them with
-    # different bytes on every run (PNG metadata for the hero, Chromium
-    # rendering for the social preview), so they are compared by pixels
-    # against the committed copy, then restored. The downloaded
+    # changed. The landing hero is the exception: `assets` rewrites it with
+    # different bytes on every run (PNG metadata), so it is compared by
+    # pixels against the committed copy, then restored. The downloaded
     # wasm package (crates/rhizome-wasm/pkg/) is ignored.
     assets-verify = write {
       name = "assets-verify";
@@ -606,10 +597,8 @@ let
       text = ''
         set -euo pipefail
         # file:max differing pixels. The hero is deterministic (ImageMagick), so
-        # it must match exactly. Chromium's render of the social preview varies
-        # a little between machines (CI differed in ~0.6% of its 3276800 pixels
-        # from a local run), so up to 1% may differ.
-        pngs=(logo/renders/landing/rhizome_landing.png:0 logo/renders/social/social-preview.png:32768)
+        # it must match exactly.
+        pngs=(logo/renders/landing/rhizome_landing.png:0)
         saved=$(mktemp -d)
         trap 'rm -rf "$saved"' EXIT
         for entry in "''${pngs[@]}"; do

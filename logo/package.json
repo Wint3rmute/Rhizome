@@ -28,7 +28,6 @@
     "gen:favicon": "node src/favicon.mjs --out ../web/static/favicon.svg",
     "gen:video": "node src/gradient.mjs --outdir renders/video",
     "gen:intro": "node src/intro.mjs --outdir renders/video",
-    "gen:social": "node src/social.mjs --out renders/social/social-preview.png",
     "gen:social-shots": "node src/social-shots.mjs --outdir remotion/public",
     "gen:reveal": "node src/social-reveal.mjs --out renders/video/rhizome-social-reveal.mp4",
     "remotion": "remotion studio",

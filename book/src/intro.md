@@ -1,6 +1,6 @@
 # Introduction
 
-![](./social-preview.png)
+![](./social-preview.jpg)
 
 Rhizome is a systems modeling language, built for architects who want to go
 beyond design documents and diagrams sketched on whiteboards (or their digital
