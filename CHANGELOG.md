@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **logo**: render the social preview at double resolution
+- **logo**: show the social preview's back screenshot in the dark theme
 - **web**: set the component tree, pane headers and canvas toolbar in the sans font with compact tree rows
 - **web**: restyle menus, the command palette, tree, panes, tour and cards to the 0.17.0 design
 - **web**: set the navigation links in the sans font and mark the current page
