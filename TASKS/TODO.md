@@ -90,3 +90,84 @@ would change how the Overview looks, so it needs a decision first.
 
 **Done when:** the four icons are Lucide (or are kept on purpose, with a
 comment saying why), and the Overview VRT baselines are reviewed.
+
+---
+
+## Task — Full-height cells: Navbar
+
+The design system (<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>,
+Navbar README and preview) now draws every navbar control as a full-height
+cell. In the app the workspace links and the palette/settings buttons are small
+padded controls in `gap-2` groups (`web/src/components/Navbar.svelte`).
+
+1. The bar keeps `navbar-height` (48px) and its chrome edge; its left padding
+   stays, the right edge has none. Items stretch (`items-stretch`) instead of
+   centring.
+2. Workspace links (`nav-link`): fill the bar's height, `padding: 0 14px`, no gap
+   between links; hover and the current page (`aria-current`) flood the whole
+   cell (sunken in light/dark; the lime block in Netrunner keeps working).
+3. Palette and settings buttons: full-height cells with no outline, separated
+   from each other and from the links by a `line` hairline on their left
+   (`line-strong` in Netrunner); settings is a 48px square, the palette button
+   keeps its icon (and shortcut hint, if shown).
+4. The absolutely centred project title (`LockBadge`) and the mobile menu
+   (hamburger, the `md:hidden` panel) must still work: the hamburger becomes a
+   48px full-height cell too; the panel's links are unchanged.
+
+**Done when:** the navbar matches the Navbar preview in light, dark and
+Netrunner, e2e navigation tests pass, and `Navbar` stories plus page VRT
+baselines are refreshed and reviewed.
+
+---
+
+## Task — Full-height cells: DiagnosticsBar counts
+
+Design system DiagnosticsBar README and preview: the error and warning counts
+are solid status blocks filling the strip's full height, flush with each other
+and with its left edge. Today they are `badge-sm` chips inside a padded `py-2`
+row (`web/src/components/DiagnosticsStatusBar.svelte`).
+
+1. The collapsed strip's content row stretches (`items-stretch`); the left
+   padding before the first block goes; blocks get `padding: 0 16px`, the
+   status icon (Lucide `x` / `triangle-alert`, 14px) and their count, and no
+   gap between them.
+2. The clean state becomes a full-height `success-solid` block with Lucide
+   `check` instead of the `✓ clean` badge.
+3. The score (`ScoreBadge`) and the "no problems" hint stay text cells, centred
+   vertically with `16px` side padding; the strictness select
+   (`WarningLevelSelect`) stays vertically centred on the right.
+4. Keep the strip's interaction model: the whole strip is the expand button
+   underneath the row (`pointer-events-none` row, `pointer-events-auto` select
+   hole), so the blocks must not capture clicks.
+
+**Done when:** the strip matches the DiagnosticsBar preview in all three
+themes, clicking anywhere on the strip (blocks included) still expands it,
+the strictness select still works, and `DiagnosticsStatusBar` stories and page
+baselines are refreshed and reviewed.
+
+---
+
+## Task — Full-height cells: canvas toolbars
+
+Design system Toolbar README and preview: a canvas toolbar is a 40px bar on
+`surface` with a `line` border and `shadow-overlay`, whose buttons are
+full-height cells split by `line` hairlines (`line-strong` in Netrunner),
+labels in Inter 13px at their written case.
+
+1. `web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`: drop `p-2`
+   and `gap-2`; the bar is 40px with `items-stretch`; every button and the
+   Snap-to-Grid `join` (button + size `select`) fill its height with a hairline
+   on their left (none on the first cell). An active toggle (snap on, grid
+   hidden) stays a `btn-primary` cell; the select loses its border and shows
+   focus as an inset 2px accent ring.
+2. `web/src/routes/projects/[id]/modeling/DiagramViewport.svelte`: the viewer's
+   floating toolbar (Fit, Reset, zoom %) follows the same design instead of the
+   rounded, blurred pill: square, opaque `surface`, full-height cells, the zoom
+   percentage a mono text cell; replace the `⛶` / `↺` glyphs with Lucide icons
+   (`scan`, `rotate-ccw`) next to their labels.
+3. Put the shared rules once in `app.css` under the existing `.toolbar`
+   section, not per call site.
+
+**Done when:** both toolbars match the Toolbar preview in all three themes,
+the toolbar e2e tests pass, and the `DiagramToolbar` stories and Modeling /
+viewer baselines are refreshed and reviewed.
