@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import DiagramStaticView from "./DiagramStaticView.svelte";
 import { elbowPath, nodeLabelLayout } from "./geometry";
 import type {
@@ -225,45 +225,50 @@ export const IconsAndTextAlignments: Story = {
     const glyphs = canvasElement.querySelectorAll("a > g > g > svg");
     await expect(glyphs.length).toBe(3);
 
-    for (const [i, node] of expectedIconNodes.entries()) {
-      const glyph = glyphs[i];
-      const text = bodies[i]?.querySelector("text");
-      // The renderer measures the label from the DOM, so the expectation must
-      // use the same measured width to match.
-      const measured = text?.getComputedTextLength() ?? 0;
-      const expected = nodeLabelLayout(
-        node.align,
-        node.label,
-        node.width,
-        node.height,
-        true,
-        measured,
-      );
-      await expect(glyph?.getAttribute("x")).toBe(String(expected.icon?.x));
-      await expect(glyph?.getAttribute("y")).toBe(String(expected.icon?.y));
-      await expect(glyph?.getAttribute("width")).toBe(
-        String(expected.icon?.size),
-      );
-      await expect(text?.getAttribute("x")).toBe(String(expected.text.x));
-      await expect(text?.getAttribute("y")).toBe(String(expected.text.y));
-      await expect(text?.getAttribute("text-anchor")).toBe(
-        expected.text.anchor,
-      );
-      await expect(text?.getAttribute("dominant-baseline")).toBe(
-        expected.text.baseline,
-      );
+    // Labels are measured in a web font; once it has loaded the nodes
+    // re-measure (FontLoadState), so compare against the settled layout.
+    await document.fonts.ready;
+    await waitFor(async () => {
+      for (const [i, node] of expectedIconNodes.entries()) {
+        const glyph = glyphs[i];
+        const text = bodies[i]?.querySelector("text");
+        // The renderer measures the label from the DOM, so the expectation must
+        // use the same measured width to match.
+        const measured = text?.getComputedTextLength() ?? 0;
+        const expected = nodeLabelLayout(
+          node.align,
+          node.label,
+          node.width,
+          node.height,
+          true,
+          measured,
+        );
+        await expect(glyph?.getAttribute("x")).toBe(String(expected.icon?.x));
+        await expect(glyph?.getAttribute("y")).toBe(String(expected.icon?.y));
+        await expect(glyph?.getAttribute("width")).toBe(
+          String(expected.icon?.size),
+        );
+        await expect(text?.getAttribute("x")).toBe(String(expected.text.x));
+        await expect(text?.getAttribute("y")).toBe(String(expected.text.y));
+        await expect(text?.getAttribute("text-anchor")).toBe(
+          expected.text.anchor,
+        );
+        await expect(text?.getAttribute("dominant-baseline")).toBe(
+          expected.text.baseline,
+        );
 
-      // top-center: the icon+label row, measured as rendered, must be centered
-      // on the box (this is the regression the measurement fixes).
-      if (node.align === "top-center") {
-        const iconX = Number(glyph?.getAttribute("x"));
-        const rowLeft = iconX;
-        const rowRight = Number(text?.getAttribute("x")) + measured;
-        await expect(
-          Math.abs((rowLeft + rowRight) / 2 - node.width / 2),
-        ).toBeLessThan(0.5);
+        // top-center: the icon+label row, measured as rendered, must be centered
+        // on the box (this is the regression the measurement fixes).
+        if (node.align === "top-center") {
+          const iconX = Number(glyph?.getAttribute("x"));
+          const rowLeft = iconX;
+          const rowRight = Number(text?.getAttribute("x")) + measured;
+          await expect(
+            Math.abs((rowLeft + rowRight) / 2 - node.width / 2),
+          ).toBeLessThan(0.5);
+        }
       }
-    }
+    });
 
     // Icon-less nodes fall back to the plain textPosition placement.
     const plain = nodeLabelLayout("center", "plain center", 200, 120, false);
