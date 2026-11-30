@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: show the Netrunner theme's signage: grid crosshairs, a display-word landing title and checker markers
 - **web**: add the opt-in Netrunner theme, acid lime and ultramarine on black, to the theme picker
 - **logo**: render the social preview at double resolution
 - **logo**: show the social preview's back screenshot in the dark theme
@@ -22,6 +23,7 @@
 
 ### Fix
 
+- **web**: draw checkboxes with square corners, like every other control
 - warn about an unknown component color instead of failing the model
 - **web**: lay out diagram labels in their final font
 
