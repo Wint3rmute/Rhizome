@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: set the component tree, pane headers and canvas toolbar in the sans font with compact tree rows
 - **web**: restyle menus, the command palette, tree, panes, tour and cards to the 0.17.0 design
 - **web**: set the navigation links in the sans font and mark the current page
 - **web**: draw diagrams as hairline CAD parts with Lucide icons
