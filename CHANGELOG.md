@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **web**: keep a selected component's colour and animate its selection frames in and out
+- **web**: show connection names on diagrams in the case they have in the model
 - **web**: make diagram transitions last 500 ms by default
 - **web**: show the Netrunner theme's signage: grid crosshairs, a display-word landing title and checker markers
 - **web**: add the opt-in Netrunner theme, acid lime and ultramarine on black, to the theme picker
