@@ -490,26 +490,24 @@ fn register_component_inner(
         "component:{}",
         source.clone().unwrap_or_else(|| label.to_owned())
     );
-    // E023: the color must be one of the seven model colors. The component
-    // still resolves (uncolored) so the rest of the model is checked too.
-    // Placed copies of a definition share its body, so only the declaration
-    // itself (no `source`) reports it.
-    let color = match body.color.as_deref() {
-        Some(c) if !crate::model::is_model_color(c) => {
-            if source.is_none() {
-                r.push_error(
-                    DiagnosticCode::E023,
-                    location.as_ref(),
-                    format!(
-                        "component \"{label}\": {}",
-                        crate::model::unknown_color_message(c)
-                    ),
-                );
-            }
-            None
-        }
-        _ => body.color.clone(),
-    };
+    // W024: the color should be one of the seven model colors. Anything else
+    // only warns; the value is kept as written (so serializing the model
+    // never drops it) and renderers draw it uncolored. Placed copies of a
+    // definition share its body, so only the declaration itself (no
+    // `source`) reports it.
+    if let Some(c) = body.color.as_deref()
+        && !crate::model::is_model_color(c)
+        && source.is_none()
+    {
+        r.push_warning(
+            DiagnosticCode::W024,
+            location.as_ref(),
+            format!(
+                "component \"{label}\": {}",
+                crate::model::unknown_color_message(c)
+            ),
+        );
+    }
     // Push placeholder; children/ports/connections filled in below.
     r.model.components.push(Component {
         label: label.to_owned(),
@@ -517,7 +515,7 @@ fn register_component_inner(
         kind,
         full_name: body.full_name.clone().unwrap_or_default(),
         icon: body.icon.clone(),
-        color,
+        color: body.color.clone(),
         border: body.border,
         font: body.font.clone(),
         tags: body.tags.clone(),
@@ -2758,7 +2756,7 @@ mod tests {
     }
 
     #[test]
-    fn e023_component_color_outside_the_model_palette() {
+    fn w024_component_color_outside_the_model_palette() {
         for color in ["warning", "primary", "#00ff00", "rebeccapurple", "Blue"] {
             let src = format!(
                 r#"
@@ -2771,20 +2769,35 @@ mod tests {
                 }}
             "#
             );
-            let diags = resolve_src(&src).expect_err("an unknown color is an error");
-            let e023: Vec<_> = diags
+            // A warning, not an error: the model still resolves.
+            let (model, diags) = resolve_src(&src).expect("an unknown color still resolves");
+            let w024: Vec<_> = diags
                 .iter()
-                .filter(|d| d.code == DiagnosticCode::E023)
+                .filter(|d| d.code == DiagnosticCode::W024)
                 .collect();
-            assert_eq!(e023.len(), 1, "{color}: expected one E023, got {diags:?}");
-            // The message names the seven colours, so the fix is in the error.
+            assert_eq!(w024.len(), 1, "{color}: expected one W024, got {diags:?}");
+            // The message names the seven colours, so the fix is in the warning.
             for name in crate::model::MODEL_COLORS {
                 assert!(
-                    e023[0].message.contains(name),
+                    w024[0].message.contains(name),
                     "{color}: message should list `{name}`: {}",
-                    e023[0].message
+                    w024[0].message
                 );
             }
+            // Kept as written, so re-serializing the model never drops it;
+            // renderers draw a non-palette color uncolored.
+            assert!(
+                model
+                    .components
+                    .iter()
+                    .all(|c| c.color.as_deref() == Some(color)),
+                "{color}: {:?}",
+                model
+                    .components
+                    .iter()
+                    .map(|c| &c.color)
+                    .collect::<Vec<_>>()
+            );
         }
     }
 
@@ -2804,7 +2817,7 @@ mod tests {
             );
             let (model, diags) = resolve_src(&src).expect("a model color resolves");
             assert!(
-                !diags.iter().any(|d| d.code == DiagnosticCode::E023),
+                !diags.iter().any(|d| d.code == DiagnosticCode::W024),
                 "{color}: {diags:?}"
             );
             assert!(

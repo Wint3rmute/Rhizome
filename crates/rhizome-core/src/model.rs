@@ -355,8 +355,9 @@ pub struct Component {
     pub full_name: String,
     /// Optional icon name (a Lucide icon name, e.g. `cpu`).
     pub icon: Option<String>,
-    /// Optional model color, one of [`MODEL_COLORS`]: drawn as the
-    /// component's outline and icon on the diagram.
+    /// Optional model color, drawn as the component's outline and icon on
+    /// the diagram. Kept as written; a value outside [`MODEL_COLORS`] is
+    /// warning W024 and drawn uncolored.
     pub color: Option<String>,
     /// Optional border style (solid, dashed, dotted); solid when unset.
     pub border: Option<BorderStyle>,
@@ -635,9 +636,9 @@ const fn default_port_offset() -> f64 {
     0.5
 }
 
-/// The closed set of component colors (SPEC.md §2.3). Anything else is a
-/// blocking error (E023): there are no aliases for the semantic names of
-/// Rhizome 0.16, hex values or CSS color names.
+/// The closed set of component colors (SPEC.md §2.3). Anything else is
+/// warning W024 and draws uncolored: there are no aliases for the semantic
+/// names of Rhizome 0.16, hex values or CSS color names.
 pub const MODEL_COLORS: [&str; 7] = ["blue", "teal", "green", "amber", "red", "violet", "magenta"];
 
 /// Whether `color` is one of [`MODEL_COLORS`] (case-sensitive).
@@ -646,7 +647,7 @@ pub fn is_model_color(color: &str) -> bool {
     MODEL_COLORS.contains(&color)
 }
 
-/// The E023 message for a color outside [`MODEL_COLORS`], naming the valid
+/// The W024 message for a color outside [`MODEL_COLORS`], naming the valid
 /// ones so the fix is in the error.
 #[must_use]
 pub fn unknown_color_message(color: &str) -> String {

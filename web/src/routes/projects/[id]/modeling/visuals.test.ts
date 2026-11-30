@@ -33,7 +33,7 @@ describe("colorToSvgStroke", () => {
   });
 
   it("draws anything else uncolored: hex, CSS names and the 0.16 names", () => {
-    // The compiler refuses them (E023); a stale value must not leak into CSS.
+    // The compiler warns about them (W024) and they draw uncolored.
     for (const c of ["#ff0000", "rebeccapurple", "primary", "warning"]) {
       expect(colorToSvgStroke(c)).toBeUndefined();
     }

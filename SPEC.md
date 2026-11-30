@@ -126,7 +126,7 @@ component "flight-controller" {
 | _label_       | string       | **yes**  | —                | Unique identifier within parent scope (or unique top-level label)          |
 | `full_name` | string       | no       | `""`             | Full official name, expanding abbreviations                                                 |
 | `icon`        | string       | no       | `""`             | Optional [Lucide](https://lucide.dev) icon name (e.g. `"microchip"`, `"server"`, `"wifi"`); an unknown name renders `package` |
-| `color`       | string       | no       | `""`             | Optional model color, drawn as the outline and icon on diagrams: `"blue"`, `"teal"`, `"green"`, `"amber"`, `"red"`, `"violet"` or `"magenta"`. Anything else is error E023 |
+| `color`       | string       | no       | `""`             | Optional model color, drawn as the outline and icon on diagrams: `"blue"`, `"teal"`, `"green"`, `"amber"`, `"red"`, `"violet"` or `"magenta"`. Anything else draws uncolored, with warning W024 |
 | `border`      | string       | no       | `"solid"`        | Optional border style for diagrams: `"solid"`, `"dashed"`, or `"dotted"` |
 | `font`        | string       | no       | `"unstyled"`     | Optional single-word font style for diagram labels: `"bold"`, `"italic"`, `"underline"` |
 | `tags`        | list(string) | no       | `[]`             | Filtering tags                                                             |

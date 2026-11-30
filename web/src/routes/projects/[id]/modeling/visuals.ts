@@ -11,7 +11,7 @@ export type FontStyle = "bold" | "italic" | "underline";
 // wire and empty strings predate the inspector, so neither can spell a
 // clear — these do. The stored types keep `(string & {})` because a model
 // read from disk can hold anything; the compiler refuses a color outside the
-// palette (E023) and the renderer draws it uncolored.
+// palette (W024) and the renderer draws it uncolored.
 export const DEFAULT_COLOR = "default";
 export const DEFAULT_FONT = "unstyled";
 
