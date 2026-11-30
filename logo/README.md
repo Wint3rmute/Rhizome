@@ -61,7 +61,7 @@ the mark is applied as a mask over the current text colour, so it follows the
 light and dark themes automatically.
 
 The landing page pairs the mark with a soft pastel gradient
-(`web/assets/landing-gradient.jpg`) in butter, blush, lilac, periwinkle, teal
+(`logo/remotion/public/gradient.jpg`) in butter, blush, lilac, periwinkle, teal
 and mint. Use it as a background, never inside the wordmark.
 
 ## Motion

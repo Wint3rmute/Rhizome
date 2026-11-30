@@ -303,7 +303,7 @@ export function revealSetupArg(fps = FPS) {
     textX: lk.textX,
     smC, smF,
     glyphs: lk.glyphs,
-    gradient: dataUrl(path.join(here, '../../web/assets/landing-gradient.jpg'), 'image/jpeg'),
+    gradient: dataUrl(path.join(here, '../remotion/public/gradient.jpg'), 'image/jpeg'),
     back: dataUrl(path.join(here, '../renders/social/shots/drone-overview.png'), 'image/png'),
     front: dataUrl(path.join(here, '../renders/social/shots/drone-main.png'), 'image/png'),
     // The lockup SVG has a viewBox but no width/height, which
