@@ -970,7 +970,7 @@
         <!-- Filter tabs -->
         <div class="flex flex-col gap-2">
           <div
-            class="tabs tabs-border tabs-sm [--tab-height:1.25rem] flex-nowrap"
+            class="tabs tabs-border tabs-sm flex-nowrap"
             role="tablist"
             aria-label="Inventory filters"
             data-tour={TOUR_TARGETS.inventory}
