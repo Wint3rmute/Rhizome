@@ -50,6 +50,19 @@
 
   let activeProjectId = $derived(getCurrentProjectId());
 
+  // Resolved once per project id, in one place. Calling `link.href(id)` in
+  // the markup let an attribute re-run with the id already gone while the
+  // `{#if activeProjectId}` around it was being torn down (leaving a project
+  // through the brand link), and `resolve` threw route_param_value_invalid.
+  let navLinks = $derived(
+    activeProjectId === null
+      ? []
+      : NAV_LINKS.map((link) => ({
+          ...link,
+          href: link.href(activeProjectId),
+        })),
+  );
+
   // The current page is `ink` on `sunken` (Navbar README). Modeling and
   // Inventory carry the open view / entity after their base path.
   function isCurrent(href: string): boolean {
@@ -121,20 +134,16 @@
            duplicated anchor would spotlight the hidden desktop link on
            mobile. -->
       <div class="hidden md:flex items-center gap-1">
-        {#if activeProjectId}
-          {#each NAV_LINKS as link (link.label)}
-            <a
-              href={link.href(activeProjectId)}
-              data-tour={link.tour}
-              class="nav-link"
-              aria-current={isCurrent(link.href(activeProjectId))
-                ? "page"
-                : undefined}
-            >
-              {link.label}
-            </a>
-          {/each}
-        {/if}
+        {#each navLinks as link (link.label)}
+          <a
+            href={link.href}
+            data-tour={link.tour}
+            class="nav-link"
+            aria-current={isCurrent(link.href) ? "page" : undefined}
+          >
+            {link.label}
+          </a>
+        {/each}
       </div>
     </div>
 
@@ -210,13 +219,11 @@
           label={activeProject?.name ?? activeProjectId}
         />
         <div class="flex flex-col gap-1">
-          {#each NAV_LINKS as link (link.label)}
+          {#each navLinks as link (link.label)}
             <a
-              href={link.href(activeProjectId)}
+              href={link.href}
               class="nav-link w-full"
-              aria-current={isCurrent(link.href(activeProjectId))
-                ? "page"
-                : undefined}
+              aria-current={isCurrent(link.href) ? "page" : undefined}
               onclick={closeMenu}
             >
               {#if link.icon}

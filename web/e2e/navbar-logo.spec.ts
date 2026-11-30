@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createNewProject } from "./helpers";
 
 // The navbar brand is the logo mark followed by the "Rhizome" wordmark. The
 // mark is a mask over currentColor, so what matters here is placement (left
@@ -64,3 +65,19 @@ for (const theme of ["light", "dark"] as const) {
     expect(colors.mask).toContain("url(");
   });
 }
+
+test("the brand link leaves an open project for the projects list", async ({
+  page,
+}) => {
+  // Leaving a project used to throw route_param_value_invalid: the
+  // workspace links resolved `/projects/[id]/…` once more with the project
+  // id already gone, and the page hung.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await createNewProject(page, "Brand link");
+
+  await page.getByRole("link", { name: "Rhizome", exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/?$/);
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
