@@ -14,6 +14,10 @@
 - **web**: restyle the app on the 0.17.0 neutral light and dark themes in Inter and JetBrains Mono
 - **logo**: set the Rhizome wordmark in Inter
 
+### Fix
+
+- **web**: lay out diagram labels in their final font
+
 ## 0.16.0 (2026-11-29)
 
 ### Feat
