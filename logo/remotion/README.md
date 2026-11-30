@@ -18,7 +18,7 @@ brand generators; its sources live in `logo/remotion/`.
   poster still), alongside the other brand videos. That poster doubles as
   the repo's social preview image: it is a still of `SocialReveal`'s last
   frame, refreshed with the `still` command below (`--frame=239`) and
-  scaled to 960px wide (`ffmpeg -i still.png -vf scale=960:-1 -q:v 3
+  scaled to 1920px wide (`ffmpeg -i still.png -vf scale=1920:-1 -q:v 3
   poster.jpg`).
 
 ## Commands
