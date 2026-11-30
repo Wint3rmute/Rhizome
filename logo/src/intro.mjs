@@ -51,7 +51,9 @@ const easeOut = (x) => 1 - (1 - x) ** 3;
 // ---------------------------------------------------------------- lockup ---
 // Pull the composition straight out of the committed lockup SVG: its viewBox,
 // the mark's transform and the wordmark path, split into per-letter glyphs.
-function readLockup(file) {
+// Exported for social-reveal.mjs, which replays the same settle at the
+// social preview's lockup spot.
+export function readLockup(file) {
   const svg = fs.readFileSync(file, 'utf8');
   const vb = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
   const m = svg.match(/<g transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)"/);
