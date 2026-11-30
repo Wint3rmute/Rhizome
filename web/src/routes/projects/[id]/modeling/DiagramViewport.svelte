@@ -204,7 +204,7 @@
 
   <!-- Floating minimal toolbar -->
   <div
-    class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100/90 backdrop-blur shadow-lg border border-base-300 text-xs"
+    class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100/90 backdrop-blur shadow-(--shadow-overlay) border border-base-300 text-xs"
   >
     <button
       type="button"

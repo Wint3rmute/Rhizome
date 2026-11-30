@@ -418,7 +418,7 @@
     {:else}
       <div class="relative w-full">
         <pre
-          class="w-full max-h-[480px] overflow-auto rounded-lg bg-base-200 p-4 text-sm"><code
+          class="w-full max-h-[480px] overflow-auto bg-base-200 p-4 text-sm"><code
             >{#each highlightedCode as token, i (i)}{#if token.cls === "plain"}{token.text}{:else}<span
                   class="hcl-{token.cls}">{token.text}</span
                 >{/if}{/each}</code

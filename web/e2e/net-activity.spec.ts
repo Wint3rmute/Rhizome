@@ -41,7 +41,7 @@ test("slow upload shows Uploading with the loading ring", async ({ page }) => {
 
   await expect(page.getByTestId("net-activity")).toContainText("Uploading…");
   await expect(
-    page.locator('[data-testid="net-activity"] .loading-ring'),
+    page.getByTestId("net-activity").getByTestId("net-activity-spinner"),
   ).toBeVisible();
   await expect(page.getByTestId("net-activity")).toHaveAttribute(
     "role",

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const closeIcon = builtin("x");
   import {
     type ExampleProject,
     get_example_projects,
@@ -27,7 +31,7 @@
 {#if open}
   <dialog class="modal modal-open">
     <div
-      class="modal-box max-w-2xl bg-base-100 text-base-content border border-base-content/10 shadow-2xl"
+      class="modal-box max-w-2xl bg-base-100 text-base-content border border-base-content/10 shadow-(--shadow-overlay)"
     >
       <div class="flex items-center justify-between mb-2">
         <h3 class="font-bold text-lg text-base-content">
@@ -38,7 +42,7 @@
           onclick={close}
           aria-label="Close"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
       <p class="text-sm text-base-content/70 mb-4">

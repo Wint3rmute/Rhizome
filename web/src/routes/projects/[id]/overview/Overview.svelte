@@ -74,10 +74,7 @@
       <!-- Main dashboard -->
       <main class="md:col-span-12 flex flex-col gap-6">
         {#if !model}
-          <div
-            class="card bg-base-200 shadow"
-            data-tour={TOUR_TARGETS.overview}
-          >
+          <div class="card" data-tour={TOUR_TARGETS.overview}>
             <div class="card-body items-center text-center py-16">
               <div class="text-5xl mb-4">📐</div>
               <h2 class="card-title text-base-content">No model loaded</h2>
@@ -96,7 +93,7 @@
         {:else}
           <!-- ── Project header ── -->
           {#if project && project.name}
-            <div class="card bg-base-200 shadow">
+            <div class="card">
               <div
                 class="card-body py-4 px-6 flex-row items-center gap-4 flex-wrap"
               >
@@ -157,7 +154,7 @@
 
           <!-- ── Components table ── -->
           {#if components.length > 0}
-            <div class="card bg-base-200 shadow">
+            <div class="card">
               <div class="card-body">
                 <h2 class="card-title text-base-content mb-2">Components</h2>
                 <div class="overflow-x-auto">

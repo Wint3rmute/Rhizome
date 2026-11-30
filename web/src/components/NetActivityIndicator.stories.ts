@@ -30,8 +30,8 @@ export const Active: Story = {
     await expect(pill).toHaveTextContent("Uploading…");
     await expect(pill).toHaveAttribute("role", "status");
     await expect(pill).toHaveAttribute("data-error", "false");
-    // DaisyUI loading ring spinner is present while active.
-    await expect(pill.querySelector(".loading-ring")).not.toBeNull();
+    // The Lucide loader-circle spinner is present while active.
+    await expect(pill.querySelector("[data-testid=net-activity-spinner]")).not.toBeNull();
   },
 };
 
@@ -59,6 +59,6 @@ export const ErrorState: Story = {
     await expect(pill).toBeInTheDocument();
     await expect(pill).toHaveTextContent("Sync failed");
     await expect(pill).toHaveAttribute("data-error", "true");
-    await expect(pill.querySelector(".loading-ring")).toBeNull();
+    await expect(pill.querySelector("[data-testid=net-activity-spinner]")).toBeNull();
   },
 };

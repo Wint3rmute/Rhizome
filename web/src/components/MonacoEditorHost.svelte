@@ -19,7 +19,7 @@
 </script>
 
 <div class="p-4">
-  <div class="h-96 overflow-hidden rounded border border-base-300">
+  <div class="h-96 overflow-hidden border border-base-300">
     <MonacoEditor bind:value {language} {options} />
   </div>
 </div>

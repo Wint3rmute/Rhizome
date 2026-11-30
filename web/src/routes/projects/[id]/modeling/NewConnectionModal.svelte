@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // "New connection" dialog. Opens when an arrow is dragged between two
   // components and creates the connection together with one new port on each
   // end, as a single undoable step. Nothing but the protocol needs a decision:
@@ -355,7 +359,7 @@
     onkeydown={onFormKeydown}
   >
     <div
-      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -368,7 +372,7 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -543,7 +547,7 @@
             type="text"
             bind:this={nameInput}
             bind:value={draft.label}
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
             data-testid="new-connection-name"
             onfocus={(e) => e.currentTarget.select()}
           />
@@ -579,7 +583,7 @@
             placeholder={protocolLocked
               ? "Follows the inner port — no protocol to pick"
               : "No protocol (optional) — type to search or create"}
-            class="input input-sm input-bordered w-full"
+            class="input input-sm w-full"
             data-testid="new-connection-protocol"
             autocomplete="off"
             disabled={protocolLocked}
@@ -602,7 +606,7 @@
             <ul
               id="new-conn-protocol-list"
               role="listbox"
-              class="menu menu-sm w-full bg-base-100 border border-base-300 rounded-box shadow-lg absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
+              class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
               data-testid="new-connection-protocol-list"
             >
               {#each options as option, index (option.kind === "existing" ? `p:${option.protocol.label}` : "create")}
@@ -689,7 +693,7 @@
                     id="new-conn-{column.side}-name"
                     type="text"
                     bind:value={column.port.name}
-                    class="input input-sm input-bordered w-full"
+                    class="input input-sm w-full"
                     data-testid="new-connection-{column.side}-name"
                     onfocus={(e) => e.currentTarget.select()}
                   />
@@ -718,7 +722,7 @@
                       <select
                         id="new-conn-{column.side}-role"
                         bind:value={column.port.role}
-                        class="select select-sm select-bordered w-full"
+                        class="select select-sm w-full"
                         data-testid="new-connection-{column.side}-role"
                       >
                         {#each activeProtocol.roles as role (role)}
@@ -728,7 +732,7 @@
                     {:else if protocolText !== ""}
                       <select
                         id="new-conn-{column.side}-role"
-                        class="select select-sm select-bordered w-full"
+                        class="select select-sm w-full"
                         data-testid="new-connection-{column.side}-role"
                         disabled
                       >
@@ -740,7 +744,7 @@
                         type="text"
                         bind:value={column.port.role}
                         placeholder="optional, e.g. provider"
-                        class="input input-sm input-bordered w-full"
+                        class="input input-sm w-full"
                         data-testid="new-connection-{column.side}-role"
                       />
                     {/if}

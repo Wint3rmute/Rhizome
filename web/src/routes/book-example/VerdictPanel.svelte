@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Icon from "../../components/Icon.svelte";
+  import { builtin } from "../../iconHelper";
+
   import type { DiagnosticJS } from "rhizome";
   import DiagnosticRow from "../../components/DiagnosticRow.svelte";
 
@@ -38,7 +41,13 @@
   } = $props();
 
   const glyph = $derived(
-    status === "ok" ? "✅" : status === "warn" ? "⚠️" : "❌",
+    builtin(
+      status === "ok"
+        ? "check"
+        : status === "warn"
+          ? "triangle-exclamation-point"
+          : "x",
+    ),
   );
 
   const alertClass = $derived(
@@ -52,7 +61,9 @@
 
 <div role="alert" class="alert alert-soft {alertClass} block text-sm">
   <div class="flex items-center justify-between gap-2 font-semibold">
-    <span>{glyph} {head}</span>
+    <span class="inline-flex items-center gap-2">
+      <Icon icon={glyph} class="h-4 w-4 shrink-0" />{head}
+    </span>
     {#if warningLevel}
       <span
         class="whitespace-nowrap text-xs font-medium opacity-70"

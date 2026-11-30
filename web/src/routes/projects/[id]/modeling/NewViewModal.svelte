@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // Modal for creating a new diagram view, mirroring CreateComponentModal's
   // shell (backdrop, Esc/backdrop close, modal-box layout) but much smaller:
   // a view name input plus a system select. Replaces the two chained native
@@ -70,7 +74,7 @@
     }}
   >
     <div
-      class="modal-box max-w-md bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box flex flex-col cursor-default"
+      class="modal-box max-w-md bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -83,7 +87,7 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -102,7 +106,7 @@
             type="text"
             bind:value={name}
             placeholder="e.g. overview.hcl"
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
             autofocus
             onkeydown={(e) => {
               if (e.key === "Enter") handleCreate();
@@ -127,7 +131,7 @@
               type="text"
               value="main"
               disabled
-              class="input input-sm input-bordered w-full font-mono text-xs"
+              class="input input-sm w-full font-mono text-xs"
             />
             <p class="text-xs text-base-content/50 mt-1">
               No systems yet — the view will bind to a new "main" system.
@@ -136,7 +140,7 @@
             <select
               id="new-view-system"
               bind:value={selectedSystem}
-              class="select select-sm select-bordered w-full font-mono text-xs"
+              class="select select-sm w-full font-mono text-xs"
             >
               {#each systems as system (system.label)}
                 <option value={system.label}>{system.label}</option>

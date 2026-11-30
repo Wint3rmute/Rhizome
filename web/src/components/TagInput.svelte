@@ -170,7 +170,7 @@
         id={listId}
         role="listbox"
         bind:this={listElement}
-        class="menu menu-sm absolute top-full left-0 right-0 w-full z-50 mt-1 max-h-48 flex-nowrap overflow-y-auto rounded-box bg-base-100 border border-base-300 p-1 shadow-lg"
+        class="menu menu-sm absolute top-full left-0 right-0 w-full z-50 mt-1 max-h-48 flex-nowrap overflow-y-auto bg-base-100 border border-base-300 p-1 shadow-(--shadow-overlay)"
         data-testid="tag-suggestions"
       >
         {#each suggestions as tag, i (tag)}

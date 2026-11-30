@@ -242,11 +242,12 @@ body {
    injected with `{@html}`, so Svelte's scoped styles never reach it. */
 :root {
   --inline-code-bg: var(--sunken);
-  --inline-code-radius: 0.25rem;
+  --inline-code-radius: 2px;
 }
 
 .inline-code {
   background-color: var(--inline-code-bg);
+  border: var(--hairline) solid var(--line);
   border-radius: var(--inline-code-radius);
   padding: 0.1em 0.35em;
   font-family: var(--font-mono);
@@ -273,6 +274,48 @@ body {
 
 .prose pre {
   border: var(--hairline) solid var(--line);
+}
+
+/* Prose (Prose README): ink links underlined 1px with a 3px offset, the
+   underline turning accent on hover; muted list markers; blockquotes with a
+   line-strong rule; tables in the DataTable look. Unlayered like the rules
+   above, since the typography plugin's own rules sit in `utilities`. */
+.prose {
+  --tw-prose-body: var(--ink);
+  --tw-prose-headings: var(--ink);
+  --tw-prose-links: var(--ink);
+  --tw-prose-bold: var(--ink);
+  --tw-prose-bullets: var(--muted);
+  --tw-prose-counters: var(--muted);
+  --tw-prose-quotes: var(--muted);
+  --tw-prose-quote-borders: var(--line-strong);
+  --tw-prose-hr: var(--line);
+  --tw-prose-th-borders: var(--line);
+  --tw-prose-td-borders: var(--line);
+  --tw-prose-code: var(--ink);
+}
+
+.prose a {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.1s ease-out;
+}
+
+.prose a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.prose blockquote {
+  border-left-width: 2px;
+  font-style: normal;
+}
+
+.prose th {
+  font: 500 12px/16px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 /* Slowly scrolls the landing-page screenshot strip horizontally. The strip
@@ -629,6 +672,284 @@ body.pane-dragging * {
     }
     .range {
       color: var(--accent-fill);
+    }
+
+    /* ── Stage 4: the remaining components ───────────────────────────── */
+
+    /* Segmented control (Tabs README): a sunken track, the active segment
+       is `surface` with a hairline. For 2–4 modes. */
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      gap: 2px;
+      background-color: var(--sunken);
+      border: var(--hairline) solid var(--line);
+    }
+    .seg-item {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 10px;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font: 500 13px/1 var(--font-sans);
+      cursor: pointer;
+      transition: color 0.1s ease-out;
+    }
+    .seg-item:hover {
+      color: var(--ink);
+    }
+    .seg-item[aria-pressed="true"] {
+      background-color: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 0 0 1px var(--line-strong);
+    }
+    .seg-item:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .seg-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    /* Underline tabs: muted labels, the active one ink with a 2px ink
+       underline (never accent). */
+    .tabs {
+      gap: 1rem;
+      border-bottom: var(--hairline) solid var(--line);
+      background: none;
+      padding: 0;
+    }
+    .tab {
+      padding-inline: 0;
+      border: 0;
+      border-bottom: var(--border-emphasis) solid transparent;
+      border-radius: 0;
+      margin-bottom: -1px;
+      background: none;
+      color: var(--muted);
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+    .tab:hover {
+      color: var(--ink);
+    }
+    .tab.tab-active,
+    .tab[aria-selected="true"] {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
+      background: none;
+    }
+    .tabs-box .tab.tab-active,
+    .tabs-box .tab[aria-selected="true"] {
+      box-shadow: none;
+    }
+
+    /* Menu (dropdowns, suggestion lists): surface, line border, square,
+       shadow-overlay; 28px Inter 13px items, hover sunken, the highlighted
+       item an inverse bar. */
+    .menu {
+      padding: 4px;
+      border-radius: 0;
+      background-color: var(--surface);
+      border-color: var(--line);
+      box-shadow: var(--shadow-overlay);
+    }
+    .menu :where(li) > :where(a, button, span:not(.menu-title)) {
+      border-radius: 0;
+      min-height: 28px;
+      font-size: 13px;
+    }
+    .menu :where(li) > :where(a, button):hover {
+      background-color: var(--sunken);
+      color: var(--ink);
+    }
+    .menu .menu-active,
+    .menu :where(li) > .menu-active {
+      background-color: var(--inverse);
+      color: var(--inverse-ink);
+    }
+    .menu-title {
+      font: 500 11px/14px var(--font-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Tooltip: an inverse block, Inter 12/16, square, no arrow. */
+    .tooltip {
+      --tt-bg: var(--inverse);
+      --tt-tail: 0;
+    }
+    .tooltip > .tooltip-content,
+    .tooltip[data-tip]::before {
+      border-radius: 0;
+      padding: 4px 8px;
+      font: 400 12px/16px var(--font-sans);
+      color: var(--inverse-ink);
+    }
+    .tooltip::after {
+      display: none;
+    }
+
+    /* Card: surface, line border, square, never a shadow; an interactive
+       card raises its border to line-strong on hover. */
+    .card {
+      border-radius: 0;
+      background-color: var(--surface);
+      border: var(--hairline) solid var(--line);
+      box-shadow: none;
+    }
+    :where(a, button).card:hover {
+      border-color: var(--line-strong);
+    }
+
+    /* Modal: surface, line border, square, space-6 padding, shadow-overlay
+       (modals float, so this is where shadows appear). */
+    .modal-box {
+      border-radius: 0;
+      background-color: var(--surface);
+      border: var(--hairline) solid var(--line);
+      box-shadow: var(--shadow-overlay);
+      padding: 1.5rem;
+    }
+
+    /* DataTable: mono label headers in muted, hairline rows, hover sunken,
+       selected accent-tint. */
+    .table {
+      border-radius: 0;
+      font-size: 14px;
+    }
+    .table :where(thead, tfoot) :where(th, td) {
+      font: 500 12px/16px var(--font-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .table :where(tr) {
+      border-color: var(--line);
+    }
+    .table :where(tbody tr):hover {
+      background-color: var(--sunken);
+    }
+
+    /* Stats (overview): mono label titles in muted, tabular figures. */
+    .stat-title {
+      font: 500 12px/16px var(--font-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .stat-value {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.018em;
+    }
+    .stat-desc {
+      color: var(--muted);
+    }
+
+    /* Alerts are the quiet status form: a tint ground with colored text,
+       square, no fill blocks. Info is a neutral sunken note. */
+    .alert {
+      border-radius: 0;
+      border: var(--hairline) solid var(--line);
+      background-color: var(--surface);
+      color: var(--ink);
+      box-shadow: none;
+      background-image: none;
+    }
+    .alert-info {
+      background-color: var(--sunken);
+      border-color: var(--line);
+      color: var(--ink);
+    }
+    .alert-success {
+      background-color: var(--success-tint);
+      border-color: transparent;
+      color: var(--success);
+    }
+    .alert-warning {
+      background-color: var(--warning-tint);
+      border-color: transparent;
+      color: var(--warning);
+    }
+    .alert-error {
+      background-color: var(--error-tint);
+      border-color: transparent;
+      color: var(--error);
+    }
+
+    /* Progress: a 4px square sunken track with an accent-fill bar. */
+    .progress {
+      height: 4px;
+      border-radius: 0;
+      background-color: var(--sunken);
+      color: var(--accent-fill);
+    }
+    .progress::-webkit-progress-value,
+    .progress::-moz-progress-bar {
+      border-radius: 0;
+    }
+
+    /* kbd: the one softened mark. */
+    .kbd {
+      border-radius: 2px;
+      border: var(--hairline) solid var(--line-strong);
+      background-color: var(--surface);
+      color: var(--muted);
+      font: 500 11px/1 var(--font-mono);
+      box-shadow: none;
+    }
+
+    .divider {
+      --divider-color: var(--line);
+    }
+
+    /* Navbar (Navbar README): the brand in Inter 600; workspace links in
+       Inter, muted, ink on hover, the current page ink on sunken. No accent
+       in the navbar. */
+    .nav-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+      font: 600 16px/1 var(--font-sans);
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      height: 28px;
+      padding: 0 10px;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font: 400 14px/1 var(--font-sans);
+      text-decoration: none;
+      cursor: pointer;
+      transition:
+        color 0.1s ease-out,
+        background-color 0.1s ease-out;
+    }
+    .nav-link:hover {
+      color: var(--ink);
+      background-color: var(--sunken);
+    }
+    .nav-link[aria-current="page"] {
+      color: var(--ink);
+      background-color: var(--sunken);
+      font-weight: 500;
+    }
+    .nav-link:focus-visible,
+    .nav-brand:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
   }
 }

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import EmptyState from "./EmptyState.svelte";
+  import { builtin } from "../iconHelper";
+
+  const folderIcon = builtin("folder-open");
   import ScrollingBackground from "./ScrollingBackground.svelte";
   import TipsPanel from "./TipsPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
@@ -92,9 +96,7 @@
       <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <!-- Solid card holding the projects list, same style as the landing
                hero card, sitting on top of the scrolling background. -->
-        <div
-          class="card bg-base-100 shadow-2xl border border-base-content/10 min-h-[100vh]"
-        >
+        <div class="card shadow-(--shadow-overlay) min-h-[100vh]">
           <div class="card-body p-6 sm:p-8 flex flex-col grow">
             <!-- Stacks below `sm` so the actions sit under the heading
                    instead of overflowing a narrow viewport; `sm:flex-row`
@@ -124,36 +126,34 @@
             {#if effectiveProjects.length === 0}
               <!-- The list's own empty state (the landing page is at `/`):
                    says so, and starts a project right here. -->
-              <div
-                data-testid="projects-empty"
-                class="flex flex-col items-center text-center gap-3 px-6 py-12"
-              >
-                <div class="text-3xl">🗂️</div>
-                <div class="font-semibold text-base-content">
-                  No projects yet
-                </div>
-                <p class="text-sm text-base-content/70 max-w-sm">
-                  Start a blank model, or pick an example system to learn from.
-                </p>
-                <div class="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    class="btn btn-outline"
-                    onclick={() => (showExampleModal = true)}
-                  >
-                    New from example
-                  </button>
-                  <button class="btn btn-primary" onclick={createEmptyProject}>
-                    New project
-                  </button>
-                </div>
+              <div class="flex justify-center px-6 py-12">
+                <EmptyState
+                  testid="projects-empty"
+                  icon={folderIcon}
+                  title="No projects yet"
+                  description="Start a blank model, or pick an example system to learn from."
+                >
+                  {#snippet actions()}
+                    <button
+                      class="btn btn-outline"
+                      onclick={() => (showExampleModal = true)}
+                    >
+                      New from example
+                    </button>
+                    <button
+                      class="btn btn-primary"
+                      onclick={createEmptyProject}
+                    >
+                      New project
+                    </button>
+                  {/snippet}
+                </EmptyState>
               </div>
             {/if}
 
             <ul class="space-y-2">
               {#each effectiveProjects as project (project.id)}
-                <li
-                  class="card bg-base-200 shadow flex-row items-center px-4 py-3 gap-4"
-                >
+                <li class="card flex-row items-center px-4 py-3 gap-4">
                   <button
                     class="flex-1 text-left cursor-pointer"
                     onclick={() => openProject(project)}

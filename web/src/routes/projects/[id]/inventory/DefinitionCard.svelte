@@ -40,7 +40,7 @@
 
 <button
   type="button"
-  class="w-full text-left rounded-lg border p-3 transition-colors {selected
+  class="w-full text-left border p-3 transition-colors {selected
     ? 'bg-base-200 border-primary/60 ring-1 ring-primary/40'
     : 'bg-base-100 border-base-300 hover:bg-base-200/60'}"
   onclick={() => onselect?.(definition.label)}

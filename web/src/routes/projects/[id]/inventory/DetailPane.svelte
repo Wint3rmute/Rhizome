@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const warningIcon = builtin("triangle-exclamation-point");
   // Detail pane for the selected definition: one tab per facet of it.
   //
   // Fills the right `Pane` of the Inventory workspace, which owns the panel
@@ -277,7 +281,7 @@
                  them. -->
             <div
               data-testid="inventory-doc-editor"
-              class="flex-1 min-h-[200px] overflow-hidden rounded border border-base-300"
+              class="flex-1 min-h-[200px] overflow-hidden border border-base-300"
             >
               <MonacoEditor
                 bind:value={editText}
@@ -454,7 +458,7 @@
           -->
         <div class="flex flex-col gap-3" data-testid="inventory-delete-tab">
           <p
-            class="text-sm font-medium rounded-box border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
+            class="text-sm font-medium border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
           >
             Delete <code class="font-mono">{definition.label}</code> from the system
             model? This cannot be undone.
@@ -471,7 +475,7 @@
               id="delete-confirm-input"
               type="text"
               bind:value={deleteConfirmText}
-              class="input input-sm input-bordered w-full font-mono"
+              class="input input-sm w-full font-mono"
               autocomplete="off"
               disabled={deleteBlockers.length > 0}
             />
@@ -498,7 +502,7 @@
                 status bar's warning glyph — the same ⚠ + truncated-path
                 vocabulary as the Problems panel. -->
             <div
-              class="rounded-box border border-warning/40 bg-warning/10 px-3 py-2"
+              class="border border-warning/40 bg-warning/10 px-3 py-2"
               data-testid="inventory-delete-blockers"
             >
               <p
@@ -515,10 +519,10 @@
                 {#each deleteBlockers as blocker (blocker)}
                   <li class="flex items-center gap-2 min-w-0 py-0.5">
                     <span
-                      class="shrink-0 w-4 text-center text-warning-ink"
+                      class="grid w-4 shrink-0 place-items-center text-warning-ink"
                       aria-hidden="true"
                     >
-                      ⚠
+                      <Icon icon={warningIcon} class="h-3.5 w-3.5" />
                     </span>
                     <span
                       class="truncate min-w-0 flex-1 font-mono"

@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const spinnerIcon = builtin("loader-circle");
+  const alertIcon = builtin("triangle-exclamation-point");
   // Presentational network-activity pill: spinner plus the current label.
   // The live state comes from the `netActivity` singleton via the parent
   // (DiagnosticsStatusBar); stories and tests pass explicit props instead,
@@ -30,27 +35,15 @@
     : 'opacity-100'} {isError ? 'text-error-ink' : 'text-base-content/60'}"
 >
   {#if !isError}
-    <span
-      class="loading loading-ring loading-xs net-activity-spinner"
-      aria-hidden="true"
-    ></span>
+    <!-- Progress README: Lucide loader-circle, once per 0.8s; still under
+         reduced motion (which also keeps the VRT capture stable). -->
+    <Icon
+      icon={spinnerIcon}
+      data-testid="net-activity-spinner"
+      class="h-3.5 w-3.5 animate-[spin_0.8s_linear_infinite] motion-reduce:animate-none"
+    />
   {:else}
-    <span aria-hidden="true">⚠</span>
+    <Icon icon={alertIcon} class="h-3.5 w-3.5" />
   {/if}
   <span>{shown}</span>
 </span>
-
-<style>
-  /* DaisyUI's `loading-ring` animates via SMIL inside its mask-image, which
-     Playwright's `animations: disabled` cannot freeze (and which still runs,
-     only slower, under `prefers-reduced-motion: reduce`). VRT runs with
-     reduced motion, so without this the Active story never takes two
-     identical screenshots. Under reduced motion swap the animated mask for
-     a static ring mask: calm for motion-sensitive users and stable
-     for screenshots, while everyone else keeps the animated ring. */
-  @media (prefers-reduced-motion: reduce) {
-    .net-activity-spinner {
-      mask-image: url("data:image/svg+xml,%3Csvg width='44' height='44' viewBox='0 0 44 44' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='22' cy='22' r='20' fill='none' stroke='black' stroke-width='3'/%3E%3C/svg%3E") !important;
-    }
-  }
-</style>

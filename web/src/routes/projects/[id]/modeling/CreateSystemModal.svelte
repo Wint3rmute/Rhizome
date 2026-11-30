@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   // Creation modal for a top-level system: a name and nothing else. Systems
   // carry no ports, children or visual attributes in the schema, so there is
   // no inspector to show — this mirrors CreateComponentModal's chrome
@@ -44,7 +48,7 @@
     }}
   >
     <div
-      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-2xl p-6 rounded-box max-h-[90vh] flex flex-col cursor-default"
+      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
@@ -57,7 +61,7 @@
           class="btn btn-sm btn-ghost btn-circle"
           title="Close (Esc)"
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -76,7 +80,7 @@
             type="text"
             bind:value={label}
             placeholder="e.g. quadcopter, ground-control"
-            class="input input-sm input-bordered w-full font-medium"
+            class="input input-sm w-full font-medium"
             autofocus
             onkeydown={(e) => {
               if (e.key === "Enter" && label.trim()) {

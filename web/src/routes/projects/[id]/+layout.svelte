@@ -113,7 +113,7 @@
   </div>
 {:else if project === null}
   <div class="flex-1 flex items-center justify-center">
-    <div class="card bg-base-200 shadow-xl">
+    <div class="card">
       <div class="card-body items-center text-center">
         <h2 class="card-title">Project not found</h2>
         <p class="text-base-content/60 text-sm">

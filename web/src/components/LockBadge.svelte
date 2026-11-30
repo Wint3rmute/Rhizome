@@ -93,7 +93,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       tabindex="0"
-      class="dropdown-content z-50 card bg-base-100 shadow-xl border border-base-300 p-3 w-64 text-left text-sm font-normal"
+      class="dropdown-content z-50 card shadow-(--shadow-overlay) p-3 w-64 text-left text-sm font-normal"
     >
       {#if holder !== null}
         <p class="font-semibold">🔒 Locked by {mine ? "you" : holder}</p>

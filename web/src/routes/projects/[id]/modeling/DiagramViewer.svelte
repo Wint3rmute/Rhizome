@@ -347,7 +347,7 @@
       style="left: {hoverPos.x + 12}px; top: {hoverPos.y + 12}px;"
     >
       <div
-        class="card bg-base-100 border border-base-content/40 shadow-xl p-3"
+        class="card border-line-strong shadow-(--shadow-overlay) p-3"
         data-testid="explore-doc-tooltip"
       >
         <Markdown content={hoveredDoc} />

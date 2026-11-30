@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const closeIcon = builtin("x");
   import { resolve } from "$app/paths";
   import { copyToClipboard } from "../../../../clipboard";
 
@@ -72,7 +76,7 @@
 {#if isModalOpen}
   <div class="modal modal-open">
     <div
-      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-2xl"
+      class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay)"
     >
       <div
         class="flex items-center justify-between pb-2 border-b border-base-300 mb-4"
@@ -88,7 +92,7 @@
           class="btn btn-ghost btn-sm btn-circle"
           onclick={() => (isModalOpen = false)}
         >
-          ✕
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -104,7 +108,7 @@
             <input
               type="text"
               readonly
-              class="input input-bordered input-sm join-item flex-1 font-mono text-xs bg-base-200"
+              class="input input-sm join-item flex-1 font-mono text-xs bg-base-200"
               value={fullEmbedUrl}
             />
             <button
@@ -129,7 +133,7 @@
           <textarea
             readonly
             rows="3"
-            class="textarea textarea-bordered textarea-sm w-full font-mono text-xs bg-base-200 resize-none"
+            class="textarea textarea-sm w-full font-mono text-xs bg-base-200 resize-none"
             value={iframeSnippet}></textarea>
           <div class="flex justify-end">
             <button

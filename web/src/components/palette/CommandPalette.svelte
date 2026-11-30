@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import { resolveIcon } from "../../iconHelper";
+  const searchIcon = resolveIcon("search");
   // The generic command-palette shell: a fuzzy-filtered list with live
   // match highlighting, arrow-key navigation and Escape-to-close. It knows
   // nothing about projects, files or routes — it is handed a `PaletteItem[]`
@@ -201,51 +203,56 @@
     }}
   >
     <div
-      class="w-full max-w-xl max-h-[70vh] p-6 bg-base-100 border border-base-300 shadow-2xl rounded-box flex flex-col overflow-hidden cursor-default"
+      class="w-full max-w-[560px] max-h-[70vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default"
     >
       <div
-        class="flex items-center gap-2 px-4 py-2 border-b border-base-300 text-sm font-semibold text-base-content/70"
+        class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
       >
         {#if title}<span class="truncate">{title}</span>{/if}
         {#if items.length > 0}
-          <span class="ml-auto text-xs font-normal text-base-content/40">
+          <span class="ml-auto tabular-nums">
             {rows.length} of {items.length}
           </span>
         {/if}
       </div>
 
-      <input
-        {id}
-        bind:this={inputElement}
-        bind:value={query}
-        type="text"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={true}
-        aria-controls="{id}-listbox"
-        aria-activedescendant={highlightedIndex >= 0
-          ? `${id}-option-${highlightedIndex}`
-          : undefined}
-        {placeholder}
-        autocomplete="off"
-        class="w-full px-4 py-3 font-mono text-sm bg-transparent outline-none"
-        data-testid="command-palette-input"
-        oninput={() => (highlightedIndex = 0)}
-      />
+      <div class="flex items-center gap-2.5 h-12 px-4 border-b border-line">
+        {#if searchIcon}
+          <Icon icon={searchIcon} class="w-4 h-4 shrink-0 text-muted" />
+        {/if}
+        <input
+          {id}
+          bind:this={inputElement}
+          bind:value={query}
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={true}
+          aria-controls="{id}-listbox"
+          aria-activedescendant={highlightedIndex >= 0
+            ? `${id}-option-${highlightedIndex}`
+            : undefined}
+          {placeholder}
+          autocomplete="off"
+          class="w-full min-w-0 font-mono text-sm bg-transparent outline-none placeholder:text-muted"
+          data-testid="command-palette-input"
+          oninput={() => (highlightedIndex = 0)}
+        />
+      </div>
 
       <ul
         id="{id}-listbox"
         role="listbox"
         aria-label={title}
         bind:this={listElement}
-        class="flex-1 overflow-y-auto p-1 text-sm"
+        class="flex-1 overflow-y-auto p-1 text-[13px]"
         data-testid="command-palette-list"
       >
         {#each rows as row, i (row.item.id)}
           {#if showGroups && row.item.group !== undefined && row.item.group !== rows[i - 1]?.item.group}
             <li
               role="presentation"
-              class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-base-content/40"
+              class="px-2.5 pt-2.5 pb-1 font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
             >
               {row.item.group}
             </li>
@@ -255,10 +262,10 @@
             role="option"
             data-row={i}
             aria-selected={highlightedIndex === i}
-            class="flex cursor-pointer items-center gap-2 rounded px-3 py-1.5 scroll-mt-1 {highlightedIndex ===
+            class="flex h-8 cursor-pointer items-center gap-2.5 px-2.5 scroll-mt-1 {highlightedIndex ===
             i
-              ? 'bg-primary text-primary-content'
-              : 'hover:bg-base-200 text-base-content'}"
+              ? 'bg-inverse text-inverse-ink'
+              : 'hover:bg-sunken text-base-content'}"
             data-testid="command-palette-option"
             onmouseenter={() => (highlightedIndex = i)}
             onmousedown={(event) => {
@@ -288,22 +295,18 @@
                 {#if typeof row.item.icon === "string"}{row.item
                     .icon}{:else if row.item.icon}<Icon
                     icon={row.item.icon}
-                    class="w-3.5 h-3.5 align-text-bottom"
+                    class="w-4 h-4 align-text-bottom"
                   />{/if}
               </span>
             {/if}
-            <span class="shrink-0 truncate font-mono">
+            <span class="shrink-0 truncate">
               {#each row.segments as segment, j (j)}
                 {#if segment.matched}
-                  <!-- `text-primary` would be the obvious way to mark a
-                    match, but on the highlighted row that is the row's own
-                    background — blue on blue. There the weight plus an
-                    underline carries the highlight instead, in the colour the
-                    row already sets. -->
+                  <!-- CommandPalette README: matched characters are bold and
+                    underlined, in the row's own colour, so the mark reads on
+                    the inverse highlight bar too. -->
                   <mark
-                    class="bg-transparent font-bold {highlightedIndex === i
-                      ? 'underline decoration-2 underline-offset-2'
-                      : 'text-primary'}"
+                    class="bg-transparent text-inherit font-semibold underline underline-offset-3"
                   >
                     {segment.text}
                   </mark>
@@ -312,9 +315,10 @@
             </span>
             {#if row.item.detail}
               <span
-                class="min-w-0 flex-1 truncate text-xs {highlightedIndex === i
+                class="ml-auto min-w-0 truncate font-mono text-xs {highlightedIndex ===
+                i
                   ? 'opacity-70'
-                  : 'text-base-content/50'}"
+                  : 'text-muted'}"
               >
                 {row.item.detail}
               </span>

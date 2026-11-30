@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
+
+  const compileErrorIcon = builtin("triangle-exclamation-point");
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { goto } from "$app/navigation";
@@ -4977,9 +4981,13 @@
           class="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
         >
           <div
-            class="card bg-base-100/95 border border-error/50 shadow-2xl p-6 text-center max-w-xl pointer-events-auto backdrop-blur-xs"
+            class="card shadow-(--shadow-overlay) p-6 text-center max-w-xl pointer-events-auto"
           >
-            <div class="text-error-ink text-3xl mb-2">⚠️</div>
+            <div
+              class="mx-auto mb-3 grid h-12 w-12 place-items-center border border-line-strong text-error-ink"
+            >
+              <Icon icon={compileErrorIcon} strokeWidth={1.5} class="h-6 w-6" />
+            </div>
             <h3 class="font-bold text-lg text-error-ink mb-1">
               Model failed to compile
             </h3>
@@ -4989,7 +4997,7 @@
             </p>
             {#if firstError}
               <div
-                class="bg-base-200 p-2.5 rounded text-xs font-mono text-left text-error-ink/90 mb-4 border border-error/20 break-words whitespace-normal"
+                class="bg-base-200 p-2.5 text-xs font-mono text-left text-error-ink/90 mb-4 border border-error/20 break-words whitespace-normal"
                 title={firstError.message}
               >
                 <span class="font-bold">[{firstError.code}]</span>
@@ -5023,7 +5031,7 @@
 
       <div
         data-testid="activity-hint"
-        class="absolute bottom-2 right-2 z-10 pointer-events-none bg-base-100 border border-base-300 rounded-box shadow px-3 py-1 text-sm text-base-content/80"
+        class="absolute bottom-2 right-2 z-10 pointer-events-none bg-base-100 border border-base-300 shadow px-3 py-1 text-sm text-base-content/80"
         style="opacity: {activityHintVisible
           ? 1
           : 0}; transition-property: opacity; transition-duration: {activityHintVisible

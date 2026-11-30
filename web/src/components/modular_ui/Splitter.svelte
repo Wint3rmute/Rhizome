@@ -122,7 +122,9 @@
   <div
     class="{isVertical
       ? 'h-px w-full'
-      : 'w-px'} bg-base-300 group-hover:bg-primary group-focus-visible:bg-primary transition-colors"
+      : 'w-px'} bg-line group-hover:bg-(--accent) group-focus-visible:bg-(--accent) {isVertical
+      ? 'group-hover:h-0.5 group-focus-visible:h-0.5'
+      : 'group-hover:w-0.5 group-focus-visible:w-0.5'} transition-colors"
     aria-hidden="true"
   ></div>
 </div>
