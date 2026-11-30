@@ -76,6 +76,5 @@ nix develop --command bash -c '\
 - [Remotion fundamentals](https://www.remotion.dev/docs/the-fundamentals)
 - [Render CLI](https://www.remotion.dev/docs/cli/render.md)
 - Project skills are local-only (see `logo/.gitignore`) — reinstall them
-  with `npx remotion skills add` from `logo/remotion/`; versions are
-  recorded in `skills-lock.json`. The useful ones here are
-  `remotion-create`, `remotion-studio` and `remotion-render`.
+  with `npx remotion skills add` from `logo/remotion/`. The useful ones
+  here are `remotion-create`, `remotion-studio` and `remotion-render`.
