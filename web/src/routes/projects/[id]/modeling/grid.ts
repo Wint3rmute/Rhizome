@@ -15,6 +15,13 @@
 /** Spacing of the finest grid lines, in world (SVG) units. */
 export const GRID_BASE_SPACING = 10;
 
+/**
+ * Length of one arm of the plus-marks drawn at the coarsest level's line
+ * crossings, in world units: a 12-unit crosshair (Motifs README). Shown only
+ * in the Netrunner theme, by CSS on the `.grid-plus` path.
+ */
+export const GRID_PLUS_ARM = 6;
+
 /** Visual style of one grid graduation level. */
 export interface GridGraduation {
   /** Line spacing in world units; must be a multiple of `GRID_BASE_SPACING`. */
@@ -52,6 +59,21 @@ export interface GridPatternDescriptor {
   strokeOpacity: number;
   /** Id of the next-finest pattern filling this tile, or undefined for the finest level. */
   fill: string | undefined;
+  /**
+   * SVG path of the plus-marks at this level's line crossings, for the
+   * coarsest level only (undefined otherwise). Renderers draw it with the
+   * `grid-plus` class, which only the Netrunner theme shows.
+   */
+  plusMarks: string | undefined;
+}
+
+function plusMarksPath(size: number, arm: number): string {
+  const s = String(size);
+  const near = String(size - arm);
+  const a = String(arm);
+  // A tile only owns the crossing at its bottom-right corner; its left and
+  // upper arms are drawn here, and the neighbours' corners add the rest.
+  return `M${near} ${s}H${s}V${near}M0 ${s}H${a}M${s} 0V${a}`;
 }
 
 // Returns the graduation patterns ordered finest → coarsest. The coarsest
@@ -94,6 +116,10 @@ export function buildGraduatedGridPatterns(
       fill:
         previous !== undefined
           ? `${idPrefix}-g${String(previous.multiple)}`
+          : undefined,
+      plusMarks:
+        i === sorted.length - 1
+          ? plusMarksPath(g.multiple, GRID_PLUS_ARM)
           : undefined,
     };
   });
