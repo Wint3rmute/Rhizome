@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { cubicOut } from "svelte/easing";
-  import type { TransitionConfig } from "svelte/transition";
+  import { selectionMark } from "./selectionTransition";
   import { fontLoads } from "../../../../FontLoadState.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
@@ -56,26 +55,9 @@
   // mark it, so the configured color stays readable while it is selected.
   let outlineStroke = $derived(borderSvg.stroke ?? "var(--line-strong)");
 
-  // The selection frames scale in from just inside their final size while
-  // fading in, and reverse on deselect; the outer frame trails the inner
-  // one slightly. Local transitions, so a diagram that opens with a
-  // selection draws its frames at rest. Still under reduced motion.
-  const FRAME_MS = 160;
-  function frameIn(
-    _node: Element,
-    { delay = 0 }: { delay?: number },
-  ): TransitionConfig {
-    const still =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    return {
-      delay: still ? 0 : delay,
-      duration: still ? 0 : FRAME_MS,
-      easing: cubicOut,
-      css: (t) =>
-        `opacity: ${String(t)}; transform: scale(${String(0.94 + 0.06 * t)});`,
-    };
-  }
+  // The selection frames scale and fade in and out (./selectionTransition);
+  // the outer frame trails the inner one slightly. Local transitions, so a
+  // diagram that opens with a selection draws its frames at rest.
   let iconColor = $derived(borderSvg.stroke ?? "var(--ink)");
 
   // The rendered width of the label, measured from the DOM. Only the
@@ -175,7 +157,7 @@
       fill="none"
       stroke="var(--line-strong)"
       stroke-width="1"
-      transition:frameIn={{}}
+      transition:selectionMark
     />
     <rect
       data-testid="diagram-selection-frame"
@@ -187,7 +169,7 @@
       fill="none"
       stroke="var(--accent-tint)"
       stroke-width="1"
-      transition:frameIn={{ delay: 40 }}
+      transition:selectionMark={{ delay: 40 }}
     />
   {/if}
 
