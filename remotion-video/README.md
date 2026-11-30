@@ -1,18 +1,24 @@
 # Remotion video
 
-First Remotion project for Rhizome: a 10-second animated title card built
-from the brand assets in `logo/` (see `logo/README.md`).
+Remotion compositions for Rhizome, built from the brand assets in `logo/`
+(see `logo/README.md`).
 
 - Composition `RhizomeIntro` (`src/Composition.tsx`): 1920×1080, 30 fps,
-  300 frames. The molecule mark (`logo/renders/molecule/molecule-ref-white.svg`,
-  copied to `public/molecule-white.svg` since Remotion serves assets from
-  `public/`) springs in, "Rhizome" rises letter by letter, then the
-  "Code-first systems modeling" subtitle and a source tag fade in.
-- Rendered output: `out/first-video.mp4` (gitignored, like the scaffold's
-  default — re-render with the command below). A copy is committed through
-  Git LFS at `logo/renders/video/rhizome-remotion-title.mp4` (with a
-  `rhizome-remotion-title.jpg` poster still), alongside the other brand
-  videos.
+  300 frames (10 s). The molecule mark
+  (`logo/renders/molecule/molecule-ref-white.svg`, copied to
+  `public/molecule-white.svg` since Remotion serves assets from `public/`)
+  springs in, "Rhizome" rises letter by letter, then the subtitle fades in.
+- Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
+  240 frames (8 s). A Remotion staging of `logo/src/social-reveal.mjs`:
+  the landing gradient fades in, the mark springs in large and centered
+  with "Rhizome" rising beside it, the lockup docks to the upper left,
+  the two app screenshots slide up from the bottom (back first, then
+  front), and the tagline fades in below.
+- Rendered output: `out/*.mp4` (gitignored, like the scaffold's default —
+  re-render with the command below). Copies are committed through Git LFS
+  under `logo/renders/video/` (`rhizome-remotion-title.mp4`,
+  `rhizome-remotion-social.mp4`, each with a `.jpg` poster still),
+  alongside the other brand videos.
 
 ## Commands
 
@@ -48,10 +54,13 @@ nix develop --command bash -c '\
   ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion && \
   cd remotion-video && \
   BROWSER=$(realpath "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell") && \
-  npx remotion render RhizomeIntro out/first-video.mp4 \
+  npx remotion render <composition-id> out/<name>.mp4 \
     --browser-executable="$BROWSER" \
     --binaries-directory=/tmp/remotion-nix-bin'
 ```
+
+Composition IDs: `RhizomeIntro` → `out/first-video.mp4`,
+`SocialReveal` → `out/social-reveal.mp4`.
 
 **Render a still** (no ffmpeg involved, useful for quick checks):
 
