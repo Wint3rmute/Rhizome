@@ -12,6 +12,7 @@
   import DiagramConnectionLabel from "./DiagramConnectionLabel.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
   import DiagramPortLabel from "./DiagramPortLabel.svelte";
+  import { selectionMark } from "./selectionTransition";
   import {
     annotationBounds,
     computeDirectionalHandles,
@@ -316,40 +317,49 @@
       {/each}
     {/if}
     {#if showConnect}
-      {#each computeDirectionalHandles(node.box.width, node.box.height) as handle (handle.side)}
-        <g
-          data-testid="diagram-side-handle"
-          transform="translate({handle.x}, {handle.y})"
-        >
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <circle
-            r="8"
-            fill="transparent"
-            class="cursor-crosshair"
-            onmousedown={onPortPointerDown
-              ? (event) =>
-                  onPortPointerDown?.(
-                    event,
-                    node.index,
-                    null,
-                    worldPoint(node, handle),
-                  )
-              : undefined}
+      <!-- The handles scale and fade with the selection frames. One group
+           inside the {#if}, so the local transition plays when the
+           selection toggles (it would not on the {#each} items). -->
+      <g
+        data-testid="diagram-connect-handles"
+        transition:selectionMark
+        style="transform-box: fill-box; transform-origin: center"
+      >
+        {#each computeDirectionalHandles(node.box.width, node.box.height) as handle (handle.side)}
+          <g
+            data-testid="diagram-side-handle"
+            transform="translate({handle.x}, {handle.y})"
           >
-            <title>Drag connection from {handle.side}</title>
-          </circle>
-          <rect
-            x="-3.5"
-            y="-3.5"
-            width="7"
-            height="7"
-            fill="var(--accent)"
-            stroke="var(--bg)"
-            stroke-width="1"
-            style="pointer-events: none"
-          />
-        </g>
-      {/each}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <circle
+              r="8"
+              fill="transparent"
+              class="cursor-crosshair"
+              onmousedown={onPortPointerDown
+                ? (event) =>
+                    onPortPointerDown?.(
+                      event,
+                      node.index,
+                      null,
+                      worldPoint(node, handle),
+                    )
+                : undefined}
+            >
+              <title>Drag connection from {handle.side}</title>
+            </circle>
+            <rect
+              x="-3.5"
+              y="-3.5"
+              width="7"
+              height="7"
+              fill="var(--accent)"
+              stroke="var(--bg)"
+              stroke-width="1"
+              style="pointer-events: none"
+            />
+          </g>
+        {/each}
+      </g>
     {/if}
   </g>
 {/snippet}
