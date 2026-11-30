@@ -30,6 +30,7 @@
 
 ### Fix
 
+- **web**: show a plain rectangle as the active tab indicator
 - **web**: give the Inventory tabs room above their selection underline
 - **web**: make the view filter's help badge a keyboard-reachable button
 - **web**: go back to the projects list from an open project through the Rhizome link
