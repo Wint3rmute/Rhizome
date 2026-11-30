@@ -31,7 +31,9 @@ export const Active: Story = {
     await expect(pill).toHaveAttribute("role", "status");
     await expect(pill).toHaveAttribute("data-error", "false");
     // The Lucide loader-circle spinner is present while active.
-    await expect(pill.querySelector("[data-testid=net-activity-spinner]")).not.toBeNull();
+    await expect(
+      pill.querySelector("[data-testid=net-activity-spinner]"),
+    ).not.toBeNull();
   },
 };
 
@@ -59,6 +61,8 @@ export const ErrorState: Story = {
     await expect(pill).toBeInTheDocument();
     await expect(pill).toHaveTextContent("Sync failed");
     await expect(pill).toHaveAttribute("data-error", "true");
-    await expect(pill.querySelector("[data-testid=net-activity-spinner]")).toBeNull();
+    await expect(
+      pill.querySelector("[data-testid=net-activity-spinner]"),
+    ).toBeNull();
   },
 };
