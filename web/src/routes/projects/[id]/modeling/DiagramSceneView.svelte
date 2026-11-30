@@ -2,7 +2,7 @@
   // Presents a DiagramScene with the shared camera/scene tween. Hosts hand
   // over the scene they want on screen plus a stable `viewKey` for the view
   // being shown; when the key changes, the stage tweens from the currently
-  // displayed scene to the new one (320ms, honoring prefers-reduced-motion).
+  // displayed scene to the new one (the Settings transition time, honoring prefers-reduced-motion).
   // The same key re-supplied (e.g. an async layout resolving for the view
   // already on screen) is a cut, never a re-tween.
   //
