@@ -77,3 +77,16 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
 `nix run .#test-e2e` (part of `just test`) passes.
+
+---
+
+## Task — Decide on the Overview stat icons (ModelStatsRow)
+
+`web/src/components/ModelStatsRow.svelte` on the Overview page draws four
+hand-written Heroicons-style SVGs. They aren't Font Awesome, so the
+0.17.0 Lucide migration left them alone, but they are the last inline icons
+that don't come from Lucide. Converting them to `Icon` + `builtin(...)`
+would change how the Overview looks, so it needs a decision first.
+
+**Done when:** the four icons are Lucide (or are kept on purpose, with a
+comment saying why), and the Overview VRT baselines are reviewed.
