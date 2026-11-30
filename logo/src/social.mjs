@@ -83,7 +83,7 @@ if (isCLI) {
     out: opt('out', path.join(here, '../renders/social/social-preview.png')),
     shots: opt('shots', path.join(here, '../renders/social/shots')),
     lockupSvg: opt('lockup', path.join(here, '../renders/molecule/lockup-ref.svg')),
-    gradientJpg: opt('gradient', path.join(here, '../../web/assets/landing-gradient.jpg')),
+    gradientJpg: opt('gradient', path.join(here, '../remotion/public/gradient.jpg')),
     fontTtf: opt('font', process.env.INTER_VARIABLE),
   });
 }
