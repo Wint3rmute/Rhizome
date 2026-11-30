@@ -39,6 +39,10 @@
 - warn about an unknown component color instead of failing the model
 - **web**: lay out diagram labels in their final font
 
+### Refactor
+
+- **logo**: single-source the landing gradient in logo/remotion/public
+
 ## 0.16.0 (2026-11-29)
 
 ### Feat
