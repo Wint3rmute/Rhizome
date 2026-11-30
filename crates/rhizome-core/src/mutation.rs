@@ -530,18 +530,12 @@ pub struct ApplyOutcome {
 pub enum MutationError {
     /// The op itself is unusable (empty label, unknown border, …).
     InvalidInput(String),
-    /// A component color outside the model palette (E023).
-    UnknownColor(String),
 }
 
 impl MutationError {
     fn into_diagnostic(self) -> Diagnostic {
         match self {
             Self::InvalidInput(message) => Diagnostic::error(DiagnosticCode::E000, message),
-            Self::UnknownColor(color) => Diagnostic::error(
-                DiagnosticCode::E023,
-                crate::model::unknown_color_message(&color),
-            ),
         }
     }
 }
@@ -768,12 +762,13 @@ fn non_empty(value: &str) -> Option<String> {
 }
 
 /// A component color from the wire: empty or [`DEFAULT_COLOR`] clears it,
-/// a model color sets it, anything else is refused (E023).
-fn parse_color(value: &str) -> Result<Option<String>, MutationError> {
-    match value {
-        "" | DEFAULT_COLOR => Ok(None),
-        c if crate::model::is_model_color(c) => Ok(Some(c.to_owned())),
-        other => Err(MutationError::UnknownColor(other.to_owned())),
+/// anything else is written as given. A color outside the model palette is
+/// reported by resolution (W024) and drawn uncolored, never refused.
+fn color_from_wire(value: &str) -> Option<String> {
+    if value == DEFAULT_COLOR {
+        None
+    } else {
+        non_empty(value)
     }
 }
 
@@ -1034,10 +1029,7 @@ fn add_definition(
         inner: RawComponent {
             full_name: options.full_name.clone().and_then(|d| non_empty(&d)),
             icon: options.icon.clone().and_then(|i| non_empty(&i)),
-            color: match &options.color {
-                None => None,
-                Some(color) => parse_color(color)?,
-            },
+            color: options.color.as_deref().and_then(color_from_wire),
             border: match &options.border {
                 None => None,
                 Some(border) => parse_border(border)?,
@@ -1661,7 +1653,7 @@ fn apply_patch(body: &mut RawComponent, patch: &PatchJson) -> Result<(), Mutatio
         body.icon = non_empty(icon);
     }
     if let Some(color) = &patch.color {
-        body.color = parse_color(color)?;
+        body.color = color_from_wire(color);
     }
     if let Some(border) = &patch.border {
         body.border = parse_border(border)?;
@@ -3570,7 +3562,7 @@ mod leaf_and_visual_tests {
     }
 
     #[test]
-    fn color_outside_the_model_palette_is_refused() {
+    fn color_outside_the_model_palette_applies_with_a_warning() {
         let hcl = mutate_to_hcl(
             "system.hcl",
             "",
@@ -3586,6 +3578,8 @@ mod leaf_and_visual_tests {
         .hcl
         .expect("hcl");
         for color in ["warning", "#00ff00", "rebeccapurple"] {
+            // An unknown color is written as given and reported as a warning
+            // (W024), like hand-written HCL: it never blocks the edit.
             let update = mutate_to_hcl(
                 "system.hcl",
                 &hcl,
@@ -3596,20 +3590,27 @@ mod leaf_and_visual_tests {
                         ..Default::default()
                     },
                 },
-            );
-            let Err(diags) = update else {
-                panic!("{color}: expected a refusal, got {update:?}");
-            };
-            assert_eq!(
-                diags.iter().map(|d| d.code).collect::<Vec<_>>(),
-                vec![DiagnosticCode::E023],
+            )
+            .unwrap_or_else(|d| panic!("{color}: expected the edit to apply, got {d:?}"));
+            assert!(update.applied, "{color}");
+            assert!(
+                update
+                    .hcl
+                    .as_deref()
+                    .is_some_and(|h| h.contains(&format!("\"{color}\""))),
                 "{color}"
             );
+            let w024: Vec<_> = update
+                .warnings
+                .iter()
+                .filter(|d| d.code == DiagnosticCode::W024)
+                .collect();
+            assert_eq!(w024.len(), 1, "{color}: {:?}", update.warnings);
             for name in crate::model::MODEL_COLORS {
                 assert!(
-                    diags[0].message.contains(name),
+                    w024[0].message.contains(name),
                     "{color}: {}",
-                    diags[0].message
+                    w024[0].message
                 );
             }
 
@@ -3623,14 +3624,15 @@ mod leaf_and_visual_tests {
                         ..Default::default()
                     },
                 },
-            );
-            let Err(diags) = create else {
-                panic!("{color}: expected a refusal on create, got {create:?}");
-            };
-            assert_eq!(
-                diags.iter().map(|d| d.code).collect::<Vec<_>>(),
-                vec![DiagnosticCode::E023],
-                "{color}"
+            )
+            .unwrap_or_else(|d| panic!("{color}: expected create to apply, got {d:?}"));
+            assert!(
+                create
+                    .warnings
+                    .iter()
+                    .any(|d| d.code == DiagnosticCode::W024),
+                "{color}: {:?}",
+                create.warnings
             );
         }
     }

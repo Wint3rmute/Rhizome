@@ -169,7 +169,7 @@ pub struct RawComponent {
     pub full_name: Option<String>,
     /// Optional icon name (e.g. `FontAwesome` icon identifier).
     pub icon: Option<String>,
-    /// Optional model color (validated during resolution, E023).
+    /// Optional model color (checked during resolution, W024).
     pub color: Option<String>,
     /// Optional border style (solid, dashed, dotted); solid when unset.
     pub border: Option<BorderStyle>,
