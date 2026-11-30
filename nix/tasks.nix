@@ -168,6 +168,7 @@ let
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
     "logo-social-reveal" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
+    remotion = [ nodejs coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
     serve = [ cargo rustc lld coreutils bash ];
@@ -749,6 +750,18 @@ let
         cd web || exit 1
         ${pkgs.nodejs}/bin/npm run sync
         exec ${pkgs.nodejs}/bin/npm run storybook
+      '';
+    };
+
+    # Starts Remotion Studio for the brand videos (logo/remotion/).
+    remotion = write {
+      name = "remotion";
+      runtimeInputs = taskInputs.remotion;
+      text = ''
+        set -euo pipefail
+        cd logo || exit 1
+        ${pkgs.nodejs}/bin/npm ci
+        exec ${pkgs.nodejs}/bin/npx remotion studio
       '';
     };
 

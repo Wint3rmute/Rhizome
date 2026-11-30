@@ -39,11 +39,13 @@ dir at `remotion/`), or via the `remotion:*` scripts in `logo/package.json`
 **Preview (Remotion Studio)**
 
 ```console
-nix develop --command bash -c 'cd logo && npx remotion studio'
+just remotion
 ```
 
-This starts a long-running server — don't run it as an AI agent, just share
-the printed URL with the user.
+This installs `logo/` dependencies and starts a long-running server — don't
+run it as an AI agent, just share the printed URL with the user. (The manual
+equivalent is `nix develop --command bash -c 'cd logo && npx remotion
+studio'`.)
 
 **Render the video**
 
