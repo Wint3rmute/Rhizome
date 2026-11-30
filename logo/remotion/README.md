@@ -6,10 +6,12 @@ brand generators; its sources live in `logo/remotion/`.
 
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). A Remotion staging of `logo/src/social-reveal.mjs`:
-  the landing gradient fades in, the mark springs in large and centered
-  with "Rhizome" rising beside it, the lockup docks to the upper left,
-  the two app screenshots slide up from the bottom (back first, then
-  front), and the tagline fades in below.
+  the landing gradient fades in, the real logo intro
+  (`intro-light.mp4`, background removed with a multiply blend) replays
+  large and centered at 1.5x, crossfades into the lockup SVG sized to the
+  clip's settled end frame, which docks to the upper left, the two app
+  screenshots slide up from the bottom (back first, then front), and the
+  tagline fades in below.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below). A copy of the social video is committed through Git LFS
   under `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg`

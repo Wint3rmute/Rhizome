@@ -4,11 +4,10 @@ import {
   Img,
   staticFile,
   useCurrentFrame,
-  useVideoConfig,
   interpolate,
-  spring,
   Easing,
 } from "remotion";
+import { Video } from "@remotion/media";
 
 // Remotion version of logo/src/social-reveal.mjs (2560x1280, 30fps).
 // Same staging, not a 1:1 match: the gradient fades in, the mark springs in
@@ -61,79 +60,49 @@ const Backdrop: React.FC = () => {
   );
 };
 
-const Mark: React.FC = () => {
+const CLIP_FADE_IN_END = 12;
+const CLIP_FADE_OUT_START = 90;
+const CLIP_FADE_OUT_END = 110;
+
+// The real logo intro, replayed large and centered at 1.5x like the original
+// reveal does. Its background is flat white, so a multiply blend drops it
+// and the landing gradient shows through, while the black artwork stays.
+const IntroClip: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   return (
-    <Img
-      src={staticFile("molecule-ref.svg")}
+    <Video
+      src={staticFile("intro-light.mp4")}
+      playbackRate={1.5}
+      objectFit="cover"
       style={{
-        width: 200,
-        height: 200,
-        opacity: interpolate(frame, [0, 20], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
-        }),
-        scale: String(
-          spring({
-            frame,
-            fps,
-            config: { damping: 120, stiffness: 160, mass: 0.8 },
-          }),
+        position: "absolute",
+        width: W,
+        height: H,
+        mixBlendMode: "multiply",
+        opacity: interpolate(
+          frame,
+          [0, CLIP_FADE_IN_END, CLIP_FADE_OUT_START, CLIP_FADE_OUT_END],
+          [0, 1, 1, 0],
+          {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          },
         ),
       }}
     />
   );
 };
 
-const Letter: React.FC<{ char: string; index: number }> = ({ char, index }) => {
-  const frame = useCurrentFrame();
-  const start = 30 + index * 5;
+// The committed lockup SVG, sized to the clip's settled end frame (measured
+// 1504px wide on canvas) so the crossfade lands seamlessly.
+const LockupArt: React.FC = () => {
   return (
-    <span
+    <Img
+      src={staticFile("lockup-ref.svg")}
       style={{
-        display: "inline-block",
-        opacity: interpolate(frame, [start, start + 18], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
-        }),
-        translate: interpolate(
-          frame,
-          [start, start + 18],
-          ["0px 72px", "0px 0px"],
-          {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-            easing: Easing.bezier(0.16, 1, 0.3, 1),
-          },
-        ),
+        width: 1504,
       }}
-    >
-      {char}
-    </span>
-  );
-};
-
-const Title: React.FC = () => {
-  const word = "Rhizome";
-  return (
-    <div
-      style={{
-        fontFamily: "Inter, system-ui, sans-serif",
-        fontWeight: 700,
-        fontSize: 170,
-        lineHeight: 1,
-        color: "#111",
-        letterSpacing: "-0.02em",
-        marginLeft: 60,
-      }}
-    >
-      {word.split("").map((char, i) => (
-        <Letter key={i} char={char} index={i} />
-      ))}
-    </div>
+    />
   );
 };
 
@@ -153,15 +122,19 @@ const Lockup: React.FC = () => {
         width: W,
         height: H,
         display: "flex",
-        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        scale: String(1 - 0.15 * p),
-        translate: `${-736 * p}px ${-115 * p}px`,
+        scale: String(1 - 0.468 * p),
+        translate: `${-736 * p}px ${-155 * p}px`,
+        // Hidden while the intro clip plays; fades in as the clip fades out,
+        // like the original's crossfade from the sim to the lockup SVG.
+        opacity: interpolate(frame, [CLIP_FADE_OUT_START, CLIP_FADE_OUT_END], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        }),
       }}
     >
-      <Mark />
-      <Title />
+      <LockupArt />
     </div>
   );
 };
@@ -254,6 +227,7 @@ export const SocialRevealCard: React.FC = () => {
   return (
     <AbsoluteFill style={{ backgroundColor: "#fff" }}>
       <Backdrop />
+      <IntroClip />
       <Lockup />
       <Shot src="drone-overview.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
