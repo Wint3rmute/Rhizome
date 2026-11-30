@@ -170,6 +170,7 @@ export const GappedWordsStillFindTheRow: Story = {
 };
 
 export const BrowseAll: Story = {
+  tags: ["vrt-netrunner"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(

@@ -115,6 +115,7 @@ export const MobileCollapsed: Story = {
 };
 
 export const MobileExpanded: Story = {
+  tags: ["vrt-netrunner"],
   globals: {
     viewport: { value: "mobile1" },
   },

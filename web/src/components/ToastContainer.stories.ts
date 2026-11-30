@@ -40,6 +40,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Levels: Story = {
+  tags: ["vrt-netrunner"],
   args: {
     state: stateWithLevels(),
   },

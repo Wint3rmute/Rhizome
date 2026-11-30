@@ -326,6 +326,7 @@ main { padding:24px; display:flex; flex-direction:column; gap:24px; max-width:15
 .theme { font-size:11px; font-style:normal; padding:1px 6px; border-radius:4px; border:1px solid var(--line); }
 .theme.light { background:#e6e8eb; color:#14161a; }
 .theme.dark { background:#000; color:#e6e8eb; }
+.theme.netrunner { background:#c6ff00; color:#0a0a0a; }
 .tabs { display:flex; gap:6px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); }
 .spacer { flex:1; }
 .view { display:none; padding:16px; overflow:auto;
