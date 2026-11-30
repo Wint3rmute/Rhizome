@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { cubicOut } from "svelte/easing";
+  import type { TransitionConfig } from "svelte/transition";
   import { fontLoads } from "../../../../FontLoadState.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
@@ -49,11 +51,31 @@
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
   // CanvasNode: a model color is only ever the 1px outline and the icon; an
-  // uncolored part has a line-strong outline and an ink icon. Selection is
-  // the only accent on the canvas.
-  let outlineStroke = $derived(
-    selected ? "var(--accent)" : (borderSvg.stroke ?? "var(--line-strong)"),
-  );
+  // uncolored part has a line-strong outline and an ink icon. Selection
+  // never recolours the part: the nested frames (and the editor's handles)
+  // mark it, so the configured color stays readable while it is selected.
+  let outlineStroke = $derived(borderSvg.stroke ?? "var(--line-strong)");
+
+  // The selection frames scale in from just inside their final size while
+  // fading in, and reverse on deselect; the outer frame trails the inner
+  // one slightly. Local transitions, so a diagram that opens with a
+  // selection draws its frames at rest. Still under reduced motion.
+  const FRAME_MS = 160;
+  function frameIn(
+    _node: Element,
+    { delay = 0 }: { delay?: number },
+  ): TransitionConfig {
+    const still =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return {
+      delay: still ? 0 : delay,
+      duration: still ? 0 : FRAME_MS,
+      easing: cubicOut,
+      css: (t) =>
+        `opacity: ${String(t)}; transform: scale(${String(0.94 + 0.06 * t)});`,
+    };
+  }
   let iconColor = $derived(borderSvg.stroke ?? "var(--ink)");
 
   // The rendered width of the label, measured from the DOM. Only the
@@ -139,21 +161,34 @@
   />
 
   {#if selected}
-    <!-- Selection: two nested 1px frames around the accent outline, at 4px
-         (line-strong) and 9px (accent-tint), as in the CanvasNode preview. -->
-    {#each [{ gap: 4.5, stroke: "var(--line-strong)" }, { gap: 9.5, stroke: "var(--accent-tint)" }] as frame (frame.gap)}
-      <rect
-        data-testid="diagram-selection-frame"
-        x={-frame.gap}
-        y={-frame.gap}
-        width={width + frame.gap * 2}
-        height={height + frame.gap * 2}
-        fill="none"
-        stroke={frame.stroke}
-        stroke-width="1"
-        style="pointer-events: none"
-      />
-    {/each}
+    <!-- Selection: two nested 1px frames around the outline, at 4px
+         (line-strong) and 9px (accent-tint), as in the CanvasNode preview.
+         Written out, not an {#each}: a transition on an each item would not
+         play when this {#if} toggles. -->
+    <rect
+      data-testid="diagram-selection-frame"
+      class="selection-frame"
+      x={-4.5}
+      y={-4.5}
+      width={width + 9}
+      height={height + 9}
+      fill="none"
+      stroke="var(--line-strong)"
+      stroke-width="1"
+      transition:frameIn={{}}
+    />
+    <rect
+      data-testid="diagram-selection-frame"
+      class="selection-frame"
+      x={-9.5}
+      y={-9.5}
+      width={width + 19}
+      height={height + 19}
+      fill="none"
+      stroke="var(--accent-tint)"
+      stroke-width="1"
+      transition:frameIn={{ delay: 40 }}
+    />
   {/if}
 
   {#if icon && iconBox}
@@ -185,3 +220,12 @@
     {label}
   </text>
 </g>
+
+<style>
+  /* Scale each frame about its own centre, not the SVG origin. */
+  .selection-frame {
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+</style>
