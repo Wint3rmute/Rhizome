@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { resolve } from "$app/paths";
   import {
     createProjectWithFiles,
@@ -10,7 +11,7 @@
   } from "../ProjectState.svelte";
   import { get_example_projects } from "../rhizome_wasm_wrapper";
   import { toastState } from "../ToastState.svelte";
-  import { resolveIcon } from "../iconHelper";
+  import { builtin, resolveIcon } from "../iconHelper";
   import { TOUR_TARGETS } from "../tour/tourTargets";
   import { requestTourStart } from "../tour/tourRequest.svelte";
   import { WORKSPACE_PAGES } from "../commands/workspacePages";
@@ -51,11 +52,21 @@
   const NAV_LINKS = WORKSPACE_PAGES;
 
   let activeProjectId = $derived(getCurrentProjectId());
+
+  // The current page is `ink` on `sunken` (Navbar README). Modeling and
+  // Inventory carry the open view / entity after their base path.
+  function isCurrent(href: string): boolean {
+    const path = page.url.pathname.replace(/\/$/, "");
+    const base = href.replace(/\/$/, "");
+    return path === base || path.startsWith(`${base}/`);
+  }
   let activeProject = $derived(getCurrentProject());
 
   // Magnifier for the command palette button, gear for the settings button.
   let searchIcon = $derived(resolveIcon("search"));
   let settingsIcon = $derived(resolveIcon("settings"));
+  const closeIcon = builtin("x");
+  const menuIcon = builtin("menu");
 
   function toggleMenu() {
     isOpen = !isOpen;
@@ -102,10 +113,7 @@
   >
     <!-- Left section: Brand + Desktop navigation links -->
     <div class="flex items-center gap-2 min-w-0">
-      <a
-        href={resolve("/projects")}
-        class="btn btn-ghost btn-sm sm:btn-md text-lg sm:text-xl shrink-0 font-sans font-bold normal-case tracking-normal gap-2 ps-1"
-      >
+      <a href={resolve("/projects")} class="nav-brand shrink-0">
         <!-- The mark is a single-colour shape used as a mask over
              currentColor, so it follows the theme's text colour (light and
              dark) without a second asset. -->
@@ -136,7 +144,10 @@
             <a
               href={link.href(activeProjectId)}
               data-tour={link.tour}
-              class="btn btn-ghost btn-sm"
+              class="nav-link"
+              aria-current={isCurrent(link.href(activeProjectId))
+                ? "page"
+                : undefined}
             >
               {link.label}
             </a>
@@ -201,9 +212,7 @@
         aria-label="Toggle navigation menu"
         aria-expanded={isOpen}
       >
-        <span class="text-lg leading-none" aria-hidden="true">
-          {isOpen ? "✕" : "☰"}
-        </span>
+        <Icon icon={isOpen ? closeIcon : menuIcon} class="h-4 w-4" />
       </button>
     </div>
   </div>
@@ -211,7 +220,7 @@
   <!-- Mobile expandable vertical menu -->
   {#if isOpen}
     <nav
-      class="md:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-lg"
+      class="md:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
     >
       {#if activeProjectId}
         <LockBadge
@@ -222,10 +231,15 @@
           {#each NAV_LINKS as link (link.label)}
             <a
               href={link.href(activeProjectId)}
-              class="btn btn-ghost btn-sm justify-start w-full text-left"
+              class="nav-link w-full"
+              aria-current={isCurrent(link.href(activeProjectId))
+                ? "page"
+                : undefined}
               onclick={closeMenu}
             >
-              {link.icon}
+              {#if link.icon}
+                <Icon icon={link.icon} class="w-4 h-4 shrink-0" />
+              {/if}
               {link.label}
             </a>
           {/each}
@@ -236,7 +250,7 @@
       <!-- Theme and tour live in the settings modal now. -->
       <button
         type="button"
-        class="btn btn-ghost btn-sm justify-start w-full text-left"
+        class="nav-link w-full"
         onclick={() => {
           closeMenu();
           settingsOpen = true;

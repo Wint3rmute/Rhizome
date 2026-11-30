@@ -1,5 +1,6 @@
 import { resolve } from "$app/paths";
 import type { ResolvedPathname } from "$app/types";
+import { resolveIcon, type ResolvedIcon } from "../iconHelper";
 import { TOUR_TARGETS } from "../tour/tourTargets";
 
 /**
@@ -18,7 +19,8 @@ export type WorkspacePageId =
 export interface WorkspacePage {
   id: WorkspacePageId;
   label: string;
-  icon: string;
+  /** Lucide icon, drawn in the palette row and the mobile menu. */
+  icon: ResolvedIcon | null;
   /** The guided tour's anchor for this page, for the navbar's spotlight. */
   tour: string;
   href: (projectId: string) => ResolvedPathname;
@@ -28,14 +30,14 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
   {
     id: "overview",
     label: "Overview",
-    icon: "🔍",
+    icon: resolveIcon("layout-dashboard"),
     tour: TOUR_TARGETS.navOverview,
     href: (id: string) => resolve("/projects/[id]/overview", { id }),
   },
   {
     id: "modeling",
     label: "Modeling",
-    icon: "📐",
+    icon: resolveIcon("workflow"),
     tour: TOUR_TARGETS.navModeling,
     // Modeling and Inventory name the open view / entity in their path (a
     // rest param that also matches the empty string), so the links point at
@@ -47,7 +49,7 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
   {
     id: "inventory",
     label: "Inventory",
-    icon: "📦",
+    icon: resolveIcon("boxes"),
     tour: TOUR_TARGETS.navInventory,
     href: (id: string) =>
       resolve("/projects/[id]/inventory/[...label]", { id, label: "" }),
@@ -55,14 +57,14 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
   {
     id: "explore",
     label: "Explore",
-    icon: "🧭",
+    icon: resolveIcon("compass"),
     tour: TOUR_TARGETS.navExplore,
     href: (id: string) => resolve("/projects/[id]/explore", { id }),
   },
   {
     id: "code",
     label: "Code",
-    icon: "📝",
+    icon: resolveIcon("file-code"),
     tour: TOUR_TARGETS.navCode,
     href: (id: string) => resolve("/projects/[id]/code", { id }),
   },
