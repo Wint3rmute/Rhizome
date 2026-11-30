@@ -100,13 +100,13 @@
     ? 'w-full md:w-[var(--pane-width)]'
     : 'w-[var(--pane-width)]'} bg-base-100 text-base-content flex flex-col min-h-0 overflow-hidden"
 >
-  <!-- Pane README: a 36px header, the title in mono label-sm muted, icon-only
+  <!-- Pane README: a 36px header, the title in Inter 13px semibold ink, icon-only
        ghost actions on the right, a line bottom edge. -->
   <header
     class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5 border-b border-line"
   >
     <h2
-      class="flex-1 min-w-0 truncate font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
+      class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold text-base-content"
     >
       {title}
     </h2>

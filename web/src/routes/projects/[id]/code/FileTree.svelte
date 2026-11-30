@@ -11,10 +11,16 @@
   import Tree from "../../../../components/Tree.svelte";
   import type { TreeNode } from "../../../../components/treeTypes";
   import {
+    builtin,
     fileCodeIcon,
     folderIcon,
     folderOpenIcon,
   } from "../../../../iconHelper";
+
+  const newFileIcon = builtin("file-plus");
+  const newFolderIcon = builtin("folder-plus");
+  const renameIcon = builtin("pencil");
+  const deleteIcon = builtin("trash");
 
   let {
     entries,
@@ -75,18 +81,20 @@
         <button
           class="text-xs text-base-content/60 hover:text-base-content"
           title="New file"
+          aria-label="New file"
           onclick={() => oncreatefile(entry.id)}
         >
-          +📄
+          <Icon icon={newFileIcon} class="h-3.5 w-3.5" />
         </button>
       {/if}
       {#if oncreatedirectory}
         <button
           class="text-xs text-base-content/60 hover:text-base-content"
           title="New folder"
+          aria-label="New folder"
           onclick={() => oncreatedirectory(entry.id)}
         >
-          +📁
+          <Icon icon={newFolderIcon} class="h-3.5 w-3.5" />
         </button>
       {/if}
     {/if}
@@ -94,18 +102,20 @@
       <button
         class="text-xs text-base-content/60 hover:text-base-content"
         title="Rename"
+        aria-label="Rename"
         onclick={() => onrename(entry.id)}
       >
-        ✎
+        <Icon icon={renameIcon} class="h-3.5 w-3.5" />
       </button>
     {/if}
     {#if ondelete}
       <button
         class="text-xs text-base-content/60 hover:text-error-ink"
         title="Delete"
+        aria-label="Delete"
         onclick={() => ondelete(entry.id)}
       >
-        🗑
+        <Icon icon={deleteIcon} class="h-3.5 w-3.5" />
       </button>
     {/if}
   {/if}

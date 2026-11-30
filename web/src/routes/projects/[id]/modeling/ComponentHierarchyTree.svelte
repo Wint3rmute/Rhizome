@@ -18,7 +18,11 @@
   // readProjectSources/compile/write logic stays in ModelingPage.svelte.
   import Tree from "../../../../components/Tree.svelte";
   import type { TreeNode } from "../../../../components/treeTypes";
-  import { resolveIcon, resolveModelIcon } from "../../../../iconHelper";
+  import {
+    builtin,
+    resolveIcon,
+    resolveModelIcon,
+  } from "../../../../iconHelper";
   import {
     buildComponentTree,
     buildSystemSubtree,
@@ -124,6 +128,8 @@
     const n = Number(entry.id);
     return Number.isNaN(n) ? null : n;
   }
+
+  const trashIcon = builtin("trash");
 </script>
 
 {#snippet compTail(entry: TreeNode)}
@@ -136,7 +142,7 @@
       aria-label={`Delete component ${components[index]?.label ?? ""}`}
       onclick={() => onDeleteComponent?.(index)}
     >
-      🗑
+      <Icon icon={trashIcon} class="h-3.5 w-3.5" />
     </button>
   {/if}
 {/snippet}
