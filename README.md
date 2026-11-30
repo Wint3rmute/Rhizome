@@ -9,6 +9,8 @@ In other words - a code-first [MBSE](https://baczek.me/mbse) tool.
 
 ![Rhizome: the lockup and tagline beside two screenshots of the app](logo/renders/video/rhizome-remotion-social.jpg)
 
+[Rhizome brandbook](https://wint3rmute.github.io/Rhizome/brandbook/)
+
 ## Core Ideas
 
 **Code-first modeling** — components, interfaces, and messages live in plain HCL

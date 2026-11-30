@@ -50,6 +50,16 @@ jobs:
           name: rhizome-book
           path: book-artifact/
 
+      - name: Build the standalone brandbook
+        run: |
+          git lfs pull --include='logo/renders/video/rhizome-intro-*.mp4' --exclude=''
+          nix run .#brandbook
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-brandbook
+          path: out/brandbook/
+
   # API reference (`cargo doc`). Was `docs` in the old monolithic workflow;
   # renamed to avoid the `docs / docs` stutter now that the workflow carries
   # the prefix. Only built for Pages, not a PR check.
@@ -84,8 +94,7 @@ jobs:
           name: rhizome-docs
           path: docs-artifact/
 
-  # Pages carries the book and the API docs only. The app is no longer
-  # published here — only `api`/`book` produce artifacts to deploy.
+  # Pages carries the book, API docs, and brandbook. The app is hosted separately.
   deploy-pages:
     needs: [api, book]
     if: ${{ github.event_name != 'pull_request' && !cancelled() &&
@@ -104,6 +113,11 @@ jobs:
         with:
           name: rhizome-book
           path: pages/book/
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-brandbook
+          path: pages/brandbook/
 
       - uses: actions/upload-pages-artifact@v3
         with:
