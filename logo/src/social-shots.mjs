@@ -38,7 +38,7 @@ export async function captureShots({ url, outdir }) {
     const base = page.url().replace(/\/(code|overview).*$/, '');
     for (const [file, out] of SHOTS) {
       await page.goto(`${base}/modeling/${file}`);
-      await page.getByText('Score:').waitFor();
+      await page.getByText(/^Score \d/).waitFor();
       await page.waitForTimeout(1500); // fit-to-view + font settle
       await page.screenshot({ path: path.join(outdir, out) });
       console.log(`wrote ${path.join(outdir, out)}`);
