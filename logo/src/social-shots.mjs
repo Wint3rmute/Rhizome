@@ -1,8 +1,9 @@
 // social-shots.mjs — real screenshots of the running app, for the social image.
 //
 // Creates a project from the Quadcopter Drone example in the app at --url,
-// opens two of its diagram views and saves a 1920x1080 PNG of each. social.mjs
-// composes them with the logo. Nothing is mocked: these are the app's own pixels.
+// opens two of its diagram views and saves a 1920x1080 PNG of each. The
+// shots feed the Remotion SocialReveal composition and the reveal video.
+// Nothing is mocked: these are the app's own pixels.
 //
 // Run through `just logo-social-shots`: it starts the dev server and provides
 // Chromium.

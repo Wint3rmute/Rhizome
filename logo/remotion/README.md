@@ -11,9 +11,13 @@ brand generators; its sources live in `logo/remotion/`.
   the two app screenshots slide up from the bottom (back first, then
   front), and the tagline fades in below.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
-  command below). A copy is committed through Git LFS under
-  `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg` poster
-  still), alongside the other brand videos.
+  command below). A copy of the social video is committed through Git LFS
+  under `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg`
+  poster still), alongside the other brand videos. That poster doubles as
+  the repo's social preview image: it is a still of `SocialReveal`'s last
+  frame, refreshed with the `still` command below (`--frame=239`) and
+  scaled to 960px wide (`ffmpeg -i still.png -vf scale=960:-1 -q:v 3
+  poster.jpg`).
 
 ## Commands
 

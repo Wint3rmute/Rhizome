@@ -11,13 +11,14 @@
 //   4.6–5.9 s  the two app screenshots slide up from the bottom into their
 //              final positions (back shot first, then the front one)
 //   5.9–6.7 s  the tagline and subline fade in
-//   6.7–7.5 s  crossfade to the committed social-preview.png and hold, so the
-//              end frame IS the social preview
+//   6.7–7.5 s  crossfade to the committed rhizome-remotion-social.jpg and
+//              hold, so the end frame IS the social preview
 //
 // Technique: everything is composited on one canvas in headless Chromium and
-// piped to ffmpeg (see video.mjs). The background (gradient + veil) is painted
-// exactly like social.mjs's CSS; the text is formed from crops of the
-// committed preview, so it is pixel-exact with zero font setup; the shots are
+// piped to ffmpeg (see video.mjs). The background (gradient + veil) matches
+// the landing page; the text is formed from crops of the committed
+// rhizome-remotion-social.jpg (the last frame of the SocialReveal Remotion
+// composition), so it is pixel-exact with zero font setup; the shots are
 // the committed PNGs with their CSS shadow/border/rounded corners baked once.
 // The logo intro is procedural (WebGL SDF, shader copied from intro.mjs —
 // if this graduates from experiment, share that code instead).
@@ -33,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const W = 2560, H = 1280, FPS = 60, DUR = 7.5;
-// social.mjs's layout, doubled: the preview is 2560x1280.
+// The social preview's layout, doubled: the preview is 2560x1280.
 const LOCKUP = { x: 144, y: 412, w: 800, h: (800 * 194.98) / 1089.19 };
 const BACK = { x: 1200, y: 96, w: 1520, h: 855 };
 const FRONT = { x: 1080, y: 536, w: 1520, h: 855 };
@@ -264,7 +265,8 @@ export function drawReveal(k) {
     M.globalAlpha = 1;
   }
 
-  // 5. crossfade to the committed preview and hold: the end frame IS social-preview.png.
+  // 5. crossfade to the committed preview and hold: the end frame IS
+  // rhizome-remotion-social.jpg.
   const pa = clamp((t - S.PREVIEW_START) / (S.PREVIEW_END - S.PREVIEW_START));
   if (pa > 0) {
     M.globalAlpha = pa;
@@ -314,7 +316,7 @@ export function revealSetupArg(fps = FPS) {
           .readFileSync(lockupFile, 'utf8')
           .replace('<svg ', `<svg width="${LOCKUP.w}" height="${LOCKUP.h}" `),
       ).toString('base64')}`,
-    preview: dataUrl(path.join(here, '../renders/social/social-preview.png'), 'image/png'),
+    preview: dataUrl(path.join(here, '../renders/video/rhizome-remotion-social.jpg'), 'image/jpeg'),
   };
 }
 
