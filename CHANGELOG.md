@@ -41,6 +41,7 @@
 
 ### Refactor
 
+- **logo**: make the Remotion end frame the social preview
 - **logo**: single-source brand SVGs and shots in logo/remotion/public
 - **logo**: single-source the landing gradient in logo/remotion/public
 
