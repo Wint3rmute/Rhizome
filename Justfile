@@ -170,12 +170,6 @@ assets input="web/vrt/__screenshots__/pages-landing--no-projects--light.png":
 assets-check:
     nix run .#assets-check
 
-# Renders the animated-gradient logo videos (Full HD MP4, light + dark) into
-# logo/renders/video/. Extra args go to logo/src/gradient.mjs, e.g.:
-#   just logo-video --variant dark --seconds 4
-logo-video *args:
-    nix run .#logo-video -- {{args}}
-
 # Renders the logo intro animation (Full HD MP4, 5 s, light + dark) into
 # logo/renders/video/. Extra args go to logo/src/intro.mjs, e.g.:
 #   just logo-intro --variant dark --fps 30

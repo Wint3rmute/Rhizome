@@ -164,7 +164,6 @@ let
     assets = [ imagemagick nodejs playwright-driver.browsers coreutils bash ];
     "assets-check" = [ imagemagick nodejs diffutils coreutils bash ];
     "assets-verify" = [ imagemagick git coreutils bash ];
-    "logo-video" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
     remotion = [ nodejs coreutils bash ];
@@ -635,30 +634,11 @@ let
       '';
     };
 
-    # Renders the animated-gradient logo videos (logo/renders/video/, Full HD
-    # H.264, light + dark) with headless Chromium and ffmpeg. Not part of
-    # `assets`: video encodes aren't byte-reproducible, so they can't be
-    # freshness-checked like the SVGs. Extra args go to logo/src/gradient.mjs,
-    # e.g. `nix run .#logo-video -- --variant dark --seconds 4`.
-    logo-video = write {
-      name = "logo-video";
-      runtimeInputs = taskInputs."logo-video";
-      text = ''
-        set -euo pipefail
-      '' + playwrightEnv + ''
-        # gradient.mjs loads Playwright from web/ (pinned to the nix browsers).
-        if [ ! -d web/node_modules/playwright ]; then
-          npm ci --prefix web --no-audit --no-fund
-        fi
-        cd logo
-        node src/gradient.mjs --outdir renders/video "$@"
-      '';
-    };
-
     # Renders the logo intro (logo/renders/video/rhizome-intro-*.mp4): the
     # network sprouts, breathes and settles into the mark, then the wordmark
     # appears and the lockup holds. Full HD, 5 s, light + dark. Same toolchain
-    # and same caveat as `logo-video`: not part of `assets`.
+    # as the other video tasks; not part of `assets` since video encodes
+    # aren't byte-reproducible and can't be freshness-checked like the SVGs.
     logo-intro = write {
       name = "logo-intro";
       runtimeInputs = taskInputs."logo-intro";
