@@ -4,11 +4,6 @@ Remotion compositions for Rhizome, built from the brand assets in `logo/`
 (see `logo/README.md`). The project shares `logo/package.json` with the
 brand generators; its sources live in `logo/remotion/`.
 
-- Composition `RhizomeIntro` (`src/Composition.tsx`): 1920×1080, 30 fps,
-  300 frames (10 s). The molecule mark
-  (`logo/remotion/public/molecule-ref-white.svg`, also the Remotion
-  project's static asset since it serves files from `public/`)
-  springs in, "Rhizome" rises letter by letter, then the subtitle fades in.
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). A Remotion staging of `logo/src/social-reveal.mjs`:
   the landing gradient fades in, the mark springs in large and centered
@@ -16,10 +11,9 @@ brand generators; its sources live in `logo/remotion/`.
   the two app screenshots slide up from the bottom (back first, then
   front), and the tagline fades in below.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
-  command below). Copies are committed through Git LFS under
-  `logo/renders/video/` (`rhizome-remotion-title.mp4`,
-  `rhizome-remotion-social.mp4`, each with a `.jpg` poster still),
-  alongside the other brand videos.
+  command below). A copy is committed through Git LFS under
+  `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg` poster
+  still), alongside the other brand videos.
 
 ## Commands
 
@@ -66,8 +60,7 @@ nix develop --command bash -c '\
     --binaries-directory=/tmp/remotion-nix-bin'
 ```
 
-Composition IDs: `RhizomeIntro` → `remotion/out/first-video.mp4`,
-`SocialReveal` → `remotion/out/social-reveal.mp4`.
+Composition ID: `SocialReveal` → `remotion/out/social-reveal.mp4`.
 
 **Render a still** (no ffmpeg involved, useful for quick checks):
 
