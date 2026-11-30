@@ -1,156 +1,20 @@
-# Rhizome brandbook
+# Rhizome brand assets
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="remotion/public/lockup-ref-white.svg">
-    <img src="remotion/public/lockup-ref.svg" alt="Rhizome lockup: the molecule mark beside the Rhizome wordmark" width="520">
-  </picture>
-</p>
+This directory holds the source and renders for Rhizome’s logo, motion, and
+social graphics. See the [published brandbook](https://wint3rmute.github.io/Rhizome/brandbook/)
+for downloads and usage guidelines. Edit the sources in `src/` or `brandbook/`,
+not the generated files.
 
-The Rhizome logo and related materials are generated from code. Every graphic
-on this page is a build output of the scripts in `src/`. To change the brand,
-change the parameters and regenerate (see [Files](#files)).
+## Commands
 
-## The mark
+Run from the repository root:
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="remotion/public/molecule-ref-white.svg">
-    <img src="remotion/public/molecule-ref.svg" alt="The molecule mark" width="220">
-  </picture>
-</p>
-
-A rhizome is a root network with no trunk and no top. The mark draws one as a
-**molecule**: six dots joined by bars, branching out from a meeting point that
-has no dot of its own. The bars carry the structure and the dots are where it
-ends. Nothing sits at the centre.
-
-The mark is one solid shape with one closed outline. There are no strokes,
-overlaps or gaps, so it holds up as a mask, a stamp, a favicon or a cut-out.
-
-## Construction
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="renders/molecule/construction-ref-dark.svg">
-    <img src="renders/molecule/construction-ref.svg" alt="Construction drawing of the mark with its guide circles and axes" width="520">
-  </picture>
-</p>
-
-Every guide in this drawing comes out of the same code that traces the mark, so
-the drawing can't drift from the logo.
-
-The rounded inside corners give the mark its organic feel. Without them, the
-same circles and bars read as a technical diagram.
-
-## Wordmark and lockup
-
-- **Typeface:** Inter Display Bold (Inter's optical size for large text, the
-  same family as the app's UI font), converted to outlines, so no webfont is
-  needed.
-- **Tracking:** tightened by 15 font units per glyph.
-- **Mark size:** the mark is 1.18 × the cap height, centred on the middle of
-  the caps.
-- **Gap:** 0.42 × the cap height between the mark and the wordmark.
-
-## Colour
-
-The mark and the lockup are **single-colour**: black on light backgrounds,
-white on dark ones. Never split the mark into several colours. In the web app
-the mark is applied as a mask over the current text colour, so it follows the
-light and dark themes automatically.
-
-The landing page pairs the mark with a soft pastel gradient
-(`logo/remotion/public/gradient.jpg`) in butter, blush, lilac, periwinkle, teal
-and mint. Use it as a background, never inside the wordmark.
-
-## Motion
-
-**Intro.** Five seconds: the network sprouts from the hub, branches grow,
-swell and pull back, then everything settles into the mark. The mark slides
-into place and "Rhizome" rises in letter by letter, and the finished lockup
-holds.
-
-<p align="center">
-  <a href="renders/video/rhizome-intro-light.mp4">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="renders/video/rhizome-intro-dark.jpg">
-      <img src="renders/video/rhizome-intro-light.jpg" alt="Still from the intro: the network mid-growth" width="520">
-    </picture>
-  </a>
-  <br>
-  <a href="renders/video/rhizome-intro-light.mp4">Light</a> ·
-  <a href="renders/video/rhizome-intro-dark.mp4">Dark</a>
-</p>
-
-The intro is a Full HD MP4. GitHub can't play video inline in a README, so
-this is a still: click it to open the video.
-
-## Usage
-
-- **Clear space:** keep at least one dot diameter free around the mark on every
-  side.
-- **Minimum size:** 20 px tall on screen. That's the size of the web app's
-  navbar logo.
-- **Do** scale the mark uniformly and use it alone where space is tight.
-- **Don't** rotate, mirror, stretch or outline the mark, add a dot at the hub,
-  or rebuild it from the construction drawing by hand.
-
-## Files
-
-The images on this page switch to their dark-background variants when GitHub
-is in a dark theme (`<picture>` with `prefers-color-scheme`).
-
-The SVGs are build outputs: change the generators, never the SVGs. To
-regenerate:
-
-```bash
-just assets
-```
-
-This also regenerates the landing hero image and the web app's favicon
-(`web/static/favicon.svg`, the black mark on a white rounded square, plus a matching
-legacy `favicon.ico` fallback). The font comes from nixpkgs, so
-run it through `just`/nix rather than calling the scripts directly. CI runs
-`just assets-check` and fails if a committed SVG differs from what the
-generators produce.
-
-`just logo-intro` renders the 5-second logo intro (the network sprouts and
-settles into the mark, then the wordmark appears) into `renders/video/`. The
-MP4s are committed through Git LFS: re-render and commit them whenever the
-generators change, since CI does not check them.
-
-## Where generated assets live
-
-`logo/renders/` is the single source of truth for generated brand graphics.
-Other places only hold links to it, or copies that cannot be avoided:
-
-| Path | Content | Generated by |
-|---|---|---|
-| `logo/remotion/public/` | mark, lockup SVGs (also the Remotion project's static assets) and the app screenshots feeding the videos | `just assets` (`just logo-social-shots` for the shots) |
-| `logo/renders/molecule/` | construction drawing SVGs | `just assets` |
-| `logo/renders/landing/` | README/book landing hero | `just assets` |
-| `logo/renders/video/` | brand videos (Git LFS) | `just logo-intro`, Remotion renders |
-| `book/src/rhizome_landing.png`, `book/src/social-preview.jpg` | symlinks into `logo/renders/` (mdBook only serves `book/src`) | committed symlinks |
-| `web/assets/logo-mark.svg`, `web/static/favicon.{svg,ico}` | real copies: the web build only sees `web/` and cannot follow links out of it | `just assets`, checked by `assets-check` |
-| `web/vrt/__screenshots__/`, `web/src/screenshots/` | visual-test baselines and background images, owned by the tests | `just vrt-accept` |
-
-Add new generated graphics under `logo/renders/` and link to them rather than
-committing another copy.
-
-## Social preview
-
-<p align="center">
-  <img src="renders/video/rhizome-remotion-social.jpg" alt="GitHub social preview: the lockup and tagline beside two real screenshots of the app" width="640">
-</p>
-
-The image GitHub shows when the repository is shared (upload it under
-Settings → Social preview): the last frame of the `SocialReveal` Remotion
-composition. It pairs the lockup with two **real screenshots of
-the app** — the drone example's `drone-overview.hcl` view in the dark theme
-behind, and `main.hcl` in the light theme in front — on the landing gradient.
-
-Refresh it by re-rendering that frame
-(`logo/remotion/README.md` has the command) and committing the result.
-When the UI changes, run `just wasm` and `just logo-social-shots` to
-re-capture the screenshots from the running app first.
+| Command | Purpose |
+|---|---|
+| `just brandbook` | Build the standalone site; open `out/brandbook/index.html` to preview. |
+| `just assets` | Regenerate the logo SVGs, favicons, and landing hero. |
+| `just assets-check` | Check that committed generated assets are current. |
+| `just logo-intro` | Render the light and dark intro videos; commit the results through Git LFS. |
+| `just wasm` then `just logo-social-shots` | Re-capture app screenshots before refreshing the social preview. |
+| `just remotion` | Preview the video compositions. See the [Remotion guide](remotion/README.md) for render commands. |
+| `git lfs pull` | Fetch videos and other LFS assets if the checkout contains only pointers. |

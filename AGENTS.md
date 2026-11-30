@@ -134,7 +134,8 @@ use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
   `favicon.ico`) and the landing hero (`logo/renders/landing/rhizome_landing.png`). Change
   the generators in `logo/src/` or `nix/tasks.nix`, run `just assets` and commit
   the result. CI's `assets-check` fails if any of them is stale. Generated graphics live under
-  `logo/renders/`; see "Where generated assets live" in `logo/README.md`.
+  `logo/renders/`; add new renders there and link to them rather than committing
+  duplicate copies. See `logo/README.md` for the brandbook and build commands.
 - **VRT screenshots and logo videos are Git LFS files** (`.gitattributes`). If
   the checkout has no LFS content they are small text pointers, and anything
   that reads them (`just assets`, `assets-check`, VRT) fails with errors like

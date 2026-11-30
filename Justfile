@@ -138,6 +138,10 @@ book-accept:
 book-serve:
     nix run .#book-serve
 
+# Packages the standalone brandbook for Pages. Open out/brandbook/index.html.
+brandbook:
+    nix run .#brandbook
+
 # Visual regression tests: full-page screenshot of every Storybook story in
 # dark + light, diffed against web/vrt/__screenshots__/. Always writes the
 # gallery to web/vrt-report/index.html (open it straight from disk).

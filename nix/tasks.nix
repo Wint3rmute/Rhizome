@@ -158,6 +158,7 @@ let
     book = [ cargo rustc mdbook lld coreutils bash ];
     "book-accept" = [ cargo rustc mdbook lld coreutils bash ];
     "book-serve" = [ cargo rustc mdbook lld coreutils bash ];
+    brandbook = [ coreutils gnugrep bash ];
     vrt = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-accept" = [ nodejs playwright-driver.browsers imagemagick coreutils bash ];
@@ -395,6 +396,32 @@ let
         set -euo pipefail
         ${pkgs.cargo}/bin/cargo build --quiet --bin rhizome-book
         exec ${pkgs.mdbook}/bin/mdbook build book
+      '';
+    };
+
+    brandbook = write {
+      name = "brandbook";
+      runtimeInputs = taskInputs.brandbook;
+      text = ''
+        out=out/brandbook
+        public=logo/remotion/public
+        renders=logo/renders
+        videos=("$renders"/video/rhizome-intro-{light,dark}.mp4)
+
+        for video in "''${videos[@]}"; do
+          if [ ! -s "$video" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$video"; then
+            echo "Missing video data for $video. Run git lfs pull --include='logo/renders/video/rhizome-intro-*.mp4'." >&2
+            exit 1
+          fi
+        done
+
+        install -Dm644 logo/brandbook/index.html "$out/index.html"
+        install -Dm644 -t "$out/assets" \
+          "$public"/{lockup-ref,lockup-ref-white,molecule-ref,molecule-ref-white}.svg \
+          "$public/gradient.jpg" \
+          "$renders"/molecule/{construction-ref,construction-ref-dark}.svg \
+          "$renders"/video/{rhizome-intro-light,rhizome-intro-dark,rhizome-remotion-social}.jpg \
+          "''${videos[@]}"
       '';
     };
 

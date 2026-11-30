@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Rhizome’s logo, usage guidelines, and brand assets." />
+    <title>Rhizome Brandbook</title>
+    <link rel="icon" type="image/svg+xml" href="assets/molecule-ref.svg" />
+    <link rel="icon" type="image/svg+xml" href="assets/molecule-ref-white.svg" media="(prefers-color-scheme: dark)" />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+
+      body {
+        max-width: 44rem;
+        margin: 0 auto;
+        padding: 2rem 1rem;
+        font: 1rem/1.6 system-ui, sans-serif;
+      }
+
+      a {
+        color: inherit;
+        text-underline-offset: 0.2em;
+      }
+
+      nav ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        padding: 0;
+        list-style: none;
+      }
+
+      section {
+        margin-block: 3rem;
+      }
+
+      img,
+      video {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 1.5rem auto;
+      }
+
+      .dark-video {
+        display: none;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .light-video {
+          display: none;
+        }
+
+        .dark-video {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/lockup-ref-white.svg" />
+        <img
+          src="assets/lockup-ref.svg"
+          alt="Rhizome logo: the molecule mark beside the wordmark"
+          width="520"
+        />
+      </picture>
+      <h1>Rhizome Brandbook</h1>
+      <p>The Rhizome logo and its variants are generated from code. Here’s how the mark is built and how to use it.</p>
+      <nav aria-label="On this page">
+        <ul>
+          <li><a href="#mark">The mark</a></li>
+          <li><a href="#construction">Construction</a></li>
+          <li><a href="#lockup">Lockup</a></li>
+          <li><a href="#colour">Colour</a></li>
+          <li><a href="#usage">Usage</a></li>
+          <li><a href="#motion">Motion</a></li>
+          <li><a href="#social-preview">Social preview</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <section id="mark">
+        <h2>The mark</h2>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/molecule-ref-white.svg" />
+          <img
+            src="assets/molecule-ref.svg"
+            alt="Six dots joined by branching bars, with no dot at the centre"
+            width="220"
+          />
+        </picture>
+        <p>
+          A rhizome is a root network with no trunk and no top. The mark draws one as a molecule: six dots joined by
+          bars that branch from a meeting point with no dot of its own. The bars carry the structure; the dots are where
+          it ends.
+        </p>
+        <p>One solid shape, with no strokes, overlaps, or gaps, works as a mask, stamp, favicon, or cutout.</p>
+        <p>
+          Download the mark (SVG): <a href="assets/molecule-ref.svg" download>black</a> ·
+          <a href="assets/molecule-ref-white.svg" download>white</a>
+        </p>
+      </section>
+
+      <section id="construction">
+        <h2>Construction</h2>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/construction-ref-dark.svg" />
+          <img
+            src="assets/construction-ref.svg"
+            alt="Construction drawing of the mark showing guide circles and axes"
+            width="520"
+            loading="lazy"
+          />
+        </picture>
+        <p>
+          The guides come from the same code that traces the mark, so they can’t drift from the logo. Rounded inside
+          corners give the mark its organic feel. Without them, the circles and bars read as a technical diagram.
+        </p>
+      </section>
+
+      <section id="lockup">
+        <h2>Wordmark and lockup</h2>
+        <p>The lockup pairs the molecule mark with the Rhizome wordmark.</p>
+        <ul>
+          <li><strong>Typeface:</strong> Inter Display Bold, converted to outlines so no webfont is needed.</li>
+          <li><strong>Tracking:</strong> tightened by 15 font units per glyph.</li>
+          <li><strong>Mark size:</strong> 1.18 × the cap height, centred on the middle of the capitals.</li>
+          <li><strong>Gap:</strong> 0.42 × the cap height between the mark and the wordmark.</li>
+        </ul>
+        <p>
+          Download the lockup (SVG): <a href="assets/lockup-ref.svg" download>black</a> ·
+          <a href="assets/lockup-ref-white.svg" download>white</a>
+        </p>
+      </section>
+
+      <section id="colour">
+        <h2>Colour</h2>
+        <p>
+          The mark and lockup are single-colour: black on light backgrounds and white on dark ones. The app uses the
+          mark as a mask over the current text colour so it follows the theme automatically.
+        </p>
+        <img
+          src="assets/gradient.jpg"
+          alt="Pastel landing gradient in butter, blush, lilac, periwinkle, teal, and mint"
+          width="520"
+          loading="lazy"
+        />
+        <p>Use the landing gradient as a background, never inside the mark or wordmark.</p>
+      </section>
+
+      <section id="usage">
+        <h2>Usage</h2>
+        <ul>
+          <li><strong>Clear space:</strong> leave at least one dot diameter around the mark on every side.</li>
+          <li><strong>Minimum size:</strong> 20 px tall on screen, as in the app’s navbar.</li>
+          <li><strong>Do:</strong> scale the mark uniformly and use it alone where space is tight.</li>
+          <li>
+            <strong>Don’t:</strong> rotate, mirror, stretch, outline, or recolour parts of the mark, add a dot at the hub,
+            or redraw it by hand.
+          </li>
+        </ul>
+      </section>
+
+      <section id="motion">
+        <h2>Motion</h2>
+        <p>
+          In the five-second intro, the network sprouts from the hub. Its branches grow and pull back, settling into
+          the mark, then the wordmark rises into place letter by letter.
+        </p>
+        <video
+          class="light-video"
+          aria-label="Rhizome logo intro on a light background"
+          controls
+          playsinline
+          preload="none"
+          poster="assets/rhizome-intro-light.jpg"
+          width="520"
+        >
+          <source src="assets/rhizome-intro-light.mp4" type="video/mp4" />
+        </video>
+        <video
+          class="dark-video"
+          aria-label="Rhizome logo intro on a dark background"
+          controls
+          playsinline
+          preload="none"
+          poster="assets/rhizome-intro-dark.jpg"
+          width="520"
+        >
+          <source src="assets/rhizome-intro-dark.mp4" type="video/mp4" />
+        </video>
+        <p>
+          Download the Full HD intro (MP4): <a href="assets/rhizome-intro-light.mp4" download>light</a> ·
+          <a href="assets/rhizome-intro-dark.mp4" download>dark</a>
+        </p>
+      </section>
+
+      <section id="social-preview">
+        <h2>Social preview</h2>
+        <img
+          src="assets/rhizome-remotion-social.jpg"
+          alt="Rhizome’s lockup and tagline next to light and dark screenshots of the app"
+          width="640"
+          loading="lazy"
+        />
+        <p>
+          When the repository is shared, GitHub shows the last frame of the <code>SocialReveal</code> animation. The
+          lockup sits beside two real app screenshots on the landing gradient: the dark overview of the drone example
+          behind its light system view.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <p><a href="https://github.com/Wint3rmute/Rhizome/tree/main/logo">Brand sources and build commands</a></p>
+    </footer>
+  </body>
+</html>
