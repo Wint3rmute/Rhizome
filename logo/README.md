@@ -161,8 +161,8 @@ committing another copy.
 
 The 1280×640 image GitHub shows when the repository is shared (upload it under
 Settings → Social preview). It pairs the lockup with two **real screenshots of
-the app**, the drone example's `drone-overview.hcl` and `main.hcl` views, on the
-landing gradient.
+the app** — the drone example's `drone-overview.hcl` view in the dark theme
+behind, and `main.hcl` in the light theme in front — on the landing gradient.
 
 `just assets` composes it from the committed screenshots in
 `renders/social/shots/`. When the UI changes, run `just wasm` and

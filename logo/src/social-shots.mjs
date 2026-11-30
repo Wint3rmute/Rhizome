@@ -17,10 +17,12 @@ import path from 'node:path';
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 
-// [diagram file in the drone example, output name]
+// [diagram file in the drone example, output name, color scheme]
+// The social preview layers the overview behind the main view, so the back
+// shot is captured in the dark theme for contrast while the front stays light.
 export const SHOTS = [
-  ['drone-overview.hcl', 'drone-overview.png'],
-  ['main.hcl', 'drone-main.png'],
+  ['drone-overview.hcl', 'drone-overview.png', 'dark'],
+  ['main.hcl', 'drone-main.png', 'light'],
 ];
 
 export async function captureShots({ url, outdir }) {
@@ -36,9 +38,17 @@ export async function captureShots({ url, outdir }) {
     await page.getByRole('button', { name: /Quadcopter Drone/ }).dispatchEvent('click');
     await page.waitForURL(/\/projects\/[^/]+\/(code|overview)/);
     const base = page.url().replace(/\/(code|overview).*$/, '');
-    for (const [file, out] of SHOTS) {
+    for (const [file, out, theme = 'light'] of SHOTS) {
+      // Fresh profile = "auto" selection, so the resolved theme follows the
+      // emulated media. Set it before navigation so first paint is already
+      // in the right theme (no mid-life Monaco re-theme).
+      await page.emulateMedia({ colorScheme: theme });
       await page.goto(`${base}/modeling/${file}`);
       await page.getByText(/^Score \d/).waitFor();
+      await page.waitForFunction(
+        (t) => document.documentElement.dataset.theme === t,
+        theme,
+      );
       await page.waitForTimeout(1500); // fit-to-view + font settle
       await page.screenshot({ path: path.join(outdir, out) });
       console.log(`wrote ${path.join(outdir, out)}`);
