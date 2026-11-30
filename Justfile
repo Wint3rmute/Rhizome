@@ -191,7 +191,7 @@ examples-readme:
 logo-social-shots *args:
     nix run .#logo-social-shots -- {{args}}
 
-# Renders the social preview reveal animation (2560x1280 MP4, 8.5 s) into
+# Renders the social preview reveal animation (2560x1280 MP4, 7.5 s) into
 # logo/renders/video/. Extra args go to logo/src/social-reveal.mjs.
 logo-social-reveal *args:
     nix run .#logo-social-reveal -- {{args}}

@@ -1,16 +1,17 @@
-// social-reveal.mjs — an 8.5 s reveal animation of the GitHub social preview.
+// social-reveal.mjs — a 7.5 s reveal animation of the GitHub social preview.
 //
 //   0.0–0.4 s  the landing gradient fades in
-//   0.0–5.0 s  the logo intro replays at the lockup's final spot: the network
+//   0.0–3.3 s  the logo intro replays at 1.5x, LARGE and centered: the network
 //              sprouts, breathes and settles into the exact mark (the same
-//              fixed-step spring simulation as intro.mjs, so it is identical),
+//              fixed-step spring simulation as intro.mjs, sampled faster),
 //              then the wordmark rises letter by letter
-//   5.0–5.3 s  the settled lockup crossfades to the committed lockup SVG and
-//              freezes — the logo is now pixel-exact
-//   5.3–6.6 s  the two app screenshots slide up from the bottom into their
+//   3.5–4.3 s  the whole lockup shrinks and moves to its final spot
+//   4.3–4.6 s  it crossfades to the committed lockup SVG and freezes —
+//              pixel-exact from here on
+//   4.6–5.9 s  the two app screenshots slide up from the bottom into their
 //              final positions (back shot first, then the front one)
-//   6.6–7.4 s  the tagline and subline fade in
-//   7.4–8.5 s  crossfade to the committed social-preview.png and hold, so the
+//   5.9–6.7 s  the tagline and subline fade in
+//   6.7–7.5 s  crossfade to the committed social-preview.png and hold, so the
 //              end frame IS the social preview
 //
 // Technique: everything is composited on one canvas in headless Chromium and
@@ -18,8 +19,8 @@
 // exactly like social.mjs's CSS; the text is formed from crops of the
 // committed preview, so it is pixel-exact with zero font setup; the shots are
 // the committed PNGs with their CSS shadow/border/rounded corners baked once.
-// Only the logo intro is procedural (WebGL SDF, copied from intro.mjs's page
-// renderer — if this graduates from experiment, share that code instead).
+// The logo intro is procedural (WebGL SDF, shader copied from intro.mjs —
+// if this graduates from experiment, share that code instead).
 //
 //   node src/social-reveal.mjs --out renders/video/rhizome-social-reveal.mp4
 
@@ -31,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-const W = 2560, H = 1280, FPS = 60, DUR = 8.5;
+const W = 2560, H = 1280, FPS = 60, DUR = 7.5;
 // social.mjs's layout, doubled: the preview is 2560x1280.
 const LOCKUP = { x: 144, y: 412, w: 800, h: (800 * 194.98) / 1089.19 };
 const BACK = { x: 1200, y: 96, w: 1520, h: 855 };
@@ -40,10 +41,14 @@ const RADIUS = 20;
 const TAG = { x: 120, y: 570, w: 940, h: 200 };
 const SUB = { x: 120, y: 800, w: 940, h: 70 };
 
-// intro phase timings, as intro.mjs (no slide: the mark grows in place).
+// intro phase timings in INTRO time (the sim runs at 1.5x: tau = min(t*1.5, 5)).
 const FADE_START = 2.9, FADE_END = 3.3;
 const TEXT_START = 3.7, LETTER_DUR = 0.45, LETTER_STAGGER = 0.06;
-const RISE_PX = 45;
+// staging in VIDEO time.
+const MOVE_START = 3.5, MOVE_END = 4.3;
+const SHOT_DUR = 2 / 3, BACK_START = 4.6, FRONT_START = 5.2;
+const TEXT_FADE_START = 5.9, TEXT_FADE_END = 6.7, TEXT_RISE_PX = 24;
+const PREVIEW_START = 6.7, PREVIEW_END = 7.0;
 
 const dataUrl = (file, mime) =>
   `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
@@ -167,13 +172,22 @@ export function drawReveal(k) {
   M.fillStyle = veil; M.fillRect(0, 0, W, H);
   M.globalAlpha = 1;
 
-  // 2. the logo intro at the lockup's final spot (white coverage on `layer`,
-  //    tinted to ink, drawn over the gradient).
-  const showIntro = t < 5.4;
-  if (showIntro && M.globalAlpha > 0) {
-    const fi = Math.min(S.frames.length - 1, Math.floor(t * S.fps));
+  // 2. the logo intro, LARGE and centered, at 1.5x (tau = intro time).
+  //    The whole lockup then shrinks+moves to its final spot as one rigid
+  //    map, crossfades to the committed SVG and freezes.
+  const tau = Math.min(t * 1.5, 5.0);
+  const mp = clamp((t - S.MOVE_START) / (S.MOVE_END - S.MOVE_START));
+  const me = mp * mp * (3 - 2 * mp); // smoothstep: gentle departure + arrival
+  const Sc = S.smC.s + (S.smF.s - S.smC.s) * me;
+  const Ox = S.smC.ox + (S.smF.ox - S.smC.ox) * me;
+  const Oy = S.smC.oy + (S.smF.oy - S.smC.oy) * me;
+  const mark = { s: S.markSvg.s * Sc, tx: S.markSvg.tx * Sc + Ox, ty: S.markSvg.ty * Sc + Oy };
+  const text = { s: Sc, tx: S.textX * Sc + Ox, ty: Oy };
+  const showIntro = t < S.MOVE_END + 0.3;
+  if (showIntro) {
+    const fi = Math.min(S.frames.length - 1, Math.floor(tau * S.fps));
     const f = S.frames[fi];
-    const fade = clamp((t - S.FADE_START) / (S.FADE_END - S.FADE_START));
+    const fade = clamp((tau - S.FADE_START) / (S.FADE_END - S.FADE_START));
     L.setTransform(1, 0, 0, 1, 0, 0);
     L.globalCompositeOperation = 'source-over';
     L.globalAlpha = 1;
@@ -187,24 +201,24 @@ export function drawReveal(k) {
     f.caps.slice(0, S.MAXK).forEach((c, i) => { K.set(c.slice(0, 4), i * 4); KW[i] = c[4]; });
     g.uniform3fv(u.C, C); g.uniform4fv(u.K, K); g.uniform1fv(u.KW, KW);
     g.uniform1i(u.nc, Math.min(f.circles.length, S.MAXC)); g.uniform1i(u.nk, Math.min(f.caps.length, S.MAXK));
-    g.uniform3f(u.X, S.mark.s, S.mark.tx, S.mark.ty); g.uniform1f(u.H, H); g.uniform1f(u.sk, 14);
+    g.uniform3f(u.X, mark.s, mark.tx, mark.ty); g.uniform1f(u.H, H); g.uniform1f(u.sk, 14);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     L.globalAlpha = 1 - fade;
     L.drawImage(S.gl, 0, 0);
     if (fade > 0) {
       L.globalAlpha = fade;
       L.fillStyle = '#fff';
-      L.setTransform(S.mark.s, 0, 0, S.mark.s, S.mark.tx, S.mark.ty);
+      L.setTransform(mark.s, 0, 0, mark.s, mark.tx, mark.ty);
       L.fill(P(S.d));
       L.setTransform(1, 0, 0, 1, 0, 0);
     }
     L.fillStyle = '#fff';
     for (let i = 0; i < S.glyphs.length; i++) {
-      const p = clamp((t - S.TEXT_START - i * S.LETTER_STAGGER) / S.LETTER_DUR);
+      const p = clamp((tau - S.TEXT_START - i * S.LETTER_STAGGER) / S.LETTER_DUR);
       if (p <= 0) continue;
       const e = easeOut(p);
       L.globalAlpha = e;
-      L.setTransform(S.text.s, 0, 0, S.text.s, S.text.tx, S.text.ty + (1 - e) * S.RISE_PX);
+      L.setTransform(text.s, 0, 0, text.s, text.tx, text.ty + (1 - e) * 0.35 * 142 * Sc);
       L.fill(P(S.glyphs[i]));
     }
     L.setTransform(1, 0, 0, 1, 0, 0);
@@ -213,7 +227,7 @@ export function drawReveal(k) {
     L.fillStyle = '#000';
     L.fillRect(0, 0, W, H);
     // Crossfade the settled sim to the committed lockup SVG, then freeze.
-    const lockAlpha = clamp((t - 5.0) / 0.3);
+    const lockAlpha = clamp((t - S.MOVE_END) / 0.3);
     if (lockAlpha < 1) {
       M.globalAlpha = 1 - lockAlpha;
       M.drawImage(S.layerEl, 0, 0);
@@ -223,7 +237,7 @@ export function drawReveal(k) {
       M.globalAlpha = lockAlpha;
       M.drawImage(S.lockup, S.LOCKUP.x, S.LOCKUP.y, S.LOCKUP.w, S.LOCKUP.h);
       M.globalAlpha = 1;
-    } else if (t >= 5.0) {
+    } else if (t >= S.MOVE_END) {
       M.drawImage(S.layerEl, 0, 0);
     }
   } else {
@@ -232,18 +246,18 @@ export function drawReveal(k) {
 
   // 3. the screenshots slide up from the bottom (back first, then front).
   const slide = (shot, baked, t0) => {
-    const p = clamp((t - t0) / 1.0);
+    const p = clamp((t - t0) / S.SHOT_DUR);
     if (p <= 0) return;
     const y = shot.y + (H - shot.y) * (1 - easeOut(p));
     M.drawImage(baked, shot.x - 110, y - 110);
   };
-  slide(S.BACK, S.bakedBack, 5.3);
-  slide(S.FRONT, S.bakedFront, 5.6);
+  slide(S.BACK, S.bakedBack, S.BACK_START);
+  slide(S.FRONT, S.bakedFront, S.FRONT_START);
 
   // 4. the tagline and subline fade in (pixel-exact crops of the preview).
-  const ta = smooth(6.6, 7.4, t);
+  const ta = smooth(S.TEXT_FADE_START, S.TEXT_FADE_END, t);
   if (ta > 0) {
-    const dy = (1 - easeOut(ta)) * 24;
+    const dy = (1 - easeOut(ta)) * S.TEXT_RISE_PX;
     M.globalAlpha = ta;
     M.drawImage(S.preview, S.TAG.x, S.TAG.y, S.TAG.w, S.TAG.h, S.TAG.x, S.TAG.y + dy, S.TAG.w, S.TAG.h);
     M.drawImage(S.preview, S.SUB.x, S.SUB.y, S.SUB.w, S.SUB.h, S.SUB.x, S.SUB.y + dy, S.SUB.w, S.SUB.h);
@@ -251,7 +265,7 @@ export function drawReveal(k) {
   }
 
   // 5. crossfade to the committed preview and hold: the end frame IS social-preview.png.
-  const pa = clamp((t - 7.4) / 0.3);
+  const pa = clamp((t - S.PREVIEW_START) / (S.PREVIEW_END - S.PREVIEW_START));
   if (pa > 0) {
     M.globalAlpha = pa;
     M.drawImage(S.preview, 0, 0);
@@ -263,21 +277,31 @@ export function drawReveal(k) {
 export function revealSetupArg(fps = FPS) {
   const lockupFile = path.join(here, '../renders/molecule/lockup-ref.svg');
   const lk = readLockup(lockupFile);
-
-  // The lockup's final placement: scale its viewBox into the reveal rect.
-  const Ls = LOCKUP.w / lk.viewBox.w;
-  const ox = LOCKUP.x - lk.viewBox.x * Ls;
-  const oy = LOCKUP.y - lk.viewBox.y * Ls;
   const sim = simulate({ fps });
+
+  // Two placements of the lockup viewBox, interpolated rigidly during the
+  // move: centered at 60% frame width (like intro.mjs's finale), then the
+  // social preview's lockup rect.
+  const vb = lk.viewBox;
+  const centeredW = 0.6 * W;
+  const sC = centeredW / vb.w;
+  const smC = { s: sC, ox: (W - centeredW) / 2 - vb.x * sC, oy: (H - vb.h * sC) / 2 - vb.y * sC };
+  const sF = LOCKUP.w / vb.w;
+  const smF = { s: sF, ox: LOCKUP.x - vb.x * sF, oy: LOCKUP.y - vb.y * sF };
 
   return {
     W, H, fps, DUR,
     LOCKUP, BACK, FRONT, TAG, SUB,
-    FADE_START, FADE_END, TEXT_START, LETTER_DUR, LETTER_STAGGER, RISE_PX,
+    FADE_START, FADE_END, TEXT_START, LETTER_DUR, LETTER_STAGGER,
+    MOVE_START, MOVE_END,
+    SHOT_DUR, BACK_START, FRONT_START,
+    TEXT_FADE_START, TEXT_FADE_END, TEXT_RISE_PX,
+    PREVIEW_START, PREVIEW_END,
     frames: sim.frames,
     d: sim.d,
-    mark: { s: lk.mark.s * Ls, tx: lk.mark.tx * Ls + ox, ty: lk.mark.ty * Ls + oy },
-    text: { s: Ls, tx: lk.textX * Ls + ox, ty: oy },
+    markSvg: lk.mark,
+    textX: lk.textX,
+    smC, smF,
     glyphs: lk.glyphs,
     gradient: dataUrl(path.join(here, '../../web/assets/landing-gradient.jpg'), 'image/jpeg'),
     back: dataUrl(path.join(here, '../renders/social/shots/drone-overview.png'), 'image/png'),
