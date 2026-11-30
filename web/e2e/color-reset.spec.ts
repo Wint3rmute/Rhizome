@@ -23,9 +23,8 @@ async function openDiagram(page, name = "E2E color reset") {
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
 }
 
-// A selected node's outline is the accent (selection is the only accent on
-// the canvas), so a model color shows on the outline once it is deselected.
-// Bottom-left: toasts stack at the bottom right.
+// Clicks an empty spot of the canvas to clear the selection. Bottom-left:
+// toasts stack at the bottom right.
 async function deselect(page) {
   const box = await page.getByTestId("diagram-canvas").boundingBox();
   if (!box) throw new Error("no canvas box");

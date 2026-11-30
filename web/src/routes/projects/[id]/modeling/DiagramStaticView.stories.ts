@@ -306,9 +306,9 @@ export const NodeVisualStyles: Story = {
     // A model color is the 1px outline, drawn from its palette token.
     await expect(styled?.getAttribute("stroke")).toBe("var(--red)");
     await expect(styled?.getAttribute("stroke-dasharray")).toBe("6 4");
-    // Selection is the only accent on the canvas: it takes over the outline
-    // (the border pattern stays).
-    await expect(dotted?.getAttribute("stroke")).toBe("var(--accent)");
+    // Selection never recolours the part: the selected node keeps its model
+    // colour and border pattern; the nested frames mark the selection.
+    await expect(dotted?.getAttribute("stroke")).toBe("var(--violet)");
     await expect(dotted?.getAttribute("stroke-dasharray")).toBe("1.5 3");
     // An uncolored node has a solid line-strong outline.
     await expect(plain?.getAttribute("stroke")).toBe("var(--line-strong)");
