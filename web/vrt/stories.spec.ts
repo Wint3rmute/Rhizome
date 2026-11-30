@@ -5,6 +5,11 @@ import { expect, type Page, test } from "@playwright/test";
 // One full-page screenshot per Storybook story per theme. The story list
 // comes from the static build's index.json, so every new story is covered
 // automatically. Opt a story out with `tags: ["no-vrt"]`.
+//
+// Every story is captured in light and dark. The opt-in Netrunner theme is
+// captured for the main pages (`Pages/*`) and for stories tagged
+// `vrt-netrunner` (the components it restyles most: the tour, the palette,
+// the navbar, toasts, the destructive modal's hazard band).
 
 interface IndexEntry {
   type: "story" | "docs";
@@ -15,6 +20,14 @@ interface IndexEntry {
 }
 
 const THEMES = ["dark", "light"] as const;
+const NETRUNNER = "netrunner";
+
+function themesFor(story: IndexEntry): readonly string[] {
+  const netrunner =
+    story.title.startsWith("Pages/") ||
+    (story.tags ?? []).includes("vrt-netrunner");
+  return netrunner ? [...THEMES, NETRUNNER] : THEMES;
+}
 const INDEX = resolve(import.meta.dirname, "../storybook-static/index.json");
 
 function loadStories(): IndexEntry[] {
@@ -281,7 +294,7 @@ async function storyViewport(page: Page): Promise<string | undefined> {
 }
 
 for (const story of loadStories()) {
-  for (const theme of THEMES) {
+  for (const theme of themesFor(story)) {
     // Title format is relied on by galleryReporter.ts and `just vrt-accept`.
     test(`${story.id} ${theme}`, async ({ page }, testInfo) => {
       testInfo.annotations.push(
@@ -290,7 +303,10 @@ for (const story of loadStories()) {
         { type: "theme", description: theme },
       );
 
-      await page.emulateMedia({ colorScheme: theme });
+      // Netrunner is a dark-grounded theme.
+      await page.emulateMedia({
+        colorScheme: theme === "light" ? "light" : "dark",
+      });
       await settleThemeEarly(page, theme);
       await page.goto(
         `/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,

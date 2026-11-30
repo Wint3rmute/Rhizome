@@ -82,6 +82,7 @@ export const SelectivePort: Story = {
 // A port another connection uses: it stays while the selected unshared port
 // goes, and the dialog says which is which.
 export const SharedPort: Story = {
+  tags: ["vrt-netrunner"],
   args: {
     request: {
       ...siblings,

@@ -217,11 +217,10 @@ export const ModelingPreview: Story = {
   ...stepStory("overview", "tour-modeling-preview", "Up next: Modeling"),
   tags: ["no-vrt"],
 };
-export const ModelingCanvas: Story = stepStory(
-  "modeling",
-  "tour-diagrams-canvas",
-  "Modeling: the core tool",
-);
+export const ModelingCanvas: Story = {
+  ...stepStory("modeling", "tour-diagrams-canvas", "Modeling: the core tool"),
+  tags: ["vrt-netrunner"],
+};
 export const ModelingSidebar: Story = stepStory(
   "modeling",
   "tour-diagrams-sidebar",
