@@ -7,6 +7,7 @@ import {
   nearestPortSpot,
   unionBox,
 } from "./geometry";
+import { TRANSITION_MS_DEFAULT } from "../../../../transitionSetting";
 import type {
   DiagramEdge,
   DiagramNode,
@@ -14,7 +15,8 @@ import type {
   DiagramScene,
 } from "./scene";
 
-export const TRANSITION_MS = 320;
+// The tween length when a caller passes none: the Settings default.
+export const TRANSITION_MS = TRANSITION_MS_DEFAULT;
 // Fraction of the viewport a fitted diagram fills. The single source of truth
 // for every zoom-to-fill / fit-on-switch path (modeling, explore, inventory).
 export const FIT_FRACTION = 0.9;

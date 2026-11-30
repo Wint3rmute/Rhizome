@@ -108,9 +108,9 @@ test("reset to default restores the diagram transition time", async ({
   await expect(reset).toBeEnabled();
   await reset.click();
 
-  await expect(page.locator("input#settings-transition")).toHaveValue("320");
+  await expect(page.locator("input#settings-transition")).toHaveValue("500");
   await expect(page.getByTestId("settings-transition-value")).toContainText(
-    "320 ms",
+    "500 ms",
   );
   await expect(reset).toBeDisabled();
   await expect
@@ -118,7 +118,7 @@ test("reset to default restores the diagram transition time", async ({
       async () =>
         await page.evaluate((k) => localStorage.getItem(k), TRANSITION_KEY),
     )
-    .toBe("320");
+    .toBe("500");
 });
 
 test("a corrupt stored transition falls back to the default", async ({
@@ -130,7 +130,7 @@ test("a corrupt stored transition falls back to the default", async ({
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Open settings" }).click();
-  await expect(page.locator("input#settings-transition")).toHaveValue("320");
+  await expect(page.locator("input#settings-transition")).toHaveValue("500");
 });
 
 test("guided tour starts from settings", async ({ page }) => {

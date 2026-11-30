@@ -7,6 +7,12 @@ import {
   TRANSITION_MS_MIN,
 } from "./transitionSetting";
 
+describe("TRANSITION_MS_DEFAULT", () => {
+  it("is half a second", () => {
+    expect(TRANSITION_MS_DEFAULT).toBe(500);
+  });
+});
+
 describe("parseTransitionMs", () => {
   it("defaults when nothing is stored", () => {
     expect(parseTransitionMs(null)).toBe(TRANSITION_MS_DEFAULT);
