@@ -852,6 +852,12 @@ body.pane-dragging * {
       font-family: var(--font-sans);
       font-weight: 500;
     }
+    /* daisyUI's tabs-border draws its own 80%-wide rounded bar via ::before,
+       which stacks on our border-bottom and reads as a "hat". Drop it so the
+       indicator is just the plain full-width border. */
+    .tab::before {
+      display: none;
+    }
     .tab:hover {
       color: var(--ink);
     }
