@@ -6,8 +6,8 @@ brand generators; its sources live in `logo/remotion/`.
 
 - Composition `RhizomeIntro` (`src/Composition.tsx`): 1920×1080, 30 fps,
   300 frames (10 s). The molecule mark
-  (`logo/renders/molecule/molecule-ref-white.svg`, copied to
-  `public/molecule-white.svg` since Remotion serves assets from `public/`)
+  (`logo/remotion/public/molecule-ref-white.svg`, also the Remotion
+  project's static asset since it serves files from `public/`)
   springs in, "Rhizome" rises letter by letter, then the subtitle fades in.
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). A Remotion staging of `logo/src/social-reveal.mjs`:

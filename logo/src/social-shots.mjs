@@ -7,7 +7,7 @@
 // Run through `just logo-social-shots`: it starts the dev server and provides
 // Chromium.
 //
-//   node src/social-shots.mjs --url http://localhost:5199 --outdir renders/social/shots
+//   node src/social-shots.mjs --url http://localhost:5199 --outdir remotion/public
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -62,5 +62,5 @@ const isCLI = typeof process !== 'undefined' && process.argv && import.meta.url 
 if (isCLI) {
   const args = process.argv.slice(2);
   const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
-  await captureShots({ url: opt('url', 'http://localhost:5199'), outdir: opt('outdir', 'renders/social/shots') });
+  await captureShots({ url: opt('url', 'http://localhost:5199'), outdir: opt('outdir', 'remotion/public') });
 }

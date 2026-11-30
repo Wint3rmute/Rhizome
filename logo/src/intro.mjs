@@ -367,7 +367,7 @@ if (isCLI) {
     await renderIntro({
       variant, out,
       width: +get('width', 1920), height: +get('height', 1080), fps: +get('fps', 60),
-      lockupFile: get('lockup', new URL('../renders/molecule/lockup-ref.svg', import.meta.url).pathname),
+      lockupFile: get('lockup', new URL('../remotion/public/lockup-ref.svg', import.meta.url).pathname),
     });
     console.log(`wrote ${out} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB)`);
   }
