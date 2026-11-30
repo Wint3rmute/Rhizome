@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: add the opt-in Netrunner theme, acid lime and ultramarine on black, to the theme picker
 - **logo**: render the social preview at double resolution
 - **logo**: show the social preview's back screenshot in the dark theme
 - **web**: set the component tree, pane headers and canvas toolbar in the sans font with compact tree rows
