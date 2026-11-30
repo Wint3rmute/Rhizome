@@ -77,33 +77,3 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
 `nix run .#test-e2e` (part of `just test`) passes.
-
----
-
-## Task — Design 0.17.0, stage 5 (optional): Marathon theme
-
-Optional stage 5 of the 0.17.0 design system
-(<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>, "0.17.0 rollout" and the
-brand book's "Marathon theme" section). Needs stage 4 merged. Adds an opt-in
-third theme, `marathon`, next to `light` and `dark`: acid lime and electric
-ultramarine on black, uppercase Archivo titles, hard offset shadows and the
-Motifs component's markers.
-
-1. `web/src/app.css`: add a third daisyUI theme `marathon` from the `marathon`
-   values in the design system's `tokens.json` (`--color-secondary` →
-   `electric`, `--color-neutral` → `chrome`), including the five tokens light and
-   dark map onto existing colours (`chrome`, `on-chrome`, `electric`,
-   `on-electric`, `accent-fill-edge`).
-2. Copy the `[data-theme="marathon"]` block from the design system's
-   `components/bundle.css` into `app.css` as-is; light and dark must not change.
-3. Self-host Archivo (`@fontsource-variable/archivo`, its "standard" files carry
-   the weight and width axes) and Silkscreen (`@fontsource/silkscreen`), pinned
-   in `web/package-lock.json`.
-4. `web/src/theme.ts`: `ThemeSelection` gains `"marathon"`, never chosen by
-   `"auto"`; `chromeColorFor` returns `#0a0a0a` for it. Update its tests.
-5. Add a Marathon option to the theme picker in Settings, and the destructive
-   modals' hazard band (hidden outside Marathon).
-
-**Done when:** Marathon can be selected and persists across reloads, light and
-dark VRT baselines are unchanged, and Marathon baselines exist for the main
-pages (`just vrt`, every diff reviewed, `just vrt-accept`).
