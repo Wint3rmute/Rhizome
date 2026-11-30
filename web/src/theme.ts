@@ -5,17 +5,32 @@
 //
 // A theme has two distinct concepts:
 //   - selection: what the user has chosen — "auto" (follow the browser),
-//     or an explicit pin to "light"/"dark". This is what gets persisted.
-//   - resolved: the concrete theme actually applied to the page
-//     ("light"/"dark"). daisyUI never sees "auto" in <html data-theme>.
+//     or an explicit pin to "light", "dark" or "netrunner". This is what gets
+//     persisted.
+//   - resolved: the concrete theme actually applied to the page. daisyUI
+//     never sees "auto" in <html data-theme>.
+//
+// Netrunner is the opt-in third theme (acid lime and ultramarine on black):
+// only an explicit pin applies it, "auto" never resolves to it, and it counts
+// as a dark theme wherever the code needs to pick a light or dark variant.
 
-export type ThemeSelection = "auto" | "light" | "dark";
-export type ResolvedTheme = "light" | "dark";
+export type ResolvedTheme = "light" | "dark" | "netrunner";
+export type ThemeSelection = "auto" | ResolvedTheme;
 
 export const THEME_STORAGE_KEY = "THEME";
 
 export function isThemeSelection(value: unknown): value is ThemeSelection {
-  return value === "auto" || value === "light" || value === "dark";
+  return (
+    value === "auto" ||
+    value === "light" ||
+    value === "dark" ||
+    value === "netrunner"
+  );
+}
+
+/** Whether a theme is drawn on a dark ground (dark and Netrunner). */
+export function isDarkTheme(theme: ResolvedTheme): boolean {
+  return theme !== "light";
 }
 
 /**
@@ -51,7 +66,7 @@ export function resolveTheme(
  * applied — switching away from auto is what makes the choice explicit.
  */
 export function nextSelectionOnToggle(resolved: ResolvedTheme): ThemeSelection {
-  return resolved === "dark" ? "light" : "dark";
+  return isDarkTheme(resolved) ? "light" : "dark";
 }
 
 /**
@@ -63,10 +78,10 @@ export function nextSelectionOnToggle(resolved: ResolvedTheme): ThemeSelection {
  * palette could shift the toolbar. Pinning it removes the inference.
  *
  * These are the design system's `bg` token per theme (`--bg` in app.css,
- * the page ground). Literals rather than read from the CSS custom property
+ * the page ground); Netrunner shares dark's black. Literals rather than read from the CSS custom property
  * because a `<meta>` `content` has to be a literal colour string, and
  * `#RRGGBB` is the one form every browser accepts.
  */
 export function chromeColorFor(theme: ResolvedTheme): string {
-  return theme === "dark" ? "#0A0A0A" : "#F7F7F7";
+  return theme === "light" ? "#F7F7F7" : "#0A0A0A";
 }

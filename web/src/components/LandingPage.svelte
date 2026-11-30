@@ -48,7 +48,7 @@
   const cardClass =
     "card hover:bg-sunken transition-colors text-left p-5 cursor-pointer";
   const primaryCardClass =
-    "card bg-primary text-primary-content border-primary hover:bg-inverse hover:text-inverse-ink hover:border-inverse transition-colors text-left p-5 cursor-pointer";
+    "card bg-primary text-primary-content border-primary hover:bg-electric hover:text-on-electric hover:border-electric transition-colors text-left p-5 cursor-pointer";
 </script>
 
 <div class="flex-1 w-full bg-base-100 overflow-y-auto">

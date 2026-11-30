@@ -36,6 +36,8 @@
     { value: "auto", label: "Auto (follow browser)" },
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
+    // Opt-in only: "Auto" never picks it.
+    { value: "netrunner", label: "Netrunner (dark)" },
   ];
 
   function transitionLabel(ms: number): string {

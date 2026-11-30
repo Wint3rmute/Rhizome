@@ -57,6 +57,44 @@ test("settings modal edits global settings and persists them", async ({
   await expect(page.locator("input#settings-transition")).toHaveValue("1200");
 });
 
+test("the Netrunner theme can be picked and survives a reload", async ({
+  page,
+}) => {
+  // Netrunner is opt-in: "auto" never picks it, so a dark OS still gets dark.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.locator("select#settings-theme").selectOption("netrunner");
+  await expect(html).toHaveAttribute("data-theme", "netrunner");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate((k) => localStorage.getItem(k), THEME_KEY),
+    )
+    .toBe("netrunner");
+  // The theme's own tokens apply: acid-lime accent, black browser chrome.
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim(),
+    ),
+  ).toBe("#c6ff00");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#0A0A0A",
+  );
+
+  // The pre-paint script restores it before the app boots.
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "netrunner");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await expect(page.locator("select#settings-theme")).toHaveValue("netrunner");
+});
+
 test("reset to default restores the diagram transition time", async ({
   page,
 }) => {

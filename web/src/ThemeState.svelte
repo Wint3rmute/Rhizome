@@ -4,10 +4,11 @@
   // \u2014 any component can import and read/toggle it without prop-drilling.
   //
   // Two levels of state:
-  //   - `selection` ("auto" | "light" | "dark") is what the user has chosen;
+  //   - `selection` ("auto" | "light" | "dark" | "netrunner") is what the
+  //     user has chosen;
   //     "auto" (the default) means "follow the browser's preference". Only a
   //     manual interaction pins a concrete value.
-  //   - `resolved` ("light" | "dark") is what is actually applied to the
+  //   - `resolved` ("light" | "dark" | "netrunner") is what is actually applied to the
   //     page; daisyUI never sees "auto" in <html data-theme>.
   //
   // The pure logic lives in ./theme.ts so it can be unit-tested without a
@@ -86,12 +87,12 @@
     if (meta.content !== next) meta.content = next;
   }
 
-  /** The theme currently applied to the page ("light" | "dark"). */
+  /** The theme currently applied to the page ("light" | "dark" | "netrunner"). */
   export function getTheme(): ResolvedTheme {
     return resolve();
   }
 
-  /** The user's selection ("auto" | "light" | "dark"). */
+  /** The user's selection ("auto" | "light" | "dark" | "netrunner"). */
   export function getSelection(): ThemeSelection {
     return selection;
   }

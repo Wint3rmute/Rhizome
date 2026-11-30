@@ -63,7 +63,7 @@ export default {
     // every component with the selected theme's colors — not just the
     // preview background.
     withThemeByDataAttribute({
-      themes: { dark: "dark", light: "light" },
+      themes: { dark: "dark", light: "light", netrunner: "netrunner" },
       defaultTheme: "dark",
     }),
     withProjectModel,

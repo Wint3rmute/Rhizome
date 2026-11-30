@@ -217,7 +217,7 @@
                 tabindex="-1"
                 class="flex items-center gap-2.5 w-full px-2.5 py-1.5 text-left transition-colors {highlightedIndex ===
                 i
-                  ? 'bg-inverse text-inverse-ink'
+                  ? 'bg-electric text-on-electric'
                   : 'hover:bg-sunken text-base-content'}"
                 onmouseenter={() => (highlightedIndex = i)}
                 onmousedown={() => handleSelect(name)}

@@ -68,7 +68,7 @@
     <button
       type="button"
       role="menuitem"
-      class="flex h-7 w-full items-center justify-between gap-4 px-2 text-[13px] outline-none hover:bg-sunken focus-visible:bg-inverse focus-visible:text-inverse-ink {item.dangerous
+      class="flex h-7 w-full items-center justify-between gap-4 px-2 text-[13px] outline-none hover:bg-sunken focus-visible:bg-electric focus-visible:text-on-electric {item.dangerous
         ? 'text-error-ink'
         : 'text-base-content'}"
       onclick={() => {

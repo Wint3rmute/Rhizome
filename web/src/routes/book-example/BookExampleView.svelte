@@ -4,6 +4,7 @@
   import { componentKeyIndex } from "../../modelKeys";
   import { staticPortsByIndex } from "../../modelView";
   import { getTheme, toggleTheme } from "../../ThemeState.svelte";
+  import { isDarkTheme } from "../../theme";
   import { getWarningLevel } from "../../WarningLevelState.svelte";
   import {
     compile_system,
@@ -380,10 +381,10 @@
       </div>
       <button
         class="btn btn-ghost btn-sm btn-square shrink-0 ml-auto"
-        title={getTheme() === "dark"
+        title={isDarkTheme(getTheme())
           ? "Switch to light theme"
           : "Switch to dark theme"}
-        aria-label={getTheme() === "dark"
+        aria-label={isDarkTheme(getTheme())
           ? "Switch to light theme"
           : "Switch to dark theme"}
         type="button"
@@ -391,7 +392,7 @@
           toggleTheme();
         }}
       >
-        {#if getTheme() === "dark" && moonIcon}
+        {#if isDarkTheme(getTheme()) && moonIcon}
           <Icon icon={moonIcon} width="16" height="16" />
         {:else if sunIcon}
           <Icon icon={sunIcon} width="16" height="16" />

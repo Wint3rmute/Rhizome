@@ -4,6 +4,12 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
+/* The Netrunner theme's faces: Archivo with its weight and width axes (the
+   "standard" files), and Silkscreen for decorative pixel status words. Only
+   the subsets a page renders are downloaded, so light and dark never fetch
+   them. */
+@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource/silkscreen/400.css";
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
@@ -92,6 +98,44 @@
   --noise: 0;
 }
 
+/* Netrunner: opt-in, dark-grounded. Secondary is the electric flood colour
+   and neutral the black chrome, per the brand book. */
+@plugin "daisyui/theme" {
+  name: "netrunner";
+  default: false;
+  prefersdark: false;
+  color-scheme: dark;
+  --root-bg: var(--bg);
+  --color-base-100: var(--surface);
+  --color-base-200: var(--bg);
+  --color-base-300: var(--line);
+  --color-base-content: var(--ink);
+  --color-primary: var(--accent-fill);
+  --color-primary-content: var(--on-accent);
+  --color-secondary: var(--electric);
+  --color-secondary-content: var(--on-electric);
+  --color-accent: var(--ink);
+  --color-accent-content: var(--inverse-ink);
+  --color-neutral: var(--chrome);
+  --color-neutral-content: var(--on-chrome);
+  --color-info: var(--accent);
+  --color-info-content: var(--inverse-ink);
+  --color-success: var(--success-solid);
+  --color-success-content: var(--on-status);
+  --color-warning: var(--warning-solid);
+  --color-warning-content: var(--on-status);
+  --color-error: var(--error-solid);
+  --color-error-content: var(--on-status);
+  --radius-selector: 0;
+  --radius-field: 0;
+  --radius-box: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
 /* Design tokens, light. Dark is also the fallback for a page without
    data-theme, matching daisyUI's default theme above; its `:where(:root)`
    has no specificity, so it never beats `[data-theme="light"]`. */
@@ -132,6 +176,15 @@
   --shadow-overlay:
     0 16px 40px -12px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04);
   --focus-ring: 0 0 0 2px #f7f7f7, 0 0 0 4px #0a5cff;
+  /* Roles the Netrunner theme colours; here they map onto existing tokens,
+     so nothing changes in light. */
+  --chrome: #fcfcfc;
+  --on-chrome: #0d0d0d;
+  --chrome-edge: #e3e3e3;
+  --chrome-edge-width: 1px;
+  --electric: #0d0d0d;
+  --on-electric: #f7f7f7;
+  --accent-fill-edge: #0a5cff;
 }
 
 :where(:root),
@@ -171,6 +224,61 @@
   --shadow-overlay:
     0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #6aa1ff;
+  --chrome: #121212;
+  --on-chrome: #ededed;
+  --chrome-edge: #232323;
+  --chrome-edge-width: 1px;
+  --electric: #ededed;
+  --on-electric: #0a0a0a;
+  --accent-fill-edge: #2563eb;
+}
+
+/* Design tokens, Netrunner: the opt-in third theme. Black machine housing,
+   acid lime (accent, primary, current) and electric ultramarine (the flood
+   colour for highlighted rows and hovers). Never chosen by "auto". */
+[data-theme="netrunner"] {
+  --bg: #0a0a0a;
+  --surface: #131313;
+  --sunken: #1c1c1c;
+  --line: #2a2a2a;
+  --line-strong: #3f3f3f;
+  --ink: #f0f2ea;
+  --muted: #a3a69c;
+  --inverse: #f0f2ea;
+  --inverse-ink: #0a0a0a;
+  --accent: #c6ff00;
+  --accent-fill: #c6ff00;
+  --on-accent: #0a0a0a;
+  --accent-tint: #282f11;
+  --success: #00e070;
+  --success-tint: #0f2a1b;
+  --warning: #ffb000;
+  --warning-tint: #2c2210;
+  --error: #ff5c5c;
+  --error-tint: #311513;
+  --on-status: #0a0a0a;
+  --success-solid: #00d66b;
+  --warning-solid: #ffa800;
+  --error-solid: #ff3b3b;
+  --blue: #7c86ff;
+  --teal: #00e0e0;
+  --green: #2ef07a;
+  --amber: #ffb000;
+  --red: #ff5252;
+  --violet: #b892ff;
+  --magenta: #ff5cc8;
+  --syntax-string: #c6ff00;
+  --syntax-number: #7c86ff;
+  --shadow-overlay: 6px 6px 0 0 rgba(0, 0, 0, 0.9);
+  --focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #c6ff00;
+  --chrome: #0a0a0a;
+  --on-chrome: #f0f2ea;
+  /* The navbar's 2px acid rule. */
+  --chrome-edge: #c6ff00;
+  --chrome-edge-width: 2px;
+  --electric: #2222ff;
+  --on-electric: #ffffff;
+  --accent-fill-edge: #c6ff00;
 }
 
 /* Theme-independent tokens. */
@@ -180,6 +288,11 @@
   --hairline: 1px;
   --border-strong: 1.5px;
   --border-emphasis: 2px;
+  --font-netrunner:
+    "Archivo Variable", Archivo, ui-sans-serif, system-ui, sans-serif;
+  --font-pixel:
+    Silkscreen, "JetBrains Mono Variable", "JetBrains Mono", ui-monospace,
+    monospace;
 }
 
 /* Tailwind utilities for the tokens daisyUI has no slot for (`text-muted`,
@@ -203,6 +316,10 @@
   --color-line-strong: var(--line-strong);
   --color-inverse: var(--inverse);
   --color-inverse-ink: var(--inverse-ink);
+  --color-electric: var(--electric);
+  --color-on-electric: var(--on-electric);
+  --color-chrome: var(--chrome);
+  --color-on-chrome: var(--on-chrome);
   --color-accent-tint: var(--accent-tint);
   --color-success-tint: var(--success-tint);
   --color-warning-tint: var(--warning-tint);
@@ -369,7 +486,8 @@ body.pane-dragging * {
   @layer rhizome {
     /* Button: square, mono uppercase. Default is a 1.5px ink outline;
        primary, inverse and danger are solid blocks; ghost has no outline.
-       Hover inverts every button to an `inverse` block. */
+       Hover floods every button with `electric` (the inverse ink block in
+       light and dark, ultramarine in Netrunner). */
     .btn {
       --size: 36px;
       --btn-p: 1rem;
@@ -416,7 +534,7 @@ body.pane-dragging * {
     }
     .btn-primary {
       --btn-bg: var(--accent-fill);
-      --btn-border: var(--accent-fill);
+      --btn-border: var(--accent-fill-edge);
       --btn-fg: var(--on-accent);
     }
     .btn-neutral {
@@ -462,9 +580,9 @@ body.pane-dragging * {
     }
     @media (hover: hover) {
       .btn:hover {
-        --btn-bg: var(--inverse);
-        --btn-border: var(--inverse);
-        --btn-fg: var(--inverse-ink);
+        --btn-bg: var(--electric);
+        --btn-border: var(--electric);
+        --btn-fg: var(--on-electric);
         color: var(--btn-fg);
       }
       .btn-neutral:hover {
@@ -769,8 +887,8 @@ body.pane-dragging * {
     }
     .menu .menu-active,
     .menu :where(li) > .menu-active {
-      background-color: var(--inverse);
-      color: var(--inverse-ink);
+      background-color: var(--electric);
+      color: var(--on-electric);
     }
     .menu-title {
       font: 500 11px/14px var(--font-mono);
@@ -960,6 +1078,170 @@ body.pane-dragging * {
     .nav-brand:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
+    }
+  }
+}
+
+/* ── Netrunner theme (design system 0.17.0, stage 5) ───────────────────────
+   The opt-in third theme: the same components on black machine housing.
+   Adapted from the `[data-theme="netrunner"]` block of the design system's
+   components/bundle.css onto the app's own class names; light and dark are
+   untouched, since every rule here except the inert motif utilities is
+   scoped to `[data-theme="netrunner"]`. Most of the theme is in its tokens
+   (`electric` floods hovers and highlighted rows, `chrome` paints the
+   navbar and status bar), so these rules only carry what tokens cannot:
+   Archivo titles, heavier labels, registration squares and the frame. */
+@layer utilities {
+  @layer rhizome {
+    /* Motif utilities (Motifs README). Inert unless used; the hazard band
+       only shows in Netrunner. */
+    .display {
+      font: 900 64px/58px var(--font-sans);
+      font-variation-settings: "wdth" 125;
+      text-transform: uppercase;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+    .pixel {
+      font-family: var(--font-pixel);
+      font-weight: 400;
+    }
+    .micro {
+      font: 500 10px/12px var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .vlabel {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+    }
+    .checker {
+      background: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%)
+        0 0 / 16px 16px;
+    }
+    .hazard {
+      display: none;
+      height: 8px;
+      flex: none;
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--warning-solid) 0 8px,
+        var(--ink) 8px 16px
+      );
+    }
+    [data-theme="netrunner"] .hazard {
+      display: block;
+    }
+
+    /* Type: Archivo everywhere Inter was; titles uppercase, heavy, widened. */
+    [data-theme="netrunner"] {
+      --font-sans: var(--font-netrunner);
+      --border-strong: 2px;
+    }
+    [data-theme="netrunner"]
+      :is(
+        .title,
+        .card-title,
+        .modal-box h3,
+        .prose h1,
+        .prose h2,
+        .stat-value
+      ) {
+      text-transform: uppercase;
+      font-weight: 800;
+      font-variation-settings: "wdth" 112;
+      letter-spacing: 0.01em;
+    }
+
+    /* Buttons, status and tags: the 2px outline (via --border-strong) and
+       heavier, wider-tracked labels. */
+    [data-theme="netrunner"] .btn {
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    /* Canvas toolbars keep their written-case labels untracked. */
+    [data-theme="netrunner"] .toolbar .btn {
+      letter-spacing: normal;
+    }
+    [data-theme="netrunner"] .btn-error {
+      --btn-border: var(--error-solid);
+    }
+    [data-theme="netrunner"] :is(.badge-success, .badge-warning, .badge-error) {
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    [data-theme="netrunner"] .badge:not(.badge-ghost, .badge-soft) {
+      border-width: var(--border-strong);
+      font-weight: 600;
+    }
+    [data-theme="netrunner"] .status-none {
+      box-shadow: inset 0 0 0 var(--border-strong) var(--ink);
+    }
+
+    /* Registration squares: 6px ink squares in the corners of framed
+       things (cards, modals, the palette). A card inside a modal is a row of
+       its frame, not a frame of its own, so only the modal gets them: rows
+       of corner marks would read before the content (Motifs README). */
+    [data-theme="netrunner"]
+      :is(.card:not(.modal-box .card), .modal-box, .palette) {
+      background-image:
+        linear-gradient(var(--ink), var(--ink)),
+        linear-gradient(var(--ink), var(--ink)),
+        linear-gradient(var(--ink), var(--ink)),
+        linear-gradient(var(--ink), var(--ink));
+      background-size: 6px 6px;
+      background-repeat: no-repeat;
+      background-position:
+        left top,
+        right top,
+        left bottom,
+        right bottom;
+    }
+    [data-theme="netrunner"] .card {
+      border-color: var(--line-strong);
+    }
+
+    /* Navbar: black chrome with a 2px lime rule; the brand in wide black
+       Archivo, the workspace links as mono labels, the current page lime. */
+    [data-theme="netrunner"] .nav-brand {
+      color: var(--on-chrome);
+      text-transform: uppercase;
+      font-weight: 900;
+      font-variation-settings: "wdth" 125;
+      letter-spacing: 0.02em;
+    }
+    [data-theme="netrunner"] .nav-link {
+      color: var(--on-chrome);
+      opacity: 0.7;
+      font: 600 12px/1 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    [data-theme="netrunner"] .nav-link:hover {
+      opacity: 1;
+      background-color: transparent;
+    }
+    [data-theme="netrunner"] .nav-link[aria-current="page"] {
+      opacity: 1;
+      background-color: var(--accent-fill);
+      color: var(--on-accent);
+    }
+    [data-theme="netrunner"] .app-navbar .btn-ghost {
+      --btn-fg: var(--on-chrome);
+    }
+    @media (hover: hover) {
+      [data-theme="netrunner"] .app-navbar .btn-ghost:hover {
+        --btn-bg: var(--electric);
+        --btn-border: var(--electric);
+        --btn-fg: var(--on-electric);
+      }
+    }
+
+    /* The empty state's icon square in a 2px ink frame. */
+    [data-theme="netrunner"] .empty-ico {
+      border: var(--border-strong) solid var(--ink);
+      color: var(--ink);
     }
   }
 }

@@ -129,7 +129,7 @@
 </script>
 
 <div
-  class="relative z-20 border-t border-base-300 bg-base-100"
+  class="app-statusbar relative z-20 border-t border-base-300 bg-chrome text-on-chrome"
   data-testid="diagnostics-status-bar"
 >
   {#if expanded}
