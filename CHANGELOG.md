@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **web**: restyle menus, the command palette, tree, panes, tour and cards to the 0.17.0 design
+- **web**: set the navigation links in the sans font and mark the current page
 - **web**: draw diagrams as hairline CAD parts with Lucide icons
 - **web**: theme the code editor in near-monochrome HCL
 - restrict component colors to seven model colors and icons to Lucide names
@@ -16,6 +18,7 @@
 
 ### Fix
 
+- warn about an unknown component color instead of failing the model
 - **web**: lay out diagram labels in their final font
 
 ## 0.16.0 (2026-11-29)
