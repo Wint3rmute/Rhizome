@@ -64,9 +64,9 @@ test("dragging a port persists its spot; undo removes it", async ({ page }) => {
   const canvas = page.getByTestId("diagram-canvas");
 
   const dot = canvas.getByTestId("diagram-port").first();
-  // Two circles = hit area + dot: proves the port is used by a drawn edge
-  // (labels alone render no circles).
-  await expect(dot.locator("circle")).toHaveCount(2);
+  // Hit area + square pin: proves the port is used by a drawn edge
+  // (labels alone render neither).
+  await expect(dot.getByTestId("diagram-port-pin")).toHaveCount(1);
   const start = await dot.locator("circle").first().boundingBox();
   if (!start) throw new Error("no port dot box");
   const cx = start.x + start.width / 2;

@@ -120,7 +120,8 @@ test("a proxy boundary dot drags and persists like a real port", async ({
 
   const dot = canvas.getByTestId("diagram-port").filter({ hasText: "api" });
   await expect(dot).toBeVisible();
-  await expect(dot.locator("circle")).toHaveCount(2);
+  // Hit-area circle + square pin: the boundary dot is interactive.
+  await expect(dot.getByTestId("diagram-port-pin")).toHaveCount(1);
   const start = await dot.locator("circle").first().boundingBox();
   if (!start) throw new Error("no boundary port dot box");
   const cx = start.x + start.width / 2;

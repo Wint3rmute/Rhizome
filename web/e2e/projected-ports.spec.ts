@@ -78,8 +78,8 @@ test("a projected port dot drags, persists, and cannot start a connection", asyn
     .getByTestId("diagram-port")
     .filter({ hasText: "sen-a/out" });
   await expect(dot).toBeVisible();
-  // Two circles = hit area + dot: the projected port renders like a real one.
-  await expect(dot.locator("circle")).toHaveCount(2);
+  // Hit area + square pin: the projected port renders like a real one.
+  await expect(dot.getByTestId("diagram-port-pin")).toHaveCount(1);
   const start = await dot.locator("circle").first().boundingBox();
   if (!start) throw new Error("no projected port dot box");
   const cx = start.x + start.width / 2;
