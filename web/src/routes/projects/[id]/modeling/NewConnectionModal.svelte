@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Icon from "../../../../components/Icon.svelte";
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
+  import Modal from "../../../../components/Modal.svelte";
   import { builtin } from "../../../../iconHelper";
 
-  const closeIcon = builtin("x");
   // "New connection" dialog. Opens when an arrow is dragged between two
   // components and creates the connection together with one new port on each
   // end, as a single undoable step. Nothing but the protocol needs a decision:
@@ -338,472 +338,432 @@
   );
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (request === null || e.key !== "Escape") return;
-    onclose();
-  }}
-/>
-
 {#if request !== null && draft !== null && fromEnd !== undefined && toEnd !== undefined}
-  <div
-    class="modal modal-open z-50 bg-scrim backdrop-blur-xs flex items-center justify-center cursor-pointer"
-    role="dialog"
-    aria-modal="true"
-    aria-label="New connection"
-    data-testid="new-connection-modal"
-    tabindex="-1"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onclose();
-    }}
+  <Modal
+    open
+    {onclose}
+    title="New connection"
+    testid="new-connection-modal"
+    width="2xl"
     onkeydown={onFormKeydown}
   >
-    <div
-      class="modal-box max-w-2xl bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
-    >
-      <div
-        class="flex items-center justify-between pb-3 border-b border-base-300"
-      >
-        <h3 class="font-bold text-lg flex items-center gap-2">
-          <span class="text-primary">+</span> New connection
-        </h3>
-        <button
-          onclick={onclose}
-          class="btn btn-sm btn-ghost btn-circle"
-          title="Close (Esc)"
-        >
-          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-        </button>
-      </div>
+    {#snippet heading()}<span class="text-primary">+</span> New connection{/snippet}
 
-      <div class="overflow-y-auto flex-1 py-4 pr-1 flex flex-col gap-4">
-        <svg
-          viewBox="0 0 560 120"
-          class="w-full h-28 shrink-0 text-base-content"
-          role="img"
-          aria-label="{fromEnd.label} connected to {toEnd.label}"
-          data-testid="new-connection-preview"
-        >
-          <defs>
-            <marker
-              id="new-conn-arrow"
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-            </marker>
-          </defs>
-          {#each [{ x: 10, end: fromEnd }, { x: 390, end: toEnd }] as box (box.x)}
-            <rect
-              x={box.x}
-              y="25"
-              width="160"
-              height="70"
-              rx="6"
-              style="fill: var(--color-base-200); stroke: var(--color-base-300);"
-              stroke-width="1.5"
-            />
-            <text
-              x={box.x + 80}
-              y="56"
-              text-anchor="middle"
-              font-size="14"
-              font-weight="600"
-              fill="currentColor"
-            >
-              {shorten(box.end.label, 20)}
-            </text>
-            <text
-              x={box.x + 80}
-              y="75"
-              text-anchor="middle"
-              font-size="10"
-              fill="currentColor"
-              opacity="0.55"
-            >
-              {shorten(box.end.key, 28)}
-            </text>
-          {/each}
-          <line
-            x1="170"
-            y1="60"
-            x2="390"
-            y2="60"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-dasharray="6 4"
-            class="new-connection-flow"
-            data-testid="new-connection-preview-line"
-            marker-end={isDelegation
-              ? direction === "forward" || direction === "both"
-                ? "url(#new-conn-arrow)"
-                : undefined
-              : direction === "backward"
-                ? undefined
-                : "url(#new-conn-arrow)"}
-            marker-start={isDelegation
-              ? direction === "backward" || direction === "both"
-                ? "url(#new-conn-arrow)"
-                : undefined
-              : direction === "backward"
-                ? "url(#new-conn-arrow)"
-                : undefined}
+    <div class="overflow-y-auto flex-1 py-4 pr-1 flex flex-col gap-4">
+      <svg
+        viewBox="0 0 560 120"
+        class="w-full h-28 shrink-0 text-base-content"
+        role="img"
+        aria-label="{fromEnd.label} connected to {toEnd.label}"
+        data-testid="new-connection-preview"
+      >
+        <defs>
+          <marker
+            id="new-conn-arrow"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="7"
+            markerHeight="7"
+            orient="auto-start-reverse"
+          >
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        {#each [{ x: 10, end: fromEnd }, { x: 390, end: toEnd }] as box (box.x)}
+          <rect
+            x={box.x}
+            y="25"
+            width="160"
+            height="70"
+            rx="6"
+            style="fill: var(--color-base-200); stroke: var(--color-base-300);"
+            stroke-width="1.5"
           />
           <text
-            x="182"
-            y="48"
-            font-size="11"
-            fill="currentColor"
-            data-testid="new-connection-preview-from-port"
-          >
-            {shorten(fromPort, 18)}
-          </text>
-          <text
-            x="378"
-            y="48"
-            text-anchor="end"
-            font-size="11"
-            fill="currentColor"
-            data-testid="new-connection-preview-to-port"
-          >
-            {shorten(toPort, 18)}
-          </text>
-          <text
-            x="280"
-            y="82"
+            x={box.x + 80}
+            y="56"
             text-anchor="middle"
-            font-size="12"
+            font-size="14"
             font-weight="600"
             fill="currentColor"
-            data-testid="new-connection-preview-name"
           >
-            {shorten(connectionName, 30)}
+            {shorten(box.end.label, 20)}
           </text>
-        </svg>
+          <text
+            x={box.x + 80}
+            y="75"
+            text-anchor="middle"
+            font-size="10"
+            fill="currentColor"
+            opacity="0.55"
+          >
+            {shorten(box.end.key, 28)}
+          </text>
+        {/each}
+        <line
+          x1="170"
+          y1="60"
+          x2="390"
+          y2="60"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-dasharray="6 4"
+          class="new-connection-flow"
+          data-testid="new-connection-preview-line"
+          marker-end={isDelegation
+            ? direction === "forward" || direction === "both"
+              ? "url(#new-conn-arrow)"
+              : undefined
+            : direction === "backward"
+              ? undefined
+              : "url(#new-conn-arrow)"}
+          marker-start={isDelegation
+            ? direction === "backward" || direction === "both"
+              ? "url(#new-conn-arrow)"
+              : undefined
+            : direction === "backward"
+              ? "url(#new-conn-arrow)"
+              : undefined}
+        />
+        <text
+          x="182"
+          y="48"
+          font-size="11"
+          fill="currentColor"
+          data-testid="new-connection-preview-from-port"
+        >
+          {shorten(fromPort, 18)}
+        </text>
+        <text
+          x="378"
+          y="48"
+          text-anchor="end"
+          font-size="11"
+          fill="currentColor"
+          data-testid="new-connection-preview-to-port"
+        >
+          {shorten(toPort, 18)}
+        </text>
+        <text
+          x="280"
+          y="82"
+          text-anchor="middle"
+          font-size="12"
+          font-weight="600"
+          fill="currentColor"
+          data-testid="new-connection-preview-name"
+        >
+          {shorten(connectionName, 30)}
+        </text>
+      </svg>
 
-        {#if isDelegation && outerEnd !== undefined && innerEnd !== undefined}
-          {@const outerPortName =
-            outerEnd.existingPort ??
-            (delegationSide === "from"
-              ? (draft?.from.name.trim() ?? "")
-              : (draft?.to.name.trim() ?? ""))}
-          {@const innerPortName =
-            innerEnd.existingPort ??
-            (delegationSide === "from"
-              ? (draft?.to.name.trim() ?? "")
-              : (draft?.from.name.trim() ?? ""))}
+      {#if isDelegation && outerEnd !== undefined && innerEnd !== undefined}
+        {@const outerPortName =
+          outerEnd.existingPort ??
+          (delegationSide === "from"
+            ? (draft?.from.name.trim() ?? "")
+            : (draft?.to.name.trim() ?? ""))}
+        {@const innerPortName =
+          innerEnd.existingPort ??
+          (delegationSide === "from"
+            ? (draft?.to.name.trim() ?? "")
+            : (draft?.from.name.trim() ?? ""))}
+        <div
+          class="alert alert-info py-2 text-xs"
+          data-testid="new-connection-delegation"
+        >
+          <span>
+            Delegates inward — <code class="inline-code">
+              ./{outerPortName}
+            </code>
+            forwards to
+            <code class="inline-code">{innerEnd.label}/{innerPortName}</code>.
+            {#if convertsOuter && conversionSource && conversionSource.protocol !== ""}
+              Moves <code class="inline-code">
+                {conversionSource.protocol}
+              </code>
+              inward —
+              <code class="inline-code">./{outerPortName}</code> becomes a proxy.
+            {:else if convertsOuter}
+              <code class="inline-code">./{outerPortName}</code> becomes a proxy.
+            {:else}
+              The outer port inherits its type; leave protocol and role blank.
+            {/if}
+          </span>
+        </div>
+        {#if conversionExternalPort}
           <div
-            class="alert alert-info py-2 text-xs"
-            data-testid="new-connection-delegation"
+            class="alert alert-warning py-2 text-xs"
+            data-testid="new-connection-external-note"
           >
             <span>
-              Delegates inward — <code class="inline-code">
-                ./{outerPortName}
-              </code>
-              forwards to
-              <code class="inline-code">{innerEnd.label}/{innerPortName}</code>.
-              {#if convertsOuter && conversionSource && conversionSource.protocol !== ""}
-                Moves <code class="inline-code">
-                  {conversionSource.protocol}
-                </code>
-                inward —
-                <code class="inline-code">./{outerPortName}</code> becomes a proxy.
-              {:else if convertsOuter}
-                <code class="inline-code">./{outerPortName}</code> becomes a proxy.
-              {:else}
-                The outer port inherits its type; leave protocol and role blank.
-              {/if}
+              This will set <code class="inline-code">external = true</code>
+              on port
+              <code class="inline-code">{conversionExternalPort}</code> — only external
+              ports can be delegated inwards.
             </span>
           </div>
-          {#if conversionExternalPort}
-            <div
-              class="alert alert-warning py-2 text-xs"
-              data-testid="new-connection-external-note"
-            >
-              <span>
-                This will set <code class="inline-code">external = true</code>
-                on port
-                <code class="inline-code">{conversionExternalPort}</code> — only external
-                ports can be delegated inwards.
-              </span>
-            </div>
-          {/if}
         {/if}
+      {/if}
 
-        <div class="form-control">
-          <label class="label py-1" for="new-conn-name">
-            <span
-              class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
-            >
-              Connection name <span class="text-error-ink">*</span>
-            </span>
-          </label>
-          <input
-            id="new-conn-name"
-            type="text"
-            bind:this={nameInput}
-            bind:value={draft.label}
-            class="input input-sm w-full font-medium"
-            data-testid="new-connection-name"
-            onfocus={(e) => e.currentTarget.select()}
-          />
-          {#if validation?.problems.label !== undefined}
-            <p
-              class="text-xs text-error-ink mt-1"
-              data-testid="new-connection-problem"
-            >
-              {validation.problems.label}
-            </p>
-          {/if}
-        </div>
+      <div class="form-control">
+        <FieldLabel for="new-conn-name" required>Connection name</FieldLabel>
+        <input
+          id="new-conn-name"
+          type="text"
+          bind:this={nameInput}
+          bind:value={draft.label}
+          class="input input-sm w-full font-medium"
+          data-testid="new-connection-name"
+          onfocus={(e) => e.currentTarget.select()}
+        />
+        {#if validation?.problems.label !== undefined}
+          <p
+            class="text-xs text-error-ink mt-1"
+            data-testid="new-connection-problem"
+          >
+            {validation.problems.label}
+          </p>
+        {/if}
+      </div>
 
-        <div class="form-control relative">
-          <label class="label py-1" for="new-conn-protocol">
-            <span
-              class="label-text font-semibold text-xs uppercase tracking-wider text-base-content/70"
-            >
-              Protocol
-            </span>
-          </label>
-          <input
-            id="new-conn-protocol"
-            type="text"
-            role="combobox"
-            aria-expanded={listOpen}
-            aria-controls="new-conn-protocol-list"
-            aria-autocomplete="list"
-            aria-activedescendant={activeIndex >= 0
-              ? `new-conn-protocol-option-${String(activeIndex)}`
-              : undefined}
-            value={draft.protocol}
-            placeholder={protocolLocked
-              ? "Follows the inner port — no protocol to pick"
-              : "No protocol (optional) — type to search or create"}
-            class="input input-sm w-full"
-            data-testid="new-connection-protocol"
-            autocomplete="off"
-            disabled={protocolLocked}
-            title={protocolLocked
-              ? "The inner port already exists: the protocol follows it."
-              : undefined}
-            oninput={(e) => {
-              setProtocol(e.currentTarget.value);
-              listOpen = true;
-              activeIndex = -1;
-            }}
-            onfocus={() => (listOpen = true)}
-            onblur={() => {
-              listOpen = false;
-              activeIndex = -1;
-            }}
-            onkeydown={onProtocolKeydown}
-          />
-          {#if listOpen && options.length > 0}
-            <ul
-              id="new-conn-protocol-list"
-              role="listbox"
-              class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
-              data-testid="new-connection-protocol-list"
-            >
-              {#each options as option, index (option.kind === "existing" ? `p:${option.protocol.label}` : "create")}
-                <li
-                  id="new-conn-protocol-option-{index}"
-                  role="option"
-                  aria-selected={index === activeIndex}
+      <div class="form-control relative">
+        <FieldLabel for="new-conn-protocol">Protocol</FieldLabel>
+        <input
+          id="new-conn-protocol"
+          type="text"
+          role="combobox"
+          aria-expanded={listOpen}
+          aria-controls="new-conn-protocol-list"
+          aria-autocomplete="list"
+          aria-activedescendant={activeIndex >= 0
+            ? `new-conn-protocol-option-${String(activeIndex)}`
+            : undefined}
+          value={draft.protocol}
+          placeholder={protocolLocked
+            ? "Follows the inner port — no protocol to pick"
+            : "No protocol (optional) — type to search or create"}
+          class="input input-sm w-full"
+          data-testid="new-connection-protocol"
+          autocomplete="off"
+          disabled={protocolLocked}
+          title={protocolLocked
+            ? "The inner port already exists: the protocol follows it."
+            : undefined}
+          oninput={(e) => {
+            setProtocol(e.currentTarget.value);
+            listOpen = true;
+            activeIndex = -1;
+          }}
+          onfocus={() => (listOpen = true)}
+          onblur={() => {
+            listOpen = false;
+            activeIndex = -1;
+          }}
+          onkeydown={onProtocolKeydown}
+        />
+        {#if listOpen && options.length > 0}
+          <ul
+            id="new-conn-protocol-list"
+            role="listbox"
+            class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
+            data-testid="new-connection-protocol-list"
+          >
+            {#each options as option, index (option.kind === "existing" ? `p:${option.protocol.label}` : "create")}
+              <li
+                id="new-conn-protocol-option-{index}"
+                role="option"
+                aria-selected={index === activeIndex}
+              >
+                <!-- mousedown, not click: the input must not blur first. -->
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class:menu-active={index === activeIndex}
+                  data-testid="new-connection-protocol-option"
+                  onmousedown={(e) => {
+                    e.preventDefault();
+                    pick(option);
+                  }}
                 >
-                  <!-- mousedown, not click: the input must not blur first. -->
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    class:menu-active={index === activeIndex}
-                    data-testid="new-connection-protocol-option"
-                    onmousedown={(e) => {
-                      e.preventDefault();
-                      pick(option);
-                    }}
-                  >
-                    {#if option.kind === "existing"}
-                      <span class="font-medium">{option.protocol.label}</span>
-                      {#if option.protocol.roles.length > 0}
-                        <span class="text-xs text-base-content/60">
-                          {option.protocol.roles.join(" / ")}
-                        </span>
-                      {/if}
-                    {:else}
-                      <span>
-                        Create protocol
-                        <span class="font-medium">“{option.label}”</span>
+                  {#if option.kind === "existing"}
+                    <span class="font-medium">{option.protocol.label}</span>
+                    {#if option.protocol.roles.length > 0}
+                      <span class="text-xs text-base-content/60">
+                        {option.protocol.roles.join(" / ")}
                       </span>
                     {/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if validation?.problems.protocol !== undefined}
-            <p class="text-xs text-error-ink mt-1">
-              {validation.problems.protocol}
-            </p>
-          {:else if isNewProtocol}
-            <p
-              class="text-xs text-base-content/60 mt-1"
-              data-testid="new-connection-protocol-hint"
-            >
-              “{protocolText}” will be created as an empty protocol.
-            </p>
-          {/if}
-        </div>
+                  {:else}
+                    <span>
+                      Create protocol
+                      <span class="font-medium">“{option.label}”</span>
+                    </span>
+                  {/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if validation?.problems.protocol !== undefined}
+          <p class="text-xs text-error-ink mt-1">
+            {validation.problems.protocol}
+          </p>
+        {:else if isNewProtocol}
+          <p
+            class="text-xs text-base-content/60 mt-1"
+            data-testid="new-connection-protocol-hint"
+          >
+            “{protocolText}” will be created as an empty protocol.
+          </p>
+        {/if}
+      </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          {#each [{ side: "from", end: fromEnd, port: draft.from, nameProblem: validation?.problems.fromName, roleProblem: validation?.problems.fromRole, isOuter: delegationSide === "from" }, { side: "to", end: toEnd, port: draft.to, nameProblem: validation?.problems.toName, roleProblem: validation?.problems.toRole, isOuter: delegationSide === "to" }] as column (column.side)}
-            <fieldset
-              class="flex flex-col gap-2"
-              data-testid="new-connection-{column.side}-column"
-            >
-              <legend class="text-sm font-semibold">
-                {column.end.label}
-                <span class="font-normal text-base-content/60">port</span>
-              </legend>
+      <div class="grid grid-cols-2 gap-3">
+        {#each [{ side: "from", end: fromEnd, port: draft.from, nameProblem: validation?.problems.fromName, roleProblem: validation?.problems.fromRole, isOuter: delegationSide === "from" }, { side: "to", end: toEnd, port: draft.to, nameProblem: validation?.problems.toName, roleProblem: validation?.problems.toRole, isOuter: delegationSide === "to" }] as column (column.side)}
+          <fieldset
+            class="flex flex-col gap-2"
+            data-testid="new-connection-{column.side}-column"
+          >
+            <legend class="text-sm font-semibold">
+              {column.end.label}
+              <span class="font-normal text-base-content/60">port</span>
+            </legend>
 
-              {#if column.end.existingPort !== undefined}
-                <p class="text-sm" data-testid="new-connection-existing-port">
-                  Uses the existing port
-                  <span class="badge badge-sm badge-outline normal-case">
-                    {column.end.existingPort}
-                  </span>
+            {#if column.end.existingPort !== undefined}
+              <p class="text-sm" data-testid="new-connection-existing-port">
+                Uses the existing port
+                <span class="badge badge-sm badge-outline normal-case">
+                  {column.end.existingPort}
+                </span>
+              </p>
+              {#if column.isOuter}
+                <p class="text-xs text-base-content/60">
+                  Inherits its type from the inner port — leave protocol and
+                  role blank.
                 </p>
-                {#if column.isOuter}
-                  <p class="text-xs text-base-content/60">
-                    Inherits its type from the inner port — leave protocol and
-                    role blank.
+              {/if}
+            {:else}
+              <div class="form-control">
+                <label class="label py-1" for="new-conn-{column.side}-name">
+                  <span class="label-text text-xs text-base-content/70">
+                    Name
+                  </span>
+                </label>
+                <input
+                  id="new-conn-{column.side}-name"
+                  type="text"
+                  bind:value={column.port.name}
+                  class="input input-sm w-full"
+                  data-testid="new-connection-{column.side}-name"
+                  onfocus={(e) => e.currentTarget.select()}
+                />
+                {#if column.nameProblem !== undefined}
+                  <p
+                    class="text-xs text-error-ink mt-1"
+                    data-testid="new-connection-problem"
+                  >
+                    {column.nameProblem}
                   </p>
                 {/if}
+              </div>
+
+              {#if column.isOuter}
+                <p class="text-xs text-base-content/60">
+                  Inherits its type from the inner port — no role to pick.
+                </p>
               {:else}
                 <div class="form-control">
-                  <label class="label py-1" for="new-conn-{column.side}-name">
+                  <label class="label py-1" for="new-conn-{column.side}-role">
                     <span class="label-text text-xs text-base-content/70">
-                      Name
+                      Role
                     </span>
                   </label>
-                  <input
-                    id="new-conn-{column.side}-name"
-                    type="text"
-                    bind:value={column.port.name}
-                    class="input input-sm w-full"
-                    data-testid="new-connection-{column.side}-name"
-                    onfocus={(e) => e.currentTarget.select()}
-                  />
-                  {#if column.nameProblem !== undefined}
-                    <p
-                      class="text-xs text-error-ink mt-1"
-                      data-testid="new-connection-problem"
+                  {#if activeProtocol !== undefined && activeProtocol.roles.length > 0}
+                    <select
+                      id="new-conn-{column.side}-role"
+                      bind:value={column.port.role}
+                      class="select select-sm w-full"
+                      data-testid="new-connection-{column.side}-role"
                     >
-                      {column.nameProblem}
+                      {#each activeProtocol.roles as role (role)}
+                        <option value={role}>{role}</option>
+                      {/each}
+                    </select>
+                  {:else if protocolText !== ""}
+                    <select
+                      id="new-conn-{column.side}-role"
+                      class="select select-sm w-full"
+                      data-testid="new-connection-{column.side}-role"
+                      disabled
+                    >
+                      <option>No roles defined</option>
+                    </select>
+                  {:else}
+                    <input
+                      id="new-conn-{column.side}-role"
+                      type="text"
+                      bind:value={column.port.role}
+                      placeholder="optional, e.g. provider"
+                      class="input input-sm w-full"
+                      data-testid="new-connection-{column.side}-role"
+                    />
+                  {/if}
+                  {#if column.roleProblem !== undefined}
+                    <p class="text-xs text-error-ink mt-1">
+                      {column.roleProblem}
                     </p>
                   {/if}
                 </div>
-
-                {#if column.isOuter}
-                  <p class="text-xs text-base-content/60">
-                    Inherits its type from the inner port — no role to pick.
-                  </p>
-                {:else}
-                  <div class="form-control">
-                    <label class="label py-1" for="new-conn-{column.side}-role">
-                      <span class="label-text text-xs text-base-content/70">
-                        Role
-                      </span>
-                    </label>
-                    {#if activeProtocol !== undefined && activeProtocol.roles.length > 0}
-                      <select
-                        id="new-conn-{column.side}-role"
-                        bind:value={column.port.role}
-                        class="select select-sm w-full"
-                        data-testid="new-connection-{column.side}-role"
-                      >
-                        {#each activeProtocol.roles as role (role)}
-                          <option value={role}>{role}</option>
-                        {/each}
-                      </select>
-                    {:else if protocolText !== ""}
-                      <select
-                        id="new-conn-{column.side}-role"
-                        class="select select-sm w-full"
-                        data-testid="new-connection-{column.side}-role"
-                        disabled
-                      >
-                        <option>No roles defined</option>
-                      </select>
-                    {:else}
-                      <input
-                        id="new-conn-{column.side}-role"
-                        type="text"
-                        bind:value={column.port.role}
-                        placeholder="optional, e.g. provider"
-                        class="input input-sm w-full"
-                        data-testid="new-connection-{column.side}-role"
-                      />
-                    {/if}
-                    {#if column.roleProblem !== undefined}
-                      <p class="text-xs text-error-ink mt-1">
-                        {column.roleProblem}
-                      </p>
-                    {/if}
-                  </div>
-                {/if}
-
-                <div class="flex flex-col">
-                  <label class="label cursor-pointer justify-start gap-2 py-1">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm"
-                      bind:checked={column.port.external}
-                      disabled={column.isOuter}
-                      title={column.isOuter
-                        ? "The boundary port must stay external to delegate."
-                        : undefined}
-                      data-testid="new-connection-{column.side}-external"
-                    />
-                    <span class="label-text text-sm">External port</span>
-                  </label>
-                  <label class="label cursor-pointer justify-start gap-2 py-1">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm"
-                      bind:checked={column.port.required}
-                      data-testid="new-connection-{column.side}-required"
-                    />
-                    <span class="label-text text-sm">Required</span>
-                  </label>
-                </div>
               {/if}
-            </fieldset>
-          {/each}
-        </div>
-      </div>
 
-      {#if validation?.problems.form !== undefined}
-        <p class="text-xs text-error-ink" data-testid="new-connection-problem">
-          {validation.problems.form}
-        </p>
-      {/if}
-      <div class="modal-action border-t border-base-300 pt-3 mt-0">
-        <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-        <button
-          onclick={submit}
-          disabled={validation?.valid !== true}
-          class="btn btn-sm btn-primary"
-          data-testid="new-connection-create"
-        >
-          Create connection
-        </button>
+              <div class="flex flex-col">
+                <label class="label cursor-pointer justify-start gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    bind:checked={column.port.external}
+                    disabled={column.isOuter}
+                    title={column.isOuter
+                      ? "The boundary port must stay external to delegate."
+                      : undefined}
+                    data-testid="new-connection-{column.side}-external"
+                  />
+                  <span class="label-text text-sm">External port</span>
+                </label>
+                <label class="label cursor-pointer justify-start gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    bind:checked={column.port.required}
+                    data-testid="new-connection-{column.side}-required"
+                  />
+                  <span class="label-text text-sm">Required</span>
+                </label>
+              </div>
+            {/if}
+          </fieldset>
+        {/each}
       </div>
     </div>
-  </div>
+
+    {#if validation?.problems.form !== undefined}
+      <p class="text-xs text-error-ink" data-testid="new-connection-problem">
+        {validation.problems.form}
+      </p>
+    {/if}
+    {#snippet actions()}
+      <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
+      <button
+        onclick={submit}
+        disabled={validation?.valid !== true}
+        class="btn btn-sm btn-primary"
+        data-testid="new-connection-create"
+      >
+        Create connection
+      </button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <style>

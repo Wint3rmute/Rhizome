@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import type { ConnectionPatch, ConnectionRef } from "../../../../actionLog";
   import {
@@ -430,13 +431,7 @@
     </span>
 
     <div class="form-control">
-      <label class="label py-1" for="conn-full-name-input">
-        <span
-          class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-        >
-          Full name
-        </span>
-      </label>
+      <FieldLabel for="conn-full-name-input">Full name</FieldLabel>
       <input
         id="conn-full-name-input"
         type="text"
@@ -448,13 +443,7 @@
     </div>
 
     <div class="form-control">
-      <label class="label py-1" for="conn-tags-input">
-        <span
-          class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-        >
-          Tags
-        </span>
-      </label>
+      <FieldLabel for="conn-tags-input">Tags</FieldLabel>
       <TagInput
         id="conn-tags-input"
         tags={connection.tags}
@@ -465,13 +454,7 @@
     </div>
 
     <div class="form-control">
-      <label class="label py-1" for="conn-level-input">
-        <span
-          class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-        >
-          Level
-        </span>
-      </label>
+      <FieldLabel for="conn-level-input">Level</FieldLabel>
       <input
         id="conn-level-input"
         type="number"

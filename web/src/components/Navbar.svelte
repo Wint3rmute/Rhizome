@@ -18,13 +18,10 @@
   import { requestPalette } from "../commands/paletteRequest.svelte";
   import { getSettingsRequest } from "../commands/settingsRequest.svelte";
   import { paletteShortcutHint } from "./palette/commandPalette";
-  import logoMarkUrl from "../../assets/logo-mark.svg";
+  import LogoMark from "./LogoMark.svelte";
   import LockBadge from "./LockBadge.svelte";
   import SettingsModal from "./SettingsModal.svelte";
   import { projectLock } from "../collab/projectLock.svelte";
-
-  // Quoted so the inlined data URI cannot break the url() token.
-  const maskImage = `url("${logoMarkUrl}")`;
 
   let settingsOpen = $state(false);
 
@@ -114,22 +111,7 @@
     <!-- Left section: Brand + Desktop navigation links -->
     <div class="flex items-center gap-2 min-w-0">
       <a href={resolve("/projects")} class="nav-brand shrink-0">
-        <!-- The mark is a single-colour shape used as a mask over
-             currentColor, so it follows the theme's text colour (light and
-             dark) without a second asset. -->
-        <span
-          data-testid="navbar-logo"
-          class="inline-block size-5 sm:size-6 bg-current"
-          style:mask-image={maskImage}
-          style:-webkit-mask-image={maskImage}
-          style:mask-position="center"
-          style:mask-size="contain"
-          style:mask-repeat="no-repeat"
-          style:-webkit-mask-position="center"
-          style:-webkit-mask-size="contain"
-          style:-webkit-mask-repeat="no-repeat"
-          aria-hidden="true"
-        ></span>
+        <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
         Rhizome
       </a>
 

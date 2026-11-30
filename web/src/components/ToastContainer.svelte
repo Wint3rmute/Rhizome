@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { builtin } from "../iconHelper";
+  import { builtin, type ResolvedIcon } from "../iconHelper";
 
   const closeIcon = builtin("x");
   // The design system's Toast: a `surface` card that floats at the bottom
@@ -23,16 +23,11 @@
     success: "status-ok",
   };
 
-  // Lucide glyphs (ISC): info, triangle-exclamation-point, x, check.
-  const markPaths: Record<ToastLevel, string[]> = {
-    info: ["M12 16v-4", "M12 8h.01"],
-    warning: [
-      "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
-      "M12 9v4",
-      "M12 17h.01",
-    ],
-    error: ["M18 6 6 18", "m6 6 12 12"],
-    success: ["M20 6 9 17l-5-5"],
+  const markIcons: Record<ToastLevel, ResolvedIcon> = {
+    info: builtin("info"),
+    warning: builtin("triangle-exclamation-point"),
+    error: builtin("x"),
+    success: builtin("check"),
   };
 </script>
 
@@ -43,21 +38,7 @@
   {#each state.toasts as toast (toast.id)}
     <div role="alert" class="toast-card" data-level={toast.level}>
       <span class="toast-mark {markClasses[toast.level]}" aria-hidden="true">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          {#if toast.level === "info"}
-            <circle cx="12" cy="12" r="10" />
-          {/if}
-          {#each markPaths[toast.level] as d (d)}
-            <path {d} />
-          {/each}
-        </svg>
+        <Icon icon={markIcons[toast.level]} strokeWidth={2.5} />
       </span>
       <span class="min-w-0 flex-1">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
@@ -96,7 +77,7 @@
     width: 28px;
     height: 28px;
   }
-  .toast-mark svg {
+  .toast-mark :global(svg) {
     width: 14px;
     height: 14px;
   }

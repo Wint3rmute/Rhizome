@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { builtin } from "../../../../iconHelper";
 
@@ -217,13 +218,7 @@
       </span>
       {#if showName}
         <div class="form-control">
-          <label class="label py-1" for="comp-name-input">
-            <span
-              class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-            >
-              Instance Name
-            </span>
-          </label>
+          <FieldLabel for="comp-name-input">Instance Name</FieldLabel>
           <input
             id="comp-name-input"
             type="text"
@@ -274,13 +269,7 @@
       <ComponentStyleFields style={component} onchange={onupdate} />
 
       <div class="form-control">
-        <label class="label py-1" for="comp-tags-input">
-          <span
-            class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-          >
-            Tags
-          </span>
-        </label>
+        <FieldLabel for="comp-tags-input">Tags</FieldLabel>
         <TagInput
           id="comp-tags-input"
           tags={component.tags ?? []}
