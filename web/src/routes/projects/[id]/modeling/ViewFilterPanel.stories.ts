@@ -47,6 +47,10 @@ export const IncludeTagsHelp: Story = {
       "data-tip",
       expect.stringContaining("must be shown in this view"),
     );
+    // Reachable from the keyboard, as a real button.
+    await expect(
+      canvas.getByRole("button", { name: /must be shown in this view/ }),
+    ).toBeVisible();
   },
 };
 
