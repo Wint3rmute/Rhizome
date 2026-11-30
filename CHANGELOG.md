@@ -23,6 +23,7 @@
 
 ### Fix
 
+- **web**: show the package placeholder, not a leftover Font Awesome book, for Inventory components without an icon
 - **web**: draw checkboxes with square corners, like every other control
 - warn about an unknown component color instead of failing the model
 - **web**: lay out diagram labels in their final font
