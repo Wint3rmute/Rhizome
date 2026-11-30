@@ -41,6 +41,7 @@
 
 ### Refactor
 
+- **logo**: single-source brand SVGs and shots in logo/remotion/public
 - **logo**: single-source the landing gradient in logo/remotion/public
 
 ## 0.16.0 (2026-11-29)
