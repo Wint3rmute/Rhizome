@@ -19,7 +19,7 @@
 </script>
 
 <div
-  class="tabs tabs-border tabs-sm [--tab-height:1.25rem] overflow-x-auto flex-nowrap {extraClass}"
+  class="tabs tabs-border tabs-sm overflow-x-auto flex-nowrap {extraClass}"
   role="tablist"
   aria-label={label}
 >
