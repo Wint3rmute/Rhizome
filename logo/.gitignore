@@ -1,4 +1,5 @@
 node_modules/
+remotion/out/
 renders/png/
 .playwright-mcp/
 renders/molecule/*-text.svg

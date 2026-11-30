@@ -7,6 +7,11 @@
 
 import { Config } from "@remotion/cli/config";
 
+// The Remotion project lives in remotion/ on the shared logo/package.json,
+// so the entry point and the public/ dir are set explicitly (both resolve
+// against the Remotion root, which is logo/).
+Config.setEntryPoint("remotion/src/index.ts");
+Config.setPublicDir("remotion/public");
 Config.setRspack(true);
 Config.setVideoImageFormat("jpeg");
 Config.setOverwriteOutput(true);
