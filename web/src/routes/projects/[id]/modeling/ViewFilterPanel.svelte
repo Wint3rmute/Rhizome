@@ -38,14 +38,14 @@
         data-tip="Components tagged with any of these must be shown in this view."
         data-testid="filter-include-tags-help"
       >
-        <span
+        <!-- A button so the tooltip also opens from the keyboard. -->
+        <button
+          type="button"
           class="badge badge-ghost badge-xs cursor-help"
-          role="img"
-          tabindex="0"
           aria-label="Components tagged with any of these must be shown in this view."
         >
           ?
-        </span>
+        </button>
       </span>
     </div>
     <TagInput
