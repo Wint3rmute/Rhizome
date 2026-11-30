@@ -10,12 +10,13 @@
   } from "../WarningLevelState.svelte";
   import {
     getTransitionMs,
-    resetTransitionMs,
+    getUndoTransitionMs,
     setTransitionMs,
+    setUndoTransitionMs,
     TRANSITION_MS_DEFAULT,
-    TRANSITION_MS_MAX,
-    TRANSITION_MS_MIN,
+    UNDO_TRANSITION_MS_DEFAULT,
   } from "../TransitionState.svelte";
+  import DurationSetting from "./DurationSetting.svelte";
   import { WARNING_LEVELS } from "../rhizome_wasm_wrapper";
   import { resolveIcon } from "../iconHelper";
 
@@ -39,16 +40,6 @@
     // Opt-in only: "Auto" never picks it.
     { value: "netrunner", label: "Netrunner (dark)" },
   ];
-
-  function transitionLabel(ms: number): string {
-    if (ms <= 0) return "Instant (no animation)";
-    if (ms < 1000) return `${String(ms)} ms`;
-    const seconds = (ms / 1000)
-      .toFixed(2)
-      .replace(/0+$/, "")
-      .replace(/\.$/, "");
-    return `${seconds} s (${String(ms)} ms)`;
-  }
 </script>
 
 <Modal
@@ -98,42 +89,23 @@
       </p>
     </div>
 
-    <div class="form-control w-full">
-      <label class="label" for="settings-transition">
-        <span class="label-text font-medium">Diagram transition time</span>
-        <span
-          class="label-text-alt tabular-nums"
-          data-testid="settings-transition-value"
-        >
-          {transitionLabel(getTransitionMs())}
-        </span>
-      </label>
-      <input
-        id="settings-transition"
-        type="range"
-        min={TRANSITION_MS_MIN}
-        max={TRANSITION_MS_MAX}
-        step="10"
-        value={getTransitionMs()}
-        oninput={(e) => setTransitionMs(Number(e.currentTarget.value))}
-        class="range range-primary"
-        aria-describedby="settings-transition-help"
-      />
-      <div class="mt-1 flex items-start justify-between gap-2">
-        <p id="settings-transition-help" class="text-xs text-base-content/60">
-          0 is instant, 3000 is 3 seconds. Honors reduced-motion.
-        </p>
-        <button
-          type="button"
-          class="btn btn-xs btn-ghost shrink-0"
-          data-testid="settings-transition-reset"
-          disabled={getTransitionMs() === TRANSITION_MS_DEFAULT}
-          onclick={resetTransitionMs}
-        >
-          Reset to default
-        </button>
-      </div>
-    </div>
+    <DurationSetting
+      id="settings-transition"
+      label="View transition time"
+      hint="Switching between views. 0 is instant, 3000 is 3 seconds. Honors reduced-motion."
+      value={getTransitionMs()}
+      defaultValue={TRANSITION_MS_DEFAULT}
+      onchange={setTransitionMs}
+    />
+
+    <DurationSetting
+      id="settings-undo-transition"
+      label="Undo/redo transition time"
+      hint="Nodes moving back or forward on undo and redo, and on edits from others."
+      value={getUndoTransitionMs()}
+      defaultValue={UNDO_TRANSITION_MS_DEFAULT}
+      onchange={setUndoTransitionMs}
+    />
 
     <div class="divider my-0"></div>
 

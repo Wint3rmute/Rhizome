@@ -58,6 +58,8 @@ export function createDiagramTransition() {
       moveCamera: boolean;
       /** Camera actually on screen. The stage's own camera is stale if the host panned or fitted without going through `show`. */
       fromCamera?: Camera;
+      /** Tween length; defaults to the Settings view transition time. */
+      durationMs?: number | undefined;
     },
     applyCamera?: (nextCamera: Camera) => void,
   ): void {
@@ -77,7 +79,7 @@ export function createDiagramTransition() {
         reducedMotion: prefersReducedMotion(),
         now,
         tween,
-        durationMs: untrack(() => getTransitionMs()),
+        durationMs: opts.durationMs ?? untrack(() => getTransitionMs()),
       },
     );
     tween = result.tween;

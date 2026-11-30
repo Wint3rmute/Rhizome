@@ -16,6 +16,8 @@ import {
   TRANSITION_MS_MAX,
   TRANSITION_MS_MIN,
   TRANSITION_MS_STORAGE_KEY,
+  UNDO_TRANSITION_MS_DEFAULT,
+  UNDO_TRANSITION_MS_STORAGE_KEY,
 } from "./transitionSetting";
 
 export {
@@ -23,6 +25,7 @@ export {
   TRANSITION_MS_MAX,
   TRANSITION_MS_MIN,
   TRANSITION_MS_STORAGE_KEY,
+  UNDO_TRANSITION_MS_DEFAULT,
 };
 
 function readInitialTransitionMs(): number {
@@ -50,4 +53,30 @@ export function setTransitionMs(value: number): void {
 /** Resets the transition duration to its default. */
 export function resetTransitionMs(): void {
   setTransitionMs(TRANSITION_MS_DEFAULT);
+}
+
+// The undo/redo (and remote edit) tween: the same rules, its own key and
+// default.
+let undoTransitionMs = $state<number>(
+  parseTransitionMs(
+    safeGetItem(UNDO_TRANSITION_MS_STORAGE_KEY),
+    UNDO_TRANSITION_MS_DEFAULT,
+  ),
+);
+
+/** The undo/redo transition duration in ms. */
+export function getUndoTransitionMs(): number {
+  return undoTransitionMs;
+}
+
+/** Sets the undo/redo transition duration, clamping to [MIN, MAX]. */
+export function setUndoTransitionMs(value: number): void {
+  const clamped = clampTransitionMs(value, UNDO_TRANSITION_MS_DEFAULT);
+  undoTransitionMs = clamped;
+  safeSetItem(UNDO_TRANSITION_MS_STORAGE_KEY, JSON.stringify(clamped));
+}
+
+/** Resets the undo/redo transition duration to its default. */
+export function resetUndoTransitionMs(): void {
+  setUndoTransitionMs(UNDO_TRANSITION_MS_DEFAULT);
 }
