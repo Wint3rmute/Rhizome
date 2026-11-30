@@ -105,7 +105,7 @@
 </script>
 
 <header
-  class="bg-base-100 text-base-content border-b border-base-300 w-full shrink-0 z-30"
+  class="app-navbar bg-chrome text-on-chrome border-b-(length:--chrome-edge-width) border-(--chrome-edge) w-full shrink-0 z-30"
   data-tour={TOUR_TARGETS.navbar}
 >
   <div

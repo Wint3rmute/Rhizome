@@ -3,6 +3,7 @@
   import { builtin } from "../../../../iconHelper";
 
   const closeIcon = builtin("x");
+  const trashIcon = builtin("trash");
   // "Delete connection" dialog. Replaces the browser confirm prompt and adds
   // the destructive opt-in: remove the endpoint ports too. Ports live on
   // component definitions, so the dialog lists the ports it would remove and
@@ -126,11 +127,14 @@
     <div
       class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-6 max-h-[90vh] flex flex-col cursor-default"
     >
+      <!-- Motifs README: destructive confirmations carry the hazard band.
+           Hidden outside the Netrunner theme. -->
+      <div class="hazard -mx-6 -mt-6 mb-4" aria-hidden="true"></div>
       <div
         class="flex items-center justify-between pb-3 border-b border-base-300"
       >
         <h3 class="font-bold text-lg flex items-center gap-2">
-          <span class="text-error-ink">🗑</span> Delete connection
+          <Icon icon={trashIcon} class="h-4 w-4 text-error-ink" /> Delete connection
         </h3>
         <button
           onclick={onclose}

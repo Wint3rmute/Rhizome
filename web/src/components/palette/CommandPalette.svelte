@@ -203,7 +203,7 @@
     }}
   >
     <div
-      class="w-full max-w-[560px] max-h-[70vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default"
+      class="palette w-full max-w-[560px] max-h-[70vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default"
     >
       <div
         class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
@@ -264,7 +264,7 @@
             aria-selected={highlightedIndex === i}
             class="flex h-8 cursor-pointer items-center gap-2.5 px-2.5 scroll-mt-1 {highlightedIndex ===
             i
-              ? 'bg-inverse text-inverse-ink'
+              ? 'bg-electric text-on-electric'
               : 'hover:bg-sunken text-base-content'}"
             data-testid="command-palette-option"
             onmouseenter={() => (highlightedIndex = i)}

@@ -116,9 +116,17 @@
             >
               Step {pad(api.stepIndex + 1)} / {pad(api.totalSteps)}
             </span>
-            <span class="flex items-center gap-[3px]" aria-hidden="true">
+            <span
+              class="tour-meter flex items-center gap-[3px]"
+              aria-hidden="true"
+            >
               {#each { length: api.totalSteps } as _, i (i)}
                 <i
+                  data-step={i < api.stepIndex
+                    ? "done"
+                    : i === api.stepIndex
+                      ? "current"
+                      : "todo"}
                   class="block h-[3px] w-3 {i < api.stepIndex
                     ? 'bg-base-content'
                     : i === api.stepIndex
@@ -131,7 +139,7 @@
           <div class="flex items-start justify-between gap-4">
             <h2
               {...api.getTitleProps()}
-              class="text-[15px] leading-[22px] font-semibold"
+              class="title text-[15px] leading-[22px] font-semibold"
             >
               {api.step?.title}
             </h2>
@@ -216,6 +224,56 @@
   }
   .tour-positioner[data-type="tooltip"] .tour-content {
     max-width: min(22rem, calc(100vw - 2rem));
+  }
+  /* Netrunner: the card floods electric ultramarine with white text; the
+     meter's done bars white, the current one lime; buttons outline in
+     white, the primary stays lime; the target ring turns electric. */
+  :global([data-theme="netrunner"]) .tour-content {
+    background-color: var(--electric);
+    color: var(--on-electric);
+    border-color: var(--electric);
+  }
+  :global([data-theme="netrunner"]) .tour-content :global(.text-muted) {
+    color: var(--on-electric);
+    opacity: 0.85;
+  }
+  :global([data-theme="netrunner"]) .tour-content :global(.tour-meter i) {
+    background-color: color-mix(in oklab, var(--on-electric) 35%, transparent);
+  }
+  :global([data-theme="netrunner"])
+    .tour-content
+    :global(.tour-meter i[data-step="done"]) {
+    background-color: var(--on-electric);
+  }
+  :global([data-theme="netrunner"])
+    .tour-content
+    :global(.tour-meter i[data-step="current"]) {
+    background-color: var(--accent-fill);
+  }
+  :global([data-theme="netrunner"]) .tour-content :global(.btn) {
+    --btn-border: var(--on-electric);
+    --btn-fg: var(--on-electric);
+  }
+  :global([data-theme="netrunner"]) .tour-content :global(.btn-ghost) {
+    --btn-border: transparent;
+  }
+  :global([data-theme="netrunner"]) .tour-content :global(.btn-primary) {
+    --btn-bg: var(--accent-fill);
+    --btn-border: var(--accent-fill);
+    --btn-fg: var(--on-accent);
+  }
+  @media (hover: hover) {
+    :global([data-theme="netrunner"]) .tour-content :global(.btn:hover) {
+      --btn-bg: var(--on-electric);
+      --btn-border: var(--on-electric);
+      --btn-fg: var(--electric);
+    }
+  }
+  :global([data-theme="netrunner"]) .tour-spotlight {
+    outline-color: var(--electric);
+  }
+  :global([data-theme="netrunner"]) .tour-arrow {
+    --arrow-bg: var(--electric);
   }
   .tour-arrow {
     --arrow-size: 12px;

@@ -28,11 +28,11 @@
   data-testid={testid}
 >
   <div
-    class="mb-1 grid h-12 w-12 place-items-center border border-line-strong text-muted"
+    class="empty-ico mb-1 grid h-12 w-12 place-items-center border border-line-strong text-muted"
   >
     <Icon {icon} strokeWidth={1.5} class="h-6 w-6" />
   </div>
-  <div class="text-[15px] leading-[22px] font-semibold text-base-content">
+  <div class="title text-[15px] leading-[22px] font-semibold text-base-content">
     {title}
   </div>
   <p class="max-w-[360px] text-sm text-muted">{description}</p>

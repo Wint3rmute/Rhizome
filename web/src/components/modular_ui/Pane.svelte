@@ -106,7 +106,7 @@
     class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5 border-b border-line"
   >
     <h2
-      class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold text-base-content"
+      class="title flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold text-base-content"
     >
       {title}
     </h2>
