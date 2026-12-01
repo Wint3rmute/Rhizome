@@ -233,12 +233,9 @@ jobs:
       # storybook-static/ alone (see vrt/serve.ts).
       - run: nix run .#vrt
 
-      # Generated graphics (landing hero from the VRT landing screenshot, logo
-      # SVGs, favicons, social preview) must match what `just assets` produces:
-      # regenerate them and fail if anything in the repo changed. The two PNGs
-      # are compared by pixels (see `assets-verify` in nix/tasks.nix). Lives
-      # here because this job already has the LFS screenshots the hero is built
-      # from.
+      # Generated graphics (logo SVGs, favicons, social preview) must match
+      # what `just assets` produces: regenerate them and fail if anything in
+      # the repo changed (see `assets-verify` in nix/tasks.nix).
       - run: nix run .#assets-verify
 
       # Static diff gallery: download, unzip, open index.html.

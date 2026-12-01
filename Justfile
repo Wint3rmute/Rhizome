@@ -155,21 +155,18 @@ vrt-quick *args:
 
 # Re-baselines every changed/new screenshot (review the gallery first!).
 # Also mirrors derived artifacts into regular files the app/book can bundle
-# (ScrollingBackground sources, README/book landing shot): the VRT baselines
-# themselves live in Git LFS and can't be bundled.
+# (ScrollingBackground sources): the VRT baselines themselves live in Git
+# LFS and can't be bundled.
 vrt-accept *args:
     nix run .#vrt-accept -- {{args}}
 
-# Regenerates all declaratively generated graphics: the 3D README/book hero
-# (logo/renders/landing/rhizome_landing.png, from the VRT landing screenshot) and the logo
-# SVGs (mark and lockup in logo/remotion/public/, construction drawing in
-# logo/renders/molecule/). Pass a custom screenshot to preview the hero
-# with your own capture, e.g.:
-#   just assets my-apollo-shot.png
-assets input="web/vrt/__screenshots__/pages-landing--no-projects--light.png":
-    nix run .#assets -- {{input}}
+# Regenerates all declaratively generated graphics: the logo SVGs
+# (mark and lockup in logo/remotion/public/, construction drawing in
+# logo/renders/molecule/) and the favicons.
+assets:
+    nix run .#assets
 
-# Fails if the committed landing hero or logo SVGs differ from what `assets`
+# Fails if the committed logo SVGs and favicons differ from what `assets`
 # generates. CI runs the same check in the visual-regressions job.
 assets-check:
     nix run .#assets-check
@@ -186,7 +183,7 @@ examples-readme:
     nix run .#examples-readme
 
 # Re-captures those screenshots from the running app (drone example).
-# Run `just wasm` first. Then `just assets` to recompose.
+# Run `just wasm` first.
 logo-social-shots *args:
     nix run .#logo-social-shots -- {{args}}
 
