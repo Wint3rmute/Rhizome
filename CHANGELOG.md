@@ -33,6 +33,7 @@
 
 ### Fix
 
+- **web**: keep navbar project title vertically centered
 - **web**: navbar cells truly fill the bar, buttons keep old width
 - **web**: show a plain rectangle as the active tab indicator
 - **web**: give the Inventory tabs room above their selection underline
