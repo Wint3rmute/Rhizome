@@ -152,7 +152,7 @@
          holder menu. -->
     {#if activeProject}
       <span
-        class="absolute left-1/2 -translate-x-1/2 hidden sm:flex items-center gap-2 max-w-35 sm:max-w-50"
+        class="absolute left-1/2 -translate-x-1/2 self-center hidden sm:flex items-center gap-2 max-w-35 sm:max-w-50"
       >
         <LockBadge holder={projectLock.lockedBy} label={activeProject.name} />
       </span>
