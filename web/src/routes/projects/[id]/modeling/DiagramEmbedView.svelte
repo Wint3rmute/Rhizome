@@ -81,12 +81,11 @@
 
   {#snippet toolbarExtra()}
     {#if fullDiagramUrl}
-      <div class="h-3.5 w-px bg-base-300 mx-0.5"></div>
       <a
         href={fullDiagramUrl}
         target="_blank"
         rel="noopener noreferrer"
-        class="btn btn-primary btn-xs rounded-full px-2.5 font-medium flex items-center gap-1"
+        class="btn btn-primary btn-sm"
         title="Open full interactive diagram in Rhizome"
       >
         <span>Open in Rhizome</span>

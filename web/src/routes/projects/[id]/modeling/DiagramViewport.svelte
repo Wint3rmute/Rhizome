@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import Icon from "../../../../components/Icon.svelte";
+  import { builtin } from "../../../../iconHelper";
   import {
     clamp_zoom,
     create_editor_state,
@@ -30,6 +32,9 @@
 
   let editor_state = $derived.by(() => create_editor_state(stateKey));
   let root_svg: SVGElement;
+
+  const fitIcon = builtin("scan");
+  const resetIcon = builtin("rotate-ccw");
 
   let canvas_width = $state(800);
   let canvas_height = $state(600);
@@ -204,25 +209,27 @@
 
   <!-- Floating minimal toolbar -->
   <div
-    class="toolbar absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100/90 backdrop-blur shadow-(--shadow-overlay) border border-base-300 text-xs"
+    class="toolbar absolute bottom-4 left-1/2 -translate-x-1/2 flex items-stretch h-10 bg-base-100 border border-base-300 shadow-(--shadow-overlay) text-xs"
   >
     <button
       type="button"
-      class="btn btn-ghost btn-xs rounded-full px-2"
+      class="btn btn-ghost btn-sm"
       onclick={zoomToFill}
       title="Zoom to fill (fit content in view)"
     >
-      ⛶ Fit
+      <Icon icon={fitIcon} />
+      Fit
     </button>
     <button
       type="button"
-      class="btn btn-ghost btn-xs rounded-full px-2"
+      class="btn btn-ghost btn-sm"
       onclick={() => reset_view(editor_state)}
       title="Reset view (100% zoom)"
     >
-      ↺ Reset
+      <Icon icon={resetIcon} />
+      Reset
     </button>
-    <span class="text-base-content/60 font-mono px-1">
+    <span class="toolbar-text text-base-content/60 font-mono">
       {Math.round(editor_state.view.zoom * 100)}%
     </span>
 

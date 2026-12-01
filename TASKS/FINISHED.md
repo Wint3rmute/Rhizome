@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Full-height cells: canvas toolbars
+
+- **Bar (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** dropped `p-2`/`gap-2`; the bar is 40px (`h-10`) with `items-stretch`. Every button and the Snap-to-Grid `join` (button + size `select`) fills its height with a hairline on the left (none on the first cell). An active toggle (snap on, grid hidden) stays a `btn-primary` cell; the select loses its border and shows focus as an inset 2px accent ring.
+- **Viewer (`web/src/routes/projects/[id]/modeling/DiagramViewport.svelte`):** the floating toolbar (Fit, Reset, zoom %) follows the same design instead of the rounded, blurred pill: square, opaque `surface`, full-height cells, the zoom percentage a mono `toolbar-text` cell; `⛶` / `↺` replaced with Lucide `scan` / `rotate-ccw` via `Icon` next to their labels. Embed extra (`DiagramEmbedView.svelte`) drops its divider and rounded-full pill for a `btn-primary` cell.
+- **Cells (`app.css` `.toolbar`):** `inline-flex` cells (`padding: 0 12px`, 14px icon + 6px gap), Inter 13px at written case, `align-self: stretch` / `height: auto`, `border: 0` + `border-left` hairline (`line`, `line-strong` in Netrunner), `border-radius: 0`. Select is borderless transparent with the same inset 2px accent focus ring as the buttons.
+- **Checks:** `just lint-frontend` clean, `nix run .#test-web` 1524 passed, `diagram-toolbar-placement` + `inventory-explore-toolbar` e2e 5 passed, `just web-build` succeeds. Rust lint/test fail locally on missing `cc`, as on main.
+- **VRT:** 62 baselines re-generated and reviewed (DiagramToolbar ×4, DiagramEmbedView ×2, Modeling/Explore/Inventory pages, tour-walk, backgrounds — all toolbar-only diffs); 146 unchanged. `just vrt-accept` also refreshed `background_*.png` and the landing hero.
+
+---
+
 ## Task — Full-height cells: DiagnosticsBar counts
 
 - **Bar (`web/src/components/DiagnosticsStatusBar.svelte`):** the collapsed strip's content row stretches (`diag-left` `items-stretch`); the left `px`/`py-2`/`gap` padding is gone. Error, warning and clean are full-height `diag-cell` blocks (`padding: 0 16px`, 14px Lucide icon + count, no gap between them), flush with each other and with the strip's left edge. `ScoreBadge` and the "No errors" hint stay text cells (`px-4`, vertically centred); the strictness select (`WarningLevelSelect`) stays vertically centred on the right. Blocks come before the score, so the first block is the strip's left edge.

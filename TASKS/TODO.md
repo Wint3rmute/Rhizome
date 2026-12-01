@@ -16,33 +16,6 @@ How to work on this file:
 
 ---
 
-## Task — Full-height cells: canvas toolbars
-
-Design system Toolbar README and preview: a canvas toolbar is a 40px bar on
-`surface` with a `line` border and `shadow-overlay`, whose buttons are
-full-height cells split by `line` hairlines (`line-strong` in Netrunner),
-labels in Inter 13px at their written case.
-
-1. `web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`: drop `p-2`
-   and `gap-2`; the bar is 40px with `items-stretch`; every button and the
-   Snap-to-Grid `join` (button + size `select`) fill its height with a hairline
-   on their left (none on the first cell). An active toggle (snap on, grid
-   hidden) stays a `btn-primary` cell; the select loses its border and shows
-   focus as an inset 2px accent ring.
-2. `web/src/routes/projects/[id]/modeling/DiagramViewport.svelte`: the viewer's
-   floating toolbar (Fit, Reset, zoom %) follows the same design instead of the
-   rounded, blurred pill: square, opaque `surface`, full-height cells, the zoom
-   percentage a mono text cell; replace the `⛶` / `↺` glyphs with Lucide icons
-   (`scan`, `rotate-ccw`) next to their labels.
-3. Put the shared rules once in `app.css` under the existing `.toolbar`
-   section, not per call site.
-
-**Done when:** both toolbars match the Toolbar preview in all three themes,
-the toolbar e2e tests pass, and the `DiagramToolbar` stories and Modeling /
-viewer baselines are refreshed and reviewed.
-
----
-
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation into Remotion.

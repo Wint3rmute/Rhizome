@@ -1033,13 +1033,96 @@ body.pane-dragging * {
     }
 
     /* Toolbar (Toolbar README): the floating bars over a diagram canvas.
-       Their buttons are plain ghost/primary buttons set in Inter at their
-       written case, not the mono uppercase button label — a row of six
-       tracked capitals reads as shouting next to the drawing. */
+       A canvas toolbar is a 40px bar on `surface` with a `line` border and
+       `shadow-overlay`, whose buttons are full-height cells split by `line`
+       hairlines (`line-strong` in Netrunner), labels in Inter 13px at their
+       written case — not the mono uppercase button label, where a row of six
+       tracked capitals reads as shouting next to the drawing. The bar itself
+       is `h-10` with `items-stretch` in the markup; the cells (every direct
+       button/link/text cell and the Snap-to-Grid `join`) fill its height with
+       a hairline on their left (none on the first cell). An active toggle
+       stays a `btn-primary` cell; the grid-size `select` loses its border and
+       shows focus as an inset 2px accent ring. */
+    .toolbar {
+      padding: 0;
+      gap: 0;
+    }
     .toolbar .btn {
       font: 500 13px/1 var(--font-sans);
       letter-spacing: normal;
       text-transform: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      align-self: stretch;
+      height: auto;
+      min-height: 0;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 0;
+    }
+    .toolbar .btn svg {
+      width: 14px;
+      height: 14px;
+      flex: none;
+    }
+    .toolbar > .btn,
+    .toolbar > .join,
+    .toolbar > a,
+    .toolbar > .toolbar-text {
+      border-left: var(--hairline) solid var(--line);
+    }
+    .toolbar > :first-child {
+      border-left: 0;
+    }
+    .toolbar > .btn:focus-visible,
+    .toolbar > a:focus-visible,
+    .toolbar .join > .btn:focus-visible,
+    .toolbar .select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    .toolbar .join {
+      display: inline-flex;
+      align-items: stretch;
+      align-self: stretch;
+      height: auto;
+      padding: 0;
+      gap: 0;
+      border-top: 0;
+      border-right: 0;
+      border-bottom: 0;
+      border-radius: 0;
+    }
+    .toolbar .join > .btn,
+    .toolbar .join > .select {
+      align-self: stretch;
+      height: auto;
+      min-height: 0;
+      border-radius: 0;
+    }
+    .toolbar .join > .btn {
+      border: 0;
+    }
+    .toolbar .join > :not(:first-child) {
+      border-left: var(--hairline) solid var(--line);
+    }
+    .toolbar .select {
+      border: 0;
+      background-color: transparent;
+      font: 500 13px/1 var(--font-sans);
+      padding: 0 8px;
+      border-radius: 0;
+    }
+    .toolbar-text {
+      display: inline-flex;
+      align-items: center;
+      align-self: stretch;
+      padding: 0 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     /* Navbar (Navbar README): the brand in Inter 600; workspace links and
@@ -1281,6 +1364,17 @@ body.pane-dragging * {
     /* Canvas toolbars keep their written-case labels untracked. */
     [data-theme="netrunner"] .toolbar .btn {
       letter-spacing: normal;
+    }
+    /* Canvas toolbar cells split by a `line-strong` hairline. */
+    [data-theme="netrunner"]
+      :is(
+        .toolbar > .btn,
+        .toolbar > .join,
+        .toolbar > a,
+        .toolbar > .toolbar-text,
+        .toolbar .join > :not(:first-child)
+      ) {
+      border-left-color: var(--line-strong);
     }
     [data-theme="netrunner"] .btn-error {
       --btn-border: var(--error-solid);
