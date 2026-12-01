@@ -1042,12 +1042,21 @@ body.pane-dragging * {
       text-transform: none;
     }
 
-    /* Navbar (Navbar README): the brand in Inter 600; workspace links in
-       Inter, muted, ink on hover, the current page ink on sunken. No accent
-       in the navbar. */
+    /* Navbar (Navbar README): the brand in Inter 600; workspace links and
+       the palette/settings cells fill the bar's height. The bar itself is
+       48px (`h-12`) with left padding only; its row stretches its items.
+       Workspace links are full-height cells (`padding: 0 14px`, no gap):
+       hover and the current page flood the whole cell. The palette and
+       settings buttons are full-height cells too, split by a `line`
+       hairline on their left (`line-strong` in Netrunner). No accent in
+       the navbar. */
+    .app-navbar .navbar {
+      align-items: stretch;
+    }
     .nav-brand {
       display: inline-flex;
       align-items: center;
+      align-self: center;
       gap: 0.5rem;
       padding: 0.25rem 0.5rem 0.25rem 0.25rem;
       font: 600 16px/1 var(--font-sans);
@@ -1071,6 +1080,12 @@ body.pane-dragging * {
         color 0.1s ease-out,
         background-color 0.1s ease-out;
     }
+    /* Workspace links in the bar: full-height cells, no gap between them. */
+    .app-navbar .navbar .nav-link {
+      align-self: stretch;
+      height: auto;
+      padding: 0 14px;
+    }
     .nav-link:hover {
       color: var(--ink);
       background-color: var(--sunken);
@@ -1084,6 +1099,38 @@ body.pane-dragging * {
     .nav-brand:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
+    }
+    /* Navbar action cells: the palette, settings and hamburger buttons.
+       Full-height cells with no outline, split by a hairline on their left. */
+    .nav-cell-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      align-self: stretch;
+      min-width: 48px;
+      height: auto;
+      padding: 0 12px;
+      border: 0;
+      border-left: var(--hairline) solid var(--line);
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      transition:
+        color 0.1s ease-out,
+        background-color 0.1s ease-out;
+    }
+    .nav-cell-btn--square {
+      width: 48px;
+      padding: 0;
+    }
+    .nav-cell-btn:hover {
+      color: var(--ink);
+      background-color: var(--sunken);
+    }
+    .nav-cell-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
     }
   }
 }
@@ -1246,14 +1293,14 @@ body.pane-dragging * {
       background-color: var(--accent-fill);
       color: var(--on-accent);
     }
-    [data-theme="netrunner"] .app-navbar .btn-ghost {
-      --btn-fg: var(--on-chrome);
+    [data-theme="netrunner"] .nav-cell-btn {
+      border-left-color: var(--line-strong);
+      color: var(--on-chrome);
     }
     @media (hover: hover) {
-      [data-theme="netrunner"] .app-navbar .btn-ghost:hover {
-        --btn-bg: var(--electric);
-        --btn-border: var(--electric);
-        --btn-fg: var(--on-electric);
+      [data-theme="netrunner"] .nav-cell-btn:hover {
+        background-color: var(--electric);
+        color: var(--on-electric);
       }
     }
 

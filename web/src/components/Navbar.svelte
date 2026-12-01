@@ -119,10 +119,10 @@
   data-tour={TOUR_TARGETS.navbar}
 >
   <div
-    class="navbar min-h-12 px-2 sm:px-4 flex items-center justify-between relative"
+    class="navbar h-12 min-h-12 pl-2 sm:pl-4 pr-0 flex items-stretch justify-between relative"
   >
     <!-- Left section: Brand + Desktop navigation links -->
-    <div class="flex items-center gap-2 min-w-0">
+    <div class="flex items-stretch gap-2 min-w-0">
       <a href={resolve("/projects")} class="nav-brand shrink-0">
         <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
         Rhizome
@@ -133,7 +133,7 @@
            copy below): querySelector resolves the first match, so a
            duplicated anchor would spotlight the hidden desktop link on
            mobile. -->
-      <div class="hidden md:flex items-center gap-1">
+      <div class="hidden md:flex items-stretch">
         {#each navLinks as link (link.label)}
           <a
             href={link.href}
@@ -159,10 +159,10 @@
     {/if}
 
     <!-- Right section: Desktop controls, Mobile hamburger button -->
-    <div class="ml-auto flex items-center gap-2 min-w-0">
+    <div class="ml-auto flex items-stretch min-w-0">
       <!-- Desktop controls: palette (inside a project) and settings.
            Theme and tour live in the settings modal now. -->
-      <div class="hidden md:flex items-center gap-2">
+      <div class="hidden md:flex items-stretch">
         <!-- The palette's other way in. A shortcut nobody can discover is
              only a shortcut for the people who wrote it, so the navbar
              offers the same thing — but only inside a project, which is the
@@ -170,7 +170,7 @@
         {#if activeProjectId}
           <button
             onclick={() => activeProjectId && requestPalette(activeProjectId)}
-            class="btn btn-ghost btn-sm btn-square"
+            class="nav-cell-btn"
             title="Go to file or command ({paletteShortcutHint(
               typeof navigator === 'undefined' ? '' : navigator.userAgent,
             )})"
@@ -184,7 +184,7 @@
         {/if}
         <button
           onclick={() => (settingsOpen = true)}
-          class="btn btn-ghost btn-sm btn-square"
+          class="nav-cell-btn nav-cell-btn--square"
           title="Open settings"
           aria-label="Open settings"
           type="button"
@@ -198,7 +198,7 @@
       <!-- Mobile hamburger button -->
       <button
         type="button"
-        class="btn btn-ghost btn-sm md:hidden px-2"
+        class="nav-cell-btn nav-cell-btn--square md:hidden"
         onclick={toggleMenu}
         aria-label="Toggle navigation menu"
         aria-expanded={isOpen}
