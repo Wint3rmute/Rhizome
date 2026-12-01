@@ -141,7 +141,7 @@ export const Clean: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const bar = within(canvas.getByTestId("diagnostics-status-bar"));
-    await expect(await bar.findByText("✓ clean")).toBeInTheDocument();
+    await expect(await bar.findByText("clean")).toBeInTheDocument();
     // Expanding a clean run shows the well-done message.
     await userEvent.click(await bar.findByRole("button"));
     await expect(await bar.findByText(/Well Done/)).toBeInTheDocument();

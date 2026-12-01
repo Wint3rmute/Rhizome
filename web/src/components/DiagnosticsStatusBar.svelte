@@ -2,6 +2,8 @@
   import type { DiagnosticJS } from "rhizome";
   import type { ResolvedPathname } from "$app/types";
   import DiagnosticRow from "./DiagnosticRow.svelte";
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
   import {
     codeLocationQuery,
     diagnosticLocation,
@@ -109,6 +111,10 @@
 
   let errors = $derived(diagnostics.filter((d) => d.code.startsWith("E")));
   let warnings = $derived(diagnostics.filter((d) => !d.code.startsWith("E")));
+
+  const errorIcon = builtin("x");
+  const warningIcon = builtin("triangle-exclamation-point");
+  const cleanIcon = builtin("check");
 
   // The panel's rows: errors first, warnings after — the order the two each
   // blocks used to hardcode, as one list so both severities render identical
@@ -243,31 +249,41 @@
     ></button>
     <div class="relative w-full flex items-stretch pointer-events-none">
       <div
-        class="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-3 text-left px-4 sm:px-6 lg:px-8 py-2 overflow-hidden"
+        class="diag-left min-w-0 flex-1 flex items-stretch text-left overflow-hidden"
       >
-        <ScoreBadge {score} />
         {#if diagnostics.length === 0}
-          <span class="badge badge-success badge-sm shrink-0">✓ clean</span>
-          <span class="text-base-content/60 truncate min-w-0 hidden sm:inline">
+          <span class="diag-cell diag-cell--clean">
+            <Icon icon={cleanIcon} />
+            clean
+          </span>
+          <span
+            class="diag-text-cell text-base-content/60 truncate min-w-0 hidden sm:inline-flex"
+          >
             No errors, no warnings
           </span>
         {:else}
           <!-- Collapsed the strip carries counts only — no message preview.
-               The count badges never shrink: at phone widths they, the chevron
+               The count blocks never shrink: at phone widths they, the chevron
                and the strictness control are what is left of the row, and a
                squeezed "2 warnings" reads as a rendering fault. -->
           {#if errors.length > 0}
-            <span class="badge badge-error badge-sm shrink-0">
+            <span class="diag-cell diag-cell--error">
+              <Icon icon={errorIcon} />
               {errors.length} error{errors.length === 1 ? "" : "s"}
             </span>
           {/if}
           {#if warnings.length > 0}
-            <span class="badge badge-warning badge-sm shrink-0">
+            <span class="diag-cell diag-cell--warning">
+              <Icon icon={warningIcon} />
               {warnings.length} warning{warnings.length === 1 ? "" : "s"}
             </span>
           {/if}
         {/if}
-        <span class="ml-auto shrink-0 text-base-content/50" aria-hidden="true">
+        <ScoreBadge {score} />
+        <span
+          class="ml-auto flex items-center shrink-0 text-base-content/50 pr-2"
+          aria-hidden="true"
+        >
           {expanded ? "▾" : "▴"}
         </span>
       </div>
