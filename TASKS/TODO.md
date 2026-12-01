@@ -16,33 +16,6 @@ How to work on this file:
 
 ---
 
-## Task — Full-height cells: Navbar
-
-The design system (<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>,
-Navbar README and preview) now draws every navbar control as a full-height
-cell. In the app the workspace links and the palette/settings buttons are small
-padded controls in `gap-2` groups (`web/src/components/Navbar.svelte`).
-
-1. The bar keeps `navbar-height` (48px) and its chrome edge; its left padding
-   stays, the right edge has none. Items stretch (`items-stretch`) instead of
-   centring.
-2. Workspace links (`nav-link`): fill the bar's height, `padding: 0 14px`, no gap
-   between links; hover and the current page (`aria-current`) flood the whole
-   cell (sunken in light/dark; the lime block in Netrunner keeps working).
-3. Palette and settings buttons: full-height cells with no outline, separated
-   from each other and from the links by a `line` hairline on their left
-   (`line-strong` in Netrunner); settings is a 48px square, the palette button
-   keeps its icon (and shortcut hint, if shown).
-4. The absolutely centred project title (`LockBadge`) and the mobile menu
-   (hamburger, the `md:hidden` panel) must still work: the hamburger becomes a
-   48px full-height cell too; the panel's links are unchanged.
-
-**Done when:** the navbar matches the Navbar preview in light, dark and
-Netrunner, e2e navigation tests pass, and `Navbar` stories plus page VRT
-baselines are refreshed and reviewed.
-
----
-
 ## Task — Full-height cells: DiagnosticsBar counts
 
 Design system DiagnosticsBar README and preview: the error and warning counts
