@@ -1052,6 +1052,7 @@ body.pane-dragging * {
        the navbar. */
     .app-navbar .navbar {
       align-items: stretch;
+      padding-block: 0;
     }
     .nav-brand {
       display: inline-flex;
@@ -1108,9 +1109,9 @@ body.pane-dragging * {
       justify-content: center;
       gap: 0.5rem;
       align-self: stretch;
-      min-width: 48px;
+      min-width: 28px;
       height: auto;
-      padding: 0 12px;
+      padding: 0 6px;
       border: 0;
       border-left: var(--hairline) solid var(--line);
       background: none;
@@ -1121,7 +1122,7 @@ body.pane-dragging * {
         background-color 0.1s ease-out;
     }
     .nav-cell-btn--square {
-      width: 48px;
+      width: 28px;
       padding: 0;
     }
     .nav-cell-btn:hover {
