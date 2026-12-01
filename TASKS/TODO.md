@@ -16,19 +16,6 @@ How to work on this file:
 
 ---
 
-## Task — Decide on the Overview stat icons (ModelStatsRow)
-
-`web/src/components/ModelStatsRow.svelte` on the Overview page draws four
-hand-written Heroicons-style SVGs. They aren't Font Awesome, so the
-0.17.0 Lucide migration left them alone, but they are the last inline icons
-that don't come from Lucide. Converting them to `Icon` + `builtin(...)`
-would change how the Overview looks, so it needs a decision first.
-
-**Done when:** the four icons are Lucide (or are kept on purpose, with a
-comment saying why), and the Overview VRT baselines are reviewed.
-
----
-
 ## Task — Full-height cells: Navbar
 
 The design system (<https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga>,
