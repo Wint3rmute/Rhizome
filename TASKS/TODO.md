@@ -113,3 +113,11 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 ---
 
+## Task - Test Humanizer on docs
+
+https://www.skills.sh/blader/humanizer
+
+## Task - Test impeccable on UI
+
+https://impeccable.style
+
