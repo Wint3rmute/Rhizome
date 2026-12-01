@@ -26,9 +26,10 @@
 
 {#if score !== null}
   <!-- Mono tabular text, as in the design system's DiagnosticsBar
-       (`SCORE 84%`): a measurement, not a status block. -->
+       (`SCORE 84%`): a measurement, not a status block. A text cell in the
+       full-height strip: centred vertically with 16px side padding. -->
   <span
-    class="hidden sm:inline font-mono text-xs uppercase tracking-[0.06em] tabular-nums text-muted whitespace-nowrap"
+    class="hidden sm:inline-flex items-center px-4 font-mono text-xs uppercase tracking-[0.06em] tabular-nums text-muted whitespace-nowrap shrink-0"
     title={`Architecture maturity / completion score: ${score.overall_percentage.toFixed(1)}%`}
   >
     Score {score.overall_percentage.toFixed(0)}%
