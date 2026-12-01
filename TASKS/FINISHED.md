@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Decide on the Overview stat icons (ModelStatsRow)
+
+- **Decision:** remove the hand-rolled Heroicons-style SVGs, use Lucide via `Icon` + `builtin(...)`.
+- **Mapping (`web/src/components/ModelStatsRow.svelte`):** Systems → `archive`, Components → `boxes` (matches Inventory workspace icon), Ports → `zap`, Connections → `arrow-right-left`, Completion → `circle-check` (file holds five stats, not four). Same `h-8 w-8`, stroke 2, existing `text-*` colours kept.
+- **Checks:** `just lint-frontend` clean, `nix run .#test-web` 1526 passed, `nix run .#test-e2e` 212 passed, `just web-build` succeeds. `iconHelper` unit test pins the five names to Lucide.
+- **VRT:** `tour-walk--overview-preview` dark/light show only the expected icon-shape pixel diff (~690px); baselines re-generated and reviewed, no Netrunner baseline for this story.
+
+---
+
 ## Task — Design 0.17.0, stage 5: Netrunner theme
 
 - **Theme logic (`theme.ts`):** `ResolvedTheme` gains `"netrunner"` and `ThemeSelection` is `"auto" | ResolvedTheme`. `"auto"` never resolves to it; `isDarkTheme()` counts it as dark (the book's theme toggle, `nextSelectionOnToggle` → light); `chromeColorFor` gives it dark's `#0A0A0A`. `app.html`'s pre-paint script accepts a stored `"netrunner"` and its ternary became `theme === "light" ? light : dark`; the tests pin both copies together.
