@@ -1042,7 +1042,10 @@ body.pane-dragging * {
        button/link/text cell and the Snap-to-Grid `join`) fill its height with
        a hairline on their left (none on the first cell). An active toggle
        stays a `btn-primary` cell; the grid-size `select` loses its border and
-       shows focus as an inset 2px accent ring. */
+       shows focus as an inset 2px accent ring. The snap `join` must not use
+       daisyUI `join-item` on its children: that utilities-layer border beats
+       these cell rules and paints a currentColor outline (white around the
+       primary snap button, dark around the select). */
     .toolbar {
       padding: 0;
       gap: 0;
