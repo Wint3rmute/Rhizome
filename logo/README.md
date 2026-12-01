@@ -1,6 +1,6 @@
 # Rhizome brand assets
 
-This directory holds the source and renders for Rhizome’s logo, motion, and
+This directory holds the source and renders for Rhizome's logo, motion, and
 social graphics. See the [published brandbook](https://wint3rmute.github.io/Rhizome/brandbook/)
 for downloads and usage guidelines. Edit the sources in `src/` or `brandbook/`,
 not the generated files.

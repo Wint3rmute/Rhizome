@@ -1,4 +1,4 @@
-# 0006: Proxy Ports and Delegation
+# 0006: Proxy ports and delegation
 
 - **Status:** draft
 - **Author:** @wint3rmute
@@ -38,7 +38,7 @@ Today the architect has two bad choices:
 
 **A. Terminate on the outer port (encapsulation, no decomposition).**
 `weather-service/api` is a dead end. A connection inside `weather-service`
-can only wire its children to each other - it cannot wire "my own port to my
+can only wire its children to each other. It cannot wire "my own port to my
 child's port", so the outer port and the internal chain dangle disconnected.
 `external = true` marks the boundary for W010, but it carries no wiring
 semantics.
@@ -128,14 +128,14 @@ Rules:
   E003. `..` above a system or top-level definition stays an error, as today.
 - The LCA of a delegation connection is the owner itself, so it MUST be
   declared inside the owning component. It can never leak to the top-level
-  system. Encapsulation is local by construction.
+  system.
 - Either `from` or `to` may be the self endpoint. Direction has no meaning
   for delegation itself; §6.1 inference reads *through* it (see §5).
 - A delegation connection MUST have exactly one self endpoint and one child
   endpoint. Self-to-self and child-to-child inside the same block are assembly,
   not delegation.
 
-The system-level edge stays clean:
+The system-level edge uses only the outer port:
 
 ```hcl
 system "app" {
@@ -169,7 +169,7 @@ port. If the terminal port is freeform/undefined, the whole chain is
 undefined (W019 as today, no special case).
 
 - Resolution is bottom-up along the instance tree, iteratively (no recursion).
-- The spec caps chains at **1024 hops**. A resolver MUST abort with an error
+- The spec caps chains at 1024 hops. A resolver MUST abort with an error
   past 1024. Each hop strictly increases tree depth, so cycles are
   structurally impossible and the cap never fires on a hand-written model; it
   exists as a termination + stack-safety guard for generated/pathological
@@ -180,7 +180,7 @@ undefined (W019 as today, no special case).
 
 ### 4. Exclusivity (no fan-out)
 
-Proxy means equality, hence 1-to-1. Fan-out is rejected so inference stays
+A proxy port is an alias for exactly one inner port. Fan-out is rejected so inference stays
 deterministic (which inner would the outer inherit from?).
 
 - **D1 (outer):** an inferred port MUST appear as the self-endpoint in exactly
@@ -194,8 +194,8 @@ deterministic (which inner would the outer inherit from?).
   `protocol`/`role` plus ordinary internal assembly wiring. That case is not
   a proxy and must not use omission.
 
-Deep bypass from outside (`to = "weather-service/proxy/http"` alongside the
-clean `to = "weather-service/api"`) stays legal in this proposal for
+Deep bypass from outside (`to = "weather-service/proxy/http"` alongside
+`to = "weather-service/api"`) remains legal in this proposal for
 migration. Closing it (forcing all outside traffic through the boundary) is
 deferred.
 
@@ -207,7 +207,7 @@ deferred.
 - **W008/W009:** skipped *between* delegation ends (identity, not
   complementarity). Assembly edges touching the outer port from outside are
   checked normally, using inherited values.
-- **W019/W020/W021, E017–E019 (`realized_by`):** unchanged. Delegation is not
+- **W019/W020/W021, E017-E019 (`realized_by`):** unchanged. Delegation is not
   realization: it relates a port to a port within one component, while
   `realized_by` relates connection to connection across abstraction levels.
   A delegation edge MUST NOT appear in `realized_by` and MUST NOT declare
@@ -232,7 +232,7 @@ Each code needs a matching file under `SPEC/diagnostics/`.
 |---|---|---|
 | `E021` | Error | Delegation chain exceeds 1024 hops (or references an unresolvable hop). |
 | `E022` | Error | Proxy-port exclusivity violated: inferred outer appears as self-endpoint in zero or more than one connection (D1), delegation target appears in another internal connection (D2), inferred port on a leaf component, or inferred port without `external = true`. |
-| — | — | W010, W008/W009 (outer assembly only), W019, W020, W021, E003/E011/E015 apply as described in §5; no new warnings. |
+| - | - | W010, W008/W009 (outer assembly only), W019, W020, W021, E003/E011/E015 apply as described in §5; no new warnings. |
 
 `E022` intentionally bundles the small shape checks (leaf, `external`,
 count) into one code so the happy path needs no new warnings. Message names
@@ -248,8 +248,8 @@ incomplete only when the terminal port is undefined).
 Views reuse existing blocks, no format change:
 
 - Closed box (only the owner placed): the system-level assembly edge renders
-  normally against the boundary dot. Delegation edges inside are not drawn —
-  they belong to the unplaced interior.
+  normally against the boundary dot. Delegation edges inside are not drawn.
+  They belong to the unplaced interior.
 - Open box (owner + children placed): the assembly edge arrives at the
   boundary dot, each delegation edge draws as one internal segment from the
   boundary dot to the child dot. No transitive collapsing: two hops draw two
@@ -270,14 +270,14 @@ validation, and scoring. All new behavior is additive and opt-in:
 - Omitting `protocol`/`role` without a delegation edge keeps today's
   undefined/incomplete meaning.
 - No canonical-output change except round-tripping the `./port` endpoint as
-  written. `realized_by`, LCA, projection, and warning levels are untouched —
-  no migration needed.
+  written. `realized_by`, LCA, projection, and warning levels are untouched.
+  No migration needed.
 
 ## Alternatives
 
 > [!NOTE]
 >
-> Alternatives outlined below have been considered **and rejected**.
+> Alternatives outlined below have been considered and rejected.
 
 ### New `delegation` / `bind` block
 
@@ -308,7 +308,7 @@ zoom levels.
 Let one outer inherit from several inners (first-wins, union, or require
 identical protocols). Rejected: ambiguous by construction, complicates
 inference and diagnostics for a case that has behavior (balancing, routing)
-and deserves an explicit Full Port + assembly wiring. Forbid it; model it.
+and deserves an explicit Full Port and assembly wiring.
 
 ### Transitive collapsing in views
 
@@ -327,8 +327,8 @@ per hop; collapsing is what closed-box + projection already do.
   encapsulation? Left legal here for migration.
 - Is 1024 the right cap, or should it match an existing nesting limit (if one
   is introduced for instance expansion)? Currently no such limit exists; 1024
-  is chosen as "never hit by hand, always catches generators".
-- Rendering detail: when the box is half-open (owner + some but not all
+  is large enough that hand-written models will not reach it, but it still terminates generated pathological nesting.
+- Rendering detail: when the box is half open (owner + some but not all
   interior placed), delegation segments to unplaced children are omitted like
-  any undrawable edge — confirm this falls out of the existing
+  any undrawable edge. Confirm this falls out of the existing
   draw-only-when-placed rule with no new omission code.
