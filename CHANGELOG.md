@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: cycle theme through light, dark and netrunner with toast
 - **web**: use full-height cells in the diagnostics bar
 - **web**: use full-height cells in the navbar
 - **web**: use Lucide icons for Overview stats
