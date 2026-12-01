@@ -36,6 +36,7 @@
 
 ### Fix
 
+- **web**: keep filter help tooltip inside the modeling sidebar
 - **web**: remove snap-cell outlines in canvas toolbar
 - **web**: keep navbar project title vertically centered
 - **web**: navbar cells truly fill the bar, buttons keep old width
