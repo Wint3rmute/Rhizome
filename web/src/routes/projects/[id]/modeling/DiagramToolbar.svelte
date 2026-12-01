@@ -61,14 +61,14 @@
     <div class="join">
       <button
         onclick={() => (snapEnabled = !snapEnabled)}
-        class="btn btn-sm join-item {snapActive ? 'btn-primary' : 'btn-ghost'}"
+        class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
         title="Snap dragging/resizing to a {snapGridSize}-unit grid — hold Ctrl/Cmd to disable snapping temporarily"
       >
         Snap to Grid
       </button>
       <select
         bind:value={snapGridSize}
-        class="select select-sm join-item w-20"
+        class="select select-sm w-20"
         title="Snap grid size, in world units"
       >
         {#each snapGridSizeOptions as option (option)}
