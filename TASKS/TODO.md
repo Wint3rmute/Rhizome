@@ -16,33 +16,6 @@ How to work on this file:
 
 ---
 
-## Task — Full-height cells: DiagnosticsBar counts
-
-Design system DiagnosticsBar README and preview: the error and warning counts
-are solid status blocks filling the strip's full height, flush with each other
-and with its left edge. Today they are `badge-sm` chips inside a padded `py-2`
-row (`web/src/components/DiagnosticsStatusBar.svelte`).
-
-1. The collapsed strip's content row stretches (`items-stretch`); the left
-   padding before the first block goes; blocks get `padding: 0 16px`, the
-   status icon (Lucide `x` / `triangle-alert`, 14px) and their count, and no
-   gap between them.
-2. The clean state becomes a full-height `success-solid` block with Lucide
-   `check` instead of the `✓ clean` badge.
-3. The score (`ScoreBadge`) and the "no problems" hint stay text cells, centred
-   vertically with `16px` side padding; the strictness select
-   (`WarningLevelSelect`) stays vertically centred on the right.
-4. Keep the strip's interaction model: the whole strip is the expand button
-   underneath the row (`pointer-events-none` row, `pointer-events-auto` select
-   hole), so the blocks must not capture clicks.
-
-**Done when:** the strip matches the DiagnosticsBar preview in all three
-themes, clicking anywhere on the strip (blocks included) still expands it,
-the strictness select still works, and `DiagnosticsStatusBar` stories and page
-baselines are refreshed and reviewed.
-
----
-
 ## Task — Full-height cells: canvas toolbars
 
 Design system Toolbar README and preview: a canvas toolbar is a 40px bar on
