@@ -3,7 +3,7 @@
   import { resolveIcon } from "../../iconHelper";
   import { componentKeyIndex } from "../../modelKeys";
   import { staticPortsByIndex } from "../../modelView";
-  import { getTheme, toggleTheme } from "../../ThemeState.svelte";
+  import { getTheme, cycleTheme } from "../../ThemeState.svelte";
   import { isDarkTheme } from "../../theme";
   import { getWarningLevel } from "../../WarningLevelState.svelte";
   import {
@@ -381,15 +381,11 @@
       </div>
       <button
         class="btn btn-ghost btn-sm btn-square shrink-0 ml-auto"
-        title={isDarkTheme(getTheme())
-          ? "Switch to light theme"
-          : "Switch to dark theme"}
-        aria-label={isDarkTheme(getTheme())
-          ? "Switch to light theme"
-          : "Switch to dark theme"}
+        title="Cycle theme"
+        aria-label="Cycle theme"
         type="button"
         onclick={() => {
-          toggleTheme();
+          cycleTheme();
         }}
       >
         {#if isDarkTheme(getTheme()) && moonIcon}

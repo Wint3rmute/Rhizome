@@ -128,7 +128,7 @@ export const CommandsAndFilesInOneList: Story = {
       await canvas.findByRole("option", { name: "Open settings" }),
     ).toBeInTheDocument();
     await expect(
-      await canvas.findByRole("option", { name: "Toggle theme" }),
+      await canvas.findByRole("option", { name: "Cycle theme" }),
     ).toBeInTheDocument();
     // Three groups are drawn, so the list reads as "all of these" rather
     // than as one list that happens to contain some files.
@@ -368,7 +368,7 @@ export const FindsThemeAction: Story = {
     // "dark" is only in the hint, so this proves the mode-synonym path.
     await userEvent.type(input, "dark");
     await expect(
-      await canvas.findByRole("option", { name: "Toggle theme" }),
+      await canvas.findByRole("option", { name: "Cycle theme" }),
     ).toBeInTheDocument();
   },
 };

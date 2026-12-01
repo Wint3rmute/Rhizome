@@ -18,13 +18,14 @@
   import {
     chromeColorFor,
     loadSelection,
-    nextSelectionOnToggle,
+    nextSelectionOnCycle,
     type ResolvedTheme,
     resolveTheme,
     THEME_STORAGE_KEY,
     type ThemeSelection,
   } from "./theme";
   import { safeGetItem, safeSetItem } from "./safeStorage";
+  import { toastState } from "./ToastState.svelte";
 
   function readInitialSelection(): ThemeSelection {
     // safeGetItem: cross-site iframes with blocked third-party storage throw
@@ -102,8 +103,10 @@
     selection = next;
   }
 
-  /** Toggle light/dark — always pins an explicit value (leaves auto). */
-  export function toggleTheme() {
-    selection = nextSelectionOnToggle(resolve());
+  /** Cycle light → dark → netrunner → light — always pins an explicit value (leaves auto). */
+  export function cycleTheme() {
+    const next = nextSelectionOnCycle(resolve());
+    selection = next;
+    toastState.show(`Changed theme to ${next}`, "info");
   }
 </script>

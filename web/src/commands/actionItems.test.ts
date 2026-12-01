@@ -8,19 +8,19 @@ import { actionItems, ACTIONS_GROUP } from "./actionItems";
 // Row actions reach into the navbar (settings) and ThemeState (theme),
 // which the unit under test must not touch — the callbacks stand in, so
 // what is asserted is what gets offered and what each row says, not what
-// opening settings or toggling the theme does.
+// opening settings or cycling the theme does.
 const rows = () =>
-  actionItems({ onOpenSettings: () => {}, onToggleTheme: () => {} });
+  actionItems({ onOpenSettings: () => {}, onCycleTheme: () => {} });
 
 describe("actionItems", () => {
-  it("offers open-settings and toggle-theme", () => {
+  it("offers open-settings and cycle-theme", () => {
     expect(rows().map((i) => i.id)).toEqual([
       "command:open-settings",
-      "command:toggle-theme",
+      "command:cycle-theme",
     ]);
     expect(rows().map((i) => i.label)).toEqual([
       "Open settings",
-      "Toggle theme",
+      "Cycle theme",
     ]);
   });
 
@@ -47,7 +47,7 @@ describe("actionItems", () => {
     let toggled = 0;
     for (const item of actionItems({
       onOpenSettings: () => (opened += 1),
-      onToggleTheme: () => (toggled += 1),
+      onCycleTheme: () => (toggled += 1),
     })) {
       item.action?.();
     }
@@ -60,7 +60,7 @@ describe("actionItems", () => {
     let toggled = 0;
     const items = actionItems({
       onOpenSettings: () => (opened += 1),
-      onToggleTheme: () => (toggled += 1),
+      onCycleTheme: () => (toggled += 1),
     });
     items.find((i) => i.id === "command:open-settings")?.action?.();
     expect(opened).toBe(1);
@@ -75,12 +75,12 @@ describe("actionItems", () => {
   });
 
   it("makes theme searchable by mode and synonym", () => {
-    for (const query of ["theme", "dark", "light", "appearance"]) {
+    for (const query of ["theme", "dark", "light", "netrunner", "appearance"]) {
       const found = paletteRows(createPaletteIndex(rows()), query).map(
         (r) => r.item.id,
       );
-      expect(found, `${query} must find toggle-theme`).toContain(
-        "command:toggle-theme",
+      expect(found, `${query} must find cycle-theme`).toContain(
+        "command:cycle-theme",
       );
     }
   });
