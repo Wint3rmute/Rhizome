@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: use Lucide icons for Overview stats
 - **logo**: publish the Rhizome brandbook on GitHub Pages
 - **logo**: play the reveal intro large and centered, then dock it
 - **logo**: add a social preview reveal animation script
