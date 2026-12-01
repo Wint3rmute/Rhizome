@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Full-height cells: DiagnosticsBar counts
+
+- **Bar (`web/src/components/DiagnosticsStatusBar.svelte`):** the collapsed strip's content row stretches (`diag-left` `items-stretch`); the left `px`/`py-2`/`gap` padding is gone. Error, warning and clean are full-height `diag-cell` blocks (`padding: 0 16px`, 14px Lucide icon + count, no gap between them), flush with each other and with the strip's left edge. `ScoreBadge` and the "No errors" hint stay text cells (`px-4`, vertically centred); the strictness select (`WarningLevelSelect`) stays vertically centred on the right. Blocks come before the score, so the first block is the strip's left edge.
+- **Cells (`app.css` `.diag-cell`):** `inline-flex items-center gap-1.5 self-stretch`, mono 12px uppercase, solid fills (`error-solid` / `warning-solid` / `success-solid` with `on-status`), `svg` 14px. `diag-text-cell` is the 16px-side-padding text cell. Interaction model untouched: the whole strip is the expand button underneath the `pointer-events-none` row (`pointer-events-auto` select hole), so blocks never capture clicks.
+- **Icons:** `builtin("x")` / `builtin("triangle-exclamation-point")` / `builtin("check")` via `Icon` (stroke 2, `currentColor`); `ScoreBadge` is now `hidden sm:inline-flex items-center px-4`. Clean story asserts `clean` (not `✓ clean`).
+- **Checks:** `just lint-frontend` clean, `nix run .#test-web` 1526 passed, `diagnostics-status-bar` e2e 7 passed (click-anywhere expands, strictness works), `just web-build` succeeds.
+- **VRT:** 8 baselines re-generated and reviewed (FullStrip ×2, Expanded ×2, backgrounds ×4 — all strip-only diffs); 200 unchanged. `just vrt-accept` also refreshed `background_*.png` and the landing hero.
+
+---
+
 ## Task — Full-height cells: Navbar
 
 - **Bar (`web/src/components/Navbar.svelte`):** `h-12 min-h-12 py-0 pl-2 sm:pl-4 pr-0 flex items-stretch justify-between`; left, right, links and controls containers all `items-stretch`, no gaps except the brand-to-links `gap-2`. Brand keeps its padding, vertically centred via `align-self: center`. The absolutely centred title (`LockBadge`) gets explicit `self-center`: with `items-stretch` its static position would snap to the bar's top edge (half a line up).
