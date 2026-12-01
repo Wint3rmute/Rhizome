@@ -1,3 +1,5 @@
+![Rhizome: the lockup and tagline beside two screenshots of the app](logo/renders/video/rhizome-remotion-social.jpg)
+
 # Rhizome: Systems Engineering & Software Architecture Modeler
 
 Rhizome strives to be an actually useful architecture tool for software
@@ -5,11 +7,7 @@ architects. Express high-level system concepts as code and validate them with a
 compiler accepting different levels of precision, from a business-level
 description, all the way to a byte-by-byte interface definition.
 
-In other words - a code-first [MBSE](https://baczek.me/mbse) tool.
-
-![Rhizome: the lockup and tagline beside two screenshots of the app](logo/renders/video/rhizome-remotion-social.jpg)
-
-[Rhizome brandbook](https://wint3rmute.github.io/Rhizome/brandbook/)
+In other words - a code-first [Model-based Systems Engineering](https://en.wikipedia.org/wiki/Model-based_systems_engineering) tool.
 
 ## Core Ideas
 
