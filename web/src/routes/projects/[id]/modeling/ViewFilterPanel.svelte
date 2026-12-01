@@ -33,8 +33,12 @@
       <label class="fieldset-label text-xs" for="view-filter-tag-input">
         Include tags
       </label>
+      <!-- `tooltip-bottom`: the inspector column scrolls (`overflow-y: auto`
+           clips horizontal overflow too), so a `tooltip-right` bubble is cut
+           off at the pane edge. Below the badge the bubble stays inside the
+           pane, wrapped to `.filter-help` width (see app.css). -->
       <span
-        class="tooltip tooltip-right"
+        class="tooltip tooltip-bottom filter-help"
         data-tip="Components tagged with any of these must be shown in this view."
         data-testid="filter-include-tags-help"
       >

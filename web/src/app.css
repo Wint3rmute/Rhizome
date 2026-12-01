@@ -918,6 +918,12 @@ body.pane-dragging * {
     .tooltip::after {
       display: none;
     }
+    /* Sidebar help bubbles (e.g. the Filters "?" in modeling) wrap to the
+       pane width: a full-width bubble centred on its badge would spill past
+       the scrolling pane and get clipped, like `tooltip-right` does. */
+    .filter-help::before {
+      max-width: 12rem;
+    }
 
     /* Card: surface, line border, square, never a shadow; an interactive
        card raises its border to line-strong on hover. */
