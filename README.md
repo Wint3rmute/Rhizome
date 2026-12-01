@@ -1,21 +1,21 @@
 ![Rhizome: the lockup and tagline beside two screenshots of the app](logo/renders/video/rhizome-remotion-social.jpg)
 
-# Rhizome: Systems Engineering & Software Architecture Modeler
+# Rhizome: Systems engineering & software architecture modeler
 
-Rhizome strives to be an actually useful architecture tool for software
-architects. Express high-level system concepts as code and validate them with a
+Rhizome strives to be a useful architecture tool for software
+architects. It expresses high-level system concepts as code and validates them with a
 compiler accepting different levels of precision, from a business-level
 description, all the way to a byte-by-byte interface definition.
 
-In other words - a code-first [Model-based Systems Engineering](https://en.wikipedia.org/wiki/Model-based_systems_engineering) tool.
+It is a code-first [Model-based Systems Engineering](https://en.wikipedia.org/wiki/Model-based_systems_engineering) tool.
 
-## Core Ideas
+## Core ideas
 
-**Code-first modeling** — components, interfaces, and messages live in plain HCL
+**Code-first modeling:** components, interfaces, and messages live in plain HCL
 (same syntax as Terraform). All `.hcl` files in a directory are merged into one
 model, so you can split the description across as many files as you like.
 
-**Completion score** — `rhizome score` measures how fully a system is decomposed.
+**Completion score:** `rhizome score` measures how fully a system is decomposed.
 Sketch a high-level architecture first, fill in details over time, and track
 progress numerically:
 
@@ -26,9 +26,9 @@ Messages:    5/10 complete  (50.0%)
 Overall:     16/29           55.2%
 ```
 
-**Definable views** — `view` blocks define filtered perspectives on the
+**Definable views:** `view` blocks define filtered perspectives on the
 same model, rendered by the web application. Show only power paths, zoom into one subsystem, or hide low-level
-wiring for a stakeholder review — all without touching the model itself:
+wiring for a stakeholder review, all without touching the model itself:
 
 ```hcl
 view "power-paths" {
@@ -51,7 +51,7 @@ rhizome web            # serve the web editor over HTTP
 See `SPEC.md`, `SPEC/`, and `examples/` for the full specification and worked
 examples.
 
-## Web Server
+## Web server
 
 `rhizome web` is an HTTP server (axum) that serves the compiled web editor and
 persists the frontend's virtual filesystem:
@@ -66,7 +66,7 @@ rhizome web --data-dir /data        # custom data directory
 
 See the [Justfile](Justfile).
 
-## Misc Links
+## Misc links
 
-- [WASM Bindgen Guide](https://wasm-bindgen.github.io/wasm-bindgen/introduction.html) -
+- [WASM Bindgen Guide](https://wasm-bindgen.github.io/wasm-bindgen/introduction.html):
   search engines are not finding it for some reason...

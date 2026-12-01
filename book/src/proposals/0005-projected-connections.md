@@ -1,4 +1,4 @@
-# 0005: Projected Connections
+# 0005: Projected connections
 
 - **Status:** implemented
 - **Author:** @wint3rmute
@@ -50,7 +50,7 @@ though the architecture has exactly one connection.
 
 This proposal introduces projection as a view-level feature: the view derives
 how an existing connection appears between visible ancestors, without touching
-the system model. Implemented in `SPEC.md` §6.2–§6.8 (plus §2.10, §3–§5 notes)
+the system model. Implemented in `SPEC.md` §6.2-§6.8 (plus §2.10, §3-§5 notes)
 and `SPEC/models.md` / `SPEC/frontend.md`.
 
 ## Design
@@ -76,8 +76,8 @@ C
 ```
 
 Actual: `B/input ───────── D/output`. View places only `A` and `C` →
-renderer draws `A ───────── C` under the original name. No intermediate
-connections, no forwarding ports, no hierarchy change.
+renderer draws `A ───────── C` under the original name. This needs no intermediate
+connections, forwarding ports, or hierarchy changes.
 
 ### 2. Endpoint resolution
 
@@ -93,16 +93,16 @@ For each system connection considered in a view:
 4. Render the original connection between the resulting endpoints.
 
 Visibility is `node` placement in the same view and system. The derivation
-uses only hierarchy + visibility — never explicit intermediates or forwarding
+uses only hierarchy and visibility. It never uses explicit intermediates or forwarding
 ports. Mixed direct/projected endpoints are allowed, except that projection
 never renders an edge between an ancestor and its own descendant (see §6
-item 3): with at least one endpoint projected, ancestor–descendant resolved
+item 3): with at least one endpoint projected, ancestor-descendant resolved
 pairs are omitted. The view's `connection` block (`start_side` / `end_side` /
 `hidden`, keyed by system connection name) applies to the projected rendering
 unchanged.
 
 If either endpoint has no suitable visible ancestor, the connection is
-**omitted** from that view. A connection is also omitted when projection would
+omitted from that view. A connection is also omitted when projection would
 render it as a self-edge: both endpoints resolve to the same visible component
 but at least one endpoint was projected. Direct self-connections still render.
 No contextual-node fallback: this generalizes the existing rule (draw only when
@@ -111,7 +111,7 @@ both ends resolve to placed components) without a new mechanism.
 ### 3. Projected ports
 
 A projected endpoint appears as a **projected port** on the visible ancestor.
-Name, view-local only:
+Its name is view-local only:
 
 ```text
 <relative-component-path>/<original-port-name>
@@ -137,7 +137,7 @@ score entities, and participate in no validation on their own.
 
 Customization belongs to the view, per-view, without modifying the original
 port or system connectivity. Identity and naming stay derived; only placement
-changes. It reuses existing view HCL — no separate mechanism:
+changes. It reuses existing view HCL. There is no separate mechanism:
 
 ```hcl
 view "overview" {
@@ -169,8 +169,8 @@ view "overview" {
 Same `side` / `offset` semantics as direct ports; missing blocks fall back to
 the role default. If the hierarchy changes so a customized projected port no
 longer resolves (renamed/removed descendant or port, or a different nearest
-ancestor), that `port` block is ignored for rendering — like a stale `node`
-path (W016). Non-blocking, no system diagnostic, renderer falls back to the
+ancestor), that `port` block is ignored for rendering, like a stale `node`
+path (W016). It is non-blocking with no system diagnostic, and the renderer falls back to the
 role default.
 
 ### 5. Identity and semantics
@@ -188,24 +188,24 @@ inference all operate on the system connection and its original ports.
    with its own name and `connection`-block customization. Never silently
    merge, even when routes overlap.
 2. **Both ends resolve to one component via projection:** omit. Projected
-   self-edges are not rendered — when at least one endpoint was projected and
+   self-edges are not rendered. When at least one endpoint was projected and
    both resolve to the same ancestor, the view draws nothing (avoids ambiguous
    duplicate-name loops such as `f1/inner` + `f2/inner` under one placed `A`;
    place the descendants to see internals). Direct self-connections still render
    under W005 as before.
 3. **One resolved end inside the other via projection:** omit. When at least
    one endpoint was projected and one resolved component is an ancestor of the
-   other, the view draws nothing — an ancestor reaching into its own descendant
+   other, the view draws nothing. An ancestor reaching into its own descendant
    reads as the component connecting to itself. Place the hidden peer to see
-   the real edge. Direct ancestor–descendant system connections still render.
-3. **Identical descendant port names:** full relative paths distinguish them;
+   the real edge. Direct ancestor-descendant system connections still render.
+4. **Identical descendant port names:** full relative paths distinguish them;
    leaf-only names are never used.
-4. **Explicit high-level plus low-level onto the same visible pair:** render
+5. **Explicit high-level plus low-level onto the same visible pair:** render
    both (e.g. declared `A/p1 ─── C/p1` plus projected `B/input ─── D/output`).
    Never discard; each keeps name and independent routing/visibility.
-5. **Nested paths:** always relative to the rendering ancestor; nearest-ancestor
+6. **Nested paths:** always relative to the rendering ancestor; nearest-ancestor
    rule yields the shortest correct path for the current view.
-6. **Stale customization:** ignore the unresolvable `port` block, keep the view
+7. **Stale customization:** ignore the unresolvable `port` block, keep the view
    compilable, fall back to the default. The underlying system edit validates
    normally.
 
@@ -228,13 +228,13 @@ while projection relates one system connection to its per-view rendering.
 
 No new codes.
 
-- Omission when unresolvable — or when projection would yield a self-edge —
+- Omission when unresolvable, or when projection would yield a self-edge,
   needs no diagnostic; it follows the existing draw-only-when-placed rule.
 - Stale projected-port `port` blocks are ignored like stale `node` paths
   (W016 conventions), without a dedicated code.
 - Projected self-edges never render, so they cannot emit W005; W005 covers
   system-declared self-connections only.
-- W010, W019, W020, W021, E017–E019 operate on the system graph only and are
+- W010, W019, W020, W021, E017-E019 operate on the system graph only and are
   unaffected by projection; missing intermediates are not errors.
 
 ## Scoring and views
@@ -242,7 +242,7 @@ No new codes.
 Scoring is unchanged: projected connections/ports add no entities and iterate
 over system-model data only.
 
-View format reuses existing blocks — `node { port { side offset } }` for
+View format reuses existing blocks: `node { port { side offset } }` for
 projected-port dots (label = projected name, view-local) and `connection {
 start_side end_side hidden }` for the projected edge under its original name.
 No separate configuration mechanism and no canonical-output change except that
@@ -254,12 +254,12 @@ Existing `.hcl` files still parse and produce the same canonical output and
 the same validation/scoring results. All new syntax is additive and optional;
 views without projected-port blocks render as before (role defaults, omission
 rule). `realized_by` semantics, LCA placement, and reference syntax are
-untouched — no migration needed.
+untouched. No migration needed.
 
 ## Alternatives
 
-- **Artificial intermediate connections + forwarding ports:** rejected. Exactly
-  the naming churn and fake validation/scoring surface this proposal removes.
+- **Artificial intermediate connections + forwarding ports:** rejected. These
+  create the naming churn and fake validation/scoring surface this proposal removes.
 - **Reusing `realized_by` for visual lifting:** rejected. `realized_by` relates
   system connections across abstraction levels with hierarchy/encapsulates
   checks; projection is per-view presentation of a single connection and must
