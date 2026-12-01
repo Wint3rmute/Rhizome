@@ -130,8 +130,8 @@ use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
 - **Never hand-edit generated assets.** `just assets` regenerates the logo SVGs
   (mark and lockup in `logo/remotion/public/`, construction drawing in
   `logo/renders/molecule/`), the web app's copies of the mark
-  (`web/assets/logo-mark.svg`), the favicons (`web/static/favicon.svg` and
-  `favicon.ico`) and the landing hero (`logo/renders/landing/rhizome_landing.png`). Change
+  (`web/assets/logo-mark.svg`) and the favicons (`web/static/favicon.svg` and
+  `favicon.ico`). Change
   the generators in `logo/src/` or `nix/tasks.nix`, run `just assets` and commit
   the result. CI's `assets-check` fails if any of them is stale. Generated graphics live under
   `logo/renders/`; add new renders there and link to them rather than committing
