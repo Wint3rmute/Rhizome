@@ -62,11 +62,13 @@ export function resolveTheme(
 }
 
 /**
- * Toggling always *pins* the theme to the opposite of what is currently
- * applied — switching away from auto is what makes the choice explicit.
+ * Cycling pins the next theme in light → dark → netrunner → light order —
+ * switching away from auto is what makes the choice explicit.
  */
-export function nextSelectionOnToggle(resolved: ResolvedTheme): ThemeSelection {
-  return isDarkTheme(resolved) ? "light" : "dark";
+export function nextSelectionOnCycle(resolved: ResolvedTheme): ThemeSelection {
+  if (resolved === "light") return "dark";
+  if (resolved === "dark") return "netrunner";
+  return "light";
 }
 
 /**

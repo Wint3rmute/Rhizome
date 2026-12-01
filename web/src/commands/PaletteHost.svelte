@@ -19,7 +19,7 @@
     type PaletteItem,
   } from "../components/palette/commandPalette";
   import { getProjectModel } from "../ProjectModel.svelte";
-  import { toggleTheme } from "../ThemeState.svelte";
+  import { cycleTheme } from "../ThemeState.svelte";
   import type { Dirent } from "../vfs/fs";
   import { actionItems } from "./actionItems";
   import { commandItems } from "./commandItems";
@@ -73,7 +73,7 @@
     }),
     ...actionItems({
       onOpenSettings: () => requestSettings(),
-      onToggleTheme: () => toggleTheme(),
+      onCycleTheme: () => cycleTheme(),
     }),
     ...fileItems(entries, scope).map<PaletteItem>((item) => ({
       ...item,

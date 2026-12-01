@@ -598,7 +598,7 @@ test("choosing open settings opens the settings modal", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 });
 
-test("choosing toggle theme flips the theme and persists it", async ({
+test("choosing cycle theme steps through light, dark, netrunner and notifies", async ({
   page,
 }) => {
   const id = await createNewProject(page, "E2E palette theme");
@@ -610,24 +610,36 @@ test("choosing toggle theme flips the theme and persists it", async ({
 
   const start = await appliedTheme();
 
-  await page.keyboard.press("Control+p");
-  const palette = page.getByTestId(PALETTE);
-  await expect(palette).toBeVisible();
+  const cycleOnce = async () => {
+    await page.keyboard.press("Control+p");
+    const palette = page.getByTestId(PALETTE);
+    await expect(palette).toBeVisible();
 
-  await page.keyboard.type("theme");
-  await expect(options(page, "Toggle theme")).toHaveCount(1);
-  // The mode synonym rides in the hint, not the label.
-  await page.getByTestId("command-palette-input").fill("dark");
-  await expect(options(page, "Toggle theme")).toHaveCount(1);
-  await page.keyboard.press("Enter");
+    await page.keyboard.type("theme");
+    await expect(options(page, "Cycle theme")).toHaveCount(1);
+    // The mode synonym rides in the hint, not the label.
+    await page.getByTestId("command-palette-input").fill("dark");
+    await expect(options(page, "Cycle theme")).toHaveCount(1);
+    await page.keyboard.press("Enter");
 
-  await expect(palette).toHaveCount(0);
-  const flipped = start === "dark" ? "light" : "dark";
-  await expect.poll(appliedTheme).toBe(flipped);
-  await expect.poll(storedTheme).toBe(flipped);
+    await expect(palette).toHaveCount(0);
+  };
+
+  const nextAfter = (theme: string | null) =>
+    theme === "light" ? "dark" : theme === "dark" ? "netrunner" : "light";
+
+  // Step through the full cycle back to the start, checking the toast each time.
+  let expected = nextAfter(start);
+  for (let i = 0; i < 3; i++) {
+    await cycleOnce();
+    await expect.poll(appliedTheme).toBe(expected);
+    await expect.poll(storedTheme).toBe(expected);
+    await expect(page.getByText(`Changed theme to ${expected}`)).toBeVisible();
+    expected = nextAfter(expected);
+  }
 
   await page.reload();
   await gotoProject(page, id, "overview");
-  await expect.poll(appliedTheme).toBe(flipped);
-  await expect.poll(storedTheme).toBe(flipped);
+  await expect.poll(appliedTheme).toBe(start);
+  await expect.poll(storedTheme).toBe(start);
 });

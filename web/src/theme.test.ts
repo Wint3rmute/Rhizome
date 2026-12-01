@@ -6,7 +6,7 @@ import {
   isDarkTheme,
   isThemeSelection,
   loadSelection,
-  nextSelectionOnToggle,
+  nextSelectionOnCycle,
   type ResolvedTheme,
   resolveTheme,
   type ThemeSelection,
@@ -52,17 +52,11 @@ describe("resolveTheme", () => {
   );
 });
 
-describe("nextSelectionOnToggle", () => {
-  it("pins light when toggling away from a resolved dark theme", () => {
-    expect(nextSelectionOnToggle("dark")).toBe("light");
-  });
-
-  it("pins dark when toggling away from a resolved light theme", () => {
-    expect(nextSelectionOnToggle("light")).toBe("dark");
-  });
-
-  it("pins light when toggling away from Netrunner, a dark theme", () => {
-    expect(nextSelectionOnToggle("netrunner")).toBe("light");
+describe("nextSelectionOnCycle", () => {
+  it("cycles light → dark → netrunner → light", () => {
+    expect(nextSelectionOnCycle("light")).toBe("dark");
+    expect(nextSelectionOnCycle("dark")).toBe("netrunner");
+    expect(nextSelectionOnCycle("netrunner")).toBe("light");
   });
 });
 

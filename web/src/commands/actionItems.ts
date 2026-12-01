@@ -3,9 +3,9 @@
 // inventory) — like the page commands, unlike the files.
 //
 // Only two rows: opening the settings modal (owned by the navbar, reached
-// via ./settingsRequest) and toggling the theme (via ThemeState). Rows are
+// via ./settingsRequest) and cycling the theme (via ThemeState). Rows are
 // built here and *acted* by the host — `actionItems` takes the callbacks,
-// because requesting settings and toggling the theme are the two things
+// because requesting settings and cycling the theme are the two things
 // that need a live component graph.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { resolveIcon } from "../iconHelper";
@@ -14,10 +14,10 @@ export const ACTIONS_GROUP = "Actions";
 
 export function actionItems({
   onOpenSettings,
-  onToggleTheme,
+  onCycleTheme,
 }: {
   onOpenSettings: () => void;
-  onToggleTheme: () => void;
+  onCycleTheme: () => void;
 }): PaletteItem[] {
   return [
     {
@@ -33,14 +33,14 @@ export function actionItems({
       },
     },
     {
-      id: "command:toggle-theme",
-      label: "Toggle theme",
+      id: "command:cycle-theme",
+      label: "Cycle theme",
       icon: resolveIcon("sun-moon"),
       group: ACTIONS_GROUP,
       // "theme" is on screen; the modes and synonyms are not.
-      hint: "dark light mode appearance theme",
+      hint: "dark light netrunner mode appearance theme",
       action: () => {
-        onToggleTheme();
+        onCycleTheme();
       },
     },
   ];
