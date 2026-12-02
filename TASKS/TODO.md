@@ -16,6 +16,17 @@ How to work on this file:
 
 ---
 
+## Task - Rework `overview` page
+
+While the modeling/ page shines in the web app, the `overview` page hasn't seen
+any meaningful changes since months. I want to turn this page into a real
+overview of what is happening in the project. What I'm thinking:
+
+- Multi-column layout instead of rows
+- A large window containing a read-only "system model gallery", which cycles through defined views in cinematic mode, with buttons to navigate manually and a "open view" button which navigates to modeling/
+- Unstructured list of all defined components is replaced with an expandable tree of defined components
+- If you have any other ideas to make this look better, lemme know
+
 ## Task - Name the Lucide stroke widths
 
 `Icon.svelte` defaults to stroke width 2, with `1.5` and `2.5` literals
