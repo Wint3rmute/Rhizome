@@ -968,32 +968,41 @@
     >
       <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden p-3">
         <!-- Filter tabs -->
-        <div class="flex flex-col gap-2">
-          <div
-            class="tabs tabs-border tabs-sm flex-nowrap"
-            role="tablist"
-            aria-label="Inventory filters"
-            data-tour={TOUR_TARGETS.inventory}
-          >
-            {#each INVENTORY_TABS as tab (tab)}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                class="tab {activeTab === tab ? 'tab-active' : ''}"
-                onclick={() => selectTab(tab)}
-              >
-                {tab === InventoryTab.Components
-                  ? "Components"
-                  : tab === InventoryTab.Systems
-                    ? "Systems"
-                    : "Protocols"}
-              </button>
-            {/each}
-          </div>
+        <div
+          class="tabs tabs-border tabs-sm flex-nowrap"
+          role="tablist"
+          aria-label="Inventory filters"
+          data-tour={TOUR_TARGETS.inventory}
+        >
+          {#each INVENTORY_TABS as tab (tab)}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              class="tab {activeTab === tab ? 'tab-active' : ''}"
+              onclick={() => selectTab(tab)}
+            >
+              {tab === InventoryTab.Components
+                ? "Components"
+                : tab === InventoryTab.Systems
+                  ? "Systems"
+                  : "Protocols"}
+            </button>
+          {/each}
+        </div>
+
+        <!-- Free-text search + add -->
+        <div class="flex items-center gap-2">
+          <input
+            type="search"
+            class="input input-sm flex-1 min-w-0"
+            placeholder="Search inventory…"
+            aria-label="Search inventory"
+            bind:value={query}
+          />
           <button
             type="button"
-            class="btn btn-primary btn-xs self-end"
+            class="btn btn-primary btn-xs shrink-0"
             disabled={creatingEntity || readonly}
             onclick={() => void handleAddEntity()}
             data-testid="inventory-add-entity"
@@ -1001,15 +1010,6 @@
             {creatingEntity ? "Creating…" : "+ New"}
           </button>
         </div>
-
-        <!-- Free-text search -->
-        <input
-          type="search"
-          class="input input-sm w-full"
-          placeholder="Search inventory…"
-          aria-label="Search inventory"
-          bind:value={query}
-        />
 
         {#if activeTab !== InventoryTab.Protocols}
           <label class="label cursor-pointer justify-start gap-2 py-0">
