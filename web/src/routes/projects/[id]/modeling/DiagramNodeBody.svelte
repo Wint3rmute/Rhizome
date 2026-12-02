@@ -45,10 +45,10 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg = 0,
-    /** Half-transparent body while a move/resize gesture transforms this
-     * node (the 200ms transition fades both ways). Handles and selection
-     * frames stay solid; the tween-driven opacity on the outer group is
-     * untouched. */
+    /** Half-transparent body rect while a move/resize gesture transforms
+     * this node (the 200ms transition fades both ways). Icon, label,
+     * selection frames and handles stay solid; the tween-driven opacity on
+     * the outer group is untouched. */
     translucent = false,
   }: {
     label: string;
@@ -74,7 +74,7 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg?: number | undefined;
-    /** Half-transparent body while a move/resize gesture transforms this node. */
+    /** Half-transparent body rect while a move/resize gesture transforms this node. */
     translucent?: boolean;
   } = $props();
 
@@ -179,11 +179,7 @@
   let iconBox = $derived(layout.icon);
 </script>
 
-<g
-  data-testid="diagram-node-body"
-  opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
-  style="transition: opacity {translucentMs}ms ease"
->
+<g data-testid="diagram-node-body">
   {#if slabDepth > 0}
     <!-- Extruded side, positioned with CSS translate (not x/y attributes)
          so depth/spin drags glide on the canvas-tilt transition. Offset is
@@ -199,12 +195,15 @@
     />
   {/if}
   <rect
+    data-testid="diagram-node-box"
     {width}
     {height}
     stroke={outlineStroke}
     stroke-width="1"
     stroke-dasharray={borderSvg.dasharray}
     fill="var(--bg)"
+    opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
+    style="transition: opacity {translucentMs}ms ease"
   />
 
   {#if selected}

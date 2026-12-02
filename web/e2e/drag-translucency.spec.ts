@@ -62,7 +62,7 @@ test("a dragged component fades half-transparent and back", async ({
 
   const label = canvas.getByText("e2e-ghost").first();
   await clickBox(page, await boxOf(label));
-  const body = canvas.getByTestId("diagram-node-body").first();
+  const body = canvas.getByTestId("diagram-node-box").first();
   await expect(body).not.toHaveAttribute("opacity", "0.5");
 
   const from = centerOf(await boxOf(label));
@@ -90,10 +90,10 @@ test("dragging a nested component also fades its parent", async ({ page }) => {
   await clickBox(page, await boxOf(canvas.getByText("e2e-child").first()));
   const childBody = canvas
     .locator('[data-testid="diagram-node"]', { hasText: "e2e-child" })
-    .getByTestId("diagram-node-body");
+    .getByTestId("diagram-node-box");
   const parentBody = canvas
     .locator('[data-testid="diagram-node"]', { hasText: "e2e-parent" })
-    .getByTestId("diagram-node-body");
+    .getByTestId("diagram-node-box");
   const grab = centerOf(await boxOf(canvas.getByText("e2e-child").first()));
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();
@@ -131,10 +131,10 @@ test("only the dragged selection fades, siblings stay solid", async ({
   await clickBox(page, await boxOf(canvas.getByText("e2e-first").first()));
   const firstBody = canvas
     .locator('[data-testid="diagram-node"]', { hasText: "e2e-first" })
-    .getByTestId("diagram-node-body");
+    .getByTestId("diagram-node-box");
   const secondBody = canvas
     .locator('[data-testid="diagram-node"]', { hasText: "e2e-second" })
-    .getByTestId("diagram-node-body");
+    .getByTestId("diagram-node-box");
   const grab = centerOf(await boxOf(canvas.getByText("e2e-first").first()));
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();

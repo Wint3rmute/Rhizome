@@ -6,7 +6,7 @@ Completed tasks are listed here, most recent first.
 
 ## Task — Make components half-transparent when moving or resizing them
 
-- **Fade target:** just the body (`DiagramNodeBody` root: rect + icon + label at opacity 0.5, 200ms CSS transition both ways, instant under reduced motion). Handles, selection frames and port dots stay solid so the gesture stays grabbable; the tween-driven opacity on the outer node group is untouched, so view transitions keep their own clock.
+- **Fade target is just the body rect** (`DiagramNodeBody`: fill + 1px border at opacity 0.5, 200ms CSS transition both ways, instant under reduced motion). Icon, label, selection frames, handles and ports stay solid, so the dragged component stays readable and grabbable; the tween-driven opacity on the outer node group is untouched, so view transitions keep their own clock.
 - **Plumbing:** new pure `translucentNodes.ts` (`TRANSLUCENT_NODE_OPACITY = 0.5`, `TRANSLUCENT_TRANSITION_MS = 200`, `translucentNodeIds(interaction, parentOf)` returning the dragged/resized selection **plus every ancestor** — a parent body would otherwise hide the grid lines the gesture aligns to; annotation-only gestures yield empty since notes are out of scope) + `translucent` prop on `DiagramNodeBody`, `translucentNodeIds` prop on `DiagramCanvas` (default empty — read-only hosts unchanged), derived from `interaction` + the page's `parentOf` in `ModelingPage`.
 - **Checks:** 8 new unit tests red→green (selection, ancestors, cycle guard), full unit suite 1290 passed. New `drag-translucency.spec.ts` (drag fades + restores; nested drag fades child + parent; only the dragged selection fades) and `svelte-check`/lint/VRT left to CI (no MacBook browsers here).
 
