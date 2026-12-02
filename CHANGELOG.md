@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: fade ancestors of dragged components too
 - **web**: fade dragged components half-transparent
 - **web**: toggle cinematic mode from the command palette
 - **web**: raise strong line contrast in all themes
