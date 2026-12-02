@@ -54,6 +54,9 @@
     onNoteResizePointerDown,
     frozen = false,
     revealAllPorts = false,
+    extrusionDepth = 0,
+    extrusionOpacity = 1,
+    extrusionSpinDeg = 0,
   }: {
     scene: DiagramScene;
     /** Prefix for the arrow markers, so two canvases on one page do not share an id. */
@@ -114,6 +117,13 @@
      * is in progress so drop targets stay visible. Resting state shows only
      * ports a drawn edge names. */
     revealAllPorts?: boolean | undefined;
+    /** Solid slab behind every node body (fake extrusion, see
+     * DiagramNodeBody). 0 disables it. */
+    extrusionDepth?: number | undefined;
+    /** Slab translucency. */
+    extrusionOpacity?: number | undefined;
+    /** Z spin (deg) the slab offset counter-rotates by. */
+    extrusionSpinDeg?: number | undefined;
   } = $props();
 
   function fade(opacity: number | undefined): number | undefined {
@@ -276,6 +286,9 @@
       label={node.label}
       width={node.box.width}
       height={node.box.height}
+      slabDepth={extrusionDepth}
+      slabOpacity={extrusionOpacity}
+      slabSpinDeg={extrusionSpinDeg}
       textAlign={node.box.textAlign}
       labelTween={node.labelTween}
       icon={resolveModelIcon(node.icon)?.icon ?? null}

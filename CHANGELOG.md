@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: add cinematic isometric view to modeling canvas
 - **web**: full-height cells for canvas toolbars
 - **web**: cycle theme through light, dark and netrunner with toast
 - **web**: use full-height cells in the diagnostics bar

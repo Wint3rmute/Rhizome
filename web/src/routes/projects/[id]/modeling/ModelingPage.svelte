@@ -19,7 +19,10 @@
   import { onDestroy, tick, untrack } from "svelte";
   import persisted from "../../../../Persisted.svelte";
   import { toastState } from "../../../../ToastState.svelte";
-  import { getUndoTransitionMs } from "../../../../TransitionState.svelte";
+  import {
+    getTransitionMs,
+    getUndoTransitionMs,
+  } from "../../../../TransitionState.svelte";
   import {
     handleLockLost,
     projectLock,
@@ -154,6 +157,15 @@
     protocolUsage,
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
+  import ViewerPanel from "./ViewerPanel.svelte";
+  import {
+    CINEMATIC_DEPTH_PX,
+    CINEMATIC_ENABLED,
+    CINEMATIC_ROTATE_X_DEG,
+    CINEMATIC_ROTATE_Z_DEG,
+    CINEMATIC_SCALE,
+    CINEMATIC_SLAB_OPACITY,
+  } from "./cinematic";
   import { fitCamera, sceneBounds } from "./blend";
   import {
     buildEditorScene,
@@ -387,6 +399,15 @@
   // either way, since it's also the hit-target for panning/marquee-select on
   // empty canvas (see the <rect> using this below).
   let gridVisible = $state(true);
+
+  // Cinematic view state (Viewer section under Filters). Transient,
+  // not persisted.
+  let cinematicEnabled = $state(CINEMATIC_ENABLED);
+  let cinematicRotateX = $state(CINEMATIC_ROTATE_X_DEG);
+  let cinematicRotateZ = $state(CINEMATIC_ROTATE_Z_DEG);
+  let cinematicScale = $state(CINEMATIC_SCALE);
+  let cinematicDepth = $state(CINEMATIC_DEPTH_PX);
+  let cinematicSlabOpacity = $state(CINEMATIC_SLAB_OPACITY);
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
   // increments. Toggled via the "Snap to Grid" button; not persisted — it's
@@ -3676,11 +3697,14 @@
         return;
       }
       case "panning": {
-        const dxScreen = event.clientX - current.lastX;
-        const dyScreen = event.clientY - current.lastY;
-        const zoom = editor_state.view.zoom;
-        editor_state.view.x -= dxScreen / zoom;
-        editor_state.view.y -= dyScreen / zoom;
+        // Map both pointer positions through the same screen CTM and take
+        // the difference. Dividing screen pixels by zoom alone only works
+        // for an untilted, unscaled canvas; the cinematic transform also
+        // rotates/skews the axes and applies its own scale.
+        const last = svgPoint(root_svg, current.lastX, current.lastY);
+        const now = svgPoint(root_svg, event.clientX, event.clientY);
+        editor_state.view.x -= now.x - last.x;
+        editor_state.view.y -= now.y - last.y;
         interaction = {
           type: "panning",
           lastX: event.clientX,
@@ -4827,6 +4851,15 @@
           {readonly}
           onchange={setViewIncludeTags}
         />
+        <div class="divider"></div>
+        <ViewerPanel
+          bind:enabled={cinematicEnabled}
+          bind:rotateX={cinematicRotateX}
+          bind:rotateZ={cinematicRotateZ}
+          bind:scale={cinematicScale}
+          bind:depth={cinematicDepth}
+          bind:slabOpacity={cinematicSlabOpacity}
+        />
       {/if}
     </div>
   </Pane>
@@ -4867,6 +4900,7 @@
         viewBox="{editor_state.view.x} {editor_state.view.y} {canvas_width /
           editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
         tabindex="0"
+        class:diagram-cinematic={cinematicEnabled}
         onfocus={() => (canvasFocused = true)}
         onblur={() => (canvasFocused = false)}
         onmousemove={onSvgMouseMove}
@@ -4878,7 +4912,9 @@
           autoLayoutRunning,
           readonly,
           interactionType: interaction.type,
-        })}"
+        })}; --cinematic-ms: {getTransitionMs()}ms; {cinematicEnabled
+          ? `--cinematic-rx: ${cinematicRotateX}deg; --cinematic-rz: ${cinematicRotateZ}deg; --cinematic-scale: ${cinematicScale};`
+          : ''}"
       >
         <defs>
           <!--
@@ -4955,6 +4991,9 @@
         <DiagramCanvas
           scene={stage.settling ? stage.scene : editorScene}
           markerId="arrow"
+          extrusionDepth={cinematicEnabled ? cinematicDepth : 0}
+          extrusionOpacity={cinematicSlabOpacity}
+          extrusionSpinDeg={cinematicEnabled ? cinematicRotateZ : 0}
           busy={autoLayoutRunning}
           frozen={stage.settling}
           revealAllPorts={interaction.type === "connecting"}
