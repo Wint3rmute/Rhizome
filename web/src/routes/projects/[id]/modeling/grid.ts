@@ -17,8 +17,8 @@ export const GRID_BASE_SPACING = 10;
 
 /**
  * Length of one arm of the plus-marks drawn at the coarsest level's line
- * crossings, in world units: a 12-unit crosshair (Motifs README). Shown only
- * in the Netrunner theme, by CSS on the `.grid-plus` path.
+ * crossings, in world units: a 12-unit crosshair (Motifs README). Shown in
+ * every theme, by the `.grid-plus` rule in app.css.
  */
 export const GRID_PLUS_ARM = 6;
 
@@ -30,19 +30,30 @@ export interface GridGraduation {
   strokeWidth: number;
   /** Stroke opacity — coarser levels are more opaque than finer ones. */
   strokeOpacity: number;
-  /** CSS color (e.g. `var(--line)`); the renderer's fallback when unset. */
+  /** CSS color (e.g. `var(--grid-line)`); the renderer's fallback when unset. */
   stroke?: string | undefined;
 }
 
 // The tunable graduation ladder. Tweak the multiples (10/100/1000) or the
 // per-level thickness/opacity/color here — nothing else depends on the
 // specific values, only on the ordering (finest → coarsest) and on each
-// multiple being a multiple of GRID_BASE_SPACING.
+// multiple being a multiple of GRID_BASE_SPACING. Per-theme line color lives
+// in app.css (`--grid-line`); this ladder only sets the shape.
 export const GRID_GRADUATIONS: readonly GridGraduation[] = [
   // The design system's two-level grid (CanvasNode README): minor lines at
-  // 45% of `line`, major lines in `line`.
-  { multiple: 10, strokeWidth: 1, strokeOpacity: 0.45, stroke: "var(--line)" },
-  { multiple: 100, strokeWidth: 1, strokeOpacity: 1, stroke: "var(--line)" },
+  // 45% of `grid-line`, major lines in `grid-line`.
+  {
+    multiple: 10,
+    strokeWidth: 1,
+    strokeOpacity: 0.45,
+    stroke: "var(--grid-line)",
+  },
+  {
+    multiple: 100,
+    strokeWidth: 1,
+    strokeOpacity: 1,
+    stroke: "var(--grid-line)",
+  },
   // Maybe add this later if users complain..
   // { multiple: 1000, strokeWidth: 2.0, strokeOpacity: 0.35 },
 ] as const;
@@ -62,7 +73,7 @@ export interface GridPatternDescriptor {
   /**
    * SVG path of the plus-marks at this level's line crossings, for the
    * coarsest level only (undefined otherwise). Renderers draw it with the
-   * `grid-plus` class, which only the Netrunner theme shows.
+   * `grid-plus` class, which every theme shows (app.css).
    */
   plusMarks: string | undefined;
 }

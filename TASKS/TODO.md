@@ -29,16 +29,6 @@ overview of what is happening in the project. What I'm thinking:
 
 ---
 
-## Task - More prononuced background grid in modeling/ and other views
-
-The background grid in light and dark modes is not visible well enough. On the contrary, the netrunner has great visibility and good looking cross signs in the grid.
-
-- use the netrunner grid on the dark theme
-- migrate the cross signs to light theme
-- bump up how visible the grid in the light theme is. Suggest the place I can tweak it once you submit the PR
-
----
-
 ## Task - Make components half-transparent when moving or resising them
 
 Matching the correct size of the component will be easier when it does not obstruct

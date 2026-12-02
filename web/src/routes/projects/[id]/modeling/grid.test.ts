@@ -72,12 +72,14 @@ describe("buildGraduatedGridPatterns", () => {
     expect(p40?.stroke).toBeUndefined();
   });
 
-  it("draws the design's two-level grid in the `line` token", () => {
-    // CanvasNode README: minor lines at 45% of `line`, major lines in `line`.
+  it("draws the design's two-level grid in the `grid-line` token", () => {
+    // CanvasNode README: minor lines at 45% of `grid-line`, major lines in
+    // `grid-line` (`--grid-line` is per-theme in app.css, so the grid can be
+    // tuned without touching every other `--line` hairline).
     const [minor, major] = buildGraduatedGridPatterns();
-    expect(minor?.stroke).toBe("var(--line)");
+    expect(minor?.stroke).toBe("var(--grid-line)");
     expect(minor?.strokeOpacity).toBe(0.45);
-    expect(major?.stroke).toBe("var(--line)");
+    expect(major?.stroke).toBe("var(--grid-line)");
     expect(major?.strokeOpacity).toBe(1);
   });
 
@@ -101,7 +103,7 @@ describe("buildGraduatedGridPatterns", () => {
   });
 });
 
-describe("plus-marks (the Netrunner theme's crosshairs)", () => {
+describe("plus-marks (the grid crosshairs at major crossings)", () => {
   it("are drawn only by the coarsest level, at its line crossings", () => {
     const patterns = buildGraduatedGridPatterns();
     const coarsest = patterns[patterns.length - 1];
