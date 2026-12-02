@@ -9,7 +9,6 @@ interface Capture {
   context?: string;
   padding?: number;
   hide?: string;
-  backdrop?: boolean;
   fullPage?: boolean;
 }
 
@@ -79,12 +78,11 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-inventory--desktop": { themes: LIGHT },
   "pages-inventory--empty-model": { themes: LIGHT },
   "pages-inventory--panes-hidden-shows-rails": { themes: LIGHT },
-  "pages-landing--mobile-stacks": { themes: ALL, backdrop: true },
-  "pages-landing--no-projects": { themes: ALL, backdrop: true },
-  "pages-projects--empty-projects": { themes: BOTH, backdrop: true },
+  "pages-landing--mobile-stacks": { themes: ALL },
+  "pages-landing--no-projects": { themes: ALL },
+  "pages-projects--empty-projects": { themes: BOTH },
   "pages-projects--with-projects": {
     themes: BOTH,
-    backdrop: true,
     fullPage: true,
   },
 };
