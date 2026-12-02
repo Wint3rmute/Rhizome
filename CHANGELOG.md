@@ -41,6 +41,7 @@
 
 ### Fix
 
+- **web**: repair drag-translucency e2e and translucentNodes lint
 - **web**: name the empty inventory filter result
 - **web**: keep filter help tooltip inside the modeling sidebar
 - **web**: remove snap-cell outlines in canvas toolbar
