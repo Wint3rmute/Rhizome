@@ -1,8 +1,8 @@
 # Visual regression tests (VRT)
 
-A full-page screenshot of every Storybook story in dark and light, diffed
-against baselines in `__screenshots__/` (committed), with a static review
-gallery. The same run also captures the landing-page background screenshots
+Storybook screenshots are diffed against committed baselines in
+`__screenshots__/`, with a static review gallery. The same run also captures
+the landing-page background screenshots
 (light theme, `apollo-11` example) — see `backgrounds.spec.ts`. Their VRT
 baselines are the source of truth; `just vrt-accept` copies the four captures
 over to `src/screenshots/background_*.png`, the regular files the app bundles
@@ -20,14 +20,16 @@ disk. It lists changed, new and broken stories with slider, side-by-side and
 diff views, a per-story "copy accept command" (`cp` of the new image over the
 baseline), and a grid of the unchanged baselines.
 
-- **New story:** picked up automatically from `storybook-static/index.json`. The
-  first run shows it as "New" and writes its baseline.
+- **New story:** component stories are picked up automatically from
+  `storybook-static/index.json`. For a `Pages/*` story, choose a capture region
+  and themes in `storyCaptures.ts` only if it adds visual coverage. The first
+  run shows a new capture as "New" and writes its baseline.
 - **Opt out:** add `tags: ["no-vrt"]` to a story. Its play function still runs
   under `just test`; only the screenshot is skipped. Delete its baselines in
   `__screenshots__/` too.
-- **Viewports:** stories using Storybook's `mobile1`/`mobile2`/`tablet`/
-  `desktop` viewport are screenshotted at that size; everything else at
-  1280×800.
+- **Viewports:** the layout uses the Storybook story viewport, 1920×1080 for
+  desktop `Pages/*`, or the 1280×800 harness default. A region capture trims
+  the comparison without resizing the story.
 - Not part of `just test` (separate `playwright.vrt.config.ts`); CI runs it in
   the `visual-regressions` job.
 
@@ -36,7 +38,8 @@ baseline), and a grid of the unchanged baselines.
 Every screenshot costs CI time (×2 for the themes), so a story is screenshotted
 only when it shows something no other baseline does. Keep:
 
-- **Full app pages** (`Pages/*`, the tour), including mobile layouts.
+- **Full walkthrough** (`Tour/Walk`). Use whole workspace or mobile captures
+  for states where the arrangement of neighboring regions is under test.
 - **The diagram gallery** (`Diagrams/DiagramStaticView`): one story per
   rendering feature.
 - **At least one per popup / complex widget** (modals, menus, inspectors,
@@ -45,6 +48,11 @@ only when it shows something no other baseline does. Keep:
 
 Opt out behaviour-only stories (their screenshot matches the default state),
 near-duplicate variants, and small widgets already visible on a full page.
+Choose themes per page state; component stories default to light and dark and
+can add Netrunner with `vrt-netrunner`. Capture only the subject and any
+necessary context. Landing and Projects use a fixed backdrop in Storybook
+VRT; the real four app background captures and their accept workflow are
+unchanged.
 
 ## Git LFS
 

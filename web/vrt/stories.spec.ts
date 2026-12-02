@@ -1,15 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { captureFor } from "./storyCaptures";
 
-// One full-page screenshot per Storybook story per theme. The story list
-// comes from the static build's index.json, so every new story is covered
-// automatically. Opt a story out with `tags: ["no-vrt"]`.
-//
-// Every story is captured in light and dark. The opt-in Netrunner theme is
-// captured for the main pages (`Pages/*`) and for stories tagged
-// `vrt-netrunner` (the components it restyles most: the tour, the palette,
-// the navbar, toasts, the destructive modal's hazard band).
+// Discover stories from the static build, then apply the region and theme
+// policy in storyCaptures.ts. Storybook play tests don't depend on that policy.
 
 interface IndexEntry {
   type: "story" | "docs";
@@ -19,16 +14,11 @@ interface IndexEntry {
   tags?: string[];
 }
 
-const THEMES = ["dark", "light"] as const;
-const NETRUNNER = "netrunner";
-
-function themesFor(story: IndexEntry): readonly string[] {
-  const netrunner =
-    story.title.startsWith("Pages/") ||
-    (story.tags ?? []).includes("vrt-netrunner");
-  return netrunner ? [...THEMES, NETRUNNER] : THEMES;
-}
 const INDEX = resolve(import.meta.dirname, "../storybook-static/index.json");
+const BACKDROP = resolve(
+  import.meta.dirname,
+  "fixtures/workspace-backdrop.svg",
+);
 
 function loadStories(): IndexEntry[] {
   let raw: string;
@@ -40,9 +30,7 @@ function loadStories(): IndexEntry[] {
     );
   }
   const index = JSON.parse(raw) as { entries: Record<string, IndexEntry> };
-  return Object.values(index.entries).filter(
-    (e) => e.type === "story" && !(e.tags ?? []).includes("no-vrt"),
-  );
+  return Object.values(index.entries).filter((e) => e.type === "story");
 }
 
 type RenderPhase = string | undefined;
@@ -59,7 +47,6 @@ const VIEWPORTS: Record<string, { width: number; height: number }> = {
 
 // Per-story capture sizes that differ from the 1280×800 default (and from the
 // story's own Storybook viewport, which only affects the manager UI).
-// Used for screenshots that double as high-res sources, e.g. the README hero.
 const SIZE_OVERRIDES: Record<string, { width: number; height: number }> = {
   "pages-landing--no-projects": { width: 1920, height: 1080 },
 };
@@ -293,9 +280,50 @@ async function storyViewport(page: Page): Promise<string | undefined> {
   });
 }
 
+async function captureBox(page: Page, selector: string) {
+  const target = page.locator(selector);
+  await expect(target).toHaveCount(1);
+  await expect(target).toBeVisible();
+  const box = await target.boundingBox();
+  if (!box) throw new Error(`VRT target has no bounding box: ${selector}`);
+  return box;
+}
+
+async function captureClip(
+  page: Page,
+  target: string,
+  context: string | undefined,
+  padding: number,
+) {
+  const subject = await captureBox(page, target);
+  const neighbor = context ? await captureBox(page, context) : subject;
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("A cropped VRT capture needs a viewport");
+  const x = Math.max(0, Math.floor(Math.min(subject.x, neighbor.x) - padding));
+  const y = Math.max(0, Math.floor(Math.min(subject.y, neighbor.y) - padding));
+  const right = Math.min(
+    viewport.width,
+    Math.ceil(
+      Math.max(subject.x + subject.width, neighbor.x + neighbor.width) +
+        padding,
+    ),
+  );
+  const bottom = Math.min(
+    viewport.height,
+    Math.ceil(
+      Math.max(subject.y + subject.height, neighbor.y + neighbor.height) +
+        padding,
+    ),
+  );
+  expect(right - x, `width of VRT crop for ${target}`).toBeGreaterThan(0);
+  expect(bottom - y, `height of VRT crop for ${target}`).toBeGreaterThan(0);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 for (const story of loadStories()) {
-  for (const theme of themesFor(story)) {
-    // Title format is relied on by galleryReporter.ts and `just vrt-accept`.
+  const capture = captureFor(story);
+  if (!capture) continue;
+  for (const theme of capture.themes) {
     test(`${story.id} ${theme}`, async ({ page }, testInfo) => {
       testInfo.annotations.push(
         { type: "story", description: `${story.title} / ${story.name}` },
@@ -308,6 +336,21 @@ for (const story of loadStories()) {
         colorScheme: theme === "light" ? "light" : "dark",
       });
       await settleThemeEarly(page, theme);
+      const backdrops = new Set<string>();
+      if (capture.backdrop) {
+        // Landing/Projects still render their scrim and image-strip layout.
+        // Only the underlying image content is fixed for these comparisons.
+        await page.route(
+          /\/background_[1-4](?:-[\w-]+)?\.png$/,
+          async (route) => {
+            await route.fulfill({
+              path: BACKDROP,
+              contentType: "image/svg+xml",
+            });
+            backdrops.add(route.request().url());
+          },
+        );
+      }
       await page.goto(
         `/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
         { waitUntil: "networkidle" },
@@ -324,6 +367,12 @@ for (const story of loadStories()) {
         await page.setViewportSize(size);
         await page.reload({ waitUntil: "networkidle" });
         await waitForStory(page);
+      }
+      if (capture.backdrop) {
+        expect(
+          backdrops.size,
+          "all four workspace backdrops were replaced",
+        ).toBe(4);
       }
       testInfo.annotations.push({
         type: "viewport",
@@ -342,9 +391,25 @@ for (const story of loadStories()) {
         await page.getByText(hoverText, { exact: true }).first().hover();
       }
 
-      await expect(page).toHaveScreenshot(`${story.id}--${theme}.png`, {
-        fullPage: true,
-      });
+      if (capture.hide) {
+        await page.addStyleTag({
+          content: `${capture.hide} { visibility: hidden !important; }`,
+        });
+      }
+      const filename = `${story.id}--${theme}.png`;
+      if (capture.target) {
+        const clip = await captureClip(
+          page,
+          capture.target,
+          capture.context,
+          capture.padding ?? 0,
+        );
+        await expect(page).toHaveScreenshot(filename, { clip });
+      } else {
+        await expect(page).toHaveScreenshot(filename, {
+          fullPage: capture.fullPage ?? false,
+        });
+      }
     });
   }
 }
