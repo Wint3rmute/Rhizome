@@ -15,12 +15,18 @@ export const TRANSLUCENT_TRANSITION_MS = 200;
 
 /**
  * Minimal shape of ModelingPage's Interaction needed here (structural, so
- * the page's richer records assign without importing the page).
+ * the page's richer records assign without importing the page). A single
+ * object type with optional snapshots keeps every ModelingPage variant
+ * assignable and preserves narrowing — a `| { type: string }` catch-all
+ * would swallow the "dragging"/"resizing" literals and leave
+ * `interaction.startPositions` unresolvable.
  */
-export type DragResizeInteraction =
-  | { type: "dragging"; startPositions: Record<number, unknown> }
-  | { type: "resizing"; startBoxes: Record<number, unknown> }
-  | { type: string };
+export interface DragResizeInteraction {
+  type: string;
+  startPositions?: Record<number, unknown>;
+  startBoxes?: Record<number, unknown>;
+  [key: string]: unknown;
+}
 
 /** Indexes of the nodes a move/resize gesture is transforming right now:
  * the dragged/resized selection plus every ancestor, so no parent body
@@ -30,11 +36,15 @@ export function translucentNodeIds(
   interaction: DragResizeInteraction,
   parentOf: (index: number) => number | undefined = () => undefined,
 ): ReadonlySet<number> {
+  const positions =
+    interaction.type === "dragging" ? interaction.startPositions : undefined;
+  const boxes =
+    interaction.type === "resizing" ? interaction.startBoxes : undefined;
   const roots =
-    interaction.type === "dragging"
-      ? Object.keys(interaction.startPositions).map(Number)
-      : interaction.type === "resizing"
-        ? Object.keys(interaction.startBoxes).map(Number)
+    positions !== undefined
+      ? Object.keys(positions).map((key) => Number(key))
+      : boxes !== undefined
+        ? Object.keys(boxes).map((key) => Number(key))
         : [];
   const ids = new Set<number>();
   for (const root of roots) {
