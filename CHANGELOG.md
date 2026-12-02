@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: fade dragged components half-transparent
 - **web**: toggle cinematic mode from the command palette
 - **web**: raise strong line contrast in all themes
 - **web**: add cinematic isometric view to modeling canvas
