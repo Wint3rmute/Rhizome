@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fade } from "svelte/transition";
   import { selectionMark } from "./selectionTransition";
   import { fontLoads } from "../../../../FontLoadState.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
@@ -17,6 +18,9 @@
     type TextAlign,
   } from "./geometry";
   import { borderStyleToSvg, fontStyleToSvg } from "./visuals";
+  import { slabOffset } from "./cinematic";
+  import { prefersReducedMotion } from "./blend";
+  import { getTransitionMs } from "../../../../TransitionState.svelte";
 
   let {
     label,
@@ -29,6 +33,14 @@
     border,
     font,
     selected = false,
+    /** Solid offset slab behind the body (fake extrusion). Pure geometry
+     * so it renders identically across browsers. 0 disables it. */
+    slabDepth = 0,
+    /** Slab translucency. */
+    slabOpacity = 1,
+    /** Z spin (deg) the canvas is under: the slab offset counter-rotates
+     * by it so the extrusion always hangs straight down on screen. */
+    slabSpinDeg = 0,
   }: {
     label: string;
     width: number;
@@ -45,7 +57,25 @@
     font?: string | undefined;
     /** Draws the accent outline and the two nested selection frames. */
     selected?: boolean;
+    /** Solid offset slab behind the body (fake extrusion). Pure geometry
+     * so it renders identically across browsers. 0 disables it. */
+    slabDepth?: number | undefined;
+    /** Slab translucency. */
+    slabOpacity?: number | undefined;
+    /** Z spin (deg) the canvas is under: the slab offset counter-rotates
+     * by it so the extrusion always hangs straight down on screen. */
+    slabSpinDeg?: number | undefined;
   } = $props();
+
+  // Slab fade and travel share the Settings view-transition time (0 under
+  // reduced motion, like the camera tween) so the extrusion stays
+  // synchronized with the tilt.
+  let cinematicMs = $derived(prefersReducedMotion() ? 0 : getTransitionMs());
+
+  // Slab offset in flat diagram space, counter-rotated by the Z spin so
+  // the tilt lands it straight down on screen at any spin (see
+  // `slabOffset` in ./cinematic).
+  let slab = $derived(slabOffset(slabDepth, slabSpinDeg));
 
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
@@ -133,6 +163,20 @@
 </script>
 
 <g>
+  {#if slabDepth > 0}
+    <!-- Extruded side, positioned with CSS translate (not x/y attributes)
+         so depth/spin drags glide on the canvas-tilt transition. Offset is
+         computed in flat diagram space so the tilt lands it straight down
+         on screen. -->
+    <rect
+      data-testid="diagram-node-slab"
+      {width}
+      {height}
+      opacity={slabOpacity}
+      style="fill: var(--cinematic-slab); pointer-events: none; transform: translate({slab.x}px, {slab.y}px); transition: transform {cinematicMs}ms ease"
+      transition:fade={{ duration: cinematicMs }}
+    />
+  {/if}
   <rect
     {width}
     {height}

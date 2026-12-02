@@ -152,8 +152,13 @@ test("an edit still persists, and keeps the view's own attributes", async ({
   const path = `${project}/views/ground-station.hcl`;
   expect(before[path]).toContain("filter {");
 
-  // Place a component: the smallest edit that must reach disk.
-  const checkbox = page.getByRole("checkbox").first();
+  // Place a component: the smallest edit that must reach disk. Scope to
+  // the Components pane: the left inspector also has a Cinematic mode
+  // checkbox now, and it is the first one in DOM order.
+  const checkbox = page
+    .getByTestId("modeling-pane-right")
+    .getByRole("checkbox")
+    .first();
   await expect(checkbox).toBeVisible();
   const wasChecked = await checkbox.isChecked();
   await checkbox.click();
