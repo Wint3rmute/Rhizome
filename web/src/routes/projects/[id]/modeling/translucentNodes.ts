@@ -8,8 +8,8 @@
 // solid), with a 200ms CSS transition both ways. Icon, label, selection
 // frames and handles stay solid; the tween-driven opacity on the outer node
 // group is untouched, so view transitions keep their own clock.
-/** Half-transparent: the dragged/resized body obstructs less. */
-export const TRANSLUCENT_NODE_OPACITY = 0.5;
+/** Ghost fill: the dragged/resized body obstructs less. */
+export const TRANSLUCENT_NODE_OPACITY = 0.3;
 /** Fade time each way, matching the gesture's feel. */
 export const TRANSLUCENT_TRANSITION_MS = 200;
 
