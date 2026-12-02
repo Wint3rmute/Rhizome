@@ -72,28 +72,35 @@ let
   '';
 
   # Single source of truth for toolchain packages (see header).
+  #
+  # Every task that compiles Rust carries `gcc`: rustc links build scripts,
+  # proc macros and test binaries by invoking the `cc` driver, and `rustc`
+  # from nixpkgs has no linker of its own. `lld` is not a substitute — it is
+  # the linker behind that driver, not a `cc`. The old `nix develop` devshell
+  # provided `cc` implicitly through stdenv's native build inputs; these
+  # `nix run` shells only see what is listed here.
   taskInputs = with pkgs; {
     bump = [ commitizen git coreutils bash ];
     changelog = [ commitizen git coreutils bash ];
     format = [ cargo rustfmt nodejs coreutils bash ];
-    "lint-rust" = [ cargo rustc rustfmt clippy lld coreutils bash ];
-    doc = [ cargo rustc lld coreutils bash ];
+    "lint-rust" = [ cargo rustc rustfmt clippy lld gcc coreutils bash ];
+    doc = [ cargo rustc lld gcc coreutils bash ];
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
-    # pinned one. gcc is the linker driver for build scripts and proc macros.
+    # pinned one.
     msrv = [ rustup gcc gnugrep gnused coreutils bash ];
     "install-web" = [ nodejs coreutils bash ];
-    "test-rust" = [ cargo rustc lld coreutils bash ];
-    "examples-readme" = [ cargo rustc lld coreutils bash ];
+    "test-rust" = [ cargo rustc lld gcc coreutils bash ];
+    "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
-    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm coreutils bash ];
-    build = [ cargo rustc lld nodejs coreutils bash ];
-    book = [ cargo rustc mdbook lld coreutils bash ];
-    "book-accept" = [ cargo rustc mdbook lld coreutils bash ];
-    "book-serve" = [ cargo rustc mdbook lld coreutils bash ];
+    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ];
+    build = [ cargo rustc lld gcc nodejs coreutils bash ];
+    book = [ cargo rustc mdbook lld gcc coreutils bash ];
+    "book-accept" = [ cargo rustc mdbook lld gcc coreutils bash ];
+    "book-serve" = [ cargo rustc mdbook lld gcc coreutils bash ];
     brandbook = [ coreutils gnugrep bash ];
     vrt = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
@@ -106,7 +113,7 @@ let
     remotion = [ nodejs coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
-    serve = [ cargo rustc lld coreutils bash ];
+    serve = [ cargo rustc lld gcc coreutils bash ];
   };
 
   scripts = rec {
