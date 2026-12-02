@@ -1194,7 +1194,7 @@ body.pane-dragging * {
       outline-offset: 2px;
     }
     /* Navbar action cells: the palette, settings and hamburger buttons.
-       Full-height cells with no outline, split by a hairline on their left. */
+       Full-height cells with no outline and no dividers. */
     .nav-cell-btn {
       display: inline-flex;
       align-items: center;
@@ -1205,7 +1205,6 @@ body.pane-dragging * {
       height: auto;
       padding: 0 6px;
       border: 0;
-      border-left: var(--hairline) solid var(--line);
       background: none;
       color: var(--muted);
       cursor: pointer;
@@ -1449,7 +1448,6 @@ body.pane-dragging * {
       color: var(--on-accent);
     }
     [data-theme="netrunner"] .nav-cell-btn {
-      border-left-color: var(--line-strong);
       color: var(--on-chrome);
     }
     @media (hover: hover) {
