@@ -65,11 +65,11 @@ export const Desktop: Story = {
     viewport: { defaultViewport: "responsive" },
   },
   play: async ({ canvasElement }) => {
-    // Slim bar: 40px (`h-10`), matching the canvas toolbar — not the old
-    // 48px (`h-12`). Pins the vertical slimming so it cannot drift back.
+    // Slim bar: 36px (`h-9`), one step below the canvas toolbar — not the
+    // old 48px (`h-12`). Pins the vertical slimming so it cannot drift back.
     const bar = canvasElement.querySelector(".navbar");
     if (!bar) throw new Error("navbar should be rendered");
-    await expect(bar.getBoundingClientRect().height).toBeCloseTo(40, 0);
+    await expect(bar.getBoundingClientRect().height).toBeCloseTo(36, 0);
   },
 };
 

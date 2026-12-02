@@ -6,10 +6,10 @@ Completed tasks are listed here, most recent first.
 
 ## Task — Make navbar and bottom diagnostics bar vertically smaller
 
-- **Idiom:** DaisyUI's `.navbar` carries no height variant, so Tailwind `h-*` is the idiomatic lever (same as the canvas toolbar's `h-10`). Three heights considered — `h-10`/`~32px` (conservative, chosen), `h-9`/`~28px` (balanced), `h-8`/`~24px` (compact, at the WCAG 24px touch floor with 12px text). Chose the conservative step: it matches the existing 40px canvas toolbar, keeps 14px icons/13-14px labels readable, and stays well above touch minimums.
-- **Bar (`web/src/components/Navbar.svelte`):** `h-12 min-h-12` (48px) → `h-10 min-h-10` (40px); cells already stretch, so links/palette/settings shrink with the bar. Comment in `app.css` updated (48px → 40px).
+- **Idiom:** DaisyUI's `.navbar` carries no height variant, so Tailwind `h-*` is the idiomatic lever (same as the canvas toolbar's `h-10`). Three heights considered — `h-10`/`~32px` (conservative), `h-9`/`~28px` (balanced, chosen on follow-up), `h-8`/`~24px` (compact, at the WCAG 24px touch floor with 12px text). The follow-up step drops below the 40px canvas toolbar but keeps 14px icons/13-14px labels readable and stays well above touch minimums.
+- **Bar (`web/src/components/Navbar.svelte`):** `h-12 min-h-12` (48px) → `h-9 min-h-9` (36px); cells already stretch, so links/palette/settings shrink with the bar. Comment in `app.css` updated (48px → 36px).
 - **Strip (`web/src/components/DiagnosticsStatusBar.svelte`):** right zone `py-2` → `py-1`; the strip is content-height (`select-xs` 24px + padding), so ~40px → ~32px. Comment updated (`py-2` → `py-1`).
-- **Checks:** new height pins red→green (`Navbar` Desktop story asserts 40px; `DiagnosticsStatusBar` FullStrip asserts 28–34px), full unit suite 1539 passed, `just lint-frontend` clean, `just web-build` succeeds. e2e/VRT left to CI (heights shift baselines: navbar/mobile/tour/backgrounds + FullStrip/Expanded).
+- **Checks:** new height pins red→green (`Navbar` Desktop story asserts 36px; `DiagnosticsStatusBar` FullStrip asserts 28–34px), full unit suite 1539 passed, `just lint-frontend` clean, `just web-build` succeeds. e2e/VRT left to CI (heights shift baselines: navbar/mobile/tour/backgrounds + FullStrip/Expanded).
 
 ## Task — Make components half-transparent when moving or resizing them
 

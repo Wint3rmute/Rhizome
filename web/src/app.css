@@ -1145,7 +1145,7 @@ body.pane-dragging * {
 
     /* Navbar (Navbar README): the brand in Inter 600; workspace links and
        the palette/settings cells fill the bar's height. The bar itself is
-       40px (`h-10`) with left padding only; its row stretches its items.
+       36px (`h-9`) with left padding only; its row stretches its items.
        Workspace links are full-height cells (`padding: 0 14px`, no gap):
        hover and the current page flood the whole cell. The palette and
        settings buttons are full-height cells too, split by a `line`
