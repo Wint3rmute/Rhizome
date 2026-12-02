@@ -170,7 +170,7 @@
         {#if activeProjectId}
           <button
             onclick={() => activeProjectId && requestPalette(activeProjectId)}
-            class="nav-cell-btn"
+            class="nav-cell-btn w-10"
             title="Go to file or command ({paletteShortcutHint(
               typeof navigator === 'undefined' ? '' : navigator.userAgent,
             )})"
@@ -184,7 +184,7 @@
         {/if}
         <button
           onclick={() => (settingsOpen = true)}
-          class="nav-cell-btn nav-cell-btn--square"
+          class="nav-cell-btn nav-cell-btn--square w-10"
           title="Open settings"
           aria-label="Open settings"
           type="button"
