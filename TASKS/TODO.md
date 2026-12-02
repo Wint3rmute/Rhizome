@@ -82,27 +82,24 @@ Likeliest to need code changes, so do it last.
 
 **Done when:** `just lint` (incl. type checks), `just test` and `just build` pass.
 
+
 ---
 
-## Task — Lift the Svelte pin once the tour teardown overflow is fixed upstream
+## Task - Thorough architectural review of Storybooks and VRTs
 
-`svelte` is pinned to exactly `5.58.0` in `web/package.json`. From 5.58.1 on
-(5.59.2 is the latest checked) the real app overflows the call stack in
-`destroy_effect` while tearing down the zag tour machine (`useMachine` in
-`@zag-js/svelte`, which builds its state with `$effect.root` + `$derived`), so
-the tour never opens and ~25 e2e specs fail on their dialog wait. The Storybook
-tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
+I feel like the VRT/Storybook test suite has gathered lots of bad decisions over the months:
 
-1. Retest with each new `svelte` release and each new `@zag-js/svelte` release:
-   `e2e/tour.spec.ts` is the quickest signal (it fails when the tour does not
-   open).
-2. If it is still broken, build a minimal reproduction (`useMachine` from
-   `@zag-js/svelte` in a component that mounts and unmounts) and report it
-   upstream to Svelte and zag.
-3. Once a release works, replace the exact pin with a caret range.
+- It launches the whole app for large part of the test suite
+- It takes screenshots of UI components running in the entire app instead of rendering them in the Storybook harness
+- ..I believe there are worse things in there once you dig in
 
-**Done when:** `svelte` is a caret range at the latest 5.x, and
-`nix run .#test-e2e` (part of `just test`) passes.
+I want you to do a thorough review of the suite. It should end with:
+
+- Plain storybook VRT screenshots for singular UI components in various states
+- Full-app VRT screenshots only for:
+   - The very core flows/pages
+   - App overview walkthrough
+   - Whatever's needed to render the assets, scrolling screenshot backgrounds and social images
 
 ---
 
