@@ -22,6 +22,7 @@
   import { cycleTheme } from "../ThemeState.svelte";
   import type { Dirent } from "../vfs/fs";
   import { actionItems } from "./actionItems";
+  import { requestCinematicToggle } from "./cinematicRequest.svelte";
   import { commandItems } from "./commandItems";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
   import { inventoryEntities, inventoryItems } from "./inventoryItems";
@@ -56,6 +57,9 @@
   // Whether the page is Code. A file row's destination depends on it (see
   // handleSelect), so it is read off the pathname the same way scope is.
   let onCodePage = $derived(pathname.split("/")[3] === "code");
+  // The cinematic toggle only exists where its state lives (ModelingPage).
+  // Everywhere else the row stays out of the palette.
+  let onModelingPage = $derived(pathname.split("/")[3] === "modeling");
 
   const FILES_GROUP = "Files";
   const VIEWS_GROUP = "Views";
@@ -74,6 +78,9 @@
     ...actionItems({
       onOpenSettings: () => requestSettings(),
       onCycleTheme: () => cycleTheme(),
+      onToggleCinematic: onModelingPage
+        ? () => requestCinematicToggle(projectId)
+        : undefined,
     }),
     ...fileItems(entries, scope).map<PaletteItem>((item) => ({
       ...item,

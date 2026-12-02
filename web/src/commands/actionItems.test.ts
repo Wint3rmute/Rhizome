@@ -84,4 +84,30 @@ describe("actionItems", () => {
       );
     }
   });
+
+  it("offers toggle-cinematic only when asked (modeling page)", () => {
+    expect(rows().map((i) => i.id)).not.toContain(
+      "command:toggle-cinematic",
+    );
+    const items = actionItems({
+      onOpenSettings: () => {},
+      onCycleTheme: () => {},
+      onToggleCinematic: () => {},
+    });
+    const row = items.find((i) => i.id === "command:toggle-cinematic");
+    expect(row?.label).toBe("Toggle cinematic mode");
+    expect(row?.group).toBe(ACTIONS_GROUP);
+    expect(row?.action).toBeTypeOf("function");
+  });
+
+  it("calls back on toggle-cinematic", () => {
+    let toggled = 0;
+    const items = actionItems({
+      onOpenSettings: () => {},
+      onCycleTheme: () => {},
+      onToggleCinematic: () => (toggled += 1),
+    });
+    items.find((i) => i.id === "command:toggle-cinematic")?.action?.();
+    expect(toggled).toBe(1);
+  });
 });

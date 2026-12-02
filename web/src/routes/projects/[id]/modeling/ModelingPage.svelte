@@ -23,6 +23,7 @@
     getTransitionMs,
     getUndoTransitionMs,
   } from "../../../../TransitionState.svelte";
+  import { getCinematicRequest } from "../../../../commands/cinematicRequest.svelte";
   import {
     handleLockLost,
     projectLock,
@@ -408,6 +409,18 @@
   let cinematicScale = $state(CINEMATIC_SCALE);
   let cinematicDepth = $state(CINEMATIC_DEPTH_PX);
   let cinematicSlabOpacity = $state(CINEMATIC_SLAB_OPACITY);
+
+  // The palette's "Toggle cinematic mode" row (project layout) flips the
+  // Viewer switch here. Stale requests from a previously open project are
+  // recorded but ignored, so they never ambush this one.
+  let lastCinematicGeneration = 0;
+  $effect(() => {
+    const { generation, projectId: target } = getCinematicRequest();
+    if (generation === lastCinematicGeneration) return;
+    lastCinematicGeneration = generation;
+    if (target !== projectId) return;
+    cinematicEnabled = !cinematicEnabled;
+  });
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
   // increments. Toggled via the "Snap to Grid" button; not persisted — it's
