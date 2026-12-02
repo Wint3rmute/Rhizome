@@ -86,9 +86,7 @@ describe("actionItems", () => {
   });
 
   it("offers toggle-cinematic only when asked (modeling page)", () => {
-    expect(rows().map((i) => i.id)).not.toContain(
-      "command:toggle-cinematic",
-    );
+    expect(rows().map((i) => i.id)).not.toContain("command:toggle-cinematic");
     const items = actionItems({
       onOpenSettings: () => {},
       onCycleTheme: () => {},
