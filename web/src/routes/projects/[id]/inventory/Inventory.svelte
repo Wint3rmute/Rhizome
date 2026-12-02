@@ -1052,6 +1052,8 @@
               >
                 {#if systems.length === 0}
                   No systems in this model yet.
+                {:else if onlyWithViews && query.trim() === ""}
+                  No systems with defined views.
                 {:else}
                   Nothing matches "{query}".
                 {/if}
@@ -1072,6 +1074,8 @@
             >
               {#if definitions.length === 0}
                 No component definitions in this model yet.
+              {:else if onlyWithViews && query.trim() === ""}
+                No components with defined views.
               {:else}
                 Nothing matches "{query}".
               {/if}
