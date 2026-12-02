@@ -7,7 +7,7 @@ import {
 
 describe("translucentNodeIds", () => {
   it("names the half-transparent drag look", () => {
-    expect(TRANSLUCENT_NODE_OPACITY).toBe(0.5);
+    expect(TRANSLUCENT_NODE_OPACITY).toBe(0.3);
     expect(TRANSLUCENT_TRANSITION_MS).toBe(200);
   });
 
