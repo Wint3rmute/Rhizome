@@ -4,6 +4,16 @@ Remotion compositions for Rhizome, built from the brand assets in `logo/`
 (see `logo/README.md`). The project shares `logo/package.json` with the
 brand generators; its sources live in `logo/remotion/`.
 
+- Composition `Intro` (`src/intro/`): 1920×1080, 60 fps, 300 frames (5 s),
+  with a `variant` prop (`light`/`dark`, default light). The logo "appear"
+  animation: the network sprouts from the hub (organic shapes blended in a
+  WebGL signed-distance shader), breathes, settles into the exact mark,
+  slides into the lockup position while "Rhizome" rises letter by letter.
+  The motion model (`src/intro/sim.ts`) is a 1:1 port of the retired
+  headless-Chromium pipeline (`logo/src/intro.mjs`), driven per frame from
+  a precomputed, deterministic spring simulation. Rendered output (MP4 +
+  poster still per variant) is committed through Git LFS under
+  `logo/renders/video/` — `just logo-intro` does all of it.
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). The social-preview video, staged in Remotion (the old
   headless-Chromium pipeline is retired): the landing gradient fades in,
@@ -11,7 +21,9 @@ brand generators; its sources live in `logo/remotion/`.
   multiply blend) replays large and centered at 1.5x, crossfades into the
   lockup SVG sized to the clip's settled end frame, which docks to the
   upper left, the two app screenshots slide up from the bottom (back
-  first, then front), and the tagline fades in below.
+  first, then front), and the tagline fades in below. `intro-light.mp4`
+  in `public/` is a copy of the Intro composition's light render; refresh
+  it after re-rendering the intro.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below). A copy of the social video is committed through Git LFS
   under `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg`
@@ -66,7 +78,8 @@ nix develop --command bash -c '\
     --binaries-directory=/tmp/remotion-nix-bin'
 ```
 
-Composition ID: `SocialReveal` → `remotion/out/social-reveal.mp4`.
+Composition ID: `Intro` (pass `--props='{"variant":"dark"}'` for the dark
+render) and `SocialReveal` → `remotion/out/social-reveal.mp4`.
 
 **Render a still** (no ffmpeg involved, useful for quick checks):
 

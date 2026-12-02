@@ -540,22 +540,51 @@ let
       '';
     };
 
-    # Renders the logo intro (logo/renders/video/rhizome-intro-*.mp4): the
-    # network sprouts, breathes and settles into the mark, then the wordmark
-    # appears and the lockup holds. Full HD, 5 s, light + dark. Same toolchain
-    # as the other video tasks; not part of `assets` since video encodes
-    # aren't byte-reproducible and can't be freshness-checked like the SVGs.
+    # Renders the logo intro (logo/renders/video/rhizome-intro-*.mp4 + poster
+    # stills): the network sprouts, breathes and settles into the mark, then
+    # the wordmark appears and the lockup holds. Full HD, 5 s, light + dark,
+    # via the Intro Remotion composition (see logo/remotion/). Not part of
+    # `assets` since video encodes aren't byte-reproducible and can't be
+    # freshness-checked like the SVGs.
     logo-intro = write {
       name = "logo-intro";
       runtimeInputs = taskInputs."logo-intro";
       text = ''
         set -euo pipefail
       '' + playwrightEnv + ''
-        if [ ! -d web/node_modules/playwright ]; then
-          npm ci --prefix web --no-audit --no-fund
-        fi
+        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         cd logo
-        node src/intro.mjs --outdir renders/video "$@"
+        # Remotion's bundled ffmpeg and compositor are dynamically linked and
+        # do not run on NixOS: point it at the Nix ffmpeg and compositor
+        # (see logo/remotion/README.md for the manual equivalent). On Linux
+        # the Nix chrome-headless-shell renders the WebGL frames; on other
+        # platforms Remotion manages its own browser (the Nix one cannot
+        # create a WebGL context there).
+        mkdir -p /tmp/remotion-nix-bin
+        ln -sf "$(dirname "$(command -v ffmpeg)")/ffmpeg" /tmp/remotion-nix-bin/ffmpeg
+        ln -sf "$(dirname "$(command -v ffmpeg)")/ffprobe" /tmp/remotion-nix-bin/ffprobe
+        EXTRA=()
+        if [ "$(uname -s)" = Linux ]; then
+          for candidate in "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
+            if [ -x "$candidate" ]; then BROWSER="$candidate"; fi
+          done
+          if [ -z "''${BROWSER:-}" ]; then
+            echo "chrome-headless-shell not found in $PLAYWRIGHT_BROWSERS_PATH" >&2
+            exit 1
+          fi
+          EXTRA+=(--browser-executable="$BROWSER" --gl=swiftshader)
+          if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
+            ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
+            EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
+          fi
+        fi
+        for variant in light dark; do
+          npm run -s remotion:render -- Intro "renders/video/rhizome-intro-$variant.mp4" \
+            --props="{\"variant\":\"$variant\"}" --crf=14 "''${EXTRA[@]}"
+          npm run -s remotion:still -- Intro "renders/video/rhizome-intro-$variant.jpg" \
+            --frame=108 --scale=0.5 --image-format=jpeg \
+            --props="{\"variant\":\"$variant\"}" "''${EXTRA[@]}"
+        done
       '';
     };
 
