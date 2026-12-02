@@ -533,9 +533,6 @@ let
         changes=$(git status --porcelain -- . ':!crates/rhizome-wasm/pkg')
         if [ -n "$changes" ]; then
           echo "$changes" >&2
-          stale=1
-        fi
-        if [ "$stale" -ne 0 ]; then
           echo "Run \`just assets\` and commit the regenerated files." >&2
           exit 1
         fi
