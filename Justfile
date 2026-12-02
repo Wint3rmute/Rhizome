@@ -171,11 +171,10 @@ assets:
 assets-check:
     nix run .#assets-check
 
-# Renders the logo intro animation (Full HD MP4, 5 s, light + dark) into
-# logo/renders/video/. Extra args go to logo/src/intro.mjs, e.g.:
-#   just logo-intro --variant dark --fps 30
-logo-intro *args:
-    nix run .#logo-intro -- {{args}}
+# Renders the logo intro animation (Full HD MP4, 5 s, light + dark) and its
+# poster stills into logo/renders/video/ via the Intro Remotion composition.
+logo-intro:
+    nix run .#logo-intro
 
 # Regenerates the examples table in examples/README.md from each example's
 # `project` block (`full_name`, `description`). `just test` fails when stale.

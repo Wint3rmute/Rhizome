@@ -377,8 +377,11 @@ if (isCLI) {
     const i = args.indexOf(`--${k}`);
     return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d;
   };
-  const fs = await import('node:fs');
-  const path = await import('node:path');
+  // webpackIgnore: the Remotion bundle imports this module for the pure
+  // geometry, and rspack cannot handle "node:" schemes — the CLI's fs/path
+  // stay as runtime imports, never bundled (the block below is browser-dead).
+  const fs = await import(/* webpackIgnore: true */ 'node:fs');
+  const path = await import(/* webpackIgnore: true */ 'node:path');
   const overrides = {};
   for (const kv of get('set', '').split(',').filter(Boolean)) {
     const [k, v] = kv.split('=');
