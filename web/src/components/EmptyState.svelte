@@ -5,7 +5,7 @@
   // hairline square, a title-sm title and one muted sentence (at most
   // 360px), then at most two actions.
   import type { Snippet } from "svelte";
-  import type { ResolvedIcon } from "../iconHelper";
+  import { ICON_STROKE_FINE, type ResolvedIcon } from "../iconHelper";
   import Icon from "./Icon.svelte";
 
   let {
@@ -30,7 +30,7 @@
   <!-- Netrunner: a checker stencil marker in the corner (Motifs README). -->
   <span class="checker motif-checker" aria-hidden="true"></span>
   <div class="empty-ico mb-1 grid h-12 w-12 place-items-center">
-    <Icon {icon} strokeWidth={1.5} class="h-6 w-6" />
+    <Icon {icon} strokeWidth={ICON_STROKE_FINE} class="h-6 w-6" />
   </div>
   <div class="title text-[15px] leading-[22px] font-semibold text-base-content">
     {title}

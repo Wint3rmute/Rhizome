@@ -1,6 +1,10 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { builtin, type ResolvedIcon } from "../iconHelper";
+  import {
+    ICON_STROKE_EMPHASIS,
+    builtin,
+    type ResolvedIcon,
+  } from "../iconHelper";
 
   const closeIcon = builtin("x");
   // The design system's Toast: a `surface` card that floats at the bottom
@@ -38,7 +42,10 @@
   {#each state.toasts as toast (toast.id)}
     <div role="alert" class="toast-card" data-level={toast.level}>
       <span class="toast-mark {markClasses[toast.level]}" aria-hidden="true">
-        <Icon icon={markIcons[toast.level]} strokeWidth={2.5} />
+        <Icon
+          icon={markIcons[toast.level]}
+          strokeWidth={ICON_STROKE_EMPHASIS}
+        />
       </span>
       <span class="min-w-0 flex-1">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->

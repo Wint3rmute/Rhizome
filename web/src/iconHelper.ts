@@ -25,6 +25,16 @@ const TAGS = iconTags as Record<string, string[]>;
 /** What a model icon with an unknown name is drawn as. */
 export const UNKNOWN_ICON_NAME = "package";
 
+/**
+ * Lucide stroke widths (24-unit grid). `Icon.svelte` defaults to
+ * `ICON_STROKE_UI`; use `ICON_STROKE_EMPHASIS` for small solid marks
+ * (buttons, status blocks, toasts, navbar cells) and `ICON_STROKE_FINE`
+ * for large thin icons (canvas components, empty states, landing cards).
+ */
+export const ICON_STROKE_UI = 2;
+export const ICON_STROKE_EMPHASIS = 2.5;
+export const ICON_STROKE_FINE = 1.5;
+
 /** Every Lucide icon name, sorted. */
 export const ALL_ICON_NAMES: string[] = Object.keys(NODES).sort();
 

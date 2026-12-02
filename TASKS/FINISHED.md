@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Name the Lucide stroke widths
+
+- **Constants (`web/src/iconHelper.ts`):** `ICON_STROKE_UI = 2`, `ICON_STROKE_EMPHASIS = 2.5`, `ICON_STROKE_FINE = 1.5`, next to the other icon concerns, with a doc comment mapping each to its use (UI default / small solid marks like toasts and navbar cells / large thin icons like canvas nodes, empty states, landing cards).
+- **Call sites:** `Icon.svelte` defaults to `ICON_STROKE_UI`; `EmptyState`, `LandingPage` (4 cards), `DiagramNodeBody`, `ModelingPage` (compile-error empty state) use `ICON_STROKE_FINE`; `Navbar` (palette + settings cells) and `ToastContainer` (level marks) use `ICON_STROKE_EMPHASIS`.
+- **Checks:** no bare `strokeWidth` number remains on an `Icon` (grid `strokeWidth`/`stroke-width` untouched — not an Icon width). No visual change; skipped e2e/VRT per the frontend rule (no new interaction or looks).
+
+---
+
 ## Task — Full-height cells: canvas toolbars
 
 - **Bar (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** dropped `p-2`/`gap-2`; the bar is 40px (`h-10`) with `items-stretch`. Every button and the Snap-to-Grid `join` (button + size `select`) fills its height with a hairline on the left (none on the first cell). An active toggle (snap on, grid hidden) stays a `btn-primary` cell; the select loses its border and shows focus as an inset 2px accent ring.

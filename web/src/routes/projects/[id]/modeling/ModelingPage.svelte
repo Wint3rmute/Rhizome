@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "../../../../components/Icon.svelte";
-  import { builtin } from "../../../../iconHelper";
+  import { ICON_STROKE_FINE, builtin } from "../../../../iconHelper";
 
   const compileErrorIcon = builtin("triangle-exclamation-point");
   import { resolve } from "$app/paths";
@@ -5052,7 +5052,11 @@
             <div
               class="mx-auto mb-3 grid h-12 w-12 place-items-center border border-line-strong text-error-ink"
             >
-              <Icon icon={compileErrorIcon} strokeWidth={1.5} class="h-6 w-6" />
+              <Icon
+                icon={compileErrorIcon}
+                strokeWidth={ICON_STROKE_FINE}
+                class="h-6 w-6"
+              />
             </div>
             <h3 class="font-bold text-lg text-error-ink mb-1">
               Model failed to compile

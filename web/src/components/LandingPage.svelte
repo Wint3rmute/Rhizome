@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { builtin } from "../iconHelper";
+  import { ICON_STROKE_FINE, builtin } from "../iconHelper";
 
   const sparklesIcon = builtin("sparkles");
   const folderIcon = builtin("folder-open");
@@ -86,19 +86,31 @@
              cards in the same order. -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full max-w-2xl">
           <button class={primaryCardClass} onclick={createEmptyProject}>
-            <Icon icon={sparklesIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
+            <Icon
+              icon={sparklesIcon}
+              strokeWidth={ICON_STROKE_FINE}
+              class="mb-3 h-6 w-6"
+            />
             <div class="font-semibold">New project</div>
             <p class="text-xs opacity-80 mt-1">
               Start from a blank model and build your own system.
             </p>
           </button>
           <a class={cardClass} href={resolve("/projects")}>
-            <Icon icon={folderIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
+            <Icon
+              icon={folderIcon}
+              strokeWidth={ICON_STROKE_FINE}
+              class="mb-3 h-6 w-6"
+            />
             <div class="font-semibold text-base-content">Your projects</div>
             <p class="text-xs text-base-content/70 mt-1">{projectsSummary}</p>
           </a>
           <button class={cardClass} onclick={() => (showExamples = true)}>
-            <Icon icon={rocketIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
+            <Icon
+              icon={rocketIcon}
+              strokeWidth={ICON_STROKE_FINE}
+              class="mb-3 h-6 w-6"
+            />
             <div class="font-semibold text-base-content">Learn by example</div>
             <p class="text-xs text-base-content/70 mt-1">
               Explore example systems - moon rocket, a drone, web app and more.
@@ -113,7 +125,11 @@
             target="_blank"
             rel="external noopener noreferrer"
           >
-            <Icon icon={bookIcon} strokeWidth={1.5} class="mb-3 h-6 w-6" />
+            <Icon
+              icon={bookIcon}
+              strokeWidth={ICON_STROKE_FINE}
+              class="mb-3 h-6 w-6"
+            />
             <div class="font-semibold text-base-content">Read the book</div>
             <p class="text-xs text-base-content/70 mt-1">
               A guided tour of modeling in Rhizome - from basic to advanced
