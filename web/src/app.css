@@ -1543,3 +1543,12 @@ body.pane-dragging * {
     }
   }
 }
+
+/* Command palette highlight in the light theme: the default blue instead of
+   the inverse bar (dark keeps inverse, Netrunner keeps electric). Unlayered
+   so it wins over the row's `bg-electric`/`text-on-electric` utilities. */
+[data-theme="light"]
+  [data-testid="command-palette-option"][aria-selected="true"] {
+  background-color: var(--accent-fill);
+  color: var(--on-accent);
+}
