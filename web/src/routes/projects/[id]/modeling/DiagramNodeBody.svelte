@@ -19,6 +19,10 @@
   } from "./geometry";
   import { borderStyleToSvg, fontStyleToSvg } from "./visuals";
   import { slabOffset } from "./cinematic";
+  import {
+    TRANSLUCENT_NODE_OPACITY,
+    TRANSLUCENT_TRANSITION_MS,
+  } from "./translucentNodes";
   import { prefersReducedMotion } from "./blend";
   import { getTransitionMs } from "../../../../TransitionState.svelte";
 
@@ -41,6 +45,11 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg = 0,
+    /** Half-transparent body while a move/resize gesture transforms this
+     * node (the 200ms transition fades both ways). Handles and selection
+     * frames stay solid; the tween-driven opacity on the outer group is
+     * untouched. */
+    translucent = false,
   }: {
     label: string;
     width: number;
@@ -65,12 +74,20 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg?: number | undefined;
+    /** Half-transparent body while a move/resize gesture transforms this node. */
+    translucent?: boolean;
   } = $props();
 
   // Slab fade and travel share the Settings view-transition time (0 under
   // reduced motion, like the camera tween) so the extrusion stays
   // synchronized with the tilt.
   let cinematicMs = $derived(prefersReducedMotion() ? 0 : getTransitionMs());
+
+  // The drag-ghost fade shares the same courtesy: instant under reduced
+  // motion, 200ms each way otherwise.
+  let translucentMs = $derived(
+    prefersReducedMotion() ? 0 : TRANSLUCENT_TRANSITION_MS,
+  );
 
   // Slab offset in flat diagram space, counter-rotated by the Z spin so
   // the tilt lands it straight down on screen at any spin (see
@@ -162,7 +179,11 @@
   let iconBox = $derived(layout.icon);
 </script>
 
-<g>
+<g
+  data-testid="diagram-node-body"
+  opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
+  style="transition: opacity {translucentMs}ms ease"
+>
   {#if slabDepth > 0}
     <!-- Extruded side, positioned with CSS translate (not x/y attributes)
          so depth/spin drags glide on the canvas-tilt transition. Offset is

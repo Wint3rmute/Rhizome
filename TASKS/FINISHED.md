@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Make components half-transparent when moving or resizing them
+
+- **Fade target:** just the body (`DiagramNodeBody` root: rect + icon + label at opacity 0.5, 200ms CSS transition both ways, instant under reduced motion). Handles, selection frames and port dots stay solid so the gesture stays grabbable; the tween-driven opacity on the outer node group is untouched, so view transitions keep their own clock.
+- **Plumbing:** new pure `translucentNodes.ts` (`TRANSLUCENT_NODE_OPACITY = 0.5`, `TRANSLUCENT_TRANSITION_MS = 200`, `translucentNodeIds(interaction)` returning the dragged/resized selection; annotation-only gestures yield empty since notes are out of scope) + `translucent` prop on `DiagramNodeBody`, `translucentNodeIds` prop on `DiagramCanvas` (default empty — read-only hosts unchanged), derived from `interaction` in `ModelingPage`.
+- **Checks:** 6 new unit tests red→green, full unit suite 1288 passed. New `drag-translucency.spec.ts` (drag fades + restores; only the dragged selection fades) and `svelte-check`/lint/VRT left to CI (no MacBook browsers here).
+
+---
+
 ## Task — More pronounced background grid in modeling/ and other views
 
 - **Grid lines (`web/src/routes/projects/[id]/modeling/grid.ts`):** the ladder now draws `var(--grid-line)` instead of `var(--line)` — a dedicated per-theme token, so the grid can be tuned without shifting every other `--line` hairline (cards, menus, tables, dividers). Opacities/widths unchanged (minor 45%, major full).
