@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **web**: toggle cinematic mode from the command palette
+- **web**: raise strong line contrast in all themes
 - **web**: add cinematic isometric view to modeling canvas
 - **web**: full-height cells for canvas toolbars
 - **web**: cycle theme through light, dark and netrunner with toast
@@ -37,6 +39,7 @@
 
 ### Fix
 
+- **web**: name the empty inventory filter result
 - **web**: keep filter help tooltip inside the modeling sidebar
 - **web**: remove snap-cell outlines in canvas toolbar
 - **web**: keep navbar project title vertically centered
