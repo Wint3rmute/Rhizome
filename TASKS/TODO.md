@@ -16,6 +16,46 @@ How to work on this file:
 
 ---
 
+## Task - Name the Lucide stroke widths
+
+`Icon.svelte` defaults to stroke width 2, with `1.5` and `2.5` literals
+scattered across its call sites (canvas nodes, empty states, landing cards,
+toasts, navbar cells). Give them names next to the other icon concerns in
+`iconHelper.ts` — e.g. `ICON_STROKE_UI = 2`, `ICON_STROKE_EMPHASIS = 2.5`,
+`ICON_STROKE_FINE = 1.5` — and swap every `strokeWidth={…}` literal on an
+`Icon` (including the default in `Icon.svelte` itself) for the matching
+constant.
+
+**Done when:** no bare `strokeWidth` number remains outside the definitions,
+and `just lint` + `just test` pass.
+
+---
+
+## Task - More prononuced background grid in modeling/ and other views
+
+The background grid in light and dark modes is not visible well enough. On the contrary, the netrunner has great visibility and good looking cross signs in the grid.
+
+- use the netrunner grid on the dark theme
+- migrate the cross signs to light theme
+- bump up how visible the grid in the light theme is. Suggest the place I can tweak it once you submit the PR
+
+---
+
+## Task - Make components half-transparent when moving or resising them
+
+Matching the correct size of the component will be easier when it does not obstruct
+the view behind it and around it. When changing the size or posistion of the component
+using the mouse drag, make the component half-transparent. Apply 200ms transparency transition in both directions.
+
+---
+
+## Task - Make navbar and bottom diagnostics bar vertically smaller
+
+Suggest idiomatic way to make navbar and bottom bar smaller vertically, taking up less space. Ideally use DaisyUI, if not possible - tailwind. Suggest 3 different widths for both top and bottom bar.
+
+
+---
+
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation into Remotion.
@@ -93,4 +133,3 @@ https://www.skills.sh/blader/humanizer
 ## Task - Test impeccable on UI
 
 https://impeccable.style
-
