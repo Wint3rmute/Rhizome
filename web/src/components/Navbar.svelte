@@ -178,7 +178,7 @@
             type="button"
           >
             {#if searchIcon}
-              <Icon icon={searchIcon} class="w-4 h-4" />
+              <Icon icon={searchIcon} class="w-4 h-4" strokeWidth={2.5} />
             {/if}
           </button>
         {/if}
@@ -190,7 +190,7 @@
           type="button"
         >
           {#if settingsIcon}
-            <Icon icon={settingsIcon} class="w-4 h-4" />
+            <Icon icon={settingsIcon} class="w-4 h-4" strokeWidth={2.5} />
           {/if}
         </button>
       </div>
