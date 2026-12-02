@@ -39,9 +39,10 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-explore--desktop": { themes: LIGHT },
   "pages-explore--hover-doc-header": {
     themes: BOTH,
-    target: '[data-testid="explore-doc-tooltip"]',
-    context: 'svg a:has(text:text-is("battery"))',
-    padding: 12,
+    // The whole diagram canvas, not just the tooltip: a tight crop around
+    // the popup truncated the battery node label ("batter…") and was
+    // unreadable. The tooltip renders inside the canvas container.
+    target: '[data-testid="explore-canvas"]',
   },
   "pages-explore--mobile-no-embed": { themes: BOTH },
   "pages-inventory--add-protocol-opens-creation-modal": {
