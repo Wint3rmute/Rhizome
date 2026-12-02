@@ -56,4 +56,37 @@ describe("translucentNodeIds", () => {
       expect(translucentNodeIds(interaction)).toEqual(new Set());
     }
   });
+
+  it("also fades every ancestor, so no parent body hides the grid", () => {
+    // 0 owns 1 owns 2; 3 is a top-level sibling.
+    const parents: Record<number, number | undefined> = { 1: 0, 2: 1 };
+    const parentOf = (index: number): number | undefined => parents[index];
+    expect(
+      translucentNodeIds(
+        { type: "dragging", startPositions: { 2: { x: 0, y: 0 } } },
+        parentOf,
+      ),
+    ).toEqual(new Set([2, 1, 0]));
+    expect(
+      translucentNodeIds({ type: "resizing", startBoxes: { 1: {} } }, parentOf),
+    ).toEqual(new Set([1, 0]));
+    // A top-level node has no ancestors to add.
+    expect(
+      translucentNodeIds(
+        { type: "dragging", startPositions: { 3: { x: 0, y: 0 } } },
+        parentOf,
+      ),
+    ).toEqual(new Set([3]));
+  });
+
+  it("survives a corrupt parent cycle without hanging", () => {
+    const parents: Record<number, number | undefined> = { 0: 1, 1: 0 };
+    const parentOf = (index: number): number | undefined => parents[index];
+    expect(
+      translucentNodeIds(
+        { type: "dragging", startPositions: { 0: { x: 0, y: 0 } } },
+        parentOf,
+      ),
+    ).toEqual(new Set([0, 1]));
+  });
 });

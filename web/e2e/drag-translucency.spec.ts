@@ -78,6 +78,35 @@ test("a dragged component fades half-transparent and back", async ({
   await expect(body).not.toHaveAttribute("opacity", "0.5");
 });
 
+test("dragging a nested component also fades its parent", async ({ page }) => {
+  const canvas = await openDiagram(page);
+  await createComponent(page, "e2e-parent");
+  // Creating while a node is selected nests the new one inside it.
+  await clickBox(page, await boxOf(canvas.getByText("e2e-parent").first()));
+  await createComponent(page, "e2e-child");
+
+  // Select just the child, then drag it: child and parent fade together so
+  // the parent body does not hide the grid lines the drag aligns to.
+  await clickBox(page, await boxOf(canvas.getByText("e2e-child").first()));
+  const childBody = canvas
+    .locator('[data-testid="diagram-node"]', { hasText: "e2e-child" })
+    .getByTestId("diagram-node-body");
+  const parentBody = canvas
+    .locator('[data-testid="diagram-node"]', { hasText: "e2e-parent" })
+    .getByTestId("diagram-node-body");
+  const grab = centerOf(await boxOf(canvas.getByText("e2e-child").first()));
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + 40, grab.y + 20, { steps: 5 });
+
+  await expect(childBody).toHaveAttribute("opacity", "0.5");
+  await expect(parentBody).toHaveAttribute("opacity", "0.5");
+
+  await page.mouse.up();
+  await expect(childBody).not.toHaveAttribute("opacity", "0.5");
+  await expect(parentBody).not.toHaveAttribute("opacity", "0.5");
+});
+
 test("only the dragged selection fades, siblings stay solid", async ({
   page,
 }) => {
