@@ -119,7 +119,7 @@
   data-tour={TOUR_TARGETS.navbar}
 >
   <div
-    class="navbar h-12 min-h-12 py-0 pl-2 sm:pl-4 pr-0 flex items-stretch justify-between relative"
+    class="navbar h-10 min-h-10 py-0 pl-2 sm:pl-4 pr-0 flex items-stretch justify-between relative"
   >
     <!-- Left section: Brand + Desktop navigation links -->
     <div class="flex items-stretch gap-2 min-w-0">

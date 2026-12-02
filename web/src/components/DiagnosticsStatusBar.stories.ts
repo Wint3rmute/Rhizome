@@ -191,6 +191,10 @@ export const FullStrip: Story = {
     const barBox = canvas
       .getByTestId("diagnostics-status-bar")
       .getBoundingClientRect();
+    // Slim strip: ~32px (select-xs 24px + `py-1`), not the old ~40px
+    // (`py-2`). Pins the vertical slimming so it cannot drift back.
+    await expect(barBox.height).toBeLessThanOrEqual(34);
+    await expect(barBox.height).toBeGreaterThanOrEqual(28);
     await expect(toggle.getBoundingClientRect().width).toBeCloseTo(
       barBox.width,
     );

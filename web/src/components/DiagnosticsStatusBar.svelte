@@ -225,7 +225,7 @@
        The row spans the full width with the same gutters as the panel above,
        so the score, the counts and the strictness control line up with the
        panel's content edges — and it still sets the strip's height: the select
-       is the tallest thing in it (24px + `py-2`), and the button is sized by
+       is the tallest thing in it (24px + `py-1`), and the button is sized by
        `inset-0` over the row, not the other way round.
 
        The row stays one line at every width, so the responsive rules are all
@@ -288,7 +288,7 @@
         </span>
       </div>
       <div
-        class="flex items-center gap-2 py-2 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-auto"
+        class="flex items-center gap-2 py-1 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-auto"
       >
         <WarningLevelSelect />
         {#if activity.visible && activity.label !== null}
