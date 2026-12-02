@@ -63,7 +63,7 @@ test("a dragged component fades half-transparent and back", async ({
   const label = canvas.getByText("e2e-ghost").first();
   await clickBox(page, await boxOf(label));
   const body = canvas.getByTestId("diagram-node-box").first();
-  await expect(body).not.toHaveAttribute("opacity", "0.5");
+  await expect(body).not.toHaveAttribute("fill-opacity", "0.5");
 
   const from = centerOf(await boxOf(label));
   await page.mouse.move(from.x, from.y);
@@ -71,11 +71,11 @@ test("a dragged component fades half-transparent and back", async ({
   await page.mouse.move(from.x + 80, from.y + 40, { steps: 5 });
 
   // Mid-gesture (button still down) the body carries the ghost opacity.
-  await expect(body).toHaveAttribute("opacity", "0.5");
+  await expect(body).toHaveAttribute("fill-opacity", "0.5");
 
   await page.mouse.up();
   // The attribute leaves at once; the 200ms CSS transition fades it back.
-  await expect(body).not.toHaveAttribute("opacity", "0.5");
+  await expect(body).not.toHaveAttribute("fill-opacity", "0.5");
 });
 
 test("dragging a nested component also fades its parent", async ({ page }) => {
@@ -99,12 +99,12 @@ test("dragging a nested component also fades its parent", async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(grab.x + 40, grab.y + 20, { steps: 5 });
 
-  await expect(childBody).toHaveAttribute("opacity", "0.5");
-  await expect(parentBody).toHaveAttribute("opacity", "0.5");
+  await expect(childBody).toHaveAttribute("fill-opacity", "0.5");
+  await expect(parentBody).toHaveAttribute("fill-opacity", "0.5");
 
   await page.mouse.up();
-  await expect(childBody).not.toHaveAttribute("opacity", "0.5");
-  await expect(parentBody).not.toHaveAttribute("opacity", "0.5");
+  await expect(childBody).not.toHaveAttribute("fill-opacity", "0.5");
+  await expect(parentBody).not.toHaveAttribute("fill-opacity", "0.5");
 });
 
 test("only the dragged selection fades, siblings stay solid", async ({
@@ -140,9 +140,9 @@ test("only the dragged selection fades, siblings stay solid", async ({
   await page.mouse.down();
   await page.mouse.move(grab.x + 60, grab.y, { steps: 5 });
 
-  await expect(firstBody).toHaveAttribute("opacity", "0.5");
-  await expect(secondBody).not.toHaveAttribute("opacity", "0.5");
+  await expect(firstBody).toHaveAttribute("fill-opacity", "0.5");
+  await expect(secondBody).not.toHaveAttribute("fill-opacity", "0.5");
 
   await page.mouse.up();
-  await expect(firstBody).not.toHaveAttribute("opacity", "0.5");
+  await expect(firstBody).not.toHaveAttribute("fill-opacity", "0.5");
 });
