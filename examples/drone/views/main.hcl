@@ -2,15 +2,15 @@ view "main" {
   system      = "quadcopter"
 
   node "quadcopter/drone/battery" {
-    x          = 100
-    y          = 1260
+    x          = 90
+    y          = 1200
     width      = 100
     height     = 100
     text_align = "center"
 
     port "power-out" {
       side   = "right"
-      offset = 0.2
+      offset = 0.8
     }
   }
 

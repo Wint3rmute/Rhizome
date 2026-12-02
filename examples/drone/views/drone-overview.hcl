@@ -3,29 +3,29 @@ view "drone-overview" {
   system      = "quadcopter"
 
   node "quadcopter/drone" {
-    x          = 80
-    y          = 800
+    x          = -70
+    y          = 810
     width      = 770
-    height     = 400
+    height     = 390
     text_align = "top-center"
   }
 
   node "quadcopter/drone/battery" {
-    x          = 180
+    x          = 70
     y          = 1090
     width      = 100
     height     = 100
     text_align = "center"
 
     port "power-out" {
-      side   = "left"
-      offset = 0.2
+      side   = "right"
+      offset = 0.8
     }
   }
 
   node "quadcopter/drone/camera" {
-    x          = 730
-    y          = 830
+    x          = 550
+    y          = 840
     width      = 100
     height     = 100
     text_align = "center"
@@ -37,25 +37,25 @@ view "drone-overview" {
   }
 
   node "quadcopter/drone/esc" {
-    x          = 100
-    y          = 900
+    x          = 270
+    y          = 1050
     width      = 100
     height     = 100
     text_align = "center"
 
     port "bec-out" {
       side   = "right"
-      offset = 0.2
+      offset = 0.8
     }
 
     port "motor-in" {
       side   = "right"
-      offset = 0.8
+      offset = 0.2
     }
 
     port "power-in" {
-      side   = "bottom"
-      offset = 0.3
+      side   = "left"
+      offset = 0.8
     }
   }
 
@@ -67,54 +67,54 @@ view "drone-overview" {
     text_align = "center"
 
     port "gps-serial" {
-      side   = "right"
-      offset = 0.8
+      side   = "left"
+      offset = 0.2
     }
 
     port "motor-out" {
-      side   = "left"
-      offset = 0.8
+      side   = "bottom"
+      offset = 0.5
     }
 
     port "power-in" {
-      side   = "left"
-      offset = 0.2
+      side   = "bottom"
+      offset = 0.85
     }
 
     port "rc-in" {
-      side   = "right"
-      offset = 0.2
+      side   = "left"
+      offset = 0.9
     }
   }
 
   node "quadcopter/drone/gps" {
-    x          = 600
-    y          = 1090
+    x          = -30
+    y          = 840
     width      = 100
     height     = 100
     text_align = "center"
 
     port "serial" {
-      side   = "left"
-      offset = 0.2
+      side   = "right"
+      offset = 0.8
     }
   }
 
   node "quadcopter/drone/radio-rx" {
-    x          = 600
-    y          = 830
+    x          = -30
+    y          = 970
     width      = 100
     height     = 100
     text_align = "center"
 
     port "crsf" {
-      side   = "left"
-      offset = 0.5
+      side   = "right"
+      offset = 0.2
     }
   }
 
   node "quadcopter/drone/vtx" {
-    x          = 730
+    x          = 550
     y          = 1090
     width      = 100
     height     = 100
