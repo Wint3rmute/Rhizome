@@ -4,11 +4,10 @@
 // lines the gesture is aligning to. Notes are out of scope — only components
 // fade.
 //
-// Fading lives on DiagramNodeBody's root (the body rect with its icon and
-// label), with a 200ms CSS transition both ways. The tween-driven opacity on
-// the outer node group is untouched, so view transitions keep their own
-// clock; handles and selection frames stay solid so the gesture stays
-// grabbable.
+// Fading lives on DiagramNodeBody's body rect fill (the 1px border stays
+// solid), with a 200ms CSS transition both ways. Icon, label, selection
+// frames and handles stay solid; the tween-driven opacity on the outer node
+// group is untouched, so view transitions keep their own clock.
 /** Half-transparent: the dragged/resized body obstructs less. */
 export const TRANSLUCENT_NODE_OPACITY = 0.5;
 /** Fade time each way, matching the gesture's feel. */

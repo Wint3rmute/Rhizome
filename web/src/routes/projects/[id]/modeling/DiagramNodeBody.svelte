@@ -45,10 +45,10 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg = 0,
-    /** Half-transparent body rect while a move/resize gesture transforms
-     * this node (the 200ms transition fades both ways). Icon, label,
-     * selection frames and handles stay solid; the tween-driven opacity on
-     * the outer group is untouched. */
+    /** Half-transparent body fill while a move/resize gesture transforms
+     * this node (the 200ms transition fades both ways). Border, icon,
+     * label, selection frames and handles stay solid; the tween-driven
+     * opacity on the outer group is untouched. */
     translucent = false,
   }: {
     label: string;
@@ -74,7 +74,7 @@
     /** Z spin (deg) the canvas is under: the slab offset counter-rotates
      * by it so the extrusion always hangs straight down on screen. */
     slabSpinDeg?: number | undefined;
-    /** Half-transparent body rect while a move/resize gesture transforms this node. */
+    /** Half-transparent body fill while a move/resize gesture transforms this node. */
     translucent?: boolean;
   } = $props();
 
@@ -202,8 +202,8 @@
     stroke-width="1"
     stroke-dasharray={borderSvg.dasharray}
     fill="var(--bg)"
-    opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
-    style="transition: opacity {translucentMs}ms ease"
+    fill-opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
+    style="transition: fill-opacity {translucentMs}ms ease"
   />
 
   {#if selected}
