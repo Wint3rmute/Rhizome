@@ -15,9 +15,13 @@ export const ACTIONS_GROUP = "Actions";
 export function actionItems({
   onOpenSettings,
   onCycleTheme,
+  onToggleCinematic,
 }: {
   onOpenSettings: () => void;
   onCycleTheme: () => void;
+  /** Offered only on the modeling page, where the state lives. Omit
+   * everywhere else and the row stays out of the palette. */
+  onToggleCinematic?: (() => void) | undefined;
 }): PaletteItem[] {
   return [
     {
@@ -43,5 +47,19 @@ export function actionItems({
         onCycleTheme();
       },
     },
+    ...(onToggleCinematic !== undefined
+      ? [
+          {
+            id: "command:toggle-cinematic",
+            label: "Toggle cinematic mode",
+            icon: resolveIcon("clapperboard"),
+            group: ACTIONS_GROUP,
+            hint: "cinematic isometric gallery tilt 3d",
+            action: () => {
+              onToggleCinematic();
+            },
+          },
+        ]
+      : []),
   ];
 }
