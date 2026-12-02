@@ -2450,7 +2450,9 @@
 
   // Bodies being move/resized go half-transparent (200ms fade both ways),
   // so the canvas behind them stays readable while matching their size.
-  let dragGhostIds = $derived(translucentNodeIds(interaction));
+  // Ancestors fade too: a parent body would otherwise hide the grid lines
+  // the gesture is aligning to.
+  let dragGhostIds = $derived(translucentNodeIds(interaction, parentOf));
 
   let marqueeBox: Box | null = $derived.by(() => {
     const current = interaction;
