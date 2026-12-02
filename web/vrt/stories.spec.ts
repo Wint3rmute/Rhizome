@@ -15,10 +15,6 @@ interface IndexEntry {
 }
 
 const INDEX = resolve(import.meta.dirname, "../storybook-static/index.json");
-const BACKDROP = resolve(
-  import.meta.dirname,
-  "fixtures/workspace-backdrop.svg",
-);
 
 function loadStories(): IndexEntry[] {
   let raw: string;
@@ -289,6 +285,9 @@ async function captureBox(page: Page, selector: string) {
   return box;
 }
 
+// Clips to the union of the target and context element boxes, grown by
+// padding and clamped to the viewport. Used for focused captures: compare
+// only the subject and its necessary context, not the whole viewport.
 async function captureClip(
   page: Page,
   target: string,
@@ -336,21 +335,6 @@ for (const story of loadStories()) {
         colorScheme: theme === "light" ? "light" : "dark",
       });
       await settleThemeEarly(page, theme);
-      const backdrops = new Set<string>();
-      if (capture.backdrop) {
-        // Landing/Projects still render their scrim and image-strip layout.
-        // Only the underlying image content is fixed for these comparisons.
-        await page.route(
-          /\/background_[1-4](?:-[\w-]+)?\.png$/,
-          async (route) => {
-            await route.fulfill({
-              path: BACKDROP,
-              contentType: "image/svg+xml",
-            });
-            backdrops.add(route.request().url());
-          },
-        );
-      }
       await page.goto(
         `/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
         { waitUntil: "networkidle" },
@@ -367,12 +351,6 @@ for (const story of loadStories()) {
         await page.setViewportSize(size);
         await page.reload({ waitUntil: "networkidle" });
         await waitForStory(page);
-      }
-      if (capture.backdrop) {
-        expect(
-          backdrops.size,
-          "all four workspace backdrops were replaced",
-        ).toBe(4);
       }
       testInfo.annotations.push({
         type: "viewport",

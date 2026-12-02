@@ -50,9 +50,9 @@ Opt out behaviour-only stories (their screenshot matches the default state),
 near-duplicate variants, and small widgets already visible on a full page.
 Choose themes per page state; component stories default to light and dark and
 can add Netrunner with `vrt-netrunner`. Capture only the subject and any
-necessary context. Landing and Projects use a fixed backdrop in Storybook
-VRT; the real four app background captures and their accept workflow are
-unchanged.
+necessary context. Landing and Projects render with the real bundled
+backgrounds (`src/screenshots/background_*.png`, refreshed from the live
+`backgrounds.spec.ts` captures via `just vrt-accept`).
 
 ## Git LFS
 
