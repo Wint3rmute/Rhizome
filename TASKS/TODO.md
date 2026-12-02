@@ -29,13 +29,6 @@ overview of what is happening in the project. What I'm thinking:
 
 ---
 
-## Task - Make navbar and bottom diagnostics bar vertically smaller
-
-Suggest idiomatic way to make navbar and bottom bar smaller vertically, taking up less space. Ideally use DaisyUI, if not possible - tailwind. Suggest 3 different widths for both top and bottom bar.
-
-
----
-
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation into Remotion.
