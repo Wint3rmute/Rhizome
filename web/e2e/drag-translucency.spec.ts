@@ -54,7 +54,7 @@ async function clickBox(page: Page, box: Rect) {
   await page.mouse.click(point.x, point.y);
 }
 
-test("a dragged component fades while dragged and back", ({ page }) => {
+test("a dragged component fades while dragged and back", async ({ page }) => {
   const canvas = await openDiagram(page);
   await createComponent(page, "e2e-ghost");
 
