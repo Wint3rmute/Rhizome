@@ -145,6 +145,9 @@
   --sunken: #efefef;
   --line: #e3e3e3;
   --line-strong: #8f8f8f;
+  /* Diagram grid lines (grid.ts): darker than `line` so the canvas grid
+     reads on the near-white bg. Tune here to change only the grid. */
+  --grid-line: #d4d4d4;
   --ink: #0d0d0d;
   --muted: #5c5c5c;
   --inverse: #0d0d0d;
@@ -194,6 +197,9 @@
   --sunken: #181818;
   --line: #232323;
   --line-strong: #5c5c5c;
+  /* Diagram grid lines (grid.ts): Netrunner parity (`#2a2a2a`), so the dark
+     grid reads like the Netrunner one. Tune here to change only the grid. */
+  --grid-line: #2a2a2a;
   --ink: #ededed;
   --muted: #a3a3a3;
   --inverse: #ededed;
@@ -242,6 +248,9 @@
   --sunken: #1c1c1c;
   --line: #2a2a2a;
   --line-strong: #5c5c5c;
+  /* Diagram grid lines (grid.ts): same value as `line`. Tune here to change
+     only the grid. */
+  --grid-line: #2a2a2a;
   --ink: #f0f2ea;
   --muted: #a3a69c;
   --inverse: #f0f2ea;
@@ -1458,11 +1467,8 @@ body.pane-dragging * {
     }
 
     /* Plus-marks at the major canvas grid crossings (grid.ts draws them on
-       the coarsest grid pattern). */
+       the coarsest grid pattern). Shown in every theme. */
     .grid-plus {
-      display: none;
-    }
-    [data-theme="netrunner"] .grid-plus {
       display: inline;
     }
 

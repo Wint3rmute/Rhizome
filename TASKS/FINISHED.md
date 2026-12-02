@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — More pronounced background grid in modeling/ and other views
+
+- **Grid lines (`web/src/routes/projects/[id]/modeling/grid.ts`):** the ladder now draws `var(--grid-line)` instead of `var(--line)` — a dedicated per-theme token, so the grid can be tuned without shifting every other `--line` hairline (cards, menus, tables, dividers). Opacities/widths unchanged (minor 45%, major full).
+- **Tokens (`web/src/app.css`):** `--grid-line` is `#2a2a2a` in dark and netrunner (dark grid is now pixel-identical to the praised netrunner one) and `#d4d4d4` in light (was `#e3e3e3` — the old minor lines were nearly invisible on `#f7f7f7`).
+- **Plus-marks:** the `.grid-plus` Netrunner-only gate is gone — crossings show in every theme (`--line-strong` in each).
+- **Coverage:** both renderers (`ModelingPage`, `DiagramSceneView` backing inventory/explore) consume `grid.ts` + these tokens, so all views pick it up; netrunner renders byte-identical to before. Unit test updated red→green (`grid-line` token expectation); full unit suite 1282 passed. e2e/VRT left to CI (no MacBook browsers here).
+- **Tweak points for follow-up:** `--grid-line` per theme in `app.css`, and `GRID_GRADUATIONS` opacities in `grid.ts`.
+
+---
+
 ## Task — Name the Lucide stroke widths
 
 - **Constants (`web/src/iconHelper.ts`):** `ICON_STROKE_UI = 2`, `ICON_STROKE_EMPHASIS = 2.5`, `ICON_STROKE_FINE = 1.5`, next to the other icon concerns, with a doc comment mapping each to its use (UI default / small solid marks like toasts and navbar cells / large thin icons like canvas nodes, empty states, landing cards).
