@@ -197,6 +197,7 @@
     GRID_GRADUATIONS,
   } from "./grid";
   import { nodeTopLeftAt, pickSpawnAnchor } from "./spawnPlacement";
+  import { translucentNodeIds } from "./translucentNodes";
   import {
     readLastView,
     rememberLastView,
@@ -2446,6 +2447,10 @@
       };
 
   let interaction: Interaction = $state({ type: "idle" });
+
+  // Bodies being move/resized go half-transparent (200ms fade both ways),
+  // so the canvas behind them stays readable while matching their size.
+  let dragGhostIds = $derived(translucentNodeIds(interaction));
 
   let marqueeBox: Box | null = $derived.by(() => {
     const current = interaction;
@@ -5010,6 +5015,7 @@
           busy={autoLayoutRunning}
           frozen={stage.settling}
           revealAllPorts={interaction.type === "connecting"}
+          translucentNodeIds={dragGhostIds}
           onNodePointerDown={onNodeMouseDown}
           {onNodeDblClick}
           onNodeContextMenu={openNodeContextMenu}

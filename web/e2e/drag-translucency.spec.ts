@@ -1,0 +1,119 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+// Dragging or resizing a component fades its body half-transparent (200ms
+// each way), so the canvas behind stays readable while matching its size.
+// Handles and selection frames stay solid; notes never fade.
+
+async function openDiagram(page: Page) {
+  await page.goto("/");
+  const create = page.getByRole("button", { name: "New project" }).first();
+  await expect(create).toBeVisible();
+  page.on("dialog", (dialog) => void dialog.accept("E2E drag translucency"));
+  await create.click();
+  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
+  const tourDialog = page.locator(".tour-root").getByRole("dialog");
+  await expect(tourDialog).toBeVisible();
+  await tourDialog.getByRole("button", { name: "Skip" }).click();
+  await expect(tourDialog).toBeHidden();
+  const id = new URL(page.url()).pathname.split("/")[2];
+  if (!id) throw new Error("project id missing from URL");
+  await page.goto(`/projects/${id}/modeling`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  const canvas = page.getByTestId("diagram-canvas");
+  await expect(canvas).toBeVisible();
+  return canvas;
+}
+
+async function createComponent(page: Page, label: string) {
+  await page.getByRole("button", { name: "+ Component" }).click();
+  const modal = page.getByTestId("create-component-modal");
+  await expect(modal).toBeVisible();
+  await modal.locator("#new-comp-name").fill(label);
+  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await expect(modal).toBeHidden();
+  const canvas = page.getByTestId("diagram-canvas");
+  await expect(canvas.getByText(label).first()).toBeVisible();
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+async function boxOf(locator: Locator): Promise<Rect> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("element has no bounding box");
+  return box;
+}
+
+function centerOf(box: Rect) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+// The label text is `pointer-events: none` (the box is the hit target), so a
+// locator click would be rejected as intercepted — click the measured point.
+async function clickBox(page: Page, box: Rect) {
+  const point = centerOf(box);
+  await page.mouse.click(point.x, point.y);
+}
+
+test("a dragged component fades half-transparent and back", async ({
+  page,
+}) => {
+  const canvas = await openDiagram(page);
+  await createComponent(page, "e2e-ghost");
+
+  const label = canvas.getByText("e2e-ghost").first();
+  await clickBox(page, await boxOf(label));
+  const body = canvas.getByTestId("diagram-node-body").first();
+  await expect(body).not.toHaveAttribute("opacity", "0.5");
+
+  const from = centerOf(await boxOf(label));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 80, from.y + 40, { steps: 5 });
+
+  // Mid-gesture (button still down) the body carries the ghost opacity.
+  await expect(body).toHaveAttribute("opacity", "0.5");
+
+  await page.mouse.up();
+  // The attribute leaves at once; the 200ms CSS transition fades it back.
+  await expect(body).not.toHaveAttribute("opacity", "0.5");
+});
+
+test("only the dragged selection fades, siblings stay solid", async ({
+  page,
+}) => {
+  const canvas = await openDiagram(page);
+  await createComponent(page, "e2e-first");
+  // Creating while a node is selected would nest the new one inside it —
+  // deselect first so the two are siblings (click low: the floating toolbar
+  // spans most of the top edge).
+  await canvas.click({ position: { x: 20, y: 300 } });
+  await createComponent(page, "e2e-second");
+
+  // Drag the freshly created one (on top, still selected) aside so the two
+  // labels are distinct points.
+  const stacked = await boxOf(canvas.getByText("e2e-second").first());
+  const from = centerOf(stacked);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 150, from.y, { steps: 5 });
+  await page.mouse.up();
+
+  // Select only the first, then drag it: the second must stay solid.
+  await clickBox(page, await boxOf(canvas.getByText("e2e-first").first()));
+  const firstBody = canvas
+    .locator('[data-testid="diagram-node"]', { hasText: "e2e-first" })
+    .getByTestId("diagram-node-body");
+  const secondBody = canvas
+    .locator('[data-testid="diagram-node"]', { hasText: "e2e-second" })
+    .getByTestId("diagram-node-body");
+  const grab = centerOf(await boxOf(canvas.getByText("e2e-first").first()));
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + 60, grab.y, { steps: 5 });
+
+  await expect(firstBody).toHaveAttribute("opacity", "0.5");
+  await expect(secondBody).not.toHaveAttribute("opacity", "0.5");
+
+  await page.mouse.up();
+  await expect(firstBody).not.toHaveAttribute("opacity", "0.5");
+});

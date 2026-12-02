@@ -29,14 +29,6 @@ overview of what is happening in the project. What I'm thinking:
 
 ---
 
-## Task - Make components half-transparent when moving or resising them
-
-Matching the correct size of the component will be easier when it does not obstruct
-the view behind it and around it. When changing the size or posistion of the component
-using the mouse drag, make the component half-transparent. Apply 200ms transparency transition in both directions.
-
----
-
 ## Task - Make navbar and bottom diagnostics bar vertically smaller
 
 Suggest idiomatic way to make navbar and bottom bar smaller vertically, taking up less space. Ideally use DaisyUI, if not possible - tailwind. Suggest 3 different widths for both top and bottom bar.

@@ -54,6 +54,10 @@
     onNoteResizePointerDown,
     frozen = false,
     revealAllPorts = false,
+    /** Indexes of nodes a move/resize gesture is transforming: their bodies
+     * render half-transparent (200ms fade both ways). Read-only hosts leave
+     * it empty. */
+    translucentNodeIds = new Set<number>(),
     extrusionDepth = 0,
     extrusionOpacity = 1,
     extrusionSpinDeg = 0,
@@ -113,6 +117,8 @@
       | undefined;
     /** Ignore hits while a transition is moving nodes out from under the cursor. */
     frozen?: boolean | undefined;
+    /** Indexes of nodes a move/resize gesture is transforming (half-transparent bodies). */
+    translucentNodeIds?: ReadonlySet<number> | undefined;
     /** Show every port regardless of connections — set while a connection drag
      * is in progress so drop targets stay visible. Resting state shows only
      * ports a drawn edge names. */
@@ -296,6 +302,7 @@
       border={node.border}
       font={node.font}
       selected={node.selected}
+      translucent={translucentNodeIds.has(node.index)}
     />
     {#if node.reparentTarget}
       <rect
