@@ -27,19 +27,6 @@ overview of what is happening in the project. What I'm thinking:
 - Unstructured list of all defined components is replaced with an expandable tree of defined components
 - If you have any other ideas to make this look better, lemme know
 
-## Task - Name the Lucide stroke widths
-
-`Icon.svelte` defaults to stroke width 2, with `1.5` and `2.5` literals
-scattered across its call sites (canvas nodes, empty states, landing cards,
-toasts, navbar cells). Give them names next to the other icon concerns in
-`iconHelper.ts` — e.g. `ICON_STROKE_UI = 2`, `ICON_STROKE_EMPHASIS = 2.5`,
-`ICON_STROKE_FINE = 1.5` — and swap every `strokeWidth={…}` literal on an
-`Icon` (including the default in `Icon.svelte` itself) for the matching
-constant.
-
-**Done when:** no bare `strokeWidth` number remains outside the definitions,
-and `just lint` + `just test` pass.
-
 ---
 
 ## Task - More prononuced background grid in modeling/ and other views

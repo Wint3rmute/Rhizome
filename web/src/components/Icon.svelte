@@ -1,16 +1,16 @@
 <script lang="ts">
   // Draws a Lucide icon (see iconHelper.ts) as a line drawing in
   // currentColor. Stroke width is in Lucide's 24-unit grid, per the brand
-  // book: 2 for UI icons, 2.5 in buttons, status blocks and toasts, 1.5 on
-  // canvas components and in empty states. Extra attributes (class, width,
-  // height, x, y, aria-*) pass through to the <svg>, so it also nests inside
-  // an SVG scene.
+  // book: ICON_STROKE_UI for UI icons, ICON_STROKE_EMPHASIS in buttons,
+  // status blocks and toasts, ICON_STROKE_FINE on canvas components and in
+  // empty states. Extra attributes (class, width, height, x, y, aria-*)
+  // pass through to the <svg>, so it also nests inside an SVG scene.
   import type { SVGAttributes } from "svelte/elements";
-  import type { ResolvedIcon } from "../iconHelper";
+  import { ICON_STROKE_UI, type ResolvedIcon } from "../iconHelper";
 
   let {
     icon,
-    strokeWidth = 2,
+    strokeWidth = ICON_STROKE_UI,
     ...rest
   }: {
     icon: ResolvedIcon;

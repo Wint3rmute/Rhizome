@@ -11,7 +11,7 @@
   // Icon and label placement comes from geometry.nodeLabelLayout, a pure
   // function, so the three text alignments can't drift between renderers.
   import Icon from "../../../../components/Icon.svelte";
-  import type { ResolvedIcon } from "../../../../iconHelper";
+  import { ICON_STROKE_FINE, type ResolvedIcon } from "../../../../iconHelper";
   import {
     blendLabelLayout,
     nodeLabelLayout,
@@ -224,7 +224,7 @@
       y={iconBox.y}
       width={iconBox.size}
       height={iconBox.size}
-      strokeWidth={1.5}
+      strokeWidth={ICON_STROKE_FINE}
       style="color: {iconColor}"
     />
   {/if}

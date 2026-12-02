@@ -11,7 +11,7 @@
   } from "../ProjectState.svelte";
   import { get_example_projects } from "../rhizome_wasm_wrapper";
   import { toastState } from "../ToastState.svelte";
-  import { builtin, resolveIcon } from "../iconHelper";
+  import { builtin, resolveIcon, ICON_STROKE_EMPHASIS } from "../iconHelper";
   import { TOUR_TARGETS } from "../tour/tourTargets";
   import { requestTourStart } from "../tour/tourRequest.svelte";
   import { WORKSPACE_PAGES } from "../commands/workspacePages";
@@ -178,7 +178,11 @@
             type="button"
           >
             {#if searchIcon}
-              <Icon icon={searchIcon} class="w-4 h-4" strokeWidth={2.5} />
+              <Icon
+                icon={searchIcon}
+                class="w-4 h-4"
+                strokeWidth={ICON_STROKE_EMPHASIS}
+              />
             {/if}
           </button>
         {/if}
@@ -190,7 +194,11 @@
           type="button"
         >
           {#if settingsIcon}
-            <Icon icon={settingsIcon} class="w-4 h-4" strokeWidth={2.5} />
+            <Icon
+              icon={settingsIcon}
+              class="w-4 h-4"
+              strokeWidth={ICON_STROKE_EMPHASIS}
+            />
           {/if}
         </button>
       </div>
