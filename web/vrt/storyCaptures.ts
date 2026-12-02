@@ -1,0 +1,125 @@
+const LIGHT = ["light"] as const;
+const BOTH = ["dark", "light"] as const;
+const ALL = [...BOTH, "netrunner"] as const;
+type Theme = (typeof ALL)[number];
+
+interface Capture {
+  themes: readonly Theme[];
+  target?: string;
+  context?: string;
+  padding?: number;
+  hide?: string;
+  backdrop?: boolean;
+  fullPage?: boolean;
+}
+
+const dialog = ".modal-box";
+const detail = '[data-testid="inventory-pane-right"]';
+const preview = '[data-testid="inventory-diagram"]';
+const toolbar = '[data-testid="diagram-toolbar"]';
+
+// Keep the original layout viewport. These settings change the compared
+// region, not the responsive layout the story and its play function use.
+const pages: Readonly<Partial<Record<string, Capture | false>>> = {
+  "pages-code--default": false,
+  "pages-diagrams-detail-view-menu--offers-to-create": false,
+  "pages-diagrams-compilation-error--duplicate-project-block": {
+    themes: BOTH,
+    target: '.card:has(h3:text-is("Model failed to compile"))',
+    padding: 24,
+  },
+  "pages-diagrams-grid-graduations--grid-graduations-enabled": {
+    themes: ["light", "netrunner"],
+    target: '[data-testid="diagram-canvas"]',
+    // The floating toolbar paints over the SVG; selecting the SVG alone
+    // would still compare its pixels. Hide it only for this comparison.
+    hide: `${toolbar}, [data-testid="activity-hint"]`,
+  },
+  "pages-diagrams-modeling-panes--panes-open-by-default": { themes: LIGHT },
+  "pages-explore--desktop": { themes: LIGHT },
+  "pages-explore--hover-doc-header": {
+    themes: BOTH,
+    target: '[data-testid="explore-doc-tooltip"]',
+    context: 'svg a:has(text:text-is("battery"))',
+    padding: 12,
+  },
+  "pages-explore--mobile-no-embed": { themes: BOTH },
+  "pages-inventory--add-protocol-opens-creation-modal": {
+    themes: LIGHT,
+    target: dialog,
+  },
+  "pages-inventory--add-system-opens-creation-modal": {
+    themes: LIGHT,
+    target: dialog,
+  },
+  "pages-inventory--delete-tab-blocked-for-used-component": {
+    themes: BOTH,
+    target: detail,
+  },
+  "pages-inventory--documentation-editor-open": {
+    themes: BOTH,
+    target: detail,
+  },
+  "pages-inventory--protocol-detail": { themes: BOTH, target: detail },
+  "pages-inventory--style-tab-edits-the-component": {
+    themes: BOTH,
+    target: detail,
+  },
+  "pages-inventory--missing-default-diagram": {
+    themes: BOTH,
+    target: '[data-testid="inventory-empty-diagram"] > .card',
+    padding: 12,
+  },
+  "pages-inventory--system-diagram-preview": {
+    themes: BOTH,
+    target: preview,
+    hide: toolbar,
+  },
+  "pages-inventory--desktop": { themes: LIGHT },
+  "pages-inventory--empty-model": { themes: LIGHT },
+  "pages-inventory--panes-hidden-shows-rails": { themes: LIGHT },
+  "pages-landing--mobile-stacks": { themes: ALL, backdrop: true },
+  "pages-landing--no-projects": { themes: ALL, backdrop: true },
+  "pages-projects--empty-projects": { themes: BOTH, backdrop: true },
+  "pages-projects--with-projects": {
+    themes: BOTH,
+    backdrop: true,
+    fullPage: true,
+  },
+};
+
+const componentTargets: readonly [RegExp, string][] = [
+  [/^components-settingsmodal--/, dialog],
+  [
+    /^diagrams-(createcomponentmodal|deleteconnectionmodal|embeddiagrambutton|newconnectionmodal|newviewmodal)--/,
+    dialog,
+  ],
+  [/^diagrams-contextmenu--/, '[data-testid="context-menu"]'],
+  [/^diagrams-diagramtoolbar--/, toolbar],
+  [/^components-toastcontainer--/, "div:has(> .toast-card)"],
+  [/^overview-netactivityindicator--/, '[data-testid="net-activity"]'],
+  [/^book-verdictpanel--/, '[role="alert"]'],
+];
+
+export function captureFor(story: {
+  id: string;
+  title: string;
+  tags?: string[];
+}): Capture | false {
+  if (story.tags?.includes("no-vrt")) return false;
+  if (story.title.startsWith("Pages/")) return pages[story.id] ?? false;
+
+  const themes = story.tags?.includes("vrt-netrunner") ? ALL : BOTH;
+  if (story.id.startsWith("overview-diagnosticsstatusbar--")) {
+    return {
+      themes,
+      target: '[data-testid="diagnostics-status-bar"]',
+      ...(story.id.endsWith("--expanded") && {
+        context: '[data-testid="diagnostics-panel"]',
+      }),
+    };
+  }
+  const target = componentTargets.find(([id]) => id.test(story.id))?.[1];
+  // In particular, Tour/Walk retains its original full-page comparisons.
+  return target ? { themes, target } : { themes, fullPage: true };
+}

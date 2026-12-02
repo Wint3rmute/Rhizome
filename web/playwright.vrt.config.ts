@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-// Visual regression tests: a full-page screenshot of every Storybook story in
-// both themes, compared against committed baselines in vrt/__screenshots__/.
+// Visual regression tests: focused story captures and full-frame compositions,
+// compared against committed baselines in vrt/__screenshots__/.
 // Deliberately separate from playwright.config.ts so `just test` (and CI)
 // are unaffected — run via `just vrt` / `just vrt-accept`.
 const PORT = 6199;
