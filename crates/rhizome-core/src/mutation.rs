@@ -885,8 +885,7 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
         } => rename_port::rename_port(raw, component, label, new_label),
         ModelOp::UpdateComponent { path, patch } => update_component(raw, path, patch),
         ModelOp::UpdateSystem { path, patch } => Ok(update_system(raw, path, patch)),
-        ModelOp::DeleteComponent { path } => delete_component(raw, path),
-        ModelOp::DeleteInstance { path } => delete_instance(raw, path),
+        ModelOp::DeleteComponent { .. } | ModelOp::DeleteInstance { .. } => delete_entity(raw, op),
         ModelOp::DeleteSystem { path } => Ok(delete_system(raw, path)),
         ModelOp::ConnectComponents {
             scope_path,
@@ -929,6 +928,15 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
         ModelOp::AddProtocol { label, options } => add_protocol(raw, label, options),
         ModelOp::UpdateProtocol { path, patch } => Ok(update_protocol(raw, path, patch)),
         ModelOp::DeleteProtocol { path } => delete_protocol(raw, path),
+    }
+}
+
+/// Delete dispatch: definitions by bare label, instances by instance path.
+fn delete_entity(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, MutationError> {
+    match op {
+        ModelOp::DeleteComponent { path } => Ok(delete_component(raw, path)),
+        ModelOp::DeleteInstance { path } => delete_instance(raw, path),
+        _ => Ok(idle()),
     }
 }
 
@@ -1756,18 +1764,18 @@ fn endpoint_uses(endpoint: Option<&str>, scope_path: &str, label: &str) -> bool 
     relative.split('/').next() == Some(label)
 }
 
-fn delete_component(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, MutationError> {
+fn delete_component(raw: &mut RawFile, path: &str) -> ApplyOutcome {
     let mut segments = path.split('/').filter(|s| !s.is_empty());
     let (Some(first), None) = (segments.next(), segments.next()) else {
-        return Ok(idle());
+        return idle();
     };
     let Some(position) = raw.components.iter().position(|c| c.label == first) else {
-        return Ok(idle());
+        return idle();
     };
     raw.components.remove(position);
-    Ok(applied(vec![LoggedAction::DeleteComponent {
+    applied(vec![LoggedAction::DeleteComponent {
         path: path.to_owned(),
-    }]))
+    }])
 }
 
 fn delete_instance(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, MutationError> {
