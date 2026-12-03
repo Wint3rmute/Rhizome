@@ -193,6 +193,14 @@ mod tests {
     }
 
     #[test]
+    fn codes_expose_their_reference_doc_at_runtime() {
+        assert!(DiagnosticCode::E000.doc().contains("# E000"));
+        let warning = DiagnosticCode::W001.doc();
+        assert!(warning.contains("# W001"));
+        assert!(warning.contains("Warning level"));
+    }
+
+    #[test]
     fn errors_are_reported_at_every_warning_level() {
         for level in WarningLevel::ALL {
             assert!(level.reports(DiagnosticCode::E000), "{level}");

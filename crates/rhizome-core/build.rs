@@ -176,6 +176,8 @@ fn generate_diagnostic_codes(manifest_dir: &str, out_dir: &str) -> Result<()> {
 
     entries.sort_by(|a, b| a.0.cmp(&b.0));
 
+    let mut doc_arms = String::new();
+
     for (code, path) in entries {
         let level = if code.starts_with('E') {
             "Level::Error"
@@ -202,9 +204,18 @@ fn generate_diagnostic_codes(manifest_dir: &str, out_dir: &str) -> Result<()> {
             out_code,
             "    #[doc = include_str!(r#\"{path_str}\"#)]\n    pub const {code}: Self = Self {{\n        code: \"{code}\",\n        level: {level},\n        min_warning_level: {min_warning_level},\n    }};"
         );
+        let _ = writeln!(
+            doc_arms,
+            "            \"{code}\" => include_str!(r#\"{path_str}\"#),"
+        );
     }
 
-    out_code.push_str("}\n");
+    out_code.push_str("}\n\n");
+    out_code.push_str(
+        "impl DiagnosticCode {\n    /// Full Markdown reference for this code: the `SPEC/diagnostics/*.md`\n    /// document the code was generated from (title, prose, example, fix).\n    ///\n    /// Surfaced at runtime for editor hovers (`rhizome lsp`) and any other\n    /// frontend that wants offline `explain`-style output.\n    #[must_use]\n    pub fn doc(&self) -> &'static str {\n        match self.code {\n",
+    );
+    out_code.push_str(&doc_arms);
+    out_code.push_str("            _ => \"\",\n        }\n    }\n}\n");
 
     let dest_path = Path::new(out_dir).join("diagnostic_codes.rs");
     fs::write(dest_path, out_code)?;
