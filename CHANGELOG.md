@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: add cinematic viewer controls to the explore view
 - **web**: open command palette with Ctrl/Cmd-K
 - **web**: show palette shortcut hint in navbar
 - **web**: toggle snap with S instead of holding Ctrl
