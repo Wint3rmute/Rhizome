@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **web**: show compiler diagnostics as Code page squiggles
+- **lsp**: add rhizome lsp stdio server with whole-line diagnostics
 - **web**: rename definitions from the Inventory page
 - lean component/instance op split, no redirects
 - rename component definitions in place
