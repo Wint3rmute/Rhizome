@@ -154,6 +154,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+        document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
         ..Default::default()
     })
     .context("server capabilities serialize")?;
@@ -221,6 +222,27 @@ fn handle_request(
             id: request.id,
             result: Some(result.map_or(serde_json::Value::Null, |edits| {
                 serde_json::to_value(edits).unwrap_or(serde_json::Value::Null)
+            })),
+            error: None,
+        };
+        let _ignored = connection.sender.send(Message::Response(response));
+        return;
+    }
+    if request.method.as_str() == "textDocument/documentSymbol" {
+        let result = serde_json::from_value::<lsp_types::DocumentSymbolParams>(request.params)
+            .ok()
+            .and_then(|params| {
+                let path = uri_to_path(&params.text_document.uri)?;
+                let text = open
+                    .get(&path)
+                    .cloned()
+                    .or_else(|| std::fs::read_to_string(&path).ok())?;
+                Some(crate::symbols::document_symbols(&text))
+            });
+        let response = lsp_server::Response {
+            id: request.id,
+            result: Some(result.map_or(serde_json::Value::Null, |symbols| {
+                serde_json::to_value(symbols).unwrap_or(serde_json::Value::Null)
             })),
             error: None,
         };
