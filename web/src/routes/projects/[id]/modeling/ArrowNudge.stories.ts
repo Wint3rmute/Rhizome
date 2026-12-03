@@ -8,7 +8,6 @@ import {
   projectStore,
 } from "../../../../ProjectState.svelte";
 import {
-  buttonByLabel,
   nodeOrigin,
   pinCanvasSize,
   placeCheckbox,
@@ -181,7 +180,9 @@ export const SelectedNote: Story = {
     // Snapping off: a note spawned at the viewport center starts off-grid,
     // and with snapping on the first press would also pull it onto the grid.
     // Off, the step is a plain 10 units — the documented default interval.
-    await userEvent.click(buttonByLabel(canvasElement, "Snap to Grid"));
+    await userEvent.click(
+      await scoped.findByRole("button", { name: "Snap ON" }),
+    );
     await userEvent.keyboard("n");
 
     const note = await scoped.findByText("New note");

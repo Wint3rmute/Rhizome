@@ -58,7 +58,7 @@ async function selectMixed(page: Page) {
   // Snapping off: a note spawned under the pointer starts off-grid, so with
   // snapping on the first nudge would also pull it onto the grid. Off, one
   // step is a plain 10 units on both kinds.
-  await page.getByRole("button", { name: /snap to grid/i }).click();
+  await page.getByRole("button", { name: "Snap ON" }).click();
   await page.getByRole("button", { name: "+ Component" }).click();
   const modal = page.getByTestId("create-component-modal");
   await modal.locator("#new-comp-name").fill("e2e-mixed");

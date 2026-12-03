@@ -379,7 +379,7 @@
   const DEFAULT_NODE_HEIGHT = 100;
 
   // User-selectable snap grid sizes, in world units, offered by the
-  // dropdown next to the "Snap to Grid" button. A fixed set (rather than a
+  // dropdown next to the "Snap" on/off swap. A fixed set (rather than a
   // free-form numeric input) keeps the choices "nice" round numbers that
   // also line up with the grid's graduation levels in grid.ts.
   const SNAP_GRID_SIZE_OPTIONS = [10, 20, 50, 100] as const;
@@ -389,7 +389,7 @@
   // is enabled. Separate from the grid's base spacing so it can be tuned
   // independently. Persisted (unlike gridVisible/snapEnabled below) since
   // it's more of a per-project preference than a transient editing mode —
-  // adjustable via the dropdown next to the "Snap to Grid" button.
+  // adjustable via the dropdown next to the "Snap" on/off swap.
   let snapGridSize = persisted(
     "DIAGRAM_SNAP_GRID_SIZE",
     DEFAULT_SNAP_GRID_SIZE,
@@ -424,7 +424,7 @@
   });
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
-  // increments. Toggled via the "Snap to Grid" button; not persisted — it's
+  // increments. Toggled via the "Snap" on/off swap; not persisted — it's
   // a transient editing mode, not part of the saved diagram.
   // (snapGridSize itself, above, is persisted.)
   // Enabled by default; holding Ctrl/Cmd temporarily disables it.
@@ -433,7 +433,7 @@
   // Whether snapping is actually in effect right now: the toggle is on AND
   // the modifier key (Ctrl/Cmd) is not currently held as a quick temporary
   // override. A $derived (rather than inlining the check into snap()) so the
-  // "Snap to Grid" button can also reflect the live modifier-key override,
+  // "Snap" on/off swap can also reflect the live modifier-key override,
   // not just the persistent toggle.
   let snapActive = $derived(snapEnabled && !isModifierHeld());
 

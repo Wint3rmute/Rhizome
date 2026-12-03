@@ -173,7 +173,7 @@ export function canvasTexts(canvasElement: HTMLElement): string[] {
   );
 }
 
-// A button by its trimmed label — the toolbar's actions ("Snap to Grid", …)
+// A button by its trimmed label — the toolbar's actions ("Zoom to Fill", …)
 // and the sidebar tree's rows are all plain buttons with no accessible name
 // beyond their own text.
 export function buttonByLabel(

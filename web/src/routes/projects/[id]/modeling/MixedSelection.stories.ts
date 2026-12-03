@@ -8,7 +8,6 @@ import {
   projectStore,
 } from "../../../../ProjectState.svelte";
 import {
-  buttonByLabel,
   canvasOf,
   canvasTexts,
   centerOf,
@@ -168,7 +167,9 @@ export const DraggingTheNoteMovesBoth: Story = {
     // Snapping off: the note path snaps its own position, the node path does
     // not, so with snapping on the two would land a few units apart and the
     // "same delta" assertion below would be measuring the grid, not the drag.
-    await user.click(buttonByLabel(canvasElement, "Snap to Grid"));
+    await user.click(
+      await within(canvasElement).findByRole("button", { name: "Snap ON" }),
+    );
     const canvas = canvasOf(canvasElement);
     const node = placedNode(canvasElement, "alpha");
     const nodeBefore = nodeOrigin(node);
