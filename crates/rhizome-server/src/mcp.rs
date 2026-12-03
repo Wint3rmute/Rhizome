@@ -1144,7 +1144,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a placed instance (`ModelOp rename_instance`). `path` (e.g. `demo/motor`) + `newLabel`; endpoints and view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Rename a placed instance (`ModelOp rename_instance`). `path` + `newLabel`; endpoints and views follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn rename_instance(
         &self,
@@ -1166,7 +1166,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a top-level component definition (`ModelOp rename_component`). `path` (bare definition label, e.g. `motor`) + `newLabel`; every `source` naming it and bare view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Rename a top-level definition (`ModelOp rename_component`). `path` + `newLabel`; every `source` and view follows. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn rename_component(
         &self,
@@ -2431,7 +2431,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 24, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 25, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2505,7 +2505,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 24);
+        assert_eq!(tools.len(), 25);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
