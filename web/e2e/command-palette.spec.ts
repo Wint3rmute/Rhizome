@@ -423,12 +423,12 @@ test("choosing a command switches page", async ({ page }) => {
   await expect(palette).toHaveCount(0);
 });
 
-test("Ctrl-Shift-P no longer opens a palette", async ({ page }) => {
+test("Ctrl-Shift-K does not open a palette", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette shift");
   await gotoProject(page, id, "overview");
   // There is one palette now, so nothing else may claim a second chord:
-  // Ctrl-Shift-P is left to the browser.
-  await page.keyboard.press("Control+Shift+p");
+  // Ctrl-Shift-K is left to the browser.
+  await page.keyboard.press("Control+Shift+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(page.getByTestId(PALETTE)).toBeVisible();
