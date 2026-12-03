@@ -84,18 +84,22 @@
       <button
         onclick={onaddcomponent}
         class="btn btn-ghost btn-sm"
-        title="Add a new component to the model"
+        title="Add a new component to the model (C)"
+        aria-keyshortcuts="c"
       >
         + Component
+        <kbd class="kbd kbd-xs opacity-70">C</kbd>
       </button>
     {/if}
     {#if onaddannotation}
       <button
         onclick={onaddannotation}
         class="btn btn-ghost btn-sm"
-        title="Add a text annotation to the canvas"
+        title="Add a text annotation to the canvas (N)"
+        aria-keyshortcuts="n"
       >
         + Note
+        <kbd class="kbd kbd-xs opacity-70">N</kbd>
       </button>
     {/if}
   {/if}
@@ -113,20 +117,24 @@
   <button
     onclick={() => (gridVisible = !gridVisible)}
     class="btn btn-sm {gridVisible ? 'btn-primary' : 'btn-ghost'}"
-    title="Toggle background grid visibility - nice for screenshots"
+    title="Toggle background grid visibility - nice for screenshots (G)"
     aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
     aria-pressed={gridVisible}
+    aria-keyshortcuts="g"
   >
     <span class="swap swap-rotate {gridVisible ? 'swap-active' : ''}">
       <span class="swap-on">Grid On</span>
       <span class="swap-off">Grid Off</span>
     </span>
+    <kbd class="kbd kbd-xs opacity-70">G</kbd>
   </button>
   <button
     onclick={onzoomtofill}
     class="btn btn-ghost btn-sm"
-    title="Zoom and pan to fit the whole diagram - useful for screenshots"
+    title="Zoom and pan to fit the whole diagram - useful for screenshots (F)"
+    aria-keyshortcuts="f"
   >
     Zoom to Fill
+    <kbd class="kbd kbd-xs opacity-70">F</kbd>
   </button>
 </div>
