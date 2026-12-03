@@ -1116,19 +1116,20 @@
 
   // New-view modal state. FileTree's "+ File" only supplies the parent folder;
   // the name + immutable system binding are collected in NewViewModal.
-  let isNewViewModalOpen = $state(false);
-  let newViewParentPath = $state("");
+  let newViewModal = $state<{ open: boolean; parentPath: string }>({
+    open: false,
+    parentPath: "",
+  });
 
   function handleCreateDiagram(parentPath: string): void {
-    newViewParentPath = parentPath;
-    isNewViewModalOpen = true;
+    newViewModal = { open: true, parentPath };
   }
 
   async function handleNewViewCreate(data: {
     name: string;
     system: string;
   }): Promise<void> {
-    isNewViewModalOpen = false;
+    newViewModal.open = false;
     const name = sanitizeDiagramSegmentName(data.name);
     if (name === null) return;
     // Immutable view binding: chosen once here, never edited via UI afterwards
@@ -1144,7 +1145,7 @@
       );
       return;
     }
-    const path = joinViewPath(newViewParentPath, name);
+    const path = joinViewPath(newViewModal.parentPath, name);
     try {
       await writeDiagramLayoutFile(
         fs,
@@ -1959,8 +1960,8 @@
     return (
       !event.altKey &&
       !event.shiftKey &&
-      !isCreateModalOpen &&
-      !isNewViewModalOpen &&
+      !createModal.open &&
+      !newViewModal.open &&
       newConnectionRequest === null &&
       deleteConnectionRequest === null &&
       !isEditableTarget(event)
@@ -2551,11 +2552,11 @@
   // model, so a definition is offered even with zero current instances.
   let reusableDefinitions = $derived(definitionOptions(model));
 
-  let isCreateModalOpen = $state(false);
-  let createModalPosition = $state<{ x: number; y: number } | undefined>(
-    undefined,
-  );
-  let createModalDefaultParent = $state<string | undefined>(undefined);
+  let createModal = $state<{
+    open: boolean;
+    position: { x: number; y: number } | undefined;
+    defaultParent: string | undefined;
+  }>({ open: false, position: undefined, defaultParent: undefined });
 
   // Opens the create-component modal. `pos` is the world-coordinate top-left
   // of the node to create (the double-click and right-click paths pass their
@@ -2577,11 +2578,10 @@
       targetParent = effectiveSystem || systems[0]?.label || "main";
     }
 
-    createModalPosition =
+    const position =
       pos ??
       nodeTopLeftAt(spawnAnchor(), DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT);
-    createModalDefaultParent = targetParent;
-    isCreateModalOpen = true;
+    createModal = { open: true, position, defaultParent: targetParent };
   }
 
   function onNodeDblClick(event: MouseEvent, index: number) {
@@ -2606,7 +2606,7 @@
     textAlign?: TextAlign;
     position?: { x: number; y: number };
   }): Promise<void> {
-    isCreateModalOpen = false;
+    createModal.open = false;
 
     // Container fallback (first system / fresh "main"), definition +
     // instance creation, and instance-under-instance redirection all live in
@@ -4723,8 +4723,8 @@
     const mine =
       projectLock.lockedBy !== null && projectLock.lockedBy === projectLock.me;
     const busy =
-      isCreateModalOpen ||
-      isNewViewModalOpen ||
+      createModal.open ||
+      newViewModal.open ||
       newConnectionRequest !== null ||
       deleteConnectionRequest !== null ||
       interaction.type !== "idle" ||
@@ -5303,11 +5303,11 @@
 </div>
 
 <NewViewModal
-  isOpen={isNewViewModalOpen}
+  isOpen={newViewModal.open}
   {systems}
   defaultSystem={systems[0]?.label || "main"}
   oncreate={(data) => void handleNewViewCreate(data).catch(reportDiagramError)}
-  onclose={() => (isNewViewModalOpen = false)}
+  onclose={() => (newViewModal.open = false)}
 />
 
 <NewConnectionModal
@@ -5328,12 +5328,12 @@
 />
 
 <CreateComponentModal
-  isOpen={isCreateModalOpen}
+  isOpen={createModal.open}
   {availableParents}
   {reusableDefinitions}
-  defaultParentKey={createModalDefaultParent}
-  initialPosition={createModalPosition}
+  defaultParentKey={createModal.defaultParent}
+  initialPosition={createModal.position}
   oncreate={(data) =>
     void handleModalCreateComponent(data).catch(reportDiagramError)}
-  onclose={() => (isCreateModalOpen = false)}
+  onclose={() => (createModal.open = false)}
 />
