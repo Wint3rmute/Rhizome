@@ -13,6 +13,7 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+pub mod hover;
 pub mod server;
 
 use std::collections::{HashMap, HashSet};

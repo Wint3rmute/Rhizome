@@ -11,7 +11,7 @@ use lsp_types::{
     TextDocumentSyncKind,
 };
 
-use crate::{compile_with_overlay, diagnostics_for_file, file_lines, line_text_at};
+use crate::{compile_with_overlay, diagnostics_for_file, file_lines, hover, line_text_at};
 
 /// Convert an LSP file URI to a filesystem path.
 #[must_use]
@@ -152,6 +152,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
     let (connection, io_threads) = Connection::stdio();
     let capabilities = serde_json::to_value(ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+        hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         ..Default::default()
     })
     .context("server capabilities serialize")?;
@@ -169,7 +170,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
                 if connection.handle_shutdown(&request)? {
                     break;
                 }
-                respond_method_not_found(&connection, request);
+                handle_request(&connection, request, &root, &open, warning_level);
             }
             Message::Response(_) => {}
             Message::Notification(notification) => {
@@ -180,6 +181,36 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
 
     io_threads.join()?;
     Ok(())
+}
+
+/// Dispatch one request: hover is answered, everything else is `MethodNotFound`.
+fn handle_request(
+    connection: &Connection,
+    request: Request,
+    root: &Path,
+    open: &HashMap<PathBuf, String>,
+    warning_level: rhizome_core::WarningLevel,
+) {
+    if request.method.as_str() == "textDocument/hover" {
+        let result = serde_json::from_value::<lsp_types::HoverParams>(request.params)
+            .ok()
+            .and_then(|params| {
+                let position = params.text_document_position_params.position;
+                let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
+                let line = position.line.saturating_add(1);
+                hover::hover_at_request(root, open, warning_level, &path, line)
+            });
+        let response = lsp_server::Response {
+            id: request.id,
+            result: Some(result.map_or(serde_json::Value::Null, |hover| {
+                serde_json::to_value(hover).unwrap_or(serde_json::Value::Null)
+            })),
+            error: None,
+        };
+        let _ignored = connection.sender.send(Message::Response(response));
+        return;
+    }
+    respond_method_not_found(connection, request);
 }
 
 /// Answer an unknown request with `MethodNotFound` so the client can move on.
