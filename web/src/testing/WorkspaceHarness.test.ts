@@ -47,26 +47,32 @@ describe("WorkspaceHarness", () => {
     if (!key) throw new Error("drone flight controller not found");
 
     await workspace.dispatch({ type: "select-component", component: key });
-    await workspace.dispatch({
-      type: "set-node-visuals",
-      component: key,
-      color: "violet",
-      border: "dashed",
-    });
+    expect(
+      await workspace.dispatch({
+        type: "set-node-visuals",
+        component: key,
+        color: "violet",
+        border: "dashed",
+      }),
+    ).toBe(true);
 
     workspace.assertInvariants();
     expect(workspace.selectedComponentKey).toBe(key);
 
-    await workspace.dispatch({
-      type: "move-node",
-      component: key,
-      x: 120,
-      y: -40,
-    });
+    expect(
+      await workspace.dispatch({
+        type: "move-node",
+        component: key,
+        x: 120,
+        y: -40,
+      }),
+    ).toBe(true);
     expect(workspace.layoutPosition(key)).toEqual({ x: 120, y: -40 });
     expect(workspace.selectedComponentKey).toBe(key);
 
-    await workspace.dispatch({ type: "add-diagram-view", name: "detail" });
+    expect(
+      await workspace.dispatch({ type: "add-diagram-view", name: "detail" }),
+    ).toBe(true);
     expect(workspace.activeDiagram).toBe("detail");
     expect(workspace.selectedComponentKey).toBe(key);
     workspace.assertInvariants();
@@ -87,10 +93,12 @@ describe("WorkspaceHarness", () => {
     const workspace = await WorkspaceHarness.empty();
     const before = workspace.snapshot().canonicalHcl;
 
-    await workspace.dispatch({
-      type: "create-component",
-      label: "sensor",
-    });
+    expect(
+      await workspace.dispatch({
+        type: "create-component",
+        label: "sensor",
+      }),
+    ).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).toContain('component "sensor"');
     const createdKey = workspace.componentKeys.find((key) =>
@@ -103,12 +111,12 @@ describe("WorkspaceHarness", () => {
     });
     expect(workspace.canUndo).toBe(true);
 
-    await workspace.dispatch({ type: "undo" });
+    expect(await workspace.dispatch({ type: "undo" })).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).toBe(before);
     expect(workspace.layoutPosition(createdKey)).toBeUndefined();
 
-    await workspace.dispatch({ type: "redo" });
+    expect(await workspace.dispatch({ type: "redo" })).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).toContain('component "sensor"');
     const restoredKey = workspace.componentKeys.find((key) =>
@@ -123,28 +131,32 @@ describe("WorkspaceHarness", () => {
 
   it("undoes a delete, restoring scope and label", async () => {
     const workspace = await WorkspaceHarness.empty();
-    await workspace.dispatch({
-      type: "create-component",
-      label: "cpu",
-    });
+    expect(
+      await workspace.dispatch({
+        type: "create-component",
+        label: "cpu",
+      }),
+    ).toBe(true);
     const createdKey = workspace.componentKeys.find((key) =>
       key.endsWith("/cpu"),
     );
     if (!createdKey) throw new Error("created cpu not found");
     const withCpu = workspace.snapshot().canonicalHcl;
 
-    await workspace.dispatch({
-      type: "delete-instance",
-      component: createdKey,
-    });
+    expect(
+      await workspace.dispatch({
+        type: "delete-instance",
+        component: createdKey,
+      }),
+    ).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).not.toContain('instance "cpu"');
 
-    await workspace.dispatch({ type: "undo" });
+    expect(await workspace.dispatch({ type: "undo" })).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).toBe(withCpu);
 
-    await workspace.dispatch({ type: "redo" });
+    expect(await workspace.dispatch({ type: "redo" })).toBe(true);
     workspace.assertInvariants();
     expect(workspace.snapshot().canonicalHcl).not.toContain('instance "cpu"');
   });
@@ -156,19 +168,21 @@ describe("WorkspaceHarness", () => {
     );
     if (!key) throw new Error("drone flight controller not found");
 
-    await workspace.dispatch({
-      type: "move-node",
-      component: key,
-      x: 120,
-      y: -40,
-    });
+    expect(
+      await workspace.dispatch({
+        type: "move-node",
+        component: key,
+        x: 120,
+        y: -40,
+      }),
+    ).toBe(true);
     expect(workspace.layoutPosition(key)).toEqual({ x: 120, y: -40 });
 
-    await workspace.dispatch({ type: "undo" });
+    expect(await workspace.dispatch({ type: "undo" })).toBe(true);
     expect(workspace.layoutPosition(key)).toBeUndefined();
     workspace.assertInvariants();
 
-    await workspace.dispatch({ type: "redo" });
+    expect(await workspace.dispatch({ type: "redo" })).toBe(true);
     expect(workspace.layoutPosition(key)).toEqual({ x: 120, y: -40 });
     workspace.assertInvariants();
   });
