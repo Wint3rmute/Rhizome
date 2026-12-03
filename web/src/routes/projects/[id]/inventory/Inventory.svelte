@@ -435,18 +435,19 @@
   // Creates the missing component-specific view (`views/<label>.hcl`, bound
   // ── Documentation loading ───────────────────────────────────────────────────
   // The selected definition's doc is the VFS file `docs/<label>.md` (same
-  // convention as Modeling's "Open documentation"). `selectedDoc` holds the
-  // file content, or null when the file is missing; `selectedDocLabel` guards
-  // against flashing the previous definition's doc while the new one loads.
-  let selectedDoc = $state<string | null>(null);
-  let selectedDocLabel = $state<string | null>(null);
+  // convention as Modeling's "Open documentation"). One object: content
+  // (null when missing) + the label it was loaded for, guarding against
+  // flashing the previous doc mid-load.
+  let selectedDoc = $state<{ content: string | null; label: string | null }>({
+    content: null,
+    label: null,
+  });
 
   $effect(() => {
     const id = projectId;
     const label = selectedDefinition?.label;
     if (!id || !label) {
-      selectedDoc = null;
-      selectedDocLabel = label ?? null;
+      selectedDoc = { content: null, label: label ?? null };
       return;
     }
     let cancelled = false;
@@ -454,13 +455,11 @@
     fs.readFile(`docs/${label}.md`)
       .then((content) => {
         if (cancelled) return;
-        selectedDoc = content;
-        selectedDocLabel = label;
+        selectedDoc = { content, label };
       })
       .catch(() => {
         if (cancelled) return;
-        selectedDoc = null;
-        selectedDocLabel = label;
+        selectedDoc = { content: null, label };
       });
     return () => {
       cancelled = true;
@@ -469,7 +468,9 @@
 
   // undefined while the newly-selected definition's doc is still loading.
   let docContent = $derived(
-    selectedDocLabel === selectedDefinition?.label ? selectedDoc : undefined,
+    selectedDoc.label === selectedDefinition?.label
+      ? selectedDoc.content
+      : undefined,
   );
 
   async function handleSaveDoc(label: string, content: string): Promise<void> {
@@ -489,8 +490,7 @@
     // selection would flash "Loading…" until its own load lands. Reopening
     // the written entity reads the file fresh anyway.
     if (selectedDefinition?.label !== label) return;
-    selectedDoc = content;
-    selectedDocLabel = label;
+    selectedDoc = { content, label };
   }
 
   // Creates a new system or component definition from the sidebar button
@@ -501,9 +501,9 @@
   // slash-containing or already-taken name is a silent no-op. On success the
   // list refreshes from disk and the new entity is selected.
   let creatingEntity = $state(false);
-  let isCreateModalOpen = $state(false);
-  let isCreateSystemModalOpen = $state(false);
-  let isCreateProtocolModalOpen = $state(false);
+  // Which creation modal is open, if any. One union, not three booleans:
+  // the modals are mutually exclusive, so the type enforces the invariant.
+  let openCreator = $state<"entity" | "system" | "protocol" | null>(null);
 
   // Follower reload: another tab wrote and the poll saw a new version.
   // Invalidates the store cache first so the model and the doc re-read
@@ -526,8 +526,7 @@
       .catch(() => null);
     if (projectId !== idAtStart) return;
     if (selectedDefinition?.label !== labelAtStart) return;
-    selectedDoc = fresh;
-    selectedDocLabel = labelAtStart;
+    selectedDoc = { content: fresh, label: labelAtStart };
   }
 
   $effect(() => {
@@ -546,8 +545,7 @@
     }
     const mine =
       projectLock.lockedBy !== null && projectLock.lockedBy === projectLock.me;
-    const busy =
-      isCreateModalOpen || isCreateSystemModalOpen || isCreateProtocolModalOpen;
+    const busy = openCreator !== null;
     if (!shouldReloadForVersion(appliedVersion, current, { mine, busy }))
       return;
     appliedVersion = current;
@@ -570,18 +568,18 @@
     const id = projectId;
     if (!id || creatingEntity || readonly) return;
     if (activeTab === InventoryTab.Protocols) {
-      isCreateProtocolModalOpen = true;
+      openCreator = "protocol";
       return;
     }
     if (activeTab === InventoryTab.Systems) {
-      isCreateSystemModalOpen = true;
+      openCreator = "system";
       return;
     }
-    isCreateModalOpen = true;
+    openCreator = "entity";
   }
 
   async function handleSystemCreate(label: string): Promise<void> {
-    isCreateSystemModalOpen = false;
+    openCreator = null;
     const id = projectId;
     if (!id || creatingEntity) return;
     const trimmed = label.trim();
@@ -623,7 +621,7 @@
     leaf: boolean;
     ports: PortData[];
   }): Promise<void> {
-    isCreateModalOpen = false;
+    openCreator = null;
     const id = projectId;
     if (!id || creatingEntity) return;
     const label = data.label.trim();
@@ -783,7 +781,7 @@
     full_name: string;
     leaf: boolean;
   }): Promise<void> {
-    isCreateProtocolModalOpen = false;
+    openCreator = null;
     if (creatingEntity) return;
     // The protocol is already there — open it rather than writing a no-op.
     if (protocols.some((p) => p.label === data.label)) {
@@ -1240,24 +1238,24 @@
     </Pane>
 
     <CreateComponentModal
-      isOpen={isCreateModalOpen}
+      isOpen={openCreator === "entity"}
       availableParents={modalParents}
       reusableDefinitions={[]}
       allowReuse={false}
       defaultParentKey={modalParents[0]?.key}
       oncreate={(data) => void handleModalCreate(data)}
-      onclose={() => (isCreateModalOpen = false)}
+      onclose={() => (openCreator = null)}
     />
     <CreateSystemModal
-      isOpen={isCreateSystemModalOpen}
+      isOpen={openCreator === "system"}
       oncreate={(label) => void handleSystemCreate(label)}
-      onclose={() => (isCreateSystemModalOpen = false)}
+      onclose={() => (openCreator = null)}
     />
     <CreateProtocolModal
-      isOpen={isCreateProtocolModalOpen}
+      isOpen={openCreator === "protocol"}
       existingLabels={protocols.map((p) => p.label)}
       oncreate={(data) => void handleProtocolCreate(data)}
-      onclose={() => (isCreateProtocolModalOpen = false)}
+      onclose={() => (openCreator = null)}
     />
   {/if}
 </div>
