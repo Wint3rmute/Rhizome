@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
+import { expect, within } from "storybook/test";
 import DiagramToolbar from "./DiagramToolbar.svelte";
 
 const SNAP_GRID_SIZE_OPTIONS = [10, 20, 50, 100] as const;
@@ -37,6 +38,18 @@ const fullArgs = {
 
 export const Default: Story = {
   args: fullArgs,
+  play: async ({ canvasElement }) => {
+    // The full modeling toolbar shows subtle kbd hints for every action
+    // that has a single-key shortcut (C/N/G/F).
+    const canvas = within(canvasElement);
+    const toolbar = canvas.getByTestId("diagram-toolbar");
+    await expect(toolbar).toBeInTheDocument();
+    const scope = within(toolbar);
+    await expect(scope.getByText("C")).toBeInTheDocument();
+    await expect(scope.getByText("N")).toBeInTheDocument();
+    await expect(scope.getByText("G")).toBeInTheDocument();
+    await expect(scope.getByText("F")).toBeInTheDocument();
+  },
 };
 
 export const SnapActive: Story = {
@@ -62,6 +75,17 @@ export const AutoLayoutRunning: Story = {
 export const Minimal: Story = {
   tags: ["no-vrt"],
   args: {},
+  play: async ({ canvasElement }) => {
+    // Minimal still hints G/F; C/N belong to the modeling-only add buttons.
+    const canvas = within(canvasElement);
+    const toolbar = canvas.getByTestId("diagram-toolbar");
+    await expect(toolbar).toBeInTheDocument();
+    const scope = within(toolbar);
+    await expect(scope.getByText("G")).toBeInTheDocument();
+    await expect(scope.getByText("F")).toBeInTheDocument();
+    await expect(scope.queryByText("C")).not.toBeInTheDocument();
+    await expect(scope.queryByText("N")).not.toBeInTheDocument();
+  },
 };
 
 // Constrains this story to a tablet-width viewport, unlike the other
