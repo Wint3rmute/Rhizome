@@ -16,6 +16,7 @@
 pub mod format;
 pub mod hover;
 pub mod server;
+pub mod symbols;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
