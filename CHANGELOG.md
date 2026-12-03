@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **cli**: show help when run with no arguments
 - **web**: diagnostic glyph icons next to editor lines
 - **web**: hover shows diagnostic message plus reference doc
 - **lsp**: go to definition for references
