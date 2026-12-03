@@ -32,12 +32,12 @@ use crate::{Source, resolve, serialize};
 mod connect;
 mod rename_component;
 mod rename_connection;
-mod rename_definition;
+mod rename_instance;
 mod rename_port;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
-pub use rename_component::{ComponentRename, rename_components_in_views};
 pub use rename_connection::{ConnectionRename, rename_connections_in_views};
+pub use rename_instance::{ComponentRename, rename_components_in_views};
 pub use rename_port::{PortRename, rename_ports_in_views};
 
 // ── Op input (mirrors the TypeScript `ModelMutationOp` JSON 1:1) ─────────────
@@ -876,7 +876,7 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
         } => reparent(raw, source_path, target_parent_path),
         ModelOp::RenameInstance { path, new_label } => rename_instance(raw, path, new_label),
         ModelOp::RenameComponent { path, new_label } => {
-            rename_definition::rename_definition(raw, path, new_label)
+            rename_component::rename_component(raw, path, new_label)
         }
         ModelOp::RenamePort {
             component,
@@ -1297,7 +1297,7 @@ fn rename_instance(
     }
     // Views key nodes by component key; compare every key before and after
     // to report the instance, its descendants and every copy of them.
-    let keys_before = rename_component::component_keys(raw);
+    let keys_before = rename_instance::component_keys(raw);
     let instances = scope_instances_mut(raw, scope)?;
     let Some(entry) = instances.iter_mut().find(|i| i.label == old_label) else {
         return Ok(idle());
@@ -1311,8 +1311,8 @@ fn rename_instance(
     // longer path (`outer/inner/p`); rewrite those too.
     rewrite_ancestor_connections_for_rename(raw, &parent_path, old_label, new_label);
     let component_renames = keys_before
-        .zip(rename_component::component_keys(raw))
-        .map(|(before, after)| rename_component::changed_keys(&before, &after))
+        .zip(rename_instance::component_keys(raw))
+        .map(|(before, after)| rename_instance::changed_keys(&before, &after))
         .unwrap_or_default();
     Ok(ApplyOutcome {
         component_renames,
