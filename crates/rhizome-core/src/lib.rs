@@ -198,6 +198,27 @@ pub fn compile_with_warning_level(
     result
 }
 
+/// Compile the model sources and return their canonical HCL projection.
+///
+/// View files are excluded (they are layout, not model, and `rhizome fmt`
+/// never reformats them). Returns `None` when the model has blocking errors
+/// or does not resolve — the same refusal `rhizome fmt` prints.
+#[instrument(skip(sources), fields(source_count = sources.len()))]
+#[must_use]
+pub fn canonical_model_text(sources: &[Source]) -> Option<String> {
+    let model_sources: Vec<Source> = sources
+        .iter()
+        .filter(|source| !is_view_source(&source.filename))
+        .cloned()
+        .collect();
+    let result = compile(&model_sources);
+    if result.diagnostics.iter().any(Diagnostic::is_error) {
+        return None;
+    }
+    let model = result.model?;
+    Some(serialize_model(&model))
+}
+
 /// Phase 1 of [`compile`]: parse, merge, resolve and validate only the system
 /// model sources. View blocks no longer take part in the merge. `doc_keys`
 /// carries the `docs/` listing so the missing-documentation check (W018)
@@ -734,6 +755,31 @@ system "sys2" {
     }
 
     const SINGLE_SYSTEM: &str = "system \"s\" { full_name = \"d\" }";
+
+    #[test]
+    fn canonical_model_text_serializes_a_valid_model() {
+        let canonical =
+            canonical_model_text(&[model_source(SINGLE_SYSTEM)]).expect("model compiles");
+        assert!(canonical.contains("system \"s\""), "{canonical}");
+    }
+
+    #[test]
+    fn canonical_model_text_refuses_broken_models() {
+        let sources = vec![model_source("system \"s\" { unknown = 1 }")];
+        assert!(canonical_model_text(&sources).is_none());
+    }
+
+    #[test]
+    fn canonical_model_text_ignores_view_files() {
+        let sources = vec![
+            model_source(SINGLE_SYSTEM),
+            view_source("views/main.hcl", "not hcl at all {{{{"),
+        ];
+        assert!(
+            canonical_model_text(&sources).is_some(),
+            "a broken view must not block model formatting"
+        );
+    }
 
     #[test]
     fn diagram_file_with_zero_views_emits_e016() {
