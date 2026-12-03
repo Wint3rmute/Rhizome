@@ -16,6 +16,16 @@ How to work on this file:
 
 ---
 
+## Task - Rework order of symbols in diagnostics page
+
+Current order of symbols in diagnostics page:
+
+`W001 system.hcl:331 component ground-station-pc is non-leaf but has no child components`
+
+Note: Diagnostic code, then location in code, then message.
+
+Change this to: location in code, diagnostic code, message.
+
 ## Task - Rework `overview` page
 
 While the modeling/ page shines in the web app, the `overview` page hasn't seen
