@@ -7,6 +7,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import MonacoEditor from "../../../../components/MonacoEditor.svelte";
   import { parseLineParam } from "../../../../components/diagnosticLocation";
+  import { diagnosticsToMarkers } from "../../../../diagnosticMarkers";
   import {
     handleLockLost,
     projectLock,
@@ -254,6 +255,18 @@
   // following the same link again is a fresh navigation that jumps again.
   let editor = $state<monaco.editor.IStandaloneCodeEditor | undefined>();
   let pendingLine = $state<number | null>(null);
+
+  // Whole-line squiggles for the open file (v0: no columns yet). Tracks the
+  // shared compile, so unsaved keystrokes (via the draft overlay) update
+  // markers per keystroke without an extra compile.
+  const markers = $derived(
+    loadedPath === null
+      ? []
+      : diagnosticsToMarkers(projectModel.diagnostics, loadedPath, (line) => {
+          const length = editor?.getModel()?.getLineLength(line);
+          return typeof length === "number" ? length : undefined;
+        }),
+  );
 
   $effect(() => {
     const line = parseLineParam(page.url.searchParams.get("line"));
@@ -510,6 +523,7 @@
           language={selectedPath?.endsWith(".md") ? "markdown" : "hcl"}
           surface="base-100"
           readOnly={readonly}
+          {markers}
           options={{ lineNumbers: "on" }}
         />
       </div>
