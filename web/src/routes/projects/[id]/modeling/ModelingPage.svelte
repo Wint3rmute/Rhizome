@@ -11,10 +11,7 @@
     create_editor_state,
     reset_view,
   } from "../../../../ViewEditorState.svelte";
-  import {
-    isModifierHeld,
-    isSpaceHeld,
-  } from "../../../../KeyboardState.svelte";
+  import { isSpaceHeld } from "../../../../KeyboardState.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { onDestroy, tick, untrack } from "svelte";
   import persisted from "../../../../Persisted.svelte";
@@ -424,18 +421,11 @@
   });
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
-  // increments. Toggled via the "Snap" on/off swap; not persisted — it's
-  // a transient editing mode, not part of the saved diagram.
+  // increments. Toggled via the "Snap" on/off swap (or the `S` shortcut
+  // with nothing selected); not persisted — it's a transient editing
+  // mode, not part of the saved diagram.
   // (snapGridSize itself, above, is persisted.)
-  // Enabled by default; holding Ctrl/Cmd temporarily disables it.
   let snapEnabled = $state(true);
-
-  // Whether snapping is actually in effect right now: the toggle is on AND
-  // the modifier key (Ctrl/Cmd) is not currently held as a quick temporary
-  // override. A $derived (rather than inlining the check into snap()) so the
-  // "Snap" on/off swap can also reflect the live modifier-key override,
-  // not just the persistent toggle.
-  let snapActive = $derived(snapEnabled && !isModifierHeld());
 
   // Center of the current viewport in world (SVG) coordinates — the fallback
   // spawn point whenever there is no canvas pointer to spawn under, so an
@@ -485,7 +475,7 @@
   // rather than trusting the persisted value is still a valid, positive
   // option (e.g. if localStorage is hand-edited to 0 or a negative number).
   function snap(value: number): number {
-    if (!snapActive) return value;
+    if (!snapEnabled) return value;
     const gridSize =
       snapGridSize.value > 0 ? snapGridSize.value : DEFAULT_SNAP_GRID_SIZE;
     return Math.round(value / gridSize) * gridSize;
@@ -2066,17 +2056,25 @@
         // selection there is nothing for the key to mean.
         event.preventDefault();
         void handleDetailView(primarySelected).catch(reportDiagramError);
-      } else if (
-        key === "s" &&
-        (selected.size > 0 || selectedAnnotations.size > 0)
-      ) {
-        // The context menu's "new view from selection" row. Guarded on there
-        // being a selection at all, since with none the key could only write an
-        // empty view — the prompt would still appear, so the guard is the
-        // difference between asking a pointless question and staying quiet.
-        if (readonly) return;
-        event.preventDefault();
-        void handleCreateViewFromSelection();
+      } else if (key === "s") {
+        // `S` doubles as the snap toggle (mirroring how `C`/`F` double as
+        // color/font cycling with a selection): with a selection it means
+        // the context menu's "new view from selection" row; with none it
+        // flips the Snap on/off swap, so one keypress never fires both.
+        if (selected.size > 0 || selectedAnnotations.size > 0) {
+          // Guarded on there being a selection at all, since with none the
+          // key could only write an empty view — the prompt would still
+          // appear, so the guard is the difference between asking a
+          // pointless question and staying quiet.
+          if (readonly) return;
+          event.preventDefault();
+          void handleCreateViewFromSelection();
+        } else {
+          // Pure canvas UI state (like the `G` grid toggle below), not a
+          // model edit, so it stays live while frozen.
+          event.preventDefault();
+          snapEnabled = !snapEnabled;
+        }
       } else if (key === "n") {
         if (readonly) return;
         event.preventDefault();
@@ -2336,7 +2334,7 @@
   // a mouse move does), and the default 10-unit interval when it's off —
   // mirroring snap()'s fallback for a hand-edited/invalid persisted size.
   function nudgeStep(): number {
-    if (!snapActive) return DEFAULT_SNAP_GRID_SIZE;
+    if (!snapEnabled) return DEFAULT_SNAP_GRID_SIZE;
     return snapGridSize.value > 0 ? snapGridSize.value : DEFAULT_SNAP_GRID_SIZE;
   }
 
@@ -3745,10 +3743,10 @@
         if (!box) return;
         const svgCoords = svgPoint(root_svg, event.clientX, event.clientY);
         const local = { x: svgCoords.x - box.x, y: svgCoords.y - box.y };
-        // Snap-to-grid (when active — Ctrl/Cmd temporarily disables it, same
-        // as nodes) snaps the sliding world coordinate while the dot stays
-        // glued to the outline; see `snapPortSpot`.
-        const spot = snapActive
+        // Snap-to-grid (when the toggle is on) snaps the sliding world
+        // coordinate while the dot stays glued to the outline; see
+        // `snapPortSpot`.
+        const spot = snapEnabled
           ? snapPortSpot(
               box.width,
               box.height,
@@ -5096,7 +5094,7 @@
 
       <DiagramToolbar
         bind:snapEnabled
-        {snapActive}
+        snapActive={snapEnabled}
         bind:snapGridSize={snapGridSize.value}
         snapGridSizeOptions={SNAP_GRID_SIZE_OPTIONS}
         bind:gridVisible
