@@ -16,6 +16,18 @@ How to work on this file:
 
 ---
 
+## Task - Change default `rhizome` command behavior
+
+Change the default `rhizome` command - by default, calling this with no
+arguments shall generate the help page, just like `rhizome --help`.
+
+## Task - Architecture review of Rhizome LSP
+
+Recently, a coding agent added an LSP into the project, exposing it as a
+standalone `rhizome lsp` subcommand and plugging diagnostics display into the
+code/ page in the web app. Review this work in terms of idiomatic rust and best
+architecture practices.
+
 ## Task - Rework `overview` page
 
 While the modeling/ page shines in the web app, the `overview` page hasn't seen
