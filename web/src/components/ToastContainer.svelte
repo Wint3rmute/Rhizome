@@ -7,7 +7,7 @@
   } from "../iconHelper";
 
   const closeIcon = builtin("x");
-  // The design system's Toast: a `surface` card that floats at the bottom
+  // The design system's Toast: a `surface` card that floats at the top
   // right, with the level as a solid square mark on the left (the same marks
   // as Status; info is an ink outline), the message in ink, and a dismiss
   // button. How long each level stays is ToastState's job.
@@ -36,7 +36,7 @@
 </script>
 
 <div
-  class="fixed right-4 bottom-12 z-50 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2"
+  class="fixed right-4 top-12 z-50 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2"
   aria-live="polite"
 >
   {#each state.toasts as toast (toast.id)}

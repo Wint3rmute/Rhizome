@@ -52,6 +52,13 @@ export const Levels: Story = {
       "warning",
       "error",
     ]);
+    // Toasts float at the top right, below the navbar — not the bottom right.
+    const container = canvasElement.querySelector('[aria-live="polite"]');
+    if (!container) throw new Error("toast container should be rendered");
+    await expect(container).toHaveClass("right-4");
+    await expect(container).toHaveClass("top-12");
+    await expect(container).not.toHaveClass("left-4");
+    await expect(container).not.toHaveClass("bottom-12");
   },
 };
 
