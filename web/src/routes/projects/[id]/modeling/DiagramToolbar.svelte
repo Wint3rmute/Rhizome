@@ -22,8 +22,6 @@
     /** Omit to hide the Auto Layout button (minimal toolbar). */
     onautolayout?: (() => void) | undefined;
     onzoomtofill: () => void;
-    /** Omit to hide the Reset View button (minimal toolbar). */
-    onresetview?: (() => void) | undefined;
     onaddcomponent?: (() => void) | undefined;
     onaddannotation?: (() => void) | undefined;
   }
@@ -37,7 +35,6 @@
     autoLayoutRunning = false,
     onautolayout,
     onzoomtofill,
-    onresetview,
     onaddcomponent,
     onaddannotation,
   }: Props = $props();
@@ -110,10 +107,16 @@
   {/if}
   <button
     onclick={() => (gridVisible = !gridVisible)}
-    class="btn btn-sm {gridVisible ? 'btn-ghost' : 'btn-primary'}"
+    class="btn btn-sm {gridVisible ? 'btn-primary' : 'btn-ghost'}"
     title="Toggle background grid visibility - nice for screenshots"
+    aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
+    aria-pressed={gridVisible}
   >
-    Toggle Grid
+    <span>Grid</span>
+    <span class="swap {gridVisible ? 'swap-active' : ''}">
+      <span class="swap-on">ON</span>
+      <span class="swap-off">OFF</span>
+    </span>
   </button>
   <button
     onclick={onzoomtofill}
@@ -122,13 +125,4 @@
   >
     Zoom to Fill
   </button>
-  {#if onresetview}
-    <button
-      onclick={onresetview}
-      class="btn btn-ghost btn-sm"
-      title="Reset pan and zoom. Useful when you get lost in the diagram"
-    >
-      Reset View
-    </button>
-  {/if}
 </div>

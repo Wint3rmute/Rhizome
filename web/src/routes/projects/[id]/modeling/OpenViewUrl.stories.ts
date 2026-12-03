@@ -129,7 +129,7 @@ export const DeepLinkedView: Story = {
   loaders: [ensureUrlProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("button", { name: "Toggle Grid" });
+    await canvas.findByRole("button", { name: "Grid ON" });
 
     await expect(await openRow(canvas)).toHaveTextContent("actuator.hcl");
   },
@@ -144,7 +144,7 @@ export const UnknownViewFallsBack: Story = {
   loaders: [ensureUrlProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("button", { name: "Toggle Grid" });
+    await canvas.findByRole("button", { name: "Grid ON" });
 
     await expect(await openRow(canvas)).toHaveTextContent("main.hcl");
   },
@@ -170,7 +170,7 @@ export const UnknownViewReopensRemembered: Story = {
   ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("button", { name: "Toggle Grid" });
+    await canvas.findByRole("button", { name: "Grid ON" });
 
     await expect(await openRow(canvas)).toHaveTextContent("actuator.hcl");
   },

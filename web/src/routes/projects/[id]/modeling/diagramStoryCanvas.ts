@@ -52,7 +52,10 @@ export async function pinCanvasSize(
   // the diagram-load effect zooms to fit whatever is placed — so a story (or
   // an earlier one, sharing this origin's localStorage) can leave a zoomed
   // view behind, and then the viewBox would never match the element rect.
-  await userEvent.click(buttonByLabel(canvasElement, "Reset View"));
+  // The toolbar's Reset View button is gone, so reset through the `R`
+  // shortcut instead — the same `reset_view` code path, via the page's
+  // global key handler.
+  await userEvent.keyboard("r");
   // Clicking focuses that (off-screen) button, and focusing scrolls whatever
   // ancestor scrolls — which would move the canvas out from under every
   // screen coordinate measured afterwards. Undo the scroll; the stories then

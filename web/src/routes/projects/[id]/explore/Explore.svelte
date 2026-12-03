@@ -32,7 +32,7 @@
   let selectedDiagramPath = $state<string | null>(null);
 
   // Minimal toolbar state (explore re-uses the modeling toolbar with only
-  // "Zoom to Fill" and "Toggle Grid"). Grid defaults on, matching modeling.
+  // "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on, matching modeling.
   let gridVisible = $state(true);
   let viewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
 

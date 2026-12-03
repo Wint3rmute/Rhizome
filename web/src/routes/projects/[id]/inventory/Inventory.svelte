@@ -199,8 +199,8 @@
   let layout = $state(inventoryPanes.read());
 
   // Minimal toolbar state for the diagram preview (same subset as explore:
-  // only "Zoom to Fill" and "Toggle Grid"). Grid defaults on, matching
-  // modeling.
+  // only "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on,
+  // matching modeling.
   let previewGridVisible = $state(true);
   let previewViewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
 
