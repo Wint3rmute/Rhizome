@@ -390,33 +390,34 @@ describe("isPaletteShortcut", () => {
     ...mods,
   });
 
-  it("opens on Ctrl-P", () => {
-    expect(isPaletteShortcut(press("p", { ctrlKey: true }))).toBe(true);
+  it("opens on Ctrl-K", () => {
+    expect(isPaletteShortcut(press("k", { ctrlKey: true }))).toBe(true);
   });
 
   it("treats Cmd as the same primary modifier as Ctrl", () => {
-    expect(isPaletteShortcut(press("p", { metaKey: true }))).toBe(true);
+    expect(isPaletteShortcut(press("k", { metaKey: true }))).toBe(true);
     // Uppercase, as a shifted keypress reports it.
-    expect(isPaletteShortcut(press("P", { metaKey: true }))).toBe(true);
+    expect(isPaletteShortcut(press("K", { metaKey: true }))).toBe(true);
   });
 
   it("is not the chord any more once Shift is added", () => {
-    // Ctrl-Shift-P used to open a second palette. There is one now, and this
-    // says so: the chord is exactly Ctrl-P, so nothing else may claim it.
+    // Ctrl-Shift-K must not open the palette either. There is one palette,
+    // and this says so: the chord is exactly Ctrl-K, so nothing else may
+    // claim it.
     expect(
-      isPaletteShortcut(press("p", { ctrlKey: true, shiftKey: true })),
+      isPaletteShortcut(press("k", { ctrlKey: true, shiftKey: true })),
     ).toBe(false);
   });
 
   it("ignores the chord without a modifier, or with Alt held", () => {
-    expect(isPaletteShortcut(press("p"))).toBe(false);
-    expect(isPaletteShortcut(press("p", { ctrlKey: true, altKey: true }))).toBe(
+    expect(isPaletteShortcut(press("k"))).toBe(false);
+    expect(isPaletteShortcut(press("k", { ctrlKey: true, altKey: true }))).toBe(
       false,
     );
   });
 
   it("ignores any other key", () => {
-    expect(isPaletteShortcut(press("k", { ctrlKey: true }))).toBe(false);
+    expect(isPaletteShortcut(press("p", { ctrlKey: true }))).toBe(false);
   });
 });
 
@@ -427,7 +428,7 @@ describe("paletteShortcutHint", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
       "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)",
     ]) {
-      expect(paletteShortcutHint(ua)).toBe("⌘P");
+      expect(paletteShortcutHint(ua)).toBe("⌘K");
     }
   });
 
@@ -437,7 +438,7 @@ describe("paletteShortcutHint", () => {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
       "",
     ]) {
-      expect(paletteShortcutHint(ua)).toBe("Ctrl+P");
+      expect(paletteShortcutHint(ua)).toBe("Ctrl+K");
     }
   });
 });

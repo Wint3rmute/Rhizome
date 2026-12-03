@@ -325,17 +325,18 @@ export function wrapIndex(index: number, length: number): number {
 }
 
 /**
- * Whether a keydown opens the palette. One chord, Ctrl/Cmd-P — the file
+ * Whether a keydown opens the palette. One chord, Ctrl/Cmd-K — the file
  * switcher and the commands live in the same list now, so there is no
- * second chord to tell apart. Alt is excluded — it is how Alt-P types a ¶
- * on several layouts, and a palette that swallows typed characters is
- * worse than one extra keystroke. Both Ctrl and Cmd are accepted rather
+ * second chord to tell apart. Alt is excluded — it is how AltGr/Option
+ * types special characters on several layouts, and a palette that
+ * swallows typed characters is worse than one extra keystroke. Both Ctrl
+ * and Cmd are accepted rather
  * than sniffing the platform: the two are never held at the same time in
  * normal use, so there's no ambiguity, and it avoids relying on
  * unreliable platform detection.
  */
 export function isPaletteShortcut(event: PaletteKeyEvent): boolean {
-  if (event.key.toLowerCase() !== "p") return false;
+  if (event.key.toLowerCase() !== "k") return false;
   if (event.altKey === true) return false;
   if (event.shiftKey) return false;
   return event.ctrlKey || event.metaKey;
@@ -349,6 +350,6 @@ export function isPaletteShortcut(event: PaletteKeyEvent): boolean {
  */
 export function paletteShortcutHint(userAgent: string): string {
   return /mac os x|macintosh|iphone|ipad|ipod/i.test(userAgent)
-    ? "⌘P"
-    : "Ctrl+P";
+    ? "⌘K"
+    : "Ctrl+K";
 }

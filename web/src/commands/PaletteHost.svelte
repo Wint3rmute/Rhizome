@@ -194,12 +194,13 @@
     void show();
   });
 
-  // Registered on the capture phase on purpose. Monaco binds Ctrl/Cmd-P to
-  // its own quick-open and stops the event from bubbling out of the editor,
-  // so a window listener in the bubble phase would silently not fire whenever
-  // the HCL editor has focus — which is exactly where a file switcher is most
-  // wanted. Taking the chord here means the app-level palette wins, and
-  // Monaco keeps its symbol search on Ctrl-Shift-O.
+  // Registered on the capture phase on purpose. Monaco reserves Ctrl/Cmd-K
+  // for its own chorded commands and may stop the event from bubbling out
+  // of the editor, so a window listener in the bubble phase could silently
+  // not fire whenever the HCL editor has focus — which is exactly where a
+  // file switcher is most wanted. Taking the chord here means the
+  // app-level palette wins, and Monaco keeps its symbol search on
+  // Ctrl-Shift-O.
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isPaletteShortcut(event)) return;

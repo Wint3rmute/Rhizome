@@ -8,8 +8,8 @@
   // If you stumble across this file when implementing a user-facing functionality,
   // consider adding a tip to this list explaining how to use the new feature.
   export const tips: string[] = [
-    "Press **Ctrl-P** (**Cmd-P** on Mac) to jump to any workspace page, file, or command from a single search box.",
-    "The **Ctrl-P** palette uses *fuzzy search* — you can type incomplete words and still find correct matches",
+    "Press **Ctrl-K** (**Cmd-K** on Mac) to jump to any workspace page, file, or command from a single search box.",
+    "The **Ctrl-K** palette uses *fuzzy search* — you can type incomplete words and still find correct matches",
     "**Right-click** a component in **Modeling** and choose “Create a detailed view” (or press `V`) to open or generate its detail view with the node centered.",
     "Clicking a node in an **Inventory** diagram preview focuses that component, just like clicking its card — **Back/Forward** walk through your clicks.",
     "**Inventory** and **Modeling** put the open view or entity in the **URL**, so you can bookmark or share exactly what you see.",
