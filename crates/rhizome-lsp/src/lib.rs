@@ -13,6 +13,7 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+pub mod definition;
 pub mod format;
 pub mod hover;
 pub mod server;
@@ -233,11 +234,28 @@ pub fn compile_with_overlay(
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
     warning_level: rhizome_core::WarningLevel,
 ) -> Vec<rhizome_core::Diagnostic> {
+    compile_model_with_overlay(root, open, warning_level).diagnostics
+}
+
+/// Compile `root` with open buffers overlaid, keeping the resolved model.
+///
+/// An empty workspace compiles to an empty result (no diagnostics, no
+/// model) instead of erroring, so a project that is still being created
+/// simply has nothing to jump to yet.
+#[must_use]
+pub fn compile_model_with_overlay(
+    root: &Path,
+    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
+    warning_level: rhizome_core::WarningLevel,
+) -> rhizome_core::CompileResult {
     let sources = sources_with_overlay(root, open);
     if sources.is_empty() {
-        return Vec::new();
+        return rhizome_core::CompileResult {
+            model: None,
+            diagnostics: Vec::new(),
+        };
     }
-    rhizome_core::compile_with_warning_level(&sources, warning_level).diagnostics
+    rhizome_core::compile_with_warning_level(&sources, warning_level)
 }
 
 #[cfg(test)]

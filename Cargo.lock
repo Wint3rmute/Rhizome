@@ -1683,9 +1683,11 @@ name = "rhizome-lsp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "hcl-rs",
  "lsp-server",
  "lsp-types",
  "rhizome-core",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

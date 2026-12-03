@@ -155,6 +155,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
         document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
+        definition_provider: Some(lsp_types::OneOf::Left(true)),
         ..Default::default()
     })
     .context("server capabilities serialize")?;
@@ -185,7 +186,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
     Ok(())
 }
 
-/// Dispatch one request: hover is answered, everything else is `MethodNotFound`.
+/// Dispatch one request to its handler; unknown methods get `MethodNotFound`.
 fn handle_request(
     connection: &Connection,
     request: Request,
@@ -193,82 +194,136 @@ fn handle_request(
     open: &HashMap<PathBuf, String>,
     warning_level: rhizome_core::WarningLevel,
 ) {
-    if request.method.as_str() == "textDocument/formatting" {
-        let result = serde_json::from_value::<lsp_types::DocumentFormattingParams>(request.params)
-            .ok()
-            .and_then(|params| {
-                let path = uri_to_path(&params.text_document.uri)?;
-                let formatted = format::format_document(root, open, &path)?;
-                let current = open
-                    .get(&path)
-                    .cloned()
-                    .or_else(|| std::fs::read_to_string(&path).ok())?;
-                let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
-                Some(vec![lsp_types::TextEdit {
-                    range: lsp_types::Range {
-                        start: lsp_types::Position {
-                            line: 0,
-                            character: 0,
-                        },
-                        end: lsp_types::Position {
-                            line: end_line,
-                            character: 0,
-                        },
+    match request.method.as_str() {
+        "textDocument/formatting" => handle_formatting(connection, request, root, open),
+        "textDocument/documentSymbol" => handle_document_symbol(connection, request, open),
+        "textDocument/definition" => {
+            handle_definition(connection, request, root, open, warning_level);
+        }
+        "textDocument/hover" => handle_hover(connection, request, root, open, warning_level),
+        _ => respond_method_not_found(connection, request),
+    }
+}
+
+/// Send a response: the JSON value, or null when the request had no answer.
+fn respond(
+    connection: &Connection,
+    id: lsp_server::RequestId,
+    result: Option<impl serde::Serialize>,
+) {
+    let response = lsp_server::Response {
+        id,
+        result: Some(result.map_or(serde_json::Value::Null, |value| {
+            serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+        })),
+        error: None,
+    };
+    let _ignored = connection.sender.send(Message::Response(response));
+}
+
+/// Whole-document formatting with the canonical model text.
+fn handle_formatting(
+    connection: &Connection,
+    request: Request,
+    root: &Path,
+    open: &HashMap<PathBuf, String>,
+) {
+    let Request { id, params, .. } = request;
+    let result = serde_json::from_value::<lsp_types::DocumentFormattingParams>(params)
+        .ok()
+        .and_then(|params| {
+            let path = uri_to_path(&params.text_document.uri)?;
+            let formatted = format::format_document(root, open, &path)?;
+            let current = open
+                .get(&path)
+                .cloned()
+                .or_else(|| std::fs::read_to_string(&path).ok())?;
+            let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
+            Some(vec![lsp_types::TextEdit {
+                range: lsp_types::Range {
+                    start: lsp_types::Position {
+                        line: 0,
+                        character: 0,
                     },
-                    new_text: formatted,
-                }])
-            });
-        let response = lsp_server::Response {
-            id: request.id,
-            result: Some(result.map_or(serde_json::Value::Null, |edits| {
-                serde_json::to_value(edits).unwrap_or(serde_json::Value::Null)
-            })),
-            error: None,
-        };
-        let _ignored = connection.sender.send(Message::Response(response));
-        return;
-    }
-    if request.method.as_str() == "textDocument/documentSymbol" {
-        let result = serde_json::from_value::<lsp_types::DocumentSymbolParams>(request.params)
-            .ok()
-            .and_then(|params| {
-                let path = uri_to_path(&params.text_document.uri)?;
-                let text = open
-                    .get(&path)
-                    .cloned()
-                    .or_else(|| std::fs::read_to_string(&path).ok())?;
-                Some(crate::symbols::document_symbols(&text))
-            });
-        let response = lsp_server::Response {
-            id: request.id,
-            result: Some(result.map_or(serde_json::Value::Null, |symbols| {
-                serde_json::to_value(symbols).unwrap_or(serde_json::Value::Null)
-            })),
-            error: None,
-        };
-        let _ignored = connection.sender.send(Message::Response(response));
-        return;
-    }
-    if request.method.as_str() == "textDocument/hover" {
-        let result = serde_json::from_value::<lsp_types::HoverParams>(request.params)
-            .ok()
-            .and_then(|params| {
-                let position = params.text_document_position_params.position;
-                let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
-                let line = position.line.saturating_add(1);
-                hover::hover_at_request(root, open, warning_level, &path, line)
-            });
-        let response = lsp_server::Response {
-            id: request.id,
-            result: Some(result.map_or(serde_json::Value::Null, |hover| {
-                serde_json::to_value(hover).unwrap_or(serde_json::Value::Null)
-            })),
-            error: None,
-        };
-        let _ignored = connection.sender.send(Message::Response(response));
-        return;
-    }
-    respond_method_not_found(connection, request);
+                    end: lsp_types::Position {
+                        line: end_line,
+                        character: 0,
+                    },
+                },
+                new_text: formatted,
+            }])
+        });
+    respond(connection, id, result);
+}
+
+/// Outline of the open (or on-disk) file.
+fn handle_document_symbol(
+    connection: &Connection,
+    request: Request,
+    open: &HashMap<PathBuf, String>,
+) {
+    let Request { id, params, .. } = request;
+    let result = serde_json::from_value::<lsp_types::DocumentSymbolParams>(params)
+        .ok()
+        .and_then(|params| {
+            let path = uri_to_path(&params.text_document.uri)?;
+            let text = open
+                .get(&path)
+                .cloned()
+                .or_else(|| std::fs::read_to_string(&path).ok())?;
+            Some(crate::symbols::document_symbols(&text))
+        });
+    respond(connection, id, result);
+}
+
+/// Jump to the declaration a reference points at.
+fn handle_definition(
+    connection: &Connection,
+    request: Request,
+    root: &Path,
+    open: &HashMap<PathBuf, String>,
+    warning_level: rhizome_core::WarningLevel,
+) {
+    let Request { id, params, .. } = request;
+    let result = serde_json::from_value::<lsp_types::GotoDefinitionParams>(params)
+        .ok()
+        .and_then(|params| {
+            let position = params.text_document_position_params.position;
+            let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
+            let (file, range) = crate::definition::definition_at(
+                root,
+                open,
+                warning_level,
+                &path,
+                position.line.saturating_add(1),
+                position.character,
+            )?;
+            let uri = path_to_uri(&file)?;
+            Some(lsp_types::GotoDefinitionResponse::Scalar(
+                lsp_types::Location { uri, range },
+            ))
+        });
+    respond(connection, id, result);
+}
+
+/// Diagnostic message plus its full reference doc for the hovered line.
+fn handle_hover(
+    connection: &Connection,
+    request: Request,
+    root: &Path,
+    open: &HashMap<PathBuf, String>,
+    warning_level: rhizome_core::WarningLevel,
+) {
+    let Request { id, params, .. } = request;
+    let result = serde_json::from_value::<lsp_types::HoverParams>(params)
+        .ok()
+        .and_then(|params| {
+            let position = params.text_document_position_params.position;
+            let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
+            let line = position.line.saturating_add(1);
+            hover::hover_at_request(root, open, warning_level, &path, line)
+        });
+    respond(connection, id, result);
 }
 
 /// Answer an unknown request with `MethodNotFound` so the client can move on.
