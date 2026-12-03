@@ -13,7 +13,7 @@ brand generators; its sources live in `logo/remotion/`.
   headless-Chromium pipeline (`logo/src/intro.mjs`), driven per frame from
   a precomputed, deterministic spring simulation. Rendered output (MP4 +
   poster still per variant) is committed through Git LFS under
-  `logo/renders/video/` — `just logo-intro` does all of it.
+  logo/renders/video/` — `just media` does all of it.
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). The social-preview video, staged in Remotion (the old
   headless-Chromium pipeline is retired): the landing gradient fades in,
@@ -25,13 +25,15 @@ brand generators; its sources live in `logo/remotion/`.
   in `public/` is a copy of the Intro composition's light render; refresh
   it after re-rendering the intro.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
-  command below). A copy of the social video is committed through Git LFS
-  under `logo/renders/video/` (`rhizome-remotion-social.mp4` with a `.jpg`
-  poster still), alongside the other brand videos. That poster doubles as
-  the repo's social preview image: it is a still of `SocialReveal`'s last
-  frame, refreshed with the `still` command below (`--frame=239`) and
-  scaled to 1920px wide (`ffmpeg -i still.png -vf scale=1920:-1 -q:v 3
-  poster.jpg`).
+  command below, or `just media` from the repo root). A copy of the
+  social video is committed through Git LFS under `logo/renders/video/`
+  (`rhizome-remotion-social.mp4` with a `.jpg` poster still), alongside the
+  other brand videos. That poster doubles as the repo's social preview
+  image: it is a still of `SocialReveal`'s last frame, refreshed with the
+  `still` command below (`--frame=239`) and scaled to 1920px wide
+  (`ffmpeg -i still.png -vf scale=1920:-1 -q:v 3 poster.jpg`).
+  `just media` regenerates the whole chain (SVGs, screenshots, intros,
+  social preview) in dependency order.
 
 ## Commands
 

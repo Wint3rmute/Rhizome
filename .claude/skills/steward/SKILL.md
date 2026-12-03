@@ -55,7 +55,7 @@ After a rebase:
   `just vrt-accept` and push the baselines to the PR, so the user can review
   the new UI in its screenshot diff. Do this proactively, not only after CI
   fails.
-- `assets-check` failures mean generated assets are stale: run `just assets`
+- `assets-check` failures mean generated assets are stale: run `just media`
   and commit the result.
 - Do not skip, disable or quarantine a test to get green.
 

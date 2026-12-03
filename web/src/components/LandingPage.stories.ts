@@ -34,8 +34,7 @@ function cards(canvasElement: HTMLElement) {
   };
 }
 
-// First visit: nothing created yet. Also the source of the README/book hero
-// (`just assets`), captured at FullHD (see vrt/stories.spec.ts).
+// First visit: nothing created yet. Captured at FullHD (see vrt/stories.spec.ts).
 export const NoProjects: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
