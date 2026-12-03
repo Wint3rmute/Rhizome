@@ -16,10 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Change the ctrl/command-p to ctrl/command-k
-
-ctrl/command-k is the more popular pattern in web apps.
-
 ## Task - Move toast notifications to upper-left
 
 During the recent migration to the new design spec, app-wide toast notifications
