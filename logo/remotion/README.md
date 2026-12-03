@@ -80,6 +80,12 @@ nix develop --command bash -c '\
     --binaries-directory=/tmp/remotion-nix-bin'
 ```
 
+On macOS the inner directory is `chrome-headless-shell-mac-arm64`
+(Apple Silicon) or `chrome-headless-shell-mac-x64` (Intel) instead of
+`chrome-headless-shell-linux64`, and `--binaries-directory` is unnecessary
+(Remotion's bundled ffmpeg/compositor run fine there — only NixOS needs
+the override).
+
 Composition ID: `Intro` (pass `--props='{"variant":"dark"}'` for the dark
 render) and `SocialReveal` → `remotion/out/social-reveal.mp4`.
 
@@ -91,6 +97,8 @@ nix develop --command bash -c '\
   BROWSER=$(realpath "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell") && \
   npx remotion still SocialReveal remotion/out/still.png --frame=220 --browser-executable="$BROWSER"'
 ```
+
+(Same macOS directory swap as above.)
 
 ## Docs
 

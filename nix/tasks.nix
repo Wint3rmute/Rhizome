@@ -52,6 +52,40 @@ let
     }
   '';
 
+  # Browser wiring shared by the Remotion render scripts (`logo-intro`,
+  # `logo-social`; see logo/remotion/README.md for the manual equivalent).
+  # Always points Remotion at the Nix-provided chrome-headless-shell via
+  # --browser-executable (pinned by flake.lock, no network download): the
+  # shell ships for Linux and macOS alike, only the inner directory differs
+  # (chrome-headless-shell-linux64 vs chrome-headless-shell-mac-arm64).
+  # Remotion's bundled ffmpeg and compositor are dynamically linked and do
+  # not run on NixOS, so on Linux it is also pointed at the Nix ones via
+  # --binaries-directory; on macOS its own bundled binaries run fine.
+  remotionBrowser = ''
+    mkdir -p /tmp/remotion-nix-bin
+    ln -sf "$(dirname "$(command -v ffmpeg)")/ffmpeg" /tmp/remotion-nix-bin/ffmpeg
+    ln -sf "$(dirname "$(command -v ffmpeg)")/ffprobe" /tmp/remotion-nix-bin/ffprobe
+    EXTRA=()
+    BROWSER=""
+    for candidate in \
+      "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell \
+      "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-mac-*/chrome-headless-shell; do
+      if [ -x "$candidate" ]; then BROWSER="$candidate"; fi
+    done
+    if [ -z "''${BROWSER:-}" ]; then
+      echo "chrome-headless-shell not found in $PLAYWRIGHT_BROWSERS_PATH" >&2
+      exit 1
+    fi
+    EXTRA+=(--browser-executable="$BROWSER")
+    if [ "$(uname -s)" = Linux ]; then
+      EXTRA+=(--gl=swiftshader)
+      if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
+        ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
+        EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
+      fi
+    fi
+  '';
+
   # The wordmark face for the logo lockup. nixpkgs ships Inter only as a
   # variable TTF and a .ttc collection, and opentype.js (logo/src/lockup.mjs)
   # reads neither, so the static "Inter Display Bold" face (Inter's optical
@@ -565,30 +599,7 @@ let
       '' + playwrightEnv + ''
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         cd logo
-        # Remotion's bundled ffmpeg and compositor are dynamically linked and
-        # do not run on NixOS: point it at the Nix ffmpeg and compositor
-        # (see logo/remotion/README.md for the manual equivalent). On Linux
-        # the Nix chrome-headless-shell renders the WebGL frames; on other
-        # platforms Remotion manages its own browser (the Nix one cannot
-        # create a WebGL context there).
-        mkdir -p /tmp/remotion-nix-bin
-        ln -sf "$(dirname "$(command -v ffmpeg)")/ffmpeg" /tmp/remotion-nix-bin/ffmpeg
-        ln -sf "$(dirname "$(command -v ffmpeg)")/ffprobe" /tmp/remotion-nix-bin/ffprobe
-        EXTRA=()
-        if [ "$(uname -s)" = Linux ]; then
-          for candidate in "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
-            if [ -x "$candidate" ]; then BROWSER="$candidate"; fi
-          done
-          if [ -z "''${BROWSER:-}" ]; then
-            echo "chrome-headless-shell not found in $PLAYWRIGHT_BROWSERS_PATH" >&2
-            exit 1
-          fi
-          EXTRA+=(--browser-executable="$BROWSER" --gl=swiftshader)
-          if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
-            ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
-            EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
-          fi
-        fi
+      '' + remotionBrowser + ''
         for variant in light dark; do
           npm run -s remotion:render -- Intro "renders/video/rhizome-intro-$variant.mp4" \
             --props="{\"variant\":\"$variant\"}" --crf=14 "''${EXTRA[@]}"
@@ -650,28 +661,7 @@ let
         done
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         cd logo
-        # Same Nix-browser/ffmpeg wiring as `logo-intro` (see
-        # logo/remotion/README.md for the manual equivalent). On Linux the Nix
-        # chrome-headless-shell renders the frames; on other platforms Remotion
-        # manages its own browser.
-        mkdir -p /tmp/remotion-nix-bin
-        ln -sf "$(dirname "$(command -v ffmpeg)")/ffmpeg" /tmp/remotion-nix-bin/ffmpeg
-        ln -sf "$(dirname "$(command -v ffmpeg)")/ffprobe" /tmp/remotion-nix-bin/ffprobe
-        EXTRA=()
-        if [ "$(uname -s)" = Linux ]; then
-          for candidate in "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
-            if [ -x "$candidate" ]; then BROWSER="$candidate"; fi
-          done
-          if [ -z "''${BROWSER:-}" ]; then
-            echo "chrome-headless-shell not found in $PLAYWRIGHT_BROWSERS_PATH" >&2
-            exit 1
-          fi
-          EXTRA+=(--browser-executable="$BROWSER" --gl=swiftshader)
-          if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
-            ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
-            EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
-          fi
-        fi
+      '' + remotionBrowser + ''
         npm run -s remotion:render -- SocialReveal "renders/video/rhizome-remotion-social.mp4" \
           --crf=14 "''${EXTRA[@]}"
         STILL_DIR=$(mktemp -d)
