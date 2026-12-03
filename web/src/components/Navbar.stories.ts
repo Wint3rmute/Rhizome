@@ -105,6 +105,10 @@ export const ProjectOpen: Story = {
     // holds on macOS (⌘P) and everywhere else (Ctrl+P).
     const expected = `Go to file or command (${paletteShortcutHint(navigator.userAgent)})`;
     await expect(button).toHaveAttribute("title", expected);
+    // The chord is also visible next to the icon, written the same way.
+    await expect(
+      within(button).getByText(paletteShortcutHint(navigator.userAgent)),
+    ).toBeInTheDocument();
   },
 };
 
