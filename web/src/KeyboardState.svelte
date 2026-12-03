@@ -57,22 +57,6 @@
     return !!heldKeys[code];
   }
 
-  /**
-   * Whether the platform's "primary" modifier key is held. Checking both
-   * Ctrl and Cmd (rather than sniffing the OS to pick one) is the
-   * idiomatic web convention for cross-platform shortcuts: Ctrl and Cmd
-   * are never held at the same time in normal use, so there's no
-   * ambiguity, and it avoids relying on unreliable platform detection.
-   */
-  export function isModifierHeld(): boolean {
-    return (
-      isKeyHeld("ControlLeft") ||
-      isKeyHeld("ControlRight") ||
-      isKeyHeld("MetaLeft") ||
-      isKeyHeld("MetaRight")
-    );
-  }
-
   /** Whether the spacebar is currently held. */
   export function isSpaceHeld(): boolean {
     return isKeyHeld("Space");

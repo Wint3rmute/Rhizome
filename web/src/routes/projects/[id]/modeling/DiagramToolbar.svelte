@@ -59,14 +59,16 @@
       <button
         onclick={() => (snapEnabled = !snapEnabled)}
         class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
-        title="Snap dragging/resizing to a {snapGridSize}-unit grid — hold Ctrl/Cmd to disable snapping temporarily"
+        title="Snap dragging/resizing to a {snapGridSize}-unit grid (S)"
         aria-label={snapActive ? "Snap ON" : "Snap OFF"}
         aria-pressed={snapActive}
+        aria-keyshortcuts="s"
       >
         <span class="swap swap-rotate {snapActive ? 'swap-active' : ''}">
           <span class="swap-on">Snap On</span>
           <span class="swap-off">Snap Off</span>
         </span>
+        <kbd class="kbd kbd-xs opacity-60">S</kbd>
       </button>
       <select
         bind:value={snapGridSize}

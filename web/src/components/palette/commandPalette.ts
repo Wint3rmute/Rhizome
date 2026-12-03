@@ -330,8 +330,9 @@ export function wrapIndex(index: number, length: number): number {
  * second chord to tell apart. Alt is excluded — it is how Alt-P types a ¶
  * on several layouts, and a palette that swallows typed characters is
  * worse than one extra keystroke. Both Ctrl and Cmd are accepted rather
- * than sniffing the platform (see isModifierHeld in KeyboardState.svelte
- * for why).
+ * than sniffing the platform: the two are never held at the same time in
+ * normal use, so there's no ambiguity, and it avoids relying on
+ * unreliable platform detection.
  */
 export function isPaletteShortcut(event: PaletteKeyEvent): boolean {
   if (event.key.toLowerCase() !== "p") return false;
