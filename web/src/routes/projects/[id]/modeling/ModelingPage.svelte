@@ -2092,7 +2092,7 @@
         // Same clash as C: F cycles font with a selection, zooms without one.
         if (selected.size === 0) {
           event.preventDefault();
-          zoomToFill();
+          zoomToFillExplicit();
         }
       } else if (key === "r") {
         event.preventDefault();
@@ -3184,7 +3184,11 @@
                 action: () => addAnnotationHandler(world),
               },
             ]),
-        { label: "Zoom to fill", shortcut: "F", action: () => zoomToFill() },
+        {
+          label: "Zoom to fill",
+          shortcut: "F",
+          action: () => zoomToFillExplicit(),
+        },
         {
           label: "Reset view",
           shortcut: "R",
@@ -4366,7 +4370,10 @@
   // Zooms and pans so every currently-placed node's AND annotation's combined
   // bounding box fills FIT_FRACTION of the viewport (see blend.ts), centered —
   // annotations far from the node cluster are never panned out of view.
-  // No-op if nothing is placed on canvas.
+  // No-op if nothing is placed on canvas. Silent on purpose: the page itself
+  // calls this to frame freshly loaded views, and an unprompted "Zoomed to
+  // fill" on every open would be noise. Explicit user zooms go through
+  // zoomToFillExplicit below, which announces itself in the activity hint.
   function zoomToFill() {
     const nodeBoxes = renderOrder
       .map((index) => nodeBox(index))
@@ -4385,6 +4392,13 @@
     editor_state.view.zoom = fit.zoom;
     editor_state.view.x = fit.x;
     editor_state.view.y = fit.y;
+  }
+
+  // The user's explicit zoom: the `F` shortcut, the toolbar button and the
+  // context-menu row all funnel here. Announces itself in the activity hint;
+  // the silent zoomToFill above is for the page's own load framing.
+  function zoomToFillExplicit() {
+    zoomToFill();
     flashActivity("Zoomed to fill");
   }
 
@@ -5100,7 +5114,7 @@
         bind:gridVisible
         {autoLayoutRunning}
         onautolayout={readonly ? undefined : runAutoLayout}
-        onzoomtofill={zoomToFill}
+        onzoomtofill={zoomToFillExplicit}
         onaddcomponent={readonly ? undefined : () => openCreateComponentModal()}
         onaddannotation={readonly ? undefined : () => addAnnotationHandler()}
       />
