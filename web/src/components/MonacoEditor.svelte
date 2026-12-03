@@ -18,6 +18,8 @@
      * CodeEditor README asks. Create-time only, like `options`.
      */
     surface?: "base-100" | "base-200" | "base-300";
+    /** Whole-line diagnostics to show as squiggles (reactive). */
+    markers?: monaco.editor.IMarkerData[];
   }
 
   let {
@@ -27,6 +29,7 @@
     options = {},
     editor = $bindable(undefined),
     surface = "base-200",
+    markers = [],
   }: Props = $props();
 
   let editor_div: HTMLDivElement;
@@ -175,6 +178,13 @@
   // cursor, the scroll position, and the undo stack survive the flip.
   $effect(() => {
     editor?.updateOptions({ readOnly });
+  });
+
+  // Reactive markers (e.g. compiler diagnostics for the open file): the
+  // editor and its model stay alive, only the squiggles refresh.
+  $effect(() => {
+    const model = editor?.getModel();
+    if (model) monaco.editor.setModelMarkers(model, "rhizome", markers);
   });
 </script>
 
