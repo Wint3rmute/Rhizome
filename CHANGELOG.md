@@ -6,6 +6,10 @@
 
 ### Feat
 
+- **web**: show palette shortcut hint in navbar
+- **web**: toggle snap with S instead of holding Ctrl
+- **web**: flash activity hint on zoom to fill
+- **web**: show keyboard shortcuts on modeling toolbar
 - **web**: fade ancestors of dragged components too
 - **web**: fade dragged components half-transparent
 - **web**: toggle cinematic mode from the command palette
@@ -58,6 +62,9 @@
 
 ### Refactor
 
+- **web**: place toolbar kbd hints inline in extra-small size
+- **web**: keep bordered kbd chips in toolbar corners
+- **web**: make toolbar shortcut hints corner-style like Excalidraw
 - **logo**: make the Remotion end frame the social preview
 - **logo**: single-source brand SVGs and shots in logo/remotion/public
 - **logo**: single-source the landing gradient in logo/remotion/public
