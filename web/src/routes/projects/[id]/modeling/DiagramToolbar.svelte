@@ -83,31 +83,23 @@
     {#if onaddcomponent}
       <button
         onclick={onaddcomponent}
-        class="btn btn-ghost btn-sm relative"
+        class="btn btn-ghost btn-sm"
         title="Add a new component to the model (C)"
         aria-keyshortcuts="c"
       >
         + Component
-        <kbd
-          class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none"
-        >
-          C
-        </kbd>
+        <kbd class="kbd kbd-xs opacity-60"> C </kbd>
       </button>
     {/if}
     {#if onaddannotation}
       <button
         onclick={onaddannotation}
-        class="btn btn-ghost btn-sm relative"
+        class="btn btn-ghost btn-sm"
         title="Add a text annotation to the canvas (N)"
         aria-keyshortcuts="n"
       >
         + Note
-        <kbd
-          class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none"
-        >
-          N
-        </kbd>
+        <kbd class="kbd kbd-xs opacity-60"> N </kbd>
       </button>
     {/if}
   {/if}
@@ -124,7 +116,7 @@
   {/if}
   <button
     onclick={() => (gridVisible = !gridVisible)}
-    class="btn btn-sm relative {gridVisible ? 'btn-primary' : 'btn-ghost'}"
+    class="btn btn-sm {gridVisible ? 'btn-primary' : 'btn-ghost'}"
     title="Toggle background grid visibility - nice for screenshots (G)"
     aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
     aria-pressed={gridVisible}
@@ -134,19 +126,15 @@
       <span class="swap-on">Grid On</span>
       <span class="swap-off">Grid Off</span>
     </span>
-    <kbd class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none">
-      G
-    </kbd>
+    <kbd class="kbd kbd-xs opacity-60"> G </kbd>
   </button>
   <button
     onclick={onzoomtofill}
-    class="btn btn-ghost btn-sm relative"
+    class="btn btn-ghost btn-sm"
     title="Zoom and pan to fit the whole diagram - useful for screenshots (F)"
     aria-keyshortcuts="f"
   >
     Zoom to Fill
-    <kbd class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none">
-      F
-    </kbd>
+    <kbd class="kbd kbd-xs opacity-60"> F </kbd>
   </button>
 </div>
