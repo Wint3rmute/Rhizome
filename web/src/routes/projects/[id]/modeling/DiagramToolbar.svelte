@@ -112,10 +112,9 @@
     aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
     aria-pressed={gridVisible}
   >
-    <span>Grid</span>
-    <span class="swap {gridVisible ? 'swap-active' : ''}">
-      <span class="swap-on">ON</span>
-      <span class="swap-off">OFF</span>
+    <span class="swap swap-rotate {gridVisible ? 'swap-active' : ''}">
+      <span class="swap-on">Grid On</span>
+      <span class="swap-off">Grid Off</span>
     </span>
   </button>
   <button
