@@ -2699,7 +2699,7 @@
       .filter((label) => !before.has(label));
     await runModelLayoutTransaction(
       `update ${key}`,
-      { kind: "update_component", path: key, patch },
+      { kind: "update_instance", path: key, patch },
       added.length === 0
         ? undefined
         : () => {
@@ -2742,7 +2742,7 @@
     // The op reports every key it changed (the node, its descendants, every
     // copy), and the transaction re-keys this view and the others with them.
     await runModelLayoutTransaction(`rename ${oldKey}`, {
-      kind: "rename_component",
+      kind: "rename_instance",
       path: oldKey,
       newLabel,
     });

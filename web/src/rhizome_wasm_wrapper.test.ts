@@ -298,13 +298,13 @@ system "demo" {
     expect(inst.hcl).toContain('instance "a" { source = "cpu" }');
 
     const renamed = apply_model_op("system.hcl", inst.hcl, {
-      kind: "rename_component",
+      kind: "rename_instance",
       path: "demo/a",
       newLabel: "b",
     });
     expect(renamed.applied).toBe(true);
     expect(renamed.actions).toEqual([
-      { op: "rename_component", path: "demo/a", newLabel: "b" },
+      { op: "rename_instance", path: "demo/a", newLabel: "b" },
     ]);
   });
 

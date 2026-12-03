@@ -119,9 +119,9 @@ export interface ConnectionRename {
   to: string;
 }
 
-/** A component key that changed (`rename_component`): the renamed instance,
- * each of its descendants, and every copy of them. Views key `node` blocks by
- * these keys. */
+/** A component key that changed (`rename_instance`: the renamed instance,
+ * each of its descendants, and every copy of them; `rename_component`: the
+ * bare definition label). Views key `node` blocks by these keys. */
 export interface ComponentRename {
   from: string;
   to: string;
@@ -137,7 +137,7 @@ export interface ApplyModelOpResult {
   portRenames: PortRename[];
   /** Connection labels that changed (`rename_connection` only). */
   connectionRenames: ConnectionRename[];
-  /** Component keys that changed (`rename_component` only). */
+  /** Component keys that changed (`rename_instance` and `rename_component` only). */
   componentRenames: ComponentRename[];
 }
 

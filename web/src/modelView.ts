@@ -41,7 +41,7 @@ export interface PortData {
   explicit?: boolean | undefined;
 }
 
-/** The component fields the inspector reads and the `update_component` op patches.
+/** The component fields the inspector reads and the `update_instance` op patches.
  *
  * Visual attributes are total — never `undefined`: the projection below
  * normalizes absent/empty values to their explicit defaults (`"default"`,

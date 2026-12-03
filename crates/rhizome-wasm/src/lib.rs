@@ -950,7 +950,7 @@ struct ApplyOpResultJS {
     /// Connection labels that changed (`rename_connection` only).
     #[serde(rename = "connectionRenames")]
     connection_renames: Vec<rhizome_core::ConnectionRename>,
-    /// Component keys that changed (`rename_component` only).
+    /// Component keys that changed (`rename_instance` and `rename_component` only).
     #[serde(rename = "componentRenames")]
     component_renames: Vec<rhizome_core::ComponentRename>,
 }
