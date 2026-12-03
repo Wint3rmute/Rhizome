@@ -6,6 +6,8 @@
 
 ### Feat
 
+- **web**: diagnostic glyph icons next to editor lines
+- **web**: hover shows diagnostic message plus reference doc
 - **lsp**: go to definition for references
 - **lsp**: outline model and view files as document symbols
 - **lsp**: format documents via canonical model serialization
