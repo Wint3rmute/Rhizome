@@ -124,9 +124,7 @@ impl Cli {
             Some(Command::Build { path }) => (CommandKind::Build, path),
             Some(Command::Fmt { path, .. }) => (CommandKind::Fmt, path),
             Some(Command::Watch { path }) => (CommandKind::Watch, path),
-            Some(Command::Web { .. }) | Some(Command::Lsp) | None => {
-                (CommandKind::Build, &self.path)
-            }
+            Some(Command::Web { .. } | Command::Lsp) | None => (CommandKind::Build, &self.path),
         }
     }
 }
