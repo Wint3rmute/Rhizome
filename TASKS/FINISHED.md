@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Rename component definitions from the Inventory page
+
+- **Validation (`web/src/routes/projects/[id]/inventory/definitionName.ts`):** new `definitionNameProblem(name, taken)` mirroring `connectionNameProblem` — empty, `/`-containing and taken names are E000 ("Give the definition a name.", "cannot contain “/”.", "already exists"); free/unchanged is idle. Unit-tested red→green (`definitionName.test.ts`, 5 tests).
+- **Header (`DetailPane.svelte`):** definition detail header above the tabs with Modeling-inspector input (Enter/blur commits, Escape reverts, disabled when read-only or `onrename` undefined) and Connection Inspector inline-error pattern (`inventory-definition-name-input`, `inventory-definition-name-error`, `aria-invalid`). Systems show the same header read-only (no rename op); doc debounce flushes before the docs file moves.
+- **Transaction (`Inventory.svelte`):** `handleRenameDefinition` runs one `rename_component` op through a page-local `TransactionManager` (Ctrl+Z/Y, editable-target guard): re-keys bare view nodes via `renameComponentsInViewFiles` (all views, preview is read-only), renames `docs/<old>.md` → `docs/<new>.md` when present (ENOENT/EEXIST-safe), navigates `selectedLabel` to the new label; undo restores model, views, docs and selection.
+- **Tests:** `InventoryPage.stories.ts` NameTaken (inline error, no write, Escape), Commits (controller → controller-new, sources re-pointed, header follows), SystemIsDisabled; new `web/e2e/inventory-rename-definition.spec.ts` (sources, bare nodes, docs move, undo) green in CI.
+- **Checks:** `just lint`, `just build` clean; `just test` green (1547 web incl. stories); 10 VRT baselines re-generated and reviewed (header-only diffs).
+
+---
+
 ## Task - Rework order of symbols in diagnostics page
 
 - **Row (`web/src/components/DiagnosticRow.svelte`):** location (`system.hcl:14`) now renders before the code link, so rows read icon, location, code, message (was icon, code, location, message). Comment updated; truncation/tooltip unchanged. `VerdictPanel` (no location) still renders code then message.
