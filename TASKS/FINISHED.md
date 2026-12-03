@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Change the ctrl/command-p to ctrl/command-k
+
+- **Binding (`web/src/components/palette/commandPalette.ts`):** `isPaletteShortcut` now matches `k` (still Ctrl-or-Cmd, still no Alt/Shift); `paletteShortcutHint` prints `⌘K`/`Ctrl+K`, which flows into the navbar chip, its tooltip and `aria-keyshortcuts`.
+- **Docs/comments:** TipsPanel tips, the `PaletteHost` capture-phase rationale, the project layout mount comment and Navbar story comments updated; the stale `Ctrl-Shift-P` mention is gone.
+- **Checks:** unit tests flipped to the new chord red→green (43 passed), full palette e2e 25 passed — including Ctrl-K over the HCL editor with Monaco opening no picker over it — the shift-guard e2e now presses Ctrl-Shift-K, and 24 VRT baselines re-generated and reviewed (navbar/tour-walk-bearing surfaces).
+
+---
+
 ## Task - Display keyboard shortcuts for modeling toolbar actions
 
 - **Toolbar (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** the full modeling bar now shows subtle DaisyUI `kbd` chips (`kbd-xs`, muted) for every action with a single-key shortcut: **Snap** (`S`), **+ Component** (`C`), **+ Note** (`N`), **Grid** on/off swap (`G`), **Zoom to Fill** (`F`). Snap toggle and grid size (no shortcut) and Auto Layout (none) stay chipless. Chips sit inline after the label, so the bar's 6px cell gap guarantees separation (an earlier corner-absolute variant overlapped short labels like "Grid On"). `aria-keyshortcuts` on each button and the shortcut appended to every `title` tooltip. Grid keeps its `Grid ON`/`Grid OFF` aria-labels, so existing e2e name lookups still match.
