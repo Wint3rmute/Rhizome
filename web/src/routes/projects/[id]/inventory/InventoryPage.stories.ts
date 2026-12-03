@@ -969,3 +969,85 @@ export const AddProtocolOpensCreationModal: Story = {
     ).toBeDisabled();
   },
 };
+
+// Renaming to a name another definition already uses: the header says why
+// inline and nothing is written. Escape puts the current name back.
+export const RenameDefinitionNameTaken: Story = {
+  tags: ["no-vrt"],
+  args: { requestedLabel: "battery" },
+  loaders: [ensureInventoryProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = await canvas.findByLabelText("Definition name");
+    await expect(name).toHaveValue("battery");
+    await userEvent.clear(name);
+    await userEvent.type(name, "controller{Enter}");
+    await expect(
+      await canvas.findByTestId("inventory-definition-name-error"),
+    ).toHaveTextContent("already exists");
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+
+    // Nothing was written: the model still names the old definition.
+    const hcl = await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile(
+      "main.hcl",
+    );
+    await expect(hcl).toContain('component "battery"');
+    await expect(hcl).not.toContain('component "controller-new"');
+
+    await userEvent.clear(name);
+    await userEvent.type(name, "draft{Escape}");
+    await expect(name).toHaveValue("battery");
+  },
+};
+
+// A free name commits on Enter (trimmed); the model, the sources and the
+// selection follow it. `controller` is instanced in `demo-system`, so the
+// rewrite covers the definition block and every `source` that names it.
+export const RenameDefinitionCommits: Story = {
+  tags: ["no-vrt"],
+  args: { requestedLabel: "controller" },
+  loaders: [ensureInventoryProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = await canvas.findByLabelText("Definition name");
+    await expect(name).toHaveValue("controller");
+
+    // Escape cancels an edit.
+    await userEvent.clear(name);
+    await userEvent.type(name, "draft{Escape}");
+    await expect(name).toHaveValue("controller");
+
+    // Enter commits a free name, trimmed.
+    await userEvent.clear(name);
+    await userEvent.type(name, " controller-new {Enter}");
+
+    const readModel = async (): Promise<string> =>
+      await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile("main.hcl");
+    await waitFor(async () => {
+      const hcl = await readModel();
+      await expect(hcl).toContain('component "controller-new"');
+    });
+    const hcl = await readModel();
+    await expect(hcl).not.toContain('component "controller"');
+    await expect(hcl).toContain('source = "controller-new"');
+    // The header follows the rename.
+    await expect(
+      await canvas.findByDisplayValue("controller-new"),
+    ).toBeTruthy();
+  },
+};
+
+// Systems have no rename op: the header stays read-only, like a locked
+// project does for definitions.
+export const RenameSystemIsDisabled: Story = {
+  tags: ["no-vrt"],
+  args: { requestedLabel: "demo-system" },
+  loaders: [ensureInventoryProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("tab", { name: "Systems" }));
+    const name = await canvas.findByLabelText("System name");
+    await expect(name).toHaveValue("demo-system");
+    await expect(name).toBeDisabled();
+  },
+};

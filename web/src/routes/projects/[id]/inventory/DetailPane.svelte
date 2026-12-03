@@ -24,6 +24,7 @@
   import { createDebounced } from "../../../../debounce";
   import type { InventoryDefinition } from "./inventory";
   import { definitionDepth } from "./inventory";
+  import { definitionNameProblem } from "./definitionName";
   import {
     DEFAULT_COLOR,
     DEFAULT_FONT,
@@ -39,6 +40,9 @@
     deleteBlockers,
     deleteBlockerKind,
     ondelete,
+    onrename = undefined,
+    takenLabels = [],
+    readonly = false,
   }: {
     definition: InventoryDefinition | null;
     /** `docs/<label>.md` content: null when missing, undefined while loading. */
@@ -73,6 +77,16 @@
     deleteBlockerKind: "instance" | "view";
     /** Delete the shown entity from the system model. */
     ondelete: () => Promise<void>;
+    /**
+     * Rename the definition in the system model. Omitted for systems (which
+     * have no rename op) — the header then stays read-only, mirroring the
+     * Connection Inspector's disabled-when-no-handler pattern.
+     */
+    onrename?: ((newLabel: string) => Promise<void>) | undefined;
+    /** Every other definition/system label in the model, for taken-name checks. */
+    takenLabels?: readonly string[];
+    /** Freezes editing (lock holder) while keeping navigation live. */
+    readonly?: boolean;
   } = $props();
 
   type Tab =
@@ -91,6 +105,22 @@
       ? TABS
       : ["Description", "Style", ...TABS.slice(1)],
   );
+
+  // Whether the open entity is a system (rename unsupported) rather than a
+  // component definition. Systems reuse the definition card/pane via a
+  // synthetic definition; the rename op only addresses definitions.
+  let isSystem = $derived(onsystemstylechange !== undefined);
+
+  // Why the header field's value cannot be the definition's name, shown under
+  // the field. The value stays so the user can fix it (Escape puts the
+  // current name back). Mirrors the Connection Inspector's `nameError`.
+  let nameError = $state<string | null>(null);
+
+  $effect(() => {
+    // A different (or renamed) definition starts with a clean field.
+    void definition?.label;
+    nameError = null;
+  });
 
   // Monaco options for the documentation editor, as one object so the identity is
   // stable (see `MonacoEditor`: options are read at create time, untracked).
@@ -188,6 +218,38 @@
   });
   onDestroy(() => scheduleDocSave.flush());
 
+  function commitName(input: HTMLInputElement): void {
+    const current = definition?.label;
+    if (current === undefined || current === null) return;
+    const name = input.value.trim();
+    if (name === current) {
+      input.value = current;
+      nameError = null;
+      return;
+    }
+    const taken = takenLabels.filter((label) => label !== current);
+    const problem = definitionNameProblem(name, taken);
+    if (problem !== undefined) {
+      nameError = problem;
+      return;
+    }
+    nameError = null;
+    // Flush a half-typed doc edit before the docs file itself moves: the
+    // debouncer captured the old label, so landing after the rename would
+    // resurrect `docs/<old>.md`.
+    scheduleDocSave.flush();
+    // Show the model's name until it reloads: a refused rename (reported as
+    // a toast) then leaves the field matching the model.
+    input.value = current;
+    void onrename?.(name);
+  }
+
+  function cancelName(input: HTMLInputElement): void {
+    if (definition === null) return;
+    input.value = definition.label;
+    nameError = null;
+  }
+
   let portCount = $derived(definition?.ports.length ?? 0);
   let depth = $derived(definition ? definitionDepth(definition) : 0);
 
@@ -241,6 +303,51 @@
       Select an entity in the Inventory Browser to inspect it.
     </div>
   {:else}
+    <!--
+      Definition header: the bare label as an editable field, following the
+      Modeling inspector pattern (input, Enter/blur commits, Escape reverts,
+      disabled when read-only) with the Connection Inspector's inline-error
+      pattern. Systems show the same header read-only — they have no rename op.
+    -->
+    <div class="px-4 pt-3 pb-1">
+      <div
+        class="text-[11px] text-base-content/50 font-mono uppercase"
+        data-testid="inventory-detail-kind"
+      >
+        {isSystem ? "System" : "Definition"}
+      </div>
+      <h3 class="flex items-center gap-2 text-base font-bold text-base-content">
+        {#key definition.label}
+          <input
+            type="text"
+            value={definition.label}
+            onchange={(e) => commitName(e.currentTarget)}
+            onkeydown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") cancelName(e.currentTarget);
+            }}
+            disabled={readonly || onrename === undefined}
+            class="input input-sm font-bold text-base min-w-0 flex-1"
+            class:input-error={nameError !== null}
+            aria-label={isSystem ? "System name" : "Definition name"}
+            title={isSystem
+              ? "Systems cannot be renamed from here"
+              : "Rename the definition (Enter to save, Escape to cancel)"}
+            aria-invalid={nameError !== null}
+            data-testid="inventory-definition-name-input"
+          />
+        {/key}
+      </h3>
+      {#if nameError !== null}
+        <p
+          class="text-xs text-error-ink mt-1"
+          role="alert"
+          data-testid="inventory-definition-name-error"
+        >
+          {nameError}
+        </p>
+      {/if}
+    </div>
     <!--
         `text-xs` and scrollable for the same reason: the tabs do not fit
         the details panel at `text-sm`, and Metadata was clipped off the
