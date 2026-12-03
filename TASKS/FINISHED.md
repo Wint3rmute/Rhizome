@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Display keyboard shortcuts for modeling toolbar actions
+
+- **Toolbar (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** the full modeling bar now shows subtle DaisyUI `kbd` chips (`kbd-xs`, muted) for every action with a single-key shortcut: **Snap** (`S`), **+ Component** (`C`), **+ Note** (`N`), **Grid** on/off swap (`G`), **Zoom to Fill** (`F`). Snap toggle and grid size (no shortcut) and Auto Layout (none) stay chipless. Chips sit inline after the label, so the bar's 6px cell gap guarantees separation (an earlier corner-absolute variant overlapped short labels like "Grid On"). `aria-keyshortcuts` on each button and the shortcut appended to every `title` tooltip. Grid keeps its `Grid ON`/`Grid OFF` aria-labels, so existing e2e name lookups still match.
+- **Snap on `S` (follow-up in the same branch):** the hold-Ctrl/Cmd-to-disable-snap override is gone (`snapActive` collapsed into `snapEnabled`; `isModifierHeld` removed from `KeyboardState.svelte`, `commandPalette.ts` comment updated to not point at it). With nothing selected `S` flips the Snap swap; with a selection `S` still means "new view from selection", mirroring the `C`/`F` dual-use pattern. The snap comment block, the button title, and the TipsPanel snapping tip ("hold Ctrl/Cmd" → "press `S`") updated.
+- **Zoom flash (same branch):** `zoomToFill` calls the existing `flashActivity` one-shot path, so both the toolbar button and `F` announce "Zoomed to fill" in the canvas activity hint. New `web/e2e/zoom-to-fill-hint.spec.ts` (click + `F`).
+- **Navbar palette hint (same branch):** the search cell is now icon plus a `kbd-xs` chip with the platform-written chord (`paletteShortcutHint`: `⌘P`/`Ctrl+P`), `aria-keyshortcuts="Control+p Meta+p"`; tooltip already had it. Covered by the `ProjectOpen` story play test.
+- **Checks:** new story play assertions (`Default` pins `S/C/N/G/F`, `Minimal` pins `G/F` and no `S/C/N`), new `snap-toggle.spec.ts` (red→green: hold-Ctrl no longer flips the swap, `S` toggles off/on) and `zoom-to-fill-hint.spec.ts` (click + `F`), full unit suite 1539 passed, `lint-frontend` + `svelte-check` + `lint-rust` + `just build` clean, full 217-spec e2e green on the base with the two new specs green standalone (full suite re-runs in CI), 25 VRT baselines re-generated and reviewed (toolbar surfaces + navbar-bearing backgrounds, all hint-only diffs).
+
+---
+
 ## Task — Change "toggle grid" toolbar button to a shorter "Grid on/off"
 
 - **Grid button (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** "Toggle Grid" → "Grid" plus a DaisyUI `swap` ON/OFF (about half the width). Class-driven (`swap` + `swap-active`, per the "activate using class name instead of checkbox" docs) inside a regular toolbar `btn` cell, so it keeps the bar's full-height cell styling, Inter 13px label and hairline separators — a `label.swap` with a checkbox would lose the cell's `inline-flex` display to the swap's `inline-grid`. Explicit `aria-label` ("Grid ON"/"Grid OFF") + `aria-pressed`: the swap hides via opacity, so both words stay in the accessibility tree without it. Highlight flipped to `btn-primary` when ON (was primary when OFF), matching "Snap to Grid"'s active convention.
