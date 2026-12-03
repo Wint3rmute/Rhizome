@@ -96,6 +96,8 @@ pub enum Command {
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
         data_dir: PathBuf,
     },
+    /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
+    Lsp,
 }
 
 /// Effective command kind (without the path).
@@ -122,7 +124,9 @@ impl Cli {
             Some(Command::Build { path }) => (CommandKind::Build, path),
             Some(Command::Fmt { path, .. }) => (CommandKind::Fmt, path),
             Some(Command::Watch { path }) => (CommandKind::Watch, path),
-            Some(Command::Web { .. }) | None => (CommandKind::Build, &self.path),
+            Some(Command::Web { .. }) | Some(Command::Lsp) | None => {
+                (CommandKind::Build, &self.path)
+            }
         }
     }
 }
@@ -546,6 +550,9 @@ pub fn run(cli: &Cli) -> i32 {
     if let Some(Command::Web { addr, data_dir }) = &cli.command {
         return run_web(addr, data_dir);
     }
+    if matches!(cli.command, Some(Command::Lsp)) {
+        return run_lsp(cli);
+    }
 
     let color = use_color(cli);
     let (cmd, path) = cli.effective();
@@ -563,6 +570,17 @@ pub fn run(cli: &Cli) -> i32 {
     }
 
     run_pipeline(cli, cmd, path, color)
+}
+
+/// Run the stdio Language Server (the `rhizome lsp` subcommand).
+fn run_lsp(cli: &Cli) -> i32 {
+    match rhizome_lsp::server::run_stdio_server(cli.warning_level) {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("lsp server exited with an error: {err:#}");
+            1
+        }
+    }
 }
 
 /// Run the HTTP server (the `rhizome web` subcommand).
@@ -813,6 +831,15 @@ mod tests {
         };
         assert_eq!(addr, "0.0.0.0:8080");
         assert_eq!(data_dir, &PathBuf::from("/data"));
+    }
+
+    #[test]
+    fn parse_lsp_subcommand() {
+        let cli = parse_args(&["lsp"]);
+        assert!(
+            matches!(cli.command, Some(Command::Lsp)),
+            "expected Lsp subcommand"
+        );
     }
 
     // ── pipeline (unit-level) ─────────────────────────────────────────────
