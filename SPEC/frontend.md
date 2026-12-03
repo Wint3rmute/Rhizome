@@ -189,10 +189,10 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
   removal shows a success toast: ``connection `name` removed!`` (the name is
   inline code).
 
-## Renaming a component
+## Renaming an instance
 
 The Node Inspector's *Instance Name* field renames a placed instance with one
-`rename_component` op, committed when the field loses focus.
+`rename_instance` op, committed when the field loses focus.
 
 - Views key a node by its component key (`system/instance/child`), so the
   rename changes the key of the instance and of every component below it,
@@ -203,6 +203,25 @@ The Node Inspector's *Instance Name* field renames a placed instance with one
   selection) is re-keyed in memory, and every other view file is rewritten
   with `rename_components_in_views`, so the nodes keep their layout
   everywhere.
+- Model and view rewrites are one undo step. The MCP `rename_instance` tool
+  re-keys every view file on disk.
+
+## Renaming a component definition
+
+A top-level definition (bare label, e.g. `motor`) is renamed with one
+`rename_component` op (`path` is the bare label, `newLabel` the new one).
+Like `rename_port`/`rename_connection`, it rewrites every reference as one
+atomic step: each `instance` block whose `source` names the old definition
+(in any system or any other definition) is re-pointed, and the `component`
+block itself is relabeled.
+
+- Placed instance keys (`system/instance/...`) do not change, so only bare
+  definition nodes (`node "cpu"`) are re-keyed in views (one
+  `ComponentRename` from the old bare label to the new one, via
+  `rename_components_in_views`).
+- Refuses an empty name, a name with `/`, or one another definition already
+  uses (E000); an unknown definition, an unchanged name, or an instance path
+  (use `rename_instance` for those) is an idle refusal.
 - Model and view rewrites are one undo step. The MCP `rename_component` tool
   re-keys every view file on disk.
 
@@ -225,7 +244,7 @@ field loses focus. Escape puts the current name back.
 - The field refuses an empty name, a name with `/`, or one the component
   already uses. The error shows under the field and nothing is written.
 - Model and view rewrites are one undo step.
-- A full `ports` list update (`update_component`) still replaces the list. One
+- A full `ports` list update (`update_instance`) still replaces the list. One
   that drops a port a connection ends on is refused with E000 naming the
   connection, instead of the resolver's bare "has no port" error.
 

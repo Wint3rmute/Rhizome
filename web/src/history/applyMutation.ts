@@ -72,6 +72,7 @@ export type ModelMutationOp =
       sourcePath: string;
       targetParentPath: string;
     }
+  | { kind: "rename_instance"; path: string; newLabel: string }
   | { kind: "rename_component"; path: string; newLabel: string }
   | {
       // Renames a port on the definition `component` names (an instance path
@@ -81,7 +82,7 @@ export type ModelMutationOp =
       label: string;
       newLabel: string;
     }
-  | { kind: "update_component"; path: string; patch: Partial<ComponentData> }
+  | { kind: "update_instance"; path: string; patch: Partial<ComponentData> }
   | { kind: "update_system"; path: string; patch: SystemPatch }
   | { kind: "delete_component"; path: string }
   | { kind: "delete_system"; path: string }
@@ -143,8 +144,8 @@ export interface ApplyMutationResult {
   /** Connection labels that changed (`rename_connection` only), for
    * re-keying the views' `connection` blocks. */
   connectionRenames?: ConnectionRename[];
-  /** Component keys that changed (`rename_component` only), for re-keying
-   * the views' `node` blocks. */
+  /** Component keys that changed (`rename_instance` and `rename_component`
+   * only), for re-keying the views' `node` blocks. */
   componentRenames?: ComponentRename[];
 }
 

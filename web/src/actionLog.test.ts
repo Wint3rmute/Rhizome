@@ -45,9 +45,9 @@ describe("actionLog", () => {
     );
   });
 
-  it("encodes an update_component call with a patch", () => {
+  it("encodes an update_instance call with a patch", () => {
     const action: ModelAction = {
-      op: "update_component",
+      op: "update_instance",
       path: "main/drone",
       patch: {
         full_name: "A quadcopter",
@@ -56,7 +56,7 @@ describe("actionLog", () => {
       },
     };
     expect(encodeCall(action, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_component","path":"main/drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
+      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_instance","path":"main/drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
     );
   });
 
@@ -118,11 +118,11 @@ describe("actionLog", () => {
   it("encodes rename/delete/reparent actions as their dispatcher ops", () => {
     expect(
       encodeCall(
-        { op: "rename_component", path: "main/drone", newLabel: "quad" },
+        { op: "rename_instance", path: "main/drone", newLabel: "quad" },
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"rename_component","path":"main/drone","newLabel":"quad"});',
+      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"rename_instance","path":"main/drone","newLabel":"quad"});',
     );
     expect(
       encodeCall(

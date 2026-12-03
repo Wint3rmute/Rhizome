@@ -1,7 +1,9 @@
-//! What a `rename_component` changes outside the model file: every view keys
-//! its `node` blocks by component key (`system/instance/child`), so renaming
-//! an instance changes the key of that instance and of everything below it,
-//! in every copy when the instance sits inside a reusable definition.
+//! What a `rename_instance` (and a bare `rename_component`) changes outside
+//! the model file: every view keys its `node` blocks by component key
+//! (`system/instance/child`), so renaming an instance changes the key of that
+//! instance and of everything below it, in every copy when the instance sits
+//! inside a reusable definition. Renaming a definition only re-keys bare
+//! definition nodes (`node "cpu"`).
 
 use serde::{Deserialize, Serialize};
 
@@ -110,7 +112,7 @@ system "home" {
 
     fn rename(path: &str, new_label: &str) -> MutationResult {
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "rename_component", "path": path, "newLabel": new_label,
+            "kind": "rename_instance", "path": path, "newLabel": new_label,
         }))
         .expect("op parses");
         mutate_to_hcl("system.hcl", MODEL, &op).expect("rename applies")
@@ -160,7 +162,7 @@ system "home" {
     #[test]
     fn a_refused_or_idle_rename_reports_nothing() {
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "rename_component", "path": "home/nope", "newLabel": "x",
+            "kind": "rename_instance", "path": "home/nope", "newLabel": "x",
         }))
         .expect("op parses");
         let result = mutate_to_hcl("system.hcl", MODEL, &op).expect("idle");

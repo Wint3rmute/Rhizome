@@ -504,7 +504,7 @@ system "s" {
     #[test]
     fn dropping_a_connected_port_from_the_list_names_the_connection() {
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "update_component",
+            "kind": "update_instance",
             "path": "router",
             "patch": {"ports": [{"label": "wifi"}]},
         }))
@@ -521,7 +521,7 @@ system "s" {
 
         // Dropping an unconnected port still applies.
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "update_component",
+            "kind": "update_instance",
             "path": "router",
             "patch": {"ports": [{"label": "link-thinkcentre"}]},
         }))

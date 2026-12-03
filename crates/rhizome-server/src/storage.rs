@@ -1314,9 +1314,15 @@ pub fn mutate_project(
                 })?;
             }
             if !result.component_renames.is_empty() {
-                rewrite_view_files(data_dir, project_id, &root, "rename_component", |content| {
-                    rhizome_core::rename_components_in_views(content, &result.component_renames)
-                })?;
+                rewrite_view_files(
+                    data_dir,
+                    project_id,
+                    &root,
+                    "rename_instance/rename_component",
+                    |content| {
+                        rhizome_core::rename_components_in_views(content, &result.component_renames)
+                    },
+                )?;
             }
             if !result.connection_renames.is_empty() {
                 rewrite_view_files(

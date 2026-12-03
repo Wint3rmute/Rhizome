@@ -241,10 +241,10 @@ struct AddInstanceParams {
     source: String,
 }
 
-/// Arguments accepted by the `rename_component` tool.
+/// Arguments accepted by the `rename_instance` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct RenameComponentParams {
+struct RenameInstanceParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
@@ -252,6 +252,21 @@ struct RenameComponentParams {
     #[schemars(length(min = 1))]
     path: String,
     /// New label within the same container.
+    #[schemars(length(min = 1))]
+    new_label: String,
+}
+
+/// Arguments accepted by the `rename_component` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct RenameComponentParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Bare top-level definition label to rename (e.g. `"motor"`).
+    #[schemars(length(min = 1))]
+    path: String,
+    /// New definition label.
     #[schemars(length(min = 1))]
     new_label: String,
 }
@@ -308,7 +323,7 @@ struct ReparentComponentParams {
     target_parent_path: String,
 }
 
-/// Attribute patch for `update_component`, mirroring
+/// Attribute patch for `update_instance`, mirroring
 /// `rhizome_core::mutation::PatchJson`.
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 struct ComponentPatchJson {
@@ -352,9 +367,9 @@ struct SystemPatchJsonMcp {
     icon: Option<String>,
 }
 
-/// Arguments accepted by the `update_component` tool.
+/// Arguments accepted by the `update_instance` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
-struct UpdateComponentParams {
+struct UpdateInstanceParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
@@ -1122,6 +1137,28 @@ impl RhizomeMcp {
 
     /// Renames a placed instance. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
+        name = "rename_instance",
+        title = "Rename instance",
+        annotations(
+            title = "Rename instance",
+            destructive_hint = true,
+            idempotent_hint = true
+        ),
+        description = "Rename a placed instance (`ModelOp rename_instance`). `path` (e.g. `demo/motor`) + `newLabel`; endpoints and view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+    )]
+    async fn rename_instance(
+        &self,
+        params: Parameters<RenameInstanceParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let op = rhizome_core::mutation::ModelOp::RenameInstance {
+            path: params.0.path.clone(),
+            new_label: params.0.new_label.clone(),
+        };
+        Ok(self.run_mutation(params.0.project.clone(), op).await)
+    }
+
+    /// Renames a top-level component definition and every `source` naming it. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    #[tool(
         name = "rename_component",
         title = "Rename component",
         annotations(
@@ -1129,13 +1166,13 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a placed instance (`ModelOp rename_component`). `path` (e.g. `demo/motor`) + `newLabel`; endpoints and view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Rename a top-level component definition (`ModelOp rename_component`). `path` (bare definition label, e.g. `motor`) + `newLabel`; every `source` naming it and bare view `node` blocks follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
     async fn rename_component(
         &self,
         params: Parameters<RenameComponentParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let op = rhizome_core::mutation::ModelOp::Rename {
+        let op = rhizome_core::mutation::ModelOp::RenameComponent {
             path: params.0.path.clone(),
             new_label: params.0.new_label.clone(),
         };
@@ -1185,20 +1222,20 @@ impl RhizomeMcp {
 
     /// Patches a definition's attributes. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
-        name = "update_component",
-        title = "Update component",
+        name = "update_instance",
+        title = "Update instance",
         annotations(
-            title = "Update component",
+            title = "Update instance",
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Patch a component definition (`ModelOp update_component`; instance paths redirect). `path` + `patch` (ports are a full replacement, so rename a port with `rename_port`; omit `protocol`/`role` to keep a proxy inferred, writing them onto a delegated port is refused with E022 (delegation shape)). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Patch a component definition (`ModelOp update_instance`; instance paths redirect). `path` + `patch` (ports are a full replacement, so rename a port with `rename_port`; omit `protocol`/`role` to keep a proxy inferred, writing them onto a delegated port is refused with E022 (delegation shape)). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
-    async fn update_component(
+    async fn update_instance(
         &self,
-        params: Parameters<UpdateComponentParams>,
+        params: Parameters<UpdateInstanceParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let op = rhizome_core::mutation::ModelOp::Update {
+        let op = rhizome_core::mutation::ModelOp::UpdateInstance {
             path: params.0.path.clone(),
             patch: component_patch_from_json(&params.0.patch),
         };
@@ -1840,9 +1877,10 @@ const fn tool_name_for_op(op: &rhizome_core::mutation::ModelOp) -> Option<&'stat
         rhizome_core::mutation::ModelOp::AddInstance { .. } => Some("add_instance"),
         rhizome_core::mutation::ModelOp::CreateComponent { .. } => None,
         rhizome_core::mutation::ModelOp::Reparent { .. } => Some("reparent_component"),
-        rhizome_core::mutation::ModelOp::Rename { .. } => Some("rename_component"),
+        rhizome_core::mutation::ModelOp::RenameInstance { .. } => Some("rename_instance"),
+        rhizome_core::mutation::ModelOp::RenameComponent { .. } => Some("rename_component"),
         rhizome_core::mutation::ModelOp::RenamePort { .. } => Some("rename_port"),
-        rhizome_core::mutation::ModelOp::Update { .. } => Some("update_component"),
+        rhizome_core::mutation::ModelOp::UpdateInstance { .. } => Some("update_instance"),
         rhizome_core::mutation::ModelOp::UpdateSystem { .. } => Some("update_system"),
         rhizome_core::mutation::ModelOp::Delete { .. } => Some("delete_component"),
         rhizome_core::mutation::ModelOp::DeleteSystem { .. } => Some("delete_system"),
@@ -2350,10 +2388,11 @@ mod tests {
                 "read_file",
                 "rename_component",
                 "rename_connection",
+                "rename_instance",
                 "rename_port",
                 "reparent_component",
-                "update_component",
                 "update_connection",
+                "update_instance",
                 "update_protocol",
                 "update_system",
             ]
@@ -2406,10 +2445,11 @@ mod tests {
             ("connect_components", false, Some(false)),
             ("add_protocol", false, Some(false)),
             ("rename_component", false, Some(true)),
+            ("rename_instance", false, Some(true)),
             ("rename_port", false, Some(true)),
             ("rename_connection", false, Some(true)),
             ("reparent_component", false, Some(true)),
-            ("update_component", false, Some(true)),
+            ("update_instance", false, Some(true)),
             ("update_system", false, Some(true)),
             ("update_connection", false, Some(true)),
             ("update_protocol", false, Some(true)),
@@ -2513,10 +2553,11 @@ mod tests {
             "add_component_definition",
             "add_instance",
             "rename_component",
+            "rename_instance",
             "rename_port",
             "rename_connection",
             "reparent_component",
-            "update_component",
+            "update_instance",
             "update_system",
             "delete_component",
             "delete_system",
@@ -3252,7 +3293,7 @@ mod tests {
             &app,
             &session,
             83,
-            "rename_component",
+            "rename_instance",
             json!({
                 "project": "demo",
                 "path": "demo/ghost",
@@ -3388,7 +3429,7 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_rename_component_rekeys_view_nodes() {
+    async fn tools_call_rename_instance_rekeys_view_nodes() {
         let tmp = tempfile::tempdir().unwrap();
         write_port_rename_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
@@ -3398,7 +3439,7 @@ system "demo" {
             &app,
             &session,
             89,
-            "rename_component",
+            "rename_instance",
             json!({ "project": "demo", "path": "demo/router", "newLabel": "gateway" }),
         )
         .await;
@@ -3409,6 +3450,31 @@ system "demo" {
         assert!(!view.contains("demo/router"), "{view}");
         // The node keeps its per-view port state.
         assert!(view.contains(r#"port "link""#), "{view}");
+    }
+
+    #[tokio::test]
+    async fn tools_call_rename_component_rewrites_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_port_rename_project(tmp.path());
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            89,
+            "rename_component",
+            json!({ "project": "demo", "path": "router", "newLabel": "gateway" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+
+        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        assert!(content.contains(r#"component "gateway""#), "{content}");
+        assert!(!content.contains(r#"component "router""#), "{content}");
+        assert!(content.contains(r#"source = "gateway""#), "{content}");
+        assert!(!content.contains(r#"source = "router""#), "{content}");
     }
 
     /// `write_port_rename_project` plus a view that hides `ethernet`.
@@ -3877,7 +3943,7 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_update_component_applies_and_persists() {
+    async fn tools_call_update_instance_applies_and_persists() {
         let tmp = tempfile::tempdir().unwrap();
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
@@ -3887,7 +3953,7 @@ system "demo" {
             &app,
             &session,
             90,
-            "update_component",
+            "update_instance",
             json!({ "project": "demo", "path": "cpu", "patch": { "full_name": "Central chip" } }),
         )
         .await;
@@ -4452,11 +4518,15 @@ system "demo" {
                 source_path: "s/i".to_owned(),
                 target_parent_path: "s".to_owned(),
             },
-            ModelOp::Rename {
+            ModelOp::RenameInstance {
                 path: "s/i".to_owned(),
                 new_label: "j".to_owned(),
             },
-            ModelOp::Update {
+            ModelOp::RenameComponent {
+                path: "c".to_owned(),
+                new_label: "d".to_owned(),
+            },
+            ModelOp::UpdateInstance {
                 path: "c".to_owned(),
                 patch: PatchJson::default(),
             },
@@ -4526,7 +4596,7 @@ system "demo" {
                 ),
             }
         }
-        assert_eq!(mapped, 15, "every op except create_component must map");
+        assert_eq!(mapped, 16, "every op except create_component must map");
 
         // And every mapped name must actually be served on `/mcp`.
         let tmp = tempfile::tempdir().unwrap();
@@ -5542,13 +5612,13 @@ system "demo" {
             !add_def_text.contains("groovy"),
             "border enum must not contain free-form values: {add_def_text}"
         );
-        // And the update_component patch carries the same enum.
-        let update_comp = by_name("update_component");
+        // And the update_instance patch carries the same enum.
+        let update_comp = by_name("update_instance");
         let update_comp_text = serde_json::to_string(&update_comp["inputSchema"]).unwrap();
         for value in ["solid", "dashed", "dotted"] {
             assert!(
                 update_comp_text.contains(value),
-                "update_component patch.border must enumerate `{value}`"
+                "update_instance patch.border must enumerate `{value}`"
             );
         }
 

@@ -32,6 +32,7 @@ use crate::{Source, resolve, serialize};
 mod connect;
 mod rename_component;
 mod rename_connection;
+mod rename_definition;
 mod rename_port;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
@@ -96,10 +97,16 @@ pub enum ModelOp {
         source_path: String,
         target_parent_path: String,
     },
-    /// Rename a placed instance (definitions are never renamed in place).
+    /// Rename a placed instance (`rename_instance`).
+    #[serde(rename = "rename_instance")]
+    #[serde(rename_all = "camelCase")]
+    RenameInstance { path: String, new_label: String },
+    /// Rename a top-level component definition (bare label) and rewrite every
+    /// `source` that names it, like `rename_port`/`rename_connection` do for
+    /// their references.
     #[serde(rename = "rename_component")]
     #[serde(rename_all = "camelCase")]
-    Rename { path: String, new_label: String },
+    RenameComponent { path: String, new_label: String },
     /// Rename a port on a definition (an instance path redirects to its
     /// definition) and rewrite every connection endpoint that lands on it.
     #[serde(rename = "rename_port")]
@@ -111,8 +118,8 @@ pub enum ModelOp {
     },
     /// Patch attributes on a definition (instance paths redirect to their
     /// definition, mirroring the old TypeScript store).
-    #[serde(rename = "update_component")]
-    Update { path: String, patch: PatchJson },
+    #[serde(rename = "update_instance")]
+    UpdateInstance { path: String, patch: PatchJson },
     /// Patch attributes on a system (bare system label; only `full_name`
     /// and `icon` are honored — systems carry no other style attributes).
     #[serde(rename = "update_system")]
@@ -266,7 +273,7 @@ pub struct PortJson {
     pub tags: Option<Vec<String>>,
 }
 
-/// Attribute patch for [`ModelOp::Update`].
+/// Attribute patch for [`ModelOp::UpdateInstance`].
 ///
 /// `None` means untouched; empty strings clear their field (back-compat
 /// with hand-written HCL). The web inspector's reset options send explicit
@@ -410,6 +417,10 @@ pub enum LoggedAction {
         source: String,
     },
     /// A placed instance was renamed.
+    #[serde(rename = "rename_instance")]
+    #[serde(rename_all = "camelCase")]
+    RenameInstance { path: String, new_label: String },
+    /// A top-level component definition was renamed (every `source` follows).
     #[serde(rename = "rename_component")]
     #[serde(rename_all = "camelCase")]
     RenameComponent { path: String, new_label: String },
@@ -436,8 +447,8 @@ pub enum LoggedAction {
     },
     /// Definition attributes were patched (`path` is the definition the
     /// update landed on after instance→definition redirect).
-    #[serde(rename = "update_component")]
-    UpdateComponent { path: String, patch: PatchJson },
+    #[serde(rename = "update_instance")]
+    UpdateInstance { path: String, patch: PatchJson },
     /// System attributes were patched (`full_name` / `icon` only).
     #[serde(rename = "update_system")]
     UpdateSystem {
@@ -520,7 +531,8 @@ pub struct ApplyOutcome {
     /// Connection labels that changed (`RenameConnection` only), for
     /// re-keying view files.
     pub connection_renames: Vec<ConnectionRename>,
-    /// Component keys that changed (`Rename` only), for re-keying view files.
+    /// Component keys that changed (`RenameInstance` and `RenameComponent`
+    /// only), for re-keying view files.
     pub component_renames: Vec<ComponentRename>,
 }
 
@@ -559,9 +571,10 @@ pub struct MutationResult {
     /// Connection labels that changed (`RenameConnection` only). Callers
     /// re-key every view file with [`rename_connections_in_views`].
     pub connection_renames: Vec<ConnectionRename>,
-    /// Component keys that changed (`Rename` only: the instance, its
-    /// descendants, and every copy of them). Callers re-key every view file
-    /// with [`rename_components_in_views`].
+    /// Component keys that changed (`RenameInstance`: the instance, its
+    /// descendants, and every copy of them; `RenameComponent`: the bare
+    /// definition label). Callers re-key every view file with
+    /// [`rename_components_in_views`].
     pub component_renames: Vec<ComponentRename>,
 }
 
@@ -855,13 +868,16 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             source_path,
             target_parent_path,
         } => reparent(raw, source_path, target_parent_path),
-        ModelOp::Rename { path, new_label } => rename(raw, path, new_label),
+        ModelOp::RenameInstance { path, new_label } => rename_instance(raw, path, new_label),
+        ModelOp::RenameComponent { path, new_label } => {
+            rename_definition::rename_definition(raw, path, new_label)
+        }
         ModelOp::RenamePort {
             component,
             label,
             new_label,
         } => rename_port::rename_port(raw, component, label, new_label),
-        ModelOp::Update { path, patch } => update(raw, path, patch),
+        ModelOp::UpdateInstance { path, patch } => update_instance(raw, path, patch),
         ModelOp::UpdateSystem { path, patch } => Ok(update_system(raw, path, patch)),
         ModelOp::Delete { path } => delete(raw, path),
         ModelOp::DeleteSystem { path } => Ok(delete_system(raw, path)),
@@ -1230,7 +1246,11 @@ fn reparent(
     }]))
 }
 
-fn rename(raw: &mut RawFile, path: &str, new_label: &str) -> Result<ApplyOutcome, MutationError> {
+fn rename_instance(
+    raw: &mut RawFile,
+    path: &str,
+    new_label: &str,
+) -> Result<ApplyOutcome, MutationError> {
     if new_label.is_empty() {
         return Err(MutationError::InvalidInput(
             "new label must not be empty".to_owned(),
@@ -1241,7 +1261,7 @@ fn rename(raw: &mut RawFile, path: &str, new_label: &str) -> Result<ApplyOutcome
         return Ok(idle());
     };
     if parent_segments.is_empty() {
-        // Bare labels address definitions, which are never renamed in place.
+        // Bare labels address definitions: use `rename_component` for those.
         return Ok(idle());
     }
     if old_label == new_label {
@@ -1281,7 +1301,7 @@ fn rename(raw: &mut RawFile, path: &str, new_label: &str) -> Result<ApplyOutcome
         .unwrap_or_default();
     Ok(ApplyOutcome {
         component_renames,
-        ..applied(vec![LoggedAction::RenameComponent {
+        ..applied(vec![LoggedAction::RenameInstance {
             path: path.to_owned(),
             new_label: new_label.to_owned(),
         }])
@@ -1572,7 +1592,7 @@ fn rewrite_nested_realized_by(
     Some(owned.join("/"))
 }
 
-fn update(
+fn update_instance(
     raw: &mut RawFile,
     path: &str,
     changes: &PatchJson,
@@ -1590,7 +1610,7 @@ fn update(
         return Ok(idle());
     };
     apply_patch(&mut body.inner, changes)?;
-    Ok(applied(vec![LoggedAction::UpdateComponent {
+    Ok(applied(vec![LoggedAction::UpdateInstance {
         path: notified_path,
         patch: changes.clone(),
     }]))
@@ -1598,8 +1618,8 @@ fn update(
 
 /// Patch `full_name` / `icon` on a system. Only bare system labels address
 /// a system — anything with a `/` (an instance path), or a bare definition
-/// label, refuses. Mirrors the `update` guard behavior: unknown targets are
-/// a refusal, not an error.
+/// label, refuses. Mirrors the `update_instance` guard behavior: unknown
+/// targets are a refusal, not an error.
 fn update_system(raw: &mut RawFile, path: &str, changes: &SystemPatchJson) -> ApplyOutcome {
     let mut segments = path.split('/').filter(|s| !s.is_empty());
     let (Some(label), None) = (segments.next(), segments.next()) else {
@@ -2221,8 +2241,9 @@ mod tests {
             r#"{"kind":"add_instance","parentPath":"demo","label":"a","source":"cpu"}"#,
             r#"{"kind":"create_component","label":"a","parentKey":"demo","sourceLabel":"cpu"}"#,
             r#"{"kind":"reparent_component","sourcePath":"demo/a","targetParentPath":"demo/sub"}"#,
-            r#"{"kind":"rename_component","path":"demo/a","newLabel":"b"}"#,
-            r#"{"kind":"update_component","path":"demo/a","patch":{"full_name":"x"}}"#,
+            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"b"}"#,
+            r#"{"kind":"rename_component","path":"cpu","newLabel":"d"}"#,
+            r#"{"kind":"update_instance","path":"demo/a","patch":{"full_name":"x"}}"#,
             r#"{"kind":"update_system","path":"demo","patch":{"full_name":"x"}}"#,
             r#"{"kind":"delete_component","path":"demo/a"}"#,
             r#"{"kind":"delete_system","path":"demo"}"#,
@@ -2315,14 +2336,14 @@ mod tests {
 
         let refused = mutate(
             &hcl,
-            r#"{"kind":"rename_component","path":"demo/a","newLabel":"b"}"#,
+            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"b"}"#,
         )
         .expect("ok");
         assert!(!refused.applied);
 
         let renamed = mutate(
             &hcl,
-            r#"{"kind":"rename_component","path":"demo/a","newLabel":"z"}"#,
+            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"z"}"#,
         )
         .expect("ok");
         assert!(renamed.applied);
@@ -2368,7 +2389,7 @@ mod tests {
 
         let renamed = mutate(
             &hcl,
-            r#"{"kind":"rename_component","path":"demo/a","newLabel":"z"}"#,
+            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"z"}"#,
         )
         .expect("rename with connections must apply");
         assert!(renamed.applied);
@@ -2411,7 +2432,7 @@ mod tests {
             let renamed = mutate(
                 &hcl,
                 &format!(
-                    r#"{{"kind":"rename_component","path":"{path}","newLabel":"{new_label}"}}"#
+                    r#"{{"kind":"rename_instance","path":"{path}","newLabel":"{new_label}"}}"#
                 ),
             )
             .unwrap_or_else(|e| panic!("rename {path} -> {new_label} must apply: {e:?}"));
@@ -2475,7 +2496,7 @@ mod tests {
 
         let renamed = mutate(
             &hcl,
-            r#"{"kind":"rename_component","path":"demo/outer/inner","newLabel":"z"}"#,
+            r#"{"kind":"rename_instance","path":"demo/outer/inner","newLabel":"z"}"#,
         )
         .expect("nested rename must apply");
         assert!(renamed.applied);
@@ -2570,7 +2591,7 @@ mod tests {
 
         let renamed = mutate(
             &hcl,
-            r#"{"kind":"rename_component","path":"demo/outer","newLabel":"z"}"#,
+            r#"{"kind":"rename_instance","path":"demo/outer","newLabel":"z"}"#,
         )
         .expect("rename outer with realized_by must apply");
         assert!(renamed.applied);
@@ -2605,7 +2626,7 @@ mod tests {
 
         let updated = mutate(
             &hcl,
-            r#"{"kind":"update_component","path":"demo/a","patch":{"full_name":"hot chip"}}"#,
+            r#"{"kind":"update_instance","path":"demo/a","patch":{"full_name":"hot chip"}}"#,
         )
         .expect("ok");
         assert!(updated.applied);
@@ -2613,7 +2634,7 @@ mod tests {
         assert!(hcl.contains(r#"full_name = "hot chip""#));
         // The logged path is the definition, matching the old TS store.
         let action = serde_json::to_value(&updated.actions).expect("json");
-        assert_eq!(action[0]["op"], "update_component");
+        assert_eq!(action[0]["op"], "update_instance");
         assert_eq!(action[0]["path"], "cpu");
     }
 
@@ -2644,7 +2665,7 @@ component "svc" {
 "#;
         let updated = mutate(
             base,
-            r#"{"kind":"update_component","path":"svc","patch":{"ports":[{"label":"api","protocol":"rest","role":"provider","external":true,"required":true},{"label":"other","protocol":"rest","role":"consumer","external":true,"required":true}]}}"#,
+            r#"{"kind":"update_instance","path":"svc","patch":{"ports":[{"label":"api","protocol":"rest","role":"provider","external":true,"required":true},{"label":"other","protocol":"rest","role":"consumer","external":true,"required":true}]}}"#,
         )
         .expect("update applies");
         assert!(updated.applied);
@@ -3348,12 +3369,12 @@ system "demo" {
 
     #[test]
     fn logged_actions_match_typescript_model_action_json() {
-        let action = LoggedAction::RenameComponent {
+        let action = LoggedAction::RenameInstance {
             path: "demo/a".to_owned(),
             new_label: "c".to_owned(),
         };
         let json = serde_json::to_value(&action).expect("json");
-        assert_eq!(json["op"], "rename_component");
+        assert_eq!(json["op"], "rename_instance");
         assert_eq!(json["path"], "demo/a");
         assert_eq!(json["newLabel"], "c");
 
@@ -3511,7 +3532,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::Update {
+            &ModelOp::UpdateInstance {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some("teal".to_owned()),
@@ -3531,7 +3552,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::Update {
+            &ModelOp::UpdateInstance {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some(String::new()),
@@ -3550,7 +3571,7 @@ mod leaf_and_visual_tests {
         let bad = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::Update {
+            &ModelOp::UpdateInstance {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     border: Some("groovy".to_owned()),
@@ -3583,7 +3604,7 @@ mod leaf_and_visual_tests {
             let update = mutate_to_hcl(
                 "system.hcl",
                 &hcl,
-                &ModelOp::Update {
+                &ModelOp::UpdateInstance {
                     path: "comp".to_owned(),
                     patch: PatchJson {
                         color: Some(color.to_owned()),
@@ -3656,7 +3677,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::Update {
+            &ModelOp::UpdateInstance {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some("amber".to_owned()),
@@ -3679,7 +3700,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::Update {
+            &ModelOp::UpdateInstance {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some(DEFAULT_COLOR.to_owned()),

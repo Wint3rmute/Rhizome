@@ -88,7 +88,7 @@ describe("applyModelMutation", () => {
     expect(content).toContain('instance "a" { source = "compA" }');
   });
 
-  it("routes renames through renameComponent: collisions refused, observer notified", async () => {
+  it("routes renames through renameInstance: collisions refused, observer notified", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
     const recorded: string[] = [];
@@ -100,7 +100,7 @@ describe("applyModelMutation", () => {
 
       // Sibling collision: demo already has "b".
       const refused = await applyModelMutation(fs, "system.hcl", before, {
-        kind: "rename_component",
+        kind: "rename_instance",
         path: "demo/a",
         newLabel: "b",
       });
@@ -110,7 +110,7 @@ describe("applyModelMutation", () => {
       expect(recorded).toEqual([]);
 
       const renamed = await applyModelMutation(fs, "system.hcl", before, {
-        kind: "rename_component",
+        kind: "rename_instance",
         path: "demo/a",
         newLabel: "c",
       });
@@ -118,7 +118,7 @@ describe("applyModelMutation", () => {
       expect(fs.store.get("system.hcl")).toContain(
         'instance "c" { source = "compA" }',
       );
-      expect(recorded).toContain("rename_component");
+      expect(recorded).toContain("rename_instance");
     } finally {
       unsubscribe();
     }
@@ -261,7 +261,7 @@ system "home" {
         "system.hcl",
         fs.store.get("system.hcl") ?? "",
         {
-          kind: "update_component",
+          kind: "update_instance",
           path: "demo/a",
           patch: { full_name: "hot chip" },
         },
@@ -270,7 +270,7 @@ system "home" {
       expect(fs.store.get("system.hcl")).toContain("hot chip");
       // Body edits land on the reused definition, not the instance.
       expect(recorded).toContainEqual({
-        op: "update_component",
+        op: "update_instance",
         path: "compA",
         patch: { full_name: "hot chip" },
       });
@@ -292,7 +292,7 @@ system "home" {
         "system.hcl",
         fs.store.get("system.hcl") ?? "",
         {
-          kind: "update_component",
+          kind: "update_instance",
           path: "demo/a",
           patch: { ports: [{ label: "p", role: "peer" }] },
         },
@@ -300,7 +300,7 @@ system "home" {
       expect(result.applied).toBe(true);
       expect(fs.store.get("system.hcl")).toContain('port "p"');
       expect(recorded).toContainEqual({
-        op: "update_component",
+        op: "update_instance",
         path: "compA",
         patch: { ports: [{ label: "p", role: "peer" }] },
       });
@@ -705,12 +705,12 @@ system "home" {
     let baseline = fs.store.get("system.hcl") ?? "";
     const ops: ModelMutationOp[] = [
       {
-        kind: "update_component",
+        kind: "update_instance",
         path: "demo/a",
         patch: { ports: [{ label: "out", role: "peer" }] },
       },
       {
-        kind: "update_component",
+        kind: "update_instance",
         path: "demo/b",
         patch: { ports: [{ label: "in", role: "peer" }] },
       },

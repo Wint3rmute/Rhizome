@@ -168,7 +168,7 @@ export class WorkspaceHarness {
         await this.executeModelTransaction(
           `visual ${action.component}`,
           {
-            kind: "update_component",
+            kind: "update_instance",
             path: action.component,
             patch: {
               ...(action.color === undefined ? {} : { color: action.color }),
@@ -524,7 +524,7 @@ export class WorkspaceHarness {
     if (!selectedKey) throw new Error("No component selected");
     const applied = await this.executeModelTransaction(
       `visual ${selectedKey}`,
-      { kind: "update_component", path: selectedKey, patch },
+      { kind: "update_instance", path: selectedKey, patch },
       selectedKey,
     );
     if (!applied) {

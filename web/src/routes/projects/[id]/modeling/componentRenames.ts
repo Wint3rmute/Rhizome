@@ -1,4 +1,5 @@
-// Re-keys per-view component state after a `rename_component` model op.
+// Re-keys per-view component state after a `rename_instance` or
+// `rename_component` model op.
 //
 // Views key a node by its component key (`system/instance/child`), so renaming
 // an instance changes the key of that instance and of everything below it.
@@ -50,7 +51,10 @@ export async function renameComponentsInViewFiles(
   skipPath: string | null,
 ): Promise<Map<string, string>> {
   if (renames.length === 0) return new Map();
-  return rewriteOtherViewFiles(fs, skipPath, "rename_component", (before) =>
-    rename_components_in_views(before, renames),
+  return rewriteOtherViewFiles(
+    fs,
+    skipPath,
+    "rename_instance/rename_component",
+    (before) => rename_components_in_views(before, renames),
   );
 }
