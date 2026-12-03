@@ -206,6 +206,12 @@
   $effect(() => {
     if (editor && value !== editor.getValue()) {
       editor.setValue(value);
+      // `setValue` drops model decorations (glyph-margin icons) while the
+      // marker squiggles survive via `setModelMarkers`, so the glyphs for
+      // the current markers are re-applied here. Without this a file switch
+      // that resolves its markers before its text (diagnostics are cached,
+      // file reads are not) paints no glyphs until the next marker change.
+      applyGlyphDecorations();
     }
   });
 
@@ -221,11 +227,9 @@
   // with the hover content, and the margin lane only takes space while at
   // least one marker exists — clean files keep the full editor width.
   let glyphIds: string[] = [];
-  $effect(() => {
+  function applyGlyphDecorations(): void {
     const model = editor?.getModel();
     if (!model) return;
-    monaco.editor.setModelMarkers(model, "rhizome", markers);
-    editor?.updateOptions({ glyphMargin: markers.length > 0 });
     const hover = untrack(() => hoverForLine);
     glyphIds = model.deltaDecorations(
       glyphIds,
@@ -247,6 +251,13 @@
         },
       })),
     );
+  }
+  $effect(() => {
+    const model = editor?.getModel();
+    if (!model) return;
+    monaco.editor.setModelMarkers(model, "rhizome", markers);
+    editor?.updateOptions({ glyphMargin: markers.length > 0 });
+    applyGlyphDecorations();
   });
 </script>
 
