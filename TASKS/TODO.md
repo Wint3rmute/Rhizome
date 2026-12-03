@@ -20,6 +20,12 @@ How to work on this file:
 
 ctrl/command-k is the more popular pattern in web apps.
 
+## Task - Move toast notifications to upper-left
+
+During the recent migration to the new design spec, app-wide toast notifications
+changed their position from top-left to bottom-left. Bring them back to
+top-left. No changes to visual style of the toast, just position change.
+
 ---
 
 ## Task - Rework `overview` page
