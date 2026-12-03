@@ -4387,6 +4387,7 @@
     editor_state.view.zoom = fit.zoom;
     editor_state.view.x = fit.x;
     editor_state.view.y = fit.y;
+    flashActivity("Zoomed to fill");
   }
 
   // Auto-layout animation budget: stop once the simulation has settled
