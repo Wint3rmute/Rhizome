@@ -102,7 +102,7 @@ export const ProjectOpen: Story = {
     // Its tooltip spells the chord the way this platform writes it — a
     // button that says "Ctrl" on a Mac teaches the wrong keystroke. The
     // expectation goes through the same helper as the component, so it
-    // holds on macOS (⌘P) and everywhere else (Ctrl+P).
+    // holds on macOS (⌘K) and everywhere else (Ctrl+K).
     const expected = `Go to file or command (${paletteShortcutHint(navigator.userAgent)})`;
     await expect(button).toHaveAttribute("title", expected);
     // The chord is also visible next to the icon, written the same way.

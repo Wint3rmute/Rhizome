@@ -75,7 +75,7 @@
   // Magnifier for the command palette button, gear for the settings button.
   let searchIcon = $derived(resolveIcon("search"));
   let settingsIcon = $derived(resolveIcon("settings"));
-  // The palette chord as this platform writes it (⌘P on Apple, Ctrl+P
+  // The palette chord as this platform writes it (⌘K on Apple, Ctrl+K
   // elsewhere) — shown next to the search icon and in its tooltip.
   let paletteHint = $derived(
     paletteShortcutHint(
@@ -180,7 +180,7 @@
             class="nav-cell-btn px-3"
             title="Go to file or command ({paletteHint})"
             aria-label="Open the go-to palette"
-            aria-keyshortcuts="Control+p Meta+p"
+            aria-keyshortcuts="Control+k Meta+k"
             type="button"
           >
             {#if searchIcon}

@@ -138,7 +138,7 @@
     <!-- Workspace guided tour: mounted here (not per-page) so it
          survives the cross-page navigation its steps perform. -->
     <ProjectTour projectId={data.projectId} />
-    <!-- Ctrl-P / Ctrl-Shift-P palettes. Mounted here for the same reason,
+    <!-- Ctrl-K palette. Mounted here for the same reason,
          and skipped on embeds because those are chromeless iframe surfaces
          (the status bar above makes the same call). Mounting inside the
          project layout is also what confines the palettes to a project being

@@ -49,7 +49,7 @@ test("modeling remembers the last opened view across pages", async ({
   // Same through the command palette's "Go to Modeling" row.
   await page.getByRole("link", { name: "Code" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/code`));
-  await page.keyboard.press("ControlOrMeta+p");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("option", { name: "Go to Modeling" }).click();
   await expect(page).toHaveURL(`/projects/${id}/modeling/e2e-second-view.hcl`);
 
