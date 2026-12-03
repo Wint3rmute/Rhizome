@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: rename definitions from the Inventory page
 - lean component/instance op split, no redirects
 - rename component definitions in place
 - **web**: show diagnostic location before code in diagnostics list
