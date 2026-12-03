@@ -127,18 +127,19 @@ use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
 
 ## Generated files and Git LFS
 
-- **Never hand-edit generated assets.** `just assets` regenerates the logo SVGs
-  (mark and lockup in `logo/remotion/public/`, construction drawing in
-  `logo/renders/molecule/`), the web app's copies of the mark
-  (`web/assets/logo-mark.svg`) and the favicons (`web/static/favicon.svg` and
-  `favicon.ico`). Change
-  the generators in `logo/src/` or `nix/tasks.nix`, run `just assets` and commit
-  the result. CI's `assets-check` fails if any of them is stale. Generated graphics live under
+- **Never hand-edit generated assets.** `just media` regenerates all brand media
+  in order: the logo SVGs (mark and lockup in `logo/remotion/public/`,
+  construction drawing in `logo/renders/molecule/`), the web app's copies of
+  the mark (`web/assets/logo-mark.svg`), the favicons (`web/static/favicon.svg`
+  and `favicon.ico`), the drone screenshots (`logo/remotion/public/drone-*.png`)
+  and the intro + social-preview videos (`logo/renders/video/`). Change
+  the generators in `logo/src/` or `nix/tasks.nix`, run `just media` and commit
+  the result. CI's `assets-check` fails if any SVG/favicon is stale. Generated graphics live under
   `logo/renders/`; add new renders there and link to them rather than committing
   duplicate copies. See `logo/README.md` for the brandbook and build commands.
 - **VRT screenshots and logo videos are Git LFS files** (`.gitattributes`). If
   the checkout has no LFS content they are small text pointers, and anything
-  that reads them (`just assets`, `assets-check`, VRT) fails with errors like
+  that reads them (`just media`, `assets-check`, VRT) fails with errors like
   "improper image header". Run `git lfs pull` first, or leave that check to CI.
 
 ## Frontend

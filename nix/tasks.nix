@@ -109,7 +109,9 @@ let
     "assets-check" = [ imagemagick nodejs diffutils coreutils bash ];
     "assets-verify" = [ git coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
+    "logo-social" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
+    media = [ imagemagick nodejs playwright-driver.browsers ffmpeg curl coreutils bash ];
     remotion = [ nodejs coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
@@ -439,9 +441,10 @@ let
     #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
     #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
     #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-check` is the CI guard.
-    #   - the GitHub social preview: the last frame of the SocialReveal
-    #     Remotion composition (`logo/renders/video/rhizome-remotion-social.jpg`),
-    #     refreshed by re-rendering that frame (see `logo/remotion/README.md`).
+    #     Videos and the social preview are NOT part of `assets` (encodes aren't
+    #     byte-reproducible, so they can't be freshness-checked): use `just media`.
+    # Internal building block composed by `media`; it has no Justfile recipe.
+    # CI's `assets-verify` runs it directly.
     assets = write {
       name = "assets";
       runtimeInputs = taskInputs.assets;
@@ -520,7 +523,7 @@ let
         done
 
         if [ "$stale" -ne 0 ]; then
-          echo "Run \`just assets\` and commit the regenerated files." >&2
+          echo "Run \`just media\` and commit the regenerated files." >&2
           exit 1
         fi
         echo "generated assets are up to date"
@@ -540,7 +543,7 @@ let
         changes=$(git status --porcelain -- . ':!crates/rhizome-wasm/pkg')
         if [ -n "$changes" ]; then
           echo "$changes" >&2
-          echo "Run \`just assets\` and commit the regenerated files." >&2
+          echo "Run \`just media\` and commit the regenerated files." >&2
           exit 1
         fi
         echo "generated assets are up to date"
@@ -552,7 +555,8 @@ let
     # the wordmark appears and the lockup holds. Full HD, 5 s, light + dark,
     # via the Intro Remotion composition (see logo/remotion/). Not part of
     # `assets` since video encodes aren't byte-reproducible and can't be
-    # freshness-checked like the SVGs.
+    # freshness-checked like the SVGs. Internal building block composed by
+    # `media`; it has no Justfile recipe.
     logo-intro = write {
       name = "logo-intro";
       runtimeInputs = taskInputs."logo-intro";
@@ -598,6 +602,7 @@ let
     # Re-captures the screenshots `assets` composes: starts the web dev
     # server, drives the Quadcopter Drone example in real Chromium and saves
     # logo/remotion/public/drone-*.png. Needs the wasm package (`just wasm`).
+    # Internal building block composed by `media`; it has no Justfile recipe.
     logo-social-shots = write {
       name = "logo-social-shots";
       runtimeInputs = taskInputs."logo-social-shots";
@@ -617,6 +622,92 @@ let
         done
         cd logo
         node src/social-shots.mjs --url "http://localhost:$PORT" "$@"
+      '';
+    };
+
+    # Renders the social-preview video + poster still
+    # (`logo/renders/video/rhizome-remotion-social.mp4/.jpg`) from the
+    # SocialReveal Remotion composition (see logo/remotion/README.md). Inputs
+    # are the committed `remotion/public/` files: the lockup SVG (`assets`),
+    # the `intro-light.mp4` copy (`logo-intro`), and the drone screenshots
+    # (`logo-social-shots`). Not part of `assets`/CI since video encodes
+    # aren't byte-reproducible and can't be freshness-checked like the SVGs.
+    # Internal building block composed by `media`; it has no Justfile recipe.
+    logo-social = write {
+      name = "logo-social";
+      runtimeInputs = taskInputs."logo-social";
+      text = ''
+        set -euo pipefail
+      '' + playwrightEnv + ''
+        for f in remotion/public/lockup-ref.svg remotion/public/intro-light.mp4 \
+                 remotion/public/drone-overview.png remotion/public/drone-main.png; do
+          if [ ! -s "$f" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$f"; then
+            echo "Missing input data for $f." >&2
+            echo "Run just media (it regenerates every input in order)," >&2
+            echo "and git lfs pull for the LFS inputs." >&2
+            exit 1
+          fi
+        done
+        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
+        cd logo
+        # Same Nix-browser/ffmpeg wiring as `logo-intro` (see
+        # logo/remotion/README.md for the manual equivalent). On Linux the Nix
+        # chrome-headless-shell renders the frames; on other platforms Remotion
+        # manages its own browser.
+        mkdir -p /tmp/remotion-nix-bin
+        ln -sf "$(dirname "$(command -v ffmpeg)")/ffmpeg" /tmp/remotion-nix-bin/ffmpeg
+        ln -sf "$(dirname "$(command -v ffmpeg)")/ffprobe" /tmp/remotion-nix-bin/ffprobe
+        EXTRA=()
+        if [ "$(uname -s)" = Linux ]; then
+          for candidate in "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
+            if [ -x "$candidate" ]; then BROWSER="$candidate"; fi
+          done
+          if [ -z "''${BROWSER:-}" ]; then
+            echo "chrome-headless-shell not found in $PLAYWRIGHT_BROWSERS_PATH" >&2
+            exit 1
+          fi
+          EXTRA+=(--browser-executable="$BROWSER" --gl=swiftshader)
+          if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
+            ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
+            EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
+          fi
+        fi
+        npm run -s remotion:render -- SocialReveal "renders/video/rhizome-remotion-social.mp4" \
+          --crf=14 "''${EXTRA[@]}"
+        STILL_DIR=$(mktemp -d)
+        trap 'rm -rf "$STILL_DIR"' EXIT
+        npm run -s remotion:still -- SocialReveal "$STILL_DIR/still.png" \
+          --frame=239 --image-format=png "''${EXTRA[@]}"
+        ffmpeg -y -i "$STILL_DIR/still.png" -vf scale=1920:-1 -q:v 3 \
+          "renders/video/rhizome-remotion-social.jpg"
+      '';
+    };
+
+    # Regenerates every brand image/video in dependency order: logo SVGs +
+    # favicons (`assets`), app screenshots (`logo-social-shots`), intro videos
+    # (`logo-intro`, plus the `public/intro-light.mp4` copy SocialReveal embeds),
+    # then the social-preview video + poster (`logo-social`). Needs the wasm
+    # package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
+    # Not run in CI: video encodes aren't byte-reproducible, so they can't be
+    # freshness-checked (see `logo-intro`). VRT baselines are excluded on
+    # purpose: `vrt-accept` needs human review of every diff, so it must never
+    # run unattended inside a chain.
+    media = write {
+      name = "media";
+      runtimeInputs = taskInputs.media;
+      text = ''
+        set -euo pipefail
+        echo "== assets (SVGs + favicons)"
+        ${scripts.assets}/bin/assets
+        echo "== logo-social-shots (drone screenshots)"
+        ${scripts.logo-social-shots}/bin/logo-social-shots
+        echo "== logo-intro (intro videos)"
+        ${scripts.logo-intro}/bin/logo-intro
+        # SocialReveal embeds this copy of the light intro (see
+        # logo/remotion/README.md), so refresh it after re-rendering.
+        cp logo/renders/video/rhizome-intro-light.mp4 logo/remotion/public/intro-light.mp4
+        echo "== logo-social (social preview video + poster)"
+        ${scripts.logo-social}/bin/logo-social
       '';
     };
 

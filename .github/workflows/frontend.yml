@@ -202,7 +202,8 @@ jobs:
   # Visual regression tests over every Storybook story (web/vrt). Split out
   # of `e2e` so a story diff doesn't queue behind the full browser suite. The
   # static diff gallery is kept as an artifact for post-failure inspection.
-  # Also runs `just assets` right after and fails if it changes anything.
+  # Also re-runs the SVG/favicon generation (`assets-verify`) right after
+  # and fails if it changes anything.
   visual-regressions:
     needs: wasm
     runs-on: ubuntu-latest
@@ -233,9 +234,11 @@ jobs:
       # storybook-static/ alone (see vrt/serve.ts).
       - run: nix run .#vrt
 
-      # Generated graphics (logo SVGs, favicons, social preview) must match
-      # what `just assets` produces: regenerate them and fail if anything in
-      # the repo changed (see `assets-verify` in nix/tasks.nix).
+      # Generated graphics (logo SVGs, favicons) must match what the `assets`
+      # Nix script produces: regenerate them and fail if anything in the repo
+      # changed (see `assets-verify` in nix/tasks.nix). Videos and the social
+      # preview are excluded (not byte-reproducible): refresh them with
+      # `just media`.
       - run: nix run .#assets-verify
 
       # Static diff gallery: download, unzip, open index.html.

@@ -5,8 +5,8 @@
 // shots feed the Remotion SocialReveal composition and the reveal video.
 // Nothing is mocked: these are the app's own pixels.
 //
-// Run through `just logo-social-shots`: it starts the dev server and provides
-// Chromium.
+// Run through `just media` (the `logo-social-shots` step): it starts the dev
+// server and provides Chromium.
 //
 //   node src/social-shots.mjs --url http://localhost:5199 --outdir remotion/public
 

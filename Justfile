@@ -160,31 +160,25 @@ vrt-quick *args:
 vrt-accept *args:
     nix run .#vrt-accept -- {{args}}
 
-# Regenerates all declaratively generated graphics: the logo SVGs
-# (mark and lockup in logo/remotion/public/, construction drawing in
-# logo/renders/molecule/) and the favicons.
-assets:
-    nix run .#assets
-
-# Fails if the committed logo SVGs and favicons differ from what `assets`
-# generates. CI runs the same check in the visual-regressions job.
+# Fails if the committed logo SVGs and favicons differ from what the `assets`
+# Nix script generates, without modifying the tree. CI runs the same check
+# (via `assets-verify`) in the visual-regressions job.
 assets-check:
     nix run .#assets-check
-
-# Renders the logo intro animation (Full HD MP4, 5 s, light + dark) and its
-# poster stills into logo/renders/video/ via the Intro Remotion composition.
-logo-intro:
-    nix run .#logo-intro
 
 # Regenerates the examples table in examples/README.md from each example's
 # `project` block (`full_name`, `description`). `just test` fails when stale.
 examples-readme:
     nix run .#examples-readme
 
-# Re-captures those screenshots from the running app (drone example).
-# Run `just wasm` first.
-logo-social-shots *args:
-    nix run .#logo-social-shots -- {{args}}
+# Regenerates all brand media in dependency order: logo SVGs + favicons,
+# drone screenshots, intro videos, then the social-preview video + poster.
+# The granular steps live on as Nix building blocks (`nix run .#assets`,
+# etc.) composed by the `media` script in nix/tasks.nix; this recipe is the
+# single user-facing entry point. VRT baselines are excluded: `vrt-accept`
+# needs human review per diff.
+media: wasm
+    nix run .#media
 
 # Starts a dev server. If you're an AI, never use this. It will just hang forever.
 dev: wasm
