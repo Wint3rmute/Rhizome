@@ -10,8 +10,10 @@
   // book-example embed used to duplicate; hosts keep chrome, empty/crash
   // states, and hover/navigation callbacks.
   import { untrack } from "svelte";
+  import { getTransitionMs } from "../../../../TransitionState.svelte";
   import { fitCamera, sceneBounds } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
+  import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
   import type { DiagramNode, DiagramScene } from "./scene";
   import { createDiagramTransition } from "./transition.svelte";
   import {
@@ -28,6 +30,7 @@
     onNodeClick,
     onNodeHover,
     gridVisible = false,
+    cinematic = DEFAULT_CINEMATIC,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -46,6 +49,11 @@
      * read-only hosts (book example) keep their plain backdrop; explore and
      * inventory opt in and wire it to the minimal toolbar. */
     gridVisible?: boolean;
+    /** Cinematic tilt (Viewer panel). Defaults off so existing read-only
+     * hosts keep their flat picture; explore opts in and wires it to the
+     * re-used panel. Applied exactly like the modeling canvas: the tilt
+     * lands on the <svg> as CSS vars, the slab offset as node geometry. */
+    cinematic?: CinematicOptions;
   } = $props();
 
   const gridPatterns = buildGraduatedGridPatterns(
@@ -109,10 +117,15 @@
   bind:clientHeight={viewportHeight}
 >
   <svg
+    class="diagram-stage"
     width="100%"
     height="100%"
     viewBox="{stage.camera.x} {stage.camera.y} {Math.max(viewportWidth, 1) /
       stage.camera.zoom} {Math.max(viewportHeight, 1) / stage.camera.zoom}"
+    class:diagram-cinematic={cinematic.enabled}
+    style="--cinematic-ms: {getTransitionMs()}ms; {cinematic.enabled
+      ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
+      : ''}"
   >
     <defs>
       {#each gridPatterns as pattern (pattern.id)}
@@ -176,6 +189,9 @@
       frozen={stage.settling}
       {onNodeClick}
       {onNodeHover}
+      extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
+      extrusionOpacity={cinematic.slabOpacity}
+      extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
     />
   </svg>
 </div>

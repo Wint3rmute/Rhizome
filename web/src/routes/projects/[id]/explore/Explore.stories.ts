@@ -115,6 +115,15 @@ export const Desktop: Story = {
     viewport: { defaultViewport: "responsive" },
   },
   loaders: [ensureSeededProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The Viewer (cinematic) panel is re-used from modeling/ in the explore
+    // sidebar: present, toggle off by default.
+    const panel = await canvas.findByTestId("viewer-panel");
+    await expect(
+      within(panel).getByTestId("viewer-cinematic-toggle"),
+    ).not.toBeChecked();
+  },
 };
 
 export const MobileManyDiagrams: Story = {

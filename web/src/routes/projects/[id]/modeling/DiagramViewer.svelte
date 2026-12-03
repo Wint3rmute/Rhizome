@@ -31,6 +31,7 @@
   import type { DiagramStaticBox, DiagramStaticPort } from "./types";
   import { staticPortsByIndex } from "../../../../modelView";
   import { buildReadOnlyScene, type DiagramNode } from "./scene";
+  import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
   import DiagramSceneView from "./DiagramSceneView.svelte";
 
   export interface DiagramView {
@@ -56,6 +57,7 @@
     whenMissing,
     children,
     gridVisible = false,
+    cinematic = DEFAULT_CINEMATIC,
   }: {
     projectId?: string | null;
     /** Path relative to `views/`, e.g. `overview.hcl`. */
@@ -83,6 +85,10 @@
     children?: Snippet<[DiagramView]> | undefined;
     /** Whether the background grid is drawn. Explore and inventory bind this to their minimal toolbar. */
     gridVisible?: boolean;
+    /** Cinematic tilt, forwarded to the scene view. Defaults off so
+     * inventory, embed and book previews keep their flat picture; explore
+     * opts in and wires it to the re-used Viewer panel. */
+    cinematic?: CinematicOptions;
   } = $props();
 
   let sceneView = $state<{ zoomToFill: () => void } | undefined>(undefined);
@@ -339,6 +345,7 @@
       onNodeClick={clickable ? onnodeclick : undefined}
       onNodeHover={onnodehover}
       {gridVisible}
+      {cinematic}
     />
   {/if}
   {#if hoveredDoc && hoverPos}

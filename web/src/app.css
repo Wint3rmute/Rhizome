@@ -1514,10 +1514,11 @@ body.pane-dragging * {
 
     /* ── Cinematic view ──────────────────────────────────────────────
        Orthogonal-ish isometric tilt for gallery-style diagrams. Applied
-       to the modeling canvas <svg> via `diagram-cinematic`; values arrive
-       as CSS vars from the Viewer section. No perspective = orthographic
-       (no vanishing point). Hit-testing skews under the tilt, so it suits
-       screenshots over editing. */
+       to the modeling canvas and scene-viewer <svg>s via
+       `diagram-cinematic`; values arrive as CSS vars from the Viewer
+       section. No perspective = orthographic (no vanishing point).
+       Hit-testing skews under the tilt, so it suits screenshots over
+       editing. */
     /* Slab color: translucent black on light grounds, white on dark ones.
        Opacity comes from the Viewer slider. */
     [data-theme="light"] {
@@ -1528,7 +1529,8 @@ body.pane-dragging * {
     [data-theme="netrunner"] {
       --cinematic-slab: #ffffff;
     }
-    [data-testid="diagram-canvas"] {
+    [data-testid="diagram-canvas"],
+    .diagram-stage {
       /* Stays on the base element so both directions animate: removing
          `.diagram-cinematic` drops the transform but keeps this. Duration
          follows the Settings view-transition time (500ms fallback =
@@ -1537,7 +1539,8 @@ body.pane-dragging * {
       transition: transform var(--cinematic-ms, 500ms) ease;
     }
     @media (prefers-reduced-motion: reduce) {
-      [data-testid="diagram-canvas"] {
+      [data-testid="diagram-canvas"],
+      .diagram-stage {
         transition: none;
       }
     }

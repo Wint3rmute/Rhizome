@@ -130,3 +130,40 @@ test("panning follows the pointer under the cinematic tilt and scale", async ({
     })
     .toBeLessThan(2);
 });
+
+test("explore/ re-uses the viewer panel to drive the cinematic tilt", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E explore cinematic",
+  );
+  await page.goto(`/projects/${id}/explore`);
+  await skipTourIfPresent(page);
+
+  // The modeling Viewer section is re-used in the explore sidebar.
+  const panel = page.getByTestId("viewer-panel");
+  await expect(panel).toBeVisible();
+  const toggle = page.getByTestId("viewer-cinematic-toggle");
+  await expect(toggle).not.toBeChecked();
+
+  // The scene <svg> is the first one in the canvas: node icons nest inside
+  // it, the text-only toolbar adds none.
+  const stage = page.getByTestId("explore-canvas").locator("svg").first();
+  await expect(stage).not.toHaveClass(/diagram-cinematic/);
+
+  await expect(toggle).toBeEnabled();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  await expect(stage).toHaveClass(/diagram-cinematic/);
+  await expect(stage).toHaveAttribute("style", /--cinematic-rx: 45deg/);
+  await expect
+    .poll(() => stage.evaluate((el) => getComputedStyle(el).transform))
+    .not.toBe("none");
+
+  const slabs = page
+    .getByTestId("explore-canvas")
+    .getByTestId("diagram-node-slab");
+  await expect(slabs.first()).toBeVisible();
+});
