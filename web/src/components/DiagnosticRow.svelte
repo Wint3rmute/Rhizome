@@ -5,8 +5,8 @@
   const errorIcon = builtin("x");
   const warningIcon = builtin("triangle-exclamation-point");
   // One diagnostic row, in the app's canonical status-bar format: a severity
-  // glyph, the code as a monospace link to its SPEC page, where it points
-  // (`system.hcl:14`, when the caller passes a location), and the Markdown
+  // glyph, where it points (`system.hcl:14`, when the caller passes a
+  // location), the code as a monospace link to its SPEC page, and the Markdown
   // message (truncated, with the full text in the tooltip). Extracted from the
   // bottom DiagnosticsStatusBar's expanded panel and shared with the book
   // embed's VerdictPanel so both surfaces render identical rows.
@@ -43,15 +43,6 @@
   >
     <Icon icon={isError ? errorIcon : warningIcon} class="h-3.5 w-3.5" />
   </span>
-  <a
-    class="link underline shrink-0 font-mono text-xs"
-    target="_blank"
-    rel="external noopener noreferrer"
-    href={specUrl(diagnostic.code)}
-    title={`Open the ${diagnostic.code} spec`}
-  >
-    {diagnostic.code}
-  </a>
   {#if location?.href}
     <a
       class="link link-hover shrink-0 font-mono text-xs text-base-content/60"
@@ -69,6 +60,15 @@
       {location.label}
     </span>
   {/if}
+  <a
+    class="link underline shrink-0 font-mono text-xs"
+    target="_blank"
+    rel="external noopener noreferrer"
+    href={specUrl(diagnostic.code)}
+    title={`Open the ${diagnostic.code} spec`}
+  >
+    {diagnostic.code}
+  </a>
   <span class="truncate min-w-0 flex-1" title={diagnostic.message}>
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
     {@html renderMarkdownInline(diagnostic.message)}

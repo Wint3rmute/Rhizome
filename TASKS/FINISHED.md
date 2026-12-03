@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Rework order of symbols in diagnostics page
+
+- **Row (`web/src/components/DiagnosticRow.svelte`):** location (`system.hcl:14`) now renders before the code link, so rows read icon, location, code, message (was icon, code, location, message). Comment updated; truncation/tooltip unchanged. `VerdictPanel` (no location) still renders code then message.
+- **Bar comment (`web/src/components/DiagnosticsStatusBar.svelte`):** panel description updated to severity glyph, location, code link, message.
+- **Story (`web/src/components/DiagnosticsStatusBar.stories.ts`, `Expanded` play):** pins the new order — location child index 1, code index 2 with a location (index 1 without), code link found by `/^[EW]\d+$/` instead of first link.
+- **Checks:** `DiagnosticsStatusBar.stories.ts` 8 passed standalone, `lint-frontend` clean (prettier, eslint, svelte-check). e2e/VRT left to CI.
+
+---
+
 ## Task - Move toast notifications to upper-right
 
 - **Container (`web/src/components/ToastContainer.svelte`):** `fixed right-4 bottom-12` → `fixed right-4 top-12`, so toasts float at the top right below the 36px navbar instead of the bottom right above the diagnostics strip. Width (340px), visual style and `z-50` untouched; comment updated (`bottom right` → `top right`). (The task text said upper-left; corrected to upper-right on review.)
