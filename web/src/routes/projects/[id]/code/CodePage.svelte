@@ -123,7 +123,9 @@
   });
 
   let content = $state("");
-  let loadedPath: string | null = null;
+  // State (not a plain binding): the Problems panel and the markers read
+  // it reactively, so file switches must propagate to them.
+  let loadedPath = $state<string | null>(null);
   let lastWrittenContent = "";
   let fileLoaded = $state(false);
 

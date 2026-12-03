@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import init from "rhizome";
 import type { Project } from "../../../../vfs/types";
 import { projectSlug } from "../../../../vfs/slug";
@@ -99,6 +99,43 @@ async function ensureCodeProject(): Promise<Project> {
   ]);
 }
 
+// A project whose files warn: a model file missing its full names (W004 on
+// the system, W001 + W004 on the definition) and a view naming a component
+// that does not exist (W016). Warnings only — an error would clear the model
+// and skip view validation, hiding the view row this story pins.
+const PROBLEMS_PROJECT_NAME = "Code problems story";
+const PROBLEMS_PROJECT_ID = projectSlug(PROBLEMS_PROJECT_NAME);
+
+const BROKEN_HCL = `system "broken" {
+}
+
+component "lonely" {
+}
+`;
+
+const BROKEN_VIEW_HCL = `view "view-broken" {
+  system = "broken"
+  node "broken/ghost" {
+  }
+}
+`;
+
+async function ensureProblemsProject(): Promise<Project> {
+  await init();
+  codePanes.forget();
+  const existing = await projectStore.listProjects();
+  const stale = existing.find(
+    (candidate) => candidate.id === PROBLEMS_PROJECT_ID,
+  );
+  if (stale !== undefined) {
+    await projectStore.deleteProject(stale.id);
+  }
+  return await createProjectWithFiles(PROBLEMS_PROJECT_NAME, [
+    { path: "broken.hcl", content: BROKEN_HCL },
+    { path: "views/view-broken.hcl", content: BROKEN_VIEW_HCL },
+  ]);
+}
+
 const meta = {
   title: "Pages/Code",
   component: CodePage,
@@ -173,5 +210,53 @@ export const Default: Story = {
       canvas.getByRole("button", { name: "main.hcl" }),
     ).toBeVisible();
     await expect(canvas.getByText("battery.md")).toBeVisible();
+  },
+};
+
+// The file-scoped Problems panel: the open file's diagnostics as rows, and
+// the same for a view file (view diagnostics point at blocks the same way
+// model ones do). The seeded files warn only — an error would clear the
+// model and skip view validation, hiding the view row this story pins.
+export const WithProblems: Story = {
+  args: {
+    projectId: PROBLEMS_PROJECT_ID,
+  },
+  loaders: [ensureProblemsProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("heading", { name: "Files" }),
+    ).toBeVisible();
+    const textarea = await canvas.findByLabelText(EDITOR_CONTENT);
+    const editor = textarea.closest(".monaco-editor");
+    if (!editor) throw new Error("the textarea should sit in a .monaco-editor");
+    // The model file's diagnostics surface as glyph-margin icons: W004 on
+    // the system and the definition, W001 on the non-leaf definition.
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "broken.hcl" }),
+    );
+    await waitFor(() => {
+      void expect(editor.textContent).toMatch(/system "broken"/);
+    });
+    await waitFor(() => {
+      const glyphs = editor.querySelectorAll(
+        ".glyph-margin-widgets .codicon-warning",
+      );
+      void expect(glyphs.length).toBeGreaterThan(0);
+    });
+    // The view file's unknown node (W016) gets the same treatment — view
+    // parity for the margin icons.
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "view-broken.hcl" }),
+    );
+    await waitFor(() => {
+      void expect(editor.textContent).toMatch(/view "view-broken"/);
+    });
+    await waitFor(() => {
+      const glyphs = editor.querySelectorAll(
+        ".glyph-margin-widgets .codicon-warning",
+      );
+      void expect(glyphs).toHaveLength(1);
+    });
   },
 };

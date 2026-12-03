@@ -149,6 +149,20 @@
       value = created.getValue();
     });
 
+    // Clicking a glyph-margin icon jumps the cursor there — the gutter
+    // equivalent of following a diagnostic's `file:line` link.
+    const mouse_listener = created.onMouseDown((event) => {
+      if (
+        event.target.type ===
+          monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
+        event.target.position
+      ) {
+        created.setPosition(event.target.position);
+        created.revealLineNearTop(event.target.position.lineNumber);
+        created.focus();
+      }
+    });
+
     // Hover for diagnostic lines (e.g. the compiler reference doc). The
     // callback is read untracked at hover time: callers pass a fresh closure
     // every render, and tracking it would rebuild the editor per keystroke.
@@ -179,6 +193,7 @@
     return () => {
       theme_observer.disconnect();
       on_content_changed.dispose();
+      mouse_listener.dispose();
       hover_provider.dispose();
       created.dispose();
       editor = undefined;
@@ -201,10 +216,37 @@
   });
 
   // Reactive markers (e.g. compiler diagnostics for the open file): the
-  // editor and its model stay alive, only the squiggles refresh.
+  // editor and its model stay alive, only the squiggles refresh. The same
+  // markers also drive glyph-margin icons (Monaco codicons, colored below)
+  // with the hover content, and the margin lane only takes space while at
+  // least one marker exists — clean files keep the full editor width.
+  let glyphIds: string[] = [];
   $effect(() => {
     const model = editor?.getModel();
-    if (model) monaco.editor.setModelMarkers(model, "rhizome", markers);
+    if (!model) return;
+    monaco.editor.setModelMarkers(model, "rhizome", markers);
+    editor?.updateOptions({ glyphMargin: markers.length > 0 });
+    const hover = untrack(() => hoverForLine);
+    glyphIds = model.deltaDecorations(
+      glyphIds,
+      markers.map((marker) => ({
+        range: new monaco.Range(
+          marker.startLineNumber,
+          1,
+          marker.startLineNumber,
+          1,
+        ),
+        options: {
+          glyphMarginClassName:
+            marker.severity === 8
+              ? "codicon codicon-error rhizome-glyph-error"
+              : "codicon codicon-warning rhizome-glyph-warning",
+          glyphMarginHoverMessage: hover?.(marker.startLineNumber) ?? {
+            value: marker.message,
+          },
+        },
+      })),
+    );
   });
 </script>
 
