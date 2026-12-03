@@ -59,6 +59,7 @@
 
 ### Fix
 
+- **web**: keep Code page glyphs and markers across content loads
 - **core**: satisfy clippy for delete split
 - **server**: update MCP tool list gates for definition rename
 - **web**: move toast notifications to upper-right
