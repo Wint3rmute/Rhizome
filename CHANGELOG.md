@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: show diagnostic location before code in diagnostics list
 - **web**: add cinematic viewer controls to the explore view
 - **web**: open command palette with Ctrl/Cmd-K
 - **web**: show palette shortcut hint in navbar
