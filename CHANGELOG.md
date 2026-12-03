@@ -71,6 +71,7 @@
 
 ### Refactor
 
+- **core**: rename mutation modules to match ops
 - **web**: place toolbar kbd hints inline in extra-small size
 - **web**: keep bordered kbd chips in toolbar corners
 - **web**: make toolbar shortcut hints corner-style like Excalidraw
