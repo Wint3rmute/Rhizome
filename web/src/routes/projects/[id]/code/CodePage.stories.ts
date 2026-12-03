@@ -213,6 +213,12 @@ export const Default: Story = {
   },
 };
 
+// Monaco renders spaces as no-break spaces (U+00A0) in the view-line DOM,
+// so `textContent` never contains a plain U+0020. Normalize before matching.
+function editorText(editor: Element): string {
+  return editor.textContent.replace(/\u00a0/g, " ");
+}
+
 // The file-scoped Problems panel: the open file's diagnostics as rows, and
 // the same for a view file (view diagnostics point at blocks the same way
 // model ones do). The seeded files warn only — an error would clear the
@@ -236,7 +242,7 @@ export const WithProblems: Story = {
       await canvas.findByRole("button", { name: "broken.hcl" }),
     );
     await waitFor(() => {
-      void expect(editor.textContent).toMatch(/system "broken"/);
+      void expect(editorText(editor)).toMatch(/system "broken"/);
     });
     await waitFor(() => {
       const glyphs = editor.querySelectorAll(
@@ -250,7 +256,7 @@ export const WithProblems: Story = {
       await canvas.findByRole("button", { name: "view-broken.hcl" }),
     );
     await waitFor(() => {
-      void expect(editor.textContent).toMatch(/view "view-broken"/);
+      void expect(editorText(editor)).toMatch(/view "view-broken"/);
     });
     await waitFor(() => {
       const glyphs = editor.querySelectorAll(
