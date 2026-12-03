@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 rhizome-core          = { path = "../rhizome-core" }
+rhizome-lsp           = { path = "../rhizome-lsp" }
 rhizome-server        = { path = "../rhizome-server" }
 anyhow              = "1"
 walkdir             = "2"
