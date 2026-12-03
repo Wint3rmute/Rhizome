@@ -145,9 +145,9 @@
          a panel over the page rather than as more page.
 
          The list is VS Code's Problems panel, not a stack of alert badges:
-         one dense row per diagnostic — severity glyph, the code as a
-         monospace underlined link to its spec page, then the message
-         (truncated, full text in a tooltip). Rows are
+         one dense row per diagnostic — severity glyph, where it points
+         (`system.hcl:14`), the code as a monospace underlined link to its
+         spec page, then the message (truncated, full text in a tooltip). Rows are
          list items rather than `role="alert"`s: the panel opens on demand
          and its contents are a list to scan, and an alert role would
          announce every row on expand.

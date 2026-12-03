@@ -280,30 +280,32 @@ export const Expanded: Story = {
     canvasElement.prepend(page);
 
     await userEvent.click(await bar.findByRole("button"));
-    // One row per diagnostic; each row reads icon, then code, then (when it
-    // has one) its location, then message — the code is the monospace
+    // One row per diagnostic; each row reads icon, then (when it has one)
+    // its location, then code, then message — the code is the monospace
     // underlined link to its spec page.
     const rows = await bar.findAllByRole("listitem");
     await expect(rows).toHaveLength(3);
     for (const row of rows) {
-      const [link] = within(row).getAllByRole("link");
-      if (!link) throw new Error("every row links its code");
-      await expect(link).toHaveTextContent(/^[EW]\d+$/);
-      // Icon, then code: the code link is the row's second element child.
+      const codeLink = within(row).getByRole("link", { name: /^[EW]\d+$/ });
+      await expect(codeLink).toHaveTextContent(/^[EW]\d+$/);
+      // Icon, then location (when present), then code: the code link is the
+      // row's third element child with a location, second without one.
       const children = Array.from(row.children);
-      await expect(children.indexOf(link)).toBe(1);
-      const style = getComputedStyle(link);
+      const hasLocation =
+        within(row).queryByTestId("diagnostic-location") !== null;
+      await expect(children.indexOf(codeLink)).toBe(hasLocation ? 2 : 1);
+      const style = getComputedStyle(codeLink);
       await expect(style.textDecorationLine).toContain("underline");
       await expect(style.fontFamily.toLowerCase()).toContain("mono");
     }
-    // The location sits between the code and the message and opens the Code
-    // page at its line; a diagnostic without a file has none.
+    // The location sits before the code and opens the Code page at its line;
+    // a diagnostic without a file has none.
     const [first, , last] = rows;
     if (!first || !last) throw new Error("three rows expected");
     const location = within(first).getByRole("link", {
       name: "system.hcl:14",
     });
-    await expect(Array.from(first.children).indexOf(location)).toBe(2);
+    await expect(Array.from(first.children).indexOf(location)).toBe(1);
     await expect(location).toHaveAttribute(
       "href",
       `${CODE_HREF}?file=system.hcl&line=14`,
