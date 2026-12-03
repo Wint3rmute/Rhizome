@@ -14,7 +14,7 @@
     "Clicking a node in an **Inventory** diagram preview focuses that component, just like clicking its card — **Back/Forward** walk through your clicks.",
     "**Inventory** and **Modeling** put the open view or entity in the **URL**, so you can bookmark or share exactly what you see.",
     "Use **Embed Diagram** in **Modeling** to get a shareable read-only link with pan/zoom and an “Open in Rhizome” back-link.",
-    "Modeling tools — **Snap to Grid**, **+ System**, **+ Component**, **+ Note**, **Auto Layout**, grid toggle, **Zoom to Fill**, **Reset View** — live in the top-center toolbar.",
+    "Modeling tools — **Snap to Grid**, **+ System**, **+ Component**, **+ Note**, **Auto Layout**, the **Grid** on/off swap, **Zoom to Fill** — live in the top-center toolbar.",
     "You can select nodes on the modeling canvas and nudge them with the **arrow keys** — one snap-grid step per press.",
     "Aim at the canvas and press `C` to spawn a new component or `N` to spawn a new note.",
     "**Right-click** anything in **Modeling** — components, connections, notes, or empty canvas — for actions like **Hide** (`H`), **New component** (`C`), **Zoom to fill** (`F`), or **Reset view** (`R`).",

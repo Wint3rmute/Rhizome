@@ -162,7 +162,7 @@ export const GridGraduationsEnabled: Story = {
 
     // The canvas (and its floating toolbar) mounts asynchronously: the page
     // first loads the project sources / diagram list, then renders the SVG.
-    await canvas.findByRole("button", { name: "Toggle Grid" });
+    await canvas.findByRole("button", { name: "Grid ON" });
 
     // Both graduation levels are declared as SVG patterns.
     const ids = patternIds(canvasElement);
@@ -199,12 +199,12 @@ export const GridToggledOff: Story = {
     const canvas = within(canvasElement);
 
     // Starts enabled, like the previous story.
-    await canvas.findByRole("button", { name: "Toggle Grid" });
+    await canvas.findByRole("button", { name: "Grid ON" });
     await expect(backgroundRect(canvasElement)?.getAttribute("fill")).toBe(
       "url(#Grid-g100)",
     );
 
-    const toggle = await canvas.findByRole("button", { name: "Toggle Grid" });
+    const toggle = await canvas.findByRole("button", { name: "Grid ON" });
     toggle.click();
     // With the grid hidden the background rect no longer references any
     // Grid pattern (its fill is "transparent"), so the helper finds none.
@@ -213,5 +213,7 @@ export const GridToggledOff: Story = {
     await waitFor(async () => {
       await expect(backgroundRect(canvasElement)).toBeNull();
     });
+    // The swap flips to OFF once the grid is hidden.
+    await canvas.findByRole("button", { name: "Grid OFF" });
   },
 };

@@ -395,7 +395,7 @@
     DEFAULT_SNAP_GRID_SIZE,
   );
 
-  // Whether the background grid is drawn. Toggled via the "Toggle Grid"
+  // Whether the background grid is drawn. Toggled via the "Grid" on/off
   // button; not persisted — it's a transient display preference, not part
   // of the saved diagram. Purely visual: the underlying rect stays in place
   // either way, since it's also the hit-target for panning/marquee-select on
@@ -5102,7 +5102,6 @@
         {autoLayoutRunning}
         onautolayout={readonly ? undefined : runAutoLayout}
         onzoomtofill={zoomToFill}
-        onresetview={readonly ? undefined : () => reset_view(editor_state)}
         onaddcomponent={readonly ? undefined : () => openCreateComponentModal()}
         onaddannotation={readonly ? undefined : () => addAnnotationHandler()}
       />
