@@ -483,7 +483,7 @@ test("no project open means no palette", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("Control+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-  await page.keyboard.press("Control+Shift+p");
+  await page.keyboard.press("Control+Shift+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
 });
 
