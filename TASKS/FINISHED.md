@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Change default `rhizome` command behavior
+
+- **Binary (`crates/rhizome-cli/src/main.rs`):** bare `rhizome` with no arguments delegates to Clap's own `--help` handling (`Cli::parse_from(["rhizome", "--help"])`), so stdout and exit 0 match `rhizome --help` byte-for-byte. Clap's `arg_required_else_help` was avoided because it exits 2 on stderr. `rhizome <path>` and flag invocations still default to `build`.
+- **Tests:** new `bare_invocation_shows_help_like_help_flag` integration test spawns the binary with no args vs `--help`, asserting exit 0, identical stdout, and `Usage:` content — red→green.
+- **Checks:** `nix run .#test-rust` green (incl. 6 CLI integration tests), `just lint` clean (clippy denies `unreachable!`, so no such macro), `just build` clean, full CI green on PR.
+
+---
+
 ## Task - Rename component definitions from the Inventory page
 
 - **Validation (`web/src/routes/projects/[id]/inventory/definitionName.ts`):** new `definitionNameProblem(name, taken)` mirroring `connectionNameProblem` — empty, `/`-containing and taken names are E000 ("Give the definition a name.", "cannot contain “/”.", "already exists"); free/unchanged is idle. Unit-tested red→green (`definitionName.test.ts`, 5 tests).

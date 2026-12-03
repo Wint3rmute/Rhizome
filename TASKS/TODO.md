@@ -16,11 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Change default `rhizome` command behavior
-
-Change the default `rhizome` command - by default, calling this with no
-arguments shall generate the help page, just like `rhizome --help`.
-
 ## Task - Architecture review of Rhizome LSP
 
 Recently, a coding agent added an LSP into the project, exposing it as a
