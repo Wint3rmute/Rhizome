@@ -58,6 +58,7 @@ export type WorkspaceAction =
       sourceLabel?: string | undefined;
     }
   | { type: "delete-component"; component: string }
+  | { type: "delete-instance"; component: string }
   | {
       type: "delete-connection";
       label: string;
@@ -168,8 +169,8 @@ export class WorkspaceHarness {
         await this.executeModelTransaction(
           `visual ${action.component}`,
           {
-            kind: "update_instance",
-            path: action.component,
+            kind: "update_component",
+            path: this.definitionFor(action.component),
             patch: {
               ...(action.color === undefined ? {} : { color: action.color }),
               ...(action.border === undefined ? {} : { border: action.border }),
@@ -219,6 +220,14 @@ export class WorkspaceHarness {
         await this.executeModelTransaction(
           `delete ${action.component}`,
           { kind: "delete_component", path: action.component },
+          undefined,
+          true,
+        );
+        return;
+      case "delete-instance":
+        await this.executeModelTransaction(
+          `delete ${action.component}`,
+          { kind: "delete_instance", path: action.component },
           undefined,
           true,
         );
@@ -343,7 +352,7 @@ export class WorkspaceHarness {
         if (op.kind === "create_component" && result.path) {
           this.#layout.set(result.path, { x: 100, y: 100 });
         }
-        if (op.kind === "delete_component") {
+        if (op.kind === "delete_component" || op.kind === "delete_instance") {
           const deleted = (op as { path: string }).path;
           this.#layout.delete(deleted);
           if (this.#selectedKey === deleted) this.#selectedKey = null;
@@ -524,13 +533,27 @@ export class WorkspaceHarness {
     if (!selectedKey) throw new Error("No component selected");
     const applied = await this.executeModelTransaction(
       `visual ${selectedKey}`,
-      { kind: "update_instance", path: selectedKey, patch },
+      {
+        kind: "update_component",
+        path: this.definitionFor(selectedKey),
+        patch,
+      },
       selectedKey,
     );
     if (!applied) {
       const primary = await this.primaryHclFile();
       throw new Error(`Component ${selectedKey} not found in ${primary}`);
     }
+  }
+
+  /**
+   * The definition label a visual edit lands on. Instances share their
+   * definition's body, so `update_component` takes the bare definition
+   * label, not the instance key.
+   */
+  private definitionFor(key: string): string {
+    const index = this.#componentKeys.indexOf(key);
+    return this.#components[index]?.source ?? key;
   }
 
   private async primaryHclFile(): Promise<string> {

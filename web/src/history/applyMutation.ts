@@ -68,7 +68,7 @@ export type ModelMutationOp =
       ports?: PortData[];
     }
   | {
-      kind: "reparent_component";
+      kind: "reparent_instance";
       sourcePath: string;
       targetParentPath: string;
     }
@@ -82,9 +82,10 @@ export type ModelMutationOp =
       label: string;
       newLabel: string;
     }
-  | { kind: "update_instance"; path: string; patch: Partial<ComponentData> }
+  | { kind: "update_component"; path: string; patch: Partial<ComponentData> }
   | { kind: "update_system"; path: string; patch: SystemPatch }
   | { kind: "delete_component"; path: string }
+  | { kind: "delete_instance"; path: string }
   | { kind: "delete_system"; path: string }
   | {
       // A connection together with the ports it ends on (and optionally a

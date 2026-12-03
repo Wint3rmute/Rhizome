@@ -244,7 +244,7 @@ field loses focus. Escape puts the current name back.
 - The field refuses an empty name, a name with `/`, or one the component
   already uses. The error shows under the field and nothing is written.
 - Model and view rewrites are one undo step.
-- A full `ports` list update (`update_instance`) still replaces the list. One
+- A full `ports` list update (`update_component`) still replaces the list. One
   that drops a port a connection ends on is refused with E000 naming the
   connection, instead of the resolver's bare "has no port" error.
 

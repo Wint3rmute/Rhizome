@@ -134,7 +134,7 @@ describe("WorkspaceHarness", () => {
     const withCpu = workspace.snapshot().canonicalHcl;
 
     await workspace.dispatch({
-      type: "delete-component",
+      type: "delete-instance",
       component: createdKey,
     });
     workspace.assertInvariants();

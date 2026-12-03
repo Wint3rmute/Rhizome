@@ -194,7 +194,7 @@ describe("TransactionManager", () => {
       snapshot: () => mem.store.get("system.hcl") ?? "",
       apply: async () => {
         const result = await applyModelMutation(mem, "system.hcl", baseline, {
-          kind: "delete_component",
+          kind: "delete_instance",
           path: "main/cpu",
         });
         if (!result.applied) return false;

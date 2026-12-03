@@ -308,10 +308,10 @@ struct RenameConnectionParams {
     new_label: String,
 }
 
-/// Arguments accepted by the `reparent_component` tool.
+/// Arguments accepted by the `reparent_instance` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct ReparentComponentParams {
+struct ReparentInstanceParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
@@ -323,7 +323,7 @@ struct ReparentComponentParams {
     target_parent_path: String,
 }
 
-/// Attribute patch for `update_instance`, mirroring
+/// Attribute patch for `update_component`, mirroring
 /// `rhizome_core::mutation::PatchJson`.
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 struct ComponentPatchJson {
@@ -367,9 +367,9 @@ struct SystemPatchJsonMcp {
     icon: Option<String>,
 }
 
-/// Arguments accepted by the `update_instance` tool.
+/// Arguments accepted by the `update_component` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
-struct UpdateInstanceParams {
+struct UpdateComponentParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
@@ -399,7 +399,18 @@ struct DeleteComponentParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
-    /// Definition label (bare) or placed instance path (e.g. `"demo/motor"`).
+    /// Bare top-level definition label.
+    #[schemars(length(min = 1))]
+    path: String,
+}
+
+/// Arguments accepted by the `delete_instance` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct DeleteInstanceParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Placed instance path (e.g. `"demo/motor"`).
     #[schemars(length(min = 1))]
     path: String,
 }
@@ -1200,20 +1211,20 @@ impl RhizomeMcp {
 
     /// Moves a placed instance between containers. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
-        name = "reparent_component",
+        name = "reparent_instance",
         title = "Move component",
         annotations(
             title = "Move component",
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Move a placed instance between containers (`ModelOp reparent_component`). `sourcePath` + `targetParentPath`. Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Move a placed instance between containers (`ModelOp reparent_instance`). `sourcePath` + `targetParentPath`. Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
-    async fn reparent_component(
+    async fn reparent_instance(
         &self,
-        params: Parameters<ReparentComponentParams>,
+        params: Parameters<ReparentInstanceParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let op = rhizome_core::mutation::ModelOp::Reparent {
+        let op = rhizome_core::mutation::ModelOp::ReparentInstance {
             source_path: params.0.source_path.clone(),
             target_parent_path: params.0.target_parent_path.clone(),
         };
@@ -1222,20 +1233,20 @@ impl RhizomeMcp {
 
     /// Patches a definition's attributes. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
-        name = "update_instance",
-        title = "Update instance",
+        name = "update_component",
+        title = "Update component",
         annotations(
-            title = "Update instance",
+            title = "Update component",
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Patch a component definition (`ModelOp update_instance`; instance paths redirect). `path` + `patch` (ports are a full replacement, so rename a port with `rename_port`; omit `protocol`/`role` to keep a proxy inferred, writing them onto a delegated port is refused with E022 (delegation shape)). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Patch a top-level definition (`ModelOp update_component`). `path` (bare label) + `patch` (ports are a full replacement; omit `protocol`/`role` to keep a proxy inferred, writing them onto a delegated port is refused with E022 (delegation shape)). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
-    async fn update_instance(
+    async fn update_component(
         &self,
-        params: Parameters<UpdateInstanceParams>,
+        params: Parameters<UpdateComponentParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let op = rhizome_core::mutation::ModelOp::UpdateInstance {
+        let op = rhizome_core::mutation::ModelOp::UpdateComponent {
             path: params.0.path.clone(),
             patch: component_patch_from_json(&params.0.patch),
         };
@@ -1267,7 +1278,7 @@ impl RhizomeMcp {
         Ok(self.run_mutation(params.0.project.clone(), op).await)
     }
 
-    /// Deletes a definition or a placed instance. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    /// Deletes a top-level component definition. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
         name = "delete_component",
         title = "Delete component",
@@ -1276,13 +1287,34 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Delete a component definition (bare label) or placed instance (e.g. `demo/motor`) (`ModelOp delete_component`). In-use definitions are refused. Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Delete a top-level definition by bare label (`ModelOp delete_component`). In-use definitions are refused. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn delete_component(
         &self,
         params: Parameters<DeleteComponentParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let op = rhizome_core::mutation::ModelOp::Delete {
+        let op = rhizome_core::mutation::ModelOp::DeleteComponent {
+            path: params.0.path.clone(),
+        };
+        Ok(self.run_mutation(params.0.project.clone(), op).await)
+    }
+
+    /// Deletes a placed instance. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    #[tool(
+        name = "delete_instance",
+        title = "Delete instance",
+        annotations(
+            title = "Delete instance",
+            destructive_hint = true,
+            idempotent_hint = true
+        ),
+        description = "Delete a placed instance by path (`ModelOp delete_instance`). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+    )]
+    async fn delete_instance(
+        &self,
+        params: Parameters<DeleteInstanceParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let op = rhizome_core::mutation::ModelOp::DeleteInstance {
             path: params.0.path.clone(),
         };
         Ok(self.run_mutation(params.0.project.clone(), op).await)
@@ -1876,13 +1908,14 @@ const fn tool_name_for_op(op: &rhizome_core::mutation::ModelOp) -> Option<&'stat
         rhizome_core::mutation::ModelOp::AddDefinition { .. } => Some("add_component_definition"),
         rhizome_core::mutation::ModelOp::AddInstance { .. } => Some("add_instance"),
         rhizome_core::mutation::ModelOp::CreateComponent { .. } => None,
-        rhizome_core::mutation::ModelOp::Reparent { .. } => Some("reparent_component"),
+        rhizome_core::mutation::ModelOp::ReparentInstance { .. } => Some("reparent_instance"),
         rhizome_core::mutation::ModelOp::RenameInstance { .. } => Some("rename_instance"),
         rhizome_core::mutation::ModelOp::RenameComponent { .. } => Some("rename_component"),
         rhizome_core::mutation::ModelOp::RenamePort { .. } => Some("rename_port"),
-        rhizome_core::mutation::ModelOp::UpdateInstance { .. } => Some("update_instance"),
+        rhizome_core::mutation::ModelOp::UpdateComponent { .. } => Some("update_component"),
         rhizome_core::mutation::ModelOp::UpdateSystem { .. } => Some("update_system"),
-        rhizome_core::mutation::ModelOp::Delete { .. } => Some("delete_component"),
+        rhizome_core::mutation::ModelOp::DeleteComponent { .. } => Some("delete_component"),
+        rhizome_core::mutation::ModelOp::DeleteInstance { .. } => Some("delete_instance"),
         rhizome_core::mutation::ModelOp::DeleteSystem { .. } => Some("delete_system"),
         rhizome_core::mutation::ModelOp::ConnectComponents { .. } => Some("connect_components"),
         rhizome_core::mutation::ModelOp::DeleteConnectionByLabel { .. } => {
@@ -2380,6 +2413,7 @@ mod tests {
                 "create_project",
                 "delete_component",
                 "delete_connection_by_label",
+                "delete_instance",
                 "delete_protocol",
                 "delete_system",
                 "edit_file",
@@ -2390,9 +2424,9 @@ mod tests {
                 "rename_connection",
                 "rename_instance",
                 "rename_port",
-                "reparent_component",
+                "reparent_instance",
+                "update_component",
                 "update_connection",
-                "update_instance",
                 "update_protocol",
                 "update_system",
             ]
@@ -2431,7 +2465,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 25, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 26, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2448,8 +2482,8 @@ mod tests {
             ("rename_instance", false, Some(true)),
             ("rename_port", false, Some(true)),
             ("rename_connection", false, Some(true)),
-            ("reparent_component", false, Some(true)),
-            ("update_instance", false, Some(true)),
+            ("reparent_instance", false, Some(true)),
+            ("update_component", false, Some(true)),
             ("update_system", false, Some(true)),
             ("update_connection", false, Some(true)),
             ("update_protocol", false, Some(true)),
@@ -2457,6 +2491,7 @@ mod tests {
             ("create_file", false, Some(true)),
             ("edit_file", false, Some(true)),
             ("delete_component", false, Some(true)),
+            ("delete_instance", false, Some(true)),
             ("delete_system", false, Some(true)),
             ("delete_connection_by_label", false, Some(true)),
             ("delete_protocol", false, Some(true)),
@@ -2505,7 +2540,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 25);
+        assert_eq!(tools.len(), 26);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -2556,10 +2591,11 @@ mod tests {
             "rename_instance",
             "rename_port",
             "rename_connection",
-            "reparent_component",
-            "update_instance",
+            "reparent_instance",
+            "update_component",
             "update_system",
             "delete_component",
+            "delete_instance",
             "delete_system",
             "delete_connection_by_label",
             "connect_components",
@@ -3581,7 +3617,7 @@ system "demo" {
             &app,
             &session,
             84,
-            "reparent_component",
+            "reparent_instance",
             json!({
                 "project": "demo",
                 "sourcePath": "demo/ghost",
@@ -3943,7 +3979,7 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_update_instance_applies_and_persists() {
+    async fn tools_call_update_component_applies_and_persists() {
         let tmp = tempfile::tempdir().unwrap();
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
@@ -3953,7 +3989,7 @@ system "demo" {
             &app,
             &session,
             90,
-            "update_instance",
+            "update_component",
             json!({ "project": "demo", "path": "cpu", "patch": { "full_name": "Central chip" } }),
         )
         .await;
@@ -3987,7 +4023,7 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_delete_component_applies_and_persists() {
+    async fn tools_call_delete_instance_applies_and_persists() {
         let tmp = tempfile::tempdir().unwrap();
         write_connected_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
@@ -3997,7 +4033,7 @@ system "demo" {
             &app,
             &session,
             92,
-            "delete_component",
+            "delete_instance",
             json!({ "project": "demo", "path": "demo/b" }),
         )
         .await;
@@ -4514,7 +4550,7 @@ system "demo" {
                 tags: None,
                 ports: None,
             },
-            ModelOp::Reparent {
+            ModelOp::ReparentInstance {
                 source_path: "s/i".to_owned(),
                 target_parent_path: "s".to_owned(),
             },
@@ -4526,7 +4562,7 @@ system "demo" {
                 path: "c".to_owned(),
                 new_label: "d".to_owned(),
             },
-            ModelOp::UpdateInstance {
+            ModelOp::UpdateComponent {
                 path: "c".to_owned(),
                 patch: PatchJson::default(),
             },
@@ -4534,7 +4570,10 @@ system "demo" {
                 path: "s".to_owned(),
                 patch: SystemPatchJson::default(),
             },
-            ModelOp::Delete {
+            ModelOp::DeleteComponent {
+                path: "c".to_owned(),
+            },
+            ModelOp::DeleteInstance {
                 path: "s/i".to_owned(),
             },
             ModelOp::DeleteSystem {
@@ -4596,7 +4635,7 @@ system "demo" {
                 ),
             }
         }
-        assert_eq!(mapped, 16, "every op except create_component must map");
+        assert_eq!(mapped, 17, "every op except create_component must map");
 
         // And every mapped name must actually be served on `/mcp`.
         let tmp = tempfile::tempdir().unwrap();
@@ -5612,13 +5651,13 @@ system "demo" {
             !add_def_text.contains("groovy"),
             "border enum must not contain free-form values: {add_def_text}"
         );
-        // And the update_instance patch carries the same enum.
-        let update_comp = by_name("update_instance");
+        // And the update_component patch carries the same enum.
+        let update_comp = by_name("update_component");
         let update_comp_text = serde_json::to_string(&update_comp["inputSchema"]).unwrap();
         for value in ["solid", "dashed", "dotted"] {
             assert!(
                 update_comp_text.contains(value),
-                "update_instance patch.border must enumerate `{value}`"
+                "update_component patch.border must enumerate `{value}`"
             );
         }
 

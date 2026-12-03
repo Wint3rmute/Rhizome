@@ -21,7 +21,7 @@ import type { ComponentData, PortData } from "./modelView";
 
 // The subset of a component's fields the UI can mutate through the inspector
 // / keyboard shortcuts. Kept as a plain object so it can be JSON-serialized
-// and diffed for the `update_instance` codegen.
+// and diffed for the `update_component` codegen.
 export type ComponentPatch = Partial<
   Pick<
     ComponentData,
@@ -122,9 +122,10 @@ export type ModelAction =
   | { op: "rename_component"; path: string; newLabel: string }
   | { op: "rename_port"; component: string; label: string; newLabel: string }
   | { op: "delete_component"; path: string }
+  | { op: "delete_instance"; path: string }
   | { op: "delete_system"; path: string }
-  | { op: "reparent_component"; sourcePath: string; targetParentPath: string }
-  | { op: "update_instance"; path: string; patch: ComponentPatch }
+  | { op: "reparent_instance"; sourcePath: string; targetParentPath: string }
+  | { op: "update_component"; path: string; patch: ComponentPatch }
   | { op: "update_system"; path: string; patch: SystemPatch }
   | {
       op: "connect_components";
@@ -271,17 +272,19 @@ function toMutationOp(action: ModelAction): unknown {
       };
     case "delete_component":
       return { kind: "delete_component", path: action.path };
+    case "delete_instance":
+      return { kind: "delete_instance", path: action.path };
     case "delete_system":
       return { kind: "delete_system", path: action.path };
-    case "reparent_component":
+    case "reparent_instance":
       return {
-        kind: "reparent_component",
+        kind: "reparent_instance",
         sourcePath: action.sourcePath,
         targetParentPath: action.targetParentPath,
       };
-    case "update_instance":
+    case "update_component":
       return {
-        kind: "update_instance",
+        kind: "update_component",
         path: action.path,
         patch: action.patch,
       };

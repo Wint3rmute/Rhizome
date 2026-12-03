@@ -248,7 +248,7 @@ system "home" {
     }
   });
 
-  it("reports instance updates against their definition", async () => {
+  it("reports definition updates by bare label; instance paths are idle", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
     const recorded: ModelAction[] = [];
@@ -261,19 +261,31 @@ system "home" {
         "system.hcl",
         fs.store.get("system.hcl") ?? "",
         {
-          kind: "update_instance",
-          path: "demo/a",
+          kind: "update_component",
+          path: "compA",
           patch: { full_name: "hot chip" },
         },
       );
       expect(result.applied).toBe(true);
       expect(fs.store.get("system.hcl")).toContain("hot chip");
-      // Body edits land on the reused definition, not the instance.
       expect(recorded).toContainEqual({
-        op: "update_instance",
+        op: "update_component",
         path: "compA",
         patch: { full_name: "hot chip" },
       });
+
+      // Instance paths are idle: definitions are patched by bare label.
+      const idle = await applyModelMutation(
+        fs,
+        "system.hcl",
+        fs.store.get("system.hcl") ?? "",
+        {
+          kind: "update_component",
+          path: "demo/a",
+          patch: { full_name: "hot chip" },
+        },
+      );
+      expect(idle.applied).toBe(false);
     } finally {
       unsubscribe();
     }
@@ -292,15 +304,15 @@ system "home" {
         "system.hcl",
         fs.store.get("system.hcl") ?? "",
         {
-          kind: "update_instance",
-          path: "demo/a",
+          kind: "update_component",
+          path: "compA",
           patch: { ports: [{ label: "p", role: "peer" }] },
         },
       );
       expect(result.applied).toBe(true);
       expect(fs.store.get("system.hcl")).toContain('port "p"');
       expect(recorded).toContainEqual({
-        op: "update_instance",
+        op: "update_component",
         path: "compA",
         patch: { ports: [{ label: "p", role: "peer" }] },
       });
@@ -315,7 +327,7 @@ system "home" {
     const baseline = fs.store.get("system.hcl") ?? "";
 
     const delInst = await applyModelMutation(fs, "system.hcl", baseline, {
-      kind: "delete_component",
+      kind: "delete_instance",
       path: "demo/b",
     });
     expect(delInst.applied).toBe(true);
@@ -705,13 +717,13 @@ system "home" {
     let baseline = fs.store.get("system.hcl") ?? "";
     const ops: ModelMutationOp[] = [
       {
-        kind: "update_instance",
-        path: "demo/a",
+        kind: "update_component",
+        path: "compA",
         patch: { ports: [{ label: "out", role: "peer" }] },
       },
       {
-        kind: "update_instance",
-        path: "demo/b",
+        kind: "update_component",
+        path: "compB",
         patch: { ports: [{ label: "in", role: "peer" }] },
       },
     ];
@@ -808,7 +820,7 @@ system "home" {
 
     // The connection in `demo` still uses `f/mcu`, so the delete is refused.
     const op: ModelMutationOp = {
-      kind: "delete_component",
+      kind: "delete_instance",
       path: "demo/f/mcu",
     };
     const refusal = checkModelMutation("system.hcl", baseline, op);
@@ -837,7 +849,7 @@ system "home" {
     baseline = fs.store.get("system.hcl") ?? "";
 
     const moved = await applyModelMutation(fs, "system.hcl", baseline, {
-      kind: "reparent_component",
+      kind: "reparent_instance",
       sourcePath: "demo/b",
       targetParentPath: "demo/sub",
     });

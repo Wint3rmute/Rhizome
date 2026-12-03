@@ -662,7 +662,7 @@
     }
   }
 
-  // The path is the definition's own label, which is what `update_instance`
+  // The path is the definition's own label, which is what `update_component`
   // expects for a top-level definition. A system label is not a component path
   // at all and would be refused, which is why systems go through
   // `handleSystemStyleChange` (`update_system`) instead.
@@ -670,7 +670,7 @@
 
   async function applyStyleOp(
     op:
-      | { kind: "update_instance"; patch: ComponentPatch }
+      | { kind: "update_component"; patch: ComponentPatch }
       | {
           kind: "update_system";
           patch: SystemPatch;
@@ -706,7 +706,7 @@
 
   async function handleStyleChange(patch: ComponentPatch): Promise<void> {
     await applyStyleOp(
-      { kind: "update_instance", patch },
+      { kind: "update_component", patch },
       "Failed to update inventory component style:",
     );
   }
