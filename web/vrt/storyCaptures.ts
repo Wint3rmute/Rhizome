@@ -16,6 +16,12 @@ const dialog = ".modal-box";
 const detail = '[data-testid="inventory-pane-right"]';
 const preview = '[data-testid="inventory-diagram"]';
 const toolbar = '[data-testid="diagram-toolbar"]';
+// The scrolling photographic backdrop: blur/scale compositing renders with
+// sub-perceptual machine-dependent variance (same commit renders ±20 levels
+// differently across hosts), so pages that sit over it mask it out of the
+// comparison. The artwork itself stays covered 1:1 by backgrounds-background-*
+// (no blur, no scaling), which is deterministic everywhere.
+const scrollingBackdrop = '[data-testid="scrolling-background"]';
 
 // Keep the original layout viewport. These settings change the compared
 // region, not the responsive layout the story and its play function use.
@@ -79,11 +85,18 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-inventory--empty-model": { themes: LIGHT },
   "pages-inventory--panes-hidden-shows-rails": { themes: LIGHT },
   "pages-landing--mobile-stacks": { themes: ALL },
-  "pages-landing--no-projects": { themes: ALL },
-  "pages-projects--empty-projects": { themes: BOTH },
+  "pages-landing--no-projects": {
+    themes: ALL,
+    hide: scrollingBackdrop,
+  },
+  "pages-projects--empty-projects": {
+    themes: BOTH,
+    hide: scrollingBackdrop,
+  },
   "pages-projects--with-projects": {
     themes: BOTH,
     fullPage: true,
+    hide: scrollingBackdrop,
   },
 };
 
