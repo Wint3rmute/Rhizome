@@ -186,12 +186,8 @@
            chevron points down — the direction this panel collapses —
            mirroring how side-pane chevrons point at their rail. The strip
            toggle below stays the primary control. -->
-      <header
-        class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5"
-      >
-        <h2
-          class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold"
-        >
+      <header class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5">
+        <h2 class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold">
           Diagnostics
         </h2>
         <button
