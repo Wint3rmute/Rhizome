@@ -16,19 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Rename component definitions from the Inventory page
-
-Definitions still have no UI rename: `rename_component` (bare label → new label, every `source` rewritten) is reachable only via MCP or the Code page, while instances rename from the Modeling Node Inspector (`rename_instance`). The #676 description filed Inventory label editing as the follow-up — this is it.
-
-- Where: Inventory definition detail header (`selectedDefinition.label` in `web/src/routes/projects/[id]/inventory/Inventory.svelte`), following the Modeling inspector pattern (input, Enter/blur commits, Escape reverts, disabled when read-only). Reuse the inline-error pattern from the Connection Inspector (`connectionNameProblem`): empty, `/`-containing, and taken names are E000; unknown/unchanged is idle.
-- Op: one `runModelLayoutTransaction` with `{ kind: "rename_component", path: oldLabel, newLabel }` so the open view re-keys bare definition nodes from `componentRenames`, other view files rewrite via `rename_components_in_views`, and undo restores everything. After apply, navigate the selected label to the new label (today `selectedLabel` addresses definitions by label).
-- Docs: `docs/<label>.md` follows the definition. Rename the docs file alongside when it exists (VFS rename in the same gesture); when absent, do nothing (W018 will warn on the new label as usual).
-- Tests: red→green unit/story coverage for the validation states, plus e2e through the real page (HCL `source`s re-pointed, bare view nodes re-keyed, docs file moved, undo restores). VRT only if the header looks change.
-
-**Done when:** `just test`, `just lint`, `just build` pass; VRT baselines reviewed and accepted if touched.
-
----
-
 ## Task - Rework `overview` page
 
 While the modeling/ page shines in the web app, the `overview` page hasn't seen
