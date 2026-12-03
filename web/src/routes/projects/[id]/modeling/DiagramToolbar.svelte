@@ -7,9 +7,9 @@
   // story) without any of ModelingPage.svelte's canvas/persistence machinery.
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
   interface Props {
-    /** Whether "Snap to Grid" is toggled on. Omit for the minimal toolbar (explore/inventory), which hides snap controls. */
+    /** Whether snapping is toggled on. Omit for the minimal toolbar (explore/inventory), which hides snap controls. */
     snapEnabled?: boolean;
-    /** Whether snapping is actually in effect right now (toggle OR a live modifier-key override) — purely for the button's highlighted state. */
+    /** Whether snapping is actually in effect right now (toggle OR a live modifier-key override) — purely for the swap state and the button's highlighted state. */
     snapActive?: boolean;
     /** Currently selected snap grid size, in world units. */
     snapGridSize?: number;
@@ -60,8 +60,13 @@
         onclick={() => (snapEnabled = !snapEnabled)}
         class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
         title="Snap dragging/resizing to a {snapGridSize}-unit grid — hold Ctrl/Cmd to disable snapping temporarily"
+        aria-label={snapActive ? "Snap ON" : "Snap OFF"}
+        aria-pressed={snapActive}
       >
-        Snap to Grid
+        <span class="swap swap-rotate {snapActive ? 'swap-active' : ''}">
+          <span class="swap-on">Snap On</span>
+          <span class="swap-off">Snap Off</span>
+        </span>
       </button>
       <select
         bind:value={snapGridSize}

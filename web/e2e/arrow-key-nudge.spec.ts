@@ -158,7 +158,7 @@ test("arrow keys move a selected note", async ({ page }) => {
   // Snapping off: a note spawned at the viewport center starts off-grid, and
   // with snapping on the first press would also pull it onto the grid. Off,
   // the step is a plain 10 units — the documented default interval.
-  await page.getByRole("button", { name: /snap to grid/i }).click();
+  await page.getByRole("button", { name: "Snap ON" }).click();
   await page.keyboard.press("n");
 
   // `N` focuses the note's editor; click the note so the canvas (not a text
