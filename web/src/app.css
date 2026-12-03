@@ -1047,6 +1047,18 @@ body.pane-dragging * {
       --divider-color: var(--line);
     }
 
+    /* Glyph-margin diagnostic icons (Monaco `glyphMarginClassName`): the
+       icon itself is Monaco's own codicon, this only tints it with the
+       status tokens so errors and warnings read the same as everywhere
+       else. The lane only takes space while markers exist (the editor
+       toggles `glyphMargin` with them). */
+    .rhizome-glyph-error {
+      color: var(--error);
+    }
+    .rhizome-glyph-warning {
+      color: var(--warning);
+    }
+
     /* Toolbar (Toolbar README): the floating bars over a diagram canvas.
        A canvas toolbar is a 40px bar on `surface` with a `line` border and
        `shadow-overlay`, whose buttons are full-height cells split by `line`
