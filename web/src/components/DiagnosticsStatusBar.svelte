@@ -53,12 +53,13 @@
   // The score is the one thing read from a singleton here: only Modeling
   // publishes one (see ScoreBadge), and the bar is the surface that shows it now.
   //
-  // Both surfaces are one opaque `bg-base-100`. They used to be `bg-base-100/95`
-  // + a backdrop blur, which is why the panel and the strip looked like two
-  // different colours: each showed 5% of whatever sat behind it, and they sit
-  // on different backdrops (the panel over the page, the strip over the app
-  // shell). One solid colour makes the bar a single surface, and a blur behind
-  // an opaque fill costs a compositing pass for nothing.
+  // Both surfaces are one opaque `bg-chrome`: the strip sits on the app shell
+  // and the panel floats over the page, so any translucency — or two
+  // different tokens (`bg-base-100` vs `bg-chrome`) — reads as two shades.
+  // A blur behind an opaque fill costs a compositing pass for nothing, so
+  // there is none: the panel is a docked CAD panel (hairline `border-line`
+  // edges, `Pane`-style header), not a floating card. Shadows are reserved
+  // for floating surfaces (modals, menus).
   let {
     diagnostics,
     score = null,
@@ -115,6 +116,7 @@
   const errorIcon = builtin("x");
   const warningIcon = builtin("triangle-exclamation-point");
   const cleanIcon = builtin("check");
+  const hideIcon = builtin("chevron-down");
 
   // The panel's rows: errors first, warnings after — the order the two each
   // blocks used to hardcode, as one list so both severities render identical
@@ -135,14 +137,15 @@
 </script>
 
 <div
-  class="app-statusbar relative z-20 border-t border-base-300 bg-chrome text-on-chrome"
+  class="app-statusbar relative z-20 border-t border-line bg-chrome text-on-chrome"
   data-testid="diagnostics-status-bar"
 >
   {#if expanded}
     <!-- Overlay: floats above the page instead of pushing content up,
-         so expanding never shifts the layout. Same background as the bar
-         below (see the note above); the shadow is what keeps it reading as
-         a panel over the page rather than as more page.
+         so expanding never shifts the layout. Same `bg-chrome` as the bar
+         below, so the two read as one surface; the hairline top border is
+         what separates the panel from the page — no shadow, which is
+         reserved for floating surfaces.
 
          The list is VS Code's Problems panel, not a stack of alert badges:
          one dense row per diagnostic — severity glyph, where it points
@@ -156,7 +159,7 @@
          edge, or nudge it with Up/Down once focused) instead of hugging
          its content, like a docked tool panel. -->
     <div
-      class="absolute inset-x-0 bottom-full overflow-y-auto px-4 sm:px-6 lg:px-8 pb-2 bg-base-100 border-t border-base-300 shadow-(--shadow-overlay)"
+      class="absolute inset-x-0 bottom-full overflow-y-auto bg-chrome border-t border-b border-line"
       style:height="{barLayout.height}px"
       id="diagnostics-panel"
       data-testid="diagnostics-panel"
@@ -178,35 +181,34 @@
             ),
           ))}
       />
-      <!-- Panel header in the shared Pane chrome (title + hide control),
-           so the overlay reads as the same kind of surface as the side
-           panels. The chevron points down — the direction this panel
-           collapses — mirroring how side-pane chevrons point at their
-           rail. The strip toggle below stays the primary control. -->
-      <!-- Header and list span the full width of the window, like the
-           strip below, rather than a centred content column: on a wide
-           screen a capped column left the hide button short of the edge.
-           No rule under the title: the panel's own top border and shadow
-           already frame it. -->
-      <header class="flex items-center gap-2 px-3 py-2">
-        <h2 class="font-semibold text-lg flex-1 min-w-0 truncate">
+      <!-- Panel header in the shared Pane chrome: 36px, Inter 13px semibold
+           title, icon-only ghost hide control. The
+           chevron points down — the direction this panel collapses —
+           mirroring how side-pane chevrons point at their rail. The strip
+           toggle below stays the primary control. -->
+      <header
+        class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5"
+      >
+        <h2
+          class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold"
+        >
           Diagnostics
         </h2>
         <button
           type="button"
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs btn-square"
           onclick={() => (barLayout = collapseDiagnosticsPanel(barLayout))}
           aria-label="Hide Diagnostics"
           title="Hide Diagnostics"
           aria-expanded="true"
           aria-controls="diagnostics-panel"
         >
-          <span aria-hidden="true">▾</span>
+          <Icon icon={hideIcon} class="h-4 w-4" />
         </button>
       </header>
-      <ul class="text-sm pt-2">
+      <ul class="text-sm">
         {#if diagnostics.length === 0}
-          <li class="px-2 py-1.5 text-base-content/60">
+          <li class="px-3 py-1.5 text-base-content/60">
             No problems detected in this project — Well Done!
           </li>
         {/if}
@@ -233,8 +235,8 @@
        hidden and the gaps tighten, and the strictness select is capped. What
        never gives is the counts — and
        `overflow-hidden` on their zone means a model with unusually many
-       diagnostics clips the chevron rather than spilling it over the select.
-       A missing glyph beats two overlapping controls. -->
+       diagnostics clips the score rather than spilling it over the select.
+       A missing badge beats two overlapping controls. -->
   <div class="relative text-sm">
     <button
       type="button"
@@ -263,7 +265,7 @@
           </span>
         {:else}
           <!-- Collapsed the strip carries counts only — no message preview.
-               The count blocks never shrink: at phone widths they, the chevron
+               The count blocks never shrink: at phone widths they
                and the strictness control are what is left of the row, and a
                squeezed "2 warnings" reads as a rendering fault. -->
           {#if errors.length > 0}
@@ -280,12 +282,6 @@
           {/if}
         {/if}
         <ScoreBadge {score} />
-        <span
-          class="ml-auto flex items-center shrink-0 text-base-content/50 pr-2"
-          aria-hidden="true"
-        >
-          {expanded ? "▾" : "▴"}
-        </span>
       </div>
       <div
         class="flex items-center gap-2 py-1 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-auto"

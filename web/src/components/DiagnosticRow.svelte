@@ -34,7 +34,7 @@
   }
 </script>
 
-<li class="flex items-center gap-2 min-w-0 px-2 py-1.5 hover:bg-sunken">
+<li class="flex items-center gap-2 min-w-0 px-3 py-1.5 hover:bg-sunken">
   <span
     class="grid w-4 shrink-0 place-items-center {isError
       ? 'text-error-ink'
