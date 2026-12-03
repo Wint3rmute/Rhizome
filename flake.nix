@@ -97,11 +97,6 @@
               # The task runner itself (`just <recipe>` delegates to
               # `nix run .#<task>`); the toolchains come from shellInputs.
               just
-              # Interactive-only helpers with no task equivalent (`wasm-pack`
-              # lives in nix/wasm.nix, coverage LLVM in the `coverage`
-              # shell below — nothing else here needs a toolchain).
-              flyctl
-              gh
 
               # Commented out, not used often enough: verifies `.#rhizome-docker`
               # without a Docker daemon: `podman load -i result` then
