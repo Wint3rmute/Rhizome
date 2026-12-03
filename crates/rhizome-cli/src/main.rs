@@ -2,6 +2,13 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     use clap::Parser as _;
+    // Bare `rhizome` with no arguments shows help, just like `rhizome --help`.
+    // (Clap's `arg_required_else_help` would exit 2 on stderr; delegating to
+    // `--help` keeps the exact stdout output and exit 0.)
+    if std::env::args_os().len() == 1 {
+        let _ = rhizome_cli::cli::Cli::parse_from(["rhizome", "--help"]);
+        return ExitCode::SUCCESS;
+    }
     let args = rhizome_cli::cli::Cli::parse();
     // `web` defaults to `info` (matching the old rhizome-server binary);
     // everything else defaults to `warn`.

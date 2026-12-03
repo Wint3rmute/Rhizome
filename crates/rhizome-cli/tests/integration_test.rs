@@ -76,6 +76,41 @@ fn check_invalid_path_exits_1() {
     assert_eq!(code, 1, "invalid path should exit 1");
 }
 
+// ── default behavior ─────────────────────────────────────────────────────────
+
+/// Bare `rhizome` with no arguments must print help, just like `rhizome --help`.
+#[test]
+fn bare_invocation_shows_help_like_help_flag() {
+    let bin = env!("CARGO_BIN_EXE_rhizome");
+    let bare = std::process::Command::new(bin)
+        .output()
+        .expect("spawn rhizome with no args");
+    let help = std::process::Command::new(bin)
+        .arg("--help")
+        .output()
+        .expect("spawn rhizome --help");
+
+    assert_eq!(
+        bare.status.code(),
+        Some(0),
+        "bare rhizome should exit 0:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&bare.stdout),
+        String::from_utf8_lossy(&bare.stderr)
+    );
+    assert_eq!(help.status.code(), Some(0), "--help should exit 0");
+
+    let bare_out = String::from_utf8_lossy(&bare.stdout).to_string();
+    let help_out = String::from_utf8_lossy(&help.stdout).to_string();
+    assert_eq!(
+        bare_out, help_out,
+        "bare rhizome output must match `rhizome --help`"
+    );
+    assert!(
+        bare_out.contains("Usage:"),
+        "help output should contain Usage:\n{bare_out}"
+    );
+}
+
 // ── watch ─────────────────────────────────────────────────────────────────────
 
 /// Copy all `.hcl` files from `src` directory (non-recursively) to `dst`.
