@@ -15,6 +15,7 @@
     applyModelMutation,
     type ModelMutationOp,
   } from "../../../../history/applyMutation";
+  import { TransactionManager } from "../../../../history/TransactionManager";
   import type {
     ComponentPatch,
     ProtocolPatch,
@@ -40,6 +41,7 @@
   import { projectStore } from "../../../../ProjectState.svelte";
   import { primaryHclPath } from "../../../../vfs/compile";
   import { openProjectFs } from "../../../../vfs/fs";
+  import { VfsError } from "../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
@@ -51,9 +53,11 @@
     VIEW_LAYOUT_DIR,
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
+  import { renameComponentsInViewFiles } from "../modeling/componentRenames";
   import CreateProtocolModal from "./CreateProtocolModal.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
   import DetailPane from "./DetailPane.svelte";
+  import { definitionNameProblem } from "./definitionName";
   import ProtocolCard from "./ProtocolCard.svelte";
   import ProtocolDetailPane from "./ProtocolDetailPane.svelte";
   import { inventoryProtocolHref } from "./protocolLink";
@@ -99,10 +103,56 @@
   const readonly = $derived(projectLock.readonly);
 
   // Runs when a write is refused for a lock: reloads the model and tells
-  // the user who holds the project. No undo stacks live on this page —
-  // every edit is a single already-guarded op.
+  // the user who holds the project. Definition renames run through a small
+  // undo stack below; every other edit is a single already-guarded op.
   async function handleInventoryLockLost(): Promise<void> {
     await handleLockLost(() => projectModel.reload());
+  }
+
+  // Undo for definition renames: one `rename_component` model op plus the
+  // view-file rewrites and the docs-file move it caused, as a single step.
+  // Other Inventory edits stay single already-guarded ops with no history.
+  const renameHistory = new TransactionManager(100);
+
+  function isRenameShortcutTarget(event: KeyboardEvent): boolean {
+    const el = event.target as HTMLElement | null;
+    if (!el || typeof el.closest !== "function") return false;
+    return (
+      el.closest('input, textarea, select, [contenteditable="true"]') !== null
+    );
+  }
+
+  async function undoRename(): Promise<void> {
+    if (!renameHistory.canUndo) return;
+    try {
+      await renameHistory.undo();
+    } catch (error) {
+      if (!isLockRefusal(error)) throw error;
+      await handleInventoryLockLost();
+    }
+  }
+
+  async function redoRename(): Promise<void> {
+    if (!renameHistory.canRedo) return;
+    try {
+      await renameHistory.redo();
+    } catch (error) {
+      if (!isLockRefusal(error)) throw error;
+      await handleInventoryLockLost();
+    }
+  }
+
+  function handleRenameKeydown(event: KeyboardEvent): void {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    // Typing in a field keeps its own undo (text); history undo fires only
+    // from the canvas/chrome around it — same guard as Modeling.
+    if (isRenameShortcutTarget(event)) return;
+    event.preventDefault();
+    if (key === "z" && !event.shiftKey) void undoRename();
+    else void redoRename();
   }
 
   // The version this page has applied. Null seeds on mount and on project
@@ -720,6 +770,137 @@
     );
   }
 
+  // ── Definition rename ────────────────────────────────────────────────────
+  // One `rename_component` model op plus the view-file rewrites and the
+  // docs-file move it causes, as a single undo step. After apply the open
+  // entity navigates to the new label (`selectedLabel` addresses definitions
+  // by label); undo puts the model, the views, the docs file and the
+  // selection all back.
+  async function handleRenameDefinition(newLabel: string): Promise<void> {
+    const id = projectId;
+    const oldLabel = selectedDefinition?.label;
+    if (!id || !oldLabel || selectedIsSystem) return;
+    if (readonly) {
+      const holder = projectLock.lockedBy;
+      toastState.show(
+        holder !== null
+          ? `This project is locked by ${holder} — read-only`
+          : "This project is read-only",
+        "warning",
+      );
+      return;
+    }
+    if (newLabel === oldLabel) return;
+    const taken = definitions
+      .map((d) => d.label)
+      .filter((label) => label !== oldLabel);
+    const problem = definitionNameProblem(newLabel, taken);
+    if (problem !== undefined) {
+      // DetailPane already shows this inline; the toast is the backstop for
+      // a race (another definition taking the name between render and commit).
+      toastState.show(`Change refused: ${problem}`, "error");
+      await projectModel.reload();
+      return;
+    }
+
+    const fs = openProjectFs(projectStore, id);
+    const readMain = async (): Promise<{ path: string; content: string }> => {
+      const targetPath = primaryHclPath(
+        await fs.readdir(".", { recursive: true }),
+      );
+      const content = await fs.readFile(targetPath).catch(() => "");
+      return { path: targetPath, content };
+    };
+
+    const { path: targetPath, content: systemBefore } = await readMain();
+    let otherViewsBefore = new Map<string, string>();
+    let docsRenamed = false;
+
+    const renameDocs = async (from: string, to: string): Promise<boolean> => {
+      const oldPath = `docs/${from}.md`;
+      const newPath = `docs/${to}.md`;
+      try {
+        await fs.rename(oldPath, newPath);
+        return true;
+      } catch (error) {
+        if (isLockRefusal(error)) throw error;
+        if (error instanceof VfsError) {
+          // Missing source means no docs to follow (W018 warns as usual);
+          // an occupied destination is left alone rather than overwritten.
+          if (error.code === "ENOENT" || error.code === "EEXIST") return false;
+        }
+        throw error;
+      }
+    };
+
+    const tx = {
+      label: `rename ${oldLabel}`,
+      do: async (): Promise<boolean> => {
+        const cur = await readMain();
+        const result = await applyModelMutation(fs, cur.path, cur.content, {
+          kind: "rename_component",
+          path: oldLabel,
+          newLabel,
+        });
+        if (result.locked) {
+          await handleInventoryLockLost();
+          return false;
+        }
+        if (!result.applied) {
+          toastState.show(
+            `Change refused: ${result.refusal ?? "the model would become invalid"}`,
+            "error",
+          );
+          return false;
+        }
+        await projectModel.reload();
+        if (result.componentRenames !== undefined) {
+          try {
+            // No open editable view on this page (the preview is read-only),
+            // so every view file is rewritten here.
+            otherViewsBefore = await renameComponentsInViewFiles(
+              fs,
+              result.componentRenames,
+              null,
+            );
+          } catch (error) {
+            if (!isLockRefusal(error)) throw error;
+            await handleInventoryLockLost();
+            return false;
+          }
+        }
+        try {
+          docsRenamed = await renameDocs(oldLabel, newLabel);
+        } catch (error) {
+          if (!isLockRefusal(error)) throw error;
+          await handleInventoryLockLost();
+          return false;
+        }
+        selectLabel(newLabel);
+        return true;
+      },
+      undo: async (): Promise<void> => {
+        try {
+          await fs.writeFile(targetPath, systemBefore);
+          for (const [path, content] of otherViewsBefore) {
+            await fs.writeFile(path, content);
+          }
+          if (docsRenamed) {
+            await renameDocs(newLabel, oldLabel);
+          }
+        } catch (error) {
+          if (!isLockRefusal(error)) throw error;
+          await handleInventoryLockLost();
+          return;
+        }
+        await projectModel.reload();
+        selectLabel(oldLabel);
+      },
+    };
+
+    await renameHistory.execute(tx);
+  }
+
   // ── Protocols ──────────────────────────────────────────────────────────────
   // Protocol ops run through the same dispatcher as the rest of the page. A
   // refusal is always shown as a toast: unlike the other edits here, which fail
@@ -933,6 +1114,8 @@
     }
   }
 </script>
+
+<svelte:window onkeydown={handleRenameKeydown} />
 
 <div
   data-testid="inventory-workspace"
@@ -1233,6 +1416,11 @@
           {deleteBlockers}
           deleteBlockerKind={selectedIsSystem ? "view" : "instance"}
           ondelete={handleDeleteEntity}
+          onrename={selectedIsSystem
+            ? undefined
+            : (newLabel) => handleRenameDefinition(newLabel)}
+          takenLabels={definitions.map((d) => d.label)}
+          {readonly}
         />
       {/if}
     </Pane>
