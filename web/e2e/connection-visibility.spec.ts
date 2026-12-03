@@ -19,8 +19,8 @@ test("hiding a connection removes it from the canvas and survives reload", async
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   const canvasBox = await page.getByTestId("diagram-canvas").boundingBox();
   if (!canvasBox) throw new Error("no canvas box");
-  // Bottom-left: toasts stack at the bottom right (the "Created definition"
-  // one lingers for 5s) and would take a click there.
+  // Bottom-left: toasts stack at the top right (the "Created definition"
+  // one lingers for 5s), so a click down here stays clear of them.
   const emptySpot = {
     x: canvasBox.x + 60,
     y: canvasBox.y + canvasBox.height - 60,
@@ -208,8 +208,8 @@ test("Delete on a selected connection hides it instead of removing it", async ({
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   const canvasBox = await page.getByTestId("diagram-canvas").boundingBox();
   if (!canvasBox) throw new Error("no canvas box");
-  // Bottom-left: toasts stack at the bottom right (the "Created definition"
-  // one lingers for 5s) and would take a click there.
+  // Bottom-left: toasts stack at the top right (the "Created definition"
+  // one lingers for 5s), so a click down here stays clear of them.
   const emptySpot = {
     x: canvasBox.x + 60,
     y: canvasBox.y + canvasBox.height - 60,

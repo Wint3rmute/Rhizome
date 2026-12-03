@@ -24,7 +24,7 @@ async function openDiagram(page, name = "E2E color reset") {
 }
 
 // Clicks an empty spot of the canvas to clear the selection. Bottom-left:
-// toasts stack at the bottom right.
+// toasts stack at the top right.
 async function deselect(page) {
   const box = await page.getByTestId("diagram-canvas").boundingBox();
   if (!box) throw new Error("no canvas box");
