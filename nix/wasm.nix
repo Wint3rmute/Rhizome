@@ -9,7 +9,10 @@
 # dependencies, and `wasm-bindgen-cli` is pinned to the version the locked
 # nixpkgs ships, which must match the `wasm-bindgen` crate in Cargo.lock (both
 # 0.2.130 today). wasm-pack picks the CLI up from PATH instead of downloading
-# it, so the sandboxed build needs no network.
+# it, so the sandboxed build needs no network. The same holds for `wasm-opt`
+# (binaryen): the release profile optimizes with it, and wasm-pack uses a
+# PATH-provided `wasm-opt` as is (no version check), so `binaryen` below is
+# what keeps the optimizer working offline.
 #
 # `HOME` is redirected to a scratch dir because wasm-pack writes its cache under
 # `$HOME/.cache/.wasm-pack`; without it the sandbox's read-only HOME fails.
@@ -18,6 +21,7 @@
   rustPlatform,
   wasm-pack,
   wasm-bindgen-cli,
+  binaryen,
   lld,
   src,
 }:
@@ -34,6 +38,11 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     wasm-pack
     wasm-bindgen-cli
+    # `wasm-opt` for the release profile's optimize step: wasm-pack prefers a
+    # PATH binary over downloading binaryen (no version check), which is what
+    # makes the sandboxed build hermetic. Without it the step tries to fetch
+    # binaryen from GitHub releases and the build fails offline.
+    binaryen
     # rustc on NixOS links wasm via `lld`; the devshell provides it too.
     lld
   ];
