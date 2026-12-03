@@ -13,6 +13,11 @@
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
   import EmbedDiagramButton from "../modeling/EmbedDiagramButton.svelte";
+  import ViewerPanel from "../modeling/ViewerPanel.svelte";
+  import {
+    DEFAULT_CINEMATIC,
+    type CinematicOptions,
+  } from "../modeling/cinematic";
   import {
     readDiagramLayoutFile,
     VIEW_LAYOUT_DIR,
@@ -34,6 +39,9 @@
   // Minimal toolbar state (explore re-uses the modeling toolbar with only
   // "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on, matching modeling.
   let gridVisible = $state(true);
+  // Cinematic presentation state (transient, never persisted — same as
+  // modeling/): the Viewer panel in the sidebar writes straight into it.
+  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
   let viewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
 
   function navigateToDiagram(path: string, replace = false) {
@@ -203,6 +211,21 @@
             }
           />
         {/if}
+        <!--
+          Viewer (cinematic) controls, re-used from modeling/. Inside the
+          scrollable sidebar so a long diagram list never squeezes them out;
+          desktop only, like the embed action below.
+        -->
+        <div class="pt-3 mt-3 border-t border-base-300">
+          <ViewerPanel
+            bind:enabled={cinematic.enabled}
+            bind:rotateX={cinematic.rotateX}
+            bind:rotateZ={cinematic.rotateZ}
+            bind:scale={cinematic.scale}
+            bind:depth={cinematic.depth}
+            bind:slabOpacity={cinematic.slabOpacity}
+          />
+        </div>
       </div>
 
       <!--
@@ -233,6 +256,7 @@
           diagramPath={selectedDiagramPath}
           {gridVisible}
           onOpenDiagram={navigateToDiagram}
+          {cinematic}
         />
         <DiagramToolbar
           bind:gridVisible

@@ -27,6 +27,33 @@ export const CINEMATIC_DEPTH_PX = 5;
 export const CINEMATIC_SLAB_OPACITY = 0.15;
 
 /**
+ * The cinematic presentation state as one composite object. Pages hold it
+ * in a single `$state` (e.g. `let cinematic = $state({...DEFAULT_CINEMATIC})`)
+ * and bind the Viewer panel straight into its fields — Svelte 5 tracks
+ * each field read granularly, so this re-renders no more than six
+ * separate `$state`s would. Spread the default per holder: the values are
+ * primitives, so a spread is a fully independent copy.
+ */
+export interface CinematicOptions {
+  enabled: boolean;
+  rotateX: number;
+  rotateZ: number;
+  scale: number;
+  depth: number;
+  slabOpacity: number;
+}
+
+/** Fresh defaults for one holder (spread, don't share). */
+export const DEFAULT_CINEMATIC: CinematicOptions = {
+  enabled: CINEMATIC_ENABLED,
+  rotateX: CINEMATIC_ROTATE_X_DEG,
+  rotateZ: CINEMATIC_ROTATE_Z_DEG,
+  scale: CINEMATIC_SCALE,
+  depth: CINEMATIC_DEPTH_PX,
+  slabOpacity: CINEMATIC_SLAB_OPACITY,
+};
+
+/**
  * Slab offset in flat diagram space for a Z spin (deg): the base
  * straight-down offset counter-rotated by the spin, so the canvas tilt
  * lands the extrusion straight down on screen at any spin.

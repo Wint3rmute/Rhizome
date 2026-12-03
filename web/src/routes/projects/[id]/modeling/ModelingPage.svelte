@@ -156,14 +156,7 @@
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import ViewerPanel from "./ViewerPanel.svelte";
-  import {
-    CINEMATIC_DEPTH_PX,
-    CINEMATIC_ENABLED,
-    CINEMATIC_ROTATE_X_DEG,
-    CINEMATIC_ROTATE_Z_DEG,
-    CINEMATIC_SCALE,
-    CINEMATIC_SLAB_OPACITY,
-  } from "./cinematic";
+  import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
   import { fitCamera, sceneBounds } from "./blend";
   import {
     buildEditorScene,
@@ -399,14 +392,9 @@
   // empty canvas (see the <rect> using this below).
   let gridVisible = $state(true);
 
-  // Cinematic view state (Viewer section under Filters). Transient,
-  // not persisted.
-  let cinematicEnabled = $state(CINEMATIC_ENABLED);
-  let cinematicRotateX = $state(CINEMATIC_ROTATE_X_DEG);
-  let cinematicRotateZ = $state(CINEMATIC_ROTATE_Z_DEG);
-  let cinematicScale = $state(CINEMATIC_SCALE);
-  let cinematicDepth = $state(CINEMATIC_DEPTH_PX);
-  let cinematicSlabOpacity = $state(CINEMATIC_SLAB_OPACITY);
+  // Cinematic view state (Viewer section under Filters). One composite
+  // object, transient, not persisted.
+  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
 
   // The palette's "Toggle cinematic mode" row (project layout) flips the
   // Viewer switch here. Stale requests from a previously open project are
@@ -417,7 +405,7 @@
     if (generation === lastCinematicGeneration) return;
     lastCinematicGeneration = generation;
     if (target !== projectId) return;
-    cinematicEnabled = !cinematicEnabled;
+    cinematic.enabled = !cinematic.enabled;
   });
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
@@ -4886,12 +4874,12 @@
         />
         <div class="divider"></div>
         <ViewerPanel
-          bind:enabled={cinematicEnabled}
-          bind:rotateX={cinematicRotateX}
-          bind:rotateZ={cinematicRotateZ}
-          bind:scale={cinematicScale}
-          bind:depth={cinematicDepth}
-          bind:slabOpacity={cinematicSlabOpacity}
+          bind:enabled={cinematic.enabled}
+          bind:rotateX={cinematic.rotateX}
+          bind:rotateZ={cinematic.rotateZ}
+          bind:scale={cinematic.scale}
+          bind:depth={cinematic.depth}
+          bind:slabOpacity={cinematic.slabOpacity}
         />
       {/if}
     </div>
@@ -4933,7 +4921,7 @@
         viewBox="{editor_state.view.x} {editor_state.view.y} {canvas_width /
           editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
         tabindex="0"
-        class:diagram-cinematic={cinematicEnabled}
+        class:diagram-cinematic={cinematic.enabled}
         onfocus={() => (canvasFocused = true)}
         onblur={() => (canvasFocused = false)}
         onmousemove={onSvgMouseMove}
@@ -4945,8 +4933,8 @@
           autoLayoutRunning,
           readonly,
           interactionType: interaction.type,
-        })}; --cinematic-ms: {getTransitionMs()}ms; {cinematicEnabled
-          ? `--cinematic-rx: ${cinematicRotateX}deg; --cinematic-rz: ${cinematicRotateZ}deg; --cinematic-scale: ${cinematicScale};`
+        })}; --cinematic-ms: {getTransitionMs()}ms; {cinematic.enabled
+          ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
           : ''}"
       >
         <defs>
@@ -5024,9 +5012,9 @@
         <DiagramCanvas
           scene={stage.settling ? stage.scene : editorScene}
           markerId="arrow"
-          extrusionDepth={cinematicEnabled ? cinematicDepth : 0}
-          extrusionOpacity={cinematicSlabOpacity}
-          extrusionSpinDeg={cinematicEnabled ? cinematicRotateZ : 0}
+          extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
+          extrusionOpacity={cinematic.slabOpacity}
+          extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
           busy={autoLayoutRunning}
           frozen={stage.settling}
           revealAllPorts={interaction.type === "connecting"}
