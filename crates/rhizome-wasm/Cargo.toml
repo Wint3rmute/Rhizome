@@ -10,11 +10,6 @@ license.workspace = true
 [lints]
 workspace = true
 
-[package.metadata.wasm-pack.profile.release]
-# Larger WASM packages, but this works
-# from android's termux environment.
-wasm-opt = false
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
