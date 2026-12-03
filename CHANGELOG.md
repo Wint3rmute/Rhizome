@@ -50,6 +50,7 @@
 
 ### Fix
 
+- **core**: satisfy clippy for delete split
 - **server**: update MCP tool list gates for definition rename
 - **web**: move toast notifications to upper-right
 - **web**: only announce explicit zoom-to-fill actions
