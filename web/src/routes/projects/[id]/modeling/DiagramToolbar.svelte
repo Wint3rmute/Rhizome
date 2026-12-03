@@ -89,7 +89,7 @@
       >
         + Component
         <kbd
-          class="absolute right-1 bottom-1 border-0 bg-transparent p-0 text-[10px] leading-none opacity-50 pointer-events-none"
+          class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none"
         >
           C
         </kbd>
@@ -104,7 +104,7 @@
       >
         + Note
         <kbd
-          class="absolute right-1 bottom-1 border-0 bg-transparent p-0 text-[10px] leading-none opacity-50 pointer-events-none"
+          class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none"
         >
           N
         </kbd>
@@ -134,9 +134,7 @@
       <span class="swap-on">Grid On</span>
       <span class="swap-off">Grid Off</span>
     </span>
-    <kbd
-      class="absolute right-1 bottom-1 border-0 bg-transparent p-0 text-[10px] leading-none opacity-50 pointer-events-none"
-    >
+    <kbd class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none">
       G
     </kbd>
   </button>
@@ -147,9 +145,7 @@
     aria-keyshortcuts="f"
   >
     Zoom to Fill
-    <kbd
-      class="absolute right-1 bottom-1 border-0 bg-transparent p-0 text-[10px] leading-none opacity-50 pointer-events-none"
-    >
+    <kbd class="kbd absolute right-1 bottom-1 opacity-60 pointer-events-none">
       F
     </kbd>
   </button>
