@@ -25,6 +25,7 @@
 </script>
 
 <div
+  data-testid="scrolling-background"
   class="absolute inset-0 overflow-hidden pointer-events-none"
   aria-hidden="true"
 >
