@@ -49,6 +49,7 @@
 
 ### Fix
 
+- **server**: update MCP tool list gates for definition rename
 - **web**: move toast notifications to upper-right
 - **web**: only announce explicit zoom-to-fill actions
 - **web**: repair drag-translucency e2e and translucentNodes lint
