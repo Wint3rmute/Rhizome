@@ -16,14 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Move toast notifications to upper-left
-
-During the recent migration to the new design spec, app-wide toast notifications
-changed their position from top-left to bottom-left. Bring them back to
-top-left. No changes to visual style of the toast, just position change.
-
----
-
 ## Task - Rework `overview` page
 
 While the modeling/ page shines in the web app, the `overview` page hasn't seen

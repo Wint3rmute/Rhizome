@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Move toast notifications to upper-right
+
+- **Container (`web/src/components/ToastContainer.svelte`):** `fixed right-4 bottom-12` → `fixed right-4 top-12`, so toasts float at the top right below the 36px navbar instead of the bottom right above the diagnostics strip. Width (340px), visual style and `z-50` untouched; comment updated (`bottom right` → `top right`). (The task text said upper-left; corrected to upper-right on review.)
+- **Position pin (`ToastContainer.stories.ts`, `Levels` play):** asserts the container carries `right-4`/`top-12` and not `left-4`/`bottom-12`, so the position cannot drift back. VRT baselines for the two toast stories will re-capture at the new corner (left to CI — no Mac browsers here).
+- **e2e comments (`color-reset`, `sidebar-delete`, `connection-visibility`, `duplicate-connection`):** "toasts stack at the bottom right" → "top right"; the bottom-left empty-canvas clicks stay clear either way.
+- **Checks:** full `unit_tests` vitest project green (83 files, 1290 passed, incl. 11 `ToastState` tests); Prettier clean on all touched files. e2e/VRT left to CI per the Mac constraint.
+
+---
+
 ## Task - Change the ctrl/command-p to ctrl/command-k
 
 - **Binding (`web/src/components/palette/commandPalette.ts`):** `isPaletteShortcut` now matches `k` (still Ctrl-or-Cmd, still no Alt/Shift); `paletteShortcutHint` prints `⌘K`/`Ctrl+K`, which flows into the navbar chip, its tooltip and `aria-keyshortcuts`.
