@@ -45,10 +45,10 @@ describe("actionLog", () => {
     );
   });
 
-  it("encodes an update_instance call with a patch", () => {
+  it("encodes an update_component call with a patch", () => {
     const action: ModelAction = {
-      op: "update_instance",
-      path: "main/drone",
+      op: "update_component",
+      path: "drone",
       patch: {
         full_name: "A quadcopter",
         tags: ["power", "flight"],
@@ -56,7 +56,7 @@ describe("actionLog", () => {
       },
     };
     expect(encodeCall(action, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_instance","path":"main/drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
+      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_component","path":"drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
     );
   });
 
@@ -151,19 +151,19 @@ describe("actionLog", () => {
       '{"kind":"rename_connection","scopePath":"main","label":"link","newLabel":"uplink"}',
     );
     expect(
-      encodeCall({ op: "delete_component", path: "main/drone" }, "fs"),
-    ).toContain('{"kind":"delete_component","path":"main/drone"}');
+      encodeCall({ op: "delete_instance", path: "main/drone" }, "fs"),
+    ).toContain('{"kind":"delete_instance","path":"main/drone"}');
     expect(
       encodeCall(
         {
-          op: "reparent_component",
+          op: "reparent_instance",
           sourcePath: "main/drone",
           targetParentPath: "main/payload",
         },
         "fs",
       ),
     ).toContain(
-      '{"kind":"reparent_component","sourcePath":"main/drone","targetParentPath":"main/payload"}',
+      '{"kind":"reparent_instance","sourcePath":"main/drone","targetParentPath":"main/payload"}',
     );
   });
 

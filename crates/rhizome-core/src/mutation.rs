@@ -91,9 +91,9 @@ pub enum ModelOp {
         ports: Option<Vec<PortJson>>,
     },
     /// Move a placed instance between containers.
-    #[serde(rename = "reparent_component")]
+    #[serde(rename = "reparent_instance")]
     #[serde(rename_all = "camelCase")]
-    Reparent {
+    ReparentInstance {
         source_path: String,
         target_parent_path: String,
     },
@@ -116,10 +116,9 @@ pub enum ModelOp {
         label: String,
         new_label: String,
     },
-    /// Patch attributes on a definition (instance paths redirect to their
-    /// definition, mirroring the old TypeScript store).
-    #[serde(rename = "update_instance")]
-    UpdateInstance { path: String, patch: PatchJson },
+    /// Patch attributes on a top-level component definition (bare label only).
+    #[serde(rename = "update_component")]
+    UpdateComponent { path: String, patch: PatchJson },
     /// Patch attributes on a system (bare system label; only `full_name`
     /// and `icon` are honored — systems carry no other style attributes).
     #[serde(rename = "update_system")]
@@ -127,9 +126,12 @@ pub enum ModelOp {
         path: String,
         patch: SystemPatchJson,
     },
-    /// Delete a definition (bare label) or a placed instance.
+    /// Delete a top-level component definition (bare label only).
     #[serde(rename = "delete_component")]
-    Delete { path: String },
+    DeleteComponent { path: String },
+    /// Delete a placed instance (instance path only, e.g. `demo/motor`).
+    #[serde(rename = "delete_instance")]
+    DeleteInstance { path: String },
     /// Delete a system (bare system label). Refuses when the label is not
     /// a system; a label colliding with a definition deletes the system,
     /// never the definition.
@@ -273,7 +275,7 @@ pub struct PortJson {
     pub tags: Option<Vec<String>>,
 }
 
-/// Attribute patch for [`ModelOp::UpdateInstance`].
+/// Attribute patch for [`ModelOp::UpdateComponent`].
 ///
 /// `None` means untouched; empty strings clear their field (back-compat
 /// with hand-written HCL). The web inspector's reset options send explicit
@@ -432,23 +434,25 @@ pub enum LoggedAction {
         label: String,
         new_label: String,
     },
-    /// A definition or placed instance was deleted.
+    /// A top-level component definition was deleted.
     #[serde(rename = "delete_component")]
     DeleteComponent { path: String },
+    /// A placed instance was deleted.
+    #[serde(rename = "delete_instance")]
+    DeleteInstance { path: String },
     /// A system was deleted.
     #[serde(rename = "delete_system")]
     DeleteSystem { path: String },
     /// A placed instance moved containers.
-    #[serde(rename = "reparent_component")]
+    #[serde(rename = "reparent_instance")]
     #[serde(rename_all = "camelCase")]
-    ReparentComponent {
+    ReparentInstance {
         source_path: String,
         target_parent_path: String,
     },
-    /// Definition attributes were patched (`path` is the definition the
-    /// update landed on after instance→definition redirect).
-    #[serde(rename = "update_instance")]
-    UpdateInstance { path: String, patch: PatchJson },
+    /// Definition attributes were patched (`path` is the bare definition label).
+    #[serde(rename = "update_component")]
+    UpdateComponent { path: String, patch: PatchJson },
     /// System attributes were patched (`full_name` / `icon` only).
     #[serde(rename = "update_system")]
     UpdateSystem {
@@ -653,7 +657,9 @@ pub fn mutate_to_hcl(
 const fn removes_connections(op: &ModelOp) -> bool {
     matches!(
         op,
-        ModelOp::Delete { .. } | ModelOp::DeleteConnectionByLabel { .. }
+        ModelOp::DeleteComponent { .. }
+            | ModelOp::DeleteInstance { .. }
+            | ModelOp::DeleteConnectionByLabel { .. }
     )
 }
 
@@ -864,7 +870,7 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
                 ports: ports.clone(),
             },
         ),
-        ModelOp::Reparent {
+        ModelOp::ReparentInstance {
             source_path,
             target_parent_path,
         } => reparent(raw, source_path, target_parent_path),
@@ -877,9 +883,10 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             label,
             new_label,
         } => rename_port::rename_port(raw, component, label, new_label),
-        ModelOp::UpdateInstance { path, patch } => update_instance(raw, path, patch),
+        ModelOp::UpdateComponent { path, patch } => update_component(raw, path, patch),
         ModelOp::UpdateSystem { path, patch } => Ok(update_system(raw, path, patch)),
-        ModelOp::Delete { path } => delete(raw, path),
+        ModelOp::DeleteComponent { path } => delete_component(raw, path),
+        ModelOp::DeleteInstance { path } => delete_instance(raw, path),
         ModelOp::DeleteSystem { path } => Ok(delete_system(raw, path)),
         ModelOp::ConnectComponents {
             scope_path,
@@ -1240,7 +1247,7 @@ fn reparent(
         definition.inner.leaf = Some(false);
     }
     scope_instances_mut(raw, target_scope)?.push(moved);
-    Ok(applied(vec![LoggedAction::ReparentComponent {
+    Ok(applied(vec![LoggedAction::ReparentInstance {
         source_path: source_path.to_owned(),
         target_parent_path: target_parent_path.to_owned(),
     }]))
@@ -1592,34 +1599,34 @@ fn rewrite_nested_realized_by(
     Some(owned.join("/"))
 }
 
-fn update_instance(
+fn update_component(
     raw: &mut RawFile,
     path: &str,
     changes: &PatchJson,
 ) -> Result<ApplyOutcome, MutationError> {
-    let Some((definition_label, notified_path)) = update_target(raw, path) else {
+    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let (Some(label), None) = (segments.next(), segments.next()) else {
         return Ok(idle());
     };
-    let Some(definition) = find_definition(raw, &definition_label) else {
+    let Some(definition) = find_definition(raw, label) else {
         return Ok(idle());
     };
     if let Some(ports) = &changes.ports {
-        rename_port::refuse_dropping_connected_ports(raw, &definition_label, ports)?;
+        rename_port::refuse_dropping_connected_ports(raw, label, ports)?;
     }
     let Some(body) = raw.components.get_mut(definition) else {
         return Ok(idle());
     };
     apply_patch(&mut body.inner, changes)?;
-    Ok(applied(vec![LoggedAction::UpdateInstance {
-        path: notified_path,
+    Ok(applied(vec![LoggedAction::UpdateComponent {
+        path: path.to_owned(),
         patch: changes.clone(),
     }]))
 }
 
 /// Patch `full_name` / `icon` on a system. Only bare system labels address
 /// a system — anything with a `/` (an instance path), or a bare definition
-/// label, refuses. Mirrors the `update_instance` guard behavior: unknown
-/// targets are a refusal, not an error.
+/// label, refuses. Unknown targets are a refusal, not an error.
 fn update_system(raw: &mut RawFile, path: &str, changes: &SystemPatchJson) -> ApplyOutcome {
     let mut segments = path.split('/').filter(|s| !s.is_empty());
     let (Some(label), None) = (segments.next(), segments.next()) else {
@@ -1640,9 +1647,10 @@ fn update_system(raw: &mut RawFile, path: &str, changes: &SystemPatchJson) -> Ap
     }])
 }
 
-/// Resolve an update path to `(definition label, notified path)`. Instance
-/// paths redirect to their reused definition, since body edits land there
-/// rather than on the instance. `None` refuses the op.
+/// Resolve a component address to `(definition label, notified path)`.
+/// Used by `rename_port`, where ports live on definitions but the UI often
+/// addresses them through a placed instance. Instance paths redirect to
+/// their reused definition; `None` refuses the op.
 fn update_target(raw: &RawFile, path: &str) -> Option<(String, String)> {
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     if segments.len() == 1 {
@@ -1748,37 +1756,44 @@ fn endpoint_uses(endpoint: Option<&str>, scope_path: &str, label: &str) -> bool 
     relative.split('/').next() == Some(label)
 }
 
-fn delete(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, MutationError> {
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let Some((&first, _)) = segments.split_first() else {
+fn delete_component(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, MutationError> {
+    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let (Some(first), None) = (segments.next(), segments.next()) else {
         return Ok(idle());
     };
-    if segments.len() == 1 {
-        let Some(position) = raw.components.iter().position(|c| c.label == first) else {
-            return Ok(idle());
-        };
-        raw.components.remove(position);
-    } else {
-        let Some((&leaf, parent_segments)) = segments.split_last() else {
-            return Ok(idle());
-        };
-        let parent_path: String = parent_segments.join("/");
-        let Some(scope) = resolve_scope_or_idle(raw, &parent_path) else {
-            return Ok(idle());
-        };
-        let instances = scope_instances_mut(raw, scope)?;
-        let Some(position) = instances.iter().position(|i| i.label == leaf) else {
-            return Ok(idle());
-        };
-        instances.remove(position);
-        // A connection cannot outlive one of its endpoints: drop the ones in
-        // this scope that reach the removed instance (`leaf` or `leaf/port`).
-        scope_connections_mut(raw, scope)?.retain(|connection| {
-            !endpoint_uses(connection.inner.from.as_deref(), &parent_path, leaf)
-                && !endpoint_uses(connection.inner.to.as_deref(), &parent_path, leaf)
-        });
-    }
+    let Some(position) = raw.components.iter().position(|c| c.label == first) else {
+        return Ok(idle());
+    };
+    raw.components.remove(position);
     Ok(applied(vec![LoggedAction::DeleteComponent {
+        path: path.to_owned(),
+    }]))
+}
+
+fn delete_instance(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, MutationError> {
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    if segments.len() < 2 {
+        return Ok(idle());
+    }
+    let Some((&leaf, parent_segments)) = segments.split_last() else {
+        return Ok(idle());
+    };
+    let parent_path: String = parent_segments.join("/");
+    let Some(scope) = resolve_scope_or_idle(raw, &parent_path) else {
+        return Ok(idle());
+    };
+    let instances = scope_instances_mut(raw, scope)?;
+    let Some(position) = instances.iter().position(|i| i.label == leaf) else {
+        return Ok(idle());
+    };
+    instances.remove(position);
+    // A connection cannot outlive one of its endpoints: drop the ones in
+    // this scope that reach the removed instance (`leaf` or `leaf/port`).
+    scope_connections_mut(raw, scope)?.retain(|connection| {
+        !endpoint_uses(connection.inner.from.as_deref(), &parent_path, leaf)
+            && !endpoint_uses(connection.inner.to.as_deref(), &parent_path, leaf)
+    });
+    Ok(applied(vec![LoggedAction::DeleteInstance {
         path: path.to_owned(),
     }]))
 }
@@ -2240,12 +2255,13 @@ mod tests {
             r#"{"kind":"add_component_definition","label":"cpu","options":{"leaf":true}}"#,
             r#"{"kind":"add_instance","parentPath":"demo","label":"a","source":"cpu"}"#,
             r#"{"kind":"create_component","label":"a","parentKey":"demo","sourceLabel":"cpu"}"#,
-            r#"{"kind":"reparent_component","sourcePath":"demo/a","targetParentPath":"demo/sub"}"#,
+            r#"{"kind":"reparent_instance","sourcePath":"demo/a","targetParentPath":"demo/sub"}"#,
             r#"{"kind":"rename_instance","path":"demo/a","newLabel":"b"}"#,
             r#"{"kind":"rename_component","path":"cpu","newLabel":"d"}"#,
-            r#"{"kind":"update_instance","path":"demo/a","patch":{"full_name":"x"}}"#,
+            r#"{"kind":"update_component","path":"cpu","patch":{"full_name":"x"}}"#,
             r#"{"kind":"update_system","path":"demo","patch":{"full_name":"x"}}"#,
-            r#"{"kind":"delete_component","path":"demo/a"}"#,
+            r#"{"kind":"delete_component","path":"cpu"}"#,
+            r#"{"kind":"delete_instance","path":"demo/a"}"#,
             r#"{"kind":"delete_system","path":"demo"}"#,
             r#"{"kind":"connect_components","scopePath":"demo","label":"l","createProtocol":"spi","from":{"component":"a","port":{"new":{"label":"p","protocol":"spi","role":"provider","external":false,"required":true}}},"to":{"component":"b","port":{"existing":"q"}}}"#,
             r#"{"kind":"delete_connection_by_label","label":"l"}"#,
@@ -2604,7 +2620,7 @@ mod tests {
     }
 
     #[test]
-    fn update_redirects_to_definition_and_reports_definition_path() {
+    fn update_component_needs_bare_definition_label() {
         let hcl = mutate(
             "",
             r#"{"kind":"add_component_definition","label":"cpu","options":{"leaf":true}}"#,
@@ -2624,18 +2640,28 @@ mod tests {
         .hcl
         .expect("hcl");
 
+        // Bare definition labels apply and log the definition path.
         let updated = mutate(
             &hcl,
-            r#"{"kind":"update_instance","path":"demo/a","patch":{"full_name":"hot chip"}}"#,
+            r#"{"kind":"update_component","path":"cpu","patch":{"full_name":"hot chip"}}"#,
         )
         .expect("ok");
         assert!(updated.applied);
         let hcl = updated.hcl.expect("hcl");
         assert!(hcl.contains(r#"full_name = "hot chip""#));
-        // The logged path is the definition, matching the old TS store.
         let action = serde_json::to_value(&updated.actions).expect("json");
-        assert_eq!(action[0]["op"], "update_instance");
+        assert_eq!(action[0]["op"], "update_component");
         assert_eq!(action[0]["path"], "cpu");
+
+        // Instance paths are idle: definitions are patched via
+        // `update_component` with the bare label, instances via
+        // `rename_instance` / `reparent_instance` / `delete_instance`.
+        let idle = mutate(
+            &hcl,
+            r#"{"kind":"update_component","path":"demo/a","patch":{"full_name":"hot chip"}}"#,
+        )
+        .expect("ok");
+        assert!(!idle.applied);
     }
 
     #[test]
@@ -2665,7 +2691,7 @@ component "svc" {
 "#;
         let updated = mutate(
             base,
-            r#"{"kind":"update_instance","path":"svc","patch":{"ports":[{"label":"api","protocol":"rest","role":"provider","external":true,"required":true},{"label":"other","protocol":"rest","role":"consumer","external":true,"required":true}]}}"#,
+            r#"{"kind":"update_component","path":"svc","patch":{"ports":[{"label":"api","protocol":"rest","role":"provider","external":true,"required":true},{"label":"other","protocol":"rest","role":"consumer","external":true,"required":true}]}}"#,
         )
         .expect("update applies");
         assert!(updated.applied);
@@ -2793,7 +2819,7 @@ component "svc" {
         .hcl
         .expect("hcl");
 
-        let deleted = mutate(&hcl, r#"{"kind":"delete_component","path":"demo/a"}"#)
+        let deleted = mutate(&hcl, r#"{"kind":"delete_instance","path":"demo/a"}"#)
             .expect("deleting an instance with connections must apply");
         assert!(deleted.applied);
         let hcl = deleted.hcl.expect("hcl");
@@ -2925,7 +2951,7 @@ component "svc" {
         // Reparent into own subtree is refused.
         let cycled = mutate(
             &hcl,
-            r#"{"kind":"reparent_component","sourcePath":"demo/sub","targetParentPath":"demo/sub/leaf"}"#,
+            r#"{"kind":"reparent_instance","sourcePath":"demo/sub","targetParentPath":"demo/sub/leaf"}"#,
         )
         .expect("ok");
         assert!(!cycled.applied);
@@ -2933,7 +2959,7 @@ component "svc" {
         // A real move applies and logs.
         let moved = mutate(
             &hcl,
-            r#"{"kind":"reparent_component","sourcePath":"demo/leaf","targetParentPath":"demo/sub"}"#,
+            r#"{"kind":"reparent_instance","sourcePath":"demo/leaf","targetParentPath":"demo/sub"}"#,
         )
         .expect("ok");
         assert!(moved.applied);
@@ -3532,7 +3558,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::UpdateInstance {
+            &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some("teal".to_owned()),
@@ -3552,7 +3578,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::UpdateInstance {
+            &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some(String::new()),
@@ -3571,7 +3597,7 @@ mod leaf_and_visual_tests {
         let bad = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::UpdateInstance {
+            &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     border: Some("groovy".to_owned()),
@@ -3604,7 +3630,7 @@ mod leaf_and_visual_tests {
             let update = mutate_to_hcl(
                 "system.hcl",
                 &hcl,
-                &ModelOp::UpdateInstance {
+                &ModelOp::UpdateComponent {
                     path: "comp".to_owned(),
                     patch: PatchJson {
                         color: Some(color.to_owned()),
@@ -3677,7 +3703,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::UpdateInstance {
+            &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some("amber".to_owned()),
@@ -3700,7 +3726,7 @@ mod leaf_and_visual_tests {
         let hcl = mutate_to_hcl(
             "system.hcl",
             &hcl,
-            &ModelOp::UpdateInstance {
+            &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
                 patch: PatchJson {
                     color: Some(DEFAULT_COLOR.to_owned()),
@@ -3795,11 +3821,8 @@ system "banking" {
   }
 }
 "#;
-        let result = mutate_op(
-            src,
-            r#"{"kind":"delete_component","path":"banking/bank-a"}"#,
-        )
-        .expect("deleting an instance must succeed");
+        let result = mutate_op(src, r#"{"kind":"delete_instance","path":"banking/bank-a"}"#)
+            .expect("deleting an instance must succeed");
         let hcl = result.hcl.expect("hcl");
         assert!(!hcl.contains("realized_by"), "dangling entry kept:\n{hcl}");
         assert!(hcl.contains("connection \"tls\""), "{hcl}");

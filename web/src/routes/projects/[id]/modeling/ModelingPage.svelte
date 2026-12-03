@@ -2507,7 +2507,7 @@
     await runModelLayoutTransaction(
       `reparent ${sourceKey}`,
       {
-        kind: "reparent_component",
+        kind: "reparent_instance",
         sourcePath: sourceKey,
         targetParentPath: targetParentKey,
       },
@@ -2689,6 +2689,9 @@
   ): Promise<void> {
     if (!selectedKey) return;
     const key = selectedKey;
+    // Patches land on the definition: instances share their definition's
+    // body, so the op takes the bare definition label, not the instance key.
+    const definition = componentData.get(key)?.source ?? key;
     // A port added while a view is open is shown in it right away —
     // otherwise an unconnected port would vanish the moment it is created.
     const before = new Set(
@@ -2699,7 +2702,7 @@
       .filter((label) => !before.has(label));
     await runModelLayoutTransaction(
       `update ${key}`,
-      { kind: "update_instance", path: key, patch },
+      { kind: "update_component", path: definition, patch },
       added.length === 0
         ? undefined
         : () => {
@@ -4052,11 +4055,11 @@
 
   // Removes a component instance from the system model (not just this view),
   // after a confirm. `component_keys()` gives the instance's path, which the
-  // `delete_component` op accepts. Used by the Components sidebar trash.
+  // `delete_instance` op accepts. Used by the Components sidebar trash.
   async function deleteComponentFromModel(index: number): Promise<void> {
     const key = model?.component_keys()[index];
     if (!key) return;
-    if (!(await canApplyModelOp({ kind: "delete_component", path: key }))) {
+    if (!(await canApplyModelOp({ kind: "delete_instance", path: key }))) {
       return;
     }
     if (
@@ -4068,7 +4071,7 @@
     }
     await runModelLayoutTransaction(
       `delete ${key}`,
-      { kind: "delete_component", path: key },
+      { kind: "delete_instance", path: key },
       () => {
         delete checked[key];
         delete savedLayout[key];
