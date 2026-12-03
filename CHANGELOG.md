@@ -6,6 +6,10 @@
 
 ### Feat
 
+- **lsp**: go to definition for references
+- **lsp**: outline model and view files as document symbols
+- **lsp**: format documents via canonical model serialization
+- **lsp**: hover shows diagnostic reference docs
 - **web**: show compiler diagnostics as Code page squiggles
 - **lsp**: add rhizome lsp stdio server with whole-line diagnostics
 - **web**: rename definitions from the Inventory page
