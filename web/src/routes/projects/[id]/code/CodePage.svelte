@@ -7,6 +7,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import MonacoEditor from "../../../../components/MonacoEditor.svelte";
   import { parseLineParam } from "../../../../components/diagnosticLocation";
+  import { diagnosticHoverContent } from "../../../../diagnosticHover";
   import { diagnosticsToMarkers } from "../../../../diagnosticMarkers";
   import {
     handleLockLost,
@@ -268,6 +269,14 @@
         }),
   );
 
+  // Hover for a marker line: the diagnostic message plus its reference doc.
+  // Reads the live markers, so the editor never rebuilds for a new closure.
+  function hoverForLine(lineNumber: number): { value: string }[] | undefined {
+    const marker = markers.find((m) => m.startLineNumber === lineNumber);
+    if (!marker) return undefined;
+    return diagnosticHoverContent(marker);
+  }
+
   $effect(() => {
     const line = parseLineParam(page.url.searchParams.get("line"));
     if (line !== null) pendingLine = line;
@@ -524,6 +533,7 @@
           surface="base-100"
           readOnly={readonly}
           {markers}
+          {hoverForLine}
           options={{ lineNumbers: "on" }}
         />
       </div>

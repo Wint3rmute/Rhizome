@@ -11,6 +11,7 @@ export interface MarkerSourceDiagnostic {
   code: string;
   message: string;
   level: string;
+  doc?: string | null | undefined;
 }
 
 /** Monaco-compatible marker (numeric severity, no editor import needed). */
@@ -23,6 +24,8 @@ export interface DiagnosticMarker {
   startColumn: number;
   endLineNumber: number;
   endColumn: number;
+  /** Full reference doc for the hover; empty when unknown. */
+  doc: string;
 }
 
 /**
@@ -47,6 +50,7 @@ export function diagnosticsToMarkers(
       severity: diagnostic.level === "Error" ? 8 : 4,
       message: diagnostic.message,
       code: diagnostic.code,
+      doc: diagnostic.doc ?? "",
       source: "rhizome",
       startLineNumber: line,
       startColumn: 1,

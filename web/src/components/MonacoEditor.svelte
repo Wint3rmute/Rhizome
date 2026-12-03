@@ -20,6 +20,12 @@
     surface?: "base-100" | "base-200" | "base-300";
     /** Whole-line diagnostics to show as squiggles (reactive). */
     markers?: monaco.editor.IMarkerData[];
+    /**
+     * Hover contents for a 1-based line, or undefined for no hover.
+     * Read at hover time (not tracked): a new callback every render never
+     * rebuilds the editor, the way `options` would.
+     */
+    hoverForLine?: (lineNumber: number) => { value: string }[] | undefined;
   }
 
   let {
@@ -30,6 +36,7 @@
     editor = $bindable(undefined),
     surface = "base-200",
     markers = [],
+    hoverForLine = undefined,
   }: Props = $props();
 
   let editor_div: HTMLDivElement;
@@ -142,6 +149,18 @@
       value = created.getValue();
     });
 
+    // Hover for diagnostic lines (e.g. the compiler reference doc). The
+    // callback is read untracked at hover time: callers pass a fresh closure
+    // every render, and tracking it would rebuild the editor per keystroke.
+    const getHover = untrack(() => () => hoverForLine);
+    const hover_provider = monaco.languages.registerHoverProvider(language, {
+      provideHover: (_model, position) => {
+        const contents = getHover()?.(position.lineNumber);
+        if (contents === undefined || contents.length === 0) return undefined;
+        return { contents };
+      },
+    });
+
     // Re-snapshot the theme whenever the page's theme flips: re-defining a
     // theme name updates its stored colors, and `updateOptions({ theme })`
     // repaints this editor from them — without tearing the editor down (no
@@ -160,6 +179,7 @@
     return () => {
       theme_observer.disconnect();
       on_content_changed.dispose();
+      hover_provider.dispose();
       created.dispose();
       editor = undefined;
     };
