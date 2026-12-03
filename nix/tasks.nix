@@ -650,8 +650,8 @@ let
       text = ''
         set -euo pipefail
       '' + playwrightEnv + ''
-        for f in remotion/public/lockup-ref.svg remotion/public/intro-light.mp4 \
-                 remotion/public/drone-overview.png remotion/public/drone-main.png; do
+        for f in logo/remotion/public/lockup-ref.svg logo/remotion/public/intro-light.mp4 \
+                 logo/remotion/public/drone-overview.png logo/remotion/public/drone-main.png; do
           if [ ! -s "$f" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$f"; then
             echo "Missing input data for $f." >&2
             echo "Run just media (it regenerates every input in order)," >&2
