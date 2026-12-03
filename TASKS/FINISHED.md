@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Change "toggle grid" toolbar button to a shorter "Grid on/off"
+
+- **Grid button (`web/src/routes/projects/[id]/modeling/DiagramToolbar.svelte`):** "Toggle Grid" → "Grid" plus a DaisyUI `swap` ON/OFF (about half the width). Class-driven (`swap` + `swap-active`, per the "activate using class name instead of checkbox" docs) inside a regular toolbar `btn` cell, so it keeps the bar's full-height cell styling, Inter 13px label and hairline separators — a `label.swap` with a checkbox would lose the cell's `inline-flex` display to the swap's `inline-grid`. Explicit `aria-label` ("Grid ON"/"Grid OFF") + `aria-pressed`: the swap hides via opacity, so both words stay in the accessibility tree without it. Highlight flipped to `btn-primary` when ON (was primary when OFF), matching "Snap to Grid"'s active convention.
+- **Reset View button removed:** the `onresetview` prop is gone from the toolbar and the `ModelingPage` call site; toolbar tip, explore/inventory comments and the minimal-toolbar e2e assertions updated. The context-menu row, `R` shortcut, embed `DiagramViewport` Fit/Reset mini-bar and `reset_view()` itself stay — reset is still reachable, just no longer from the top bar. Story helper `pinCanvasSize` resets via the `R` shortcut now instead of clicking the removed button.
+- **Checks:** full `just test` green (incl. 217 e2e), `just lint` + `just build` clean, GridToggledOff story asserts the swap flips to "Grid OFF", 33 VRT baselines re-generated and reviewed (23 toolbar-only + 10 landing/projects downstream of the new backgrounds) with `background_1/4.png` refreshed, all 176 VRT green after accept.
+
+---
+
 ## Task — Make navbar and bottom diagnostics bar vertically smaller
 
 - **Idiom:** DaisyUI's `.navbar` carries no height variant, so Tailwind `h-*` is the idiomatic lever (same as the canvas toolbar's `h-10`). Three heights considered — `h-10`/`~32px` (conservative), `h-9`/`~28px` (balanced, chosen on follow-up), `h-8`/`~24px` (compact, at the WCAG 24px touch floor with 12px text). The follow-up step drops below the 40px canvas toolbar but keeps 14px icons/13-14px labels readable and stays well above touch minimums.
