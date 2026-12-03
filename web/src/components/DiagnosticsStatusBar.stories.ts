@@ -235,9 +235,14 @@ export const NarrowStrip: Story = {
     await expect(await bar.findByText("2 warnings")).toBeVisible();
     // Neither zone may be pushed out of the row to make room for the other.
     await expect(bar.getByLabelText("Strictness")).toBeVisible();
-    // The chevron is the only thing that says the strip expands, so it has
-    // to survive being squeezed.
-    await expect(bar.getByText("▴")).toBeVisible();
+    // No chevron glyph: the strip expands via its full-bleed toggle (the
+    // counts + strictness are the row's visible content). The toggle itself
+    // must still exist with its accessible name.
+    await expect(
+      bar.getByRole("button", { name: "Expand diagnostics" }),
+    ).toBeVisible();
+    await expect(bar.queryByText("▴")).not.toBeInTheDocument();
+    await expect(bar.queryByText("▾")).not.toBeInTheDocument();
     // Network status hides below `sm`: nothing may spill past the bar's
     // own right edge, so the select still ends the row here.
     const pill = bar.getByTestId("net-activity");
