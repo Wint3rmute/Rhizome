@@ -16,6 +16,7 @@ pub struct DiagnosticJS {
     level: String,
     file: Option<String>,
     line: Option<u32>,
+    doc: String,
 }
 
 #[wasm_bindgen]
@@ -55,6 +56,14 @@ impl DiagnosticJS {
     pub fn line(&self) -> Option<u32> {
         self.line
     }
+
+    /// Full Markdown reference for the diagnostic's code (the
+    /// `SPEC/diagnostics/*.md` document it was generated from).
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn doc(&self) -> String {
+        self.doc.clone()
+    }
 }
 
 impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
@@ -65,6 +74,7 @@ impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
             level: format!("{:?}", d.code.level),
             file: d.file.as_ref().map(|f| f.to_string_lossy().into_owned()),
             line: d.line,
+            doc: d.code.doc().to_string(),
         }
     }
 }
