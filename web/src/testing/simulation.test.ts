@@ -77,10 +77,12 @@ describe("deterministic workspace simulation", () => {
           for (const edit of edits as GeneratedEdit[]) {
             if (edit.kind === "diagram") {
               const selectionBefore = workspace.selectedComponentKey;
-              await workspace.dispatch({
-                type: "add-diagram-view",
-                name: `generated-${String(edit.diagramSelector % 8)}`,
-              });
+              expect(
+                await workspace.dispatch({
+                  type: "add-diagram-view",
+                  name: `generated-${String(edit.diagramSelector % 8)}`,
+                }),
+              ).toBe(true);
               workspace.assertInvariants();
               expect(workspace.selectedComponentKey).toBe(selectionBefore);
               continue;
@@ -90,10 +92,10 @@ describe("deterministic workspace simulation", () => {
               // Reversibility: undo then redo must both preserve
               // invariants; redo restores what undo removed.
               if (!workspace.canUndo) continue;
-              await workspace.dispatch({ type: "undo" });
+              expect(await workspace.dispatch({ type: "undo" })).toBe(true);
               workspace.assertInvariants();
               if (workspace.canRedo) {
-                await workspace.dispatch({ type: "redo" });
+                expect(await workspace.dispatch({ type: "redo" })).toBe(true);
                 workspace.assertInvariants();
               }
               continue;
@@ -112,10 +114,13 @@ describe("deterministic workspace simulation", () => {
               const label = `gen-${String(edit.diagramSelector % 8)}-${String(
                 edit.componentSelector % 32,
               )}`;
-              await workspace.dispatch({
+              // Collisions refuse; both outcomes are valid, invariants must
+              // hold either way.
+              const created: boolean = await workspace.dispatch({
                 type: "create-component",
                 label,
               });
+              expect(typeof created).toBe("boolean");
               workspace.assertInvariants();
               continue;
             }
@@ -125,12 +130,13 @@ describe("deterministic workspace simulation", () => {
               if (editable.length === 0) continue;
               const key = editable[edit.componentSelector % editable.length];
               if (!key) continue;
-              // Lenient: deletes that would dangle (E014) refuse without
-              // throwing, so invariants still hold either way.
-              await workspace.dispatch({
+              // Deletes that would dangle (E014) refuse; both outcomes are
+              // valid, invariants still hold either way.
+              const deleted: boolean = await workspace.dispatch({
                 type: "delete-component",
                 component: key,
               });
+              expect(typeof deleted).toBe("boolean");
               workspace.assertInvariants();
               continue;
             }
@@ -145,12 +151,14 @@ describe("deterministic workspace simulation", () => {
             if (edit.kind === "move") {
               const visualsBefore = workspace.componentVisuals();
               const selectionBefore = workspace.selectedComponentKey;
-              await workspace.dispatch({
-                type: "move-node",
-                component: key,
-                x: edit.x,
-                y: edit.y,
-              });
+              expect(
+                await workspace.dispatch({
+                  type: "move-node",
+                  component: key,
+                  x: edit.x,
+                  y: edit.y,
+                }),
+              ).toBe(true);
               workspace.assertInvariants();
               expect(workspace.layoutPosition(key)).toEqual({
                 x: edit.x,
@@ -162,13 +170,15 @@ describe("deterministic workspace simulation", () => {
             }
 
             const before = workspace.componentVisuals();
-            await workspace.dispatch({
-              type: "set-node-visuals",
-              component: key,
-              color: COLORS[edit.colorSelector % COLORS.length],
-              border: BORDERS[edit.borderSelector % BORDERS.length],
-              font: FONTS[edit.fontSelector % FONTS.length],
-            });
+            expect(
+              await workspace.dispatch({
+                type: "set-node-visuals",
+                component: key,
+                color: COLORS[edit.colorSelector % COLORS.length],
+                border: BORDERS[edit.borderSelector % BORDERS.length],
+                font: FONTS[edit.fontSelector % FONTS.length],
+              }),
+            ).toBe(true);
             workspace.assertInvariants();
             expect(workspace.selectedComponentKey).toBe(key);
             expectUnrelatedVisualsUnchanged(

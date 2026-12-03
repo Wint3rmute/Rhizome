@@ -160,13 +160,13 @@ export class WorkspaceHarness {
     this.#selectedKey = key;
   }
 
-  async dispatch(action: WorkspaceAction): Promise<void> {
+  async dispatch(action: WorkspaceAction): Promise<boolean> {
     switch (action.type) {
       case "select-component":
         this.selectComponent(action.component);
-        return;
+        return true;
       case "set-node-visuals": {
-        await this.executeModelTransaction(
+        return this.executeModelTransaction(
           `visual ${action.component}`,
           {
             kind: "update_component",
@@ -179,27 +179,24 @@ export class WorkspaceHarness {
           },
           action.component,
         );
-        return;
       }
       case "move-node":
         if (!this.componentKeys.includes(action.component)) {
           throw new Error(`Component ${action.component} not found`);
         }
-        await this.executeLayoutTransaction(`move ${action.component}`, () => {
+        return this.executeLayoutTransaction(`move ${action.component}`, () => {
           this.#layout.set(action.component, {
             x: action.x,
             y: action.y,
           });
         });
-        return;
       case "add-diagram-view":
-        await this.executeLayoutTransaction(`view ${action.name}`, () => {
+        return this.executeLayoutTransaction(`view ${action.name}`, () => {
           this.#diagrams.add(action.name);
           this.#activeDiagram = action.name;
         });
-        return;
       case "create-component":
-        await this.executeModelTransaction(
+        return this.executeModelTransaction(
           `create ${action.label}`,
           {
             kind: "create_component",
@@ -213,27 +210,21 @@ export class WorkspaceHarness {
             leaf: true,
           },
           undefined,
-          true,
         );
-        return;
       case "delete-component":
-        await this.executeModelTransaction(
+        return this.executeModelTransaction(
           `delete ${action.component}`,
           { kind: "delete_component", path: action.component },
           undefined,
-          true,
         );
-        return;
       case "delete-instance":
-        await this.executeModelTransaction(
+        return this.executeModelTransaction(
           `delete ${action.component}`,
           { kind: "delete_instance", path: action.component },
           undefined,
-          true,
         );
-        return;
       case "delete-connection":
-        await this.executeModelTransaction(
+        return this.executeModelTransaction(
           `disconnect ${action.label}`,
           {
             kind: "delete_connection_by_label",
@@ -244,15 +235,11 @@ export class WorkspaceHarness {
               : {}),
           },
           undefined,
-          true,
         );
-        return;
       case "undo":
-        await this.undo();
-        return;
+        return this.undo();
       case "redo":
-        await this.redo();
-        return;
+        return this.redo();
     }
   }
 
@@ -320,12 +307,18 @@ export class WorkspaceHarness {
     await this.recompile();
   }
 
-  /** Model mutation + recompile as one undoable transaction. */
+  /**
+   * Model mutation + recompile as one undoable transaction.
+   *
+   * Never throws for op refusals: returns `false` when the op does not
+   * apply (E014 dangling delete, sibling collision, idle no-op) so callers
+   * check the result. Programming errors (unknown keys, missing files)
+   * still throw.
+   */
   private async executeModelTransaction(
     label: string,
     op: ModelMutationOp,
     selectAfter?: string,
-    lenient = false,
   ): Promise<boolean> {
     const tx = snapshotTransaction({
       label,
@@ -367,9 +360,6 @@ export class WorkspaceHarness {
         JSON.stringify(a.diagrams) === JSON.stringify(b.diagrams),
     });
     const applied = await this.transactions.execute(tx);
-    if (!applied && !lenient) {
-      throw new Error(`Transaction refused: ${label}`);
-    }
     return applied;
   }
 
