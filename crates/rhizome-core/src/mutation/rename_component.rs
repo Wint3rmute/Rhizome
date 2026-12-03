@@ -1,94 +1,104 @@
-//! What a `rename_instance` (and a bare `rename_component`) changes outside
-//! the model file: every view keys its `node` blocks by component key
-//! (`system/instance/child`), so renaming an instance changes the key of that
-//! instance and of everything below it, in every copy when the instance sits
-//! inside a reusable definition. Renaming a definition only re-keys bare
-//! definition nodes (`node "cpu"`).
+//! `rename_component`: rename a top-level component definition and rewrite
+//! every `source` that names it, as one atomic op.
+//!
+//! Definitions are global: an `instance` block names its definition with a
+//! bare `source = "label"` from any system or any other definition. So unlike
+//! an instance rename (which rewrites endpoints in one scope), the references
+//! to rewrite are found by a plain label match over every instance in the raw
+//! tree — no resolution needed, and a same-named system is left alone.
+//!
+//! Views key placed nodes by component key (`system/instance/...`), which does
+//! not change when a definition is renamed. Only bare definition nodes
+//! (`node "cpu"`) name the definition itself, so the op reports a single
+//! [`ComponentRename`] (`from`/`to` are the bare labels) for re-keying those
+//! with [`rename_components_in_views`](super::rename_components_in_views).
 
-use serde::{Deserialize, Serialize};
-
+use super::{ApplyOutcome, ComponentRename, LoggedAction, MutationError, find_definition, idle};
 use crate::parse::RawFile;
-use crate::{parse_views, resolve, serialize_views};
 
-/// One component key that a rename changed (`Model::component_keys`, the keys
-/// views use for their `node` blocks).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ComponentRename {
-    /// The component's key before the rename.
-    pub from: String,
-    /// The component's key after the rename.
-    pub to: String,
-}
-
-/// Every component key of `raw`, in component order, or `None` when the model
-/// does not resolve.
-pub(super) fn component_keys(raw: &RawFile) -> Option<Vec<String>> {
-    resolve::resolve(raw.clone())
-        .ok()
-        .map(|(model, _)| model.component_keys())
-}
-
-/// The keys that changed between `before` and `after`.
+/// Rename the top-level definition `path` (a bare label) to `new_label`.
 ///
-/// A rename relabels one instance block in place, so the resolved components
-/// keep their order and index `i` is the same component on both sides. When
-/// the counts differ the model changed shape, and nothing is reported rather
-/// than pairing the wrong components.
-pub(super) fn changed_keys(before: &[String], after: &[String]) -> Vec<ComponentRename> {
-    if before.len() != after.len() {
-        return Vec::new();
+/// A path containing `/` (an instance path — use `rename_instance` for those),
+/// an unknown definition, or an unchanged label is an idle refusal. An empty
+/// label, a label containing `/`, or one another definition already uses is
+/// refused with an error.
+pub(super) fn rename_component(
+    raw: &mut RawFile,
+    path: &str,
+    new_label: &str,
+) -> Result<ApplyOutcome, MutationError> {
+    if new_label.trim().is_empty() {
+        return Err(MutationError::InvalidInput(
+            "component name must not be empty".to_owned(),
+        ));
     }
-    before
-        .iter()
-        .zip(after)
-        .filter(|(from, to)| from != to)
-        .map(|(from, to)| ComponentRename {
-            from: from.clone(),
-            to: to.clone(),
-        })
-        .collect()
-}
-
-/// Re-key the `node` blocks of one view file after a component rename. A
-/// node keeps its leading `/` if it had one.
-///
-/// Returns the rewritten canonical HCL, or `None` when nothing in the file
-/// changed (so callers write nothing).
-///
-/// # Errors
-///
-/// Returns the parse error when `hcl` is not a valid views file.
-pub fn rename_components_in_views(
-    hcl: &str,
-    renames: &[ComponentRename],
-) -> anyhow::Result<Option<String>> {
-    if renames.is_empty() {
-        return Ok(None);
+    if new_label.contains('/') {
+        return Err(MutationError::InvalidInput(format!(
+            "component name `{new_label}` must not contain `/`"
+        )));
     }
-    let mut views = parse_views(hcl)?;
-    let mut changed = false;
-    for view in &mut views {
-        for node in &mut view.nodes {
-            let (slash, key) = match node.component.strip_prefix('/') {
-                Some(key) => ("/", key),
-                None => ("", node.component.as_str()),
-            };
-            if let Some(rename) = renames.iter().find(|r| r.from == key) {
-                node.component = format!("{slash}{}", rename.to);
-                changed = true;
+    // Only bare labels address definitions; instance paths belong to
+    // `rename_instance`.
+    if path.is_empty() || path.contains('/') {
+        return Ok(idle());
+    }
+    let old_label = path;
+    if old_label == new_label {
+        return Ok(idle());
+    }
+    let Some(index) = find_definition(raw, old_label) else {
+        return Ok(idle());
+    };
+    if find_definition(raw, new_label).is_some() {
+        return Err(MutationError::InvalidInput(format!(
+            "a component named `{new_label}` already exists"
+        )));
+    }
+
+    // Rewrite every `source` that names the old definition, in systems and in
+    // other definitions.
+    for system in &mut raw.systems {
+        for instance in &mut system.inner.instances {
+            if instance.inner.source.as_deref() == Some(old_label) {
+                instance.inner.source = Some(new_label.to_owned());
             }
         }
     }
-    Ok(changed.then(|| serialize_views(&views)))
+    for component in &mut raw.components {
+        for instance in &mut component.inner.instances {
+            if instance.inner.source.as_deref() == Some(old_label) {
+                instance.inner.source = Some(new_label.to_owned());
+            }
+        }
+    }
+    // Rename the definition block itself.
+    if let Some(definition) = raw.components.get_mut(index) {
+        new_label.clone_into(&mut definition.label);
+    }
+
+    Ok(ApplyOutcome {
+        applied: true,
+        path: None,
+        actions: vec![LoggedAction::RenameComponent {
+            path: old_label.to_owned(),
+            new_label: new_label.to_owned(),
+        }],
+        port_renames: Vec::new(),
+        connection_renames: Vec::new(),
+        component_renames: vec![ComponentRename {
+            from: old_label.to_owned(),
+            to: new_label.to_owned(),
+        }],
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagnostics::DiagnosticCode;
     use crate::mutation::{ModelOp, MutationResult, mutate_to_hcl};
+    use crate::{Diagnostic, compile};
 
-    /// `pair` holds `l` (with a child `core`) and `r`; system `home` places
-    /// `pair` as `p` and a `box` as `solo`.
     const MODEL: &str = r#"
 component "box" {
   leaf = true
@@ -110,132 +120,160 @@ system "home" {
 }
 "#;
 
-    fn rename(path: &str, new_label: &str) -> MutationResult {
+    fn try_rename(
+        content: &str,
+        path: &str,
+        new_label: &str,
+    ) -> Result<MutationResult, Vec<Diagnostic>> {
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "rename_instance", "path": path, "newLabel": new_label,
+            "kind": "rename_component",
+            "path": path,
+            "newLabel": new_label,
         }))
-        .expect("op parses");
-        mutate_to_hcl("system.hcl", MODEL, &op).expect("rename applies")
+        .expect("op JSON must parse");
+        mutate_to_hcl("system.hcl", content, &op)
     }
 
-    fn pairs(result: &MutationResult) -> Vec<(&str, &str)> {
-        let mut pairs: Vec<(&str, &str)> = result
-            .component_renames
+    fn rename(content: &str, path: &str, new_label: &str) -> MutationResult {
+        try_rename(content, path, new_label).expect("rename must not be refused")
+    }
+
+    fn applied_hcl(result: MutationResult) -> String {
+        assert!(result.applied, "rename should apply");
+        result.hcl.expect("applied ops carry HCL")
+    }
+
+    fn diagnostic_codes(hcl: &str) -> Vec<DiagnosticCode> {
+        let source = crate::Source {
+            filename: "system.hcl".to_owned(),
+            content: hcl.to_owned(),
+        };
+        compile(&[source])
+            .diagnostics
             .iter()
-            .map(|r| (r.from.as_str(), r.to.as_str()))
-            .collect();
-        pairs.sort_unstable();
-        pairs
+            .map(|d| d.code)
+            .collect()
     }
 
     #[test]
-    fn renaming_a_placed_instance_reports_it_and_its_descendants() {
-        let result = rename("home/p", "q");
-        assert!(result.applied);
+    fn renames_the_definition_and_every_source() {
+        let hcl = applied_hcl(rename(MODEL, "box", "cube"));
+        assert!(hcl.contains(r#"component "cube""#), "{hcl}");
+        assert!(!hcl.contains(r#"component "box""#), "{hcl}");
+        assert!(hcl.contains(r#"source = "cube""#), "{hcl}");
+        assert!(!hcl.contains(r#"source = "box""#), "{hcl}");
+        // Unrelated definitions stay.
+        assert!(hcl.contains(r#"component "cell""#), "{hcl}");
+        assert!(hcl.contains(r#"component "pair""#), "{hcl}");
+    }
+
+    #[test]
+    fn rename_adds_no_diagnostics() {
+        let before = diagnostic_codes(MODEL);
+        for label in ["box", "cell", "pair"] {
+            let hcl = applied_hcl(rename(MODEL, label, &format!("{label}-new")));
+            assert_eq!(diagnostic_codes(&hcl), before, "{label}");
+        }
+    }
+
+    #[test]
+    fn reports_a_bare_rename_for_view_rekeying() {
+        let result = rename(MODEL, "box", "cube");
         assert_eq!(
-            pairs(&result),
-            [
-                ("home/p", "home/q"),
-                ("home/p/l", "home/q/l"),
-                ("home/p/l/core", "home/q/l/core"),
-                ("home/p/r", "home/q/r"),
-            ]
+            result.component_renames,
+            vec![ComponentRename {
+                from: "box".to_owned(),
+                to: "cube".to_owned(),
+            }]
+        );
+        assert_eq!(
+            result.actions,
+            vec![LoggedAction::RenameComponent {
+                path: "box".to_owned(),
+                new_label: "cube".to_owned(),
+            }]
         );
     }
 
     #[test]
-    fn renaming_inside_a_definition_reports_every_copy() {
-        let result = rename("pair/l", "left");
-        assert!(result.applied);
-        let pairs = pairs(&result);
-        assert!(pairs.contains(&("home/p/l", "home/p/left")), "{pairs:?}");
-        assert!(
-            pairs.contains(&("home/p/l/core", "home/p/left/core")),
-            "{pairs:?}"
-        );
-        assert!(
-            !pairs.iter().any(|(from, _)| from.contains("solo")),
-            "{pairs:?}"
-        );
+    fn refuses_empty_slashed_and_taken_names() {
+        for bad in ["", "  ", "a/b", "cell"] {
+            let refused =
+                try_rename(MODEL, "box", bad).expect_err("bad names are refused with a diagnostic");
+            assert_eq!(
+                refused.iter().map(|d| d.code).collect::<Vec<_>>(),
+                [DiagnosticCode::E000],
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
-    fn a_refused_or_idle_rename_reports_nothing() {
+    fn unknown_and_unchanged_names_and_instance_paths_are_idle() {
+        for (path, new_label) in [
+            ("nope", "x"),
+            ("box", "box"),
+            ("home/p", "q"),
+            ("pair/l", "left"),
+            ("", "x"),
+        ] {
+            let result = try_rename(MODEL, path, new_label).expect("idle, not an error");
+            assert!(!result.applied, "{path} -> {new_label}");
+            assert!(result.hcl.is_none());
+            assert_eq!(result.component_renames, []);
+        }
+    }
+
+    #[test]
+    fn op_and_logged_action_use_the_action_log_shape() {
+        let action = LoggedAction::RenameComponent {
+            path: "box".to_owned(),
+            new_label: "cube".to_owned(),
+        };
+        let json = serde_json::to_value(&action).expect("serialize");
+        assert_eq!(json["op"], "rename_component");
+        assert_eq!(json["path"], "box");
+        assert_eq!(json["newLabel"], "cube");
+
         let op: ModelOp = serde_json::from_value(serde_json::json!({
-            "kind": "rename_instance", "path": "home/nope", "newLabel": "x",
+            "kind": "rename_component", "path": "box", "newLabel": "cube",
         }))
         .expect("op parses");
-        let result = mutate_to_hcl("system.hcl", MODEL, &op).expect("idle");
-        assert!(!result.applied);
-        assert_eq!(result.component_renames, []);
+        assert!(matches!(op, ModelOp::RenameComponent { .. }));
     }
 
     #[test]
-    fn changed_keys_refuses_to_pair_models_of_different_shape() {
-        let before = ["a".to_owned(), "b".to_owned()];
-        let after = ["a".to_owned()];
-        assert_eq!(changed_keys(&before, &after), []);
-    }
+    fn views_rekey_bare_definition_nodes() {
+        use crate::mutation::rename_components_in_views;
+        use crate::parse_views;
 
-    const VIEW: &str = r#"
+        const VIEWS: &str = r#"
 view "main" {
   system = "home"
 
-  node "home/p" {
+  node "box" {
     x = 10
     y = 20
-
-    port "x" {
-      side = "left"
-    }
   }
 
-  node "/home/p/l" {
+  node "home/p" {
     x = 30
     y = 40
   }
-
-  node "home/solo" {
-    x = 50
-    y = 60
-  }
 }
 "#;
-
-    #[test]
-    fn views_rekey_renamed_nodes_and_keep_their_layout() {
-        let renames = rename("home/p", "q").component_renames;
-        let hcl = rename_components_in_views(VIEW, &renames)
-            .expect("valid view")
-            .expect("nodes changed");
-        let views = parse_views(&hcl).expect("rewritten view parses");
-        // Canonical output sorts nodes by key.
-        let nodes: Vec<(&str, f64, usize)> = views[0]
+        let renames = rename(MODEL, "box", "cube").component_renames;
+        let hcl = rename_components_in_views(VIEWS, &renames)
+            .expect("valid views")
+            .expect("the bare node changed");
+        let views = parse_views(&hcl).expect("rewritten views parse");
+        let keys: Vec<&str> = views[0]
             .nodes
             .iter()
-            .map(|n| (n.component.as_str(), n.x, n.ports.len()))
+            .map(|n| n.component.as_str())
             .collect();
-        assert_eq!(
-            nodes,
-            [
-                ("/home/q/l", 30.0, 0),
-                ("home/q", 10.0, 1),
-                ("home/solo", 50.0, 0)
-            ]
-        );
-    }
-
-    #[test]
-    fn views_without_renamed_nodes_are_left_untouched() {
-        let renames = vec![ComponentRename {
-            from: "home/nope".to_owned(),
-            to: "home/other".to_owned(),
-        }];
-        assert_eq!(
-            rename_components_in_views(VIEW, &renames).expect("valid"),
-            None
-        );
-        assert_eq!(rename_components_in_views(VIEW, &[]).expect("valid"), None);
-        assert!(rename_components_in_views("view {", &renames).is_err());
+        assert!(keys.contains(&"cube"), "{keys:?}");
+        assert!(!keys.contains(&"box"), "{keys:?}");
+        assert!(keys.contains(&"home/p"), "{keys:?}");
     }
 }
