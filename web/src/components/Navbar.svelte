@@ -75,6 +75,13 @@
   // Magnifier for the command palette button, gear for the settings button.
   let searchIcon = $derived(resolveIcon("search"));
   let settingsIcon = $derived(resolveIcon("settings"));
+  // The palette chord as this platform writes it (⌘P on Apple, Ctrl+P
+  // elsewhere) — shown next to the search icon and in its tooltip.
+  let paletteHint = $derived(
+    paletteShortcutHint(
+      typeof navigator === "undefined" ? "" : navigator.userAgent,
+    ),
+  );
   const closeIcon = builtin("x");
   const menuIcon = builtin("menu");
 
@@ -170,11 +177,10 @@
         {#if activeProjectId}
           <button
             onclick={() => activeProjectId && requestPalette(activeProjectId)}
-            class="nav-cell-btn w-10"
-            title="Go to file or command ({paletteShortcutHint(
-              typeof navigator === 'undefined' ? '' : navigator.userAgent,
-            )})"
+            class="nav-cell-btn px-3"
+            title="Go to file or command ({paletteHint})"
             aria-label="Open the go-to palette"
+            aria-keyshortcuts="Control+p Meta+p"
             type="button"
           >
             {#if searchIcon}
@@ -184,6 +190,7 @@
                 strokeWidth={ICON_STROKE_EMPHASIS}
               />
             {/if}
+            <kbd class="kbd kbd-xs opacity-60">{paletteHint}</kbd>
           </button>
         {/if}
         <button
