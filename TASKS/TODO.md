@@ -16,28 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Change "toggle grid" toolbar button to a shorter "Grid on/off"
-
-Change the "toggle grid" button to a shorter "Grid on/off" button.
-
-The on/off state shall be swappable using the DaisyUI swap component.
-
-```
-<label className="swap">
-  <input type="checkbox" />
-  <div className="swap-on">ON</div>
-  <div className="swap-off">OFF</div>
-</label>
-```
-
-Make sure to make it consistent with the rest of the navbar.
-
-Docs: https://daisyui.com/components/swap/
-
-In the same PR, remove the "Reset view" toolbar and all tests/code which uses it.
-
----
-
 ## Task - Change the ctrl/command-p to ctrl/command-k
 
 ctrl/command-k is the more popular pattern in web apps.
