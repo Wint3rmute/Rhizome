@@ -16,6 +16,20 @@ How to work on this file:
 
 ---
 
+## Task - Display keyboard shortcuts for modeling toolbar actions
+
+The keyboard shortcuts discoverability is currently quite low. I'd like to add
+subtle indicators of keyboard shortcuts which can be used to trigger modeling
+toolbar actions without clicking.
+
+DaisyUI has a `Kbd` component just for that: https://daisyui.com/components/kbd/
+
+Prepare me a demo of how this could look, modify the existing toolbar to your
+heart's content.
+
+
+---
+
 ## Task - Change the ctrl/command-p to ctrl/command-k
 
 ctrl/command-k is the more popular pattern in web apps.
