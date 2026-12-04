@@ -117,7 +117,7 @@ let
     bump = [ commitizen git coreutils bash ];
     changelog = [ commitizen git coreutils bash ];
     format = [ cargo rustfmt nodejs coreutils bash ];
-    "lint-rust" = [ cargo rustc rustfmt clippy lld gcc coreutils bash ];
+    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ];
     doc = [ cargo rustc lld gcc coreutils bash ];
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
@@ -189,6 +189,8 @@ let
         set -euo pipefail
         ${pkgs.cargo}/bin/cargo fmt --all -- --check
         ${pkgs.cargo}/bin/cargo clippy --all-targets --all-features -- -D warnings
+        # Unused dependencies (heuristic, source-based; no compilation needed).
+        ${pkgs.cargo-machete}/bin/cargo-machete
         ${pkgs.cargo}/bin/cargo doc --no-deps --all
       '';
     };
