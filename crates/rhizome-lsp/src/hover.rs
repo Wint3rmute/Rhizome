@@ -1,49 +1,39 @@
-//! Hover text: one diagnostic's message plus its full `SPEC/diagnostics`
-//! reference document (the same text `rhizome explain` would print).
+//! Hover text: diagnostic messages plus their full `SPEC/diagnostics`
+//! reference documents (the same text `rhizome explain` would print).
 
 use std::path::Path;
 
-/// Answer a `textDocument/hover` request: compile `root` with open buffers
-/// overlaid and hover the diagnostic on 1-based `line` in `path`, if any.
-///
-/// Pure over the filesystem except for reading `path` when it has no open
-/// buffer (same fallback as diagnostics publishing).
-pub fn hover_at_request(
-    root: &std::path::Path,
-    open: &std::collections::HashMap<std::path::PathBuf, String, impl std::hash::BuildHasher>,
-    warning_level: rhizome_core::WarningLevel,
-    path: &std::path::Path,
-    line_one_based: u32,
-) -> Option<lsp_types::Hover> {
-    let diagnostics = crate::compile_with_overlay(root, open, warning_level);
-    let lines = crate::file_lines(path, open);
-    hover_at(&diagnostics, path, line_one_based, |line| {
-        lines
-            .as_ref()
-            .and_then(|known| crate::line_text_at(known, line))
-    })
-}
-
-/// Hover for the first diagnostic on 1-based `line` in `path`, if any.
+/// Hover for every diagnostic on 1-based `line` in `path`, if any.
 ///
 /// Diagnostics without a line hover on line 1, mirroring their publish
 /// anchor at the top of the file. `get_line_text` resolves a 1-based line to
-/// its text for the hover range; without it the range is zero-width.
-pub fn hover_at(
+/// its text for the hover range; without it the range is zero-width. When
+/// several diagnostics share the line their markdown bodies are joined so
+/// none is hidden behind the first.
+pub(crate) fn hover_at(
     diagnostics: &[rhizome_core::Diagnostic],
     path: &Path,
     line_one_based: u32,
     get_line_text: impl Fn(u32) -> Option<String>,
 ) -> Option<lsp_types::Hover> {
-    let diagnostic = diagnostics.iter().find(|diagnostic| {
-        diagnostic.file.as_deref() == Some(path) && diagnostic.anchor_line() == line_one_based
-    })?;
-    let anchor = diagnostic.anchor_line();
+    let matching: Vec<&rhizome_core::Diagnostic> = diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.file.as_deref() == Some(path) && diagnostic.anchor_line() == line_one_based
+        })
+        .collect();
+    let first = matching.first()?;
+    let anchor = first.anchor_line();
     let line_text = get_line_text(anchor);
+    let combined = matching
+        .iter()
+        .map(|diagnostic| diagnostic.hover_markdown())
+        .collect::<Vec<String>>()
+        .join("\n\n---\n\n");
     Some(lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
             kind: lsp_types::MarkupKind::Markdown,
-            value: diagnostic.hover_markdown(),
+            value: combined,
         }),
         range: Some(crate::line_to_range(anchor, line_text.as_deref())),
     })
@@ -126,5 +116,32 @@ mod tests {
         };
         assert!(content.value.contains("[E016]"));
         assert!(hover_at(&diagnostics, Path::new("views/empty.hcl"), 2, |_| None).is_none());
+    }
+
+    #[test]
+    fn hover_shows_every_diagnostic_on_the_line() {
+        let diagnostics = vec![
+            diagnostic(
+                Some("main.hcl"),
+                Some(2),
+                rhizome_core::DiagnosticCode::W001,
+                "first",
+            ),
+            diagnostic(
+                Some("main.hcl"),
+                Some(2),
+                rhizome_core::DiagnosticCode::E001,
+                "second",
+            ),
+        ];
+        let hover = hover_at(&diagnostics, Path::new("main.hcl"), 2, |_| {
+            Some(String::from("component \"x\" {"))
+        })
+        .expect("diagnostics on that line hover");
+        let lsp_types::HoverContents::Markup(content) = hover.contents else {
+            panic!("hover is markdown");
+        };
+        assert!(content.value.contains("[W001]"), "first diagnostic shows");
+        assert!(content.value.contains("[E001]"), "second diagnostic shows");
     }
 }

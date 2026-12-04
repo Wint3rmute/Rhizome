@@ -4,32 +4,40 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use lsp_server::{Connection, Message, Notification, Request};
+use lsp_server::{Connection, Message, Notification, Request, RequestId};
+use lsp_types::notification::Notification as NotificationTrait;
+use lsp_types::request::Request as RequestTrait;
 use lsp_types::{
-    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, PublishDiagnosticsParams, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, notification::PublishDiagnostics,
+    DidChangeTextDocumentParams, DidChangeWatchedFilesParams, DidCloseTextDocumentParams,
+    DidOpenTextDocumentParams, InitializeParams, PublishDiagnosticsParams, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, notification::PublishDiagnostics,
 };
 
-use crate::{compile_with_overlay, file_lines, format, hover, line_text_at};
-
-/// Convert an LSP file URI to a filesystem path.
+/// Convert an LSP file URI to a filesystem path, canonicalized.
+///
+/// Canonicalization collapses symlinked workspace roots (macOS `/tmp` →
+/// `/private/tmp`) so an open buffer always matches its project file.
 #[must_use]
-pub fn uri_to_path(uri: &lsp_types::Url) -> Option<PathBuf> {
-    uri.to_file_path()
+pub(crate) fn uri_to_path(uri: &lsp_types::Url) -> Option<PathBuf> {
+    let path = uri
+        .to_file_path()
         .inspect_err(|()| tracing::debug!(%uri, "ignoring URI that is not a local file path"))
-        .ok()
+        .ok()?;
+    Some(crate::canonicalize(&path))
 }
 
 /// Convert a filesystem path to an LSP file URI.
 #[must_use]
-pub fn path_to_uri(path: &Path) -> Option<lsp_types::Url> {
+pub(crate) fn path_to_uri(path: &Path) -> Option<lsp_types::Url> {
     lsp_types::Url::from_file_path(path).ok()
 }
 
 /// Workspace root from LSP initialize params, falling back to `cwd`.
+///
+/// The result is canonicalized so `strip_prefix` in project discovery sees
+/// through symlinks.
 #[must_use]
-pub fn workspace_root(params: &InitializeParams) -> PathBuf {
+pub(crate) fn workspace_root(params: &InitializeParams) -> PathBuf {
     if let Some(folders) = params.workspace_folders.as_ref()
         && let Some(first) = folders.first()
         && let Some(path) = uri_to_path(&first.uri)
@@ -41,7 +49,9 @@ pub fn workspace_root(params: &InitializeParams) -> PathBuf {
     {
         return path;
     }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    std::env::current_dir()
+        .ok()
+        .map_or_else(|| PathBuf::from("."), |cwd| crate::canonicalize(&cwd))
 }
 
 /// JSON-RPC `MethodNotFound` code (`-32601`).
@@ -50,61 +60,19 @@ pub fn workspace_root(params: &InitializeParams) -> PathBuf {
 /// and the workspace denies `as` casts.
 const METHOD_NOT_FOUND_CODE: i32 = -32601;
 
-/// Deserialize request/notification params, logging why when they are malformed.
-fn parse_params<T: serde::de::DeserializeOwned>(
-    method: &str,
-    params: serde_json::Value,
-) -> Option<T> {
-    serde_json::from_value(params)
-        .inspect_err(|err| tracing::warn!(method, %err, "malformed LSP params; ignoring"))
-        .ok()
-}
+/// JSON-RPC `InvalidParams` code (`-32602`).
+const INVALID_PARAMS_CODE: i32 = -32602;
 
-/// Text of `path`: the open editor buffer, else the file on disk.
-fn buffer_or_disk(open: &HashMap<PathBuf, String>, path: &Path) -> Option<String> {
-    open.get(path).cloned().or_else(|| {
-        std::fs::read_to_string(path)
-            .inspect_err(|err| tracing::warn!(path = %path.display(), %err, "cannot read file"))
-            .ok()
-    })
-}
-
-/// Handle one `textDocument/didOpen`: track the buffer, recompile.
-fn handle_did_open(
-    params: serde_json::Value,
-    open: &mut HashMap<PathBuf, String>,
-) -> Option<PathBuf> {
-    let params: DidOpenTextDocumentParams = parse_params("textDocument/didOpen", params)?;
-    let path = uri_to_path(&params.text_document.uri)?;
-    open.insert(path.clone(), params.text_document.text);
-    Some(path)
-}
-
-/// Handle one `textDocument/didChange` (full sync): replace the buffer.
-fn handle_did_change(
-    params: serde_json::Value,
-    open: &mut HashMap<PathBuf, String>,
-) -> Option<PathBuf> {
-    let params: DidChangeTextDocumentParams = parse_params("textDocument/didChange", params)?;
-    let path = uri_to_path(&params.text_document.uri)?;
-    if !open.contains_key(&path) {
-        tracing::debug!(path = %path.display(), "didChange for a buffer that was never opened; ignoring");
-        return None;
-    }
-    let change = params.content_changes.into_iter().last()?;
-    open.insert(path.clone(), change.text);
-    Some(path)
-}
-
-/// Handle one `textDocument/didClose`: drop the buffer (disk wins again).
-fn handle_did_close(
-    params: serde_json::Value,
-    open: &mut HashMap<PathBuf, String>,
-) -> Option<PathBuf> {
-    let params: DidCloseTextDocumentParams = parse_params("textDocument/didClose", params)?;
-    let path = uri_to_path(&params.text_document.uri)?;
-    open.remove(&path);
-    Some(path)
+/// Cached compile: the last result plus the file texts it was built from.
+///
+/// Hover, definition and formatting reuse this instead of recompiling on
+/// every request; it is cleared whenever the open buffers change or a save
+/// (or watched-file event) suggests the disk did.
+struct Cached {
+    /// The last compile result.
+    result: rhizome_core::CompileResult,
+    /// Project file contents at compile time, by canonical path.
+    texts: HashMap<PathBuf, String>,
 }
 
 /// Run the LSP server over stdio until `shutdown` + `exit`.
@@ -158,7 +126,10 @@ pub fn serve(
         warning_level,
         open: HashMap::new(),
         published: HashSet::new(),
+        cached: None,
+        needs_publish: false,
     };
+    server.register_watched_files();
     server.publish_all();
     server.run()
 }
@@ -167,69 +138,220 @@ pub fn serve(
 struct Server {
     /// The client connection.
     connection: Connection,
-    /// The project root (the client's workspace folder).
+    /// The project root (the client's workspace folder, canonicalized).
     root: PathBuf,
     /// Warning level diagnostics are compiled at.
     warning_level: rhizome_core::WarningLevel,
-    /// Open editor buffers, by path; they shadow the files on disk.
+    /// Open editor buffers, by canonical path; they shadow the files on disk.
     open: HashMap<PathBuf, String>,
     /// Files whose last publish carried diagnostics. They are published again
     /// on the next pass, even when empty, so the client clears fixed files.
     published: HashSet<PathBuf>,
+    /// Last compile plus the texts it was built from, if any.
+    cached: Option<Cached>,
+    /// Whether buffers or the disk changed since the last publish.
+    needs_publish: bool,
 }
 
 impl Server {
+    /// Text of `path`: the open buffer, the cached compile texts, else disk.
+    ///
+    /// One read covers hover, definition, symbols and formatting; callers
+    /// slice lines from it instead of re-reading the file.
+    #[must_use]
+    fn text(&self, path: &Path) -> Option<String> {
+        if let Some(buffer) = self.open.get(path) {
+            return Some(buffer.clone());
+        }
+        if let Some(cached) = self.cached.as_ref()
+            && let Some(known) = cached.texts.get(path)
+        {
+            return Some(known.clone());
+        }
+        std::fs::read_to_string(path).ok()
+    }
+
+    /// Ensure [`Self::cached`] is populated, compiling once when needed.
+    fn ensure_cached(&mut self) {
+        if self.cached.is_some() {
+            return;
+        }
+        let sources = crate::sources_with_overlay(&self.root, &self.open);
+        let result = if sources.is_empty() {
+            rhizome_core::CompileResult {
+                model: None,
+                diagnostics: Vec::new(),
+            }
+        } else {
+            rhizome_core::compile_with_warning_level(&sources, self.warning_level)
+        };
+        let mut texts = HashMap::new();
+        for source in &sources {
+            texts.insert(PathBuf::from(&source.filename), source.content.clone());
+        }
+        self.cached = Some(Cached { result, texts });
+    }
+
+    /// Mark the cached compile stale; the next idle moment recompiles once.
+    fn invalidate(&mut self) {
+        self.cached = None;
+        self.needs_publish = true;
+    }
+
+    /// Ask the client to send `workspace/didChangeWatchedFiles`.
+    ///
+    /// Files changed outside the editor (the web app, `git checkout`) only
+    /// show up through this; without it the server would keep serving stale
+    /// diagnostics until the next editor event.
+    fn register_watched_files(&self) {
+        use lsp_types::request::RegisterCapability;
+        let watchers = vec![
+            lsp_types::FileSystemWatcher {
+                glob_pattern: lsp_types::GlobPattern::String("**/*.hcl".to_owned()),
+                kind: None,
+            },
+            lsp_types::FileSystemWatcher {
+                glob_pattern: lsp_types::GlobPattern::String("**/*.md".to_owned()),
+                kind: None,
+            },
+        ];
+        let options = lsp_types::DidChangeWatchedFilesRegistrationOptions { watchers };
+        let Ok(register_options) = serde_json::to_value(options) else {
+            tracing::warn!("cannot serialize watched-files registration; skipping");
+            return;
+        };
+        let params = lsp_types::RegistrationParams {
+            registrations: vec![lsp_types::Registration {
+                id: String::from("rhizome-watched-files"),
+                method: String::from(
+                    <lsp_types::notification::DidChangeWatchedFiles as NotificationTrait>::METHOD,
+                ),
+                register_options: Some(register_options),
+            }],
+        };
+        let request = Request::new(
+            RequestId::from(String::from("rhizome-register-watched-files")),
+            String::from(<RegisterCapability as RequestTrait>::METHOD),
+            params,
+        );
+        if self
+            .connection
+            .sender
+            .send(Message::Request(request))
+            .is_err()
+        {
+            tracing::debug!("client connection closed; skipping watched-files registration");
+        }
+    }
+
     /// Handle messages until `shutdown` + `exit`.
     fn run(mut self) -> anyhow::Result<()> {
         while let Ok(message) = self.connection.receiver.recv() {
             match message {
                 Message::Request(request) => {
                     if self.connection.handle_shutdown(&request)? {
+                        if self.needs_publish {
+                            self.publish_all();
+                        }
                         break;
                     }
-                    handle_request(
-                        &self.connection,
-                        request,
-                        &self.root,
-                        &self.open,
-                        self.warning_level,
-                    );
+                    self.handle_request(request);
                 }
                 Message::Response(_) => {}
                 Message::Notification(notification) => self.handle_notification(notification),
+            }
+            // Coalesce bursts: when several `didChange`s are queued, only the
+            // latest recompiles. Requests in between still compile once via
+            // `ensure_cached`, and the publish below reuses that result.
+            if self.connection.receiver.is_empty() && self.needs_publish {
+                self.publish_all();
             }
         }
         Ok(())
     }
 
-    /// Route one notification; recompile after anything that changes buffers.
+    /// Route one notification; mark stale instead of recompiling immediately.
     fn handle_notification(&mut self, notification: Notification) {
-        let changed = match notification.method.as_str() {
-            "textDocument/didOpen" => {
-                handle_did_open(notification.params, &mut self.open).is_some()
+        use lsp_types::notification::{
+            DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
+            DidOpenTextDocument, DidSaveTextDocument,
+        };
+        if notification.method == <DidOpenTextDocument as NotificationTrait>::METHOD {
+            let Ok(params): Result<DidOpenTextDocumentParams, _> =
+                serde_json::from_value(notification.params)
+            else {
+                tracing::warn!("malformed textDocument/didOpen params; ignoring");
+                return;
+            };
+            let Some(path) = uri_to_path(&params.text_document.uri) else {
+                return;
+            };
+            self.open.insert(path, params.text_document.text);
+            self.invalidate();
+            return;
+        }
+        if notification.method == <DidChangeTextDocument as NotificationTrait>::METHOD {
+            let Ok(params): Result<DidChangeTextDocumentParams, _> =
+                serde_json::from_value(notification.params)
+            else {
+                tracing::warn!("malformed textDocument/didChange params; ignoring");
+                return;
+            };
+            let Some(path) = uri_to_path(&params.text_document.uri) else {
+                return;
+            };
+            if !self.open.contains_key(&path) {
+                tracing::debug!(path = %path.display(), "didChange for a buffer that was never opened; ignoring");
+                return;
             }
-            "textDocument/didChange" => {
-                handle_did_change(notification.params, &mut self.open).is_some()
-            }
-            "textDocument/didClose" => {
-                handle_did_close(notification.params, &mut self.open).is_some()
-            }
+            let Some(change) = params.content_changes.into_iter().last() else {
+                return;
+            };
+            self.open.insert(path, change.text);
+            self.invalidate();
+            return;
+        }
+        if notification.method == <DidCloseTextDocument as NotificationTrait>::METHOD {
+            let Ok(params): Result<DidCloseTextDocumentParams, _> =
+                serde_json::from_value(notification.params)
+            else {
+                tracing::warn!("malformed textDocument/didClose params; ignoring");
+                return;
+            };
+            let Some(path) = uri_to_path(&params.text_document.uri) else {
+                return;
+            };
+            self.open.remove(&path);
+            self.invalidate();
+            return;
+        }
+        if notification.method == <DidSaveTextDocument as NotificationTrait>::METHOD {
             // Saving changes nothing in the overlay, but files on disk may
             // have changed meanwhile.
-            "textDocument/didSave" => true,
-            _ => false,
-        };
-        if changed {
-            self.publish_all();
+            self.invalidate();
+            return;
+        }
+        if notification.method == <DidChangeWatchedFiles as NotificationTrait>::METHOD {
+            let Ok(_params): Result<DidChangeWatchedFilesParams, _> =
+                serde_json::from_value(notification.params)
+            else {
+                tracing::warn!("malformed workspace/didChangeWatchedFiles params; ignoring");
+                return;
+            };
+            self.invalidate();
         }
     }
 
-    /// Recompile and publish diagnostics for every open file, every file that
-    /// has diagnostics, and every file that had some last time (so closed
-    /// files with errors still surface, and fixed files clear).
+    /// Recompile (when stale) and publish diagnostics for every open file,
+    /// every file that has diagnostics, and every file that had some last
+    /// time (so closed files with errors still surface, and fixed files
+    /// clear).
     fn publish_all(&mut self) {
-        let diagnostics = compile_with_overlay(&self.root, &self.open, self.warning_level);
-        let grouped = crate::group_diagnostics_by_file(&diagnostics);
+        self.ensure_cached();
+        let Some(cached) = self.cached.as_ref() else {
+            return;
+        };
+        let grouped = crate::group_diagnostics_by_file(&cached.result.diagnostics);
 
         let mut paths: Vec<&PathBuf> = self
             .open
@@ -245,15 +367,16 @@ impl Server {
             let Some(uri) = path_to_uri(path) else {
                 continue;
             };
-            let lines = file_lines(path, &self.open);
-            let published = grouped
+            let text = self.text(path);
+            let published: Vec<lsp_types::Diagnostic> = grouped
                 .get(path)
                 .into_iter()
                 .flatten()
                 .filter_map(|diagnostic| {
-                    let line_text = diagnostic
-                        .line
-                        .and_then(|line| line_text_at(lines.as_deref()?, line));
+                    let line_text = diagnostic.line.and_then(|line| {
+                        text.as_ref()
+                            .and_then(|known| crate::line_in_text(known, line))
+                    });
                     crate::diagnostic_to_lsp(diagnostic, line_text.as_deref())
                 })
                 .collect();
@@ -263,7 +386,7 @@ impl Server {
                 version: None,
             };
             let notification = Notification::new(
-                <PublishDiagnostics as lsp_types::notification::Notification>::METHOD.to_owned(),
+                <PublishDiagnostics as NotificationTrait>::METHOD.to_owned(),
                 params,
             );
             if self
@@ -276,159 +399,217 @@ impl Server {
             }
         }
         self.published = grouped.into_keys().collect();
+        self.needs_publish = false;
     }
-}
 
-/// Dispatch one request to its handler; unknown methods get `MethodNotFound`.
-fn handle_request(
-    connection: &Connection,
-    request: Request,
-    root: &Path,
-    open: &HashMap<PathBuf, String>,
-    warning_level: rhizome_core::WarningLevel,
-) {
-    match request.method.as_str() {
-        "textDocument/formatting" => handle_formatting(connection, request, root, open),
-        "textDocument/documentSymbol" => handle_document_symbol(connection, request, open),
-        "textDocument/definition" => {
-            handle_definition(connection, request, root, open, warning_level);
+    /// Dispatch one request through a typed handler.
+    ///
+    /// When the method matches `R` but the params do not deserialize, answer
+    /// `InvalidParams` instead of the silent null the untyped path returned.
+    fn on<R>(
+        &mut self,
+        request: Request,
+        handle: impl FnOnce(&mut Self, RequestId, &R::Params),
+    ) -> Option<Request>
+    where
+        R: RequestTrait,
+    {
+        if request.method != R::METHOD {
+            return Some(request);
         }
-        "textDocument/hover" => handle_hover(connection, request, root, open, warning_level),
-        _ => respond_method_not_found(connection, request),
+        let Request { id, params, .. } = request;
+        match serde_json::from_value::<R::Params>(params) {
+            Ok(parsed) => {
+                handle(self, id, &parsed);
+            }
+            Err(err) => {
+                tracing::warn!(method = R::METHOD, %err, "malformed LSP params; answering InvalidParams");
+                self.respond_invalid_params(
+                    id,
+                    format!("malformed {method}: {err}", method = R::METHOD),
+                );
+            }
+        }
+        None
     }
-}
 
-/// Send a response: the JSON value, or null when the request had no answer.
-fn respond(
-    connection: &Connection,
-    id: lsp_server::RequestId,
-    result: Option<impl serde::Serialize>,
-) {
-    let response = lsp_server::Response {
-        id,
-        result: Some(result.map_or(serde_json::Value::Null, |value| {
-            serde_json::to_value(value).unwrap_or_else(|err| {
-                tracing::error!(%err, "cannot serialize LSP response; answering null");
-                serde_json::Value::Null
-            })
-        })),
-        error: None,
-    };
-    if connection.sender.send(Message::Response(response)).is_err() {
-        tracing::debug!("client connection closed; dropping response");
+    /// Dispatch one request to its handler; unknown methods get `MethodNotFound`.
+    fn handle_request(&mut self, request: Request) {
+        use lsp_types::request::{DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest};
+        let Some(request) = self.on::<Formatting>(request, Self::handle_formatting) else {
+            return;
+        };
+        let Some(request) = self.on::<DocumentSymbolRequest>(request, Self::handle_document_symbol)
+        else {
+            return;
+        };
+        let Some(request) = self.on::<GotoDefinition>(request, Self::handle_definition) else {
+            return;
+        };
+        let Some(request) = self.on::<HoverRequest>(request, Self::handle_hover) else {
+            return;
+        };
+        self.respond_method_not_found(request);
     }
-}
 
-/// Whole-document formatting with the canonical model text.
-fn handle_formatting(
-    connection: &Connection,
-    request: Request,
-    root: &Path,
-    open: &HashMap<PathBuf, String>,
-) {
-    let Request { id, params, .. } = request;
-    let result =
-        parse_params::<lsp_types::DocumentFormattingParams>("textDocument/formatting", params)
-            .and_then(|params| {
-                let path = uri_to_path(&params.text_document.uri)?;
-                let formatted = format::format_document(root, open, &path)?;
-                let current = buffer_or_disk(open, &path)?;
-                let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
-                Some(vec![lsp_types::TextEdit {
-                    range: lsp_types::Range {
-                        start: lsp_types::Position {
-                            line: 0,
-                            character: 0,
-                        },
-                        end: lsp_types::Position {
-                            line: end_line,
-                            character: 0,
-                        },
+    /// Send a response: the JSON value, or null when the request had no answer.
+    fn respond(&self, id: RequestId, result: Option<impl serde::Serialize>) {
+        let response = lsp_server::Response {
+            id,
+            result: Some(result.map_or(serde_json::Value::Null, |value| {
+                serde_json::to_value(value).unwrap_or_else(|err| {
+                    tracing::error!(%err, "cannot serialize LSP response; answering null");
+                    serde_json::Value::Null
+                })
+            })),
+            error: None,
+        };
+        if self
+            .connection
+            .sender
+            .send(Message::Response(response))
+            .is_err()
+        {
+            tracing::debug!("client connection closed; dropping response");
+        }
+    }
+
+    /// Answer a request with a JSON-RPC error.
+    fn respond_err(&self, id: RequestId, code: i32, message: String) {
+        let response = lsp_server::Response::new_err(id, code, message);
+        let _ignored = self.connection.sender.send(Message::Response(response));
+    }
+
+    /// Answer an unknown request with `MethodNotFound` so the client can move on.
+    fn respond_method_not_found(&self, request: Request) {
+        tracing::debug!(method = %request.method, "unsupported LSP request");
+        let response = lsp_server::Response::new_err(
+            request.id,
+            METHOD_NOT_FOUND_CODE,
+            String::from("method not found"),
+        );
+        let _ignored = self.connection.sender.send(Message::Response(response));
+    }
+
+    /// Answer with `InvalidParams` when params fail to deserialize.
+    fn respond_invalid_params(&self, id: RequestId, message: String) {
+        self.respond_err(id, INVALID_PARAMS_CODE, message);
+    }
+
+    /// Whole-document formatting with the canonical model text.
+    fn handle_formatting(&mut self, id: RequestId, params: &lsp_types::DocumentFormattingParams) {
+        let Some(path) = uri_to_path(&params.text_document.uri) else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        if path != self.root.join(rhizome_core::PROJECT_MARKER) {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        }
+        let Some(current) = self.text(&path) else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        self.ensure_cached();
+        let model = self
+            .cached
+            .as_ref()
+            .and_then(|cached| cached.result.model.as_ref());
+        let result = crate::format::format_cached(model, &current).map(|formatted| {
+            let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
+            vec![lsp_types::TextEdit {
+                range: lsp_types::Range {
+                    start: lsp_types::Position {
+                        line: 0,
+                        character: 0,
                     },
-                    new_text: formatted,
-                }])
-            });
-    respond(connection, id, result);
-}
+                    end: lsp_types::Position {
+                        line: end_line,
+                        character: 0,
+                    },
+                },
+                new_text: formatted,
+            }]
+        });
+        self.respond(id, result);
+    }
 
-/// Outline of the open (or on-disk) file.
-fn handle_document_symbol(
-    connection: &Connection,
-    request: Request,
-    open: &HashMap<PathBuf, String>,
-) {
-    let Request { id, params, .. } = request;
-    let result =
-        parse_params::<lsp_types::DocumentSymbolParams>("textDocument/documentSymbol", params)
-            .and_then(|params| {
-                let path = uri_to_path(&params.text_document.uri)?;
-                let text = buffer_or_disk(open, &path)?;
-                Some(crate::symbols::document_symbols(&text))
-            });
-    respond(connection, id, result);
-}
+    /// Outline of the open (or on-disk) file.
+    fn handle_document_symbol(&mut self, id: RequestId, params: &lsp_types::DocumentSymbolParams) {
+        let result = uri_to_path(&params.text_document.uri).and_then(|path| {
+            let text = self.text(&path)?;
+            Some(crate::symbols::document_symbols(&text))
+        });
+        self.respond(id, result);
+    }
 
-/// Jump to the declaration a reference points at.
-fn handle_definition(
-    connection: &Connection,
-    request: Request,
-    root: &Path,
-    open: &HashMap<PathBuf, String>,
-    warning_level: rhizome_core::WarningLevel,
-) {
-    let Request { id, params, .. } = request;
-    let result = parse_params::<lsp_types::GotoDefinitionParams>("textDocument/definition", params)
-        .and_then(|params| {
-            let position = params.text_document_position_params.position;
-            let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
-            let (file, range) = crate::definition::definition_at(
-                root,
-                open,
-                warning_level,
-                &path,
-                position.line.saturating_add(1),
-                position.character,
-            )?;
-            let uri = path_to_uri(&file)?;
+    /// Jump to the declaration a reference points at.
+    fn handle_definition(&mut self, id: RequestId, params: &lsp_types::GotoDefinitionParams) {
+        let position = params.text_document_position_params.position;
+        let Some(path) = uri_to_path(&params.text_document_position_params.text_document.uri)
+        else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        let Some(text) = self.text(&path) else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        self.ensure_cached();
+        let model = self
+            .cached
+            .as_ref()
+            .and_then(|cached| cached.result.model.as_ref());
+        let Some(model) = model else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        let line = position.line.saturating_add(1);
+        let Some((file, target_line)) =
+            crate::definition::definition_at(model, &text, &path, line, position.character)
+        else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        let target_text = self.text(&file);
+        let line_text = target_text
+            .as_ref()
+            .and_then(|known| crate::line_in_text(known, target_line));
+        let Some(uri) = path_to_uri(&file) else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        let range = crate::line_to_range(target_line, line_text.as_deref());
+        self.respond(
+            id,
             Some(lsp_types::GotoDefinitionResponse::Scalar(
                 lsp_types::Location { uri, range },
-            ))
-        });
-    respond(connection, id, result);
-}
+            )),
+        );
+    }
 
-/// Diagnostic message plus its full reference doc for the hovered line.
-fn handle_hover(
-    connection: &Connection,
-    request: Request,
-    root: &Path,
-    open: &HashMap<PathBuf, String>,
-    warning_level: rhizome_core::WarningLevel,
-) {
-    let Request { id, params, .. } = request;
-    let result =
-        parse_params::<lsp_types::HoverParams>("textDocument/hover", params).and_then(|params| {
-            let position = params.text_document_position_params.position;
-            let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
-            let line = position.line.saturating_add(1);
-            hover::hover_at_request(root, open, warning_level, &path, line)
+    /// Diagnostic messages plus their full reference docs for the hovered line.
+    fn handle_hover(&mut self, id: RequestId, params: &lsp_types::HoverParams) {
+        let position = params.text_document_position_params.position;
+        let Some(path) = uri_to_path(&params.text_document_position_params.text_document.uri)
+        else {
+            self.respond(id, None::<serde_json::Value>);
+            return;
+        };
+        let line = position.line.saturating_add(1);
+        self.ensure_cached();
+        let diagnostics = self
+            .cached
+            .as_ref()
+            .map(|cached| cached.result.diagnostics.clone())
+            .unwrap_or_default();
+        let text = self.text(&path);
+        let result = crate::hover::hover_at(&diagnostics, &path, line, |wanted| {
+            text.as_ref()
+                .and_then(|known| crate::line_in_text(known, wanted))
         });
-    respond(connection, id, result);
-}
-
-/// Answer an unknown request with `MethodNotFound` so the client can move on.
-fn respond_method_not_found(connection: &Connection, request: Request) {
-    tracing::debug!(method = %request.method, "unsupported LSP request");
-    let response = lsp_server::Response {
-        id: request.id,
-        result: None,
-        error: Some(lsp_server::ResponseError {
-            code: METHOD_NOT_FOUND_CODE,
-            message: String::from("method not found"),
-            data: None,
-        }),
-    };
-    let _ignored = connection.sender.send(Message::Response(response));
+        self.respond(id, result);
+    }
 }
 
 #[cfg(test)]
@@ -443,7 +624,7 @@ mod tests {
             PathBuf::from("/tmp/main.hcl")
         };
         let uri = path_to_uri(&path).expect("path converts to a URI");
-        assert_eq!(uri_to_path(&uri), Some(path));
+        assert_eq!(uri_to_path(&uri), Some(crate::canonicalize(&path)));
     }
 
     #[test]
@@ -456,7 +637,10 @@ mod tests {
             }]),
             ..Default::default()
         };
-        assert_eq!(workspace_root(&params), PathBuf::from("/proj"));
+        assert_eq!(
+            workspace_root(&params),
+            crate::canonicalize(Path::new("/proj"))
+        );
     }
 
     /// Client side of an in-memory session with a server running [`serve`]
@@ -511,9 +695,16 @@ mod tests {
                 .expect("server is listening");
         }
 
+        /// Collect every server-to-client message still queued.
+        fn drain(&self) -> Vec<Message> {
+            self.connection.receiver.try_iter().collect()
+        }
+
         /// Shut the server down; returns every `publishDiagnostics` it sent,
         /// in order, as `(path, diagnostic count)`.
         fn shutdown(self) -> Vec<(PathBuf, usize)> {
+            // Drain any pending registration request so it does not linger.
+            let _drained = self.drain();
             self.request(99, "shutdown", serde_json::Value::Null);
             self.notify("exit", serde_json::Value::Null);
             self.server
@@ -530,10 +721,29 @@ mod tests {
                         let params: PublishDiagnosticsParams =
                             serde_json::from_value(notification.params).expect("params parse");
                         Some((
-                            uri_to_path(&params.uri).expect("file URI"),
+                            crate::canonicalize(&uri_to_path(&params.uri).expect("file URI")),
                             params.diagnostics.len(),
                         ))
                     }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        /// Shut down and return every server-to-client response.
+        fn shutdown_responses(self) -> Vec<lsp_server::Response> {
+            let _drained = self.drain();
+            self.request(99, "shutdown", serde_json::Value::Null);
+            self.notify("exit", serde_json::Value::Null);
+            self.server
+                .join()
+                .expect("server thread does not panic")
+                .expect("server exits cleanly");
+            self.connection
+                .receiver
+                .try_iter()
+                .filter_map(|message| match message {
+                    Message::Response(response) => Some(response),
                     _ => None,
                 })
                 .collect()
@@ -543,10 +753,10 @@ mod tests {
     #[test]
     fn fixed_diagnostics_clear_in_files_that_are_not_open() {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let main = dir.path().join("main.hcl");
+        let main = crate::canonicalize(&dir.path().join("main.hcl"));
         std::fs::write(&main, "system \"s\" {\n  full_name = \"S\"\n}\n").expect("main writes");
         std::fs::create_dir(dir.path().join("views")).expect("views dir creates");
-        let view = dir.path().join("views/v.hcl");
+        let view = crate::canonicalize(&dir.path().join("views/v.hcl"));
         // E006: the view names a system the model does not define (yet).
         std::fs::write(&view, "view \"v\" {\n  system = \"t\"\n}\n").expect("view writes");
 
@@ -577,5 +787,75 @@ mod tests {
             Some(&0),
             "the fixed view is republished empty: {view_publishes:?}"
         );
+    }
+
+    #[test]
+    fn watched_files_recompile_the_project() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let main = dir.path().join("main.hcl");
+        std::fs::write(&main, "system \"s\" {\n  full_name = \"S\"\n}\n").expect("main writes");
+        std::fs::create_dir(dir.path().join("views")).expect("views dir creates");
+        let view = dir.path().join("views/v.hcl");
+        std::fs::write(&view, "view \"v\" {\n  system = \"s\"\n}\n").expect("view writes");
+        let canonical_view = crate::canonicalize(&view);
+
+        let client = Client::start(dir.path());
+        // Break the view on disk without any editor event, then tell the
+        // server the disk changed (as the web app or git would).
+        std::fs::write(&view, "view \"v\" {\n  system = \"missing\"\n}\n").expect("view breaks");
+        client.notify(
+            "workspace/didChangeWatchedFiles",
+            serde_json::json!({"changes": [{
+                "uri": path_to_uri(&view).expect("view converts"),
+                "type": 2,
+            }]}),
+        );
+        let view_publishes: Vec<usize> = client
+            .shutdown()
+            .into_iter()
+            .filter(|(path, _)| *path == canonical_view)
+            .map(|(_, count)| count)
+            .collect();
+        assert!(
+            view_publishes.iter().any(|count| *count > 0),
+            "the watched change republishes the broken view: {view_publishes:?}"
+        );
+    }
+
+    #[test]
+    fn malformed_request_answers_invalid_params() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let main = dir.path().join("main.hcl");
+        std::fs::write(&main, "system \"s\" {\n  full_name = \"S\"\n}\n").expect("main writes");
+        let client = Client::start(dir.path());
+        // `textDocument/hover` needs a position; a bare null is malformed.
+        client.request(2, "textDocument/hover", serde_json::Value::Null);
+        let responses = client.shutdown_responses();
+        let hover = responses.iter().find(|response| response.id == 2.into());
+        let Some(response) = hover else {
+            panic!("hover request gets a response");
+        };
+        let Some(error) = response.error.as_ref() else {
+            panic!("malformed hover gets an error, not a null result");
+        };
+        assert_eq!(error.code, INVALID_PARAMS_CODE);
+    }
+
+    #[test]
+    fn unknown_request_answers_method_not_found() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let main = dir.path().join("main.hcl");
+        std::fs::write(&main, "system \"s\" {\n  full_name = \"S\"\n}\n").expect("main writes");
+        let client = Client::start(dir.path());
+        client.request(2, "textDocument/unknown", serde_json::Value::Null);
+        let responses = client.shutdown_responses();
+        let unknown = responses.iter().find(|response| response.id == 2.into());
+        let Some(response) = unknown else {
+            panic!("unknown request gets a response");
+        };
+        let Some(error) = response.error.as_ref() else {
+            panic!("unknown method gets an error");
+        };
+        assert_eq!(error.code, METHOD_NOT_FOUND_CODE);
     }
 }

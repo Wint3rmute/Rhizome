@@ -7,7 +7,6 @@
 //! (ports and connections a definition lends to each instance), the one whose
 //! scope matches the file's enclosing block wins.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use hcl::edit::Span as _;
@@ -51,29 +50,20 @@ enum Reference {
     },
 }
 
-/// Jump target: the file and whole-line range of the referenced declaration,
+/// Jump target: the file and 1-based line of the referenced declaration,
 /// or `None` when the cursor is not on a resolvable reference.
 #[must_use]
-pub fn definition_at(
-    root: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
-    warning_level: rhizome_core::WarningLevel,
+pub(crate) fn definition_at(
+    model: &rhizome_core::Model,
+    text: &str,
     path: &Path,
     line_one_based: u32,
     character_utf16: u32,
-) -> Option<(PathBuf, lsp_types::Range)> {
-    let text = crate::file_lines(path, open)?.join("\n");
-    let offset = position_to_offset(&text, line_one_based, character_utf16)?;
-    let body = hcl::edit::parser::parse_body(&text).ok()?;
-    let reference = find_reference(&text, &body, offset, &mut Vec::new())?;
-    let result = crate::compile_model_with_overlay(root, open, warning_level);
-    let model = result.model?;
-    let (file, line) = resolve_reference(&model, path, &reference)?;
-    let lines = crate::file_lines(&file, open);
-    let line_text = lines
-        .as_ref()
-        .and_then(|known| crate::line_text_at(known, line));
-    Some((file, crate::line_to_range(line, line_text.as_deref())))
+) -> Option<(PathBuf, u32)> {
+    let offset = position_to_offset(text, line_one_based, character_utf16)?;
+    let body = hcl::edit::parser::parse_body(text).ok()?;
+    let reference = find_reference(text, &body, offset, &mut Vec::new())?;
+    resolve_reference(model, path, &reference)
 }
 
 /// Byte offset of a 1-based line plus a UTF-16 column, clamped to the line end.
@@ -364,23 +354,20 @@ mod tests {
     }
 
     fn jump(
-        dir: &tempfile::TempDir,
+        _dir: &tempfile::TempDir,
         path: &Path,
         content: &str,
         anchor: &str,
         needle: &str,
     ) -> Option<(PathBuf, u32)> {
-        let open = HashMap::new();
         let (line, character) = cursor(content, anchor, needle);
-        definition_at(
-            dir.path(),
-            &open,
-            rhizome_core::WarningLevel::Component,
-            path,
-            line,
-            character,
-        )
-        .map(|(file, range)| (file, range.start.line.saturating_add(1)))
+        let sources = vec![rhizome_core::Source {
+            filename: path.display().to_string(),
+            content: content.to_owned(),
+        }];
+        let result = rhizome_core::compile(&sources);
+        let model = result.model?;
+        definition_at(&model, content, path, line, character)
     }
 
     #[test]
@@ -438,20 +425,17 @@ mod tests {
             &system,
             "system \"s\" {\n  full_name = \"S\"\n  instance \"a\" {\n    source = \"missing\"\n  }\n}\n",
         );
-        let open = HashMap::new();
         let content = std::fs::read_to_string(&system).expect("fixture reads");
         let (line, character) = cursor(&content, "source", "missing");
-        assert!(
-            definition_at(
-                dir.path(),
-                &open,
-                rhizome_core::WarningLevel::Component,
-                &system,
-                line,
-                character,
-            )
-            .is_none()
-        );
+        let sources = vec![rhizome_core::Source {
+            filename: system.display().to_string(),
+            content: content.clone(),
+        }];
+        let result = rhizome_core::compile(&sources);
+        let Some(model) = result.model else {
+            return;
+        };
+        assert!(definition_at(&model, &content, &system, line, character,).is_none());
     }
 
     #[test]

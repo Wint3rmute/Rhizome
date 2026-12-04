@@ -12,7 +12,7 @@ use hcl::edit::structure::Block;
 /// Offsets come from the HCL parser, so they sit on character boundaries;
 /// anything else reads as the start of the text.
 #[must_use]
-pub fn offset_to_line(text: &str, offset: usize) -> u32 {
+pub(crate) fn offset_to_line(text: &str, offset: usize) -> u32 {
     let newlines = text
         .get(..offset.min(text.len()))
         .map_or(0, |prefix| prefix.matches('\n').count());
@@ -22,7 +22,7 @@ pub fn offset_to_line(text: &str, offset: usize) -> u32 {
 /// Presentational [`lsp_types::SymbolKind`] for a block type, if it belongs
 /// in the outline.
 #[must_use]
-pub fn symbol_kind(ident: &str) -> Option<lsp_types::SymbolKind> {
+pub(crate) fn symbol_kind(ident: &str) -> Option<lsp_types::SymbolKind> {
     match ident {
         "system" => Some(lsp_types::SymbolKind::NAMESPACE),
         "component" => Some(lsp_types::SymbolKind::CLASS),
@@ -40,7 +40,7 @@ pub fn symbol_kind(ident: &str) -> Option<lsp_types::SymbolKind> {
 /// Outline of `text`: one symbol per labeled block, nested by block.
 /// Unparseable text outlines to nothing.
 #[must_use]
-pub fn document_symbols(text: &str) -> Vec<lsp_types::DocumentSymbol> {
+pub(crate) fn document_symbols(text: &str) -> Vec<lsp_types::DocumentSymbol> {
     let Ok(body) = hcl::edit::parser::parse_body(text) else {
         return Vec::new();
     };
