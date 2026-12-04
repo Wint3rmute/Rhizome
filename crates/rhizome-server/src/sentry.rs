@@ -21,7 +21,7 @@ const PROJECT_ID: &str = "4512175383314512";
 
 /// Why an envelope was refused before it reached Sentry.
 #[derive(Debug, thiserror::Error)]
-pub enum EnvelopeError {
+pub(crate) enum EnvelopeError {
     /// The body is empty, so there is no envelope header to read.
     #[error("envelope has no header line")]
     MissingHeader,
@@ -44,7 +44,7 @@ pub enum EnvelopeError {
 
 /// Checks that the envelope's header (its first line) carries a DSN for the
 /// configured Sentry project. The rest of the envelope is not inspected.
-pub fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
+pub(crate) fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
     let header_line = envelope
         .split(|&byte| byte == b'\n')
         .next()
@@ -113,7 +113,7 @@ fn client() -> Result<reqwest::Client, reqwest::Error> {
 
 /// Posts the envelope to the configured project's Sentry endpoint and returns
 /// the status Sentry answered with (for example 200, or 429 when rate limited).
-pub async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
+pub(crate) async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
     let upstream = format!("https://{INGEST_HOST}/api/{PROJECT_ID}/envelope/");
     send(&client()?, &upstream, envelope).await
 }
@@ -142,7 +142,7 @@ async fn send(
 /// from Sentry (a 429 means we are being rate limited). Sentry's own status is
 /// passed back so the SDK can back off; a transport failure becomes `504` for
 /// a timeout and `502` otherwise.
-pub fn answer(result: Result<reqwest::StatusCode, reqwest::Error>) -> StatusCode {
+pub(crate) fn answer(result: Result<reqwest::StatusCode, reqwest::Error>) -> StatusCode {
     match result {
         Ok(status) if status.is_success() => {
             tracing::debug!(%status, "forwarded sentry envelope");

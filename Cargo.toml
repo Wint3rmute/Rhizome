@@ -16,11 +16,19 @@ rust-version = "1.91"
 license = "EUPL-1.2"
 repository = "https://github.com/Wint3rmute/Rhizome"
 
+# Flag `pub` items that are not reachable from the crate's public API, so they
+# can be demoted to `pub(crate)` and rustc's `dead_code` lint then sees them.
+[workspace.lints.rust]
+unreachable_pub = "deny"
+
 # Clippy settings from Tris' recommendations. Credit goes to:
 # https://www.namtao.com/rust-toolkit-2026/
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
+# Conflicts with `rust::unreachable_pub`, which asks for `pub(crate)` in private
+# modules; that lint is the one that surfaces dead code, so it wins.
+redundant_pub_crate = "allow"
 # Deny panics
 unwrap_used = "deny"
 expect_used = "deny"
