@@ -187,7 +187,7 @@
           </header>
         {/if}
 
-        <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+        <div class="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-12">
           <!-- ── What it looks like ── -->
           <!-- Carries the tour's `overview` anchor: the gallery mounts for every
              compiled model (with an empty state when there are no views), at
