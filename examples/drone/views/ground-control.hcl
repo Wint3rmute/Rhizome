@@ -1,4 +1,4 @@
-view "ground-station" {
+view "ground-control" {
   full_name = "Ground control overview"
   system      = "ground-control"
 

@@ -1,4 +1,4 @@
-view "drone-overview" {
+view "drone" {
   full_name = "Top-level drone architecture"
   system      = "quadcopter"
 
@@ -87,7 +87,7 @@ view "drone-overview" {
     }
   }
 
-  node "quadcopter/drone/gps" {
+  node "quadcopter/drone/gps-rcvr" {
     x          = -30
     y          = 840
     width      = 100

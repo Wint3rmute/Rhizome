@@ -1,4 +1,4 @@
-view "fc-internals" {
+view "flight-controller" {
   system      = "quadcopter"
 
   node "quadcopter/drone/flight-controller" {
@@ -30,8 +30,8 @@ view "fc-internals" {
   }
 
   node "quadcopter/drone/flight-controller/barometer" {
-    x          = 480
-    y          = 1020
+    x          = 490
+    y          = 928
     width      = 100
     height     = 62
     text_align = "center"
@@ -43,8 +43,8 @@ view "fc-internals" {
   }
 
   node "quadcopter/drone/flight-controller/imu" {
-    x          = 480
-    y          = 930
+    x          = 490
+    y          = 1028
     width      = 100
     height     = 62
     text_align = "center"
@@ -59,12 +59,12 @@ view "fc-internals" {
 
     port "i2c" {
       side   = "right"
-      offset = 0.6451612903225806
+      offset = 0.16129032258064516
     }
 
     port "spi" {
       side   = "right"
-      offset = 0.3225806451612903
+      offset = 0.8064516129032258
     }
   }
 }
