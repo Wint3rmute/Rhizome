@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: use modular resizable sidebar on Explore page
 - **web**: give every Overview widget the same header style
 - **web**: polish the Explore documentation popup
 - **lsp**: log why requests are ignored, to stderr
