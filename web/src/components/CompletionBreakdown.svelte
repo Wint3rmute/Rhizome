@@ -67,13 +67,21 @@
   ]);
 </script>
 
-<div class="card">
-  <div class="card-body">
-    <h2 class="card-title text-base-content mb-6">Completion breakdown</h2>
-
+<section class="card overflow-hidden" aria-labelledby="completion-title">
+  <header
+    class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
+  >
+    <h2
+      id="completion-title"
+      class="font-mono text-xs font-medium tracking-[0.06em] uppercase"
+    >
+      Completion breakdown
+    </h2>
+  </header>
+  <div class="p-4">
     <!-- Radial summary -->
     <div
-      class="flex flex-col sm:flex-row items-center gap-6 mb-8 p-4 bg-base-100"
+      class="flex flex-col sm:flex-row items-center gap-6 mb-4 p-4 bg-base-100"
     >
       <div
         class="radial-progress {tone(overallPct)} shrink-0"
@@ -166,4 +174,4 @@
       {/each}
     </div>
   </div>
-</div>
+</section>
