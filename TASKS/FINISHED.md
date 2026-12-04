@@ -4,6 +4,19 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Rework `overview` page
+
+- **Layout (`web/src/routes/projects/[id]/overview/Overview.svelte`):** a project header (PROJECT and version tags, the `full_name` as the page title, the `description` in muted body-lg, authors as tags), then a 12-column grid: the view gallery (8) beside the component tree (4), both 34rem tall, then the completion breakdown (8) beside the figures stacked in one column (4). One column below `lg`. The page now takes `projectId` (from `+page.svelte`; `TourWalk.svelte` passes it too). `RawModelPayload` gained the `project` block the payload already carried.
+- **View gallery (`overview/ViewGallery.svelte`, `overview/gallery.ts`):** the shared read-only `DiagramViewer` (Explore's scene, tweening between views) drawn flat in 2D (a cinematic tilt was tried and dropped on review), the grid, and a header with the view name and `n / N`. It cycles every 7s; prev/next, play/pause and ←/→ move it by hand, and "Open view" (the one primary action) goes to `modeling/<view>`. It holds while the pointer or focus is inside and never cycles on its own under reduced motion (`galleryAutoplays`); a hairline bar shows the time left on a view. It refits when its frame is resized (the scene only fits on a view switch). No views: an EmptyState with "Open Modeling". `stepGallery`/`galleryAutoplays` unit-tested red→green (`gallery.test.ts`).
+- **Shared view list (`explore/renderableViews.ts`):** `listRenderableViews(fs)`, the "views with something placed" filter moved out of `Explore.svelte`, which now calls it; unit-tested (`renderableViews.test.ts`: filter-only and non-HCL files skipped, no `views/` dir is empty).
+- **Component tree (`overview/OverviewComponentTree.svelte`):** replaces the flat table. Built by Modeling's `buildComponentTree`: systems as roots with their placed components nested, icons in the model colour; components that sit in no system (reusable definitions) go under one "Definitions" node, collapsed at first (`Tree.svelte` gained `initiallyCollapsed`), instead of trailing the systems as look-alike duplicates. A row opens Inventory: a system itself, an instance the definition it was sourced from (`definitionLabelForNode`).
+- **Figures (`ModelStatsRow.svelte`):** a `vertical` prop for the sidebar column; hairline border instead of a shadow and muted 24px icons instead of five accent/semantic colours, per DESIGN.md. "Completion breakdown" in sentence case.
+- **Tour:** the Overview stop now spotlights the gallery (top of the page, mounted for every compiled model) with `right-start` placement, since the stats it used to point at moved to the bottom; both Overview stops describe the new page.
+- **Tests:** new `web/e2e/overview.spec.ts` (gallery next/prev/wrap/arrow keys/pause/open view; tree nesting, collapsed Definitions, row opens Inventory; empty state in a new project). VRT: `backgrounds.spec.ts` waits for "Completion breakdown" and the gallery's picture; 7 baselines re-generated and reviewed (background_2, tour-walk welcome/overview-preview/done, light + dark), and `src/screenshots/background_2.png` follows.
+- **Checks:** `just lint-frontend` clean; web unit + Storybook 1563 passed; e2e 225 passed; `just build` clean. Rust untouched.
+
+---
+
 ## Task - Change default `rhizome` command behavior
 
 - **Binary (`crates/rhizome-cli/src/main.rs`):** bare `rhizome` with no arguments delegates to Clap's own `--help` handling (`Cli::parse_from(["rhizome", "--help"])`), so stdout and exit 0 match `rhizome --help` byte-for-byte. Clap's `arg_required_else_help` was avoided because it exits 2 on stderr. `rhizome <path>` and flag invocations still default to `build`.
