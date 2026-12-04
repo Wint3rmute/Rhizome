@@ -1574,3 +1574,31 @@ body.pane-dragging * {
   background-color: var(--accent-fill);
   color: var(--on-accent);
 }
+
+/* Monaco's find widget gives its buttons the class `toggle` (the "show
+   replace" chevron is `.button.toggle`), which is also daisyUI's switch
+   component. Unlayered, so it beats daisyUI's and the `rhizome` sub-layer's
+   `.toggle` rules: inside an editor, undo the switch look (square fill,
+   border, padding, and the `::before` thumb that painted a solid block over
+   the codicon glyph) and leave sizing and colour to Monaco's own rules. */
+.monaco-editor .toggle {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background-color: transparent;
+  color: inherit;
+  display: flex;
+  --radius-selector: 0;
+}
+.monaco-editor .toggle::before {
+  position: static;
+  aspect-ratio: auto;
+  width: auto;
+  height: auto;
+  translate: none;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  border-radius: 0;
+  transition: none;
+}
