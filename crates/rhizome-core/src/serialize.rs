@@ -1175,7 +1175,7 @@ system "demo" {
 "#;
 
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1188,7 +1188,7 @@ system "demo" {
         let serialized1 = serialize_model(&model1);
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(res2.diagnostics.iter().all(|d| !d.is_error()));
@@ -1210,7 +1210,7 @@ system "demo" {
 system "main" {}
 "#;
         let res = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1227,7 +1227,7 @@ system "main" {}
 
         let serialized = serialize_model(&model);
         let again = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized,
         }])
         .model
@@ -1305,7 +1305,7 @@ system "root-sys" {
 "#;
 
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1318,7 +1318,7 @@ system "root-sys" {
         let serialized1 = serialize_model(&model1);
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(
@@ -1381,7 +1381,7 @@ system "monitored-device" {
 "#;
 
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1394,7 +1394,7 @@ system "monitored-device" {
         let serialized1 = serialize_model(&model1);
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(
@@ -1414,7 +1414,7 @@ system "monitored-device" {
     /// Compile `hcl` and serialize it, failing the test on any error.
     fn canonical(hcl: &str) -> String {
         let res = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1649,7 +1649,7 @@ system "style-demo" {
 "#;
 
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: src.to_string(),
         }]);
         assert!(
@@ -1667,7 +1667,7 @@ system "style-demo" {
 
         // The plain component omits them entirely (defaults).
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(
@@ -1709,7 +1709,7 @@ component "weather-service" {
 }
 "#;
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1724,7 +1724,7 @@ component "weather-service" {
             "self endpoint must round-trip as ./api, got:\n{serialized1}"
         );
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(
@@ -1782,7 +1782,7 @@ system "apollo" {
 "#;
 
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -1794,7 +1794,7 @@ system "apollo" {
         let serialized1 = serialize_model(&model1);
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized1.clone(),
         }]);
         assert!(
@@ -1840,7 +1840,7 @@ system "apollo" {
             let serialized1 = serialize_model(&model0);
 
             let result1 = compile(&[Source {
-                filename: "system.hcl".to_string(),
+                filename: "main.hcl".to_string(),
                 content: serialized1.clone(),
             }]);
             assert!(
@@ -2106,7 +2106,7 @@ system "hangar" {
 }
 "#;
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -2136,7 +2136,7 @@ system "hangar" {
 
         // Round-trip: recompiling the flat output yields the same systems.
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized,
         }]);
         assert!(
@@ -2174,7 +2174,7 @@ system "main" {
 }
 "#;
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -2203,7 +2203,7 @@ system "main" {
         // Round-trip must be stable: idempotent serialization keeps the
         // definition label.
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized.clone(),
         }]);
         assert!(
@@ -2235,7 +2235,7 @@ system "plane" {
 }
 "#;
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -2266,7 +2266,7 @@ system "plane" {
         );
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized,
         }]);
         assert!(
@@ -2319,7 +2319,7 @@ system "main" {
 }
 "#;
         let res1 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: hcl.to_string(),
         }]);
         assert!(
@@ -2330,7 +2330,7 @@ system "main" {
         let serialized = serialize_model(&res1.model.expect("should resolve"));
 
         let res2 = compile(&[Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: serialized.clone(),
         }]);
         assert!(

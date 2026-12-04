@@ -270,10 +270,10 @@ export const AttributeScopes: Story = {
 
     await expect(
       within(protocol).getByTestId("protocol-attributes-heading"),
-    ).toHaveAttribute("data-tip", expect.stringContaining("system.hcl"));
+    ).toHaveAttribute("data-tip", expect.stringContaining("main.hcl"));
     await expect(
       within(connection).getByTestId("connection-attributes-heading"),
-    ).toHaveAttribute("data-tip", expect.stringContaining("system.hcl"));
+    ).toHaveAttribute("data-tip", expect.stringContaining("main.hcl"));
     await expect(
       within(connection).getByTestId("connection-attributes-heading"),
     ).toHaveAttribute("data-tip", expect.stringContaining("copies"));

@@ -26,7 +26,7 @@ fn valid_sources() -> Vec<rhizome_core::Source> {
             .to_string(),
         },
         rhizome_core::Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: r#"
                 system "web" {
                     full_name = "Simple web system"
@@ -93,7 +93,7 @@ fn components_returns_typed_wrappers() {
 #[wasm_bindgen_test]
 fn component_visual_attributes_default_to_none() {
     let result = rhizome_wasm::CompileResultJS::compile(sources_to_js(&[rhizome_core::Source {
-        filename: "system.hcl".to_string(),
+        filename: "main.hcl".to_string(),
         content: r#"system "bare" {
     component "plain" {
         leaf = true
@@ -162,7 +162,7 @@ fn model_is_none_on_error() {
 fn diagram_view_errors_do_not_clear_the_model() {
     let sources = vec![
         rhizome_core::Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: r#"system "s" { full_name = "d" }"#.to_string(),
         },
         rhizome_core::Source {

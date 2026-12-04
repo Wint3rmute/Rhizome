@@ -20,7 +20,7 @@ station.
   no children and no full_name, triggering W001 and W004 warnings while still
   compiling cleanly
 - **Single-file model** — the complete architecture (protocols + systems +
-  components) lives in one `system.hcl`, kept separate from view definitions
+  components) lives in one `main.hcl`, kept separate from view definitions
 - **Views** — four perspectives: top-level overview, power distribution, FC
   internals, and ground station layout
 
@@ -28,6 +28,6 @@ station.
 
 | File        | Contents                                                                 |
 | ----------- | ------------------------------------------------------------------------ |
-| `system.hcl`  | Complete system model: project metadata, protocols, and both systems (`quadcopter`, `ground-control`) |
+| `main.hcl`  | Complete system model: project metadata, protocols, and both systems (`quadcopter`, `ground-control`) |
 | `views.hcl`   | Four view definitions with different filters                            |
 | `views/main.hcl` | The main diagram's canvas layout, including free-standing annotation notes |

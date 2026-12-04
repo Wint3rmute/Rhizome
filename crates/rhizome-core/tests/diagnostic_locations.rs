@@ -8,7 +8,7 @@
 use rhizome_core::{Diagnostic, Source, compile};
 use std::path::Path;
 
-const FILE: &str = "system.hcl";
+const FILE: &str = "main.hcl";
 
 fn diagnostics(src: &str) -> Vec<Diagnostic> {
     compile(&[Source {

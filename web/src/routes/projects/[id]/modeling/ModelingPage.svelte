@@ -31,7 +31,7 @@
   import { canvasCursor } from "./canvasCursor";
   import { getProjectModel } from "../../../../ProjectModel.svelte";
   import { projectStore } from "../../../../ProjectState.svelte";
-  import { primaryHclPath } from "../../../../vfs/compile";
+  import { PROJECT_MARKER } from "../../../../vfs/compile";
   import {
     type Dirent,
     openProjectFs,
@@ -2477,16 +2477,8 @@
     return false;
   }
 
-  async function getPrimaryHclPath(): Promise<string> {
-    try {
-      return primaryHclPath(await fs.readdir(".", { recursive: true }));
-    } catch {
-      return "main.hcl";
-    }
-  }
-
   async function readMainContent(): Promise<{ path: string; content: string }> {
-    const targetPath = await getPrimaryHclPath();
+    const targetPath = PROJECT_MARKER;
     try {
       const content = await fs.readFile(targetPath);
       return { path: targetPath, content };

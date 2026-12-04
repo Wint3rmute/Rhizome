@@ -280,7 +280,7 @@ system "other" {
             "newLabel": new_label,
         }))
         .expect("op JSON must parse");
-        mutate_to_hcl("system.hcl", content, &op)
+        mutate_to_hcl("main.hcl", content, &op)
     }
 
     fn rename(content: &str, scope_path: &str, label: &str, new_label: &str) -> MutationResult {
@@ -294,7 +294,7 @@ system "other" {
 
     fn diagnostic_codes(hcl: &str) -> Vec<DiagnosticCode> {
         let source = crate::Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: hcl.to_owned(),
         };
         compile(&[source])
@@ -369,7 +369,7 @@ system "other" {
 
     #[test]
     fn renames_a_delegation_edge() {
-        const WEATHER: &str = include_str!("../../../../examples/weather-service/system.hcl");
+        const WEATHER: &str = include_str!("../../../../examples/weather-service/main.hcl");
         let before = diagnostic_codes(WEATHER);
         let hcl = applied_hcl(rename(WEATHER, "reverse-proxy", "http-delegation", "front"));
         assert!(hcl.contains(r#"connection "front""#), "{hcl}");

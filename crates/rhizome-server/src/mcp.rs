@@ -4,7 +4,7 @@
 //! `/mcp` by [`crate::server::app`]: `fetch_projects`, `list_files`,
 //! `read_file`, `check_project`, the step-2 structural mutation tools, and
 //! the generic `create_file` + `edit_file` file tools. Reads only touch the
-//! data dir; mutations load the project's single primary file (`system.hcl`),
+//! data dir; mutations load the project's single primary file (`main.hcl`),
 //! apply one `rhizome_core::ModelOp` through `mutate_to_hcl`, and write the
 //! canonical HCL back atomically. File writes replace whole files or exact
 //! spans under a compare-and-swap version guard, with compile validation for
@@ -682,7 +682,7 @@ struct CreateFileParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
-    /// A path relative to the project root (any file: `system.hcl`,
+    /// A path relative to the project root (any file: `main.hcl`,
     /// `views/*.hcl`, `docs/*.md`, `README.md`, …).
     #[schemars(length(min = 1))]
     path: String,
@@ -1587,7 +1587,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Create a file or overwrite one whole (any path: `system.hcl`, `views/*.hcl`, `docs/*.md`). `path` + whole `content`. When the file exists, `version` from `read_file` is required and must match; stale is refused, so re-read and retry (ignored for new files). `system.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)-clean resolution; other paths skip validation. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools; whole-file rewrites are the broken-model repair hatch."
+        description = "Create a file or overwrite one whole (any path: `main.hcl`, `views/*.hcl`, `docs/*.md`). `path` + whole `content`. When the file exists, `version` from `read_file` is required and must match; stale is refused, so re-read and retry (ignored for new files). `main.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)-clean resolution; other paths skip validation. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools; whole-file rewrites are the broken-model repair hatch."
     )]
     async fn create_file(
         &self,
@@ -1658,7 +1658,7 @@ impl RhizomeMcp {
         name = "edit_file",
         title = "Edit file",
         annotations(title = "Edit file", destructive_hint = true, idempotent_hint = true),
-        description = "Apply granular replacements to an existing file (any path). `path` + non-empty `edits` (`{old_text,new_text}` sequential; each `old_text` must occur exactly once, empty is refused) + `version` from `read_file`. Stale `version` is refused, so re-read and retry. `system.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)-clean resolution. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools."
+        description = "Apply granular replacements to an existing file (any path). `path` + non-empty `edits` (`{old_text,new_text}` sequential; each `old_text` must occur exactly once, empty is refused) + `version` from `read_file`. Stale `version` is refused, so re-read and retry. `main.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)-clean resolution. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools."
     )]
     async fn edit_file(
         &self,
@@ -1731,7 +1731,7 @@ impl RhizomeMcp {
 
 impl RhizomeMcp {
     /// Runs one structural op through the shared storage write path
-    /// (`system.hcl` load, `mutate_to_hcl`, atomic write).
+    /// (`main.hcl` load, `mutate_to_hcl`, atomic write).
     ///
     /// Blocking filesystem work happens on the blocking pool; the returned
     /// value is already a tool result, never a protocol error.
@@ -2290,7 +2290,7 @@ mod tests {
     fn write_drone_project(data_dir: &std::path::Path) {
         let drone = data_dir.join("drone");
         std::fs::create_dir_all(&drone).unwrap();
-        std::fs::write(drone.join("system.hcl"), "system \"drone\" {}\n").unwrap();
+        std::fs::write(drone.join("main.hcl"), "system \"drone\" {}\n").unwrap();
     }
 
     /// Writes a project with a view, a doc, a hidden entry and a symlink.
@@ -2299,14 +2299,14 @@ mod tests {
         std::fs::create_dir_all(drone.join("views")).unwrap();
         std::fs::create_dir_all(drone.join("docs")).unwrap();
         std::fs::write(
-            drone.join("system.hcl"),
+            drone.join("main.hcl"),
             "line one\nline two\nline three\nline four\n",
         )
         .unwrap();
         std::fs::write(drone.join("views/main.hcl"), "view \"main\" {}\n").unwrap();
         std::fs::write(drone.join("docs/battery.md"), "# battery\n").unwrap();
         std::fs::write(drone.join(".hidden"), "x\n").unwrap();
-        std::os::unix::fs::symlink(drone.join("system.hcl"), drone.join("linked.hcl")).unwrap();
+        std::os::unix::fs::symlink(drone.join("main.hcl"), drone.join("linked.hcl")).unwrap();
     }
 
     /// Writes a project whose model fails to resolve (undefined component).
@@ -2314,7 +2314,7 @@ mod tests {
         let broken = data_dir.join("broken");
         std::fs::create_dir_all(&broken).unwrap();
         std::fs::write(
-            broken.join("system.hcl"),
+            broken.join("main.hcl"),
             "system \"broken\" {\n  instance \"part\" { source = \"missing-component\" }\n}\n",
         )
         .unwrap();
@@ -2328,7 +2328,7 @@ mod tests {
             let id = format!("p{i:02}");
             let project_dir = data_dir.join(&id);
             std::fs::create_dir_all(&project_dir).unwrap();
-            let source = project_dir.join("system.hcl");
+            let source = project_dir.join("main.hcl");
             std::fs::write(&source, format!("system \"{id}\" {{}}\n")).unwrap();
 
             let file = std::fs::File::open(&source).unwrap();
@@ -2790,7 +2790,7 @@ mod tests {
         let files = result_value(&payload)["files"].as_array().unwrap().clone();
 
         let paths: Vec<&str> = files.iter().filter_map(|f| f["path"].as_str()).collect();
-        assert!(paths.contains(&"system.hcl"));
+        assert!(paths.contains(&"main.hcl"));
         assert!(paths.contains(&"views"));
         assert!(paths.contains(&"docs/battery.md"));
         assert!(!paths.contains(&".hidden"));
@@ -2798,7 +2798,7 @@ mod tests {
 
         let system = files
             .iter()
-            .find(|f| f["path"] == json!("system.hcl"))
+            .find(|f| f["path"] == json!("main.hcl"))
             .unwrap();
         assert_eq!(system["kind"], json!("file"));
         assert!(system["revision"].is_u64());
@@ -2841,7 +2841,7 @@ mod tests {
             &session,
             32,
             "read_file",
-            json!({ "project": "drone", "path": "system.hcl", "offset": 1, "limit": 2 }),
+            json!({ "project": "drone", "path": "main.hcl", "offset": 1, "limit": 2 }),
         )
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
@@ -2857,18 +2857,18 @@ mod tests {
             &session,
             33,
             "read_file",
-            json!({ "project": "drone", "path": "system.hcl" }),
+            json!({ "project": "drone", "path": "main.hcl" }),
         )
         .await;
         assert_eq!(result_value(&again)["version"], json!(version));
 
-        std::fs::write(tmp.path().join("drone/system.hcl"), "system \"other\" {}\n").unwrap();
+        std::fs::write(tmp.path().join("drone/main.hcl"), "system \"other\" {}\n").unwrap();
         let changed = call_tool(
             &app,
             &session,
             34,
             "read_file",
-            json!({ "project": "drone", "path": "system.hcl" }),
+            json!({ "project": "drone", "path": "main.hcl" }),
         )
         .await;
         assert_ne!(result_value(&changed)["version"], json!(version));
@@ -2887,7 +2887,7 @@ mod tests {
             &session,
             35,
             "read_file",
-            json!({ "project": "drone", "path": "system.hcl", "offset": 100 }),
+            json!({ "project": "drone", "path": "main.hcl", "offset": 100 }),
         )
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
@@ -3106,7 +3106,7 @@ mod tests {
         let project = data_dir.join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"cpu\" {\n  leaf = true\n}\nsystem \"demo\" {}\n",
         )
         .unwrap();
@@ -3173,7 +3173,7 @@ mod tests {
     async fn tools_call_create_project_refuses_taken_and_malformed_ids() {
         let tmp = tempfile::tempdir().unwrap();
         write_drone_project(tmp.path());
-        let before = std::fs::read(tmp.path().join("drone/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("drone/main.hcl")).unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
 
@@ -3190,7 +3190,7 @@ mod tests {
             "{taken}"
         );
         assert_eq!(
-            std::fs::read(tmp.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read(tmp.path().join("drone/main.hcl")).unwrap(),
             before,
             "a refused creation must not touch the existing project"
         );
@@ -3265,7 +3265,7 @@ mod tests {
         assert_eq!(result["applied"], json!(true), "{result}");
         assert_eq!(result["path"], json!("demo/a"), "{result}");
 
-        let rewritten = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let rewritten = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(
             rewritten.contains("instance \"a\""),
             "canonical rewrite must contain the instance: {rewritten}"
@@ -3294,7 +3294,7 @@ mod tests {
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         // `source` names no top-level component, so the resolver refuses with E014.
         let payload = call_tool(
@@ -3313,8 +3313,8 @@ mod tests {
         let text = tool_error_text(&payload);
         assert!(text.contains("E014"), "expected E014 in refusal: {text}");
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(before, after, "a refused op must not touch system.hcl");
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused op must not touch main.hcl");
     }
 
     #[tokio::test]
@@ -3323,7 +3323,7 @@ mod tests {
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         let payload = call_tool(
             &app,
@@ -3340,8 +3340,8 @@ mod tests {
         let text = tool_error_text(&payload);
         assert!(text.contains("E000"), "expected E000 in refusal: {text}");
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(before, after, "a refused rename must not touch system.hcl");
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused rename must not touch main.hcl");
     }
 
     /// A project whose `router/link` port is wired by a connection and has a
@@ -3350,7 +3350,7 @@ mod tests {
         let project = data_dir.join("demo");
         std::fs::create_dir_all(project.join("views")).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             r#"component "router" {
   leaf = true
   port "link" {}
@@ -3409,7 +3409,7 @@ system "demo" {
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
 
-        let model = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let model = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(model.contains(r#"port "eth""#), "{model}");
         assert!(model.contains(r#""/demo/router/eth""#), "{model}");
         assert!(!model.contains("link"), "{model}");
@@ -3424,7 +3424,7 @@ system "demo" {
         write_port_rename_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let model = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let model = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         let view = std::fs::read(tmp.path().join("demo/views/main.hcl")).unwrap();
 
         let lock = Request::builder()
@@ -3455,7 +3455,7 @@ system "demo" {
             "expected the holder in the refusal: {text}"
         );
         assert_eq!(
-            std::fs::read(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read(tmp.path().join("demo/main.hcl")).unwrap(),
             model
         );
         assert_eq!(
@@ -3506,7 +3506,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains(r#"component "gateway""#), "{content}");
         assert!(!content.contains(r#"component "router""#), "{content}");
         assert!(content.contains(r#"source = "gateway""#), "{content}");
@@ -3551,7 +3551,7 @@ system "demo" {
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
 
-        let model = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let model = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(model.contains(r#"connection "lan""#), "{model}");
         assert!(!model.contains("ethernet"), "{model}");
         let view = std::fs::read_to_string(tmp.path().join("demo/views/main.hcl")).unwrap();
@@ -3565,7 +3565,7 @@ system "demo" {
         write_connection_rename_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let model = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let model = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         let view = std::fs::read(tmp.path().join("demo/views/main.hcl")).unwrap();
 
         let lock = Request::builder()
@@ -3596,7 +3596,7 @@ system "demo" {
             "expected the holder in the refusal: {text}"
         );
         assert_eq!(
-            std::fs::read(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read(tmp.path().join("demo/main.hcl")).unwrap(),
             model
         );
         assert_eq!(
@@ -3611,7 +3611,7 @@ system "demo" {
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         let payload = call_tool(
             &app,
@@ -3628,11 +3628,8 @@ system "demo" {
         let text = tool_error_text(&payload);
         assert!(text.contains("E000"), "expected E000 in refusal: {text}");
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(
-            before, after,
-            "a refused reparent must not touch system.hcl"
-        );
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused reparent must not touch main.hcl");
     }
 
     #[tokio::test]
@@ -3664,7 +3661,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true));
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("system \"other\""), "{content}");
         assert!(content.contains("component \"gpu\""), "{content}");
     }
@@ -3678,7 +3675,7 @@ system "demo" {
         write_mutation_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         let lock = Request::builder()
             .method("POST")
@@ -3703,9 +3700,9 @@ system "demo" {
             "expected the holder in the refusal: {text}"
         );
         assert_eq!(
-            std::fs::read(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read(tmp.path().join("demo/main.hcl")).unwrap(),
             before,
-            "a lock-refused mutation must not touch system.hcl"
+            "a lock-refused mutation must not touch main.hcl"
         );
     }
 
@@ -3729,7 +3726,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true));
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("system \"other\""), "{content}");
     }
 
@@ -3784,7 +3781,7 @@ system "demo" {
         write_docs_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let model_before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let model_before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         let doc_before = std::fs::read(tmp.path().join("demo/docs/note.md")).unwrap();
 
         let lock = Request::builder()
@@ -3802,7 +3799,7 @@ system "demo" {
             (
                 203,
                 "create_file",
-                json!({ "project": "demo", "path": "system.hcl", "content": "system \"demo\" {}\n", "version": "whatever" }),
+                json!({ "project": "demo", "path": "main.hcl", "content": "system \"demo\" {}\n", "version": "whatever" }),
             ),
             (
                 204,
@@ -3833,9 +3830,9 @@ system "demo" {
             );
         }
         assert_eq!(
-            std::fs::read(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read(tmp.path().join("demo/main.hcl")).unwrap(),
             model_before,
-            "refused writes must not touch system.hcl"
+            "refused writes must not touch main.hcl"
         );
         assert_eq!(
             std::fs::read(tmp.path().join("demo/docs/note.md")).unwrap(),
@@ -3887,7 +3884,7 @@ system "demo" {
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true));
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("system \"other\""), "{content}");
     }
 
@@ -3972,7 +3969,7 @@ system "demo" {
         let project = data_dir.join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"cpu\" {\n  leaf = true\n  port \"out\" { role = \"provider\" }\n}\ncomponent \"gpu\" {\n  leaf = true\n  port \"in\" { role = \"consumer\" }\n}\nsystem \"demo\" {\n  instance \"a\" { source = \"cpu\" }\n  instance \"b\" { source = \"gpu\" }\n}\n",
         )
         .unwrap();
@@ -3996,7 +3993,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("Central chip"), "{content}");
     }
 
@@ -4018,7 +4015,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("Demo rig"), "{content}");
     }
 
@@ -4040,7 +4037,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(!content.contains("instance \"b\""), "{content}");
         assert!(content.contains("instance \"a\""), "{content}");
     }
@@ -4074,7 +4071,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(!content.contains("system \"other\""), "{content}");
         assert!(content.contains("system \"demo\""), "{content}");
     }
@@ -4113,7 +4110,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(!content.contains("connection \"link\""), "{content}");
     }
 
@@ -4123,7 +4120,7 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"box\" {\n  leaf = true\n  port \"p\" {}\n}\nsystem \"alpha\" {\n  instance \"a1\" { source = \"box\" }\n  instance \"a2\" { source = \"box\" }\n  connection \"link\" {\n    full_name = \"Alpha link\"\n    from = \"a1/p\"\n    to = \"a2/p\"\n  }\n}\nsystem \"beta\" {\n  instance \"b1\" { source = \"box\" }\n  instance \"b2\" { source = \"box\" }\n  connection \"link\" {\n    full_name = \"Beta link\"\n    from = \"b1/p\"\n    to = \"b2/p\"\n  }\n}\n",
         )
         .unwrap();
@@ -4141,7 +4138,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(project.join("system.hcl")).unwrap();
+        let content = std::fs::read_to_string(project.join("main.hcl")).unwrap();
         assert!(content.contains("Alpha link"), "{content}");
         assert!(!content.contains("Beta link"), "{content}");
     }
@@ -4152,7 +4149,7 @@ system "demo" {
         write_connected_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         // `cpu` is still instanced as `demo/a`, so the resolver refuses with E014.
         let payload = call_tool(
@@ -4166,8 +4163,8 @@ system "demo" {
         let text = tool_error_text(&payload);
         assert!(text.contains("E014"), "expected E014 in refusal: {text}");
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(before, after, "a refused delete must not touch system.hcl");
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused delete must not touch main.hcl");
     }
 
     #[tokio::test]
@@ -4176,7 +4173,7 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"a\" {\n  leaf = true\n  port \"out\" {}\n}\ncomponent \"b\" {\n  leaf = true\n  port \"in\" {}\n  port \"spare\" {}\n}\nsystem \"demo\" {\n  instance \"a\" { source = \"a\" }\n  instance \"b\" { source = \"b\" }\n  connection \"one\" {\n    from = \"a/out\"\n    to = \"b/in\"\n  }\n  connection \"two\" {\n    from = \"a/out\"\n    to = \"b/spare\"\n  }\n}\n",
         )
         .unwrap();
@@ -4194,7 +4191,7 @@ system "demo" {
         .await;
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let after = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let after = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(!after.contains("connection \"one\""), "{after}");
         assert!(after.contains("port \"out\""), "{after}");
         assert!(!after.contains("port \"in\""), "{after}");
@@ -4225,8 +4222,8 @@ system "demo" {
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
         // One call, one persisted write: the connection lands
-        // together in a single `system.hcl` rewrite.
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        // together in a single `main.hcl` rewrite.
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("connection \"a-to-b\""), "{content}");
         assert!(content.contains("port \"out\""), "{content}");
         assert!(content.contains("port \"in\""), "{content}");
@@ -4241,7 +4238,7 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"leaf\" {\n  leaf = true\n  port \"http\" {\n    protocol = \"rest\"\n    role = \"provider\"\n    external = true\n  }\n}\nprotocol \"rest\" { leaf = true }\ncomponent \"svc\" {\n  instance \"proxy\" { source = \"leaf\" }\n}\nsystem \"demo\" {\n  instance \"svc\" { source = \"svc\" }\n}\n",
         )
         .unwrap();
@@ -4267,7 +4264,7 @@ system "demo" {
 
         // The self end round-trips as `./api`, and the outer port stays
         // untyped (omitted `protocol`/`role` = inferred, not explicit).
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("\"./api\""), "{content}");
         let api_block = content
             .split("port \"api\"")
@@ -4306,7 +4303,7 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "protocol \"https\" { leaf = true }\ncomponent \"caddy\" { leaf = true }\ncomponent \"ovh\" {\n  port \"https\" {\n    protocol = \"https\"\n    external = true\n  }\n  instance \"Caddy\" { source = \"caddy\" }\n}\nsystem \"demo\" {\n  instance \"ovh\" { source = \"ovh\" }\n}\n",
         )
         .unwrap();
@@ -4331,7 +4328,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("\"./https\""), "{content}");
         // Inner inherited the moved type (canonical HCL aligns `=`).
         let inner = content
@@ -4351,7 +4348,7 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "component \"leaf\" {\n  leaf = true\n  port \"http\" {\n    protocol = \"rest\"\n    role = \"provider\"\n    external = true\n  }\n}\nprotocol \"rest\" { leaf = true }\ncomponent \"svc\" {\n  port \"api\" { external = true }\n  instance \"inner\" { source = \"leaf\" }\n}\nsystem \"demo\" {\n  instance \"svc\" { source = \"svc\" }\n}\n",
         )
         .unwrap();
@@ -4374,7 +4371,7 @@ system "demo" {
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("\"./api\""), "{content}");
     }
 
@@ -4386,7 +4383,7 @@ system "demo" {
         write_connected_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         let payload = call_tool(
             &app,
@@ -4408,8 +4405,8 @@ system "demo" {
             "expected a diagnostic code in refusal: {text}"
         );
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(before, after, "a refused op must not touch system.hcl");
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused op must not touch main.hcl");
     }
 
     #[tokio::test]
@@ -4418,13 +4415,13 @@ system "demo" {
         let project = tmp.path().join("demo");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
-            project.join("system.hcl"),
+            project.join("main.hcl"),
             "protocol \"spi\" {}\ncomponent \"cpu\" {\n  leaf = true\n  port \"bus\" { protocol = \"spi\" }\n}\nsystem \"demo\" {\n  instance \"a\" { source = \"cpu\" }\n}\n",
         )
         .unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
 
         // `spi` is still referenced by a port, so the delete is refused.
         let payload = call_tool(
@@ -4438,8 +4435,8 @@ system "demo" {
         let text = tool_error_text(&payload);
         assert!(text.contains("E000"), "expected E000 in refusal: {text}");
 
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        assert_eq!(before, after, "a refused delete must not touch system.hcl");
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        assert_eq!(before, after, "a refused delete must not touch main.hcl");
     }
 
     #[tokio::test]
@@ -4471,7 +4468,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("protocol \"spi\""), "{content}");
         assert!(content.contains("Serial bus"), "{content}");
     }
@@ -4515,7 +4512,7 @@ system "demo" {
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
         assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
 
-        let content = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(content.contains("Main link"), "{content}");
     }
 
@@ -4691,7 +4688,7 @@ system "demo" {
         let project = data_dir.join("demo");
         std::fs::create_dir_all(project.join("docs")).unwrap();
         std::fs::create_dir_all(project.join("views")).unwrap();
-        std::fs::write(project.join("system.hcl"), "system \"demo\" {}\n").unwrap();
+        std::fs::write(project.join("main.hcl"), "system \"demo\" {}\n").unwrap();
         std::fs::write(
             project.join("views/overview.hcl"),
             "view \"overview\" {\n  system = \"demo\"\n}\n",
@@ -4922,7 +4919,7 @@ system "demo" {
 
     #[tokio::test]
     async fn tools_call_edit_file_allows_any_confined_path() {
-        // Generic file tools cover everything: `system.hcl`, `views/**.hcl`,
+        // Generic file tools cover everything: `main.hcl`, `views/**.hcl`,
         // and non-`docs` Markdown are all writable (unlike the old docs-only
         // tools). Each write here is validation-clean so it applies.
         let tmp = tempfile::tempdir().unwrap();
@@ -5321,14 +5318,14 @@ system "demo" {
         write_docs_project(tmp.path());
         // A resolvable model: an instance of a defined component.
         std::fs::write(
-            tmp.path().join("demo/system.hcl"),
+            tmp.path().join("demo/main.hcl"),
             "component \"cpu\" {\n  leaf = true\n}\nsystem \"demo\" {\n  instance \"a\" { source = \"cpu\" }\n}\n",
         )
         .unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        let version = read_file_version(&app, &session, 336, "system.hcl").await;
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        let version = read_file_version(&app, &session, 336, "main.hcl").await;
 
         // Breaking the model (unknown source `missing` is E014) is refused
         // byte-identical.
@@ -5339,7 +5336,7 @@ system "demo" {
             "edit_file",
             json!({
                 "project": "demo",
-                "path": "system.hcl",
+                "path": "main.hcl",
                 "edits": [{ "old_text": "source = \"cpu\"", "new_text": "source = \"missing\"" }],
                 "version": version,
             }),
@@ -5347,7 +5344,7 @@ system "demo" {
         .await;
         let text = tool_error_text(&refused);
         assert!(text.contains("E014"), "expected E014 in refusal: {text}");
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         assert_eq!(before, after, "refused edits must not touch the file");
     }
 
@@ -5357,8 +5354,8 @@ system "demo" {
         write_docs_project(tmp.path());
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
-        let before = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
-        let version = read_file_version(&app, &session, 338, "system.hcl").await;
+        let before = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
+        let version = read_file_version(&app, &session, 338, "main.hcl").await;
 
         let broken = "system \"demo\" {\n  instance \"a\" { source = \"missing\" }\n}\n";
         let refused = call_tool(
@@ -5368,7 +5365,7 @@ system "demo" {
             "create_file",
             json!({
                 "project": "demo",
-                "path": "system.hcl",
+                "path": "main.hcl",
                 "content": broken,
                 "version": version,
             }),
@@ -5376,7 +5373,7 @@ system "demo" {
         .await;
         let text = tool_error_text(&refused);
         assert!(text.contains("E014"), "expected E014 in refusal: {text}");
-        let after = std::fs::read(tmp.path().join("demo/system.hcl")).unwrap();
+        let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         assert_eq!(before, after, "refused overwrites must not touch the file");
     }
 
@@ -5454,7 +5451,7 @@ system "demo" {
         let session = handshake(&app).await;
 
         // Valid model edit via `edit_file`.
-        let version = read_file_version(&app, &session, 344, "system.hcl").await;
+        let version = read_file_version(&app, &session, 344, "main.hcl").await;
         let edited = call_tool(
             &app,
             &session,
@@ -5462,7 +5459,7 @@ system "demo" {
             "edit_file",
             json!({
                 "project": "demo",
-                "path": "system.hcl",
+                "path": "main.hcl",
                 "edits": [{ "old_text": "system \"demo\" {}", "new_text": "system \"demo\" {\n  full_name = \"Demo\"\n}" }],
                 "version": version,
             }),
@@ -5512,7 +5509,7 @@ system "demo" {
             session,
             id,
             "read_file",
-            json!({ "project": "demo", "path": "system.hcl" }),
+            json!({ "project": "demo", "path": "main.hcl" }),
         )
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
@@ -5528,7 +5525,7 @@ system "demo" {
         write_docs_project(tmp.path());
         // Break the model the way homelab broke: a connection without ports.
         std::fs::write(
-            tmp.path().join("demo/system.hcl"),
+            tmp.path().join("demo/main.hcl"),
             "system \"demo\" {\n  connection \"broken\" {\n    from = \"a\"\n    to   = \"b\"\n  }\n}\n",
         )
         .unwrap();
@@ -5542,7 +5539,7 @@ system "demo" {
             &session,
             401,
             "create_file",
-            json!({ "project": "demo", "path": "system.hcl", "content": fixed, "version": version }),
+            json!({ "project": "demo", "path": "main.hcl", "content": fixed, "version": version }),
         )
         .await;
         assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
@@ -5552,7 +5549,7 @@ system "demo" {
             crate::storage::VERSION_LEN
         );
 
-        let stored = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let stored = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(
             stored.contains("full_name"),
             "fixed content must persist: {stored}"
@@ -5695,7 +5692,7 @@ system "demo" {
             &session,
             501,
             "read_file",
-            json!({ "project": "drone", "path": "system.hcl", "limit": 501 }),
+            json!({ "project": "drone", "path": "main.hcl", "limit": 501 }),
         )
         .await;
         assert_eq!(payload["result"]["isError"], json!(true), "{payload}");
@@ -5760,7 +5757,7 @@ system "demo" {
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
 
-        let before = std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap();
+        let before = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         let version = read_model_version(&app, &session, 402).await;
 
         // Unresolvable content is refused with diagnostics, file untouched.
@@ -5770,12 +5767,12 @@ system "demo" {
             &session,
             403,
             "create_file",
-            json!({ "project": "demo", "path": "system.hcl", "content": broken, "version": version }),
+            json!({ "project": "demo", "path": "main.hcl", "content": broken, "version": version }),
         )
         .await;
         assert_eq!(refused["result"]["isError"], json!(true), "{refused}");
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap(),
             before,
             "refused overwrites must not touch the file"
         );
@@ -5787,7 +5784,7 @@ system "demo" {
             &session,
             404,
             "create_file",
-            json!({ "project": "demo", "path": "system.hcl", "content": fixed }),
+            json!({ "project": "demo", "path": "main.hcl", "content": fixed }),
         )
         .await;
         assert_eq!(missing["result"]["isError"], json!(true), "{missing}");
@@ -5796,13 +5793,13 @@ system "demo" {
             &session,
             405,
             "create_file",
-            json!({ "project": "demo", "path": "system.hcl", "content": fixed, "version": "deadbeef" }),
+            json!({ "project": "demo", "path": "main.hcl", "content": fixed, "version": "deadbeef" }),
         )
         .await;
         assert_eq!(stale["result"]["isError"], json!(true), "{stale}");
         assert!(tool_error_text(&stale).to_lowercase().contains("re-read"));
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("demo/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap(),
             before
         );
     }

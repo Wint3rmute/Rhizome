@@ -131,7 +131,7 @@ system "home" {
             "newLabel": new_label,
         }))
         .expect("op JSON must parse");
-        mutate_to_hcl("system.hcl", content, &op)
+        mutate_to_hcl("main.hcl", content, &op)
     }
 
     fn rename(content: &str, path: &str, new_label: &str) -> MutationResult {
@@ -145,7 +145,7 @@ system "home" {
 
     fn diagnostic_codes(hcl: &str) -> Vec<DiagnosticCode> {
         let source = crate::Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: hcl.to_owned(),
         };
         compile(&[source])

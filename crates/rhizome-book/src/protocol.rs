@@ -806,10 +806,10 @@ mod tests {
         let proj = root.join("src/projects/demo");
         std::fs::create_dir_all(proj.join("views")).expect("mkdir views");
         std::fs::write(
-            proj.join("system.hcl"),
+            proj.join("main.hcl"),
             "system \"demo\" {\n  full_name = \"d\"\n}\n",
         )
-        .expect("write system.hcl");
+        .expect("write main.hcl");
         std::fs::write(
             proj.join("views/main.hcl"),
             "view \"main\" {\n  system = \"demo\"\n}\n",
@@ -960,10 +960,10 @@ mod tests {
 
         // Changing a project source must fail verification without accept.
         std::fs::write(
-            dir.path().join("src/projects/demo/system.hcl"),
+            dir.path().join("src/projects/demo/main.hcl"),
             "system \"changed\" {\n  full_name = \"d\"\n}\n",
         )
-        .expect("rewrite system.hcl");
+        .expect("rewrite main.hcl");
         let mut book = project_book("# Demo\n\n```rhizome-project src=\"projects/demo\"\n```\n");
         let mut err = Cursor::new(Vec::new());
         let message = process_book(

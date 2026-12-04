@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 
 /** Compiles one HCL document and projects it into the flat read-model. */
-function viewOf(hcl: string, filename = "system.hcl") {
+function viewOf(hcl: string, filename = "main.hcl") {
   return componentDataByKey(
     compile_system([{ filename, content: hcl }]).model(),
   );
@@ -162,7 +162,7 @@ system "demo" {
     expect(view.get("sensor")?.ports[0]?.protocol).toBe("i2c");
     expect(
       compile_system([
-        { filename: "system.hcl", content: systemHcl },
+        { filename: "main.hcl", content: systemHcl },
       ]).error_count(),
     ).toBe(0);
   });
@@ -234,7 +234,7 @@ describe("definitionOptions", () => {
   it("lists top-level definitions, sorted by label, even with zero instances", () => {
     const model = modelOf([
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: `component "zeppelin" {
   leaf = true
   icon = "cloud"
@@ -256,7 +256,7 @@ system "main" {
   it("omits placed instances, which are not reusable definitions", () => {
     const model = modelOf([
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: `component "sensor" {
   leaf = true
 }
@@ -325,7 +325,7 @@ describe("connectionDataList", () => {
 
   it("addresses connections by scope and label, with their endpoint ports", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     const found = connectionByRef(list, transfer);
     expect(found).toBeDefined();
@@ -337,7 +337,7 @@ describe("connectionDataList", () => {
 
   it("lists the realization targets as refs the op can send back", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     expect(connectionByRef(list, transfer)?.realized_by).toEqual([banking]);
     expect(connectionByRef(list, banking)?.realized_by).toEqual([]);
@@ -345,7 +345,7 @@ describe("connectionDataList", () => {
 
   it("reports a complete chain as complete, with no blocker", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     const found = connectionByRef(list, transfer);
     expect(found?.complete).toBe(true);
@@ -354,7 +354,7 @@ describe("connectionDataList", () => {
 
   it("names the root-cause connection of an incomplete chain", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(false) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(false) }]),
     );
     const found = connectionByRef(list, transfer);
     expect(found?.complete).toBe(false);
@@ -394,20 +394,20 @@ system "net" {
   });
 
   it("reports the ports each placed instance uses as connection endpoints", () => {
-    const model = modelOf([{ filename: "system.hcl", content: network }]);
+    const model = modelOf([{ filename: "main.hcl", content: network }]);
     expect([...connectedPortLabels(model, "net/n1")]).toEqual(["used"]);
     expect([...connectedPortLabels(model, "net/n2")]).toEqual(["used"]);
   });
 
   it("does not attribute a definition's ports to its instances", () => {
-    const model = modelOf([{ filename: "system.hcl", content: network }]);
+    const model = modelOf([{ filename: "main.hcl", content: network }]);
     // Connections name the placed instances, so the reusable definition's own
     // copy of `used` has no connection ending on it.
     expect(connectedPortLabels(model, "node").size).toBe(0);
   });
 
   it("is empty for a key that is not in the model", () => {
-    const model = modelOf([{ filename: "system.hcl", content: network }]);
+    const model = modelOf([{ filename: "main.hcl", content: network }]);
     expect(connectedPortLabels(model, "net/missing").size).toBe(0);
   });
 });
@@ -415,7 +415,7 @@ system "net" {
 describe("connectionByRef and protocolUsageCount", () => {
   it("returns undefined for an address that names no connection", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     expect(
       connectionByRef(list, { scopePath: "banking", label: "missing" }),
@@ -428,7 +428,7 @@ describe("connectionByRef and protocolUsageCount", () => {
 
   it("counts the connections typed by a protocol", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     expect(protocolUsageCount(list, "payment")).toBe(1);
     expect(protocolUsageCount(list, "https")).toBe(1);
@@ -439,7 +439,7 @@ describe("connectionByRef and protocolUsageCount", () => {
 describe("protocol read model", () => {
   it("exposes leaf and declared encapsulates on each protocol", () => {
     const model = modelOf([
-      { filename: "system.hcl", content: bankingChain(true) },
+      { filename: "main.hcl", content: bankingChain(true) },
     ]);
     const https = model?.protocols().find((p) => p.label === "https");
     expect(https?.leaf).toBe(true);
@@ -494,7 +494,7 @@ describe("protocolUnresolvedReason", () => {
 describe("protocolDataList", () => {
   it("projects every protocol with its fields, sorted as declared", () => {
     const list = protocolDataList(
-      modelOf([{ filename: "system.hcl", content: bankingChain(true) }]),
+      modelOf([{ filename: "main.hcl", content: bankingChain(true) }]),
     );
     const https = list.find((p) => p.label === "https");
     expect(https).toEqual({
@@ -560,14 +560,14 @@ system "drone" {
 
   it("lists message labels in declaration order and the tags", () => {
     const frame = protocolDataList(
-      modelOf([{ filename: "system.hcl", content: FRAMED }]),
+      modelOf([{ filename: "main.hcl", content: FRAMED }]),
     ).find((p) => p.label === "frame");
     expect(frame?.messages).toEqual(["header", "body"]);
     expect(frame?.tags).toEqual(["wire"]);
   });
 
   it("finds the definition ports, not the instance copies, that name a protocol", () => {
-    const model = modelOf([{ filename: "system.hcl", content: FRAMED }]);
+    const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     const usage = protocolUsage(
       "frame",
       componentDataByKey(model),
@@ -581,7 +581,7 @@ system "drone" {
   });
 
   it("names the protocols that list it and the connections it types", () => {
-    const model = modelOf([{ filename: "system.hcl", content: FRAMED }]);
+    const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     const usage = protocolUsage(
       "frame",
       componentDataByKey(model),
@@ -593,7 +593,7 @@ system "drone" {
   });
 
   it("reports no usage for an unused protocol", () => {
-    const model = modelOf([{ filename: "system.hcl", content: FRAMED }]);
+    const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     expect(
       protocolUsage(
         "tunnel",
@@ -625,7 +625,7 @@ describe("protocolMessages", () => {
 `;
 
   it("lists each message with its fields in declaration order", () => {
-    const model = modelOf([{ filename: "system.hcl", content: FRAMED }]);
+    const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     const messages = protocolMessages(model, "frame");
     expect(messages.map((m) => m.label)).toEqual(["header", "body"]);
     expect(messages[0]?.fields.map((f) => [f.label, f.type])).toEqual([
@@ -637,7 +637,7 @@ describe("protocolMessages", () => {
   });
 
   it("is empty for an unknown protocol or an undefined model", () => {
-    const model = modelOf([{ filename: "system.hcl", content: FRAMED }]);
+    const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     expect(protocolMessages(model, "nope")).toEqual([]);
     expect(protocolMessages(undefined, "frame")).toEqual([]);
   });
@@ -667,7 +667,7 @@ system "demo" {
   });
 
   it("marks ports the view shows as visible", () => {
-    const model = modelOf([{ filename: "system.hcl", content: HCL }]);
+    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
     const keys = model?.component_keys() ?? [];
     const index = keys.indexOf("demo/fc");
     const byIndex = staticPortsByIndex(model, keys, undefined, {
@@ -686,7 +686,7 @@ system "demo" {
   });
 
   it("projects model ports keyed by arena index, spots applied", () => {
-    const model = modelOf([{ filename: "system.hcl", content: HCL }]);
+    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
     const keys = model?.component_keys() ?? [];
     const index = keys.indexOf("demo/fc");
     expect(index).toBeGreaterThanOrEqual(0);
@@ -706,7 +706,7 @@ system "demo" {
   });
 
   it("omits components without ports", () => {
-    const model = modelOf([{ filename: "system.hcl", content: HCL }]);
+    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
     const keys = model?.component_keys() ?? [];
     const byIndex = staticPortsByIndex(model, keys, undefined);
     // The definition "fc" carries the ports; instances share them by key.
@@ -776,7 +776,7 @@ system "app" {
 
   it("marks delegation connections and leaves assembly alone", () => {
     const list = connectionDataList(
-      modelOf([{ filename: "system.hcl", content: HCL }]),
+      modelOf([{ filename: "main.hcl", content: HCL }]),
     );
     const delegation = list.find((c) => c.ref.label === "api-delegation");
     expect(delegation?.isDelegation).toBe(true);

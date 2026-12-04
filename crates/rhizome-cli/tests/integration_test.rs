@@ -110,11 +110,11 @@ fn watch_reruns_build_on_hcl_change() {
     // Wait long enough for the initial build to complete and stabilise.
     std::thread::sleep(Duration::from_millis(1500));
 
-    // Touch `system.hcl` to trigger a rebuild.
-    let project_hcl = tmp_project.path().join("system.hcl");
-    let content = std::fs::read_to_string(&project_hcl).expect("read system.hcl");
+    // Touch `main.hcl` to trigger a rebuild.
+    let project_hcl = tmp_project.path().join("main.hcl");
+    let content = std::fs::read_to_string(&project_hcl).expect("read main.hcl");
     std::fs::write(&project_hcl, format!("{content}\n// watch-test trigger\n"))
-        .expect("write system.hcl");
+        .expect("write main.hcl");
 
     // Wait for the rebuild.
     std::thread::sleep(Duration::from_millis(1500));

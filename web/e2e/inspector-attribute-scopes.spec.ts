@@ -121,7 +121,7 @@ test("a style edit rewrites the model and an alignment edit rewrites the view", 
     .toContain('text_align = "top-left"');
 
   const files = await storedFiles(page);
-  const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+  const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
   expect(model).toMatch(/color\s+= "amber"/);
 
   // ...and each file carries only its own half. A color leaking into the view
@@ -152,14 +152,14 @@ test("the Inventory Style tab writes to the model, not the view", async ({
     .poll(
       async () => {
         const files = await storedFiles(page);
-        return files["main.hcl"] ?? files["system.hcl"] ?? "";
+        return files["main.hcl"] ?? files["main.hcl"] ?? "";
       },
       { timeout: 10_000 },
     )
     .toMatch(/border\s+= "dotted"/);
 
   const files = await storedFiles(page);
-  const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+  const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
   expect(model).toMatch(/color\s+= "teal"/);
   expect(model).toMatch(/border\s+= "dotted"/);
   // The definition is what the Inventory addresses, so the edit has to land
@@ -202,14 +202,14 @@ test("a system icon edit rewrites the model, full name and icon only", async ({
     .poll(
       async () => {
         const files = await storedFiles(page);
-        return files["main.hcl"] ?? files["system.hcl"] ?? "";
+        return files["main.hcl"] ?? files["main.hcl"] ?? "";
       },
       { timeout: 10_000 },
     )
     .toMatch(/full_name = "Main test system"/);
 
   const files = await storedFiles(page);
-  const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+  const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
   // The edit lands on the system block, not on a view file.
   const block = model.slice(model.indexOf('system "main"'));
   expect(block).toMatch(/full_name = "Main test system"/);

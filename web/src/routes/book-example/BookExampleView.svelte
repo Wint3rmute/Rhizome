@@ -12,7 +12,7 @@
     type ViewDefinition,
     type WarningLevel,
   } from "../../rhizome_wasm_wrapper";
-  import { isDocsSource } from "../../vfs/compile";
+  import { isProjectSource } from "../../vfs/compile";
   import {
     mapLayoutToBoxes,
     viewsToLayout,
@@ -60,14 +60,14 @@
   const sunIcon = resolveIcon("sun");
   const moonIcon = resolveIcon("moon");
 
-  // Every source file — model `.hcl`, `views/*.hcl` view layouts, and
-  // `docs/*.md` presence markers — so the browser verdict matches `rhizome`
+  // Every project file — `main.hcl`, `views/*.hcl` view layouts, and
+  // `docs/*.md` presence markers (anything else is not part of the project) — so the browser verdict matches `rhizome`
   // and the book preprocessor (`rhizome-core::compile` validates each diagram
   // file independently and checks docs presence for W018). Doc contents are
   // never parsed, only their filenames matter.
   let sources = $derived(
     files
-      .filter((file) => file.path.endsWith(".hcl") || isDocsSource(file.path))
+      .filter((file) => isProjectSource(file.path))
       .map((file) => ({ filename: file.path, content: file.content })),
   );
 

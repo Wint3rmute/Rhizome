@@ -22,19 +22,26 @@ pub mod symbols;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// Returns `true` when `dir` holds a Rhizome project: at least one `.hcl`
-/// file anywhere underneath it.
+/// Returns `true` when `dir` is a Rhizome project root: it directly contains
+/// the project marker (`main.hcl`).
 ///
-/// There is no marker file — this mirrors `rhizome-cli`'s `load_sources`,
-/// which bails with "no .hcl files found" when the walk is empty.
+/// There is no search of subdirectories or parent directories — this mirrors
+/// `rhizome-cli`'s `load_sources`, which refuses a directory without the
+/// marker.
 #[must_use]
 pub fn is_rhizome_project(dir: &Path) -> bool {
-    walkdir::WalkDir::new(dir)
-        .into_iter()
-        .filter_map(Result::ok)
-        .any(|entry| {
-            entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext == "hcl")
-        })
+    dir.join(rhizome_core::PROJECT_MARKER).is_file()
+}
+
+/// Returns `true` when `path` is a file of the project rooted at `root`.
+///
+/// That means the marker, a `views/**.hcl` view or a `docs/**.md` document
+/// (see [`rhizome_core::is_project_source`]). Anything else — including paths
+/// outside `root` — is not part of the project and is never compiled.
+#[must_use]
+pub fn is_project_file(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root)
+        .is_ok_and(rhizome_core::is_project_source)
 }
 
 /// Length of `text` in LSP UTF-16 code units (what `character` offsets count).
@@ -176,24 +183,28 @@ pub fn line_text_at(lines: &[String], line_one_based: u32) -> Option<String> {
 
 /// Build [`rhizome_core::Source`]s for `root` with open buffers overlaid.
 ///
-/// Mirrors `rhizome-cli`'s `load_sources`: every `.hcl` file plus every
-/// Markdown file under a `docs/` directory (checked for W018 by filename).
-/// Open buffers replace disk content; open files not yet on disk are added.
+/// Mirrors `rhizome-cli`'s `load_sources`: the project files only — the
+/// marker, `views/**.hcl` and `docs/**.md` (checked for W018 by filename);
+/// see [`is_project_file`]. Open buffers replace disk content; open project
+/// files not yet on disk are added. Buffers of any other file are ignored.
 #[must_use]
 pub fn sources_with_overlay(
     root: &Path,
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
 ) -> Vec<rhizome_core::Source> {
-    let mut on_disk: Vec<PathBuf> = walkdir::WalkDir::new(root)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file())
-        .map(|entry| entry.path().to_path_buf())
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "hcl")
-                || rhizome_core::is_docs_source(&path.to_string_lossy())
-        })
-        .collect();
+    // Only the marker and the `views/` and `docs/` trees can hold project
+    // files, so those are the only places walked.
+    let mut on_disk: Vec<PathBuf> = vec![root.join(rhizome_core::PROJECT_MARKER)];
+    for subdir in ["views", "docs"] {
+        on_disk.extend(
+            walkdir::WalkDir::new(root.join(subdir))
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_file())
+                .map(|entry| entry.path().to_path_buf()),
+        );
+    }
+    on_disk.retain(|path| path.is_file() && is_project_file(root, path));
     on_disk.sort();
 
     let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -212,10 +223,10 @@ pub fn sources_with_overlay(
             });
         }
     }
-    // Buffers for files not on disk (new files) or outside the root.
+    // Buffers for project files not on disk yet (new files).
     let mut extra: Vec<(&PathBuf, &String)> = open
         .iter()
-        .filter(|(path, _)| !seen.contains(*path))
+        .filter(|(path, _)| !seen.contains(*path) && is_project_file(root, path))
         .collect();
     extra.sort_by(|a, b| a.0.cmp(b.0));
     for (path, buffer) in extra {
@@ -311,7 +322,7 @@ mod tests {
     #[test]
     fn diagnostic_to_lsp_maps_severity_code_and_range() {
         let error = diagnostic(
-            Some("/proj/system.hcl"),
+            Some("/proj/main.hcl"),
             Some(2),
             rhizome_core::DiagnosticCode::E001,
             "duplicate",
@@ -376,24 +387,60 @@ mod tests {
     }
 
     #[test]
-    fn is_rhizome_project_needs_an_hcl_file() {
+    fn is_rhizome_project_needs_the_marker_at_the_root() {
         let dir = tempfile::tempdir().expect("tempdir creates");
         assert!(!is_rhizome_project(dir.path()));
         std::fs::write(dir.path().join("notes.md"), "# hi").expect("write creates");
-        assert!(!is_rhizome_project(dir.path()));
+        // Other `.hcl` files — at the root or nested — do not make a project.
         std::fs::write(dir.path().join("system.hcl"), "system \"a\" {}").expect("write creates");
+        std::fs::create_dir(dir.path().join("nested")).expect("dir creates");
+        std::fs::write(dir.path().join("nested/main.hcl"), "system \"a\" {}")
+            .expect("write creates");
+        assert!(!is_rhizome_project(dir.path()));
+        std::fs::write(dir.path().join("main.hcl"), "system \"a\" {}").expect("write creates");
         assert!(is_rhizome_project(dir.path()));
+    }
+
+    #[test]
+    fn sources_ignore_files_outside_the_project() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let root = dir.path();
+        std::fs::write(root.join("main.hcl"), "system \"a\" {}").expect("write creates");
+        std::fs::create_dir_all(root.join("views")).expect("dir creates");
+        std::fs::write(root.join("views/v.hcl"), "view \"v\" {}").expect("write creates");
+        std::fs::create_dir_all(root.join("docs")).expect("dir creates");
+        std::fs::write(root.join("docs/a.md"), "# a").expect("write creates");
+        // Strays: another model file, a nested project, a Terraform module.
+        std::fs::write(root.join("system.hcl"), "system \"b\" {}").expect("write creates");
+        std::fs::create_dir_all(root.join("infra/nested")).expect("dir creates");
+        std::fs::write(root.join("infra/nested/main.hcl"), "x").expect("write creates");
+        std::fs::write(root.join("infra/main.tf.hcl"), "x").expect("write creates");
+        let mut open = HashMap::new();
+        open.insert(root.join("scratch.hcl"), String::from("system \"c\" {}"));
+
+        let mut names: Vec<String> = sources_with_overlay(root, &open)
+            .into_iter()
+            .map(|source| {
+                Path::new(&source.filename)
+                    .strip_prefix(root)
+                    .expect("inside root")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["docs/a.md", "main.hcl", "views/v.hcl"]);
     }
 
     #[test]
     fn sources_overlay_prefers_open_buffers_and_adds_new_files() {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let on_disk = dir.path().join("system.hcl");
+        let on_disk = dir.path().join("main.hcl");
         std::fs::write(&on_disk, "system \"a\" {}").expect("write creates");
         let mut open = HashMap::new();
         open.insert(on_disk.clone(), String::from("system \"b\" {}"));
-        let unsaved = dir.path().join("extra.hcl");
-        open.insert(unsaved, String::from("system \"c\" {}"));
+        let unsaved = dir.path().join("views/extra.hcl");
+        open.insert(unsaved, String::from("view \"c\" {}"));
 
         let sources = sources_with_overlay(dir.path(), &open);
         assert_eq!(sources.len(), 2);
@@ -407,7 +454,7 @@ mod tests {
     #[test]
     fn compile_overlay_reports_diagnostics_for_open_buffers() {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let path = dir.path().join("system.hcl");
+        let path = dir.path().join("main.hcl");
         std::fs::write(&path, "system \"a\" {\n}\n").expect("write creates");
         let mut open = HashMap::new();
         open.insert(

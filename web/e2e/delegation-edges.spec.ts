@@ -243,7 +243,7 @@ test("the new-connection dialog offers a delegation variant for the scope itself
   // The model names the scope's own port with `./` and leaves it untyped.
   const modelText = async (): Promise<string> => {
     const files = await storedFiles(page);
-    return files["system.hcl"] ?? files["main.hcl"] ?? "";
+    return files["main.hcl"] ?? files["main.hcl"] ?? "";
   };
   await expect
     .poll(() => modelText(page), { timeout: 10_000 })
@@ -413,7 +413,7 @@ test("converting a typed outer into a proxy moves its type inward", async ({
 
   const modelText = async (): Promise<string> => {
     const files = await storedFiles(page);
-    return files["system.hcl"] ?? files["main.hcl"] ?? "";
+    return files["main.hcl"] ?? files["main.hcl"] ?? "";
   };
   await expect
     .poll(() => modelText(page), { timeout: 10_000 })

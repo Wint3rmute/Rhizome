@@ -27,7 +27,7 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"add_system","label":"main","full_name":"A system"});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"add_system","label":"main","full_name":"A system"});',
     );
   });
 
@@ -41,7 +41,7 @@ describe("actionLog", () => {
       ports: [],
     };
     expect(encodeCall(action, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"add_component_definition","label":"drone","options":{"leaf":true,"full_name":"","tags":[],"ports":[]}});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"add_component_definition","label":"drone","options":{"leaf":true,"full_name":"","tags":[],"ports":[]}});',
     );
   });
 
@@ -56,7 +56,7 @@ describe("actionLog", () => {
       },
     };
     expect(encodeCall(action, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_component","path":"drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"update_component","path":"drone","patch":{"full_name":"A quadcopter","tags":["power","flight"],"leaf":true}});',
     );
   });
 
@@ -71,7 +71,7 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"delete_connection_by_label","label":"rf-link","scopePath":"main"});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"delete_connection_by_label","label":"rf-link","scopePath":"main"});',
     );
   });
 
@@ -122,7 +122,7 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"rename_instance","path":"main/drone","newLabel":"quad"});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"rename_instance","path":"main/drone","newLabel":"quad"});',
     );
     expect(
       encodeCall(
@@ -257,16 +257,14 @@ describe("actionLog", () => {
       'import { applyModelMutation } from "./history/applyMutation";',
     );
     expect(script).toContain("beforeAll(async () => {");
-    expect(script).toContain('[["system.hcl", ``]]');
+    expect(script).toContain('[["main.hcl", ``]]');
     expect(script).toContain(
       '{"kind":"add_system","label":"main","full_name":""}',
     );
     expect(script).toContain(
       '{"kind":"add_instance","parentPath":"main","label":"drone","source":"drone"}',
     );
-    expect(script).toContain(
-      'expect(files.get("system.hcl")).toBe(`<final>`);',
-    );
+    expect(script).toContain('expect(files.get("main.hcl")).toBe(`<final>`);');
   });
 
   it("renders multi-line HCL as a readable template literal", () => {
@@ -284,9 +282,9 @@ describe("actionLog", () => {
 
     // Newlines are preserved as literal newlines inside backticks, not escaped
     // into \n — so the emitted source stays as readable as the HCL itself.
-    expect(script).toContain('[["system.hcl", `system "demo" {');
+    expect(script).toContain('[["main.hcl", `system "demo" {');
     expect(script).toContain(
-      'expect(files.get("system.hcl")).toBe(`system "demo" {\n  instance "b" {',
+      'expect(files.get("main.hcl")).toBe(`system "demo" {\n  instance "b" {',
     );
   });
 
@@ -316,7 +314,7 @@ describe("actionLog", () => {
       baselineHcl: preSessionBaseline,
     });
     // The baseline seeded into the replay is the pre-session content.
-    expect(script).toContain('[["system.hcl", `project {\n}\n`]]');
+    expect(script).toContain('[["main.hcl", `project {\n}\n`]]');
     // And each action is applied exactly once.
     expect(
       script.split('{"kind":"add_system","label":"drone","full_name":""}')
@@ -338,7 +336,7 @@ describe("actionLog", () => {
       },
     };
     expect(encodeCall(action, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_connection","scopePath":"banking/bank-a","label":"tls","patch":{"full_name":"Transport","realized_by":[{"scopePath":"banking","label":"http"}]}});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"update_connection","scopePath":"banking/bank-a","label":"tls","patch":{"full_name":"Transport","realized_by":[{"scopePath":"banking","label":"http"}]}});',
     );
   });
 
@@ -353,7 +351,7 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"add_protocol","label":"spi","options":{"full_name":"Serial","leaf":true}});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"add_protocol","label":"spi","options":{"full_name":"Serial","leaf":true}});',
     );
     expect(
       encodeCall(
@@ -365,10 +363,10 @@ describe("actionLog", () => {
         "fs",
       ),
     ).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"update_protocol","path":"spi","patch":{"encapsulates":[]}});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"update_protocol","path":"spi","patch":{"encapsulates":[]}});',
     );
     expect(encodeCall({ op: "delete_protocol", path: "spi" }, "fs")).toBe(
-      'await applyModelMutation(fs, "system.hcl", await fs.readFile("system.hcl"), {"kind":"delete_protocol","path":"spi"});',
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"delete_protocol","path":"spi"});',
     );
   });
 });

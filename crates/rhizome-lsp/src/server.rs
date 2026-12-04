@@ -140,9 +140,10 @@ fn handle_did_close(
 
 /// Run the LSP server over stdio until `shutdown` + `exit`.
 ///
-/// The workspace root comes from the client's `initialize` params; when the
-/// directory holds no `.hcl` files the server still answers (with empty
-/// diagnostics) and activates once the first `.hcl` buffer opens.
+/// The workspace root comes from the client's `initialize` params and is the
+/// project root: only `main.hcl`, `views/**.hcl` and `docs/**.md` under it are
+/// compiled. When the root holds no `main.hcl` the server still answers (with
+/// empty diagnostics) and activates once a `main.hcl` buffer opens or appears.
 ///
 /// # Errors
 ///
@@ -378,9 +379,9 @@ mod tests {
     #[test]
     fn uri_round_trips_through_file_paths() {
         let path = if cfg!(windows) {
-            PathBuf::from("C:\\tmp\\system.hcl")
+            PathBuf::from("C:\\tmp\\main.hcl")
         } else {
-            PathBuf::from("/tmp/system.hcl")
+            PathBuf::from("/tmp/main.hcl")
         };
         let uri = path_to_uri(&path).expect("path converts to a URI");
         assert_eq!(uri_to_path(&uri), Some(path));

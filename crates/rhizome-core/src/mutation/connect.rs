@@ -358,12 +358,12 @@ system "demo" {
 
     fn connect(content: &str, json: &str) -> Result<MutationResult, Vec<Diagnostic>> {
         let op: ModelOp = serde_json::from_str(json).expect("op JSON must parse");
-        mutate_to_hcl("system.hcl", content, &op)
+        mutate_to_hcl("main.hcl", content, &op)
     }
 
     fn compiled(hcl: &str) -> Model {
         let result = compile(&[Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: hcl.to_owned(),
         }]);
         assert!(

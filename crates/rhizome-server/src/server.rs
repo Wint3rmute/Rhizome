@@ -868,7 +868,7 @@ mod tests {
         let app = app_at(&tmp);
         let payload = json!({
             "files": [
-                { "path": "system.hcl", "content": "system \"drone\" {}\n" },
+                { "path": "main.hcl", "content": "system \"drone\" {}\n" },
                 { "path": "views" },
                 { "path": "views/main.hcl", "content": "view \"main\" {}\n" },
             ]
@@ -897,7 +897,7 @@ mod tests {
 
         // The payload landed as real files, addressed by path.
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("p1/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("p1/main.hcl")).unwrap(),
             "system \"drone\" {}\n"
         );
         assert_eq!(
@@ -926,7 +926,7 @@ mod tests {
     async fn put_files_refuses_a_strangers_write_and_leaves_the_disk_untouched() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
-        let before = std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap();
+        let before = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
 
         // Alice takes the lock …
         let response = app
@@ -942,7 +942,7 @@ mod tests {
 
         // … so Bob's write is refused with Alice named, byte-identical.
         let payload = json!({
-            "files": [{ "path": "system.hcl", "content": "system \"hijacked\" {}\n" }]
+            "files": [{ "path": "main.hcl", "content": "system \"hijacked\" {}\n" }]
         });
         let response = app
             .oneshot(put_files_request(
@@ -955,7 +955,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             before,
             "a refused write must leave the file untouched"
         );
@@ -968,7 +968,7 @@ mod tests {
         let stale = storage::project_version(tmp.path(), "drone").unwrap();
         // An outside edit moves the version …
         std::fs::write(
-            tmp.path().join("drone/system.hcl"),
+            tmp.path().join("drone/main.hcl"),
             "system \"edited-elsewhere\" {}\n",
         )
         .unwrap();
@@ -976,7 +976,7 @@ mod tests {
 
         let payload = json!({
             "base_version": stale,
-            "files": [{ "path": "system.hcl", "content": "system \"mine\" {}\n" }],
+            "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
         let response = app
             .clone()
@@ -991,7 +991,7 @@ mod tests {
         let body = body_json(response).await;
         assert_eq!(body["version"], json!(current));
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             "system \"edited-elsewhere\" {}\n"
         );
 
@@ -999,7 +999,7 @@ mod tests {
         // auto-acquired lock away.
         let payload = json!({
             "base_version": body["version"].as_str().unwrap(),
-            "files": [{ "path": "system.hcl", "content": "system \"mine\" {}\n" }],
+            "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
         let response = app
             .oneshot(put_files_request(
@@ -1011,7 +1011,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             "system \"mine\" {}\n"
         );
     }
@@ -1019,7 +1019,7 @@ mod tests {
     #[tokio::test]
     async fn put_files_rejects_unwritable_paths_and_bad_payloads() {
         let tmp = data_dir_with_drone();
-        let before = std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap();
+        let before = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
 
         for files in [
             json!([{ "path": "../escape.hcl", "content": "x" }]),
@@ -1065,7 +1065,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             before,
             "refused writes must leave the tree untouched"
         );
@@ -1075,12 +1075,12 @@ mod tests {
     async fn put_files_leaves_sibling_projects_alone() {
         let tmp = data_dir_with_drone();
         std::fs::create_dir_all(tmp.path().join("web-app")).unwrap();
-        std::fs::write(tmp.path().join("web-app/system.hcl"), "system \"web\" {}\n").unwrap();
-        let web_before = std::fs::read_to_string(tmp.path().join("web-app/system.hcl")).unwrap();
+        std::fs::write(tmp.path().join("web-app/main.hcl"), "system \"web\" {}\n").unwrap();
+        let web_before = std::fs::read_to_string(tmp.path().join("web-app/main.hcl")).unwrap();
 
         // A payload that drops every file still only manages `drone`.
         let payload = json!({
-            "files": [{ "path": "system.hcl", "content": "system \"q\" {}\n" }]
+            "files": [{ "path": "main.hcl", "content": "system \"q\" {}\n" }]
         });
         let response = app_at(&tmp)
             .oneshot(put_files_request(
@@ -1094,7 +1094,7 @@ mod tests {
 
         assert!(!tmp.path().join("drone/views").exists());
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join("web-app/system.hcl")).unwrap(),
+            std::fs::read_to_string(tmp.path().join("web-app/main.hcl")).unwrap(),
             web_before
         );
     }
@@ -1126,7 +1126,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
         let payload = json!({
-            "files": [{ "path": "system.hcl", "content": "system \"again\" {}\n" }]
+            "files": [{ "path": "main.hcl", "content": "system \"again\" {}\n" }]
         });
         let response = app
             .oneshot(put_files_request(
@@ -1185,7 +1185,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let drone = tmp.path().join("drone");
         std::fs::create_dir_all(drone.join("views")).unwrap();
-        std::fs::write(drone.join("system.hcl"), "system \"quadcopter\" {}\n").unwrap();
+        std::fs::write(drone.join("main.hcl"), "system \"quadcopter\" {}\n").unwrap();
         std::fs::write(drone.join("views/main.hcl"), "view \"main\" {}\n").unwrap();
         // A stray file at the data-dir root is not a project.
         std::fs::write(tmp.path().join("README.md"), "readme\n").unwrap();
@@ -1220,7 +1220,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join("drone/views")).unwrap();
         std::fs::write(
-            tmp.path().join("drone/system.hcl"),
+            tmp.path().join("drone/main.hcl"),
             "system \"quadcopter\" {}\n",
         )
         .unwrap();
@@ -1578,7 +1578,7 @@ mod tests {
 
         let before = state().await;
         std::fs::write(
-            tmp.path().join("drone/system.hcl"),
+            tmp.path().join("drone/main.hcl"),
             "system \"edited-elsewhere\" {}\n",
         )
         .unwrap();

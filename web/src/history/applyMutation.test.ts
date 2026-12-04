@@ -47,9 +47,9 @@ async function seedDemo(fs: ReturnType<typeof memoryFs>): Promise<void> {
     { kind: "add_instance", parentPath: "demo", label: "a", source: "compA" },
     { kind: "add_instance", parentPath: "demo", label: "b", source: "compB" },
   ] as const) {
-    const result = await applyModelMutation(fs, "system.hcl", baseline, op);
+    const result = await applyModelMutation(fs, "main.hcl", baseline, op);
     if (!result.applied) throw new Error(`seed op failed: ${op.kind}`);
-    const next = fs.store.get("system.hcl");
+    const next = fs.store.get("main.hcl");
     if (next === undefined) throw new Error("seed write missing");
     baseline = next;
   }
@@ -58,7 +58,7 @@ async function seedDemo(fs: ReturnType<typeof memoryFs>): Promise<void> {
 describe("applyModelMutation", () => {
   it("persists Rust-canonical HCL for system/instance ops", async () => {
     const fs = memoryFs();
-    const first = await applyModelMutation(fs, "system.hcl", "", {
+    const first = await applyModelMutation(fs, "main.hcl", "", {
       kind: "add_system",
       label: "demo",
     });
@@ -66,8 +66,8 @@ describe("applyModelMutation", () => {
 
     const second = await applyModelMutation(
       fs,
-      "system.hcl",
-      fs.store.get("system.hcl") ?? "",
+      "main.hcl",
+      fs.store.get("main.hcl") ?? "",
       {
         kind: "add_component_definition",
         label: "cpu",
@@ -76,7 +76,7 @@ describe("applyModelMutation", () => {
     );
     expect(second.applied).toBe(true);
 
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     expect(content).toContain('component "cpu" {');
     expect(content).toContain("leaf        = true");
   });
@@ -84,7 +84,7 @@ describe("applyModelMutation", () => {
   it("emits one-line instances via the Rust serializer", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     expect(content).toContain('instance "a" { source = "compA" }');
   });
 
@@ -96,26 +96,26 @@ describe("applyModelMutation", () => {
       recorded.push(action.op);
     });
     try {
-      const before = fs.store.get("system.hcl") ?? "";
+      const before = fs.store.get("main.hcl") ?? "";
 
       // Sibling collision: demo already has "b".
-      const refused = await applyModelMutation(fs, "system.hcl", before, {
+      const refused = await applyModelMutation(fs, "main.hcl", before, {
         kind: "rename_instance",
         path: "demo/a",
         newLabel: "b",
       });
       expect(refused.applied).toBe(false);
-      expect(fs.store.get("system.hcl")).toBe(before);
+      expect(fs.store.get("main.hcl")).toBe(before);
       // Refusals record nothing.
       expect(recorded).toEqual([]);
 
-      const renamed = await applyModelMutation(fs, "system.hcl", before, {
+      const renamed = await applyModelMutation(fs, "main.hcl", before, {
         kind: "rename_instance",
         path: "demo/a",
         newLabel: "c",
       });
       expect(renamed.applied).toBe(true);
-      expect(fs.store.get("system.hcl")).toContain(
+      expect(fs.store.get("main.hcl")).toContain(
         'instance "c" { source = "compA" }',
       );
       expect(recorded).toContain("rename_instance");
@@ -142,13 +142,13 @@ system "homelab" {
   }
 }
 `;
-    const fs = memoryFs({ "system.hcl": homelab });
+    const fs = memoryFs({ "main.hcl": homelab });
     const recorded: ModelAction[] = [];
     const unsubscribe = subscribeToMutations((action) => {
       recorded.push(action);
     });
     try {
-      const result = await applyModelMutation(fs, "system.hcl", homelab, {
+      const result = await applyModelMutation(fs, "main.hcl", homelab, {
         kind: "rename_port",
         component: "homelab/router",
         label: "link-thinkcentre",
@@ -158,7 +158,7 @@ system "homelab" {
       expect(result.portRenames).toEqual([
         { component: "homelab/router", from: "link-thinkcentre", to: "eth" },
       ]);
-      const content = fs.store.get("system.hcl") ?? "";
+      const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('port "eth"');
       expect(content).toContain('"/homelab/router/eth"');
       expect(content).not.toContain("link-thinkcentre");
@@ -172,15 +172,15 @@ system "homelab" {
       ]);
 
       // A name the component already uses is refused, writing nothing.
-      const after = fs.store.get("system.hcl") ?? "";
-      const taken = await applyModelMutation(fs, "system.hcl", after, {
+      const after = fs.store.get("main.hcl") ?? "";
+      const taken = await applyModelMutation(fs, "main.hcl", after, {
         kind: "rename_port",
         component: "pc",
         label: "eth",
         newLabel: "eth",
       });
       expect(taken.applied).toBe(false);
-      expect(fs.store.get("system.hcl")).toBe(after);
+      expect(fs.store.get("main.hcl")).toBe(after);
     } finally {
       unsubscribe();
     }
@@ -205,13 +205,13 @@ system "home" {
   }
 }
 `;
-    const fs = memoryFs({ "system.hcl": lan });
+    const fs = memoryFs({ "main.hcl": lan });
     const recorded: ModelAction[] = [];
     const unsubscribe = subscribeToMutations((action) => {
       recorded.push(action);
     });
     try {
-      const result = await applyModelMutation(fs, "system.hcl", lan, {
+      const result = await applyModelMutation(fs, "main.hcl", lan, {
         kind: "rename_connection",
         scopePath: "home",
         label: "ethernet",
@@ -221,7 +221,7 @@ system "home" {
       expect(result.connectionRenames).toEqual([
         { systems: ["home"], from: "ethernet", to: "lan" },
       ]);
-      const content = fs.store.get("system.hcl") ?? "";
+      const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('connection "lan"');
       expect(content).toContain('realized_by  = ["lan"]');
       expect(content).not.toContain("ethernet");
@@ -235,14 +235,14 @@ system "home" {
       ]);
 
       // A name another connection uses is refused, writing nothing.
-      const taken = await applyModelMutation(fs, "system.hcl", content, {
+      const taken = await applyModelMutation(fs, "main.hcl", content, {
         kind: "rename_connection",
         scopePath: "home",
         label: "lan",
         newLabel: "app",
       });
       expect(taken.applied).toBe(false);
-      expect(fs.store.get("system.hcl")).toBe(content);
+      expect(fs.store.get("main.hcl")).toBe(content);
     } finally {
       unsubscribe();
     }
@@ -258,8 +258,8 @@ system "home" {
     try {
       const result = await applyModelMutation(
         fs,
-        "system.hcl",
-        fs.store.get("system.hcl") ?? "",
+        "main.hcl",
+        fs.store.get("main.hcl") ?? "",
         {
           kind: "update_component",
           path: "compA",
@@ -267,7 +267,7 @@ system "home" {
         },
       );
       expect(result.applied).toBe(true);
-      expect(fs.store.get("system.hcl")).toContain("hot chip");
+      expect(fs.store.get("main.hcl")).toContain("hot chip");
       expect(recorded).toContainEqual({
         op: "update_component",
         path: "compA",
@@ -277,8 +277,8 @@ system "home" {
       // Instance paths are idle: definitions are patched by bare label.
       const idle = await applyModelMutation(
         fs,
-        "system.hcl",
-        fs.store.get("system.hcl") ?? "",
+        "main.hcl",
+        fs.store.get("main.hcl") ?? "",
         {
           kind: "update_component",
           path: "demo/a",
@@ -301,8 +301,8 @@ system "home" {
     try {
       const result = await applyModelMutation(
         fs,
-        "system.hcl",
-        fs.store.get("system.hcl") ?? "",
+        "main.hcl",
+        fs.store.get("main.hcl") ?? "",
         {
           kind: "update_component",
           path: "compA",
@@ -310,7 +310,7 @@ system "home" {
         },
       );
       expect(result.applied).toBe(true);
-      expect(fs.store.get("system.hcl")).toContain('port "p"');
+      expect(fs.store.get("main.hcl")).toContain('port "p"');
       expect(recorded).toContainEqual({
         op: "update_component",
         path: "compA",
@@ -324,29 +324,29 @@ system "home" {
   it("deletes instances before their definitions", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
-    const baseline = fs.store.get("system.hcl") ?? "";
+    const baseline = fs.store.get("main.hcl") ?? "";
 
-    const delInst = await applyModelMutation(fs, "system.hcl", baseline, {
+    const delInst = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "delete_instance",
       path: "demo/b",
     });
     expect(delInst.applied).toBe(true);
-    const afterInst = fs.store.get("system.hcl") ?? "";
+    const afterInst = fs.store.get("main.hcl") ?? "";
     expect(afterInst).not.toContain('instance "b"');
 
     // The definition is deletable once no instance uses it.
-    const delDef = await applyModelMutation(fs, "system.hcl", afterInst, {
+    const delDef = await applyModelMutation(fs, "main.hcl", afterInst, {
       kind: "delete_component",
       path: "compB",
     });
     expect(delDef.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).not.toContain('component "compB"');
+    expect(fs.store.get("main.hcl")).not.toContain('component "compB"');
 
     // ...but not while still instanced (would dangle E014).
     const refused = await applyModelMutation(
       fs,
-      "system.hcl",
-      fs.store.get("system.hcl") ?? "",
+      "main.hcl",
+      fs.store.get("main.hcl") ?? "",
       { kind: "delete_component", path: "compA" },
     );
     expect(refused.applied).toBe(false);
@@ -413,44 +413,44 @@ system "home" {
       },
     ];
     for (const op of ops) {
-      const result = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const result = await applyModelMutation(fs, "main.hcl", baseline, op);
       if (!result.applied) throw new Error(`seed op failed: ${op.kind}`);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
     expect(baseline).toContain('"/mobile/baseband/rf/out"');
     expect(baseline).not.toContain("baseband:rf");
     expect(
       compile_system([
-        { filename: "system.hcl", content: baseline },
+        { filename: "main.hcl", content: baseline },
       ]).error_count(),
     ).toBe(0);
   });
 
   it("refuses mutations when the baseline has blocking errors, file untouched", async () => {
     const broken = 'system "demo" {\n  this is not valid hcl!!!\n}\n';
-    const fs = memoryFs({ "system.hcl": broken });
-    const result = await applyModelMutation(fs, "system.hcl", broken, {
+    const fs = memoryFs({ "main.hcl": broken });
+    const result = await applyModelMutation(fs, "main.hcl", broken, {
       kind: "add_system",
       label: "other",
     });
     expect(result.applied).toBe(false);
-    expect(fs.store.get("system.hcl")).toBe(broken);
+    expect(fs.store.get("main.hcl")).toBe(broken);
   });
 
   it("lets warnings through: unknown nested blocks do not block", async () => {
     const warned = 'system "demo" {\n  unknown_block {}\n}\n';
-    const fs = memoryFs({ "system.hcl": warned });
-    const result = await applyModelMutation(fs, "system.hcl", warned, {
+    const fs = memoryFs({ "main.hcl": warned });
+    const result = await applyModelMutation(fs, "main.hcl", warned, {
       kind: "add_system",
       label: "other",
     });
     expect(result.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).toContain('system "other"');
+    expect(fs.store.get("main.hcl")).toContain('system "other"');
   });
 
   it("create_component falls back to a fresh system when no container exists", async () => {
     const fs = memoryFs();
-    const def = await applyModelMutation(fs, "system.hcl", "", {
+    const def = await applyModelMutation(fs, "main.hcl", "", {
       kind: "add_component_definition",
       label: "cpu",
       options: { leaf: true },
@@ -458,8 +458,8 @@ system "home" {
     expect(def.applied).toBe(true);
     const result = await applyModelMutation(
       fs,
-      "system.hcl",
-      fs.store.get("system.hcl") ?? "",
+      "main.hcl",
+      fs.store.get("main.hcl") ?? "",
       {
         kind: "create_component",
         label: "cpu",
@@ -469,13 +469,13 @@ system "home" {
     expect(result.applied).toBe(true);
     // No parent key and no systems: definition + "main" system + instance.
     expect(result.path).toBe("main/cpu");
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     expect(content).toContain('system "main"');
   });
 
   it("create_component without sourceLabel creates a definition and places an instance", async () => {
     const fs = memoryFs();
-    const result = await applyModelMutation(fs, "system.hcl", "", {
+    const result = await applyModelMutation(fs, "main.hcl", "", {
       kind: "create_component",
       label: "sensor",
       leaf: true,
@@ -483,7 +483,7 @@ system "home" {
     expect(result.applied).toBe(true);
     // Fresh model: definition + "main" system + instance, path under main.
     expect(result.path).toBe("main/sensor");
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     expect(content).toContain('component "sensor"');
     expect(content).toContain('system "main"');
     expect(content).toContain('instance "sensor"');
@@ -502,11 +502,11 @@ system "home" {
         source: "sensor",
       },
     ] as const) {
-      const seeded = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const seeded = await applyModelMutation(fs, "main.hcl", baseline, op);
       if (!seeded.applied) throw new Error(`seed op failed: ${op.kind}`);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
-    const result = await applyModelMutation(fs, "system.hcl", baseline, {
+    const result = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "create_component",
       label: "imu",
       parentKey: "main/sensor",
@@ -514,7 +514,7 @@ system "home" {
     });
     expect(result.applied).toBe(true);
     expect(result.path).toBe("main/sensor/imu");
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     // The child persists in the sensor definition body, so it still
     // resolves after a write round-trip (instance blocks carry only
     // `source`, E012).
@@ -559,11 +559,11 @@ system "home" {
       },
     ];
     for (const op of ops) {
-      const seeded = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const seeded = await applyModelMutation(fs, "main.hcl", baseline, op);
       if (!seeded.applied) throw new Error(`seed op failed: ${op.kind}`);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
-    const added = await applyModelMutation(fs, "system.hcl", baseline, {
+    const added = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "connect_components",
       scopePath: "main/drone",
       label: "power-supply",
@@ -571,17 +571,15 @@ system "home" {
       to: { component: "flight-controller", port: { existing: "in" } },
     });
     expect(added.applied).toBe(true);
-    const content = fs.store.get("system.hcl") ?? "";
+    const content = fs.store.get("main.hcl") ?? "";
     expect(content).toContain('connection "power-supply"');
 
-    const deleted = await applyModelMutation(fs, "system.hcl", content, {
+    const deleted = await applyModelMutation(fs, "main.hcl", content, {
       kind: "delete_connection_by_label",
       label: "power-supply",
     });
     expect(deleted.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).not.toContain(
-      'connection "power-supply"',
-    );
+    expect(fs.store.get("main.hcl")).not.toContain('connection "power-supply"');
   });
 
   describe("connect_components", () => {
@@ -601,7 +599,7 @@ system "home" {
     const seeded = async () => {
       const fs = memoryFs();
       await seedDemo(fs);
-      return { fs, baseline: fs.store.get("system.hcl") ?? "" };
+      return { fs, baseline: fs.store.get("main.hcl") ?? "" };
     };
 
     it("writes the ports and the connection in one file write", async () => {
@@ -615,14 +613,14 @@ system "home" {
 
       const result = await applyModelMutation(
         fs,
-        "system.hcl",
+        "main.hcl",
         baseline,
         connect(),
       );
 
       expect(result.applied).toBe(true);
       expect(writes).toBe(1);
-      const content = fs.store.get("system.hcl") ?? "";
+      const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('port "link-b"');
       expect(content).toContain('port "link-a"');
       expect(content).toContain('connection "a-to-b"');
@@ -638,7 +636,7 @@ system "home" {
       try {
         await applyModelMutation(
           fs,
-          "system.hcl",
+          "main.hcl",
           baseline,
           connect({ createProtocol: "spi" }),
         );
@@ -652,7 +650,7 @@ system "home" {
       const { fs, baseline } = await seeded();
       const result = await applyModelMutation(
         fs,
-        "system.hcl",
+        "main.hcl",
         baseline,
         connect({
           createProtocol: "spi",
@@ -667,21 +665,21 @@ system "home" {
         }),
       );
       expect(result.applied).toBe(true);
-      const content = fs.store.get("system.hcl") ?? "";
+      const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('protocol "spi"');
       expect(
-        compile_system([{ filename: "system.hcl", content }]).error_count(),
+        compile_system([{ filename: "main.hcl", content }]).error_count(),
       ).toBe(0);
     });
 
     it("refuses a taken connection name and leaves the file alone", async () => {
       const { fs, baseline } = await seeded();
-      await applyModelMutation(fs, "system.hcl", baseline, connect());
-      const connected = fs.store.get("system.hcl") ?? "";
+      await applyModelMutation(fs, "main.hcl", baseline, connect());
+      const connected = fs.store.get("main.hcl") ?? "";
 
       const result = await applyModelMutation(
         fs,
-        "system.hcl",
+        "main.hcl",
         connected,
         connect({
           from: { component: "a", port: { new: { label: "x" } } },
@@ -691,17 +689,17 @@ system "home" {
 
       expect(result.applied).toBe(false);
       expect(result.refusal).toContain("already exists");
-      expect(fs.store.get("system.hcl")).toBe(connected);
+      expect(fs.store.get("main.hcl")).toBe(connected);
     });
 
     it("dry-runs the same verdict", async () => {
       const { baseline } = await seeded();
-      expect(checkModelMutation("system.hcl", baseline, connect())).toBe(
+      expect(checkModelMutation("main.hcl", baseline, connect())).toBe(
         undefined,
       );
       expect(
         checkModelMutation(
-          "system.hcl",
+          "main.hcl",
           baseline,
           connect({
             from: { component: "ghost", port: { new: { label: "p" } } },
@@ -714,7 +712,7 @@ system "home" {
   it("delete_connection_by_label finds nested scopes", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
-    let baseline = fs.store.get("system.hcl") ?? "";
+    let baseline = fs.store.get("main.hcl") ?? "";
     const ops: ModelMutationOp[] = [
       {
         kind: "update_component",
@@ -728,11 +726,11 @@ system "home" {
       },
     ];
     for (const op of ops) {
-      const seeded = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const seeded = await applyModelMutation(fs, "main.hcl", baseline, op);
       if (!seeded.applied) throw new Error(`seed op failed: ${op.kind}`);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
-    const added = await applyModelMutation(fs, "system.hcl", baseline, {
+    const added = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "connect_components",
       scopePath: "demo",
       label: "link",
@@ -740,20 +738,20 @@ system "home" {
       to: { component: "b", port: { existing: "in" } },
     });
     expect(added.applied).toBe(true);
-    baseline = fs.store.get("system.hcl") ?? "";
+    baseline = fs.store.get("main.hcl") ?? "";
     expect(baseline).toContain('connection "link"');
 
-    const deleted = await applyModelMutation(fs, "system.hcl", baseline, {
+    const deleted = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "delete_connection_by_label",
       label: "link",
     });
     expect(deleted.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).not.toContain('connection "link"');
+    expect(fs.store.get("main.hcl")).not.toContain('connection "link"');
 
     const missing = await applyModelMutation(
       fs,
-      "system.hcl",
-      fs.store.get("system.hcl") ?? "",
+      "main.hcl",
+      fs.store.get("main.hcl") ?? "",
       { kind: "delete_connection_by_label", label: "nope" },
     );
     expect(missing.applied).toBe(false);
@@ -772,14 +770,14 @@ system "home" {
       { kind: "add_instance", parentPath: "demo", label: "a", source: "cpu" },
     ];
     for (const op of setup) {
-      const result = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const result = await applyModelMutation(fs, "main.hcl", baseline, op);
       expect(result.applied).toBe(true);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
 
     // The definition is still instanced, so the delete must be refused and
     // the reason must name the definition.
-    const refused = await applyModelMutation(fs, "system.hcl", baseline, {
+    const refused = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "delete_component",
       path: "cpu",
     });
@@ -813,9 +811,9 @@ system "home" {
       },
     ];
     for (const op of setup) {
-      const result = await applyModelMutation(fs, "system.hcl", baseline, op);
+      const result = await applyModelMutation(fs, "main.hcl", baseline, op);
       expect(result.applied).toBe(true);
-      baseline = fs.store.get("system.hcl") ?? "";
+      baseline = fs.store.get("main.hcl") ?? "";
     }
 
     // The connection in `demo` still uses `f/mcu`, so the delete is refused.
@@ -823,32 +821,32 @@ system "home" {
       kind: "delete_instance",
       path: "demo/f/mcu",
     };
-    const refusal = checkModelMutation("system.hcl", baseline, op);
+    const refusal = checkModelMutation("main.hcl", baseline, op);
     expect(refusal).toContain("mcu");
     // The check leaves the model untouched.
-    expect(fs.store.get("system.hcl")).toBe(baseline);
+    expect(fs.store.get("main.hcl")).toBe(baseline);
   });
 
   it("reparents through the dispatcher", async () => {
     const fs = memoryFs();
     await seedDemo(fs);
-    let baseline = fs.store.get("system.hcl") ?? "";
-    const parented = await applyModelMutation(fs, "system.hcl", baseline, {
+    let baseline = fs.store.get("main.hcl") ?? "";
+    const parented = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "add_component_definition",
       label: "sub",
     });
     expect(parented.applied).toBe(true);
-    baseline = fs.store.get("system.hcl") ?? "";
-    const inst = await applyModelMutation(fs, "system.hcl", baseline, {
+    baseline = fs.store.get("main.hcl") ?? "";
+    const inst = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "add_instance",
       parentPath: "demo",
       label: "sub",
       source: "sub",
     });
     expect(inst.applied).toBe(true);
-    baseline = fs.store.get("system.hcl") ?? "";
+    baseline = fs.store.get("main.hcl") ?? "";
 
-    const moved = await applyModelMutation(fs, "system.hcl", baseline, {
+    const moved = await applyModelMutation(fs, "main.hcl", baseline, {
       kind: "reparent_instance",
       sourcePath: "demo/b",
       targetParentPath: "demo/sub",
@@ -891,8 +889,8 @@ system "banking" {
 `;
 
     it("writes a full name and a realized_by entry to the file", async () => {
-      const fs = memoryFs({ "system.hcl": CHAIN });
-      const result = await applyModelMutation(fs, "system.hcl", CHAIN, {
+      const fs = memoryFs({ "main.hcl": CHAIN });
+      const result = await applyModelMutation(fs, "main.hcl", CHAIN, {
         kind: "update_connection",
         scopePath: "banking",
         label: "fund-transfer",
@@ -902,14 +900,14 @@ system "banking" {
         },
       });
       expect(result.applied).toBe(true);
-      const written = fs.store.get("system.hcl") ?? "";
+      const written = fs.store.get("main.hcl") ?? "";
       expect(written).toContain('"Funds transfer"');
       expect(written).toContain('realized_by  = ["http-request"]');
     });
 
     it("refuses a realized_by cycle and writes nothing", async () => {
-      const fs = memoryFs({ "system.hcl": CHAIN });
-      const result = await applyModelMutation(fs, "system.hcl", CHAIN, {
+      const fs = memoryFs({ "main.hcl": CHAIN });
+      const result = await applyModelMutation(fs, "main.hcl", CHAIN, {
         kind: "update_connection",
         scopePath: "banking",
         label: "http-request",
@@ -920,12 +918,12 @@ system "banking" {
       // `fund-transfer` already realizes via `http-request`, so this closes a loop.
       expect(result.applied).toBe(false);
       expect(result.refusal).toMatch(/realiz/i);
-      expect(fs.store.get("system.hcl")).toBe(CHAIN);
+      expect(fs.store.get("main.hcl")).toBe(CHAIN);
     });
 
     it("refuses a patch whose target does not exist", async () => {
-      const fs = memoryFs({ "system.hcl": CHAIN });
-      const result = await applyModelMutation(fs, "system.hcl", CHAIN, {
+      const fs = memoryFs({ "main.hcl": CHAIN });
+      const result = await applyModelMutation(fs, "main.hcl", CHAIN, {
         kind: "update_connection",
         scopePath: "banking",
         label: "http-request",
@@ -934,7 +932,7 @@ system "banking" {
         },
       });
       expect(result.applied).toBe(false);
-      expect(fs.store.get("system.hcl")).toBe(CHAIN);
+      expect(fs.store.get("main.hcl")).toBe(CHAIN);
     });
   });
 });
@@ -957,7 +955,7 @@ component "mcu" {
     const actions: ModelAction[] = [];
     const unsubscribe = subscribeToMutations((action) => actions.push(action));
     try {
-      const result = await applyModelMutation(fs, "system.hcl", "", {
+      const result = await applyModelMutation(fs, "main.hcl", "", {
         kind: "add_protocol",
         label: "spi",
         options: { leaf: true, full_name: "Serial" },
@@ -966,7 +964,7 @@ component "mcu" {
     } finally {
       unsubscribe();
     }
-    expect(fs.store.get("system.hcl")).toContain('protocol "spi"');
+    expect(fs.store.get("main.hcl")).toContain('protocol "spi"');
     expect(actions).toEqual([
       {
         op: "add_protocol",
@@ -977,25 +975,25 @@ component "mcu" {
   });
 
   it("refuses a second protocol with the same label and says why", async () => {
-    const fs = memoryFs({ "system.hcl": SPI });
-    const result = await applyModelMutation(fs, "system.hcl", SPI, {
+    const fs = memoryFs({ "main.hcl": SPI });
+    const result = await applyModelMutation(fs, "main.hcl", SPI, {
       kind: "add_protocol",
       label: "spi",
     });
     expect(result.applied).toBe(false);
     expect(result.refusal).toMatch(/already exists/);
-    expect(fs.store.get("system.hcl")).toBe(SPI);
+    expect(fs.store.get("main.hcl")).toBe(SPI);
   });
 
   it("updates a protocol's leaf flag in place", async () => {
-    const fs = memoryFs({ "system.hcl": SPI });
-    const result = await applyModelMutation(fs, "system.hcl", SPI, {
+    const fs = memoryFs({ "main.hcl": SPI });
+    const result = await applyModelMutation(fs, "main.hcl", SPI, {
       kind: "update_protocol",
       path: "spi",
       patch: { leaf: false },
     });
     expect(result.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).toContain('protocol "spi" {\n}\n');
+    expect(fs.store.get("main.hcl")).toContain('protocol "spi" {\n}\n');
   });
 
   it("refuses an encapsulates cycle and leaves the file untouched", async () => {
@@ -1004,26 +1002,26 @@ component "mcu" {
 }
 protocol "b" {}
 `;
-    const fs = memoryFs({ "system.hcl": base });
-    const result = await applyModelMutation(fs, "system.hcl", base, {
+    const fs = memoryFs({ "main.hcl": base });
+    const result = await applyModelMutation(fs, "main.hcl", base, {
       kind: "update_protocol",
       path: "b",
       patch: { encapsulates: ["a"] },
     });
     expect(result.applied).toBe(false);
     expect(result.refusal).toMatch(/circular protocol encapsulation/);
-    expect(fs.store.get("system.hcl")).toBe(base);
+    expect(fs.store.get("main.hcl")).toBe(base);
   });
 
   it("refuses to delete a protocol a port still uses, naming the port", async () => {
-    const fs = memoryFs({ "system.hcl": SPI });
-    const result = await applyModelMutation(fs, "system.hcl", SPI, {
+    const fs = memoryFs({ "main.hcl": SPI });
+    const result = await applyModelMutation(fs, "main.hcl", SPI, {
       kind: "delete_protocol",
       path: "spi",
     });
     expect(result.applied).toBe(false);
     expect(result.refusal).toMatch(/port `uart` of `mcu`/);
-    expect(fs.store.get("system.hcl")).toBe(SPI);
+    expect(fs.store.get("main.hcl")).toBe(SPI);
   });
 
   it("deletes a protocol once no port uses it", async () => {
@@ -1032,12 +1030,12 @@ component "mcu" {
   leaf = true
 }
 `;
-    const fs = memoryFs({ "system.hcl": unused });
-    const result = await applyModelMutation(fs, "system.hcl", unused, {
+    const fs = memoryFs({ "main.hcl": unused });
+    const result = await applyModelMutation(fs, "main.hcl", unused, {
       kind: "delete_protocol",
       path: "spi",
     });
     expect(result.applied).toBe(true);
-    expect(fs.store.get("system.hcl")).not.toContain("protocol");
+    expect(fs.store.get("main.hcl")).not.toContain("protocol");
   });
 });

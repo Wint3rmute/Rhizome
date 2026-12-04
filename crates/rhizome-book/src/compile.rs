@@ -9,7 +9,7 @@ use rhizome_core::{CompileResult, Diagnostic, Source, WarningLevel, score};
 use serde_json::{Value, json};
 
 /// Filename under which every book block is compiled (used for diagnostics).
-pub const BLOCK_FILENAME: &str = "system.hcl";
+pub const BLOCK_FILENAME: &str = "main.hcl";
 
 /// Convert a core [`Diagnostic`] into its comparable form.
 #[must_use]

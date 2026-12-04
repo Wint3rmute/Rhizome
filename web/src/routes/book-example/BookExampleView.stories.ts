@@ -8,7 +8,7 @@ import type { BookPayloadFile } from "./payload";
 // has something to render.
 const SAMPLE_FILES: BookPayloadFile[] = [
   {
-    path: "system.hcl",
+    path: "main.hcl",
     content: `project {
   name = "book-demo"
 }
@@ -180,9 +180,7 @@ export const CodeTab: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(
-      await canvas.findByRole("tab", { name: "system.hcl" }),
-    );
+    await userEvent.click(await canvas.findByRole("tab", { name: "main.hcl" }));
     await findCodeWith(canvasElement, 'protocol "temp-bus"');
     await expect(canvasElement.querySelector(".hcl-keyword")).not.toBeNull();
     await expect(canvasElement.querySelector(".hcl-string")).not.toBeNull();
@@ -217,7 +215,7 @@ export const SwitchBetweenViews: Story = {
 
 // Dropping the hub full name triggers W004, shown directly at the bottom.
 const warningFiles: BookPayloadFile[] = SAMPLE_FILES.map((file) =>
-  file.path === "system.hcl"
+  file.path === "main.hcl"
     ? {
         path: file.path,
         content: file.content.replace(
@@ -242,7 +240,7 @@ export const WarningsShownDirectly: Story = {
 // A lone file hides the top bar entirely: just code plus diagnostics,
 // like a plain ```rhizome block.
 const singleFile: BookPayloadFile[] = SAMPLE_FILES.filter(
-  (file) => file.path === "system.hcl",
+  (file) => file.path === "main.hcl",
 );
 
 export const SingleFile: Story = {

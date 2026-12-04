@@ -22,5 +22,5 @@ processes are interfaces.
 
 | File          | Contents                                                  |
 | ------------- | --------------------------------------------------------- |
-| `system.hcl`  | The `acme-software` system (incl. project metadata) with departments and processes |
+| `main.hcl`  | The `acme-software` system (incl. project metadata) with departments and processes |
 | `views.hcl`   | Three view definitions at different scopes                |

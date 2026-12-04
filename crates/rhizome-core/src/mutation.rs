@@ -2252,7 +2252,7 @@ mod tests {
     }
 
     fn mutate(content: &str, json: &str) -> Result<MutationResult, Vec<Diagnostic>> {
-        mutate_to_hcl("system.hcl", content, &op(json))
+        mutate_to_hcl("main.hcl", content, &op(json))
     }
 
     #[test]
@@ -2720,7 +2720,7 @@ component "svc" {
         );
         // And the model still resolves (no E022).
         let raw =
-            crate::parse::parse_file(&hcl, std::path::Path::new("system.hcl")).expect("reparse");
+            crate::parse::parse_file(&hcl, std::path::Path::new("main.hcl")).expect("reparse");
         assert!(
             crate::resolve::resolve(raw).is_ok(),
             "re-resolved model must compile"
@@ -3191,7 +3191,7 @@ system "demo" {
     /// Port labels of the definition `component`, from the emitted HCL.
     fn ports_in(hcl: &str, component: &str) -> Vec<String> {
         let model = crate::compile(&[Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: hcl.to_owned(),
         }]);
         let model = model.model.expect("model");
@@ -3503,7 +3503,7 @@ mod leaf_and_visual_tests {
     #[test]
     fn adding_child_clears_definition_leaf() {
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             "",
             &ModelOp::AddDefinition {
                 label: "parent".to_owned(),
@@ -3517,7 +3517,7 @@ mod leaf_and_visual_tests {
         .hcl
         .expect("hcl");
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::AddDefinition {
                 label: "child".to_owned(),
@@ -3531,7 +3531,7 @@ mod leaf_and_visual_tests {
         .hcl
         .expect("hcl");
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::AddInstance {
                 parent_path: "parent".to_owned(),
@@ -3550,7 +3550,7 @@ mod leaf_and_visual_tests {
     #[test]
     fn update_maps_visuals_and_clears_empties() {
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             "",
             &ModelOp::AddDefinition {
                 label: "comp".to_owned(),
@@ -3564,7 +3564,7 @@ mod leaf_and_visual_tests {
         .hcl
         .expect("hcl");
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
@@ -3584,7 +3584,7 @@ mod leaf_and_visual_tests {
         assert!(hcl.contains(r#"font        = "italic""#));
 
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
@@ -3603,7 +3603,7 @@ mod leaf_and_visual_tests {
         assert!(!hcl.contains("border      ="));
 
         let bad = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
@@ -3619,7 +3619,7 @@ mod leaf_and_visual_tests {
     #[test]
     fn color_outside_the_model_palette_applies_with_a_warning() {
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             "",
             &ModelOp::AddDefinition {
                 label: "comp".to_owned(),
@@ -3636,7 +3636,7 @@ mod leaf_and_visual_tests {
             // An unknown color is written as given and reported as a warning
             // (W024), like hand-written HCL: it never blocks the edit.
             let update = mutate_to_hcl(
-                "system.hcl",
+                "main.hcl",
                 &hcl,
                 &ModelOp::UpdateComponent {
                     path: "comp".to_owned(),
@@ -3670,7 +3670,7 @@ mod leaf_and_visual_tests {
             }
 
             let create = mutate_to_hcl(
-                "system.hcl",
+                "main.hcl",
                 "",
                 &ModelOp::AddDefinition {
                     label: "other".to_owned(),
@@ -3695,7 +3695,7 @@ mod leaf_and_visual_tests {
     #[test]
     fn update_clears_visuals_on_explicit_defaults() {
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             "",
             &ModelOp::AddDefinition {
                 label: "comp".to_owned(),
@@ -3709,7 +3709,7 @@ mod leaf_and_visual_tests {
         .hcl
         .expect("hcl");
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
@@ -3732,7 +3732,7 @@ mod leaf_and_visual_tests {
         // `"default"` (color), `"solid"` (border), `"unstyled"` (font) —
         // which must clear the attribute, never persist literally.
         let hcl = mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             &hcl,
             &ModelOp::UpdateComponent {
                 path: "comp".to_owned(),
@@ -3757,7 +3757,7 @@ mod leaf_and_visual_tests {
         json: &str,
     ) -> Result<super::MutationResult, Vec<super::Diagnostic>> {
         mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             content,
             &serde_json::from_str::<ModelOp>(json).expect("op JSON must parse"),
         )
@@ -3878,7 +3878,7 @@ mod update_connection_tests {
 
     fn mutate_op(content: &str, json: &str) -> Result<super::MutationResult, Vec<Diagnostic>> {
         mutate_to_hcl(
-            "system.hcl",
+            "main.hcl",
             content,
             &serde_json::from_str::<ModelOp>(json).expect("op JSON must parse"),
         )
@@ -4234,7 +4234,7 @@ mod protocol_ops_tests {
 
     fn mutate_op(content: &str, json: &str) -> Result<super::MutationResult, Vec<Diagnostic>> {
         let op: ModelOp = serde_json::from_str(json).expect("op JSON must parse");
-        mutate_to_hcl("system.hcl", content, &op)
+        mutate_to_hcl("main.hcl", content, &op)
     }
 
     /// Adds a protocol through the op itself, so the baseline is canonical.

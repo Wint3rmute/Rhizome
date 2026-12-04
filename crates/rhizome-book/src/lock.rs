@@ -523,7 +523,7 @@ mod tests {
         ProjectLockEntry {
             chapter: chapter.to_owned(),
             files: vec![ProjectFileEntry {
-                path: "system.hcl".to_owned(),
+                path: "main.hcl".to_owned(),
                 sha256: "abc".to_owned(),
             }],
             input_sha256: "def".to_owned(),

@@ -5,7 +5,7 @@
   const errorIcon = builtin("x");
   const warningIcon = builtin("triangle-exclamation-point");
   // One diagnostic row, in the app's canonical status-bar format: a severity
-  // glyph, where it points (`system.hcl:14`, when the caller passes a
+  // glyph, where it points (`main.hcl:14`, when the caller passes a
   // location), the code as a monospace link to its SPEC page, and the Markdown
   // message (truncated, with the full text in the tooltip). Extracted from the
   // bottom DiagnosticsStatusBar's expanded panel and shared with the book
@@ -20,7 +20,7 @@
   }: {
     diagnostic: { code: string; message: string };
     /**
-     * Where the diagnostic points (`system.hcl:14`). With an `href` the label
+     * Where the diagnostic points (`main.hcl:14`). With an `href` the label
      * links there (the Code page, scrolled to the line); without one it is
      * plain text. Null hides it (the book embed, project-wide diagnostics).
      */

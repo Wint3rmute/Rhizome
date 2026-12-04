@@ -464,7 +464,7 @@
       "chapter": "01_basics.md",
       "files": [
         {
-          "path": "system.hcl",
+          "path": "main.hcl",
           "sha256": "50591e49fc32d6d962e90c67071e3cb4e2df8440d856445f0b010498ff53b181"
         },
         {
@@ -472,7 +472,7 @@
           "sha256": "fa324ce5491316606c4d3ae4740265cb3c93c996db78b78bc29af3be37a6cb74"
         }
       ],
-      "input_sha256": "daad18d3767eb84882ba5a7fa2e5a0d2dcf34ce7da43b807bdff593e7df57750",
+      "input_sha256": "22e61bd4891972605139d739a5fc18a4a2d5964de02bfd671f64632de4ff3fed",
       "output": {
         "errors": [],
         "score": {
@@ -539,7 +539,7 @@
       "chapter": "02_views_intro.md",
       "files": [
         {
-          "path": "system.hcl",
+          "path": "main.hcl",
           "sha256": "c9ae3bbc343570b25aa9a621e9d8879691f7eca3813f2eb7a2139e4215017f27"
         },
         {
@@ -551,7 +551,7 @@
           "sha256": "296f54542669615288b3e3247c29a2549878f09f293bf041331bd360f2589dcf"
         }
       ],
-      "input_sha256": "c61c4474552c99c731991fdbcc2aa31f78744ddd0057cf6379e07c78d37bb643",
+      "input_sha256": "db8b5b85e95c1ba3f5caa8756fcd8ecc7f8658662a77f5bf3c955221b4a9d75a",
       "output": {
         "errors": [],
         "score": {
@@ -603,7 +603,7 @@
       "chapter": "02_views_intro.md",
       "files": [
         {
-          "path": "system.hcl",
+          "path": "main.hcl",
           "sha256": "c9ae3bbc343570b25aa9a621e9d8879691f7eca3813f2eb7a2139e4215017f27"
         },
         {
@@ -611,7 +611,7 @@
           "sha256": "fd14f276fbdb6faa4d72532432cadfdedb42c471a11ab65fd13c2d9a0766a55b"
         }
       ],
-      "input_sha256": "d7e73cae056ae8cd4fb29fce13a76765307916d9c4ed4b178512fc58ff808fb8",
+      "input_sha256": "52e6244d2786be7f08e36fb320d4995b0dde9283202e4dc78f42374ccfb63dbd",
       "output": {
         "errors": [],
         "score": {

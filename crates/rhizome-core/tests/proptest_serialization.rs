@@ -436,7 +436,7 @@ proptest! {
     fn generated_valid_models_are_canonical_after_roundtrip(input in model_input()) {
         let generated_hcl = render_valid_model(&input);
         let first = compile(&[Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: generated_hcl.clone(),
         }]);
         prop_assert!(
@@ -448,7 +448,7 @@ proptest! {
         let serialized_once = first.model.as_ref().map(serialize_model).unwrap_or_default();
 
         let second = compile(&[Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: serialized_once.clone(),
         }]);
         prop_assert!(

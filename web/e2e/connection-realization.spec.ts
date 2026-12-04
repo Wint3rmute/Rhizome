@@ -42,7 +42,7 @@ system "banking" {
 
 async function systemText(page: Page): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["system.hcl"] ?? "";
+  return files["main.hcl"] ?? files["main.hcl"] ?? "";
 }
 
 // The seeded instances are listed but not placed; ticking their tree rows

@@ -1555,7 +1555,7 @@ protocol "spi" {
                 }
             }
         "#;
-        let raw = parse_file(src, &PathBuf::from("system.hcl")).unwrap();
+        let raw = parse_file(src, &PathBuf::from("main.hcl")).unwrap();
         let conns = &raw.systems[0].inner.connections;
 
         assert_eq!(

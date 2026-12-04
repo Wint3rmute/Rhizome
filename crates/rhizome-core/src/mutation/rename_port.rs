@@ -312,7 +312,7 @@ system "homelab" {
 }
 "#;
 
-    const WEATHER: &str = include_str!("../../../../examples/weather-service/system.hcl");
+    const WEATHER: &str = include_str!("../../../../examples/weather-service/main.hcl");
 
     fn rename(content: &str, component: &str, label: &str, new_label: &str) -> MutationResult {
         try_rename(content, component, label, new_label).expect("rename must not be refused")
@@ -331,7 +331,7 @@ system "homelab" {
             "newLabel": new_label,
         }))
         .expect("op JSON must parse");
-        mutate_to_hcl("system.hcl", content, &op)
+        mutate_to_hcl("main.hcl", content, &op)
     }
 
     fn applied_hcl(result: MutationResult) -> String {
@@ -342,7 +342,7 @@ system "homelab" {
     /// Error and warning codes a compile of `hcl` reports.
     fn diagnostic_codes(hcl: &str) -> Vec<DiagnosticCode> {
         let source = crate::Source {
-            filename: "system.hcl".to_owned(),
+            filename: "main.hcl".to_owned(),
             content: hcl.to_owned(),
         };
         let compiled = compile(&[source]);
@@ -509,7 +509,7 @@ system "s" {
             "patch": {"ports": [{"label": "wifi"}]},
         }))
         .expect("op JSON must parse");
-        let refused = mutate_to_hcl("system.hcl", HOMELAB, &op).expect_err("refused");
+        let refused = mutate_to_hcl("main.hcl", HOMELAB, &op).expect_err("refused");
         assert_eq!(refused.len(), 1);
         assert_eq!(refused[0].code, DiagnosticCode::E000);
         assert!(
@@ -526,7 +526,7 @@ system "s" {
             "patch": {"ports": [{"label": "link-thinkcentre"}]},
         }))
         .expect("op JSON must parse");
-        let result = mutate_to_hcl("system.hcl", HOMELAB, &op).expect("applies");
+        let result = mutate_to_hcl("main.hcl", HOMELAB, &op).expect("applies");
         assert!(result.applied);
     }
 

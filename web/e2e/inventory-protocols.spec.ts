@@ -33,7 +33,7 @@ component "battery" {
 /** The top-level model file's content, whichever name the project gave it. */
 async function modelFile(page: Page): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["system.hcl"] ?? "";
+  return files["main.hcl"] ?? files["main.hcl"] ?? "";
 }
 
 async function seededProject(page: Page, name: string): Promise<string> {

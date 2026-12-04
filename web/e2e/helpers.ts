@@ -130,7 +130,7 @@ export async function replaceModel(page: Page, content: string): Promise<void> {
         (n) =>
           n.kind === "file" &&
           n.parentId === null &&
-          (n.name === "main.hcl" || n.name === "system.hcl"),
+          (n.name === "main.hcl" || n.name === "main.hcl"),
       );
       if (!file) throw new Error("no top-level model file");
       file.content = content;

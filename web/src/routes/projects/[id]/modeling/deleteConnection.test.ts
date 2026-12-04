@@ -16,7 +16,7 @@ beforeAll(async () => {
 
 function request(hcl: string, label: string) {
   const model = compile_system([
-    { filename: "system.hcl", content: hcl },
+    { filename: "main.hcl", content: hcl },
   ]).model();
   return buildDeleteConnectionRequest(model, label);
 }
@@ -187,7 +187,7 @@ system "beta" {
 
   it("describes the addressed connection and carries its scope", () => {
     const model = compile_system([
-      { filename: "system.hcl", content: TWO_SYSTEMS },
+      { filename: "main.hcl", content: TWO_SYSTEMS },
     ]).model();
     expect(model).toBeDefined();
     if (model === undefined) return;

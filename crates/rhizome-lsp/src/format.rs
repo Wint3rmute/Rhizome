@@ -1,31 +1,23 @@
 //! Whole-document formatting: replace an HCL model file with its canonical
-//! projection (the same text `rhizome fmt` would write to `system.hcl`).
+//! projection (the same text `rhizome fmt` would write to `main.hcl`).
 //!
-//! Only the sole model source file of a project formats: with several model
-//! files the canonical text is their merge, which must not be written back
-//! into one of them, and view/docs files are layout or prose, never model.
+//! Only the project marker (`main.hcl`) formats: view and docs files are
+//! layout or prose, never model, and any other file is not part of the
+//! project at all.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Canonical text for the open buffer at `path`, or `None` when formatting
-/// does not apply (not a model file, several model files, a broken model, or
-/// the buffer is already canonical).
+/// does not apply (not the project's `main.hcl`, a broken model, or the
+/// buffer is already canonical).
 #[must_use]
 pub fn format_document(
     root: &Path,
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
     path: &Path,
 ) -> Option<String> {
-    if path.extension().is_some_and(|ext| ext != "hcl") {
-        return None;
-    }
-    if rhizome_core::is_view_source(&path.to_string_lossy())
-        || rhizome_core::is_docs_source(&path.to_string_lossy())
-    {
-        return None;
-    }
-    if model_files(root, open) != HashSet::from([path.to_path_buf()]) {
+    if path != root.join(rhizome_core::PROJECT_MARKER) {
         return None;
     }
     let sources: Vec<rhizome_core::Source> = crate::sources_with_overlay(root, open)
@@ -38,35 +30,6 @@ pub fn format_document(
         .cloned()
         .or_else(|| std::fs::read_to_string(path).ok())?;
     (canonical != current).then_some(canonical)
-}
-
-/// Every model source file: on-disk `.hcl` outside `views/` and `docs/`,
-/// plus open buffers in the same shape.
-fn model_files(
-    root: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
-) -> HashSet<PathBuf> {
-    let mut files: HashSet<PathBuf> = walkdir::WalkDir::new(root)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file())
-        .map(|entry| entry.path().to_path_buf())
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "hcl")
-                && !rhizome_core::is_view_source(&path.to_string_lossy())
-                && !rhizome_core::is_docs_source(&path.to_string_lossy())
-        })
-        .collect();
-    files.extend(
-        open.keys()
-            .filter(|path| {
-                path.extension().is_some_and(|ext| ext == "hcl")
-                    && !rhizome_core::is_view_source(&path.to_string_lossy())
-                    && !rhizome_core::is_docs_source(&path.to_string_lossy())
-            })
-            .cloned(),
-    );
-    files
 }
 
 #[cfg(test)]
@@ -114,20 +77,16 @@ mod tests {
     }
 
     #[test]
-    fn multi_file_projects_do_not_format() {
+    fn files_other_than_the_marker_do_not_format() {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let first = dir.path().join("a.hcl");
-        let second = dir.path().join("b.hcl");
         write(
-            &first,
-            "component \"a\" {\n  full_name = \"A\"\n  leaf = true\n}\n",
+            &dir.path().join("main.hcl"),
+            "system \"main\"{full_name=\"Main system\"}\n",
         );
-        write(
-            &second,
-            "component \"b\" {\n  full_name = \"B\"\n  leaf = true\n}\n",
-        );
+        let stray = dir.path().join("a.hcl");
+        write(&stray, "component \"a\"{full_name=\"A\"\nleaf=true}\n");
         let open = HashMap::new();
-        assert!(format_document(dir.path(), &open, &first).is_none());
+        assert!(format_document(dir.path(), &open, &stray).is_none());
     }
 
     #[test]

@@ -6,14 +6,14 @@ describe("diagnosticsToMarkers", () => {
     const markers = diagnosticsToMarkers(
       [
         {
-          file: "system.hcl",
+          file: "main.hcl",
           line: 14,
           code: "E001",
           message: "duplicate",
           level: "Error",
         },
       ],
-      "system.hcl",
+      "main.hcl",
       () => 10,
     );
     expect(markers).toEqual([
@@ -35,7 +35,7 @@ describe("diagnosticsToMarkers", () => {
     const markers = diagnosticsToMarkers(
       [
         {
-          file: "system.hcl",
+          file: "main.hcl",
           line: 2,
           code: "W001",
           message: "non-leaf",
@@ -50,14 +50,14 @@ describe("diagnosticsToMarkers", () => {
         },
         { file: null, line: 1, code: "E000", message: "wide", level: "Error" },
         {
-          file: "system.hcl",
+          file: "main.hcl",
           line: null,
           code: "E016",
           message: "noline",
           level: "Error",
         },
       ],
-      "system.hcl",
+      "main.hcl",
     );
     expect(markers).toEqual([
       {

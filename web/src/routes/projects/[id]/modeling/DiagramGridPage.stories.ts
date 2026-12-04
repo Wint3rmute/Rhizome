@@ -115,7 +115,7 @@ async function ensureGridProject(): Promise<Project> {
     await projectStore.deleteProject(stale.id);
   }
   return createProjectWithFiles(GRID_PROJECT_NAME, [
-    { path: "system.hcl", content: GRID_SYSTEM_HCL },
+    { path: "main.hcl", content: GRID_SYSTEM_HCL },
     { path: "views/main.hcl", content: GRID_VIEWS_HCL },
   ]);
 }

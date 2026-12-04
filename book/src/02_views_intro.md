@@ -11,8 +11,8 @@ All of those are valid ideas for a view into your system.
 Take a look at a simple model of a computer setup. This model
 has 2 views:
 
-- `system.hcl` - Overview of the system
-- `pc-build.hcl` - Internals of the computer
+- `views/overview.hcl` - Overview of the system
+- `views/pc-build.hcl` - Internals of the computer
 
 
 ```rhizome-project src="views-intro/1_example_simple" level="architectural"

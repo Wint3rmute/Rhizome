@@ -7,7 +7,7 @@ import {
 
 const FILES = [
   {
-    path: "system.hcl",
+    path: "main.hcl",
     content: 'system "demo" {\n  full_name = "demo system"\n}\n',
   },
   {
