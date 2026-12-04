@@ -328,15 +328,20 @@ mod tests {
         std::fs::write(path, content).expect("fixture writes");
     }
 
-    /// Temp project with definitions in one file and the system in another.
-    /// Returns `(dir, defs_path, system_path)`.
-    fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    /// Temp project whose single `main.hcl` holds the system followed by the
+    /// definitions (only `main.hcl` belongs to a project). Returns
+    /// `(dir, main_path, content)`.
+    fn project() -> (tempfile::TempDir, PathBuf, String) {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let defs = dir.path().join("defs.hcl");
-        let system = dir.path().join("system.hcl");
-        write(&defs, DEFS);
-        write(&system, SYSTEM);
-        (dir, defs, system)
+        let main = dir.path().join("main.hcl");
+        let content = format!("{SYSTEM}{DEFS}");
+        write(&main, &content);
+        (dir, main, content)
+    }
+
+    /// Line (1-based) at which the definitions start inside [`project`]'s file.
+    fn defs_offset() -> u32 {
+        u32::try_from(SYSTEM.lines().count()).unwrap_or(u32::MAX)
     }
 
     /// 1-based line and 0-based UTF-16 column of `needle`'s first occurrence
@@ -380,55 +385,55 @@ mod tests {
 
     #[test]
     fn source_jumps_to_the_definition() {
-        let (dir, defs, system) = project();
+        let (dir, main, content) = project();
         let target =
-            jump(&dir, &system, SYSTEM, "source = \"def\"", "def").expect("source resolves");
-        assert_eq!(target.0, defs);
-        assert_eq!(target.1, 1);
+            jump(&dir, &main, &content, "source = \"def\"", "def").expect("source resolves");
+        assert_eq!(target.0, main);
+        assert_eq!(target.1, defs_offset() + 1);
     }
 
     #[test]
     fn endpoint_port_side_jumps_to_the_port() {
-        let (dir, defs, system) = project();
+        let (dir, main, content) = project();
         let target =
-            jump(&dir, &system, SYSTEM, "from = \"a/p\"", "p\"").expect("endpoint resolves");
-        assert_eq!(target.0, defs);
-        assert_eq!(target.1, 4);
+            jump(&dir, &main, &content, "from = \"a/p\"", "p\"").expect("endpoint resolves");
+        assert_eq!(target.0, main);
+        assert_eq!(target.1, defs_offset() + 4);
     }
 
     #[test]
     fn endpoint_component_side_jumps_to_the_instance() {
-        let (dir, _defs, system) = project();
+        let (dir, main, content) = project();
         let target =
-            jump(&dir, &system, SYSTEM, "from = \"a/p\"", "a/p").expect("endpoint resolves");
-        assert_eq!(target.0, system);
+            jump(&dir, &main, &content, "from = \"a/p\"", "a/p").expect("endpoint resolves");
+        assert_eq!(target.0, main);
         assert_eq!(target.1, 3);
     }
 
     #[test]
     fn realized_by_jumps_to_the_realizing_connection() {
-        let (dir, _defs, system) = project();
+        let (dir, main, content) = project();
         let target =
-            jump(&dir, &system, SYSTEM, "realized_by", "link").expect("realized_by resolves");
-        assert_eq!(target.0, system);
+            jump(&dir, &main, &content, "realized_by", "link").expect("realized_by resolves");
+        assert_eq!(target.0, main);
         assert_eq!(target.1, 6);
     }
 
     #[test]
     fn protocol_jumps_to_the_protocol_block() {
-        let (dir, defs, _system) = project();
+        let (dir, main, content) = project();
         // `proto"` (not `proto`) so the cursor lands in the value: the key
         // `protocol` itself contains `proto`.
-        let target =
-            jump(&dir, &defs, DEFS, "protocol = \"proto\"", "proto\"").expect("protocol resolves");
-        assert_eq!(target.0, defs);
-        assert_eq!(target.1, 15);
+        let target = jump(&dir, &main, &content, "protocol = \"proto\"", "proto\"")
+            .expect("protocol resolves");
+        assert_eq!(target.0, main);
+        assert_eq!(target.1, defs_offset() + 15);
     }
 
     #[test]
     fn unknown_labels_do_not_jump() {
         let dir = tempfile::tempdir().expect("tempdir creates");
-        let system = dir.path().join("system.hcl");
+        let system = dir.path().join("main.hcl");
         write(
             &system,
             "system \"s\" {\n  full_name = \"S\"\n  instance \"a\" {\n    source = \"missing\"\n  }\n}\n",
@@ -451,9 +456,9 @@ mod tests {
 
     #[test]
     fn plain_attributes_do_not_jump() {
-        let (dir, _defs, system) = project();
+        let (dir, main, content) = project();
         assert!(
-            jump(&dir, &system, SYSTEM, "full_name = \"S\"", "S").is_none(),
+            jump(&dir, &main, &content, "full_name = \"S\"", "S").is_none(),
             "a full_name value is not a reference"
         );
     }

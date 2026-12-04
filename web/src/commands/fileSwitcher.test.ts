@@ -30,8 +30,8 @@ const ENTRIES = [
     isDirectory: () => false,
   },
   {
-    name: "system.hcl",
-    path: "system.hcl",
+    name: "main.hcl",
+    path: "main.hcl",
     isFile: () => true,
     isDirectory: () => false,
   },
@@ -52,9 +52,9 @@ describe("fileTargetFor", () => {
   });
 
   it("sends everything else to the editor, by its project path", () => {
-    expect(fileTargetFor("system.hcl")).toEqual({
+    expect(fileTargetFor("main.hcl")).toEqual({
       kind: "file",
-      path: "system.hcl",
+      path: "main.hcl",
     });
     expect(fileTargetFor("docs/engine.md")).toEqual({
       kind: "file",
@@ -95,9 +95,9 @@ describe("editorTargetFor", () => {
       kind: "file",
       path: "docs/engine.md",
     });
-    expect(editorTargetFor("system.hcl")).toEqual({
+    expect(editorTargetFor("main.hcl")).toEqual({
       kind: "file",
-      path: "system.hcl",
+      path: "main.hcl",
     });
   });
 });
@@ -109,7 +109,7 @@ const NONE = { files: "none", inventory: true } as const;
 describe("fileItems", () => {
   it("lists every project file when the scope is all", () => {
     expect(fileItems(ENTRIES, ALL).map((i) => i.label)).toEqual([
-      "system.hcl",
+      "main.hcl",
       "views/drone/engine.hcl",
       "views/main.hcl",
       "views/notes.md",
@@ -180,7 +180,7 @@ describe("readdir", () => {
     const store = new InMemoryProjectStore();
     const project = await store.createProject("switcher");
     fs = openProjectFs(store, project.id);
-    await fs.writeFile("system.hcl", 'system "demo" {}\n');
+    await fs.writeFile("main.hcl", 'system "demo" {}\n');
     await fs.mkdir(VIEW_LAYOUT_DIR, { recursive: true });
     await fs.writeFile(`${VIEW_LAYOUT_DIR}/main.hcl`, 'view "main" {}\n');
     await fs.mkdir(`${VIEW_LAYOUT_DIR}/drone`, { recursive: true });
@@ -203,7 +203,7 @@ describe("readdir", () => {
     const entries = await fs.readdir(".", { recursive: true });
     expect(fileItems(entries, ALL).map((i) => i.label)).toEqual([
       "docs/engine.md",
-      "system.hcl",
+      "main.hcl",
       "views/drone/engine.hcl",
       "views/main.hcl",
     ]);

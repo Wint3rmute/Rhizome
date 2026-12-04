@@ -7,7 +7,7 @@ test("book embed shows the diagram and can switch to code", async ({
   await expect(page.getByText("flight-controller").first()).toBeVisible();
   await expect(page.getByRole("tablist")).toBeVisible();
 
-  await page.getByRole("tab", { name: "system.hcl" }).click();
+  await page.getByRole("tab", { name: "main.hcl" }).click();
   await expect(page.locator("pre")).toContainText(
     'component "flight-controller"',
   );
@@ -27,7 +27,7 @@ test("book embed transitions between diagram views", async ({ page }) => {
 });
 
 test("book embed ?open= lands on that file's code", async ({ page }) => {
-  await page.goto("/book-example?example=drone&open=system.hcl");
+  await page.goto("/book-example?example=drone&open=main.hcl");
   await expect(page.locator("pre")).toContainText(
     'component "flight-controller"',
   );

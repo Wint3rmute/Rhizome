@@ -335,12 +335,12 @@ describe("ServerProjectStore HTTP behavior", () => {
       now: () => "t0",
     });
     const project = await store.createProject("drone");
-    await store.createFile(project.id, null, "system.hcl", "system {}");
+    await store.createFile(project.id, null, "main.hcl", "system {}");
     const put = [...fake.calls].reverse().find((c) => c.method === "PUT");
     expect(put?.url).toBe("http://rhizome-server/api/projects/drone/files");
     expect(JSON.parse(put?.body ?? "{}")).toEqual({
       base_version: "v1",
-      files: [{ path: "system.hcl", content: "system {}" }],
+      files: [{ path: "main.hcl", content: "system {}" }],
     });
   });
 
@@ -390,7 +390,7 @@ describe("ServerProjectStore HTTP behavior", () => {
     // letting the next read start from the truth rather than the write
     // that failed.
     await expect(
-      store.createFile("drone", null, "system.hcl", "system {}"),
+      store.createFile("drone", null, "main.hcl", "system {}"),
     ).rejects.toThrow(/409/);
     expect(await store.listNodes("drone")).toEqual([]);
   });
@@ -410,7 +410,7 @@ describe("ServerProjectStore HTTP behavior", () => {
       now: () => "t0",
     });
     const project = await tabA.createProject("drone");
-    await tabA.createFile(project.id, null, "system.hcl", "system {}");
+    await tabA.createFile(project.id, null, "main.hcl", "system {}");
 
     await expect(
       tabB.createFile(project.id, null, "other.hcl", "other {}"),
@@ -433,7 +433,7 @@ describe("ServerProjectStore HTTP behavior", () => {
       "base_version",
     );
     // The next write re-reads: it carries v1, not a cached token.
-    await store.createFile(project.id, null, "system.hcl", "system {}");
+    await store.createFile(project.id, null, "main.hcl", "system {}");
     const updated = [...fake.calls].reverse().find((c) => c.method === "PUT");
     expect(JSON.parse(updated?.body ?? "{}")).toMatchObject({
       base_version: "v1",
@@ -479,7 +479,7 @@ describe("ServerProjectStore HTTP behavior", () => {
             id: "a-sys",
             projectId: "apollo",
             parentId: null,
-            name: "system.hcl",
+            name: "main.hcl",
             kind: "file",
             content: 'system "a" {}\n',
             revision: 0,
@@ -489,7 +489,7 @@ describe("ServerProjectStore HTTP behavior", () => {
             id: "d-sys",
             projectId: "drone",
             parentId: null,
-            name: "system.hcl",
+            name: "main.hcl",
             kind: "file",
             content: 'system "d" {}\n',
             revision: 0,
@@ -506,7 +506,7 @@ describe("ServerProjectStore HTTP behavior", () => {
     // The fake serves path-derived ids, like the real server.
     await store.updateFileContent(
       "drone",
-      "drone/system.hcl",
+      "drone/main.hcl",
       'system "d2" {}\n',
     );
 
@@ -631,7 +631,7 @@ describe("ServerProjectStore HTTP behavior", () => {
     await first.createFile(
       project?.id ?? "",
       null,
-      "system.hcl",
+      "main.hcl",
       "component a {}",
     );
 
@@ -641,7 +641,7 @@ describe("ServerProjectStore HTTP behavior", () => {
     const projects = await second.listProjects();
     expect(projects.map((p) => p.name)).toEqual(["drone"]);
     const nodes = await second.listNodes(projects[0]?.id ?? "");
-    expect(nodes.map((n) => n.name)).toEqual(["system.hcl"]);
+    expect(nodes.map((n) => n.name)).toEqual(["main.hcl"]);
   });
 
   it("sees another writer's changes only after invalidate", async () => {
@@ -659,7 +659,7 @@ describe("ServerProjectStore HTTP behavior", () => {
     const project = await first.createProject("drone");
     // The follower reads the empty project and caches that snapshot.
     expect(await second.listNodes(project.id)).toEqual([]);
-    await first.createFile(project.id, null, "system.hcl", "system {}");
+    await first.createFile(project.id, null, "main.hcl", "system {}");
 
     // Without an invalidate it keeps seeing the empty snapshot.
     expect(await second.listNodes(project.id)).toEqual([]);
@@ -777,7 +777,7 @@ describe("ambiguous ids in a stored blob", () => {
   // FINISHED.md, Task 119a).
   //
   // Only the localStorage backend runs this case now: server blobs carry
-  // path-derived ids (`apollo-11/system.hcl`), which cannot collide this
+  // path-derived ids (`apollo-11/main.hcl`), which cannot collide this
   // way, and per-project writes keep them separate structurally.
   const project = (id: string) => ({
     id,
@@ -789,7 +789,7 @@ describe("ambiguous ids in a stored blob", () => {
     id,
     projectId,
     parentId: null,
-    name: "system.hcl",
+    name: "main.hcl",
     kind: "file",
     content,
     revision: 0,
@@ -917,7 +917,7 @@ describe("VfsProjectStore read cache", () => {
     const file = await store.createFile(
       project.id,
       null,
-      "system.hcl",
+      "main.hcl",
       'system "drone" {}',
     );
     expect(counting.reads()).toBe(1);
@@ -1122,7 +1122,7 @@ describe("VfsProjectStore persisted-size reporting", () => {
       (bytes) => sizes.push(bytes),
     );
     const project = await store.createProject("Drone System");
-    await store.createFile(project.id, null, "system.hcl", 'system "x" {}\n');
+    await store.createFile(project.id, null, "main.hcl", 'system "x" {}\n');
     expect(sizes).toHaveLength(2);
     const [afterCreate, afterFile] = sizes;
     if (afterCreate === undefined || afterFile === undefined) {

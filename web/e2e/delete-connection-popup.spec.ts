@@ -39,7 +39,7 @@ async function modelText(
   page: import("@playwright/test").Page,
 ): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["system.hcl"] ?? "";
+  return files["main.hcl"] ?? files["main.hcl"] ?? "";
 }
 
 async function openModeling(

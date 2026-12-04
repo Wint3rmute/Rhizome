@@ -90,12 +90,12 @@ mod tests {
     #[test]
     fn hover_shows_message_and_reference_doc() {
         let diagnostics = vec![diagnostic(
-            Some("system.hcl"),
+            Some("main.hcl"),
             Some(2),
             rhizome_core::DiagnosticCode::W001,
             "component `x` is non-leaf but has no child components",
         )];
-        let hover = hover_at(&diagnostics, Path::new("system.hcl"), 2, |_| {
+        let hover = hover_at(&diagnostics, Path::new("main.hcl"), 2, |_| {
             Some(String::from("component \"x\" {"))
         })
         .expect("diagnostic on that line hovers");

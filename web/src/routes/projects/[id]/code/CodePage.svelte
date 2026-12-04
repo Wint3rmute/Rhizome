@@ -32,6 +32,7 @@
   import FileTree from "./FileTree.svelte";
   import { codePanes } from "./panes";
   import { isLockRefusal } from "../../../../vfs/vfsStore";
+  import { PROJECT_MARKER } from "../../../../vfs/compile";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   let {
@@ -76,10 +77,10 @@
 
   // Picks a sensible default file to open: the `?file=` query param (used by
   // the modeling inspector's "Open documentation" button) wins when it names
-  // a real file, else the first ".hcl" file found (in practice always
-  // "main.hcl" for projects created via ProjectState.svelte's
-  // createProjectWithMainFile), or `null` if the project has no source files
-  // at all yet.
+  // a real file, else the project marker "main.hcl" (always present for
+  // projects created via ProjectState.svelte's createProjectWithMainFile),
+  // else the first ".hcl" file found, or `null` if the project has no source
+  // files at all yet.
   function firstHclPath(): string | null {
     const requested = page.url.searchParams.get("file");
     if (
@@ -89,7 +90,9 @@
       return requested;
     }
     return (
-      entries.find((e) => e.isFile() && e.name.endsWith(".hcl"))?.path ?? null
+      entries.find((e) => e.isFile() && e.path === PROJECT_MARKER)?.path ??
+      entries.find((e) => e.isFile() && e.name.endsWith(".hcl"))?.path ??
+      null
     );
   }
 
@@ -534,7 +537,7 @@
       </div>
     {:else}
       <div class="flex-1 min-h-0 w-full">
-        <!-- Line numbers on: diagnostics name a line (`system.hcl:14`). -->
+        <!-- Line numbers on: diagnostics name a line (`main.hcl:14`). -->
         <MonacoEditor
           bind:value={content}
           bind:editor

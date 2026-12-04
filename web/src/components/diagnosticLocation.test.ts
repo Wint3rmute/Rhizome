@@ -7,10 +7,10 @@ import {
 
 describe("diagnosticLocation", () => {
   it("labels a file and line as file:line", () => {
-    expect(diagnosticLocation({ file: "system.hcl", line: 14 })).toEqual({
-      file: "system.hcl",
+    expect(diagnosticLocation({ file: "main.hcl", line: 14 })).toEqual({
+      file: "main.hcl",
       line: 14,
-      label: "system.hcl:14",
+      label: "main.hcl:14",
     });
   });
 
@@ -31,8 +31,8 @@ describe("diagnosticLocation", () => {
 
 describe("codeLocationQuery", () => {
   it("names the file and the line", () => {
-    expect(codeLocationQuery({ file: "system.hcl", line: 14 })).toBe(
-      "?file=system.hcl&line=14",
+    expect(codeLocationQuery({ file: "main.hcl", line: 14 })).toBe(
+      "?file=main.hcl&line=14",
     );
   });
 

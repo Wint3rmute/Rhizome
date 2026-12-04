@@ -16,13 +16,13 @@ const sampleDiagnostics = [
   {
     code: "E002",
     message: "connection `uart-link` references undefined component `gps`",
-    file: "system.hcl",
+    file: "main.hcl",
     line: 14,
   },
   {
     code: "W004",
     message: "component `motor` is missing a full_name",
-    file: "system.hcl",
+    file: "main.hcl",
     line: 31,
   },
   { code: "W004", message: "component `esc` is missing a full_name" },
@@ -124,10 +124,10 @@ export const PlainLocations: Story = {
     const canvas = within(canvasElement);
     const bar = within(canvas.getByTestId("diagnostics-status-bar"));
     await userEvent.click(await bar.findByRole("button"));
-    const label = await bar.findByText("system.hcl:14");
+    const label = await bar.findByText("main.hcl:14");
     await expect(label.tagName).toBe("SPAN");
     await expect(
-      bar.queryByRole("link", { name: "system.hcl:14" }),
+      bar.queryByRole("link", { name: "main.hcl:14" }),
     ).not.toBeInTheDocument();
   },
 };
@@ -308,12 +308,12 @@ export const Expanded: Story = {
     const [first, , last] = rows;
     if (!first || !last) throw new Error("three rows expected");
     const location = within(first).getByRole("link", {
-      name: "system.hcl:14",
+      name: "main.hcl:14",
     });
     await expect(Array.from(first.children).indexOf(location)).toBe(1);
     await expect(location).toHaveAttribute(
       "href",
-      `${CODE_HREF}?file=system.hcl&line=14`,
+      `${CODE_HREF}?file=main.hcl&line=14`,
     );
     await expect(Array.from(last.children)).toHaveLength(3);
 

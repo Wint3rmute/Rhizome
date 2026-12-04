@@ -12,7 +12,7 @@ import {
 
 async function modelText(page: Page): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["system.hcl"] ?? "";
+  return files["main.hcl"] ?? files["main.hcl"] ?? "";
 }
 
 async function openModeling(page: Page, name: string): Promise<string> {

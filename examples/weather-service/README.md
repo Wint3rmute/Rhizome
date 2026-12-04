@@ -22,6 +22,6 @@ exposes one REST `api` port while internally decomposing into a
 
 | File                 | Contents                                                        |
 | -------------------- | --------------------------------------------------------------- |
-| `system.hcl`         | Protocols, components with two delegation edges, `system "app"` |
+| `main.hcl`         | Protocols, components with two delegation edges, `system "app"` |
 | `views/overview.hcl` | Boundary-level perspective (`max_level = 1`)                    |
 | `views/internals.hcl`| Opened-up perspective on `weather-service`                      |

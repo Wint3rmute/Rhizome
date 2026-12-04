@@ -1,10 +1,15 @@
-// The one place that knows a rhizome project's source files are the ones
-// named "*.hcl" — everything else in ./vfs is a generic filesystem with
-// no opinion about what a project even is. Built entirely on top of
-// ProjectFs's public readdir/readFile, exactly like a real Node program
-// gathering source files off a real directory would (mirroring how
-// rhizome-core's own CLI-side file discovery globs `**/*.hcl`).
-import type { Dirent, ProjectFs } from "./fs";
+// The one place that knows which files make up a rhizome project — everything
+// else in ./vfs is a generic filesystem with no opinion about what a project
+// even is. Built entirely on top of ProjectFs's public readdir/readFile,
+// exactly like a real Node program gathering source files off a real
+// directory would (mirroring rhizome-core's `is_project_source`, which the
+// CLI, LSP, server and book all load through).
+import type { ProjectFs } from "./fs";
+
+// The project marker and system model file: a directory is a rhizome project
+// iff it directly contains it (SPEC.md §1.1). Mirrors
+// `rhizome_core::PROJECT_MARKER`.
+export const PROJECT_MARKER = "main.hcl";
 
 // A single compiled source file, matching the `{ filename, content }`
 // shape rhizome-core's `compile()` — and thus `CompileResultJS.compile` /
@@ -14,10 +19,12 @@ export interface Source {
   content: string;
 }
 
-// Reads every ".hcl" file plus every Markdown file under `docs/`
-// (recursively) into the `Source[]` shape the compiler accepts, using each
-// file's path as its `filename` — so compiler diagnostics point at a real,
-// human-meaningful path instead of a synthetic placeholder.
+// Reads the project's files — `main.hcl`, `.hcl` files under `views/` and
+// Markdown files under `docs/` — into the `Source[]` shape the compiler
+// accepts, using each file's path as its `filename` so compiler diagnostics
+// point at a real, human-meaningful path instead of a synthetic placeholder.
+// Any other file (a stray `.hcl`, a nested project) is not part of the
+// project and is never handed to the compiler.
 //
 // Diagram layouts under `views/` are included: `rhizome-core::compile`
 // classifies them by path and validates each one independently (E016/E006/
@@ -30,12 +37,7 @@ export interface Source {
 export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
   const entries = await fs.readdir(".", { recursive: true });
   const sourcePaths = entries
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        !entry.path.startsWith(".git/") &&
-        (entry.name.endsWith(".hcl") || isDocsSource(entry.path)),
-    )
+    .filter((entry) => entry.isFile() && isProjectSource(entry.path))
     .map((entry) => entry.path);
 
   return Promise.all(
@@ -46,40 +48,15 @@ export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
   );
 }
 
-/// Mirrors `rhizome_core::is_docs_source`: a `.md` file under a `docs/`
-/// directory (e.g. `docs/motor.md`). Kept in sync by hand — the compiler is
-/// the authority, this only decides which files to hand it.
-export function isDocsSource(path: string): boolean {
-  if (!path.endsWith(".md")) return false;
-  return path.split("/").includes("docs");
-}
-
-// Preference order for "which root-level .hcl file holds the system model".
-// A bare "project.hcl" only carries project metadata, so it must never shadow
-// a real system file just because it sorts earlier.
-const PRIMARY_HCL_CANDIDATES = [
-  "system.hcl",
-  "systems.hcl",
-  "main.hcl",
-  "project.hcl",
-];
-
-// Picks the file model mutations should be written to, out of a recursive
-// project listing: the first preferred candidate present, else the first
-// root-level ".hcl" file (diagram layouts under `views/` are view data,
-// never the model), else `fallback`.
-export function primaryHclPath(
-  entries: Dirent[],
-  fallback = "main.hcl",
-): string {
-  const candidates = entries.filter(
-    (entry) =>
-      entry.isFile() &&
-      entry.name.endsWith(".hcl") &&
-      !entry.path.startsWith("views/"),
-  );
-  const preferred = PRIMARY_HCL_CANDIDATES.map((name) =>
-    candidates.find((entry) => entry.name === name),
-  ).find((entry) => entry !== undefined);
-  return preferred?.path ?? candidates[0]?.path ?? fallback;
+/// Mirrors `rhizome_core::is_project_source`: a path relative to the project
+/// root names a project file when it is the marker at the root, an `.hcl`
+/// file under `views/`, or a `.md` file under `docs/`. Kept in sync by hand —
+/// the compiler is the authority, this only decides which files to hand it.
+export function isProjectSource(path: string): boolean {
+  const segments = path.split("/").filter((s) => s !== "" && s !== ".");
+  if (segments.length === 0 || segments.includes("..")) return false;
+  if (segments.length === 1) return segments[0] === PROJECT_MARKER;
+  if (segments[0] === "views") return path.endsWith(".hcl");
+  if (segments[0] === "docs") return path.endsWith(".md");
+  return false;
 }

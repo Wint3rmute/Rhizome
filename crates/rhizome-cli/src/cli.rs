@@ -26,7 +26,7 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// Path to project directory containing .hcl files (used when no subcommand given).
+    /// Path to the project directory (must contain main.hcl) (used when no subcommand given).
     #[arg(default_value = ".")]
     pub path: PathBuf,
 
@@ -54,26 +54,26 @@ pub struct Cli {
 pub enum Command {
     /// Parse all .hcl files, validate, print errors/warnings.
     Check {
-        /// Path to project directory containing .hcl files.
+        /// Path to the project directory (must contain main.hcl).
         #[arg(default_value = ".")]
         path: PathBuf,
     },
     /// Run check, then print the completion report.
     Score {
-        /// Path to project directory containing .hcl files.
+        /// Path to the project directory (must contain main.hcl).
         #[arg(default_value = ".")]
         path: PathBuf,
     },
     /// Run check + score in sequence (default).
     Build {
-        /// Path to project directory containing .hcl files.
+        /// Path to the project directory (must contain main.hcl).
         #[arg(default_value = ".")]
         path: PathBuf,
     },
     /// Canonically format the model .hcl files in place (or, with --check,
     /// only verify formatting without writing).
     Fmt {
-        /// Path to project directory containing .hcl files.
+        /// Path to the project directory (must contain main.hcl).
         #[arg(default_value = ".")]
         path: PathBuf,
         /// Verify formatting without making any filesystem changes; exit
@@ -83,7 +83,7 @@ pub enum Command {
     },
     /// Run check + score, then watch for .hcl changes and re-run.
     Watch {
-        /// Path to project directory containing .hcl files.
+        /// Path to the project directory (must contain main.hcl).
         #[arg(default_value = ".")]
         path: PathBuf,
     },
@@ -131,36 +131,42 @@ impl Cli {
 
 // ── I/O helpers ───────────────────────────────────────────────────────────────
 
-/// Recursively walk `dir` and return a [`Source`] for every `.hcl` file
-/// found, plus every Markdown file under a `docs/` directory (which the
-/// compiler checks for W018 by filename only — their content is loaded
-/// verbatim but never parsed).
+/// Load the project rooted at `dir` as compile-ready [`Source`]s.
+///
+/// `dir` must directly contain the project marker (`main.hcl`); there is no
+/// search up or down the tree for one. The project is the marker plus every
+/// `.hcl` file under `views/` and every Markdown file under `docs/` (checked
+/// for W018 by filename only — their content is loaded verbatim but never
+/// parsed). Any other file under `dir` is not part of the project and is
+/// ignored, per [`rhizome_core::is_project_source`].
 ///
 /// Files are sorted by path so that the compilation order is deterministic.
 fn load_sources(dir: &Path) -> anyhow::Result<Vec<Source>> {
-    let mut files: Vec<PathBuf> = WalkDir::new(dir)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-        .filter(|e| {
-            if !e.file_type().is_file() {
-                return false;
-            }
-            let path = e.path();
-            if path.extension().is_some_and(|ext| ext == "hcl") {
-                return true;
-            }
-            rhizome_core::is_docs_source(&path.to_string_lossy())
-        })
-        .map(|e| e.path().to_path_buf())
-        .collect();
-    files.sort();
-
-    if !files
-        .iter()
-        .any(|p| p.extension().is_some_and(|ext| ext == "hcl"))
-    {
-        anyhow::bail!("no .hcl files found in {}", dir.display());
+    if !dir.join(rhizome_core::PROJECT_MARKER).is_file() {
+        anyhow::bail!(
+            "no {} found in {}",
+            rhizome_core::PROJECT_MARKER,
+            dir.display()
+        );
     }
+
+    // Only the marker and the `views/` and `docs/` trees can hold project
+    // files, so those are the only places walked.
+    let mut files: Vec<PathBuf> = vec![dir.join(rhizome_core::PROJECT_MARKER)];
+    for subdir in ["views", "docs"] {
+        files.extend(
+            WalkDir::new(dir.join(subdir))
+                .into_iter()
+                .filter_map(std::result::Result::ok)
+                .filter(|e| e.file_type().is_file())
+                .map(|e| e.path().to_path_buf())
+                .filter(|path| {
+                    path.strip_prefix(dir)
+                        .is_ok_and(rhizome_core::is_project_source)
+                }),
+        );
+    }
+    files.sort();
 
     let mut sources = Vec::new();
     for path in &files {
@@ -452,9 +458,9 @@ fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
 /// Canonically format the system model in `project_dir` (or, with `--check`,
 /// verify it without writing).
 ///
-/// Loads the project's `.hcl` files, compiles the system model, and rewrites
-/// the canonical `system.hcl` in place (atomic, will not clobber on compile
-/// errors). View files (`views/*.hcl` and legacy `views.hcl`) are ignored:
+/// Loads the project, compiles the system model, and rewrites the canonical
+/// `main.hcl` in place (atomic, will not clobber on compile errors). View
+/// files (`views/*.hcl`) are ignored:
 /// `rhizome fmt` neither reads, writes, nor reformats them. Returns an exit code:
 /// 0 formatted/already-correct, 1 if `--check` found the file unformatted (or a
 /// hard error occurred).
@@ -465,7 +471,7 @@ fn run_fmt(cli: &Cli, path: &Path, _color: bool) -> i32 {
         return 1;
     };
 
-    let model_path = path.join("system.hcl");
+    let model_path = path.join(rhizome_core::PROJECT_MARKER);
     let needs_model = read_if_absent(&model_path).is_none_or(|cur| cur != out.system);
 
     if !needs_model {
@@ -481,7 +487,10 @@ fn run_fmt(cli: &Cli, path: &Path, _color: bool) -> i32 {
         // Print a human-readable diff of the changes that would be made.
         eprintln!("rhizome fmt: files would be reformatted:");
         let cur = read_if_absent(&model_path).unwrap_or_default();
-        eprintln!("{}", unified_diff("system.hcl", &cur, &out.system));
+        eprintln!(
+            "{}",
+            unified_diff(rhizome_core::PROJECT_MARKER, &cur, &out.system)
+        );
         return 1;
     }
 
@@ -491,7 +500,10 @@ fn run_fmt(cli: &Cli, path: &Path, _color: bool) -> i32 {
         return 1;
     }
 
-    println!("rhizome fmt: 1 file reformatted (system.hcl)");
+    println!(
+        "rhizome fmt: 1 file reformatted ({})",
+        rhizome_core::PROJECT_MARKER
+    );
     0
 }
 
@@ -902,10 +914,51 @@ mod tests {
         );
     }
 
-    /// Writes `hcl` as the only `system.hcl` of a fresh temporary project.
+    #[test]
+    fn load_sources_requires_the_marker_at_the_root() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // Neither another model file nor a nested project makes a project.
+        std::fs::write(dir.path().join("system.hcl"), "system \"s\" {}").expect("write");
+        std::fs::create_dir(dir.path().join("nested")).expect("mkdir");
+        std::fs::write(dir.path().join("nested/main.hcl"), "system \"s\" {}").expect("write");
+
+        let err = load_sources(dir.path()).expect_err("no main.hcl at the root");
+        assert!(err.to_string().contains("no main.hcl found"), "{err}");
+    }
+
+    #[test]
+    fn load_sources_takes_only_the_marker_views_and_docs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        std::fs::write(root.join("main.hcl"), "system \"s\" {}").expect("write");
+        std::fs::create_dir_all(root.join("views")).expect("mkdir");
+        std::fs::write(root.join("views/v.hcl"), "view \"v\" {}").expect("write");
+        std::fs::create_dir_all(root.join("docs")).expect("mkdir");
+        std::fs::write(root.join("docs/s.md"), "# s").expect("write");
+        // Strays that must not be compiled.
+        std::fs::write(root.join("system.hcl"), "system \"s\" {}").expect("write");
+        std::fs::write(root.join("README.md"), "# readme").expect("write");
+        std::fs::create_dir_all(root.join("infra")).expect("mkdir");
+        std::fs::write(root.join("infra/main.hcl"), "system \"s\" {}").expect("write");
+
+        let names: Vec<String> = load_sources(root)
+            .expect("loads")
+            .into_iter()
+            .map(|source| {
+                Path::new(&source.filename)
+                    .strip_prefix(root)
+                    .expect("inside root")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["docs/s.md", "main.hcl", "views/v.hcl"]);
+    }
+
+    /// Writes `hcl` as the only `main.hcl` of a fresh temporary project.
     fn project_with_system_hcl(hcl: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("system.hcl"), hcl).expect("write system.hcl");
+        std::fs::write(dir.path().join("main.hcl"), hcl).expect("write main.hcl");
         dir
     }
 
@@ -1032,15 +1085,15 @@ system "s" {
 
     // ── fmt command ───────────────────────────────────────────────────────
 
-    /// Write a minimal project into a temp dir (system.hcl with messy
+    /// Write a minimal project into a temp dir (main.hcl with messy
     /// whitespace) and return its path.
     fn messy_project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(
-            dir.path().join("system.hcl"),
+            dir.path().join("main.hcl"),
             "project {\n  name = \"fmt-test\"\n}\n\nprotocol \"sig\" {\n  \n  full_name = \"x\"\n}\n\n\ncomponent \"a\" {\n  \t\tleaf = true\nfull_name = \"A\"\n}\n",
         )
-        .expect("write messy system.hcl");
+        .expect("write messy main.hcl");
         dir
     }
 
@@ -1051,10 +1104,10 @@ system "s" {
         // (note the aligned `name    =`). An already-formatted project must
         // make `--check` exit 0.
         std::fs::write(
-            dir.path().join("system.hcl"),
+            dir.path().join("main.hcl"),
             "project {\n  name    = \"fmt-test\"\n}\n",
         )
-        .expect("write clean system.hcl");
+        .expect("write clean main.hcl");
         std::fs::write(dir.path().join("views.hcl"), "").expect("write empty views.hcl");
         let cli = parse_args(&["fmt", dir.path().to_str().unwrap(), "--check", "--no-color"]);
         // Should not fail (exit 0) because the input is already canonical.
@@ -1089,7 +1142,7 @@ system "s" {
     #[test]
     fn fmt_does_not_write_on_compile_error() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("system.hcl"), "this is not hcl").expect("write broken hcl");
+        std::fs::write(dir.path().join("main.hcl"), "this is not hcl").expect("write broken hcl");
         let cli = parse_args(&["fmt", dir.path().to_str().unwrap(), "--no-color"]);
         let code = run(&cli);
         assert_eq!(code, 1, "fmt on compile error should exit 1");
@@ -1109,7 +1162,7 @@ system "s" {
         let diagram = "view \"a\" { system = \"s\" }\nview \"b\" { system = \"s\" }\n";
         std::fs::write(dir.path().join("views/overview.hcl"), diagram).expect("write diagram");
         std::fs::write(
-            dir.path().join("system.hcl"),
+            dir.path().join("main.hcl"),
             "system \"s\" { full_name = \"d\" }\n",
         )
         .expect("write system");

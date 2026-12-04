@@ -1,7 +1,7 @@
 <script lang="ts">
   // The component attributes that decide how a node *looks*: full name, icon,
   // color, border, font. Shared by Modeling's node inspector and the Inventory's
-  // Style tab, which edit the same `system.hcl` attributes — one component, so a
+  // Style tab, which edit the same `main.hcl` attributes — one component, so a
   // style added here appears on both pages at once.
   //
   // Deliberately not tags, `leaf` or ports: attributes, but not presentation.

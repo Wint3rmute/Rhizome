@@ -209,7 +209,7 @@ function tsTemplate(s: string): string {
 // an in-memory file map. Every action the Rust dispatcher reports has a
 // model-op equivalent, so the trace replays 1:1.
 export function encodeCall(action: ModelAction, fileVar: string): string {
-  return `await applyModelMutation(${fileVar}, "system.hcl", await ${fileVar}.readFile("system.hcl"), ${JSON.stringify(
+  return `await applyModelMutation(${fileVar}, "main.hcl", await ${fileVar}.readFile("main.hcl"), ${JSON.stringify(
     toMutationOp(action),
   )});`;
 }
@@ -346,7 +346,7 @@ function toMutationOp(action: ModelAction): unknown {
 // ── Test-script generation ───────────────────────────────────────────────────
 
 // Renders the whole log as a self-contained Vitest test. The emitted script
-// seeds an in-memory `system.hcl` with the pre-session baseline, replays
+// seeds an in-memory `main.hcl` with the pre-session baseline, replays
 // every recorded action through `applyModelMutation` (real Rust execution,
 // real canonical writes), and asserts the file matches the traced final
 // state. Copying the block into a `*.test.ts` reproduces the exact model
@@ -376,7 +376,7 @@ export function asTestScript(
     ``,
     `describe("model editor replay", () => {`,
     `  it(${tsString(testName)}, async () => {`,
-    `    const files = new Map<string, string>([["system.hcl", ${tsTemplate(
+    `    const files = new Map<string, string>([["main.hcl", ${tsTemplate(
       baseline,
     )}]]);`,
     `    const fs = {`,
@@ -392,7 +392,7 @@ export function asTestScript(
     lines.push(`    ${encodeCall(action, "fs")}`);
   }
   lines.push(
-    `    expect(files.get("system.hcl")).toBe(${tsTemplate(finalHcl)});`,
+    `    expect(files.get("main.hcl")).toBe(${tsTemplate(finalHcl)});`,
     `  });`,
     `});`,
     ``,

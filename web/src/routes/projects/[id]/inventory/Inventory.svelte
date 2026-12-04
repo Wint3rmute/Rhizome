@@ -39,7 +39,7 @@
   import { isLockRefusal } from "../../../../vfs/vfsStore";
   import { getProjectModel } from "../../../../ProjectModel.svelte";
   import { projectStore } from "../../../../ProjectState.svelte";
-  import { primaryHclPath } from "../../../../vfs/compile";
+  import { PROJECT_MARKER } from "../../../../vfs/compile";
   import { openProjectFs } from "../../../../vfs/fs";
   import { VfsError } from "../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
@@ -642,9 +642,7 @@
     creatingEntity = true;
     try {
       const fs = openProjectFs(projectStore, id);
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       const result = await applyModelMutation(fs, targetPath, content, {
         kind: "add_system",
@@ -684,9 +682,7 @@
     creatingEntity = true;
     try {
       const fs = openProjectFs(projectStore, id);
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       const result = await applyModelMutation(fs, targetPath, content, {
         kind: "add_component_definition",
@@ -733,9 +729,7 @@
     applyingStyle = true;
     try {
       const fs = openProjectFs(projectStore, id);
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       const result = await applyModelMutation(fs, targetPath, content, {
         ...op,
@@ -805,9 +799,7 @@
 
     const fs = openProjectFs(projectStore, id);
     const readMain = async (): Promise<{ path: string; content: string }> => {
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       return { path: targetPath, content };
     };
@@ -933,9 +925,7 @@
     if (!id) return false;
     try {
       const fs = openProjectFs(projectStore, id);
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       const result = await applyModelMutation(fs, targetPath, content, op);
       if (result.locked) {
@@ -1040,9 +1030,7 @@
     if (!id || !label) return;
     try {
       const fs = openProjectFs(projectStore, id);
-      const targetPath = primaryHclPath(
-        await fs.readdir(".", { recursive: true }),
-      );
+      const targetPath = PROJECT_MARKER;
       const content = await fs.readFile(targetPath).catch(() => "");
       const result = await applyModelMutation(
         fs,

@@ -1478,7 +1478,7 @@ component "user" {
 
     fn model_with_system(label: &str) -> Model {
         let src = format!(r#"system "{label}" {{ full_name = "d" }}"#);
-        let raw = crate::parse::parse_file(&src, Path::new("system.hcl")).expect("parse");
+        let raw = crate::parse::parse_file(&src, Path::new("main.hcl")).expect("parse");
         resolve(raw).expect("resolve").0
     }
 
@@ -1573,7 +1573,7 @@ system "t" {
     fn view_lines(name: &str, view_src: &str) -> Vec<(DiagnosticCode, Option<u32>)> {
         let sources = [
             crate::Source {
-                filename: "system.hcl".to_owned(),
+                filename: "main.hcl".to_owned(),
                 content: LINES_MODEL.to_owned(),
             },
             crate::Source {
@@ -1743,7 +1743,7 @@ system "other" {
   instance "monitor" { source = "cpu" }
 }
 "#;
-        let raw = crate::parse::parse_file(src, Path::new("system.hcl")).expect("parse");
+        let raw = crate::parse::parse_file(src, Path::new("main.hcl")).expect("parse");
         resolve(raw).expect("resolve").0
     }
 
@@ -2309,7 +2309,7 @@ system "spare" {
   instance "battery" { source = "battery" }
 }
 "#;
-        let raw = crate::parse::parse_file(src, Path::new("system.hcl")).expect("parse");
+        let raw = crate::parse::parse_file(src, Path::new("main.hcl")).expect("parse");
         resolve(raw).expect("resolve").0
     }
 

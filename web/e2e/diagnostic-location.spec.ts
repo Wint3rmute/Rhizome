@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createFromExample } from "./helpers";
 
-// A diagnostic row names where it points (`system.hcl:461`); the label links
+// A diagnostic row names where it points (`main.hcl:461`); the label links
 // to the Code page, which opens that file with the cursor on that line.
 
 /** The location links (`file:line`) in the open diagnostics panel. */

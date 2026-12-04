@@ -4,7 +4,8 @@
 //! `rhizome-project src="projects/demo"` (plus optional `height` and `open`
 //! attributes), pointing at a directory under `<book>/src/`.
 //!
-//! The preprocessor loads every `.hcl` file under `<book>/src/<src>/`,
+//! The preprocessor loads the project at `<book>/src/<src>/` (its `main.hcl` plus
+//! `views/**.hcl`; other files are ignored),
 //! compiles the model sources for `book.lock` verification, and renders an
 //! `<iframe>` pointing at the deployed `/book-example` route with the whole
 //! project carried in the URL hash (`#p=`). The hash payload uses exactly the
@@ -54,7 +55,7 @@ pub struct ProjectAttrs {
     pub src: String,
     /// iframe height in px.
     pub height: u32,
-    /// File opened by default in the embed (e.g. `system.hcl` for the code
+    /// File opened by default in the embed (e.g. `main.hcl` for the code
     /// tab, `views/main.hcl` for a diagram). Must match a project file.
     pub open: Option<String>,
     /// Warning level the embed compiles at (fence `level="..."`, default
@@ -192,9 +193,12 @@ fn check_src_segments(src: &str) -> Result<()> {
     Ok(())
 }
 
-/// Recursively collect `.hcl` files under `dir`, recording paths relative to
-/// `base`. Dotfiles/dot-directories and symlinks are skipped; entries are
-/// visited in sorted order for determinism.
+/// Recursively collect the project's `.hcl` files under `dir`, recording paths
+/// relative to `base`. Only files that belong to the project count — the
+/// `main.hcl` marker at the root and `views/**.hcl`, per
+/// [`rhizome_core::is_project_source`]; any other `.hcl` is ignored. Dotfiles/
+/// dot-directories and symlinks are skipped; entries are visited in sorted
+/// order for determinism.
 fn collect_hcl(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<()> {
     let mut entries: Vec<PathBuf> = fs::read_dir(dir)
         .with_context(|| format!("cannot list {}", dir.display()))?
@@ -221,6 +225,9 @@ fn collect_hcl(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Resu
             let rel = path
                 .strip_prefix(base)
                 .with_context(|| format!("{} escaped {}", path.display(), base.display()))?;
+            if !rhizome_core::is_project_source(rel) {
+                continue;
+            }
             let rel_posix = rel.to_string_lossy().replace('\\', "/");
             let content = fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
@@ -230,12 +237,12 @@ fn collect_hcl(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Resu
     Ok(())
 }
 
-/// Load every `.hcl` file of the project at `<src_root>/<src>/`.
+/// Load the project at `<src_root>/<src>/`: its `main.hcl` plus `views/**.hcl`.
 ///
 /// # Errors
 ///
 /// Returns an error when `src` is unsafe, the directory cannot be read, or it
-/// contains no `.hcl` files.
+/// has no `main.hcl` at its root.
 pub fn load_project(src_root: &Path, src: &str) -> Result<LoadedProject> {
     check_src_segments(src)?;
     let base = src_root.join(src);
@@ -253,8 +260,14 @@ pub fn load_project(src_root: &Path, src: &str) -> Result<LoadedProject> {
     }
     let mut raw: Vec<(String, String)> = Vec::new();
     collect_hcl(&base, &base, &mut raw)?;
-    if raw.is_empty() {
-        bail!("book project {src:?} contains no .hcl files");
+    if !raw
+        .iter()
+        .any(|(path, _)| path == rhizome_core::PROJECT_MARKER)
+    {
+        bail!(
+            "book project {src:?} has no {} at its root",
+            rhizome_core::PROJECT_MARKER
+        );
     }
     let mut files = Vec::with_capacity(raw.len());
     let mut hasher = Sha256::new();
@@ -403,10 +416,10 @@ mod tests {
     fn write_project(dir: &std::path::Path) {
         std::fs::create_dir_all(dir.join("views")).expect("mkdir views");
         std::fs::write(
-            dir.join("system.hcl"),
+            dir.join("main.hcl"),
             "system \"demo\" {\n  full_name = \"d\"\n}\n",
         )
-        .expect("write system.hcl");
+        .expect("write main.hcl");
         std::fs::write(
             dir.join("views/main.hcl"),
             "view \"main\" {\n  system = \"demo\"\n}\n",
@@ -418,12 +431,39 @@ mod tests {
     }
 
     #[test]
+    fn load_project_takes_only_the_marker_and_views() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let project = dir.path().join("demo");
+        write_project(&project);
+        // Strays that are not part of a project.
+        std::fs::write(project.join("system.hcl"), "system \"x\" {}").expect("write");
+        std::fs::create_dir_all(project.join("infra")).expect("mkdir");
+        std::fs::write(project.join("infra/main.hcl"), "system \"x\" {}").expect("write");
+
+        let loaded = load_project(dir.path(), "demo").expect("load");
+        let paths: Vec<&str> = loaded.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["main.hcl", "views/main.hcl"]);
+    }
+
+    #[test]
+    fn load_project_requires_the_marker() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let project = dir.path().join("demo");
+        std::fs::create_dir_all(project.join("views")).expect("mkdir");
+        std::fs::write(project.join("system.hcl"), "system \"x\" {}").expect("write");
+        std::fs::write(project.join("views/v.hcl"), "view \"v\" {}").expect("write");
+
+        let err = load_project(dir.path(), "demo").expect_err("no main.hcl");
+        assert!(err.to_string().contains("main.hcl"), "{err}");
+    }
+
+    #[test]
     fn attrs_parse_full_form() {
-        let attrs = parse_project_attrs("src=\"projects/demo\" height=\"600\" open=\"system.hcl\"")
+        let attrs = parse_project_attrs("src=\"projects/demo\" height=\"600\" open=\"main.hcl\"")
             .expect("valid attrs");
         assert_eq!(attrs.src, "projects/demo");
         assert_eq!(attrs.height, 600);
-        assert_eq!(attrs.open.as_deref(), Some("system.hcl"));
+        assert_eq!(attrs.open.as_deref(), Some("main.hcl"));
     }
 
     #[test]
@@ -461,7 +501,7 @@ mod tests {
         write_project(&proj);
         let loaded = load_project(dir.path(), "projects/demo").expect("load");
         let paths: Vec<&str> = loaded.files.iter().map(|file| file.path.as_str()).collect();
-        assert_eq!(paths, vec!["system.hcl", "views/main.hcl"]);
+        assert_eq!(paths, vec!["main.hcl", "views/main.hcl"]);
         assert_eq!(loaded.files.len(), 2);
         assert!(!loaded.input_sha256.is_empty(), "{:?}", loaded.input_sha256);
         for file in &loaded.files {
@@ -591,6 +631,7 @@ mod tests {
         assert_eq!(value["version"], 1);
         let files = value["files"].as_array().expect("files array");
         assert_eq!(files.len(), 2);
+        // The golden is frozen codec data; its path name is incidental.
         assert_eq!(files[0]["path"], "system.hcl");
         assert!(
             files[0]["content"]

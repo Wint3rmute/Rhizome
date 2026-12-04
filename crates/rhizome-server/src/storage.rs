@@ -11,7 +11,7 @@
 //! ```text
 //! <data_dir>/
 //!   drone/                     # one directory per project, named by its address
-//!     system.hcl               # the model source (`main.hcl` works too)
+//!     main.hcl                 # the model source and project marker
 //!     README.md                # any other file is carried through as-is
 //!     views/main.hcl           # diagrams
 //!     docs/battery.md          # per-component documentation
@@ -26,9 +26,9 @@
 //! # What counts as a project
 //!
 //! A directory in the data dir is a project when its name is a valid address
-//! *and* it contains at least one model source: a `.hcl` file that is not a
-//! view source (`views/**`, or a legacy root-level `views.hcl` — the same
-//! split `rhizome_core::is_view_source` draws). So `examples/` mounted as-is
+//! *and* it directly contains the project marker, `main.hcl`
+//! (`rhizome_core::PROJECT_MARKER`). There is no search below the project
+//! directory for one, and no other file name counts. So `examples/` mounted as-is
 //! yields its six project directories and ignores the `README.md` sitting
 //! next to them.
 //!
@@ -111,12 +111,13 @@ fn is_path_segment(name: &str) -> bool {
     matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none()
 }
 
+/// Whether `path` is the project marker (`main.hcl`) at the project root: the
+/// one file that makes a directory a project and holds its system model.
+fn is_marker_path(path: &Path) -> bool {
+    path == Path::new(rhizome_core::PROJECT_MARKER)
+}
+
 /// Whether `path` names an HCL file at all.
-///
-/// The model-source test is this *and* not a view: a project directory of
-/// nothing but Markdown is a notes folder, not a system. (Mirrors the CLI's
-/// own discovery in `rhizome-cli`'s `load_sources`, which collects `.hcl` plus
-/// `docs/**.md` and nothing else.)
 fn is_hcl_path(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "hcl")
 }
@@ -372,20 +373,17 @@ fn walk_project(
     Ok(())
 }
 
-/// Whether a walked tree holds a model source, i.e. whether the directory it
-/// came from is a project at all.
+/// Whether a walked tree holds the project marker, i.e. whether the directory
+/// it came from is a project at all.
 fn has_model_source(project_id: &str, found: &[Found]) -> bool {
     found.iter().any(|node| match node {
         Found::Dir { .. } => false,
-        Found::File { id, .. } => {
-            let path = Path::new(relative_of(project_id, id));
-            is_hcl_path(path) && !is_view_path(path)
-        }
+        Found::File { id, .. } => is_marker_path(Path::new(relative_of(project_id, id))),
     })
 }
 
-/// Reads one project directory, or `None` when it is not a project (no model
-/// source inside).
+/// Reads one project directory, or `None` when it is not a project (no
+/// `main.hcl` at its root).
 fn read_project(
     project_id: &str,
     dir: &Path,
@@ -543,45 +541,29 @@ pub fn resolve_project(data_dir: &Path, project_id: &str) -> Result<PathBuf, Pro
         Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
         Ok(_) | Err(_) => return Err(ProjectError::Unknown(project_id.to_owned())),
     }
-    match has_model_source_on_disk(&root, Path::new("")) {
+    match has_model_source_on_disk(&root) {
         Ok(true) => Ok(root),
         Ok(false) => Err(ProjectError::Unknown(project_id.to_owned())),
         Err(err) => Err(ProjectError::Io(err)),
     }
 }
 
-/// Whether the project at `root` holds a model source, by the same rules as
-/// [`walk_project`] and [`has_model_source`]: a non-hidden, non-symlink `.hcl`
-/// file outside `views`, whose content is valid UTF-8.
+/// Whether the project at `root` holds the project marker, by the same rules
+/// as [`walk_project`] and [`has_model_source`]: a non-symlink `main.hcl`
+/// directly in `root`, whose content is valid UTF-8.
 ///
-/// Stops at the first match. Only the matching file's content is read, so a
-/// large project is not loaded just to decide whether it exists.
-fn has_model_source_on_disk(root: &Path, prefix: &Path) -> Result<bool, std::io::Error> {
-    for (name, entry) in sorted_entries(&root.join(prefix))? {
-        if is_hidden(&name) {
-            continue;
-        }
-        let path = entry.path();
-        let Ok(metadata) = path.symlink_metadata() else {
-            continue;
-        };
-        if metadata.file_type().is_symlink() {
-            continue;
-        }
-        let relative = prefix.join(&name);
-        if metadata.is_dir() {
-            if has_model_source_on_disk(root, &relative)? {
-                return Ok(true);
-            }
-        } else if metadata.is_file()
-            && is_hcl_path(&relative)
-            && !is_view_path(&relative)
-            && fs::read_to_string(&path).is_ok()
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+/// Only the marker is read; nothing below `root` is walked, so a large project
+/// is not loaded just to decide whether it exists.
+fn has_model_source_on_disk(root: &Path) -> Result<bool, std::io::Error> {
+    let path = root.join(rhizome_core::PROJECT_MARKER);
+    let metadata = match path.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+    };
+    Ok(metadata.is_file()
+        && !metadata.file_type().is_symlink()
+        && fs::read_to_string(&path).is_ok())
 }
 
 /// Why a project-relative path was refused confinement.
@@ -809,7 +791,9 @@ pub fn project_entries(
 /// Loads a project's compile-ready sources, or `None` when it is not a
 /// project.
 ///
-/// Every `.hcl` file plus docs are collected, as the CLI discovers them.
+/// Only the project's own files are collected — `main.hcl`, `views/**.hcl` and
+/// `docs/**.md`, as the CLI discovers them; other files stored alongside
+/// (a `README.md`, a stray `.hcl`) are not compile sources.
 /// Filenames are project-relative, so diagnostics carry the same paths a
 /// human sees in the project directory.
 ///
@@ -831,7 +815,7 @@ pub fn project_sources(
             continue;
         };
         let path = relative_of(project_id, id);
-        if is_hcl_path(Path::new(path)) || rhizome_core::is_docs_source(path) {
+        if rhizome_core::is_project_source(Path::new(path)) {
             sources.push(Source {
                 filename: path.to_owned(),
                 content: content.clone(),
@@ -1157,9 +1141,9 @@ fn apply_plan(root: &Path, plan: &ProjectPlan) -> Result<(), SaveVfsError> {
 pub fn save_vfs(data_dir: &Path, payload: &Value) -> Result<(), SaveVfsError> {
     let plans = plan(payload)?;
     let needs_model = plans.iter().any(|(_, project_plan)| {
-        project_plan.iter().any(|(relative, wanted)| {
-            matches!(wanted, Wanted::File(_)) && is_hcl_path(relative) && !is_view_path(relative)
-        })
+        project_plan
+            .iter()
+            .any(|(relative, wanted)| matches!(wanted, Wanted::File(_)) && is_marker_path(relative))
     });
     let _project_guard = PROJECT_WRITE_LOCK
         .lock()
@@ -1232,7 +1216,7 @@ pub enum MutateProjectError {
 }
 
 /// Applies one [`rhizome_core::mutation::ModelOp`] to a project's single
-/// primary model file (`system.hcl`, falling back to `main.hcl`).
+/// primary model file (`main.hcl`).
 ///
 /// The project lock is taken first (free projects are auto-acquired by the
 /// writer; held-by-other is refused with [`MutateProjectError::Locked`]),
@@ -1276,25 +1260,22 @@ pub fn mutate_project(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    let mut primary: Option<(PathBuf, String)> = None;
-    for candidate in ["system.hcl", "main.hcl"] {
-        let Ok(absolute) = resolve_confined_path(&root, Path::new(candidate)) else {
-            continue;
-        };
-        let Ok(metadata) = std::fs::symlink_metadata(&absolute) else {
-            continue;
-        };
-        if metadata.is_file() && !metadata.file_type().is_symlink() {
-            primary = Some((absolute, candidate.to_owned()));
-            break;
+    let filename = rhizome_core::PROJECT_MARKER.to_owned();
+    let absolute = resolve_confined_path(&root, Path::new(&filename)).map_err(|e| {
+        MutateProjectError::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("no {filename} in project: {e}"),
+        ))
+    })?;
+    match std::fs::symlink_metadata(&absolute) {
+        Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {}
+        _ => {
+            return Err(MutateProjectError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("no {filename} in project"),
+            )));
         }
     }
-    let Some((absolute, filename)) = primary else {
-        return Err(MutateProjectError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "no system.hcl (or main.hcl) in project",
-        )));
-    };
 
     let content = std::fs::read_to_string(&absolute)?;
     match rhizome_core::mutate_to_hcl(&filename, &content, op) {
@@ -1393,7 +1374,7 @@ fn rewrite_view_files(
 }
 
 /// One entry of a per-project write: `content` set means a file, absent
-/// means a directory. Paths are project-relative (`system.hcl`,
+/// means a directory. Paths are project-relative (`main.hcl`,
 /// `views/main.hcl`).
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct ProjectFileJson {
@@ -1799,20 +1780,17 @@ fn is_view_filename(filename: &str) -> bool {
     rhizome_core::is_view_source(filename)
 }
 
-/// Whether `filename` names a model HCL file: any `.hcl` that is not a view.
+/// Whether `filename` names the model file: the project marker, `main.hcl`.
 fn is_model_hcl_filename(filename: &str) -> bool {
-    Path::new(filename)
-        .extension()
-        .is_some_and(|ext| ext == "hcl")
-        && !is_view_filename(filename)
+    is_marker_path(Path::new(filename))
 }
 
-/// Whether `filename` needs compile validation: any `.hcl` file (model or
-/// view). Everything else writes through with no validation.
+/// Whether `filename` needs compile validation: the model file or a view
+/// (`views/**.hcl`). Everything else — docs, and any `.hcl` that is not part
+/// of the project — writes through with no validation.
 fn needs_validation(filename: &str) -> bool {
-    Path::new(filename)
-        .extension()
-        .is_some_and(|ext| ext == "hcl")
+    let path = Path::new(filename);
+    rhizome_core::is_project_source(path) && path.extension().is_some_and(|ext| ext == "hcl")
 }
 
 /// Validates `new_content` for `relative` (project-relative, `/`-separated)
@@ -1970,7 +1948,7 @@ fn relative_filename(root: &Path, absolute: &Path) -> String {
 /// Confinement mirrors `read_file`: the project is resolved with
 /// [`resolve_project`] and the path with [`resolve_confined_path`], so the
 /// path never escapes the project and hidden entries or symlinks are
-/// refused. Any confined path may be written — `system.hcl`, `views/**.hcl`,
+/// refused. Any confined path may be written — `main.hcl`, `views/**.hcl`,
 /// `docs/**.md`, `README.md`, and everything else. Writes go through
 /// `write_atomic`.
 ///
@@ -2236,7 +2214,7 @@ mod tests {
     fn data_dir_with_drone() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         write_file(
-            &dir.path().join("drone/system.hcl"),
+            &dir.path().join("drone/main.hcl"),
             "system \"quadcopter\" {}\n",
         );
         write_file(
@@ -2350,7 +2328,7 @@ mod tests {
     fn load_reads_a_project_directory_into_a_node_tree() {
         let dir = tempfile::tempdir().unwrap();
         write_file(
-            &dir.path().join("drone/system.hcl"),
+            &dir.path().join("drone/main.hcl"),
             "system \"quadcopter\" {}\n",
         );
         write_file(
@@ -2373,14 +2351,14 @@ mod tests {
                 "drone/README.md",
                 "drone/docs",
                 "drone/docs/battery.md",
-                "drone/system.hcl",
+                "drone/main.hcl",
                 "drone/views",
                 "drone/views/main.hcl",
             ]
         );
         let at = |path: &str| id_of("drone", path);
         assert_eq!(
-            content_of(&loaded, &at("system.hcl")),
+            content_of(&loaded, &at("main.hcl")),
             "system \"quadcopter\" {}\n"
         );
         assert_eq!(
@@ -2390,10 +2368,10 @@ mod tests {
         assert_eq!(content_of(&loaded, &at("docs/battery.md")), "# battery\n");
         assert_eq!(content_of(&loaded, &at("README.md")), "readme\n");
         assert_eq!(node(&loaded, &at("views"))["kind"], json!("directory"));
-        assert_eq!(node(&loaded, &at("system.hcl"))["kind"], json!("file"));
+        assert_eq!(node(&loaded, &at("main.hcl"))["kind"], json!("file"));
         // A root entry has no parent node — its parent is the project itself,
         // which the node schema does not model.
-        assert_eq!(node(&loaded, &at("system.hcl"))["parentId"], json!(null));
+        assert_eq!(node(&loaded, &at("main.hcl"))["parentId"], json!(null));
         assert_eq!(
             node(&loaded, &at("views/main.hcl"))["parentId"],
             json!(at("views"))
@@ -2412,12 +2390,12 @@ mod tests {
     #[test]
     fn load_derives_revision_and_updated_at_from_the_file_mtime() {
         let dir = data_dir_with_drone();
-        let path = dir.path().join("drone/system.hcl");
+        let path = dir.path().join("drone/main.hcl");
         let expected = mtime_millis(&path);
 
         let loaded = load_vfs(dir.path()).unwrap();
 
-        let file = node(&loaded, &id_of("drone", "system.hcl"));
+        let file = node(&loaded, &id_of("drone", "main.hcl"));
         assert_eq!(file["revision"], json!(u64::try_from(expected).unwrap()));
         assert_eq!(file["updatedAt"], json!(format_rfc3339_millis(expected)));
     }
@@ -2425,7 +2403,7 @@ mod tests {
     #[test]
     fn load_spans_project_timestamps_over_the_oldest_and_newest_file() {
         let dir = data_dir_with_drone();
-        let oldest = mtime_millis(&dir.path().join("drone/system.hcl"));
+        let oldest = mtime_millis(&dir.path().join("drone/main.hcl"));
         let newest = mtime_millis(&dir.path().join("drone/views/main.hcl"));
         let (created, updated) = if oldest <= newest {
             (oldest, newest)
@@ -2445,7 +2423,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for address in ["zulu", "alpha", "mike"] {
             write_file(
-                &dir.path().join(address).join("system.hcl"),
+                &dir.path().join(address).join("main.hcl"),
                 "system \"s\" {}\n",
             );
         }
@@ -2469,6 +2447,7 @@ mod tests {
             "views/aaa.hcl",
             "docs/battery.md",
             "mmm.hcl",
+            "main.hcl",
         ] {
             write_file(&dir.path().join("drone").join(path), "x\n");
         }
@@ -2479,6 +2458,7 @@ mod tests {
                 "drone/aaa.hcl",
                 "drone/docs",
                 "drone/docs/battery.md",
+                "drone/main.hcl",
                 "drone/mmm.hcl",
                 "drone/views",
                 "drone/views/aaa.hcl",
@@ -2521,14 +2501,14 @@ mod tests {
         assert_eq!(project_ids(&loaded), vec!["drone"]);
         assert_eq!(
             node_ids(&loaded),
-            vec!["drone/system.hcl", "drone/views", "drone/views/main.hcl"]
+            vec!["drone/main.hcl", "drone/views", "drone/views/main.hcl"]
         );
     }
 
     #[test]
     fn load_ignores_a_hidden_project_directory() {
         let dir = data_dir_with_drone();
-        write_file(&dir.path().join(".rhizome/system.hcl"), "system \"x\" {}\n");
+        write_file(&dir.path().join(".rhizome/main.hcl"), "system \"x\" {}\n");
 
         assert_eq!(project_ids(&load_vfs(dir.path()).unwrap()), vec!["drone"]);
     }
@@ -2549,7 +2529,7 @@ mod tests {
     fn load_ignores_directories_whose_name_is_not_its_own_address() {
         let dir = data_dir_with_drone();
         write_file(
-            &dir.path().join("Drone System/system.hcl"),
+            &dir.path().join("Drone System/main.hcl"),
             "system \"x\" {}\n",
         );
 
@@ -2596,12 +2576,12 @@ mod tests {
         );
         // Ids carry the project address, so every example's model source is a
         // distinct node and no two nodes in the blob share an id.
-        assert!(content_of(&loaded, &id_of("drone", "system.hcl")).contains("system "));
+        assert!(content_of(&loaded, &id_of("drone", "main.hcl")).contains("system "));
         let node_list = node_ids(&loaded);
         assert_eq!(
             node_list
                 .iter()
-                .filter(|id| *id == "drone/system.hcl")
+                .filter(|id| *id == "drone/main.hcl")
                 .count(),
             1,
             "{node_list:?}"
@@ -2623,7 +2603,7 @@ mod tests {
         // id does not include the address.
         for project in ["drone", "web-app"] {
             write_file(
-                &dir.path().join(project).join("system.hcl"),
+                &dir.path().join(project).join("main.hcl"),
                 "system \"s\" {}\n",
             );
             write_file(
@@ -2651,7 +2631,7 @@ mod tests {
                 "id {id:?} carries no project address"
             );
         }
-        // system.hcl + views/ + views/main.hcl + docs/ + docs/battery.md
+        // main.hcl + views/ + views/main.hcl + docs/ + docs/battery.md
         assert_eq!(ids.len(), 10, "five entries per project: {ids:?}");
     }
 
@@ -2661,7 +2641,7 @@ mod tests {
         // that starts with `views/` must not make the project's own model
         // source look like a view source.
         let dir = tempfile::tempdir().unwrap();
-        write_file(&dir.path().join("views/system.hcl"), "system \"s\" {}\n");
+        write_file(&dir.path().join("views/main.hcl"), "system \"s\" {}\n");
         write_file(
             &dir.path().join("views/views/inner.hcl"),
             "view \"inner\" {}\n",
@@ -2672,7 +2652,7 @@ mod tests {
         assert_eq!(project_ids(&loaded), vec!["views"]);
         assert_eq!(
             node_ids(&loaded),
-            vec!["views/system.hcl", "views/views", "views/views/inner.hcl"]
+            vec!["views/main.hcl", "views/views", "views/views/inner.hcl"]
         );
     }
 
@@ -2713,13 +2693,7 @@ mod tests {
             &[project("drone")],
             &[
                 dir_node("views", "drone", None, "views"),
-                file_node(
-                    "system.hcl",
-                    "drone",
-                    None,
-                    "system.hcl",
-                    "system \"s\" {}\n",
-                ),
+                file_node("main.hcl", "drone", None, "main.hcl", "system \"s\" {}\n"),
                 file_node(
                     "views/main.hcl",
                     "drone",
@@ -2733,7 +2707,7 @@ mod tests {
         save_vfs(dir.path(), &payload).unwrap();
 
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             "system \"s\" {}\n"
         );
         assert_eq!(
@@ -2788,10 +2762,10 @@ mod tests {
         let trimmed = vfs(
             &[project("drone")],
             &[file_node(
-                "system.hcl",
+                "main.hcl",
                 "drone",
                 None,
-                "system.hcl",
+                "main.hcl",
                 "system \"q\" {}\n",
             )],
         );
@@ -2800,10 +2774,7 @@ mod tests {
         assert!(!dir.path().join("drone/views/main.hcl").exists());
         assert!(!dir.path().join("drone/views").exists());
         assert_eq!(
-            content_of(
-                &load_vfs(dir.path()).unwrap(),
-                &id_of("drone", "system.hcl")
-            ),
+            content_of(&load_vfs(dir.path()).unwrap(), &id_of("drone", "main.hcl")),
             trimmed["nodes"][0]["content"]
         );
     }
@@ -2811,7 +2782,7 @@ mod tests {
     #[test]
     fn save_removes_project_directories_absent_from_the_payload() {
         let dir = data_dir_with_drone();
-        write_file(&dir.path().join("zulu/system.hcl"), "system \"z\" {}\n");
+        write_file(&dir.path().join("zulu/main.hcl"), "system \"z\" {}\n");
 
         save_vfs(dir.path(), &vfs(&[project("drone")], &[])).unwrap();
 
@@ -2849,12 +2820,12 @@ mod tests {
     fn save_skips_files_whose_content_is_unchanged() {
         let dir = data_dir_with_drone();
         let payload = load_vfs(dir.path()).unwrap();
-        let before = mtime_millis(&dir.path().join("drone/system.hcl"));
+        let before = mtime_millis(&dir.path().join("drone/main.hcl"));
 
         save_vfs(dir.path(), &payload).unwrap();
         save_vfs(dir.path(), &payload).unwrap();
 
-        assert_eq!(mtime_millis(&dir.path().join("drone/system.hcl")), before);
+        assert_eq!(mtime_millis(&dir.path().join("drone/main.hcl")), before);
     }
 
     #[test]
@@ -2863,10 +2834,10 @@ mod tests {
         let payload = vfs(
             &[project("drone")],
             &[file_node(
-                "system.hcl",
+                "main.hcl",
                 "drone",
                 None,
-                "system.hcl",
+                "main.hcl",
                 "system \"new\" {}\n",
             )],
         );
@@ -2874,7 +2845,7 @@ mod tests {
         save_vfs(dir.path(), &payload).unwrap();
 
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             "system \"new\" {}\n"
         );
     }
@@ -2888,13 +2859,7 @@ mod tests {
             &vfs(
                 &[project("drone")],
                 &[
-                    file_node(
-                        "system.hcl",
-                        "drone",
-                        None,
-                        "system.hcl",
-                        "system \"s\" {}\n",
-                    ),
+                    file_node("main.hcl", "drone", None, "main.hcl", "system \"s\" {}\n"),
                     dir_node("views", "drone", None, "views"),
                     file_node(
                         "views/main.hcl",
@@ -2911,7 +2876,7 @@ mod tests {
         assert!(dir.path().join("drone/views").is_dir());
         assert_eq!(
             node_ids(&load_vfs(dir.path()).unwrap()),
-            vec!["drone/system.hcl", "drone/views", "drone/views/main.hcl"]
+            vec!["drone/main.hcl", "drone/views", "drone/views/main.hcl"]
         );
     }
 
@@ -2924,13 +2889,7 @@ mod tests {
             &vfs(
                 &[project("drone")],
                 &[
-                    file_node(
-                        "system.hcl",
-                        "drone",
-                        None,
-                        "system.hcl",
-                        "system \"s\" {}\n",
-                    ),
+                    file_node("main.hcl", "drone", None, "main.hcl", "system \"s\" {}\n"),
                     file_node("views", "drone", None, "views", "not a directory\n"),
                 ],
             ),
@@ -2940,7 +2899,7 @@ mod tests {
         assert!(dir.path().join("drone/views").is_file());
         assert_eq!(
             node_ids(&load_vfs(dir.path()).unwrap()),
-            vec!["drone/system.hcl", "drone/views"]
+            vec!["drone/main.hcl", "drone/views"]
         );
     }
 
@@ -3212,7 +3171,7 @@ mod tests {
         let before = project_version(dir.path(), "drone").unwrap();
 
         write_file(
-            &dir.path().join("drone/system.hcl"),
+            &dir.path().join("drone/main.hcl"),
             "system \"changed\" {}\n",
         );
 
@@ -3300,7 +3259,7 @@ mod tests {
             "alice",
             None,
             &[
-                project_file("system.hcl", Some("system \"drone\" {}\n")),
+                project_file("main.hcl", Some("system \"drone\" {}\n")),
                 project_file("views", None),
                 project_file("views/main.hcl", Some("view \"main\" {}\n")),
             ],
@@ -3310,7 +3269,7 @@ mod tests {
         assert_eq!(version.len(), VERSION_LEN);
         assert_eq!(version, project_version(dir.path(), "drone").unwrap());
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             "system \"drone\" {}\n"
         );
         assert_eq!(
@@ -3347,7 +3306,7 @@ mod tests {
     fn write_project_refuses_a_strangers_write_byte_identical() {
         let dir = data_dir_with_drone();
         let locks = crate::locks::LockManager::new();
-        let before = fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let before = fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
 
         assert!(matches!(
             locks.acquire("drone", "alice"),
@@ -3359,14 +3318,14 @@ mod tests {
             "drone",
             "bob",
             None,
-            &[project_file("system.hcl", Some("system \"hijacked\" {}\n"))],
+            &[project_file("main.hcl", Some("system \"hijacked\" {}\n"))],
         );
         assert!(matches!(
             refused,
             Err(WriteProjectError::Locked { ref holder, .. }) if holder == "alice"
         ));
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             before,
             "a refused write must leave the file untouched"
         );
@@ -3378,7 +3337,7 @@ mod tests {
         let locks = crate::locks::LockManager::new();
         let stale = project_version(dir.path(), "drone").unwrap();
         write_file(
-            &dir.path().join("drone/system.hcl"),
+            &dir.path().join("drone/main.hcl"),
             "system \"edited-elsewhere\" {}\n",
         );
         let current = project_version(dir.path(), "drone").unwrap();
@@ -3389,14 +3348,14 @@ mod tests {
             "drone",
             "alice",
             Some(&stale),
-            &[project_file("system.hcl", Some("system \"mine\" {}\n"))],
+            &[project_file("main.hcl", Some("system \"mine\" {}\n"))],
         );
         assert!(matches!(
             refused,
             Err(WriteProjectError::StaleVersion { current: ref on_disk }) if on_disk == &current
         ));
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             "system \"edited-elsewhere\" {}\n"
         );
 
@@ -3408,11 +3367,11 @@ mod tests {
             "drone",
             "alice",
             Some(&current),
-            &[project_file("system.hcl", Some("system \"mine\" {}\n"))],
+            &[project_file("main.hcl", Some("system \"mine\" {}\n"))],
         )
         .unwrap();
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             "system \"mine\" {}\n"
         );
         assert_eq!(version, project_version(dir.path(), "drone").unwrap());
@@ -3423,13 +3382,10 @@ mod tests {
         // The whole-VFS PUT is gone: writing one project must neither touch
         // its siblings nor anything that is not a project.
         let dir = data_dir_with_drone();
-        write_file(
-            &dir.path().join("web-app/system.hcl"),
-            "system \"web\" {}\n",
-        );
+        write_file(&dir.path().join("web-app/main.hcl"), "system \"web\" {}\n");
         write_file(&dir.path().join("notes/scratch.md"), "# scratch\n");
         write_file(&dir.path().join("README.md"), "readme\n");
-        let web_before = fs::read_to_string(dir.path().join("web-app/system.hcl")).unwrap();
+        let web_before = fs::read_to_string(dir.path().join("web-app/main.hcl")).unwrap();
         let locks = crate::locks::LockManager::new();
 
         // A payload that drops every file still only manages `drone`.
@@ -3439,16 +3395,13 @@ mod tests {
             "drone",
             "alice",
             None,
-            &[project_file(
-                "system.hcl",
-                Some("system \"quadcopter\" {}\n"),
-            )],
+            &[project_file("main.hcl", Some("system \"quadcopter\" {}\n"))],
         )
         .unwrap();
 
         assert!(!dir.path().join("drone/views").exists());
         assert_eq!(
-            fs::read_to_string(dir.path().join("web-app/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("web-app/main.hcl")).unwrap(),
             web_before
         );
         assert!(dir.path().join("notes/scratch.md").exists());
@@ -3463,7 +3416,7 @@ mod tests {
     fn write_project_rejects_unwritable_paths() {
         let dir = data_dir_with_drone();
         let locks = crate::locks::LockManager::new();
-        let before = fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let before = fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
 
         for files in [
             vec![project_file("../escape.hcl", Some("x"))],
@@ -3493,7 +3446,7 @@ mod tests {
             );
         }
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             before,
             "refused writes must leave the tree untouched"
         );
@@ -3510,7 +3463,7 @@ mod tests {
                 "../escape",
                 "alice",
                 None,
-                &[project_file("system.hcl", Some("x"))]
+                &[project_file("main.hcl", Some("x"))]
             ),
             Err(WriteProjectError::Unknown(_))
         ));
@@ -3539,14 +3492,14 @@ mod tests {
 
         // … so Bob is refused with Alice named, and the file is untouched
         // since Alice's write.
-        let since_alice = fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let since_alice = fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         let refused = mutate_project(dir.path(), &locks, "drone", "bob", &new_system("another"));
         assert!(matches!(
             refused,
             Err(MutateProjectError::Locked { ref holder }) if holder == "alice"
         ));
         assert_eq!(
-            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             since_alice,
             "a refused mutation must leave the file untouched"
         );
@@ -3623,7 +3576,7 @@ mod tests {
         write_file(&dir.path().join("drone/docs/battery.md"), "# battery\n");
         write_file(&dir.path().join("drone/.hidden"), "x\n");
         std::os::unix::fs::symlink(
-            dir.path().join("drone/system.hcl"),
+            dir.path().join("drone/main.hcl"),
             dir.path().join("drone/linked.hcl"),
         )
         .unwrap();
@@ -3639,7 +3592,7 @@ mod tests {
             by_path.insert(path, entry);
         }
 
-        assert!(matches!(by_path["system.hcl"], &ProjectEntry::File { .. }));
+        assert!(matches!(by_path["main.hcl"], &ProjectEntry::File { .. }));
         assert!(matches!(by_path["views"], &ProjectEntry::Dir { .. }));
         assert!(matches!(by_path["docs"], &ProjectEntry::Dir { .. }));
 
@@ -3701,17 +3654,13 @@ mod tests {
     #[test]
     fn create_project_refuses_an_existing_id_without_touching_it() {
         let dir = data_dir_with_drone();
-        let before = fs::read(dir.path().join("drone/system.hcl")).unwrap();
+        let before = fs::read(dir.path().join("drone/main.hcl")).unwrap();
         let locks = crate::locks::LockManager::new();
 
         let err = create_project(dir.path(), &locks, "drone", "AI").unwrap_err();
 
         assert!(matches!(err, CreateProjectError::Exists(id) if id == "drone"));
-        assert_eq!(
-            fs::read(dir.path().join("drone/system.hcl")).unwrap(),
-            before
-        );
-        assert!(!dir.path().join("drone/main.hcl").exists());
+        assert_eq!(fs::read(dir.path().join("drone/main.hcl")).unwrap(), before);
     }
 
     #[test]
@@ -3767,8 +3716,8 @@ mod tests {
         write_file(&dir.path().join("notes/scratch.md"), "# scratch\n");
         write_file(&dir.path().join("notes/views/only.hcl"), "view \"v\" {}\n");
         write_file(&dir.path().join("notes/.secret.hcl"), "system \"s\" {}\n");
-        write_file(&dir.path().join("bad/system.hcl"), "");
-        fs::write(dir.path().join("bad/system.hcl"), [0xff, 0xfe, 0xfd]).unwrap();
+        write_file(&dir.path().join("bad/main.hcl"), "");
+        fs::write(dir.path().join("bad/main.hcl"), [0xff, 0xfe, 0xfd]).unwrap();
 
         for id in ["notes", "bad"] {
             assert!(
@@ -3826,22 +3775,71 @@ mod tests {
             .unwrap()
             .expect("project");
         let names: Vec<&str> = sources.iter().map(|s| s.filename.as_str()).collect();
-        assert_eq!(
-            names,
-            vec!["docs/battery.md", "system.hcl", "views/main.hcl"]
-        );
+        assert_eq!(names, vec!["docs/battery.md", "main.hcl", "views/main.hcl"]);
         assert_eq!(sources[1].content, "system \"quadcopter\" {}\n");
         assert!(project_sources(dir.path(), "ghost").unwrap().is_none());
+    }
+
+    #[test]
+    fn only_main_hcl_at_the_root_makes_a_project() {
+        let dir = tempfile::tempdir().unwrap();
+        // Another model file name, a nested marker and a views-only tree.
+        write_file(&dir.path().join("old/system.hcl"), "system \"s\" {}\n");
+        write_file(&dir.path().join("deep/sub/main.hcl"), "system \"s\" {}\n");
+        write_file(
+            &dir.path().join("viewsonly/views/main.hcl"),
+            "view \"m\" {}\n",
+        );
+        write_file(&dir.path().join("real/main.hcl"), "system \"s\" {}\n");
+
+        assert_eq!(project_ids(&load_vfs(dir.path()).unwrap()), vec!["real"]);
+        assert!(project_sources(dir.path(), "old").unwrap().is_none());
+        assert!(project_sources(dir.path(), "deep").unwrap().is_none());
+    }
+
+    #[test]
+    fn project_sources_ignores_stray_hcl_files() {
+        let dir = data_dir_with_drone();
+        write_file(&dir.path().join("drone/system.hcl"), "system \"old\" {}\n");
+        write_file(
+            &dir.path().join("drone/infra/main.hcl"),
+            "system \"x\" {}\n",
+        );
+
+        let sources = project_sources(dir.path(), "drone")
+            .unwrap()
+            .expect("project");
+        let names: Vec<&str> = sources.iter().map(|s| s.filename.as_str()).collect();
+        assert_eq!(names, vec!["main.hcl", "views/main.hcl"]);
+    }
+
+    #[test]
+    fn mutate_project_needs_main_hcl() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(&dir.path().join("drone/system.hcl"), "system \"s\" {}\n");
+        let locks = crate::locks::LockManager::new();
+        let op = rhizome_core::mutation::ModelOp::AddSystem {
+            label: "x".to_owned(),
+            full_name: "X".to_owned(),
+        };
+
+        // `system.hcl` alone is not a project, so the project is unknown.
+        let err = mutate_project(dir.path(), &locks, "drone", "AI", &op).unwrap_err();
+        assert!(matches!(err, MutateProjectError::Unknown(id) if id == "drone"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            "system \"s\" {}\n"
+        );
     }
 
     #[test]
     fn create_file_replaces_a_broken_model_whole() {
         let dir = data_dir_with_drone();
         write_file(
-            &dir.path().join("drone/system.hcl"),
+            &dir.path().join("drone/main.hcl"),
             "system \"quadcopter\" {\n  instance \"a\" { source = \"missing\" }\n}\n",
         );
-        let current = std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let current = std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         let version = file_version(&current);
         let locks = crate::locks::LockManager::new();
 
@@ -3851,12 +3849,12 @@ mod tests {
             &locks,
             "drone",
             "alice",
-            "system.hcl",
+            "main.hcl",
             fixed,
             Some(&version),
         )
         .expect("valid content must apply");
-        let stored = std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let stored = std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         assert_eq!(result.version.len(), VERSION_LEN);
         assert_eq!(result.total_lines, stored.lines().count());
         assert!(
@@ -4105,7 +4103,7 @@ mod tests {
         let locks = crate::locks::LockManager::new();
 
         // Breaking the model is refused with diagnostics, file untouched.
-        let before = std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let before = std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         let version = file_version(&before);
         let broken = "system \"quadcopter\" {\n  instance \"a\" { source = \"missing\" }\n}\n";
         let refused = create_file(
@@ -4113,7 +4111,7 @@ mod tests {
             &locks,
             "drone",
             "alice",
-            "system.hcl",
+            "main.hcl",
             broken,
             Some(&version),
         );
@@ -4127,7 +4125,7 @@ mod tests {
             other => panic!("expected Invalid, got {other:?}"),
         }
         assert_eq!(
-            std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
+            std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap(),
             before
         );
 
@@ -4200,10 +4198,10 @@ mod tests {
 
         // `write_project` carries the whole tree (as the browser does),
         // with `docs/race.md` changed to winner-a.
-        let system_before = std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let system_before = std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         let view_before = std::fs::read_to_string(dir.path().join("drone/views/main.hcl")).unwrap();
         let vfs_files = vec![
-            project_file("system.hcl", Some(&system_before)),
+            project_file("main.hcl", Some(&system_before)),
             project_file("views", None),
             project_file("views/main.hcl", Some(&view_before)),
             project_file("docs", None),
@@ -4278,7 +4276,7 @@ mod tests {
         let dir = data_dir_with_drone();
         let locks = crate::locks::LockManager::new();
         let base_project = project_version(dir.path(), "drone").unwrap();
-        let system_before = std::fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap();
+        let system_before = std::fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
         let base_file = file_version(&system_before);
         let view_before = std::fs::read_to_string(dir.path().join("drone/views/main.hcl")).unwrap();
 
@@ -4286,7 +4284,7 @@ mod tests {
         let winner_b = "system \"quadcopter\" {\n  full_name = \"Winner B\"\n}\n";
 
         let vfs_files = vec![
-            project_file("system.hcl", Some(winner_a)),
+            project_file("main.hcl", Some(winner_a)),
             project_file("views", None),
             project_file("views/main.hcl", Some(&view_before)),
         ];
@@ -4315,7 +4313,7 @@ mod tests {
                     &locks_b,
                     "drone",
                     "alice",
-                    "system.hcl",
+                    "main.hcl",
                     winner_b,
                     Some(&base_b),
                 )
@@ -4331,7 +4329,7 @@ mod tests {
                 "exactly one model write must apply: save={save_result:?} generic={generic_result:?}"
             );
 
-            let stored = std::fs::read_to_string(data_dir.join("drone/system.hcl")).unwrap();
+            let stored = std::fs::read_to_string(data_dir.join("drone/main.hcl")).unwrap();
             assert!(
                 stored == winner_a || stored == winner_b,
                 "loser must leave the winner byte-identical, got: {stored:?}"

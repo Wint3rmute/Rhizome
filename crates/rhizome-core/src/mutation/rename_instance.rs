@@ -115,7 +115,7 @@ system "home" {
             "kind": "rename_instance", "path": path, "newLabel": new_label,
         }))
         .expect("op parses");
-        mutate_to_hcl("system.hcl", MODEL, &op).expect("rename applies")
+        mutate_to_hcl("main.hcl", MODEL, &op).expect("rename applies")
     }
 
     fn pairs(result: &MutationResult) -> Vec<(&str, &str)> {
@@ -165,7 +165,7 @@ system "home" {
             "kind": "rename_instance", "path": "home/nope", "newLabel": "x",
         }))
         .expect("op parses");
-        let result = mutate_to_hcl("system.hcl", MODEL, &op).expect("idle");
+        let result = mutate_to_hcl("main.hcl", MODEL, &op).expect("idle");
         assert!(!result.applied);
         assert_eq!(result.component_renames, []);
     }

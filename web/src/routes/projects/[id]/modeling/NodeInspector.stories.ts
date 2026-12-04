@@ -90,7 +90,7 @@ export const AtomicLeaf: Story = {
 };
 
 /**
- * The split itself: attributes that live in `system.hcl` are in one panel,
+ * The split itself: attributes that live in `main.hcl` are in one panel,
  * attributes that live in the open view are in another, and each panel's
  * heading carries a hover popup naming its file.
  */
@@ -122,7 +122,7 @@ export const AttributeScopes: Story = {
     // Both headings say which file they write to, on hover.
     await expect(
       within(component).getByTestId("component-attributes-heading"),
-    ).toHaveAttribute("data-tip", expect.stringContaining("system.hcl"));
+    ).toHaveAttribute("data-tip", expect.stringContaining("main.hcl"));
     await expect(
       within(view).getByTestId("view-attributes-heading"),
     ).toHaveAttribute("data-tip", expect.stringContaining("views/"));

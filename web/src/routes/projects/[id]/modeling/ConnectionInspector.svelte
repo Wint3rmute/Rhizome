@@ -65,7 +65,7 @@
 
   // Which file each panel's attributes are written to, named the way the user
   // would: the model file. The inspector does not know which view is open.
-  const SCOPE_FILE = { model: "system.hcl" };
+  const SCOPE_FILE = { model: "main.hcl" };
 
   let {
     projectId,

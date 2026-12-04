@@ -90,7 +90,7 @@ async function ensurePanesProject(): Promise<Project> {
     await projectStore.deleteProject(stale.id);
   }
   return createProjectWithFiles(PANES_PROJECT_NAME, [
-    { path: "system.hcl", content: PANES_SYSTEM_HCL },
+    { path: "main.hcl", content: PANES_SYSTEM_HCL },
     { path: "views/main.hcl", content: PANES_VIEWS_HCL },
   ]);
 }

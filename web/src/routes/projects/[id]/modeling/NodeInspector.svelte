@@ -55,7 +55,7 @@
   // Which file each panel's attributes are written to, named the way the user
   // would: the model file, or the open view's own file. `<view>` is a
   // placeholder -- the inspector does not know which view is open.
-  const SCOPE_FILE = { component: "system.hcl", view: "views/<view>.hcl" };
+  const SCOPE_FILE = { component: "main.hcl", view: "views/<view>.hcl" };
 
   let {
     componentKey,

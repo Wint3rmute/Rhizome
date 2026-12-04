@@ -195,7 +195,7 @@ test("inventory Delete tab removes systems and components from the model", async
     .poll(
       async () => {
         const files = await storedFiles(page);
-        return files["main.hcl"] ?? files["system.hcl"] ?? "";
+        return files["main.hcl"] ?? files["main.hcl"] ?? "";
       },
       { timeout: 10_000 },
     )
@@ -213,7 +213,7 @@ test("inventory Delete tab removes systems and components from the model", async
     .poll(
       async () => {
         const files = await storedFiles(page);
-        return files["main.hcl"] ?? files["system.hcl"] ?? "";
+        return files["main.hcl"] ?? files["main.hcl"] ?? "";
       },
       { timeout: 10_000 },
     )

@@ -66,6 +66,38 @@ pub struct CompileResult {
 
 // ── compile ───────────────────────────────────────────────────────────────────
 
+/// File name of the project marker: a directory is a Rhizome project if and
+/// only if it directly contains this file (see SPEC.md §1.1).
+pub const PROJECT_MARKER: &str = "main.hcl";
+
+/// Returns `true` when `relative` — a path **relative to the project root** —
+/// is a file that belongs to the project: the [`PROJECT_MARKER`] at the root,
+/// an `.hcl` file under `views/`, or an `.md` file under `docs/`.
+///
+/// Every loader (CLI, LSP, server, book) filters its directory walk through
+/// this predicate, so stray `.hcl` files elsewhere under the root (a
+/// Terraform module, a nested project, a `system.hcl` leftover) are never
+/// compiled. Paths that are absolute or climb out of the root are never
+/// project sources.
+#[must_use]
+pub fn is_project_source(relative: &Path) -> bool {
+    let mut names: Vec<&std::ffi::OsStr> = Vec::new();
+    for component in relative.components() {
+        match component {
+            std::path::Component::Normal(name) => names.push(name),
+            std::path::Component::CurDir => {}
+            _ => return false,
+        }
+    }
+    let extension = relative.extension().and_then(|ext| ext.to_str());
+    match names.as_slice() {
+        [only] => *only == PROJECT_MARKER,
+        [first, ..] if *first == "views" => extension == Some("hcl"),
+        [first, ..] if *first == "docs" => extension == Some("md"),
+        _ => false,
+    }
+}
+
 /// Returns `true` when `filename` names a view/diagram source file.
 ///
 /// View files live under a `views/` directory or are a legacy root-level
@@ -125,7 +157,7 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 /// Parse, merge, resolve, and validate all `sources`.
 ///
 /// Compilation happens in two phases:
-/// 1. The system model sources (`system.hcl`/`main.hcl`, i.e. anything that is
+/// 1. The system model sources (`main.hcl`, i.e. anything that is
 ///    not a view file) are parsed, merged, resolved and validated exactly as
 ///    before. When this phase produces hard errors, phase 2 is skipped.
 /// 2. Each view file (`views/*.hcl` or a root-level `views.hcl`) is parsed
@@ -295,7 +327,7 @@ fn compile_model_sources(
 /// Thin validation layer checking project file structure conventions for MVP.
 ///
 /// To be removed after MVP stage, once we're stable. Emits a blocking error if
-/// multiple files define `system` blocks, requiring the single `system.hcl`
+/// multiple files define `system` blocks, requiring the single `main.hcl`
 /// model file convention.
 fn validate_single_system_model(
     system_files: &[PathBuf],
@@ -310,7 +342,7 @@ fn validate_single_system_model(
         diagnostics.push(Diagnostic::error(
             DiagnosticCode::E000,
             format!(
-                "multiple files define system blocks ({file_list}); system architecture models must be consolidated in a single system model file (e.g. system.hcl)"
+                "multiple files define system blocks ({file_list}); system architecture models must be consolidated in a single system model file (main.hcl)"
             ),
         ));
         true
@@ -528,7 +560,7 @@ system "demo" {}
     fn single_system_model_file_emits_no_system_split_error() {
         let sources = vec![
             Source {
-                filename: "system.hcl".to_string(),
+                filename: "main.hcl".to_string(),
                 content: r#"
 project { name = "single-sys" }
 system "main" {
@@ -614,14 +646,45 @@ system "sys2" {
     // ── source classification ────────────────────────────────────────────
 
     #[test]
+    fn project_sources_are_the_marker_views_and_docs_only() {
+        for yes in [
+            "main.hcl",
+            "./main.hcl",
+            "views/overview.hcl",
+            "views/nested/overview.hcl",
+            "docs/motor.md",
+            "docs/sub/bar.md",
+        ] {
+            assert!(is_project_source(Path::new(yes)), "{yes} belongs");
+        }
+        for no in [
+            "system.hcl",
+            "other.hcl",
+            "views.hcl",
+            "components/sensor.hcl",
+            "sub/main.hcl",
+            "sub/views/overview.hcl",
+            "views/notes.md",
+            "docs/motor.hcl",
+            "README.md",
+            "docs.md",
+            "../main.hcl",
+            "/main.hcl",
+            "",
+        ] {
+            assert!(!is_project_source(Path::new(no)), "{no} is outside");
+        }
+    }
+
+    #[test]
     fn is_view_source_classifies_views_and_legacy_views() {
         assert!(is_view_source("views/overview.hcl"));
         assert!(is_view_source("examples/drone/views/main.hcl"));
         assert!(is_view_source("views.hcl"));
         assert!(is_view_source("examples/drone/views.hcl"));
         assert!(is_view_source("views/views.hcl"));
-        assert!(!is_view_source("system.hcl"));
-        assert!(!is_view_source("examples/drone/system.hcl"));
+        assert!(!is_view_source("main.hcl"));
+        assert!(!is_view_source("examples/drone/main.hcl"));
         assert!(!is_view_source("diagrams.hcl"));
     }
 
@@ -640,7 +703,7 @@ system "sys2" {
         assert!(is_docs_source("examples/software-house/docs/product.md"));
         assert!(is_docs_source("/abs/proj/docs/sub/motor.md"));
         assert!(!is_docs_source("docs/motor.hcl"));
-        assert!(!is_docs_source("system.hcl"));
+        assert!(!is_docs_source("main.hcl"));
         assert!(!is_docs_source("docs.hcl"));
         assert!(!is_docs_source("views/overview.hcl"));
     }
@@ -656,7 +719,7 @@ system "sys2" {
             doc_key_for("proj/docs/sub/motor.md").as_deref(),
             Some("sub/motor")
         );
-        assert_eq!(doc_key_for("system.hcl"), None);
+        assert_eq!(doc_key_for("main.hcl"), None);
         assert_eq!(doc_key_for("docs/motor.hcl"), None);
     }
 
@@ -738,7 +801,7 @@ system "sys2" {
 
     fn model_source(content: &str) -> Source {
         Source {
-            filename: "system.hcl".to_string(),
+            filename: "main.hcl".to_string(),
             content: content.to_string(),
         }
     }

@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryProjectStore } from "./vfsStore";
 import { openProjectFs, type ProjectFs } from "./fs";
-import { primaryHclPath, readProjectSources } from "./compile";
-import type { Dirent } from "./fs";
+import { isProjectSource, readProjectSources } from "./compile";
 import { populateProjectFiles } from "../ProjectState.svelte";
 
 let store: InMemoryProjectStore;
@@ -15,17 +14,31 @@ beforeEach(async () => {
 });
 
 describe("readProjectSources", () => {
-  it("reads every .hcl file, recursively, with its path as filename", async () => {
-    await fs.mkdir("components");
-    await fs.writeFile("components/imu.hcl", 'component "imu" {}');
-    await fs.writeFile("drone.hcl", 'system "drone" {}');
+  it("reads main.hcl and views/ files with their path as filename", async () => {
+    await fs.mkdir("views");
+    await fs.writeFile("views/overview.hcl", 'view "overview" {}');
+    await fs.writeFile("main.hcl", 'system "drone" {}');
 
     const sources = await readProjectSources(fs);
     expect(
       sources.toSorted((a, b) => a.filename.localeCompare(b.filename)),
     ).toEqual([
-      { filename: "components/imu.hcl", content: 'component "imu" {}' },
-      { filename: "drone.hcl", content: 'system "drone" {}' },
+      { filename: "main.hcl", content: 'system "drone" {}' },
+      { filename: "views/overview.hcl", content: 'view "overview" {}' },
+    ]);
+  });
+
+  it("ignores .hcl files that are not part of the project", async () => {
+    await fs.mkdir("components");
+    await fs.mkdir("nested/views", { recursive: true });
+    await fs.writeFile("components/imu.hcl", 'component "imu" {}');
+    await fs.writeFile("system.hcl", 'system "old" {}');
+    await fs.writeFile("nested/main.hcl", 'system "nested" {}');
+    await fs.writeFile("nested/views/v.hcl", 'view "v" {}');
+    await fs.writeFile("main.hcl", 'system "drone" {}');
+
+    expect(await readProjectSources(fs)).toEqual([
+      { filename: "main.hcl", content: 'system "drone" {}' },
     ]);
   });
 
@@ -75,7 +88,7 @@ describe("readProjectSources", () => {
     ]);
   });
 
-  it("returns an empty array when no compilable sources exist", async () => {
+  it("returns an empty array when there is no main.hcl, views or docs", async () => {
     await fs.writeFile("notes.txt", "just some notes");
     expect(await readProjectSources(fs)).toEqual([]);
     const emptyStore = new InMemoryProjectStore();
@@ -86,11 +99,7 @@ describe("readProjectSources", () => {
 
   it("unpacks example diagrams into views/ at the project root without duplicating", async () => {
     const files = [
-      { path: "project.hcl", content: 'project { name = "apollo" }' },
-      {
-        path: "components/mcu.hcl",
-        content: 'component "mcu" { leaf = true }',
-      },
+      { path: "main.hcl", content: 'system "apollo" {}' },
       {
         path: "views/main.hcl",
         content: 'view "main" { system = "apollo" }',
@@ -105,79 +114,53 @@ describe("readProjectSources", () => {
     const projFs = openProjectFs(store, project.id);
     await populateProjectFiles(projFs, files);
 
-    // Root entries should contain project.hcl, components, and views
     const rootEntries = await projFs.readdir(".");
     const rootNames = rootEntries.map((e) => e.name);
-    expect(rootNames).toContain("project.hcl");
-    expect(rootNames).toContain("components");
+    expect(rootNames).toContain("main.hcl");
     expect(rootNames).toContain("views");
     expect(rootNames).not.toContain(".rhizome");
 
-    // Check views contains main.hcl
     const views = await projFs.readdir("views");
     expect(views.map((e) => e.name)).toContain("main.hcl");
 
-    // Check components directory contains mcu.hcl
-    const compEntries = await projFs.readdir("components");
-    expect(compEntries.map((e) => e.name)).toContain("mcu.hcl");
-
-    // Compilation sources include model files and diagram layouts alike,
-    // matching rhizome-core's own file discovery.
+    // Compilation sources are the marker and the diagram layouts, matching
+    // rhizome-core's own file discovery.
     const sources = await readProjectSources(projFs);
-    const filenames = sources.map((s) => s.filename);
-    expect(filenames).toContain("project.hcl");
-    expect(filenames).toContain("components/mcu.hcl");
-    expect(filenames).toContain("views/main.hcl");
+    expect(sources.map((s) => s.filename).toSorted()).toEqual([
+      "main.hcl",
+      "views/main.hcl",
+    ]);
   });
 });
 
-function dirent(path: string, kind: "file" | "directory"): Dirent {
-  return {
-    name: path.split("/").pop() ?? path,
-    path,
-    isFile: () => kind === "file",
-    isDirectory: () => kind === "directory",
-  };
-}
-
-describe("primaryHclPath", () => {
-  it("prefers the canonical system file names, in order", () => {
-    const entries = [
-      dirent("project.hcl", "file"),
-      dirent("main.hcl", "file"),
-      dirent("system.hcl", "file"),
-    ];
-    expect(primaryHclPath(entries)).toBe("system.hcl");
-    expect(primaryHclPath(entries.filter((e) => e.name !== "system.hcl"))).toBe(
+describe("isProjectSource", () => {
+  it("accepts the marker, views/ .hcl files and docs/ .md files", () => {
+    for (const path of [
       "main.hcl",
-    );
+      "views/overview.hcl",
+      "views/nested/overview.hcl",
+      "docs/motor.md",
+      "docs/sub/bar.md",
+    ]) {
+      expect(isProjectSource(path), path).toBe(true);
+    }
   });
 
-  it("never lets the metadata-only project.hcl shadow a real system file", () => {
-    expect(
-      primaryHclPath([
-        dirent("project.hcl", "file"),
-        dirent("systems.hcl", "file"),
-      ]),
-    ).toBe("systems.hcl");
-  });
-
-  it("falls back to the first root-level .hcl file when none is canonical", () => {
-    expect(primaryHclPath([dirent("custom.hcl", "file")])).toBe("custom.hcl");
-  });
-
-  it("ignores diagram layouts, directories and non-.hcl files", () => {
-    expect(
-      primaryHclPath([
-        dirent("views", "directory"),
-        dirent("views/main.hcl", "file"),
-        dirent("notes.md", "file"),
-      ]),
-    ).toBe("main.hcl");
-  });
-
-  it("returns the fallback when the project has no model file at all", () => {
-    expect(primaryHclPath([])).toBe("main.hcl");
-    expect(primaryHclPath([], "seed.hcl")).toBe("seed.hcl");
+  it("rejects everything else, including other root-level .hcl files", () => {
+    for (const path of [
+      "system.hcl",
+      "project.hcl",
+      "views.hcl",
+      "components/imu.hcl",
+      "sub/main.hcl",
+      "sub/views/v.hcl",
+      "views/notes.md",
+      "docs/motor.hcl",
+      "README.md",
+      "../main.hcl",
+      "",
+    ]) {
+      expect(isProjectSource(path), path).toBe(false);
+    }
   });
 });

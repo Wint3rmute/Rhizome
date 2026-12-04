@@ -22,5 +22,5 @@ client, backend services, and infrastructure.
 
 | File          | Contents                                                     |
 | ------------- | ------------------------------------------------------------ |
-| `system.hcl`  | The `buzzvid` system (incl. project metadata) with all components and interfaces |
+| `main.hcl`  | The `buzzvid` system (incl. project metadata) with all components and interfaces |
 | `views.hcl`   | Three view definitions filtering by component scope and tags |

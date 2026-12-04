@@ -127,17 +127,17 @@ describe("TransactionManager", () => {
       label: "create sensor",
       snapshot: () =>
         JSON.stringify({
-          hcl: mem.store.get("system.hcl") ?? "",
+          hcl: mem.store.get("main.hcl") ?? "",
           layout: [...layout.entries()],
         }),
       apply: async () => {
-        const result = await applyModelMutation(mem, "system.hcl", baseline, {
+        const result = await applyModelMutation(mem, "main.hcl", baseline, {
           kind: "create_component",
           label: "sensor",
           leaf: true,
         });
         if (!result.applied || !result.path) return false;
-        baseline = mem.store.get("system.hcl") ?? "";
+        baseline = mem.store.get("main.hcl") ?? "";
         layout.set(result.path, { x: 100, y: 100 });
         return true;
       },
@@ -146,7 +146,7 @@ describe("TransactionManager", () => {
           hcl: string;
           layout: [string, { x: number; y: number }][];
         };
-        await mem.writeFile("system.hcl", parsed.hcl);
+        await mem.writeFile("main.hcl", parsed.hcl);
         baseline = parsed.hcl;
         layout.clear();
         for (const [key, pos] of parsed.layout) layout.set(key, pos);
@@ -157,16 +157,14 @@ describe("TransactionManager", () => {
     expect(baseline).toContain('component "sensor"');
     expect(layout.get("main/sensor")).toEqual({ x: 100, y: 100 });
 
-    // Ctrl+Z undoes both the visual placement and the system.hcl entity.
+    // Ctrl+Z undoes both the visual placement and the main.hcl entity.
     expect(await manager.undo()).toBe(true);
-    expect(mem.store.get("system.hcl") ?? "").not.toContain(
-      'component "sensor"',
-    );
+    expect(mem.store.get("main.hcl") ?? "").not.toContain('component "sensor"');
     expect(layout.has("main/sensor")).toBe(false);
 
     // Ctrl+Y restores both the HCL definition and canvas coordinates.
     expect(await manager.redo()).toBe(true);
-    expect(mem.store.get("system.hcl") ?? "").toContain('component "sensor"');
+    expect(mem.store.get("main.hcl") ?? "").toContain('component "sensor"');
     expect(layout.get("main/sensor")).toEqual({ x: 100, y: 100 });
   });
 
@@ -184,25 +182,25 @@ describe("TransactionManager", () => {
         source: "cpu",
       },
     ] as const) {
-      const seeded = await applyModelMutation(mem, "system.hcl", baseline, op);
+      const seeded = await applyModelMutation(mem, "main.hcl", baseline, op);
       if (!seeded.applied) throw new Error(`seed op failed: ${op.kind}`);
-      baseline = mem.store.get("system.hcl") ?? "";
+      baseline = mem.store.get("main.hcl") ?? "";
     }
 
     const tx = snapshotTransaction({
       label: "delete main/cpu",
-      snapshot: () => mem.store.get("system.hcl") ?? "",
+      snapshot: () => mem.store.get("main.hcl") ?? "",
       apply: async () => {
-        const result = await applyModelMutation(mem, "system.hcl", baseline, {
+        const result = await applyModelMutation(mem, "main.hcl", baseline, {
           kind: "delete_instance",
           path: "main/cpu",
         });
         if (!result.applied) return false;
-        baseline = mem.store.get("system.hcl") ?? "";
+        baseline = mem.store.get("main.hcl") ?? "";
         return true;
       },
       restore: async (snapshot) => {
-        await mem.writeFile("system.hcl", snapshot);
+        await mem.writeFile("main.hcl", snapshot);
         baseline = snapshot;
       },
     });

@@ -86,7 +86,7 @@ test("hiding a connection removes it from the canvas and survives reload", async
     .poll(
       async () => {
         const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
         return model.includes('connection "link-ab"');
       },
       { timeout: 10_000 },
@@ -100,7 +100,7 @@ test("hiding a connection removes it from the canvas and survives reload", async
     .poll(
       async () => {
         const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
         return model.includes('connection "link-bc"');
       },
       { timeout: 10_000 },
@@ -288,7 +288,7 @@ test("Delete on a selected connection hides it instead of removing it", async ({
     .poll(
       async () => {
         const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
         return model.includes('connection "link-hide"');
       },
       { timeout: 10_000 },

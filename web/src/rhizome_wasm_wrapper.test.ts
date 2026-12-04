@@ -27,7 +27,7 @@ describe("rhizome_wasm_wrapper", () => {
   it("compiles and serializes model via WASM", () => {
     const sources = [
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: `project {
   name    = "test-proj"
   version = "1.0.0"
@@ -134,7 +134,7 @@ system "computer-setup" {
 `;
 
     const result = compile_system([
-      { filename: "system.hcl", content: systemHcl },
+      { filename: "main.hcl", content: systemHcl },
       // Zero view blocks -> E016.
       { filename: "views/empty.hcl", content: 'project { name = "x" }' },
       // Two view blocks -> E016.
@@ -175,7 +175,7 @@ system "computer-setup" {
   it("exposes the file and line each diagnostic points at", () => {
     const result = compile_system([
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: 'component "a" { leaf = true }\n\ncomponent "b" {}\n',
       },
       // A file without any `view` block has no block to point at.
@@ -187,7 +187,7 @@ system "computer-setup" {
       },
     ]);
     const w001 = result.diagnostics().find((d) => d.code === "W001");
-    expect(w001?.file).toBe("system.hcl");
+    expect(w001?.file).toBe("main.hcl");
     expect(w001?.line).toBe(3);
     const e016 = result.diagnostics().find((d) => d.code === "E016");
     expect(e016?.file).toBe("views/empty.hcl");
@@ -269,7 +269,7 @@ system "demo" {
   });
 
   it("applies model ops to canonical HCL with logged actions", () => {
-    const addSystem = apply_model_op("system.hcl", "", {
+    const addSystem = apply_model_op("main.hcl", "", {
       kind: "add_system",
       label: "demo",
     });
@@ -279,7 +279,7 @@ system "demo" {
       { op: "add_system", label: "demo", full_name: "" },
     ]);
 
-    const addDef = apply_model_op("system.hcl", addSystem.hcl, {
+    const addDef = apply_model_op("main.hcl", addSystem.hcl, {
       kind: "add_component_definition",
       label: "cpu",
       options: { leaf: true },
@@ -287,7 +287,7 @@ system "demo" {
     expect(addDef.applied).toBe(true);
     if (addDef.hcl === undefined) throw new Error("expected hcl");
 
-    const inst = apply_model_op("system.hcl", addDef.hcl, {
+    const inst = apply_model_op("main.hcl", addDef.hcl, {
       kind: "add_instance",
       parentPath: "demo",
       label: "a",
@@ -297,7 +297,7 @@ system "demo" {
     if (inst.hcl === undefined) throw new Error("expected hcl");
     expect(inst.hcl).toContain('instance "a" { source = "cpu" }');
 
-    const renamed = apply_model_op("system.hcl", inst.hcl, {
+    const renamed = apply_model_op("main.hcl", inst.hcl, {
       kind: "rename_instance",
       path: "demo/a",
       newLabel: "b",
@@ -310,7 +310,7 @@ system "demo" {
 
   it("refuses broken baselines and dangling deletes with diagnostics", () => {
     const broken = apply_model_op(
-      "system.hcl",
+      "main.hcl",
       'system "demo" {\n  this is not valid hcl!!!\n}\n',
       { kind: "add_system", label: "other" },
     );
@@ -319,25 +319,25 @@ system "demo" {
     expect(broken.diagnostics.length).toBeGreaterThan(0);
     expect(broken.diagnostics[0]?.code.startsWith("E")).toBe(true);
 
-    const seed = apply_model_op("system.hcl", "", {
+    const seed = apply_model_op("main.hcl", "", {
       kind: "add_component_definition",
       label: "cpu",
       options: { leaf: true },
     });
     if (seed.hcl === undefined) throw new Error("expected hcl");
-    const sys = apply_model_op("system.hcl", seed.hcl, {
+    const sys = apply_model_op("main.hcl", seed.hcl, {
       kind: "add_system",
       label: "demo",
     });
     if (sys.hcl === undefined) throw new Error("expected hcl");
-    const placed = apply_model_op("system.hcl", sys.hcl, {
+    const placed = apply_model_op("main.hcl", sys.hcl, {
       kind: "add_instance",
       parentPath: "demo",
       label: "a",
       source: "cpu",
     });
     if (placed.hcl === undefined) throw new Error("expected hcl");
-    const dangling = apply_model_op("system.hcl", placed.hcl, {
+    const dangling = apply_model_op("main.hcl", placed.hcl, {
       kind: "delete_component",
       path: "cpu",
     });
@@ -361,7 +361,7 @@ system "demo" {
     // gated kind, so a level change is observable in both directions.
     const gatedWarnings = [
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: `component "fc" {
   leaf = true
 }
@@ -384,7 +384,7 @@ system "drone" {
     // warning level may ever hide.
     const broken = [
       {
-        filename: "system.hcl",
+        filename: "main.hcl",
         content: `component "motor" {
   full_name = "Brushless motor"
 }

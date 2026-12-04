@@ -126,7 +126,7 @@ test("a duplicate connection name is refused in the dialog", async ({
     .poll(
       async () => {
         const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
         return model.includes('connection "test-connection"');
       },
       { timeout: 10_000 },
@@ -148,7 +148,7 @@ test("a duplicate connection name is refused in the dialog", async ({
   await expect(dialog).toBeHidden();
 
   const files = await storedFiles(page);
-  const model = files["main.hcl"] ?? files["system.hcl"] ?? "";
+  const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
   const occurrences = model.split('connection "test-connection"').length - 1;
   expect(occurrences).toBe(1);
 });

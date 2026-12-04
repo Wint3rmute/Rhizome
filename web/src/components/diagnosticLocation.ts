@@ -12,7 +12,7 @@ export interface Locatable {
 export interface DiagnosticLocation {
   file: string;
   line: number | null;
-  /** `system.hcl:14`, or just the path when there is no line. */
+  /** `main.hcl:14`, or just the path when there is no line. */
   label: string;
 }
 

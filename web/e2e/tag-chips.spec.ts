@@ -22,7 +22,7 @@ system "rig" {
 
 async function modelText(page: Page): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["system.hcl"] ?? "";
+  return files["main.hcl"] ?? files["main.hcl"] ?? "";
 }
 
 test("component tags are edited as chips in the Node Inspector", async ({

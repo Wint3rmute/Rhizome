@@ -6,7 +6,11 @@ import {
   get_example_projects,
   serialize_model,
 } from "../rhizome_wasm_wrapper";
-import { readProjectSources, type Source } from "../vfs/compile";
+import {
+  PROJECT_MARKER,
+  readProjectSources,
+  type Source,
+} from "../vfs/compile";
 import {
   applyModelMutation,
   type ModelMutationOp,
@@ -271,7 +275,7 @@ export class WorkspaceHarness {
     active: string;
     selected: string | null;
   }> {
-    const primaryPath = await this.primaryHclFile();
+    const primaryPath = PROJECT_MARKER;
     let primaryContent: string;
     try {
       primaryContent = await this.fs.readFile(primaryPath);
@@ -531,8 +535,9 @@ export class WorkspaceHarness {
       selectedKey,
     );
     if (!applied) {
-      const primary = await this.primaryHclFile();
-      throw new Error(`Component ${selectedKey} not found in ${primary}`);
+      throw new Error(
+        `Component ${selectedKey} not found in ${PROJECT_MARKER}`,
+      );
     }
   }
 
@@ -544,19 +549,5 @@ export class WorkspaceHarness {
   private definitionFor(key: string): string {
     const index = this.#componentKeys.indexOf(key);
     return this.#components[index]?.source ?? key;
-  }
-
-  private async primaryHclFile(): Promise<string> {
-    const entries = await this.fs.readdir(".", { recursive: true });
-    const files = entries.filter(
-      (entry) =>
-        entry.isFile() &&
-        entry.name.endsWith(".hcl") &&
-        !entry.path.startsWith("views/"),
-    );
-    const preferred = ["system.hcl", "systems.hcl", "main.hcl", "project.hcl"]
-      .map((name) => files.find((entry) => entry.name === name))
-      .find((entry) => entry !== undefined);
-    return preferred?.path ?? files[0]?.path ?? "main.hcl";
   }
 }

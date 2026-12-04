@@ -131,7 +131,7 @@ async function ensureProblemsProject(): Promise<Project> {
     await projectStore.deleteProject(stale.id);
   }
   return await createProjectWithFiles(PROBLEMS_PROJECT_NAME, [
-    { path: "broken.hcl", content: BROKEN_HCL },
+    { path: "main.hcl", content: BROKEN_HCL },
     { path: "views/view-broken.hcl", content: BROKEN_VIEW_HCL },
   ]);
 }
@@ -239,7 +239,7 @@ export const WithProblems: Story = {
     // The model file's diagnostics surface as glyph-margin icons: W004 on
     // the system and the definition, W001 on the non-leaf definition.
     await userEvent.click(
-      await canvas.findByRole("button", { name: "broken.hcl" }),
+      await canvas.findByRole("button", { name: "main.hcl" }),
     );
     await waitFor(() => {
       void expect(editorText(editor)).toMatch(/system "broken"/);
