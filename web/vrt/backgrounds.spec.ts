@@ -166,8 +166,12 @@ test("backgrounds background_2 light", async ({ page }, testInfo) => {
   await settleThemeEarly(page);
   const id = await createApollo(page, "VRT backgrounds apollo 2");
   await page.goto(`${APP_URL}/projects/${id}/overview`);
-  await expect(page.getByText(/Completion Breakdown/)).toBeVisible();
+  await expect(page.getByText(/Completion breakdown/)).toBeVisible();
   await expect(page.getByText(/Model fully specified/)).toBeVisible();
+  // The gallery's first view is drawn (reduced motion: it holds there).
+  await expect(
+    page.getByTestId("overview-gallery").locator("svg.diagram-stage"),
+  ).toBeVisible();
   await stabilise(page);
   await expect(page).toHaveScreenshot(snapshotFile, { fullPage: true });
 });

@@ -1,9 +1,19 @@
 <script lang="ts">
+  // The project at a glance, in columns: what the model looks like (a
+  // cycling gallery of its views), what it is made of (the component tree),
+  // and how far along it is (the figures and the completion breakdown).
   import ModelStatsRow from "../../../../components/ModelStatsRow.svelte";
   import CompletionBreakdown from "../../../../components/CompletionBreakdown.svelte";
   import type { CategoryScore } from "../../../../components/CompletionBreakdown.svelte";
   import { getProjectModel } from "../../../../ProjectModel.svelte";
+  import { projectStore } from "../../../../ProjectState.svelte";
+  import { openProjectFs } from "../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
+  import { listRenderableViews } from "../explore/renderableViews";
+  import OverviewComponentTree from "./OverviewComponentTree.svelte";
+  import ViewGallery from "./ViewGallery.svelte";
+
+  let { projectId }: { projectId: string } = $props();
 
   // The compiled model is shared with the status bar and every other page (see
   // ProjectModel.svelte); the warning preset it compiles at is read inside the
@@ -12,13 +22,63 @@
 
   let output = $derived(projectModel.output);
   let model = $derived(projectModel.model);
+  let raw = $derived(projectModel.raw);
   let components = $derived(projectModel.components);
   let systems = $derived(projectModel.systems);
   let score = $derived(projectModel.score);
-  let project = $derived(model ? model.project() : null);
+  let project = $derived(raw?.project);
+  let title = $derived(project?.full_name || project?.name || "");
 
   let leafCount = $derived(components.filter((c) => c.leaf).length);
   let compositeCount = $derived(components.filter((c) => !c.leaf).length);
+
+  // Systems carry their icon only in the raw payload (SystemJS has a label).
+  let treeSystems = $derived(
+    systems.map((system, i) => ({
+      label: system.label,
+      icon: raw?.systems?.[i]?.icon,
+    })),
+  );
+  let treeComponents = $derived(
+    components.map((c) => ({
+      label: c.label,
+      parent_component_index: c.parent_component_index,
+      parent_system_index: c.parent_system_index,
+      icon: c.icon,
+      color: c.color,
+      full_name: c.full_name,
+    })),
+  );
+  let definitionLabels = $derived(
+    (raw?.definitions ?? []).flatMap((i) => {
+      const label = raw?.components?.[i]?.label;
+      return label === undefined ? [] : [label];
+    }),
+  );
+
+  // The views with a picture, re-read whenever the sources change, so a view
+  // saved in Modeling shows up here on the next visit or edit.
+  let views = $state<string[]>([]);
+  let viewsLoaded = $state(false);
+  $effect(() => {
+    const id = projectId;
+    void projectModel.output;
+    let cancelled = false;
+    listRenderableViews(openProjectFs(projectStore, id))
+      .then((entries) => {
+        if (cancelled) return;
+        views = entries.map((entry) => entry.path);
+        viewsLoaded = true;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        views = [];
+        viewsLoaded = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   function catTotal(
     cat: { complete: number; partial: number; incomplete: number } | null,
@@ -66,69 +126,124 @@
   );
 </script>
 
-<div class="flex-1 w-full bg-base-100 flex flex-col min-h-0">
+<div class="flex min-h-0 w-full flex-1 flex-col bg-base-200">
   <div class="flex-1 overflow-y-auto">
     <div
-      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 md:grid-cols-12 gap-6"
+      class="mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8"
     >
-      <!-- Main dashboard -->
-      <main class="md:col-span-12 flex flex-col gap-6">
-        {#if !model}
-          <div class="card" data-tour={TOUR_TARGETS.overview}>
-            <div class="card-body items-center text-center py-16">
-              <div class="text-5xl mb-4">📐</div>
-              <h2 class="card-title text-base-content">No model loaded</h2>
-              <p class="text-base-content/60 text-sm">
-                Open the editor and write some HCL to see your system overview
-                here.
-              </p>
-              {#if output && output.error_count() > 0}
-                <div class="alert alert-error alert-soft mt-4 text-left">
-                  {output.error_count()} compilation error(s) — see the status bar
-                  below.
-                </div>
-              {/if}
-            </div>
+      {#if !model}
+        <div class="card" data-tour={TOUR_TARGETS.overview}>
+          <div class="card-body items-center py-16 text-center">
+            <h2 class="card-title text-base-content">No model loaded</h2>
+            <p class="text-sm text-muted">
+              Open the editor and write some HCL to see your system overview
+              here.
+            </p>
+            {#if output && output.error_count() > 0}
+              <div class="alert alert-error alert-soft mt-4 text-left">
+                {output.error_count()} compilation error(s). See the status bar below.
+              </div>
+            {/if}
           </div>
-        {:else}
-          <!-- ── Project header ── -->
-          {#if project && project.name}
-            <div class="card">
-              <div
-                class="card-body py-4 px-6 flex-row items-center gap-4 flex-wrap"
-              >
-                <div>
-                  <h1 class="text-2xl font-bold text-base-content">
-                    {project.name}
-                  </h1>
-                  {#if project.version}
-                    <span class="text-sm text-base-content/60">
-                      v{project.version}
-                    </span>
-                  {/if}
-                </div>
-                {#if project.authors.length > 0}
-                  <div class="ml-auto flex gap-2 flex-wrap">
-                    {#each project.authors as author, i (i)}
-                      <div
-                        class="badge badge-outline badge-sm normal-case text-base-content/70"
-                      >
-                        {author}
-                      </div>
-                    {/each}
-                  </div>
+        </div>
+      {:else}
+        <!-- ── Project header ── -->
+        {#if title}
+          <header
+            class="flex flex-wrap items-end gap-x-6 gap-y-3"
+            data-testid="overview-header"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="badge badge-sm">Project</span>
+                {#if project?.version}
+                  <span
+                    class="badge badge-sm badge-ghost normal-case tabular-nums"
+                  >
+                    v{project.version}
+                  </span>
                 {/if}
               </div>
+              <h1
+                class="mt-2 text-[28px] leading-9 font-semibold tracking-[-0.018em] text-base-content"
+              >
+                {title}
+              </h1>
+              {#if project?.description}
+                <p class="mt-1 max-w-3xl text-[17px] leading-7 text-muted">
+                  {project.description}
+                </p>
+              {/if}
             </div>
-          {/if}
+            {#if project?.authors && project.authors.length > 0}
+              <div class="flex flex-wrap gap-2">
+                {#each project.authors as author, i (i)}
+                  <span class="badge badge-sm badge-outline normal-case">
+                    {author}
+                  </span>
+                {/each}
+              </div>
+            {/if}
+          </header>
+        {/if}
 
-          <!-- ── Stats row ── -->
-          <!-- Carries the tour's `overview` anchor: unlike the header card
-             above (which only renders for a named project), this row mounts
-             for every compiled model, so the guided tour's Overview stop
-             always has a target to resolve. -->
-          <div data-tour={TOUR_TARGETS.overview}>
+        <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+          <!-- ── What it looks like ── -->
+          <!-- Carries the tour's `overview` anchor: the gallery mounts for every
+             compiled model (with an empty state when there are no views), at
+             the top of the page, so the Overview stop always has a target in
+             view. -->
+          <div
+            class="flex h-[34rem] flex-col lg:col-span-8"
+            data-tour={TOUR_TARGETS.overview}
+          >
+            <ViewGallery {projectId} {views} loaded={viewsLoaded} />
+          </div>
+
+          <!-- ── What it is made of ── -->
+          <section
+            class="card flex h-[34rem] flex-col overflow-hidden lg:col-span-4"
+            aria-labelledby="overview-components-title"
+          >
+            <header
+              class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
+            >
+              <h2
+                id="overview-components-title"
+                class="font-mono text-xs font-medium tracking-[0.06em] uppercase"
+              >
+                Components
+              </h2>
+              <span class="ml-auto font-mono text-xs text-muted tabular-nums">
+                {components.length}
+              </span>
+            </header>
+            <div class="min-h-0 flex-1 overflow-y-auto p-3">
+              <OverviewComponentTree
+                {projectId}
+                systems={treeSystems}
+                components={treeComponents}
+                {raw}
+                {definitionLabels}
+              />
+            </div>
+          </section>
+
+          <!-- ── How far along it is ── -->
+          <div class="lg:col-span-8">
+            <CompletionBreakdown
+              {overallPct}
+              {completeTotal}
+              {grandTotal}
+              components={toCat(score?.components)}
+              ports={toCat(score?.ports)}
+              connections={toCat(score?.connections)}
+              messages={toCat(score?.messages)}
+            />
+          </div>
+          <div class="lg:col-span-4">
             <ModelStatsRow
+              vertical
               systemCount={systems.length}
               componentCount={components.length}
               {leafCount}
@@ -140,88 +255,8 @@
               {overallPct}
             />
           </div>
-
-          <!-- ── Completion breakdown ── -->
-          <CompletionBreakdown
-            {overallPct}
-            {completeTotal}
-            {grandTotal}
-            components={toCat(score?.components)}
-            ports={toCat(score?.ports)}
-            connections={toCat(score?.connections)}
-            messages={toCat(score?.messages)}
-          />
-
-          <!-- ── Components table ── -->
-          {#if components.length > 0}
-            <div class="card">
-              <div class="card-body">
-                <h2 class="card-title text-base-content mb-2">Components</h2>
-                <div class="overflow-x-auto">
-                  <table class="table table-sm">
-                    <thead>
-                      <tr class="text-base-content/60 border-base-300">
-                        <th>Label</th>
-                        <th>Level</th>
-                        <th>Type</th>
-                        <th>Full name</th>
-                        <th>Tags</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each components as comp, i (i)}
-                        <tr class="border-base-300 hover:bg-sunken">
-                          <td class="font-mono text-primary text-sm">
-                            {comp.label}
-                          </td>
-                          <td>
-                            <span class="badge badge-sm">
-                              L{comp.level}
-                            </span>
-                          </td>
-                          <td>
-                            {#if comp.leaf}
-                              <span
-                                class="badge badge-sm badge-outline text-base-content/70"
-                              >
-                                atomic
-                              </span>
-                            {:else}
-                              <span
-                                class="badge badge-sm badge-outline text-base-content/60"
-                              >
-                                composite
-                              </span>
-                            {/if}
-                          </td>
-                          <td
-                            class="text-base-content/70 text-sm max-w-xs truncate"
-                          >
-                            {#if comp.full_name}
-                              {comp.full_name}
-                            {:else}
-                              <span class="text-base-content/40 italic">—</span>
-                            {/if}
-                          </td>
-                          <td>
-                            <div class="flex gap-1 flex-wrap">
-                              {#each comp.tags as tag, j (j)}
-                                <span class="badge badge-sm normal-case">
-                                  {tag}
-                                </span>
-                              {/each}
-                            </div>
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          {/if}
-        {/if}
-      </main>
+        </div>
+      {/if}
     </div>
   </div>
 </div>

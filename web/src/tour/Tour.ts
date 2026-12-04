@@ -58,9 +58,9 @@ export function tourSteps(projectId: string): OnboardingStep[] {
     {
       id: "tour-overview-preview",
       title: "Up next: Overview",
-      description: `First, let's open the Overview page — component counts,
-        completion score and diagnostics for the whole system, all in one
-        place.`,
+      description: `First, let's open the Overview page — your views, the
+        component tree and the completion score for the whole system, all in
+        one place.`,
       target: "navOverview",
       placement: "bottom",
       href: page(projectId, "overview"),
@@ -68,9 +68,13 @@ export function tourSteps(projectId: string): OnboardingStep[] {
     {
       id: "tour-overview",
       title: "Overview",
-      description: `The model at a glance: component counts, completion score
-        and diagnostics for the whole system.`,
+      description: `The model at a glance: its views cycle here (open one in
+        Modeling from the gallery), beside the component tree, the counts and
+        the completion score.`,
       target: "overview",
+      // The gallery is too tall for a card above or below it on a laptop
+      // screen; beside it, the card covers the component tree instead.
+      placement: "right-start",
       href: page(projectId, "overview"),
     },
     {

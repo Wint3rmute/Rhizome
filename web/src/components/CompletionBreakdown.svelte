@@ -60,7 +60,7 @@
 
 <div class="card">
   <div class="card-body">
-    <h2 class="card-title text-base-content mb-6">Completion Breakdown</h2>
+    <h2 class="card-title text-base-content mb-6">Completion breakdown</h2>
 
     <!-- Radial summary -->
     <div

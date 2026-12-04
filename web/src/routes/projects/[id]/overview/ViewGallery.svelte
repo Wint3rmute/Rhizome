@@ -1,0 +1,303 @@
+<script lang="ts">
+  // The Overview's view gallery: a read-only, flat 2D picture of each
+  // defined view, cycling on its own. The picture is the shared read-only
+  // DiagramViewer (the same scene Explore draws, tweening between views).
+  // Prev/next and play/pause move it by hand, and "Open view" takes the
+  // shown view to Modeling.
+  //
+  // It holds while the pointer or keyboard focus is inside, so a view being
+  // read never slides away, and never cycles on its own under reduced
+  // motion (see `galleryAutoplays`).
+  import { resolve } from "$app/paths";
+  import { prefersReducedMotion } from "svelte/motion";
+  import Icon from "../../../../components/Icon.svelte";
+  import EmptyState from "../../../../components/EmptyState.svelte";
+  import { builtin, ICON_STROKE_EMPHASIS } from "../../../../iconHelper";
+  import DiagramViewer from "../modeling/DiagramViewer.svelte";
+  import {
+    GALLERY_INTERVAL_MS,
+    galleryAutoplays,
+    stepGallery,
+  } from "./gallery";
+
+  let {
+    projectId,
+    views,
+    loaded = true,
+    intervalMs = GALLERY_INTERVAL_MS,
+  }: {
+    projectId: string;
+    /** Paths relative to `views/` of the views that have a picture. */
+    views: readonly string[];
+    /** False until the view list has been read, so no empty state flashes. */
+    loaded?: boolean;
+    /** How long each view stays up while the gallery plays. */
+    intervalMs?: number;
+  } = $props();
+
+  const prevIcon = builtin("chevron-left");
+  const nextIcon = builtin("chevron-right");
+  const playIcon = builtin("play");
+  const pauseIcon = builtin("pause");
+  const openIcon = builtin("square-arrow-up-right");
+  const emptyIcon = builtin("layers");
+
+  let index = $state(0);
+  let playing = $state(true);
+  let hovered = $state(false);
+  let focused = $state(false);
+
+  // A view list that shrank (a view deleted elsewhere) must not leave the
+  // index pointing past its end.
+  let current = $derived(
+    views.length === 0 ? 0 : Math.min(index, views.length - 1),
+  );
+  let path = $derived(views[current] ?? null);
+  let name = $derived(path?.replace(/\.hcl$/, "") ?? "");
+  let many = $derived(views.length > 1);
+
+  let autoplaying = $derived(
+    galleryAutoplays({
+      playing,
+      paused: hovered || focused,
+      reducedMotion: prefersReducedMotion.current,
+      count: views.length,
+    }),
+  );
+
+  // One timer per shown view: a manual step restarts the countdown, and
+  // pausing drops it (the next view gets a full interval on resume).
+  $effect(() => {
+    if (!autoplaying) return;
+    const shown = current;
+    const count = views.length;
+    const timer = setTimeout(() => {
+      index = stepGallery(shown, 1, count);
+    }, intervalMs);
+    return () => clearTimeout(timer);
+  });
+
+  function step(delta: number) {
+    index = stepGallery(current, delta, views.length);
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (!many) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      step(1);
+    }
+  }
+
+  // The scene fits a view when it is shown, not when its frame changes size,
+  // so a resized window would leave the picture off-centre: refit once the
+  // frame has settled.
+  let viewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
+  let stageWidth = $state(0);
+  let stageHeight = $state(0);
+  let fittedSize = "";
+  $effect(() => {
+    const size = `${String(stageWidth)}x${String(stageHeight)}`;
+    if (stageWidth === 0 || stageHeight === 0) return;
+    if (fittedSize === "") {
+      fittedSize = size;
+      return;
+    }
+    if (size === fittedSize) return;
+    const timer = setTimeout(() => {
+      fittedSize = size;
+      viewer?.zoomToFill();
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+
+  let openHref = $derived(
+    path
+      ? resolve("/projects/[id]/modeling/[...view]", {
+          id: projectId,
+          view: path,
+        })
+      : null,
+  );
+</script>
+
+<section
+  class="card flex min-h-[26rem] flex-col overflow-hidden"
+  aria-roledescription="carousel"
+  aria-label="View gallery"
+  data-testid="overview-gallery"
+  onpointerenter={() => (hovered = true)}
+  onpointerleave={() => (hovered = false)}
+  onfocusin={() => (focused = true)}
+  onfocusout={(event) => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node && event.currentTarget.contains(next))) {
+      focused = false;
+    }
+  }}
+>
+  <header
+    class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
+  >
+    <span class="font-mono text-xs font-medium tracking-[0.06em] uppercase">
+      Views
+    </span>
+    {#if path}
+      <span
+        class="min-w-0 truncate font-mono text-[13px] text-base-content"
+        data-testid="gallery-view-name"
+        aria-live={autoplaying ? "off" : "polite"}
+      >
+        {name}
+      </span>
+      {#if many}
+        <span
+          class="ml-auto shrink-0 font-mono text-xs text-muted tabular-nums"
+          data-testid="gallery-counter"
+        >
+          {current + 1} / {views.length}
+        </span>
+      {/if}
+    {/if}
+  </header>
+
+  <div
+    class="relative flex min-h-0 flex-1 overflow-hidden bg-base-200"
+    bind:clientWidth={stageWidth}
+    bind:clientHeight={stageHeight}
+    role="group"
+    aria-roledescription="slide"
+    aria-label={path ? `View ${name}` : "No views"}
+  >
+    {#if path}
+      <DiagramViewer
+        bind:this={viewer}
+        {projectId}
+        diagramPath={path}
+        gridVisible
+      />
+      {#if autoplaying}
+        <!-- Time left on this view: refills for each view and each resume. -->
+        {#key `${current}:${String(autoplaying)}`}
+          <div
+            class="gallery-progress absolute bottom-0 left-0 h-0.5 bg-line-strong"
+            style="animation-duration: {intervalMs}ms"
+            aria-hidden="true"
+          ></div>
+        {/key}
+      {/if}
+    {:else if loaded}
+      <div class="flex flex-1 items-center justify-center p-6">
+        <EmptyState
+          icon={emptyIcon}
+          title="No views yet"
+          description="Place components on a view in Modeling and it shows up here."
+          testid="gallery-empty"
+        >
+          {#snippet actions()}
+            <a
+              class="btn btn-sm"
+              href={resolve("/projects/[id]/modeling/[...view]", {
+                id: projectId,
+                view: "",
+              })}
+            >
+              Open Modeling
+            </a>
+          {/snippet}
+        </EmptyState>
+      </div>
+    {/if}
+  </div>
+
+  {#if path}
+    <footer
+      class="relative z-10 flex h-9 shrink-0 items-stretch border-t border-base-300 bg-base-100"
+    >
+      {#if many}
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          aria-label="Previous view"
+          title="Previous view (←)"
+          aria-keyshortcuts="ArrowLeft"
+          onclick={() => step(-1)}
+          {onkeydown}
+        >
+          <Icon
+            icon={prevIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          aria-label={playing ? "Pause gallery" : "Play gallery"}
+          title={playing ? "Pause gallery" : "Play gallery"}
+          aria-pressed={!playing}
+          onclick={() => (playing = !playing)}
+          {onkeydown}
+        >
+          <Icon
+            icon={playing ? pauseIcon : playIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          aria-label="Next view"
+          title="Next view (→)"
+          aria-keyshortcuts="ArrowRight"
+          onclick={() => step(1)}
+          {onkeydown}
+        >
+          <Icon
+            icon={nextIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        </button>
+      {/if}
+      {#if openHref}
+        <a
+          class="btn btn-primary btn-sm ml-auto h-full"
+          href={openHref}
+          data-testid="gallery-open-view"
+          {onkeydown}
+        >
+          <Icon
+            icon={openIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+          Open view
+        </a>
+      {/if}
+    </footer>
+  {/if}
+</section>
+
+<style>
+  .gallery-progress {
+    width: 0;
+    animation-name: gallery-progress;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  @keyframes gallery-progress {
+    to {
+      width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gallery-progress {
+      display: none;
+    }
+  }
+</style>

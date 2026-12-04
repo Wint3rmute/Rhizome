@@ -123,6 +123,13 @@ export interface DefinitionOption {
  * rhizome-core's serializer is the source of truth for the rest.
  */
 export interface RawModelPayload {
+  project?: {
+    name?: string;
+    full_name?: string;
+    description?: string;
+    version?: string;
+    authors?: string[];
+  };
   systems?: {
     label: string;
     full_name?: string;

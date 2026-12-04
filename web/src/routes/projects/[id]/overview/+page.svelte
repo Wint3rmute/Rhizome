@@ -5,4 +5,4 @@
   let { data }: PageProps = $props();
 </script>
 
-<Overview />
+<Overview projectId={data.projectId} />

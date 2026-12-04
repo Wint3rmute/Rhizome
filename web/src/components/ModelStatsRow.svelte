@@ -18,6 +18,8 @@
     connectionCount: number;
     connectionsPct: number;
     overallPct: number;
+    /** Stack the figures in one column (a sidebar) instead of a row. */
+    vertical?: boolean;
   }
 
   let {
@@ -30,13 +32,20 @@
     connectionCount,
     connectionsPct,
     overallPct,
+    vertical = false,
   }: Props = $props();
 </script>
 
-<div class="stats stats-vertical sm:stats-horizontal shadow bg-base-200 w-full">
+<!-- Structure is hairlines, not shadows; the figures carry no colour of
+     their own (only the completion verdict does). -->
+<div
+  class="stats stats-vertical w-full border border-base-300 bg-base-100 {vertical
+    ? ''
+    : 'sm:stats-horizontal'}"
+>
   <div class="stat">
-    <div class="stat-figure text-info">
-      <Icon icon={systemsIcon} class="h-8 w-8" />
+    <div class="stat-figure text-muted">
+      <Icon icon={systemsIcon} class="h-6 w-6" />
     </div>
     <div class="stat-title text-base-content/60">Systems</div>
     <div class="stat-value text-base-content">{systemCount}</div>
@@ -46,8 +55,8 @@
   </div>
 
   <div class="stat">
-    <div class="stat-figure text-primary">
-      <Icon icon={componentsIcon} class="h-8 w-8" />
+    <div class="stat-figure text-muted">
+      <Icon icon={componentsIcon} class="h-6 w-6" />
     </div>
     <div class="stat-title text-base-content/60">Components</div>
     <div class="stat-value text-base-content">{componentCount}</div>
@@ -57,8 +66,8 @@
   </div>
 
   <div class="stat">
-    <div class="stat-figure text-secondary">
-      <Icon icon={portsIcon} class="h-8 w-8" />
+    <div class="stat-figure text-muted">
+      <Icon icon={portsIcon} class="h-6 w-6" />
     </div>
     <div class="stat-title text-base-content/60">Ports</div>
     <div class="stat-value text-base-content">{portCount}</div>
@@ -66,8 +75,8 @@
   </div>
 
   <div class="stat">
-    <div class="stat-figure text-accent">
-      <Icon icon={connectionsIcon} class="h-8 w-8" />
+    <div class="stat-figure text-muted">
+      <Icon icon={connectionsIcon} class="h-6 w-6" />
     </div>
     <div class="stat-title text-base-content/60">Connections</div>
     <div class="stat-value text-base-content">{connectionCount}</div>
@@ -75,8 +84,8 @@
   </div>
 
   <div class="stat">
-    <div class="stat-figure text-success-ink">
-      <Icon icon={completionIcon} class="h-8 w-8" />
+    <div class="stat-figure text-muted">
+      <Icon icon={completionIcon} class="h-6 w-6" />
     </div>
     <div class="stat-title text-base-content/60">Completion</div>
     <div
