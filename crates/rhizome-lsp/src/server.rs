@@ -8,28 +8,23 @@ use lsp_server::{Connection, Message, Notification, Request};
 use lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     InitializeParams, PublishDiagnosticsParams, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind,
+    TextDocumentSyncKind, notification::PublishDiagnostics,
 };
 
-use crate::{compile_with_overlay, diagnostics_for_file, file_lines, format, hover, line_text_at};
+use crate::{compile_with_overlay, file_lines, format, hover, line_text_at};
 
 /// Convert an LSP file URI to a filesystem path.
 #[must_use]
 pub fn uri_to_path(uri: &lsp_types::Url) -> Option<PathBuf> {
-    let path = url::Url::parse(uri.as_str())
+    uri.to_file_path()
+        .inspect_err(|()| tracing::debug!(%uri, "ignoring URI that is not a local file path"))
         .ok()
-        .and_then(|url| url.to_file_path().ok());
-    if path.is_none() {
-        tracing::debug!(%uri, "ignoring URI that is not a local file path");
-    }
-    path
 }
 
 /// Convert a filesystem path to an LSP file URI.
 #[must_use]
 pub fn path_to_uri(path: &Path) -> Option<lsp_types::Url> {
-    let url = url::Url::from_file_path(path).ok()?;
-    lsp_types::Url::parse(url.as_str()).ok()
+    lsp_types::Url::from_file_path(path).ok()
 }
 
 /// Workspace root from LSP initialize params, falling back to `cwd`.
@@ -72,56 +67,6 @@ fn buffer_or_disk(open: &HashMap<PathBuf, String>, path: &Path) -> Option<String
             .inspect_err(|err| tracing::warn!(path = %path.display(), %err, "cannot read file"))
             .ok()
     })
-}
-
-/// Recompile and publish diagnostics for every open file plus every file that
-/// has diagnostics (so closed files with errors still surface, and fixed
-/// files clear).
-fn publish_all(
-    connection: &Connection,
-    root: &Path,
-    open: &HashMap<PathBuf, String>,
-    warning_level: rhizome_core::WarningLevel,
-) {
-    let diagnostics = compile_with_overlay(root, open, warning_level);
-    let grouped = crate::group_diagnostics_by_file(&diagnostics);
-
-    let mut paths: HashSet<PathBuf> = open.keys().cloned().collect();
-    paths.extend(grouped.keys().cloned());
-
-    let mut paths: Vec<PathBuf> = paths.into_iter().collect();
-    paths.sort();
-
-    for path in paths {
-        let Some(uri) = path_to_uri(&path) else {
-            continue;
-        };
-        let lines = file_lines(&path, open);
-        let get_line_text = |line: u32| lines.as_ref().and_then(|known| line_text_at(known, line));
-        let empty = Vec::new();
-        let file_diagnostics = grouped.get(&path).map_or(empty.as_slice(), Vec::as_slice);
-        let owned: Vec<rhizome_core::Diagnostic> = file_diagnostics
-            .iter()
-            .map(|diagnostic| (*diagnostic).clone())
-            .collect();
-        let published = diagnostics_for_file(&owned, &path, get_line_text);
-        let params = PublishDiagnosticsParams {
-            uri,
-            diagnostics: published,
-            version: None,
-        };
-        let notification = Notification {
-            method: String::from("textDocument/publishDiagnostics"),
-            params: serde_json::to_value(params).unwrap_or(serde_json::Value::Null),
-        };
-        if connection
-            .sender
-            .send(Message::Notification(notification))
-            .is_err()
-        {
-            break;
-        }
-    }
 }
 
 /// Handle one `textDocument/didOpen`: track the buffer, recompile.
@@ -175,6 +120,23 @@ fn handle_did_close(
 /// fails.
 pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Result<()> {
     let (connection, io_threads) = Connection::stdio();
+    // `serve` consumes the connection: its sender must be dropped before the
+    // join, or the writer thread waits for more messages forever.
+    serve(connection, warning_level)?;
+    io_threads.join()?;
+    Ok(())
+}
+
+/// Serve one client over `connection`: initialize, then handle messages
+/// until `shutdown` + `exit`.
+///
+/// # Errors
+///
+/// Returns an error when initialization or the message loop fails.
+pub fn serve(
+    connection: Connection,
+    warning_level: rhizome_core::WarningLevel,
+) -> anyhow::Result<()> {
     let capabilities = serde_json::to_value(ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
@@ -190,26 +152,131 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
     let root = workspace_root(&params);
     tracing::info!(root = %root.display(), "LSP server initialized");
 
-    let mut open: HashMap<PathBuf, String> = HashMap::new();
-    publish_all(&connection, &root, &open, warning_level);
+    let mut server = Server {
+        connection,
+        root,
+        warning_level,
+        open: HashMap::new(),
+        published: HashSet::new(),
+    };
+    server.publish_all();
+    server.run()
+}
 
-    for message in &connection.receiver {
-        match message {
-            Message::Request(request) => {
-                if connection.handle_shutdown(&request)? {
-                    break;
+/// State of one client session.
+struct Server {
+    /// The client connection.
+    connection: Connection,
+    /// The project root (the client's workspace folder).
+    root: PathBuf,
+    /// Warning level diagnostics are compiled at.
+    warning_level: rhizome_core::WarningLevel,
+    /// Open editor buffers, by path; they shadow the files on disk.
+    open: HashMap<PathBuf, String>,
+    /// Files whose last publish carried diagnostics. They are published again
+    /// on the next pass, even when empty, so the client clears fixed files.
+    published: HashSet<PathBuf>,
+}
+
+impl Server {
+    /// Handle messages until `shutdown` + `exit`.
+    fn run(mut self) -> anyhow::Result<()> {
+        while let Ok(message) = self.connection.receiver.recv() {
+            match message {
+                Message::Request(request) => {
+                    if self.connection.handle_shutdown(&request)? {
+                        break;
+                    }
+                    handle_request(
+                        &self.connection,
+                        request,
+                        &self.root,
+                        &self.open,
+                        self.warning_level,
+                    );
                 }
-                handle_request(&connection, request, &root, &open, warning_level);
+                Message::Response(_) => {}
+                Message::Notification(notification) => self.handle_notification(notification),
             }
-            Message::Response(_) => {}
-            Message::Notification(notification) => {
-                handle_notification(&connection, notification, &root, &mut open, warning_level);
+        }
+        Ok(())
+    }
+
+    /// Route one notification; recompile after anything that changes buffers.
+    fn handle_notification(&mut self, notification: Notification) {
+        let changed = match notification.method.as_str() {
+            "textDocument/didOpen" => {
+                handle_did_open(notification.params, &mut self.open).is_some()
             }
+            "textDocument/didChange" => {
+                handle_did_change(notification.params, &mut self.open).is_some()
+            }
+            "textDocument/didClose" => {
+                handle_did_close(notification.params, &mut self.open).is_some()
+            }
+            // Saving changes nothing in the overlay, but files on disk may
+            // have changed meanwhile.
+            "textDocument/didSave" => true,
+            _ => false,
+        };
+        if changed {
+            self.publish_all();
         }
     }
 
-    io_threads.join()?;
-    Ok(())
+    /// Recompile and publish diagnostics for every open file, every file that
+    /// has diagnostics, and every file that had some last time (so closed
+    /// files with errors still surface, and fixed files clear).
+    fn publish_all(&mut self) {
+        let diagnostics = compile_with_overlay(&self.root, &self.open, self.warning_level);
+        let grouped = crate::group_diagnostics_by_file(&diagnostics);
+
+        let mut paths: Vec<&PathBuf> = self
+            .open
+            .keys()
+            .chain(grouped.keys())
+            .chain(&self.published)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        paths.sort();
+
+        for path in paths {
+            let Some(uri) = path_to_uri(path) else {
+                continue;
+            };
+            let lines = file_lines(path, &self.open);
+            let published = grouped
+                .get(path)
+                .into_iter()
+                .flatten()
+                .filter_map(|diagnostic| {
+                    let line_text = diagnostic
+                        .line
+                        .and_then(|line| line_text_at(lines.as_deref()?, line));
+                    crate::diagnostic_to_lsp(diagnostic, line_text.as_deref())
+                })
+                .collect();
+            let params = PublishDiagnosticsParams {
+                uri,
+                diagnostics: published,
+                version: None,
+            };
+            let notification = Notification::new(
+                <PublishDiagnostics as lsp_types::notification::Notification>::METHOD.to_owned(),
+                params,
+            );
+            if self
+                .connection
+                .sender
+                .send(Message::Notification(notification))
+                .is_err()
+            {
+                break;
+            }
+        }
+        self.published = grouped.into_keys().collect();
+    }
 }
 
 /// Dispatch one request to its handler; unknown methods get `MethodNotFound`.
@@ -364,37 +431,6 @@ fn respond_method_not_found(connection: &Connection, request: Request) {
     let _ignored = connection.sender.send(Message::Response(response));
 }
 
-/// Route one notification; recompile after anything that changes buffers.
-fn handle_notification(
-    connection: &Connection,
-    notification: Notification,
-    root: &Path,
-    open: &mut HashMap<PathBuf, String>,
-    warning_level: rhizome_core::WarningLevel,
-) {
-    match notification.method.as_str() {
-        "textDocument/didOpen" => {
-            if handle_did_open(notification.params, open).is_some() {
-                publish_all(connection, root, open, warning_level);
-            }
-        }
-        "textDocument/didChange" => {
-            if handle_did_change(notification.params, open).is_some() {
-                publish_all(connection, root, open, warning_level);
-            }
-        }
-        "textDocument/didClose" => {
-            if handle_did_close(notification.params, open).is_some() {
-                publish_all(connection, root, open, warning_level);
-            }
-        }
-        "textDocument/didSave" => {
-            publish_all(connection, root, open, warning_level);
-        }
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,5 +457,125 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(workspace_root(&params), PathBuf::from("/proj"));
+    }
+
+    /// Client side of an in-memory session with a server running [`serve`]
+    /// on its own thread.
+    struct Client {
+        /// The client's end of the in-memory connection.
+        connection: Connection,
+        /// The server thread, joined by [`Client::shutdown`].
+        server: std::thread::JoinHandle<anyhow::Result<()>>,
+    }
+
+    impl Client {
+        /// Start a server and complete the `initialize` handshake at `root`.
+        fn start(root: &Path) -> Self {
+            let (server_side, connection) = Connection::memory();
+            let server = std::thread::spawn(move || {
+                serve(server_side, rhizome_core::WarningLevel::Component)
+            });
+            let client = Self { connection, server };
+            client.request(
+                1,
+                "initialize",
+                serde_json::json!({
+                    "capabilities": {},
+                    "rootUri": path_to_uri(root).expect("root converts"),
+                }),
+            );
+            client.notify("initialized", serde_json::json!({}));
+            client
+        }
+
+        /// Send a request; its response is skipped by [`Client::publishes`].
+        fn request(&self, id: i32, method: &str, params: serde_json::Value) {
+            self.connection
+                .sender
+                .send(Message::Request(Request::new(
+                    id.into(),
+                    method.to_owned(),
+                    params,
+                )))
+                .expect("server is listening");
+        }
+
+        /// Send a notification.
+        fn notify(&self, method: &str, params: serde_json::Value) {
+            self.connection
+                .sender
+                .send(Message::Notification(Notification::new(
+                    method.to_owned(),
+                    params,
+                )))
+                .expect("server is listening");
+        }
+
+        /// Shut the server down; returns every `publishDiagnostics` it sent,
+        /// in order, as `(path, diagnostic count)`.
+        fn shutdown(self) -> Vec<(PathBuf, usize)> {
+            self.request(99, "shutdown", serde_json::Value::Null);
+            self.notify("exit", serde_json::Value::Null);
+            self.server
+                .join()
+                .expect("server thread does not panic")
+                .expect("server exits cleanly");
+            self.connection
+                .receiver
+                .try_iter()
+                .filter_map(|message| match message {
+                    Message::Notification(notification)
+                        if notification.method == "textDocument/publishDiagnostics" =>
+                    {
+                        let params: PublishDiagnosticsParams =
+                            serde_json::from_value(notification.params).expect("params parse");
+                        Some((
+                            uri_to_path(&params.uri).expect("file URI"),
+                            params.diagnostics.len(),
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn fixed_diagnostics_clear_in_files_that_are_not_open() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let main = dir.path().join("main.hcl");
+        std::fs::write(&main, "system \"s\" {\n  full_name = \"S\"\n}\n").expect("main writes");
+        std::fs::create_dir(dir.path().join("views")).expect("views dir creates");
+        let view = dir.path().join("views/v.hcl");
+        // E006: the view names a system the model does not define (yet).
+        std::fs::write(&view, "view \"v\" {\n  system = \"t\"\n}\n").expect("view writes");
+
+        let client = Client::start(dir.path());
+        // Renaming the system in the open `main.hcl` buffer fixes the view,
+        // which the editor does not have open.
+        client.notify(
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": path_to_uri(&main).expect("main converts"),
+                "languageId": "hcl",
+                "version": 1,
+                "text": "system \"t\" {\n  full_name = \"T\"\n}\n",
+            }}),
+        );
+        let view_publishes: Vec<usize> = client
+            .shutdown()
+            .into_iter()
+            .filter(|(path, _)| *path == view)
+            .map(|(_, count)| count)
+            .collect();
+        assert!(
+            view_publishes.first().is_some_and(|count| *count > 0),
+            "the broken view publishes its E006 first: {view_publishes:?}"
+        );
+        assert_eq!(
+            view_publishes.last(),
+            Some(&0),
+            "the fixed view is republished empty: {view_publishes:?}"
+        );
     }
 }

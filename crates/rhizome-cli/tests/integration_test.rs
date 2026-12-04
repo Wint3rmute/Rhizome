@@ -139,3 +139,59 @@ fn watch_reruns_build_on_hcl_change() {
         "expected build output from ≥2 cycles (W0xx markers: {cycles}):\n{stderr}"
     );
 }
+
+/// Write one LSP message (`Content-Length` framing) to `stdin`.
+fn send_lsp(stdin: &mut impl std::io::Write, message: &serde_json::Value) {
+    let body = message.to_string();
+    write!(stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("write LSP message");
+    stdin.flush().expect("flush LSP message");
+}
+
+/// `rhizome lsp` exits once the client sends `shutdown` then `exit`, so
+/// editors do not have to kill it.
+#[test]
+fn lsp_exits_after_shutdown_and_exit() {
+    use std::time::{Duration, Instant};
+
+    let project = tempfile::tempdir().expect("tempdir project");
+    let root_uri = format!("file://{}", project.path().display());
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_rhizome"))
+        .arg("lsp")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("failed to spawn rhizome lsp");
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    send_lsp(
+        &mut stdin,
+        &serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"capabilities": {}, "rootUri": root_uri}}),
+    );
+    send_lsp(
+        &mut stdin,
+        &serde_json::json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}),
+    );
+    send_lsp(
+        &mut stdin,
+        &serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown"}),
+    );
+    send_lsp(
+        &mut stdin,
+        &serde_json::json!({"jsonrpc": "2.0", "method": "exit"}),
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            child.kill().expect("kill hung server");
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let status = status.expect("rhizome lsp did not exit within 10s of `exit`");
+    assert!(status.success(), "rhizome lsp exited with {status}");
+}
