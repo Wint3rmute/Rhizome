@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: give every Overview widget the same header style
 - **web**: polish the Explore documentation popup
 - **lsp**: log why requests are ignored, to stderr
 - **web**: rework Overview into columns with a cycling view gallery and a component tree
