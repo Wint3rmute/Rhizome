@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Make ctrl/command-k menu work on site root and project search
+
+- **Root palette (`web/src/commands/ProjectListPaletteHost.svelte`, `projectListItems.ts`):** mounted in the root layout, active only on `/` and `/projects`. Ctrl/Cmd-K lists "Open project <name>" for every project (most recent first, read fresh on open), "Create new empty project" (the name prompt) and "Create project from example" (the example picker modal). Inside a project the project palette (`PaletteHost`) owns the chord and none of these rows exist.
+- **Project palette:** new "Go to Projects" row (`projectsListItem` in `commandItems.ts`) navigating to `/projects`.
+- **Tests:** unit tests for `projectListItems` and `projectsListItem`; new `web/e2e/command-palette-projects.spec.ts` (root, projects list, Go to Projects). Not run locally (see checks).
+
+---
+
 ## Task - LSP: cache compiles and tidy the server
 
 - **Cache (`crates/rhizome-lsp/src/server.rs`):** `Server` keeps the last `CompileResult` plus the file texts it was built from (`Cached`), reused for hover, definition and formatting until buffers or the disk change. `ensure_cached` compiles once; `invalidate` clears on `didOpen`/`didChange`/`didClose`/`didSave`/`didChangeWatchedFiles`. When several `didChange`s are queued, the server publishes once the inbox drains, so only the latest recompiles; pending diagnostics flush before `shutdown`.

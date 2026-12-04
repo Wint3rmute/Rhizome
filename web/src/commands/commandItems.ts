@@ -12,6 +12,7 @@
 // the callback, because building a URL is the one thing that needs `$app`
 // and the open project id.
 import type { PaletteItem } from "../components/palette/commandPalette";
+import { resolveIcon } from "../iconHelper";
 import { WORKSPACE_PAGES } from "./workspacePages";
 
 export const NAVIGATE_GROUP = "Navigate";
@@ -29,4 +30,16 @@ export function commandItems(onPage: (pageId: string) => void): PaletteItem[] {
       onPage(page.id);
     },
   }));
+}
+
+/** The way out of a project: the projects list at `/projects`. */
+export function projectsListItem(onGo: () => void): PaletteItem {
+  return {
+    id: "command:projects",
+    label: "Go to Projects",
+    icon: resolveIcon("folder-open"),
+    group: NAVIGATE_GROUP,
+    hint: "projects list all projects leave close",
+    action: onGo,
+  };
 }

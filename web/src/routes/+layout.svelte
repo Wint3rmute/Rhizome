@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import Navbar from "../components/Navbar.svelte";
+  import ProjectListPaletteHost from "../commands/ProjectListPaletteHost.svelte";
   import ToastContainer from "../components/ToastContainer.svelte";
 
   let { children } = $props();
@@ -9,5 +10,6 @@
 <div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">
   <Navbar />
   {@render children()}
+  <ProjectListPaletteHost />
   <ToastContainer />
 </div>
