@@ -1,7 +1,6 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
-  import { builtin } from "../../../../iconHelper";
 
   // Modal for creating a new diagram view, mirroring CreateComponentModal's
   // shell (backdrop, Esc/backdrop close, modal-box layout) but much smaller:

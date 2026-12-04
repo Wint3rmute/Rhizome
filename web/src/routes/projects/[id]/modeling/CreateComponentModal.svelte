@@ -1,7 +1,6 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
-  import { builtin } from "../../../../iconHelper";
 
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";

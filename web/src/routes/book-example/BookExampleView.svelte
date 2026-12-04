@@ -92,7 +92,6 @@
   let model = $derived(output?.model());
   let components = $derived(model?.components() ?? []);
   let allConnections = $derived(model?.connections() ?? []);
-  let systems = $derived(model?.systems() ?? []);
   let diagnostics = $derived.by(() => output?.diagnostics() ?? []);
   let score = $derived(model?.score());
   let errorDiags = $derived(diagnostics.filter((d) => d.level === "Error"));
