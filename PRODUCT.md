@@ -75,8 +75,8 @@ design document.
 - Stack: Svelte 5 + SvelteKit, TypeScript, Vite, Tailwind with DaisyUI
   (DaisyUI components preferred over raw utilities), custom SVG diagram
   renderer. Light, dark and opt-in Netrunner themes. Lucide icons (model
-  `icon` takes Lucide names); the model `color` attribute is a closed set of
-  seven names enforced by the compiler (E023).
+  `icon` takes Lucide names); the model `color` attribute takes seven names,
+  and anything else draws uncoloured with warning W024.
 - Primary output is a 2D diagram. Non-goals: simulation, fancy animated
   visualisations of the model.
 - Status: open source (EUPL-1.2), early / pre-1.0. Distributed via the CLI for
@@ -93,14 +93,13 @@ design document.
   language and JetBrains Mono for uppercase labels and buttons, CAD-style
   diagrams where model colour is only ever a 1px line, Lucide line icons, light
   and dark as equals plus an opt-in Netrunner theme. All design work follows it;
-  its tokens, components and rules are not restated here.
-- **Rollout status:** 0.17.0 is largely implemented on `main` (unreleased):
+  its tokens, components and rules are not restated here (see `DESIGN.md`).
+- **Implementation:** 0.17.0 is fully implemented on `main` (unreleased):
   `web/src/app.css` carries the light, dark and Netrunner themes mapped onto
-  daisyUI, icons are Lucide, and the compiler enforces the seven model colours
-  (E023). The design system's own "not yet implemented" note is out of date.
-  Where `app.css` deliberately differs from the artifact (e.g. `line-strong`
-  was raised for contrast), the code is the current truth; flag other drift
-  instead of silently picking a side.
+  daisyUI, and `DESIGN.md` (with `.impeccable/design.json`) records the shipped
+  system. The artifact, `DESIGN.md` and `app.css` are kept in sync; where they
+  disagree, `app.css` is what ships, so fix the other two or change the code on
+  purpose.
 - Name "Rhizome": portmanteau of "rizz" and the philosophical rhizome
   (connections between any elements, no fixed entry point).
 - Logo: the molecule mark (six dots joined by bars, branching from a hub with
