@@ -36,7 +36,7 @@ lint: lint-rust lint-frontend lint-commit
 lint-rust:
     nix run .#lint-rust
 
-lint-frontend:
+lint-frontend: wasm
     nix run .#lint-frontend
 
 # Validates every commit since BASE. CI runs the same check on PRs.
