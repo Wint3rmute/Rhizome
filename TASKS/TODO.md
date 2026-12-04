@@ -31,9 +31,32 @@ From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
 - Read each file once as text (no `lines()` → `join("\n")` round trip);
   hover every diagnostic on a line; canonicalize the root and incoming paths.
 
+## Task - Make ctrl/command-k menu work on site root and project search
+
+This task completes the keyboard-driven navigation across Rhizome screens.
+
+When either the landing page (/) or projects (/projects) is open, the command
+menu shall show the following commands:
+
+- Open project <name> (for any defined project)
+- Create new empty project (opens the project name prompt)
+- Create project from example (opens up the "Choose an Example Architecture" modal)
+
+Those options should only be visible when no project is selected.
+
+Additionally, add a "Go to Projects" to the command bar when the user has a
+project open, this should navigate to /projects.
+
+## Task - remove the project and version badges
+
+Remove the "project" and version badges from the /overview page. This should
+make the top bar take less vertical space overall.
+
+
 ## Task - clean up assets/media/logo/videos generation pipeline
 
-Brainstorm, but in general I want to migrate everything except SVG generation into Remotion.
+Brainstorm, but in general I want to migrate everything except SVG generation
+into Remotion.
 
 ---
 
