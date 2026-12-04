@@ -1,9 +1,9 @@
 project {
-  name        = "drone-system"
+  name    = "drone-system"
   full_name   = "Quadcopter Drone"
   description = "Quadcopter drone with ground station and flight controller decomposition"
-  version     = "0.3.0"
-  authors     = ["rhizome-examples"]
+  version = "0.3.0"
+  authors = ["rhizome-examples"]
 }
 
 protocol "analog-video" {
@@ -159,7 +159,7 @@ component "drone" {
 
   instance "flight-controller" { source = "flight-controller" }
 
-  instance "gps" { source = "gps" }
+  instance "gps-rcvr" { source = "gps-rcvr" }
 
   instance "radio-rx" { source = "radio-rx" }
 
@@ -169,7 +169,7 @@ component "drone" {
     full_name  = "UART link: FC ↔ GPS"
     tags         = ["data", "navigation"]
     from         = "flight-controller/gps-serial"
-    to           = "gps/serial"
+    to           = "gps-rcvr/serial"
   }
 
   connection "motor-control" {
@@ -311,7 +311,7 @@ component "goggles" {
   }
 }
 
-component "gps" {
+component "gps-rcvr" {
   full_name = "u-blox M10 GNSS receiver"
   icon        = "satellite"
   color       = "green"
@@ -453,6 +453,11 @@ system "ground-control" {
     from         = "/ground-control/ground-station-pc/video-out"
     to           = "/ground-control/goggles/video-in"
   }
+}
+
+
+system "mission" {
+    full_name ="Drone + operator deployment during a mission"
 }
 
 

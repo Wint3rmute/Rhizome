@@ -102,7 +102,7 @@ view "main" {
     text_align = "center"
   }
 
-  node "quadcopter/drone/gps" {
+  node "quadcopter/drone/gps-rcvr" {
     x          = -100
     y          = 800
     width      = 100
