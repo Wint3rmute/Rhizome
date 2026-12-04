@@ -215,6 +215,7 @@ let
         ${pkgs.nodejs}/bin/npm run sync
         ${pkgs.nodejs}/bin/npm run format:check
         ${pkgs.nodejs}/bin/npm run eslint
+        ${pkgs.nodejs}/bin/npm run knip
         exec ${pkgs.nodejs}/bin/npm run check-only
       '';
     };

@@ -211,15 +211,6 @@ export interface RawModelPayload {
   }[];
 }
 
-/** One entry of {@link RawModelPayload}'s component arena. */
-export type RawComponent = NonNullable<RawModelPayload["components"]>[number];
-/** One entry of {@link RawModelPayload}'s port arena. */
-export type RawPort = NonNullable<RawModelPayload["ports"]>[number];
-/** One entry of {@link RawModelPayload}'s connection arena. */
-export type RawConnection = NonNullable<RawModelPayload["connections"]>[number];
-/** One entry of {@link RawModelPayload}'s protocol list. */
-export type RawProtocol = NonNullable<RawModelPayload["protocols"]>[number];
-
 /**
  * A connection as the inspector reads it, projected from `ConnectionJS`.
  * Fields that the `update_connection` op patches are plain values; the
