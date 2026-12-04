@@ -14,6 +14,13 @@
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
   import EmbedDiagramButton from "../modeling/EmbedDiagramButton.svelte";
   import ViewerPanel from "../modeling/ViewerPanel.svelte";
+  import Pane from "../../../../components/modular_ui/Pane.svelte";
+  import Splitter from "../../../../components/modular_ui/Splitter.svelte";
+  import {
+    SIDE_PANEL_WIDTH_FRACTION,
+    viewportCap,
+  } from "../../../../components/modular_ui/viewport";
+  import { explorePanes } from "./panes";
   import {
     DEFAULT_CINEMATIC,
     type CinematicOptions,
@@ -32,6 +39,15 @@
   let effectiveProjectId = $derived(projectId ?? getCurrentProjectId());
   let diagramEntries = $state<Dirent[]>([]);
   let selectedDiagramPath = $state<string | null>(null);
+
+  // Modular workspace layout: the diagrams sidebar's width and hidden flag
+  // in one serializable store, persisted across reloads like Modeling,
+  // Inventory and Code.
+  let paneLayout = $state(explorePanes.read());
+
+  $effect(() => {
+    explorePanes.write(paneLayout);
+  });
 
   // Minimal toolbar state (explore re-uses the modeling toolbar with only
   // "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on, matching modeling.
@@ -122,104 +138,117 @@
     </div>
   {:else}
     <!--
-      Diagrams selector: horizontal scrollable bar on mobile (< md), vertical
-      sidebar on desktop (>= md). This sidebar is the page's only chrome — the
-      embed action sits pinned at its bottom, so the canvas needs no second
-      navbar of its own. Desktop overflow lives on the tree (not the aside) so
+      Diagrams sidebar: the page's only chrome — the embed action sits pinned
+      at its bottom, so the canvas needs no second navbar of its own. A `Pane`
+      like Modeling/Code/Inventory (header + hide rail + drag-resize,
+      staying mounted), with the mobile chip row on top and the desktop
+      FileTree below. Desktop overflow lives on the tree (not the pane) so
       that button stays put when the list is long.
     -->
-    <aside
-      aria-label="Diagrams"
-      data-tour={TOUR_TARGETS.explore}
-      class="w-full shrink-0 bg-base-100 text-base-content border-b border-base-300 p-2 md:w-64 md:border-b-0 md:border-r md:p-4 flex flex-col"
+    <Pane
+      scope="explore"
+      title="Diagrams"
+      side="left"
+      width={paneLayout.leftWidth}
+      hidden={paneLayout.leftHidden}
+      tourTarget={TOUR_TARGETS.explore}
+      onhide={() => (paneLayout = explorePanes.hide(paneLayout, "left"))}
+      onshow={() => (paneLayout = explorePanes.show(paneLayout, "left"))}
     >
-      <!-- Mobile: horizontal scrollable diagrams selection -->
-      <div
-        class="flex md:hidden items-center gap-2 overflow-x-auto py-1 scroll-smooth"
-      >
-        <span
-          class="font-semibold text-xs text-base-content/70 uppercase tracking-wide shrink-0"
+      <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-4">
+        <!-- Mobile: horizontal scrollable diagrams selection -->
+        <div
+          class="flex md:hidden items-center gap-2 overflow-x-auto py-1 scroll-smooth"
         >
-          Diagrams:
-        </span>
-        {#if diagramEntries.length === 0}
-          <span class="text-base-content/50 text-xs">No diagrams</span>
-        {:else}
-          <div class="flex flex-row gap-1.5 shrink-0 items-center">
-            {#each diagramEntries as entry (entry.path)}
-              <button
-                type="button"
-                class="btn btn-xs shrink-0 whitespace-nowrap {selectedDiagramPath ===
-                entry.path
-                  ? 'btn-primary'
-                  : 'btn-ghost'}"
-                aria-current={selectedDiagramPath === entry.path
-                  ? "true"
-                  : undefined}
-                onclick={() => navigateToDiagram(entry.path)}
-              >
-                {entry.name}
-              </button>
-            {/each}
+          {#if diagramEntries.length === 0}
+            <span class="text-base-content/50 text-xs">No diagrams</span>
+          {:else}
+            <div class="flex flex-row gap-1.5 shrink-0 items-center">
+              {#each diagramEntries as entry (entry.path)}
+                <button
+                  type="button"
+                  class="btn btn-xs shrink-0 whitespace-nowrap {selectedDiagramPath ===
+                  entry.path
+                    ? 'btn-primary'
+                    : 'btn-ghost'}"
+                  aria-current={selectedDiagramPath === entry.path
+                    ? "true"
+                    : undefined}
+                  onclick={() => navigateToDiagram(entry.path)}
+                >
+                  {entry.name}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Desktop: vertical FileTree sidebar -->
+        <div class="hidden md:flex flex-col flex-1 min-h-0 overflow-y-auto">
+          {#if diagramEntries.length === 0}
+            <p class="text-base-content/50 text-sm">
+              No diagrams in this project.
+            </p>
+          {:else}
+            <FileTree
+              entries={diagramEntries}
+              bind:selectedPath={
+                () => selectedDiagramPath,
+                (path) => {
+                  if (path) navigateToDiagram(path);
+                }
+              }
+            />
+          {/if}
+          <!--
+            Viewer (cinematic) controls, re-used from modeling/. Inside the
+            scrollable sidebar so a long diagram list never squeezes them out;
+            desktop only, like the embed action below.
+          -->
+          <div class="pt-3 mt-3 border-t border-base-300">
+            <ViewerPanel
+              bind:enabled={cinematic.enabled}
+              bind:rotateX={cinematic.rotateX}
+              bind:rotateZ={cinematic.rotateZ}
+              bind:scale={cinematic.scale}
+              bind:depth={cinematic.depth}
+              bind:slabOpacity={cinematic.slabOpacity}
+            />
+          </div>
+        </div>
+
+        <!--
+          Embed action for the open diagram, pinned below the tree. Desktop
+          only: copying an embed snippet is an authoring aid, not a phone
+          task, and on mobile that strip is precious vertical space.
+        -->
+        {#if selectedDiagramPath}
+          <div class="hidden md:block shrink-0 pt-3 border-t border-base-300">
+            <EmbedDiagramButton
+              projectId={effectiveProjectId}
+              diagramPath={selectedDiagramPath}
+              baseUrl={embedBaseUrl}
+            />
           </div>
         {/if}
       </div>
+    </Pane>
 
-      <!-- Desktop: vertical FileTree sidebar -->
-      <div class="hidden md:flex flex-col flex-1 min-h-0 md:overflow-y-auto">
-        <h3
-          class="font-semibold text-sm mb-3 text-base-content/70 uppercase tracking-wide"
-        >
-          Diagrams
-        </h3>
-        {#if diagramEntries.length === 0}
-          <p class="text-base-content/50 text-sm">
-            No diagrams in this project.
-          </p>
-        {:else}
-          <FileTree
-            entries={diagramEntries}
-            bind:selectedPath={
-              () => selectedDiagramPath,
-              (path) => {
-                if (path) navigateToDiagram(path);
-              }
-            }
-          />
-        {/if}
-        <!--
-          Viewer (cinematic) controls, re-used from modeling/. Inside the
-          scrollable sidebar so a long diagram list never squeezes them out;
-          desktop only, like the embed action below.
-        -->
-        <div class="pt-3 mt-3 border-t border-base-300">
-          <ViewerPanel
-            bind:enabled={cinematic.enabled}
-            bind:rotateX={cinematic.rotateX}
-            bind:rotateZ={cinematic.rotateZ}
-            bind:scale={cinematic.scale}
-            bind:depth={cinematic.depth}
-            bind:slabOpacity={cinematic.slabOpacity}
-          />
-        </div>
-      </div>
-
-      <!--
-        Embed action for the open diagram, pinned below the tree. Desktop
-        only: copying an embed snippet is an authoring aid, not a phone
-        task, and on mobile that strip is precious vertical space.
-      -->
-      {#if selectedDiagramPath}
-        <div class="hidden md:block shrink-0 pt-3 border-t border-base-300">
-          <EmbedDiagramButton
-            projectId={effectiveProjectId}
-            diagramPath={selectedDiagramPath}
-            baseUrl={embedBaseUrl}
-          />
-        </div>
-      {/if}
-    </aside>
-
+    <Splitter
+      testid="explore-splitter-left"
+      panelName="diagrams"
+      value={paneLayout.leftWidth}
+      hidden={paneLayout.leftHidden}
+      onresize={(dx) =>
+        (paneLayout = explorePanes.resize(
+          paneLayout,
+          "left",
+          Math.min(
+            paneLayout.leftWidth + dx,
+            viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
+          ),
+        ))}
+    />
     <!-- Canvas -->
     <div
       data-testid="explore-canvas"
