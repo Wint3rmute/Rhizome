@@ -16,7 +16,6 @@ How to work on this file:
 
 ---
 
-
 ## Task - remove the project and version badges
 
 Remove the "project" and version badges from the /overview page. This should
