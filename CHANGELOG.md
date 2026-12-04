@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: polish the Explore documentation popup
 - **web**: keep each Overview gallery view up for 12 seconds
 - **lsp**: log why requests are ignored, to stderr
 - **web**: rework Overview into columns with a cycling view gallery and a component tree
