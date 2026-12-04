@@ -482,7 +482,7 @@ export function buildConnectOp(
 }
 
 /**
- * Which way data flows, from the two port roles (SPEC §6). Anything the table
+ * Which way data flows, from the two port roles (SPEC/view-rendering.md §6). Anything the table
  * does not name — a missing role, two providers, custom role names — is
  * `none`: direction unknown or ambiguous.
  */

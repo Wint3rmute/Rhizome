@@ -12,6 +12,8 @@ rhizome <command> [options] [path]
 
 `path` defaults to `.` (current directory). `path` must be a project root, i.e. contain a `main.hcl` (see [Project Discovery](../SPEC.md#11-project-discovery)); there is no recursive or upward search. `main.hcl`, the view definition files (`views/*.hcl`) and component docs (`docs/*.md`) are compiled; other `.hcl` files are ignored. Without a `main.hcl` the command fails with an error.
 
+`rhizome lsp` serves the same project: its root is the workspace folder, and it stays inactive (answering with empty diagnostics) until that folder contains `main.hcl`; buffers of files that are not part of the project are ignored.
+
 ---
 
 ## Commands
@@ -200,4 +202,42 @@ or:
 
 ```
 0 errors, 2 warnings
+```
+
+## Example Session
+
+```bash
+$ rhizome build ./drone-project/
+
+  Parsing 2 files...
+  ✓ Parsed: main.hcl, views/overview.hcl
+
+  Validation:
+  ✗ E002  main.hcl:14  connection "uart-link" references undefined component "gps-module"
+  ⚠ W001  main.hcl:31  component "power-regulator" has no child components (leaf=false)
+  ⚠ W004  main.hcl:82  component "motor" is missing a full_name
+
+  1 error, 2 warnings — aborting (fix errors to continue)
+```
+
+```bash
+$ rhizome build ./drone-project/   # after fix
+
+  Parsing 2 files... ✓
+
+  Validation:
+  ⚠ W001  main.hcl:31  component "power-regulator" has no child components (leaf=false)
+  ⚠ W004  main.hcl:82  component "motor" is missing a full_name
+  0 errors, 2 warnings
+
+  Completion Report — mini-drone
+  ───────────────────────────────────
+  Components:   8/12 complete  (66.7%)
+  Ports:        4/8  complete  (50.0%)
+  Connections:  3/7  complete  (42.9%)
+  Messages:     5/10 complete  (50.0%)
+  ───────────────────────────────────
+  Overall:      20/37           54.1%
+
+  Done.
 ```

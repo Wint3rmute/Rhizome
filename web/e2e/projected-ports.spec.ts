@@ -9,7 +9,7 @@ import {
 // A projected port dot drags along its ancestor's outline exactly like a
 // real one, and the spot persists per view as `port "<rel>/<port>"`.
 // Starting a connection from a projected dot is refused: projected ports are
-// view-level representations, never system endpoints (SPEC.md §6.4).
+// view-level representations, never system endpoints (SPEC/view-rendering.md §6.4).
 const MODEL = `protocol "sig" {}
 component "sense" {
   leaf = true

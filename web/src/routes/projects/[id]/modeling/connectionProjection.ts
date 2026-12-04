@@ -1,4 +1,4 @@
-// Pure projection resolver for SPEC.md §6.3–§6.4 + §6.7 item 2: no UI, no
+// Pure projection resolver for SPEC/view-rendering.md §6.3–§6.4 + §6.7 item 2: no UI, no
 // store access, so the modeling inspector (sidebar) and the canvas edge list
 // share one rule and cannot disagree (same pattern as connectionVisibility).
 //
@@ -15,7 +15,7 @@ export interface ProjectionEndpointRef {
   to: number;
   fromPort?: string | undefined;
   toPort?: string | undefined;
-  /** Delegation edge (SPEC.md §6.9): draws only when both ends are directly
+  /** Delegation edge (SPEC/view-rendering.md §6.9): draws only when both ends are directly
    * placed, never projects, and ignores the view `hidden` flag. Its arrowhead
    * shows flow direction (see `delegationArrowDirection`); it is arrowless
    * only when the inner role is untyped. */
@@ -76,7 +76,7 @@ export function nearestVisibleAncestor(
   }
 }
 
-/** Derive the port name shown on the ancestor (`SPEC.md` §6.4). */
+/** Derive the port name shown on the ancestor (`SPEC/view-rendering.md` §6.4). */
 export function projectedPortName(
   relLabels: readonly string[],
   port: string | undefined,
@@ -103,7 +103,7 @@ export function isAncestorOf(
 }
 
 /**
- * Shared omission rule (SPEC.md §6.7 items 2–3), so the edge resolver and the
+ * Shared omission rule (SPEC/view-rendering.md §6.7 items 2–3), so the edge resolver and the
  * port-dot enumerator cannot disagree: given both resolved ends, `undefined`
  * means an end had no visible ancestor. Both-direct renders (even genuine
  * self-connections); anything projected onto the same ancestor — or into an

@@ -6,7 +6,7 @@ import {
   viewFile,
 } from "./helpers";
 
-// Delegation (SPEC.md §6.9): the boundary dot forwards inward with one segment
+// Delegation (SPEC/view-rendering.md §6.9): the boundary dot forwards inward with one segment
 // per hop, arrowed by flow direction. Closed box shows only the assembly
 // edge; opening the box adds the internal segment; hiding the child removes
 // it again. The delegation row is never badged `Projected`.

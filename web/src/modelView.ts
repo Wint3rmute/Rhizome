@@ -231,7 +231,7 @@ export interface ConnectionData {
   complete: boolean;
   /** Root cause of an incomplete chain, when there is one. */
   blocking?: ConnectionRef | undefined;
-  /** Delegation edge (SPEC.md §6.9): draws with an arrowhead showing flow direction. */
+  /** Delegation edge (SPEC/view-rendering.md §6.9): draws with an arrowhead showing flow direction. */
   isDelegation?: boolean | undefined;
 }
 

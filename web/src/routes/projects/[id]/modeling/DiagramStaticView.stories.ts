@@ -569,7 +569,7 @@ export const DoubleKnee: Story = {
   },
 };
 
-// Delegation (SPEC.md §6.9): the boundary dot forwards inward with one
+// Delegation (SPEC/view-rendering.md §6.9): the boundary dot forwards inward with one
 // segment per hop, arrowed by flow direction. This story uses a consumer
 // inner port so the head points inward (outer → child), which lands in open
 // canvas next to the child dot; an outward head would sit under the boundary

@@ -122,7 +122,7 @@ impl CompileResultJS {
 3. The resolved `Model` is fed to the layout engine, which positions components
    in a grid (non-leaf components expand to contain children).
 4. For the active view, the renderer derives projected connections and projected
-   ports from `Model` + `ViewDefinition` per SPEC.md §6.2–§6.8 (nearest visible
+   ports from `Model` + `ViewDefinition` per view-rendering.md §6.2–§6.8 (nearest visible
    ancestor per endpoint, omission when unresolvable, original identity
    preserved) and then draws the scene: rectangles for components, lines with
    arrowheads for connections.
@@ -151,7 +151,7 @@ writes nothing.
 | `required`       | `true` (the spec default)                                           |
 
 - A port name is neutral on purpose: a connection has no direction of its own
-  (roles carry it, see SPEC.md §6), so `to-<other>` would claim one.
+  (roles carry it, see view-rendering.md §6), so `to-<other>` would claim one.
 - With a protocol that defines `roles`, each end offers those roles and the
   source and target start on the first and second one (`E009` otherwise). A
   protocol without roles shows "No roles defined". Without a protocol the role

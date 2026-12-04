@@ -434,7 +434,7 @@ describe("ancestor-descendant projections", () => {
   });
 });
 
-describe("delegation edges (SPEC.md §6.9)", () => {
+describe("delegation edges (SPEC/view-rendering.md §6.9)", () => {
   // Owner 1:B (proxy port "api") delegates inward to child 3:C (port "deep").
   const delegation = {
     label: "api-delegation",
