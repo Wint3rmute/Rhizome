@@ -16,12 +16,34 @@ How to work on this file:
 
 ---
 
-## Task - Architecture review of Rhizome LSP
+## Task - Share diagnostic presentation and project discovery via `rhizome-core`
 
-Recently, a coding agent added an LSP into the project, exposing it as a
-standalone `rhizome lsp` subcommand and plugging diagnostics display into the
-code/ page in the web app. Review this work in terms of idiomatic rust and best
-architecture practices.
+From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
+
+1. Move diagnostic presentation into `rhizome-core` (hover Markdown, where a
+   diagnostic with no line is shown, severity) and use it from both
+   `rhizome-lsp` and `rhizome-wasm` (`DiagnosticJS`). Drop the TypeScript
+   copies in `web/src/diagnosticMarkers.ts` / `diagnosticHover.ts`. The two
+   already disagree: the Code page drops diagnostics with no line, while the
+   LSP shows them at the top of the file.
+2. Move the project file walk (`main.hcl` + `views/**.hcl` + `docs/**.md`)
+   into `rhizome-core` and use it from the CLI's `load_sources`, the LSP's
+   `sources_with_overlay` and `rhizome-book/src/project.rs`.
+
+## Task - LSP: cache compiles and tidy the server
+
+From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
+
+- Keep the last `CompileResult` in `Server` and reuse it for hover and
+  definition until the buffers change; when several `didChange`s for a
+  buffer are queued, compile only the latest.
+- Register `workspace/didChangeWatchedFiles` so changes made outside the
+  editor (web app, git) show up.
+- Narrow the public API to `run_stdio_server`/`serve` (`pub(crate)` for the
+  rest); dispatch requests by `lsp_types::request::Request` type instead of
+  matching method-name strings; answer malformed params with `InvalidParams`.
+- Read each file once as text (no `lines()` → `join("\n")` round trip);
+  hover every diagnostic on a line; canonicalize the root and incoming paths.
 
 ## Task - clean up assets/media/logo/videos generation pipeline
 
