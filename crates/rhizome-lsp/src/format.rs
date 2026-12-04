@@ -3,32 +3,18 @@
 //!
 //! Only the project marker (`main.hcl`) formats: view and docs files are
 //! layout or prose, never model, and any other file is not part of the
-//! project at all.
+//! project at all. The marker check lives in
+//! [`Server::handle_formatting`](crate::server::Server); this module only
+//! compares a cached model against the current buffer.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-
-/// Canonical text for the open buffer at `path`, or `None` when formatting
-/// does not apply (not the project's `main.hcl`, a broken model, or the
-/// buffer is already canonical).
+/// Canonical text for a cached model, or `None` when already canonical.
+///
+/// Formatting reuses the server's cached compile instead of recompiling:
+/// the model is identical with or without views.
 #[must_use]
-pub fn format_document(
-    root: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
-    path: &Path,
-) -> Option<String> {
-    if path != root.join(rhizome_core::PROJECT_MARKER) {
-        return None;
-    }
-    let sources: Vec<rhizome_core::Source> = crate::sources_with_overlay(root, open)
-        .into_iter()
-        .filter(|source| !rhizome_core::is_view_source(&source.filename))
-        .collect();
-    let canonical = rhizome_core::canonical_model_text(&sources)?;
-    let current = open
-        .get(path)
-        .cloned()
-        .or_else(|| std::fs::read_to_string(path).ok())?;
+pub(crate) fn format_cached(model: Option<&rhizome_core::Model>, current: &str) -> Option<String> {
+    let model = model?;
+    let canonical = rhizome_core::serialize_model(model);
     (canonical != current).then_some(canonical)
 }
 
@@ -36,67 +22,41 @@ pub fn format_document(
 mod tests {
     use super::*;
 
-    fn write(path: &Path, content: &str) {
-        std::fs::write(path, content).expect("fixture writes");
+    /// Compile `content` as a single `main.hcl` and return its model, if any.
+    fn model_of(content: &str) -> Option<rhizome_core::Model> {
+        let sources = vec![rhizome_core::Source {
+            filename: String::from("main.hcl"),
+            content: content.to_owned(),
+        }];
+        rhizome_core::compile(&sources).model
     }
 
     #[test]
     fn formats_a_messy_single_file_project() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        let path = dir.path().join("main.hcl");
-        write(&path, "system \"main\"{full_name=\"Main system\"}\n");
-        let open = HashMap::new();
-        let formatted = format_document(dir.path(), &open, &path).expect("formats");
+        let messy = "system \"main\"{full_name=\"Main system\"}\n";
+        let model = model_of(messy).expect("messy still resolves");
+        let formatted = format_cached(Some(&model), messy).expect("formats");
         assert!(formatted.contains("system \"main\""), "{formatted}");
         assert!(formatted.contains("full_name"), "{formatted}");
         // Formatting is idempotent: the canonical text formats to itself.
-        let mut open = HashMap::new();
-        open.insert(path.clone(), formatted);
-        assert!(format_document(dir.path(), &open, &path).is_none());
+        assert!(format_cached(Some(&model), &formatted).is_none());
     }
 
     #[test]
     fn already_canonical_formats_to_nothing() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        let path = dir.path().join("main.hcl");
-        write(&path, "system \"main\"{full_name=\"Main system\"}\n");
-        let open = HashMap::new();
-        let formatted = format_document(dir.path(), &open, &path).expect("formats once");
-        // The canonical text is a fixed point (read back from disk, no overlay).
-        write(&path, &formatted);
-        assert!(format_document(dir.path(), &open, &path).is_none());
+        let messy = "system \"main\"{full_name=\"Main system\"}\n";
+        let model = model_of(messy).expect("messy still resolves");
+        let formatted = format_cached(Some(&model), messy).expect("formats once");
+        // The canonical text is a fixed point.
+        let again = model_of(&formatted).expect("canonical resolves");
+        assert!(format_cached(Some(&again), &formatted).is_none());
     }
 
     #[test]
     fn broken_models_do_not_format() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        let path = dir.path().join("main.hcl");
-        write(&path, "system \"main\" { unknown = 1 }\n");
-        let open = HashMap::new();
-        assert!(format_document(dir.path(), &open, &path).is_none());
-    }
-
-    #[test]
-    fn files_other_than_the_marker_do_not_format() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        write(
-            &dir.path().join("main.hcl"),
-            "system \"main\"{full_name=\"Main system\"}\n",
-        );
-        let stray = dir.path().join("a.hcl");
-        write(&stray, "component \"a\"{full_name=\"A\"\nleaf=true}\n");
-        let open = HashMap::new();
-        assert!(format_document(dir.path(), &open, &stray).is_none());
-    }
-
-    #[test]
-    fn views_and_docs_never_format() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        let views = dir.path().join("views");
-        std::fs::create_dir(&views).expect("fixture dir creates");
-        let view = views.join("main.hcl");
-        write(&view, "view \"main\" {\n  system = \"main\"\n}\n");
-        let open = HashMap::new();
-        assert!(format_document(dir.path(), &open, &view).is_none());
+        let broken = "system \"main\" { unknown = 1 }\n";
+        let model = model_of(broken);
+        assert!(model.is_none(), "broken model does not resolve");
+        assert!(format_cached(model.as_ref(), broken).is_none());
     }
 }

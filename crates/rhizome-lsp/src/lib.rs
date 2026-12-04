@@ -13,11 +13,11 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
-pub mod definition;
-pub mod format;
-pub mod hover;
+pub(crate) mod definition;
+pub(crate) mod format;
+pub(crate) mod hover;
 pub mod server;
-pub mod symbols;
+pub(crate) mod symbols;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -28,14 +28,24 @@ use std::path::{Path, PathBuf};
 /// (see [`rhizome_core::is_project_source`]). Anything else — including paths
 /// outside `root` — is not part of the project and is never compiled.
 #[must_use]
-pub fn is_project_file(root: &Path, path: &Path) -> bool {
+pub(crate) fn is_project_file(root: &Path, path: &Path) -> bool {
     path.strip_prefix(root)
         .is_ok_and(rhizome_core::is_project_source)
 }
 
+/// Canonicalize `path`, falling back to the original when it does not exist
+/// (a new unsaved buffer) or cannot be resolved.
+///
+/// Symlinked workspace roots (macOS `/tmp` → `/private/tmp`, for example)
+/// would otherwise never match the editor's `didOpen` URIs byte for byte.
+#[must_use]
+pub(crate) fn canonicalize(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// Length of `text` in LSP UTF-16 code units (what `character` offsets count).
 #[must_use]
-pub fn utf16_len(text: &str) -> u32 {
+pub(crate) fn utf16_len(text: &str) -> u32 {
     u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX)
 }
 
@@ -46,7 +56,7 @@ pub fn utf16_len(text: &str) -> u32 {
 /// the line. Without it the range is zero-width at the line start — still a
 /// valid anchor, just less visible.
 #[must_use]
-pub fn line_to_range(line_one_based: u32, line_text: Option<&str>) -> lsp_types::Range {
+pub(crate) fn line_to_range(line_one_based: u32, line_text: Option<&str>) -> lsp_types::Range {
     let line = line_one_based.saturating_sub(1);
     let end_character = line_text.map_or(0, utf16_len);
     lsp_types::Range {
@@ -60,17 +70,17 @@ pub fn line_to_range(line_one_based: u32, line_text: Option<&str>) -> lsp_types:
 
 /// LSP severity for a core diagnostic.
 #[must_use]
-pub fn diagnostic_severity(
+pub(crate) fn diagnostic_severity(
     diagnostic: &rhizome_core::Diagnostic,
-) -> Option<lsp_types::DiagnosticSeverity> {
+) -> lsp_types::DiagnosticSeverity {
     if diagnostic.is_error() {
-        Some(lsp_types::DiagnosticSeverity::ERROR)
+        lsp_types::DiagnosticSeverity::ERROR
     } else if diagnostic.is_warning() {
-        Some(lsp_types::DiagnosticSeverity::WARNING)
+        lsp_types::DiagnosticSeverity::WARNING
     } else {
         // `Level::{Note, Help}` are not emitted today; surface them as hints
         // so a future caller does not silently drop them.
-        Some(lsp_types::DiagnosticSeverity::HINT)
+        lsp_types::DiagnosticSeverity::HINT
     }
 }
 
@@ -79,7 +89,7 @@ pub fn diagnostic_severity(
 /// Diagnostics without a line anchor at `(0,0)` — the top of their file —
 /// so view files with no `view` block still surface somewhere.
 #[must_use]
-pub fn diagnostic_to_lsp(
+pub(crate) fn diagnostic_to_lsp(
     diagnostic: &rhizome_core::Diagnostic,
     line_text: Option<&str>,
 ) -> Option<lsp_types::Diagnostic> {
@@ -91,7 +101,7 @@ pub fn diagnostic_to_lsp(
         });
     Some(lsp_types::Diagnostic {
         range,
-        severity: diagnostic_severity(diagnostic),
+        severity: Some(diagnostic_severity(diagnostic)),
         code: Some(lsp_types::NumberOrString::String(
             diagnostic.code.to_string(),
         )),
@@ -101,34 +111,10 @@ pub fn diagnostic_to_lsp(
     })
 }
 
-/// All LSP diagnostics for `target_file`, whole-line (v0).
-///
-/// `get_line_text` resolves a 1-based line to its text for end-column
-/// computation; return `None` when the line is unknown.
-pub fn diagnostics_for_file(
-    diagnostics: &[rhizome_core::Diagnostic],
-    target_file: &Path,
-    get_line_text: impl Fn(u32) -> Option<String>,
-) -> Vec<lsp_types::Diagnostic> {
-    diagnostics
-        .iter()
-        .filter(|diagnostic| {
-            diagnostic
-                .file
-                .as_ref()
-                .is_some_and(|file| file.as_path() == target_file)
-        })
-        .filter_map(|diagnostic| {
-            let line_text = diagnostic.line.and_then(&get_line_text);
-            diagnostic_to_lsp(diagnostic, line_text.as_deref())
-        })
-        .collect()
-}
-
 /// Group diagnostics by the file they point at; file-less (project-wide)
 /// diagnostics are skipped.
 #[must_use]
-pub fn group_diagnostics_by_file(
+pub(crate) fn group_diagnostics_by_file(
     diagnostics: &[rhizome_core::Diagnostic],
 ) -> HashMap<PathBuf, Vec<&rhizome_core::Diagnostic>> {
     let mut grouped: HashMap<PathBuf, Vec<&rhizome_core::Diagnostic>> = HashMap::new();
@@ -140,26 +126,15 @@ pub fn group_diagnostics_by_file(
     grouped
 }
 
-/// Lines of `path`: the open buffer when present, else the file on disk.
-/// Returns `None` when neither is readable.
+/// Text of a 1-based line inside `text`, or `None` when out of range.
+///
+/// Working from the single server read keeps the trailing newline intact
+/// for the parser while still slicing lines for ranges. Like
+/// `str::lines`, a trailing `\r` is stripped.
 #[must_use]
-pub fn file_lines(
-    path: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
-) -> Option<Vec<String>> {
-    if let Some(buffer) = open.get(path) {
-        return Some(buffer.lines().map(str::to_owned).collect());
-    }
-    std::fs::read_to_string(path)
-        .ok()
-        .map(|content| content.lines().map(str::to_owned).collect())
-}
-
-/// Text of a 1-based line, or `None` when out of range.
-#[must_use]
-pub fn line_text_at(lines: &[String], line_one_based: u32) -> Option<String> {
+pub(crate) fn line_in_text(text: &str, line_one_based: u32) -> Option<String> {
     let index = usize::try_from(line_one_based.saturating_sub(1)).ok()?;
-    lines.get(index).cloned()
+    text.lines().nth(index).map(str::to_owned)
 }
 
 /// Build [`rhizome_core::Source`]s for `root` with open buffers overlaid.
@@ -169,7 +144,7 @@ pub fn line_text_at(lines: &[String], line_one_based: u32) -> Option<String> {
 /// see [`is_project_file`]. Open buffers replace disk content; open project
 /// files not yet on disk are added. Buffers of any other file are ignored.
 #[must_use]
-pub fn sources_with_overlay(
+pub(crate) fn sources_with_overlay(
     root: &Path,
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
 ) -> Vec<rhizome_core::Source> {
@@ -206,25 +181,19 @@ pub fn sources_with_overlay(
     sources
 }
 
-/// Compile `root` with open buffers overlaid, returning all diagnostics.
-#[must_use]
-pub fn compile_with_overlay(
-    root: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
-    warning_level: rhizome_core::WarningLevel,
-) -> Vec<rhizome_core::Diagnostic> {
-    compile_model_with_overlay(root, open, warning_level).diagnostics
-}
-
 /// Compile `root` with open buffers overlaid, keeping the resolved model.
 ///
 /// An empty workspace compiles to an empty result (no diagnostics, no
 /// model) instead of erroring, so a project that is still being created
 /// simply has nothing to jump to yet.
+///
+/// Only the server's cache uses this; tests compile through
+/// [`rhizome_core`] directly.
+#[cfg(test)]
 #[must_use]
-pub fn compile_model_with_overlay(
+pub(crate) fn compile_model_with_overlay_for_tests(
     root: &Path,
-    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
+    open: &HashMap<PathBuf, String>,
     warning_level: rhizome_core::WarningLevel,
 ) -> rhizome_core::CompileResult {
     let sources = sources_with_overlay(root, open);
@@ -332,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_for_file_filters_by_path() {
+    fn grouped_diagnostics_filter_by_path() {
         let diagnostics = vec![
             diagnostic(
                 Some("/proj/a.hcl"),
@@ -347,11 +316,27 @@ mod tests {
                 "b",
             ),
         ];
-        let markers = diagnostics_for_file(&diagnostics, Path::new("/proj/a.hcl"), |_| {
-            Some(String::from("x"))
-        });
+        let grouped = group_diagnostics_by_file(&diagnostics);
+        assert_eq!(grouped.len(), 2);
+        let markers: Vec<lsp_types::Diagnostic> = grouped
+            .get(Path::new("/proj/a.hcl"))
+            .into_iter()
+            .flatten()
+            .filter_map(|diagnostic| diagnostic_to_lsp(diagnostic, Some("x")))
+            .collect();
         assert_eq!(markers.len(), 1);
         assert!(markers[0].message.contains('a'));
+    }
+
+    #[test]
+    fn line_in_text_slices_without_round_tripping() {
+        let text = "a\r\nb\nc";
+        // `lines()` strips the `\r`, but the parser sees the full `text`
+        // (no `join("\n")` round trip), so `\r` and the final newline survive.
+        assert_eq!(line_in_text(text, 1).as_deref(), Some("a"));
+        assert_eq!(line_in_text(text, 2).as_deref(), Some("b"));
+        assert_eq!(line_in_text(text, 3).as_deref(), Some("c"));
+        assert_eq!(line_in_text(text, 4), None);
     }
 
     #[test]
@@ -414,13 +399,18 @@ mod tests {
             path.clone(),
             String::from("system \"a\" {\n  unknown_attr = 1\n}\n"),
         );
-        let diagnostics =
-            compile_with_overlay(dir.path(), &open, rhizome_core::WarningLevel::Component);
+        let result = compile_model_with_overlay_for_tests(
+            dir.path(),
+            &open,
+            rhizome_core::WarningLevel::Component,
+        );
         assert!(
-            diagnostics
+            result
+                .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.file.as_deref() == Some(path.as_path())),
-            "expected a diagnostic for {path:?}, got {diagnostics:?}"
+            "expected a diagnostic for {path:?}, got {:?}",
+            result.diagnostics
         );
     }
 }
