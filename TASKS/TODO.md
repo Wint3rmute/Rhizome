@@ -23,19 +23,6 @@ standalone `rhizome lsp` subcommand and plugging diagnostics display into the
 code/ page in the web app. Review this work in terms of idiomatic rust and best
 architecture practices.
 
-## Task - Rework `overview` page
-
-While the modeling/ page shines in the web app, the `overview` page hasn't seen
-any meaningful changes since months. I want to turn this page into a real
-overview of what is happening in the project. What I'm thinking:
-
-- Multi-column layout instead of rows
-- A large window containing a read-only "system model gallery", which cycles through defined views in cinematic mode, with buttons to navigate manually and a "open view" button which navigates to modeling/
-- Unstructured list of all defined components is replaced with an expandable tree of defined components
-- If you have any other ideas to make this look better, lemme know
-
----
-
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation into Remotion.
