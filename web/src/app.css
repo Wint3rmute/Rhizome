@@ -445,6 +445,55 @@ body {
   color: var(--muted);
 }
 
+/* Explore doc popup: a floating card, so prose is set at the app's own scale
+   (Title for the component name, Title Small for sections, Body 14/20 for
+   text) instead of the typography plugin's article scale, which would make a
+   hover card taller than the diagram it annotates. Unlayered, like the prose
+   rules above, to win over the plugin's `utilities` layer. */
+.doc-popup .prose {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.doc-popup .prose > :first-child {
+  margin-top: 0;
+}
+
+.doc-popup .prose > :last-child {
+  margin-bottom: 0;
+}
+
+.doc-popup .prose :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.doc-popup .prose h1 {
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+}
+
+.doc-popup .prose :is(h2, h3, h4) {
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.005em;
+  margin: 16px 0 4px;
+}
+
+.doc-popup .prose :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 8px;
+}
+
+.doc-popup .prose hr {
+  margin: 12px 0;
+}
+
+.doc-popup .prose li {
+  margin: 0;
+}
+
 /* Slowly scrolls the landing-page screenshot strip horizontally. The strip
    is `w-max` and holds the images side by side; translating it by -50%
    loops seamlessly because the image sequence is duplicated (see
