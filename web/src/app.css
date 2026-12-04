@@ -14,7 +14,8 @@
 @plugin "@tailwindcss/typography";
 
 /* Rhizome 0.17.0 design system: https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga
-   (tokens.json is the source of truth for every value below).
+   (its tokens.json) and the repository's DESIGN.md. Keep all three in sync:
+   this file is what ships, so a value changed here is changed there too.
 
    The design tokens live under their own names (`--bg`, `--ink`, `--muted`,
    …), one block per theme, so rules copied from the design system's

@@ -1,0 +1,1060 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T09:28:53Z",
+  "title": "Design System: Rhizome",
+  "source": {
+    "implementation": "web/src/app.css",
+    "designSystem": "https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga",
+    "themes": [
+      "light",
+      "dark",
+      "netrunner"
+    ]
+  },
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Drafting Ground",
+        "cssVar": "--bg",
+        "canonical": "#f7f7f7",
+        "themes": {
+          "light": "#f7f7f7",
+          "dark": "#0a0a0a",
+          "netrunner": "#0a0a0a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "cssVar": "--surface",
+        "canonical": "#fcfcfc",
+        "themes": {
+          "light": "#fcfcfc",
+          "dark": "#121212",
+          "netrunner": "#131313"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Recessed Grey",
+        "cssVar": "--sunken",
+        "canonical": "#efefef",
+        "themes": {
+          "light": "#efefef",
+          "dark": "#181818",
+          "netrunner": "#1c1c1c"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "cssVar": "--line",
+        "canonical": "#e3e3e3",
+        "themes": {
+          "light": "#e3e3e3",
+          "dark": "#232323",
+          "netrunner": "#2a2a2a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "cssVar": "--line-strong",
+        "canonical": "#8f8f8f",
+        "themes": {
+          "light": "#8f8f8f",
+          "dark": "#5c5c5c",
+          "netrunner": "#5c5c5c"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "grid-line": {
+        "role": "neutral",
+        "displayName": "Grid Line",
+        "cssVar": "--grid-line",
+        "canonical": "#d4d4d4",
+        "themes": {
+          "light": "#d4d4d4",
+          "dark": "#2a2a2a",
+          "netrunner": "#2a2a2a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "cssVar": "--ink",
+        "canonical": "#0d0d0d",
+        "themes": {
+          "light": "#0d0d0d",
+          "dark": "#ededed",
+          "netrunner": "#f0f2ea"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "cssVar": "--muted",
+        "canonical": "#5c5c5c",
+        "themes": {
+          "light": "#5c5c5c",
+          "dark": "#a3a3a3",
+          "netrunner": "#a3a69c"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "inverse": {
+        "role": "neutral",
+        "displayName": "Inverse",
+        "cssVar": "--inverse",
+        "canonical": "#0d0d0d",
+        "themes": {
+          "light": "#0d0d0d",
+          "dark": "#ededed",
+          "netrunner": "#f0f2ea"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "inverse-ink": {
+        "role": "neutral",
+        "displayName": "Inverse Ink",
+        "cssVar": "--inverse-ink",
+        "canonical": "#f7f7f7",
+        "themes": {
+          "light": "#f7f7f7",
+          "dark": "#0a0a0a",
+          "netrunner": "#0a0a0a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "cssVar": "--accent",
+        "canonical": "#0a5cff",
+        "themes": {
+          "light": "#0a5cff",
+          "dark": "#6aa1ff",
+          "netrunner": "#c6ff00"
+        },
+        "tonalRamp": [
+          "#101f3c",
+          "#13316c",
+          "#1041a2",
+          "#074fdf",
+          "#2069f8",
+          "#789fed",
+          "#c3d1ef",
+          "#ecf0f8"
+        ]
+      },
+      "accent-fill": {
+        "role": "primary",
+        "displayName": "Signal Blue Fill",
+        "cssVar": "--accent-fill",
+        "canonical": "#0a5cff",
+        "themes": {
+          "light": "#0a5cff",
+          "dark": "#2563eb",
+          "netrunner": "#c6ff00"
+        },
+        "tonalRamp": [
+          "#101f3c",
+          "#13316c",
+          "#1041a2",
+          "#074fdf",
+          "#2069f8",
+          "#789fed",
+          "#c3d1ef",
+          "#ecf0f8"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Signal",
+        "cssVar": "--on-accent",
+        "canonical": "#ffffff",
+        "themes": {
+          "light": "#ffffff",
+          "dark": "#ffffff",
+          "netrunner": "#0a0a0a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Selection Wash",
+        "cssVar": "--accent-tint",
+        "canonical": "#e9effc",
+        "themes": {
+          "light": "#e9effc",
+          "dark": "#202938",
+          "netrunner": "#282f11"
+        },
+        "tonalRamp": [
+          "#152037",
+          "#1e3362",
+          "#224591",
+          "#2155c5",
+          "#3a6ede",
+          "#86a2df",
+          "#c8d3ea",
+          "#eef1f7"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Passed Green",
+        "cssVar": "--success",
+        "canonical": "#0f7a3d",
+        "themes": {
+          "light": "#0f7a3d",
+          "dark": "#3ddc84",
+          "netrunner": "#00e070"
+        },
+        "tonalRamp": [
+          "#153824",
+          "#1d633b",
+          "#209251",
+          "#1fc767",
+          "#38e080",
+          "#85e0ac",
+          "#c7ead6",
+          "#eef7f2"
+        ]
+      },
+      "success-tint": {
+        "role": "status",
+        "displayName": "Passed Tint",
+        "cssVar": "--success-tint",
+        "canonical": "#ddf5e6",
+        "themes": {
+          "light": "#ddf5e6",
+          "dark": "#0f2a1b",
+          "netrunner": "#0f2a1b"
+        },
+        "tonalRamp": [
+          "#1a3223",
+          "#27583a",
+          "#31814f",
+          "#38ae64",
+          "#51c77e",
+          "#93d2ab",
+          "#cde5d6",
+          "#eff5f1"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Stale Amber",
+        "cssVar": "--warning",
+        "canonical": "#8a5300",
+        "themes": {
+          "light": "#8a5300",
+          "dark": "#f5b544",
+          "netrunner": "#ffb000"
+        },
+        "tonalRamp": [
+          "#3c2b10",
+          "#6c4913",
+          "#a26810",
+          "#df8907",
+          "#f8a220",
+          "#edbe78",
+          "#efddc3",
+          "#f8f3ec"
+        ]
+      },
+      "warning-tint": {
+        "role": "status",
+        "displayName": "Stale Tint",
+        "cssVar": "--warning-tint",
+        "canonical": "#fbefd5",
+        "themes": {
+          "light": "#fbefd5",
+          "dark": "#2c2210",
+          "netrunner": "#2c2210"
+        },
+        "tonalRamp": [
+          "#392d14",
+          "#654d1b",
+          "#96701d",
+          "#cc941a",
+          "#e5ad33",
+          "#e3c482",
+          "#ebe0c6",
+          "#f7f4ed"
+        ]
+      },
+      "error": {
+        "role": "status",
+        "displayName": "Blocking Red",
+        "cssVar": "--error",
+        "canonical": "#b42318",
+        "themes": {
+          "light": "#b42318",
+          "dark": "#ff6b5e",
+          "netrunner": "#ff5c5c"
+        },
+        "tonalRamp": [
+          "#371815",
+          "#62221e",
+          "#912921",
+          "#c52c20",
+          "#df453a",
+          "#df8c86",
+          "#eacac8",
+          "#f7eeee"
+        ]
+      },
+      "error-tint": {
+        "role": "status",
+        "displayName": "Blocking Tint",
+        "cssVar": "--error-tint",
+        "canonical": "#fbe3e0",
+        "themes": {
+          "light": "#fbe3e0",
+          "dark": "#311513",
+          "netrunner": "#311513"
+        },
+        "tonalRamp": [
+          "#371915",
+          "#62251d",
+          "#922d21",
+          "#c63220",
+          "#df4c39",
+          "#df9086",
+          "#eacbc8",
+          "#f7efee"
+        ]
+      },
+      "success-solid": {
+        "role": "status",
+        "displayName": "Passed Block",
+        "cssVar": "--success-solid",
+        "canonical": "#00b86b",
+        "themes": {
+          "light": "#00b86b",
+          "dark": "#00b86b",
+          "netrunner": "#00d66b"
+        },
+        "tonalRamp": [
+          "#103c2a",
+          "#136c47",
+          "#10a265",
+          "#07df84",
+          "#20f89e",
+          "#78edbc",
+          "#c3efdc",
+          "#ecf8f3"
+        ]
+      },
+      "warning-solid": {
+        "role": "status",
+        "displayName": "Warning Block",
+        "cssVar": "--warning-solid",
+        "canonical": "#f5b02e",
+        "themes": {
+          "light": "#f5b02e",
+          "dark": "#f5b02e",
+          "netrunner": "#ffa800"
+        },
+        "tonalRamp": [
+          "#3a2c12",
+          "#684c17",
+          "#9c6e17",
+          "#d59111",
+          "#eeaa2a",
+          "#e7c37e",
+          "#eddfc5",
+          "#f8f4ed"
+        ]
+      },
+      "error-solid": {
+        "role": "status",
+        "displayName": "Failed Block",
+        "cssVar": "--error-solid",
+        "canonical": "#ff5a4f",
+        "themes": {
+          "light": "#ff5a4f",
+          "dark": "#ff5a4f",
+          "netrunner": "#ff3b3b"
+        },
+        "tonalRamp": [
+          "#3c1310",
+          "#6c1913",
+          "#a21910",
+          "#df1407",
+          "#f82e20",
+          "#ed8078",
+          "#efc5c3",
+          "#f8edec"
+        ]
+      },
+      "on-status": {
+        "role": "status",
+        "displayName": "On Status",
+        "cssVar": "--on-status",
+        "canonical": "#0a0a0a",
+        "themes": {
+          "light": "#0a0a0a",
+          "dark": "#0a0a0a",
+          "netrunner": "#0a0a0a"
+        },
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#8c8c8c",
+          "#b2b2b2",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "model-blue": {
+        "role": "model",
+        "displayName": "Model Blue",
+        "cssVar": "--blue",
+        "canonical": "#2769c6",
+        "themes": {
+          "light": "#2769c6",
+          "dark": "#77b2ff",
+          "netrunner": "#7c86ff"
+        },
+        "tonalRamp": [
+          "#172435",
+          "#223b5e",
+          "#28518a",
+          "#2a66bb",
+          "#4480d5",
+          "#8bacda",
+          "#cad6e8",
+          "#eef2f6"
+        ]
+      },
+      "model-teal": {
+        "role": "model",
+        "displayName": "Model Teal",
+        "cssVar": "--teal",
+        "canonical": "#007b87",
+        "themes": {
+          "light": "#007b87",
+          "dark": "#00cbd4",
+          "netrunner": "#00e0e0"
+        },
+        "tonalRamp": [
+          "#10383c",
+          "#13646c",
+          "#1095a2",
+          "#07cbdf",
+          "#20e5f8",
+          "#78e2ed",
+          "#c3ebef",
+          "#ecf7f8"
+        ]
+      },
+      "model-green": {
+        "role": "model",
+        "displayName": "Model Green",
+        "cssVar": "--green",
+        "canonical": "#007b2a",
+        "themes": {
+          "light": "#007b2a",
+          "dark": "#68ca80",
+          "netrunner": "#2ef07a"
+        },
+        "tonalRamp": [
+          "#103c1f",
+          "#136c32",
+          "#10a242",
+          "#07df51",
+          "#20f86a",
+          "#78eda0",
+          "#c3efd2",
+          "#ecf8f0"
+        ]
+      },
+      "model-amber": {
+        "role": "model",
+        "displayName": "Model Amber",
+        "cssVar": "--amber",
+        "canonical": "#965000",
+        "themes": {
+          "light": "#965000",
+          "dark": "#e4a339",
+          "netrunner": "#ffb000"
+        },
+        "tonalRamp": [
+          "#3c2810",
+          "#6c4313",
+          "#a25e10",
+          "#df7a07",
+          "#f89320",
+          "#edb678",
+          "#efdac3",
+          "#f8f3ec"
+        ]
+      },
+      "model-red": {
+        "role": "model",
+        "displayName": "Model Red",
+        "cssVar": "--red",
+        "canonical": "#b63b35",
+        "themes": {
+          "light": "#b63b35",
+          "dark": "#fe8c80",
+          "netrunner": "#ff5252"
+        },
+        "tonalRamp": [
+          "#321b1a",
+          "#582a27",
+          "#813531",
+          "#ae3d38",
+          "#c75751",
+          "#d29693",
+          "#e5cecd",
+          "#f5efef"
+        ]
+      },
+      "model-violet": {
+        "role": "model",
+        "displayName": "Model Violet",
+        "cssVar": "--violet",
+        "canonical": "#7b50b9",
+        "themes": {
+          "light": "#7b50b9",
+          "dark": "#bf9bfc",
+          "netrunner": "#b892ff"
+        },
+        "tonalRamp": [
+          "#251d30",
+          "#3c2d53",
+          "#543a79",
+          "#6a45a1",
+          "#845eba",
+          "#ae9acb",
+          "#d7cfe2",
+          "#f2f0f5"
+        ]
+      },
+      "model-magenta": {
+        "role": "model",
+        "displayName": "Model Magenta",
+        "cssVar": "--magenta",
+        "canonical": "#a83c81",
+        "themes": {
+          "light": "#a83c81",
+          "dark": "#ef8bc5",
+          "netrunner": "#ff5cc8"
+        },
+        "tonalRamp": [
+          "#311c29",
+          "#552b46",
+          "#7c3763",
+          "#a64081",
+          "#bf599a",
+          "#ce97ba",
+          "#e3cedc",
+          "#f5eff3"
+        ]
+      },
+      "syntax-string": {
+        "role": "code",
+        "displayName": "Syntax String",
+        "cssVar": "--syntax-string",
+        "canonical": "#1d6b62",
+        "themes": {
+          "light": "#1d6b62",
+          "dark": "#7cc9bb",
+          "netrunner": "#c6ff00"
+        },
+        "tonalRamp": [
+          "#1a3330",
+          "#265953",
+          "#2f837a",
+          "#35b1a2",
+          "#4ecabc",
+          "#91d4cc",
+          "#cce5e3",
+          "#eff6f5"
+        ]
+      },
+      "syntax-number": {
+        "role": "code",
+        "displayName": "Syntax Number",
+        "cssVar": "--syntax-number",
+        "canonical": "#6a4fa3",
+        "themes": {
+          "light": "#6a4fa3",
+          "dark": "#b8a2ee",
+          "netrunner": "#7c86ff"
+        },
+        "tonalRamp": [
+          "#231f2e",
+          "#3a304f",
+          "#504073",
+          "#654d98",
+          "#7f67b2",
+          "#ab9ec7",
+          "#d6d1e0",
+          "#f2f0f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero and empty-state headlines only."
+      },
+      "title-lg": {
+        "displayName": "Title Large",
+        "purpose": "Page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card, modal and accordion titles."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Panel and section headings in the app."
+      },
+      "body-lg": {
+        "displayName": "Body Large",
+        "purpose": "Card descriptions and landing copy, in muted."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "The UI default: menus, inputs, table cells, tree rows, navbar links."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Hints, timestamps, tooltips."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "UPPERCASE mono: eyebrows, tags, status, table headers; buttons at 13px."
+      },
+      "label-sm": {
+        "displayName": "Label Small",
+        "purpose": "UPPERCASE mono: canvas meta lines, tiny counts."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Editor, logs, inline code."
+      },
+      "code-sm": {
+        "displayName": "Code Small",
+        "purpose": "Diagnostic codes, file:line, identifiers."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-overlay",
+        "value": "0 16px 40px -12px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04)",
+        "themes": {
+          "light": "0 16px 40px -12px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04)",
+          "dark": "0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06)",
+          "netrunner": "6px 6px 0 0 rgba(0, 0, 0, 0.9)"
+        },
+        "purpose": "Only for floating layers: palette, menus, modals, toasts, tooltips."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px #f7f7f7, 0 0 0 4px #0a5cff",
+        "themes": {
+          "light": "0 0 0 2px #f7f7f7, 0 0 0 4px #0a5cff",
+          "dark": "0 0 0 2px #0a0a0a, 0 0 0 4px #6aa1ff",
+          "netrunner": "0 0 0 2px #0a0a0a, 0 0 0 4px #c6ff00"
+        },
+        "purpose": "Every focus state: a ground gap, then a 2px accent ring."
+      },
+      {
+        "name": "scrim",
+        "value": "rgba(0, 0, 0, 0.45)",
+        "purpose": "Behind modals and the command palette."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "100ms",
+        "purpose": "Hover, press and colour changes."
+      },
+      {
+        "name": "duration-overlay",
+        "value": "150ms",
+        "purpose": "Menus, popovers, toasts and the palette: a fade plus a 4px rise."
+      },
+      {
+        "name": "duration-panel",
+        "value": "200ms",
+        "purpose": "Panels, at most."
+      },
+      {
+        "name": "duration-selection",
+        "value": "160ms",
+        "purpose": "Canvas selection frames scaling and fading in (outer frame trails 40ms)."
+      },
+      {
+        "name": "ease-in-entering",
+        "value": "ease-out",
+        "purpose": "Things appearing."
+      },
+      {
+        "name": "ease-out-leaving",
+        "value": "ease-in",
+        "purpose": "Things leaving. No bounce, spring or parallax; nothing moves under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ],
+    "borders": [
+      {
+        "name": "hairline",
+        "value": "1px"
+      },
+      {
+        "name": "border-strong",
+        "value": "1.5px"
+      },
+      {
+        "name": "border-emphasis",
+        "value": "2px"
+      },
+      {
+        "name": "chrome-edge-width",
+        "value": "1px",
+        "themes": {
+          "light": "1px",
+          "dark": "1px",
+          "netrunner": "2px"
+        }
+      }
+    ],
+    "sizes": [
+      {
+        "name": "control-sm",
+        "value": "28px"
+      },
+      {
+        "name": "control-md",
+        "value": "36px"
+      },
+      {
+        "name": "control-lg",
+        "value": "44px"
+      },
+      {
+        "name": "navbar-height",
+        "value": "36px"
+      },
+      {
+        "name": "diagnostics-height",
+        "value": "36px"
+      }
+    ],
+    "extraColorRoles": {
+      "light": {
+        "chrome": "#fcfcfc",
+        "on-chrome": "#0d0d0d",
+        "chrome-edge": "#e3e3e3",
+        "electric": "#0d0d0d",
+        "on-electric": "#f7f7f7",
+        "accent-fill-edge": "#0a5cff"
+      },
+      "dark": {
+        "chrome": "#121212",
+        "on-chrome": "#ededed",
+        "chrome-edge": "#232323",
+        "electric": "#ededed",
+        "on-electric": "#0a0a0a",
+        "accent-fill-edge": "#2563eb"
+      },
+      "netrunner": {
+        "chrome": "#0a0a0a",
+        "on-chrome": "#f0f2ea",
+        "chrome-edge": "#c6ff00",
+        "electric": "#2222ff",
+        "on-electric": "#ffffff",
+        "accent-fill-edge": "#c6ff00"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per view: an accent-fill block.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Create project</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-primary { background: var(--accent-fill); border-color: var(--accent-fill-edge); color: var(--on-accent); }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Secondary actions: a 1.5px ink outline that floods on hover.",
+      "html": "<button class=\"ds-btn\">Cancel</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Confirms a destruction, naming the object.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Delete drone</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-danger { background: var(--error-solid); border-color: var(--error-solid); color: var(--on-status); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Dense toolbars: no outline, hovers to sunken.",
+      "html": "<button class=\"ds-btn ds-btn-ghost\">Duplicate</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-ghost { border-color: transparent; } .ds-btn-ghost:hover { background: var(--sunken); border-color: var(--sunken); color: var(--ink); }"
+    },
+    {
+      "name": "Status Block",
+      "kind": "chip",
+      "refersTo": "status-success",
+      "description": "A solid result block with near-black text and an icon.",
+      "html": "<span class=\"ds-status ds-ok\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Passed</span> <span class=\"ds-status ds-err\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>3 errors</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; color: var(--on-status); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; } .ds-ok { background: var(--success-solid); } .ds-err { background: var(--error-solid); }"
+    },
+    {
+      "name": "Tag",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "A square outlined mono label; model values keep their case.",
+      "html": "<span class=\"ds-tag\">System</span> <span class=\"ds-tag ds-tag-id\">dshot600</span>",
+      "css": ".ds-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; } .ds-tag-id { text-transform: none; letter-spacing: normal; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A square input on sunken; focus turns the border accent with the focus ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"flight-controller\">",
+      "css": ".ds-input { height: 36px; padding: 0 12px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--sunken); color: var(--ink); font: 400 14px/20px var(--font-sans, Inter, system-ui, sans-serif); } .ds-input::placeholder { color: var(--muted); } .ds-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Surface on bg with a hairline; no shadow.",
+      "html": "<a class=\"ds-card\" href=\"#\"><span class=\"ds-card-title\">Drone</span><span class=\"ds-card-desc\">Airframe, avionics and ground station of a recon drone.</span></a>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 6px; padding: 24px; border-radius: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: border-color .1s ease-out; } .ds-card:hover { border-color: var(--line-strong); } .ds-card:focus-visible { outline: none; box-shadow: var(--focus-ring); } .ds-card-title { font: 600 20px/28px var(--font-sans, Inter, system-ui, sans-serif); letter-spacing: -0.01em; } .ds-card-desc { font: 400 17px/28px var(--font-sans, Inter, system-ui, sans-serif); color: var(--muted); }"
+    },
+    {
+      "name": "Navbar",
+      "kind": "nav",
+      "refersTo": "navbar",
+      "description": "A 36px chrome strip of full-height link cells; no accent.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-brand\">Rhizome</span><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">Overview</a><a class=\"ds-nav-link\" href=\"#\">Modeling</a><a class=\"ds-nav-link\" href=\"#\">Code</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: stretch; height: 36px; padding-left: 16px; background: var(--chrome); color: var(--on-chrome); border-bottom: var(--chrome-edge-width, 1px) solid var(--chrome-edge, var(--line)); } .ds-nav-brand { display: flex; align-items: center; padding-right: 16px; font: 600 14px/1 var(--font-sans, Inter, system-ui, sans-serif); } .ds-nav-link { display: flex; align-items: center; padding: 0 14px; color: var(--muted); font: 400 14px/1 var(--font-sans, Inter, system-ui, sans-serif); text-decoration: none; transition: color .1s ease-out, background-color .1s ease-out; } .ds-nav-link:hover, .ds-nav-link[aria-current=page] { color: var(--ink); background: var(--sunken); } .ds-nav-link[aria-current=page] { font-weight: 500; } .ds-nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }"
+    },
+    {
+      "name": "Diagram Part",
+      "kind": "custom",
+      "refersTo": "canvas-node",
+      "description": "A CAD-style component: hairline outline in its model colour, icon cell, mono name and meta.",
+      "html": "<div class=\"ds-node\" style=\"--c: var(--amber)\"><span class=\"ds-node-ico\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3\"/></svg></span><span class=\"ds-node-text\"><span class=\"ds-node-name\">esc</span><span class=\"ds-node-meta\">Motor controller</span></span></div>",
+      "css": ".ds-node { display: inline-flex; align-items: stretch; min-width: 200px; height: 48px; background: var(--bg); border: 1px solid var(--c, var(--line-strong)); border-radius: 0; color: var(--ink); } .ds-node-ico { display: grid; place-items: center; width: 44px; border-right: 1px solid var(--line); color: var(--c, var(--ink)); } .ds-node-text { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 12px; } .ds-node-name { font: 500 13px/16px var(--font-mono, 'JetBrains Mono', monospace); } .ds-node-meta { font: 500 10px/12px var(--font-mono, 'JetBrains Mono', monospace); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Engineering Instrument",
+    "overview": "Rhizome looks like a precision tool on an engineer's desk, not a marketing\nproduct. The chrome is greyscale and hairline-built. The user's model supplies\nthe colour, and colour otherwise only reports state. If a screen looks\ncolourful before a model is loaded, something is wrong. Information is dense\nbut calm: 14px body text, 28–36px controls, generous gutters between cards.\n\nTwo typefaces have clear jobs. Inter speaks: titles, sentences, inputs, and the\ndense workspace chrome (pane headers, trees, canvas toolbars). JetBrains Mono,\nuppercase and tracked, labels and acts, like annotation on an engineering\ndrawing. It is the voice of buttons, tags, status blocks and table headers.\nButtons and status are deliberately brutalist blocks: the loudest things on a\nquiet page, so the action and the verdict are found at a glance. Diagrams are\ndrawn like parts in a CAD tool.\n\nLight and dark are equals: each is tuned separately and neither is derived from\nthe other. The app follows the browser unless the user pins a theme. A third,\nopt-in theme, **Netrunner**, puts the same components on black machine\nhousing with acid lime and electric ultramarine. It is never chosen\nautomatically.",
+    "keyCharacteristics": [
+      "Greyscale chrome (`bg`, `surface`, `sunken`, `line`, `ink`, `muted`), with colour reserved for the model and for state.",
+      "One `accent` signal per view.",
+      "Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.",
+      "Square corners everywhere.",
+      "Inter for language, uppercase JetBrains Mono for labels and actions.",
+      "Solid status blocks with near-black text.",
+      "CAD-style diagrams: model colour is only ever a 1px line.",
+      "Quick, functional motion that stops entirely under reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The Greyscale Chrome Rule",
+        "body": "The interface itself is greyscale. Colour on screen comes from the user's model or reports a state.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Signal Rule",
+        "body": "`accent` marks one thing per view: the primary action, the focused control, the selected path, what is live. It is never decoration and never a heading colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Separate Palettes Rule",
+        "body": "A component coloured `red` is not \"in error\". A failed check is an `error` status block, not a red component. Model colours and status colours never stand in for each other.",
+        "section": "colors"
+      },
+      {
+        "name": "The Black-on-Status Rule",
+        "body": "Solid status fills always carry `on-status` near-black text, in every theme.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "Inter speaks; mono labels and acts. Mono labels are always uppercase and tracked, and are nouns or states (\"LIVE\", \"SYSTEM\", \"NOT BUILT\"), never sentences or instructions.",
+        "section": "typography"
+      },
+      {
+        "name": "The Identifier Rule",
+        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, never uppercased, even inside an uppercase badge (`normal-case`).",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Everything in Inter is sentence case (\"Create project\"). Counts, scores and timestamps use tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Regions are separated by 1px hairlines and the surface/ground step. A shadow on anything that does not float is a bug.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Square Rule",
+        "body": "If it isn't a kbd key, inline code, or a dot, it has square corners.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** read every colour from its token (`var(--muted)`, `text-muted`, `bg-base-100`), so all three themes stay correct.",
+      "**Do** restyle shared controls once in `app.css` (the `rhizome` layer over daisyUI) rather than with utilities at each call site, and prefer daisyUI components over raw Tailwind.",
+      "**Do** keep text at 4.5:1 on its ground in every theme (3:1 at 24px and above, and for control borders, focus rings and icons). Tell states apart by lightness and by a word or icon, not by hue alone.",
+      "**Do** set model identifiers in mono in their original case, and add `normal-case` when one sits inside an uppercase badge.",
+      "**Do** give every icon-only control an `aria-label` and a `title`."
+    ],
+    "donts": [
+      "**Don't** use more than one `accent` thing per view, and never use accent on headings or as decoration.",
+      "**Don't** put shadows on anything that does not float, or round any corner other than a kbd key, inline code or a dot.",
+      "**Don't** fill or tint diagram parts, or colour their names: model colour is only ever the 1px outline and the icon.",
+      "**Don't** use a model colour to mean an error or a status colour to mean a model property.",
+      "**Don't** put white text on a status block, or set sentences in mono.",
+      "**Don't** use daisyUI's `secondary` or `accent` colour slots: they map to `ink` on purpose, so they add no colour.",
+      "**Don't** use exclamation marks or emoji in UI copy, or gradients, glows, bounce or parallax in the UI."
+    ]
+  }
+}
