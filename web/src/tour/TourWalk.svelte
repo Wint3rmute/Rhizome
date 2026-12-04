@@ -46,7 +46,7 @@
       : ''}"
   >
     {#if page === "navbar" || page === "overview"}
-      <Overview />
+      <Overview {projectId} />
     {:else if page === "modeling"}
       <ModelingPage {projectId} />
     {:else if page === "inventory"}

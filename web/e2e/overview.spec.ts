@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+import { createFromExample, createNewProject } from "./helpers";
+
+test("overview gallery steps through the views and opens one in Modeling", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E overview gallery",
+  );
+  await page.goto(`/projects/${id}/overview`);
+
+  const gallery = page.getByTestId("overview-gallery");
+  const name = gallery.getByTestId("gallery-view-name");
+  const counter = gallery.getByTestId("gallery-counter");
+  await expect(counter).toHaveText(/^1 \/ \d+$/);
+  const total = Number((await counter.textContent())?.split("/")[1]?.trim());
+  expect(total).toBeGreaterThan(1);
+  const first = (await name.textContent()) ?? "";
+
+  // The read-only picture of the shown view is drawn.
+  await expect(gallery.locator("svg.diagram-stage")).toBeVisible();
+  // Flat 2D, not the cinematic tilt.
+  await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
+
+  await gallery.getByRole("button", { name: "Next view" }).click();
+  await expect(counter).toHaveText(`2 / ${String(total)}`);
+  await expect(name).not.toHaveText(first);
+
+  await gallery.getByRole("button", { name: "Previous view" }).click();
+  await expect(counter).toHaveText(`1 / ${String(total)}`);
+  await expect(name).toHaveText(first);
+
+  // Previous from the first view wraps round to the last.
+  await gallery.getByRole("button", { name: "Previous view" }).click();
+  await expect(counter).toHaveText(`${String(total)} / ${String(total)}`);
+
+  // Arrow keys step it too, while focus is inside the gallery.
+  await page.keyboard.press("ArrowRight");
+  await expect(counter).toHaveText(`1 / ${String(total)}`);
+
+  // Under reduced motion it never advances on its own (the e2e browser
+  // runs with prefers-reduced-motion), and the play/pause toggle still works.
+  const pause = gallery.getByRole("button", { name: "Pause gallery" });
+  await pause.click();
+  await expect(
+    gallery.getByRole("button", { name: "Play gallery" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await gallery.getByTestId("gallery-open-view").click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${id}/modeling/${first}(\\.hcl)?$`),
+  );
+});
+
+test("overview lists the model as a tree that opens Inventory", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E overview tree",
+  );
+  await page.goto(`/projects/${id}/overview`);
+
+  const tree = page.getByTestId("overview-component-tree");
+  // Systems are roots with their placed components nested under them.
+  await expect(tree.getByRole("button", { name: "quadcopter" })).toBeVisible();
+  await expect(
+    tree.getByRole("button", { name: "flight-controller" }),
+  ).toBeVisible();
+
+  // Reusable definitions sit under one collapsed "Definitions" node: the
+  // placed instance is the only "battery" row until it is opened, which adds
+  // the definition's own rows.
+  await expect(tree.getByRole("button", { name: "Definitions" })).toBeVisible();
+  const batteries = tree.getByRole("button", { name: "battery" });
+  await expect(batteries).toHaveCount(1);
+  const definitionsRow = tree
+    .locator("li")
+    .filter({ has: page.getByRole("button", { name: "Definitions" }) })
+    .first();
+  await definitionsRow.getByRole("button", { name: "Expand" }).first().click();
+  await expect.poll(() => batteries.count()).toBeGreaterThan(1);
+
+  // A placed instance (systems come first) opens the definition it was
+  // sourced from.
+  await tree.getByRole("button", { name: "flight-controller" }).first().click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${id}/inventory/flight-controller$`),
+  );
+});
+
+test("overview gallery invites a first view in a new project", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E overview empty");
+  await page.goto(`/projects/${id}/overview`);
+
+  await expect(page.getByTestId("gallery-empty")).toBeVisible();
+  await expect(
+    page.getByTestId("gallery-empty").getByRole("link", {
+      name: "Open Modeling",
+    }),
+  ).toBeVisible();
+});

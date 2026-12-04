@@ -18,6 +18,7 @@
   // list carries margin + a left border, so every expanded parent draws one
   // VS Code / Zed style vertical guide through its children's toggle column
   // (toggle center = depth * 12 + 8px), and rows keep their exact positions.
+  import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { Snippet } from "svelte";
   import type { TreeNode } from "./treeTypes";
@@ -33,6 +34,7 @@
     // a single tree only.
     rowClass = "py-1",
     showExpandCollapseAll = false,
+    initiallyCollapsed = [],
     onselect,
   }: {
     nodes: TreeNode[];
@@ -43,13 +45,15 @@
     rowClass?: string;
     /** If true, show a "Collapse all / Expand all" toolbar above the tree. */
     showExpandCollapseAll?: boolean;
+    /** Ids that start collapsed (read once, at mount). */
+    initiallyCollapsed?: readonly string[];
     /** Extra sole-selection hook, fired on a label click after `selectedId` is set. */
     onselect?: (entry: TreeNode) => void;
   } = $props();
 
   // Expand/collapse is purely visual state, mutated in place (a SvelteSet,
   // not a rebuilt one) so per-node open/close reacts naturally.
-  const collapsedIds = new SvelteSet<string>();
+  const collapsedIds = new SvelteSet<string>(untrack(() => initiallyCollapsed));
 
   function toggleCollapsed(id: string) {
     if (collapsedIds.has(id)) collapsedIds.delete(id);

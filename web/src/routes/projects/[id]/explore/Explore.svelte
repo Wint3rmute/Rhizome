@@ -18,10 +18,7 @@
     DEFAULT_CINEMATIC,
     type CinematicOptions,
   } from "../modeling/cinematic";
-  import {
-    readDiagramLayoutFile,
-    VIEW_LAYOUT_DIR,
-  } from "../modeling/persistence";
+  import { listRenderableViews } from "./renderableViews";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
 
   let {
@@ -74,29 +71,8 @@
 
     let cancelled = false;
     const fs = openProjectFs(projectStore, id);
-    fs.readdir(VIEW_LAYOUT_DIR)
-      .then(async (entries) => {
-        const files = entries.filter(
-          (entry) => entry.isFile() && entry.name.endsWith(".hcl"),
-        );
-        // Only layouts with at least one placed node are viewable here. A
-        // `view` file carrying just a `filter` block (see the worked examples)
-        // has no canvas content — filters are applied by other renderers, not
-        // this viewer — so it would open as a blank diagram. It stays available
-        // in the Modeling editor.
-        const renderable = (
-          await Promise.all(
-            files.map(async (file) => ({
-              file,
-              layout: await readDiagramLayoutFile(
-                fs,
-                `${VIEW_LAYOUT_DIR}/${file.path}`,
-              ),
-            })),
-          )
-        )
-          .filter(({ layout }) => Object.keys(layout.checked).length > 0)
-          .map(({ file }) => file);
+    listRenderableViews(fs)
+      .then((renderable) => {
         if (cancelled) return;
         diagramEntries = renderable;
 

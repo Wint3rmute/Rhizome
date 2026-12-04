@@ -21,8 +21,8 @@ export const TOUR_TARGETS = {
   navExplore: "nav-explore",
   /** Navbar link to the Code page (tour preview stops). */
   navCode: "nav-code",
-  /** Overview stats card. */
-  overview: "overview-stats",
+  /** Overview view gallery: top of the page, mounted for every compiled model. */
+  overview: "overview-gallery",
   /** Diagrams floating toolbar (layout, zoom, add) — small and always
       in view, unlike the viewport-filling canvas (no outside placement
       fits that, so the canvas itself is never a spotlight target). */
