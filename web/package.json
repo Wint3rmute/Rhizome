@@ -44,14 +44,14 @@
     "fuse.js": "^7.5.0",
     "lucide-static": "^1.72.0",
     "marked": "^18.3.0",
-    "monaco-editor": "^0.53.0",
+    "monaco-editor": "^0.58.0",
     "rhizome": "file:../crates/rhizome-wasm/pkg/",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "zod": "^4.4.3"
   },
   "overrides": {
-    "dompurify": "3.4.17",
+    "dompurify": "^3.5.1",
     "postcss-selector-parser": "7.1.6"
   },
   "devDependencies": {
