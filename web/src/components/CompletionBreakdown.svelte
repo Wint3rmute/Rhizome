@@ -29,6 +29,14 @@
     messages,
   }: Props = $props();
 
+  /** Verdict colour for a percentage; one scale for the ring, the figures and the bars. */
+  const tone = (pct: number) =>
+    pct >= 80
+      ? "text-success-ink"
+      : pct >= 50
+        ? "text-warning-ink"
+        : "text-error-ink";
+
   // Same Lucide icons as the stats row above, so both read as one set.
   const componentsIcon = builtin("boxes");
   const portsIcon = builtin("zap");
@@ -40,25 +48,21 @@
       label: "Components",
       icon: componentsIcon,
       cat: components,
-      color: "progress-primary",
     },
     {
       label: "Ports",
       icon: portsIcon,
       cat: ports,
-      color: "progress-secondary",
     },
     {
       label: "Connections",
       icon: connectionsIcon,
       cat: connections,
-      color: "progress-accent",
     },
     {
       label: "Messages",
       icon: messagesIcon,
       cat: messages,
-      color: "progress-success",
     },
   ]);
 </script>
@@ -72,22 +76,15 @@
       class="flex flex-col sm:flex-row items-center gap-6 mb-8 p-4 bg-base-100"
     >
       <div
-        class="radial-progress {overallPct >= 80
-          ? 'text-success-ink'
-          : overallPct >= 50
-            ? 'text-warning-ink'
-            : 'text-error-ink'} shrink-0"
+        class="radial-progress {tone(overallPct)} shrink-0"
         style="--value: {overallPct}; --size: 8rem; --thickness: 8px"
         role="progressbar"
         aria-label="Overall completion"
+        aria-valuenow={overallPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
       >
-        <span
-          class="text-2xl font-bold {overallPct >= 80
-            ? 'text-success-ink'
-            : overallPct >= 50
-              ? 'text-warning-ink'
-              : 'text-error-ink'}"
-        >
+        <span class="text-2xl font-bold tabular-nums {tone(overallPct)}">
           {overallPct}%
         </span>
       </div>
@@ -105,11 +102,11 @@
             Not yet started
           {/if}
         </div>
-        <p class="text-sm text-base-content/60">
+        <p class="text-sm text-muted">
           {completeTotal} entities fully specified out of {grandTotal} total
         </p>
         <div
-          class="flex gap-4 mt-3 justify-center sm:justify-start text-xs text-base-content/60"
+          class="flex gap-4 mt-3 justify-center sm:justify-start text-xs text-muted"
         >
           <span class="flex items-center gap-1">
             <span class="inline-block w-2 h-2 rounded-full bg-success"
@@ -137,25 +134,20 @@
               <Icon icon={row.icon} class="h-5 w-5 text-muted shrink-0" />
               <span class="font-semibold text-base-content">{row.label}</span>
             </div>
-            <span
-              class="text-lg font-bold tabular-nums {row.cat.pct >= 80
-                ? 'text-success-ink'
-                : row.cat.pct >= 50
-                  ? 'text-warning-ink'
-                  : 'text-error-ink'}"
-            >
+            <span class="text-lg font-bold tabular-nums {tone(row.cat.pct)}">
               {row.cat.pct}%
             </span>
           </div>
           <progress
-            class="progress {row.color} w-full h-2"
+            class="progress w-full {tone(row.cat.pct)}"
             value={row.cat.pct}
             max="100"
+            aria-label="{row.label} completion"
           >
           </progress>
           <div class="flex gap-2 text-xs flex-wrap">
             {#if total === 0}
-              <span class="badge badge-sm badge-ghost text-base-content/50">
+              <span class="badge badge-sm badge-ghost text-muted">
                 none defined
               </span>
             {:else}
@@ -165,7 +157,7 @@
               <span class="badge badge-sm badge-soft badge-warning">
                 {row.cat.partial} partial
               </span>
-              <span class="badge badge-sm badge-ghost text-base-content/50">
+              <span class="badge badge-sm badge-ghost text-muted">
                 {row.cat.incomplete} incomplete
               </span>
             {/if}
