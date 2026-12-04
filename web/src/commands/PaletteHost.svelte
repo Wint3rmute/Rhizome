@@ -23,7 +23,7 @@
   import type { Dirent } from "../vfs/fs";
   import { actionItems } from "./actionItems";
   import { requestCinematicToggle } from "./cinematicRequest.svelte";
-  import { commandItems } from "./commandItems";
+  import { commandItems, projectsListItem } from "./commandItems";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
   import { inventoryEntities, inventoryItems } from "./inventoryItems";
   import { getPaletteRequest } from "./paletteRequest.svelte";
@@ -74,6 +74,9 @@
     ...commandItems((pageId) => {
       const target = WORKSPACE_PAGES.find((page) => page.id === pageId);
       if (target !== undefined) void goto(target.href(projectId));
+    }),
+    projectsListItem(() => {
+      void goto(resolve("/projects"));
     }),
     ...actionItems({
       onOpenSettings: () => requestSettings(),

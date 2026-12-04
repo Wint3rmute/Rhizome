@@ -478,13 +478,13 @@ test("the navbar's button opens the palette", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/`));
 });
 
-test("no project open means no palette", async ({ page }) => {
+// The root palette (see command-palette-projects.spec.ts) answers Ctrl-K here,
+// but only with projects and creation; the chord's other variants stay inert.
+test("no project open means no project palette", async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("link", { name: "Rhizome", exact: true }),
   ).toBeVisible();
-  await page.keyboard.press("Control+k");
-  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
   await page.keyboard.press("Control+Shift+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
 });

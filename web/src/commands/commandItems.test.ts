@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandItems, NAVIGATE_GROUP } from "./commandItems";
+import { commandItems, NAVIGATE_GROUP, projectsListItem } from "./commandItems";
 import { WORKSPACE_PAGES } from "./workspacePages";
 
 // Row actions are navigation, which is the host's job — the unit under test
@@ -72,5 +72,16 @@ describe("commandItems", () => {
       "explore",
       "code",
     ]);
+  });
+});
+
+describe("projectsListItem", () => {
+  it("offers a Go to Projects row that runs its callback", () => {
+    let went = 0;
+    const row = projectsListItem(() => (went += 1));
+    expect(row.label).toBe("Go to Projects");
+    expect(row.group).toBe(NAVIGATE_GROUP);
+    row.action?.();
+    expect(went).toBe(1);
   });
 });

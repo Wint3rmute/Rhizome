@@ -16,21 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Make ctrl/command-k menu work on site root and project search
-
-This task completes the keyboard-driven navigation across Rhizome screens.
-
-When either the landing page (/) or projects (/projects) is open, the command
-menu shall show the following commands:
-
-- Open project <name> (for any defined project)
-- Create new empty project (opens the project name prompt)
-- Create project from example (opens up the "Choose an Example Architecture" modal)
-
-Those options should only be visible when no project is selected.
-
-Additionally, add a "Go to Projects" to the command bar when the user has a
-project open, this should navigate to /projects.
 
 ## Task - remove the project and version badges
 
