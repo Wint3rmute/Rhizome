@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: open and create projects from the Ctrl/Cmd-K menu on the landing page and projects list
 - **web**: use modular resizable sidebar on Explore page
 - **web**: give every Overview widget the same header style
 - **web**: polish the Explore documentation popup
