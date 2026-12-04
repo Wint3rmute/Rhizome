@@ -832,6 +832,7 @@ mod tests {
     // ── drone ──────────────────────────────────────────────────────────────
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn parse_drone_dir() {
         let dir = example_dir("drone");
         let raw = parse_dir(&dir).expect("drone example should parse without error");
