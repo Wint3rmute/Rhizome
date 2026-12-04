@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Share diagnostic presentation and project discovery via `rhizome-core`
+
+- **Diagnostic presentation (`crates/rhizome-core/src/diagnostics.rs`):** `Diagnostic::anchor_line()` (a diagnostic with no line is anchored at line 1) and `Diagnostic::hover_markdown()` now live in core. `rhizome-lsp` uses both (its own `hover_markdown` is gone; `diagnostic_to_lsp` uses `Range::default()`), and `DiagnosticJS` exposes them as `anchorLine` and `hover`. Unit tests in core plus an extra assertion in the wasm test.
+- **Web (`web/src/diagnosticMarkers.ts`, `CodePage.svelte`):** `diagnosticHover.ts` (and its test) is deleted; markers take their line from `anchorLine` and their hover text from `hover`. This fixes the drift the review found: the Code page used to drop diagnostics with no line (an E016 for an empty view file), the LSP showed them at the top of the file; now both do the latter (new marker test).
+- **Project discovery (`rhizome_core::project_files`):** one walk (`main.hcl`, `views/**.hcl`, `docs/**.md`, sorted, dotfiles and symlinks skipped, filtered through `is_project_source`) replaces `load_sources` in the CLI, `sources_with_overlay` in the LSP and `collect_hcl` in `rhizome-book`. The book keeps only `.hcl` files from it so embed payloads and `book.lock` hashes are unchanged. `walkdir` moved from a dev-dependency to a dependency of core and left the CLI and LSP crates. Tests: `project_files_walks_marker_views_and_docs_sorted`, `project_files_without_a_marker_lists_only_what_exists`.
+- **Left as is:** the severity mapping (the LSP shows `Note`/`Help` as hints, the web as warnings) is not unified: neither level is emitted today.
+- **Checks:** `test-rust` green, `lint-rust` clean, `lint-frontend` clean, web unit tests 1559 passed. E2E not run locally (CI).
+
+---
+
 ## Task - Architecture review of Rhizome LSP
 
 - **Review (`TASKS/reviews/lsp-architecture.md`):** the core split is sound (a thin adapter over `rhizome-core`; go to definition follows resolved ids; UTF-16 positions are handled correctly). Findings: diagnostic presentation is duplicated in Rust and TypeScript and the copies have drifted (the Code page drops diagnostics with no line); project discovery is written three times (CLI, LSP, book); every request and keystroke recompiles the project from disk; files changed outside the editor go unnoticed; the public API is too wide; methods are dispatched by name strings; malformed params get a `null` answer. Turned into two follow-up tasks in `TODO.md`.

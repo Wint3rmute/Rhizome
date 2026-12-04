@@ -1661,7 +1661,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "walkdir",
 ]
 
 [[package]]
@@ -1691,7 +1690,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
- "walkdir",
 ]
 
 [[package]]

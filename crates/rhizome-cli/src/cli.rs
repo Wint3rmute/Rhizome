@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use clap::{Parser, Subcommand};
-use walkdir::WalkDir;
 
 use rhizome_core::{
     Diagnostic, DiagnosticCode, Source, WarningLevel, is_view_source, serialize_model,
@@ -150,23 +149,7 @@ fn load_sources(dir: &Path) -> anyhow::Result<Vec<Source>> {
         );
     }
 
-    // Only the marker and the `views/` and `docs/` trees can hold project
-    // files, so those are the only places walked.
-    let mut files: Vec<PathBuf> = vec![dir.join(rhizome_core::PROJECT_MARKER)];
-    for subdir in ["views", "docs"] {
-        files.extend(
-            WalkDir::new(dir.join(subdir))
-                .into_iter()
-                .filter_map(std::result::Result::ok)
-                .filter(|e| e.file_type().is_file())
-                .map(|e| e.path().to_path_buf())
-                .filter(|path| {
-                    path.strip_prefix(dir)
-                        .is_ok_and(rhizome_core::is_project_source)
-                }),
-        );
-    }
-    files.sort();
+    let files = rhizome_core::project_files(dir);
 
     let mut sources = Vec::new();
     for path in &files {

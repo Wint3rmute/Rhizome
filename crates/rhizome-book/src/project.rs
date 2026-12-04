@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// URL-hash payloads for embeds, keyed by [`BlockKey`]: the same source at
 /// two levels compiles to two verdicts and two iframe URLs.
@@ -193,48 +193,25 @@ fn check_src_segments(src: &str) -> Result<()> {
     Ok(())
 }
 
-/// Recursively collect the project's `.hcl` files under `dir`, recording paths
-/// relative to `base`. Only files that belong to the project count — the
-/// `main.hcl` marker at the root and `views/**.hcl`, per
-/// [`rhizome_core::is_project_source`]; any other `.hcl` is ignored. Dotfiles/
-/// dot-directories and symlinks are skipped; entries are visited in sorted
-/// order for determinism.
-fn collect_hcl(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<()> {
-    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-        .with_context(|| format!("cannot list {}", dir.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<std::result::Result<_, _>>()
-        .with_context(|| format!("cannot list {}", dir.display()))?;
-    entries.sort();
-    for path in entries {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default();
-        if name.starts_with('.') {
+/// The project's `.hcl` files under `base` (the marker and `views/**.hcl`),
+/// as `(posix relative path, content)`. The walk is
+/// [`rhizome_core::project_files`]; docs are left out because the embed
+/// payload and `book.lock` carry model and view sources only.
+fn collect_hcl(base: &Path) -> Result<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for path in rhizome_core::project_files(base) {
+        if path.extension().is_none_or(|ext| ext != "hcl") {
             continue;
         }
-        let meta = fs::symlink_metadata(&path)
-            .with_context(|| format!("cannot stat {}", path.display()))?;
-        if meta.file_type().is_symlink() {
-            continue;
-        }
-        if meta.is_dir() {
-            collect_hcl(base, &path, out)?;
-        } else if meta.is_file() && path.extension().is_some_and(|ext| ext == "hcl") {
-            let rel = path
-                .strip_prefix(base)
-                .with_context(|| format!("{} escaped {}", path.display(), base.display()))?;
-            if !rhizome_core::is_project_source(rel) {
-                continue;
-            }
-            let rel_posix = rel.to_string_lossy().replace('\\', "/");
-            let content = fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))?;
-            out.push((rel_posix, content));
-        }
+        let rel = path
+            .strip_prefix(base)
+            .with_context(|| format!("{} escaped {}", path.display(), base.display()))?;
+        let rel_posix = rel.to_string_lossy().replace('\\', "/");
+        let content =
+            fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        out.push((rel_posix, content));
     }
-    Ok(())
+    Ok(out)
 }
 
 /// Load the project at `<src_root>/<src>/`: its `main.hcl` plus `views/**.hcl`.
@@ -258,8 +235,7 @@ pub fn load_project(src_root: &Path, src: &str) -> Result<LoadedProject> {
     if !base.starts_with(&root) {
         bail!("book project {src:?} escapes {}", src_root.display());
     }
-    let mut raw: Vec<(String, String)> = Vec::new();
-    collect_hcl(&base, &base, &mut raw)?;
+    let raw = collect_hcl(&base)?;
     if !raw
         .iter()
         .any(|(path, _)| path == rhizome_core::PROJECT_MARKER)

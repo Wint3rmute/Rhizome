@@ -7,7 +7,6 @@
   import { onDestroy, tick, untrack } from "svelte";
   import MonacoEditor from "../../../../components/MonacoEditor.svelte";
   import { parseLineParam } from "../../../../components/diagnosticLocation";
-  import { diagnosticHoverContent } from "../../../../diagnosticHover";
   import { diagnosticsToMarkers } from "../../../../diagnosticMarkers";
   import {
     handleLockLost,
@@ -286,7 +285,7 @@
   function hoverForLine(lineNumber: number): { value: string }[] | undefined {
     const marker = markers.find((m) => m.startLineNumber === lineNumber);
     if (!marker) return undefined;
-    return diagnosticHoverContent(marker);
+    return [{ value: marker.hover }];
   }
 
   $effect(() => {

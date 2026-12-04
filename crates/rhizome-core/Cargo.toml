@@ -19,6 +19,7 @@ anyhow  = "1"
 serde   = { version = "1", features = ["derive"] }
 thiserror = "2"
 tracing = "0.1"
+walkdir = "2"
 
 [build-dependencies]
 hcl-rs = "0.20"
@@ -26,4 +27,3 @@ hcl-rs = "0.20"
 [dev-dependencies]
 proptest = "1"
 serde_json = "1"
-walkdir = "2"

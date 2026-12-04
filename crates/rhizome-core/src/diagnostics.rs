@@ -152,6 +152,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn anchor_line_defaults_to_the_top_of_the_file() {
+        let located = Diagnostic::error(DiagnosticCode::E001, "x");
+        assert_eq!(located.anchor_line(), 1, "no line anchors at line 1");
+        let mut at_seven = located;
+        at_seven.line = Some(7);
+        assert_eq!(at_seven.anchor_line(), 7);
+        at_seven.line = Some(0);
+        assert_eq!(at_seven.anchor_line(), 1, "lines are 1-based");
+    }
+
+    #[test]
+    fn hover_markdown_is_message_then_reference_doc() {
+        let hover = Diagnostic::warning(DiagnosticCode::W001, "no children").hover_markdown();
+        assert!(hover.starts_with("**[W001]** no children\n\n---\n\n"));
+        assert!(hover.contains("# W001"), "carries the reference doc");
+    }
+
+    #[test]
     fn warning_levels_order_from_least_to_most_detailed() {
         assert!(WarningLevel::Business < WarningLevel::Architectural);
         assert!(WarningLevel::Architectural < WarningLevel::Component);
@@ -303,5 +321,28 @@ impl Diagnostic {
     #[must_use]
     pub fn is_warning(&self) -> bool {
         self.code.is_warning()
+    }
+
+    /// The 1-based line an editor should mark this diagnostic on.
+    ///
+    /// A diagnostic with no line (an empty view file, say) is anchored at
+    /// the top of its file so it still shows up somewhere. Every editor
+    /// surface (language server, Code page) uses this, so none can drop it.
+    #[must_use]
+    pub fn anchor_line(&self) -> u32 {
+        self.line.map_or(1, |line| line.max(1))
+    }
+
+    /// Markdown hover body: the code and message, then the code's full
+    /// reference document (`SPEC/diagnostics`, the text `rhizome explain`
+    /// prints) below a separator.
+    #[must_use]
+    pub fn hover_markdown(&self) -> String {
+        format!(
+            "**[{}]** {}\n\n---\n\n{}",
+            self.code,
+            self.message,
+            self.code.doc()
+        )
     }
 }

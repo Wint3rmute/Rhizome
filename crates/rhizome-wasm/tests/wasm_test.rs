@@ -181,6 +181,16 @@ view "b" { system = "s" }"#
         result.diagnostics().iter().any(|d| d.code() == "E016"),
         "expected E016 through the WASM boundary"
     );
+    let e016 = result
+        .diagnostics()
+        .into_iter()
+        .find(|d| d.code() == "E016")
+        .expect("E016 present");
+    assert!(e016.anchor_line() >= 1, "anchor line is 1-based");
+    assert!(
+        e016.hover().starts_with("**[E016]**"),
+        "hover markdown comes from rhizome-core"
+    );
     assert!(
         result.model().is_some(),
         "view errors must not clear the resolved model"
