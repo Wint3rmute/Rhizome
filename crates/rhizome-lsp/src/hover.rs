@@ -3,18 +3,6 @@
 
 use std::path::Path;
 
-/// Markdown hover body for one diagnostic: its code and message, then the
-/// full reference doc below a separator.
-#[must_use]
-pub fn hover_markdown(diagnostic: &rhizome_core::Diagnostic) -> String {
-    format!(
-        "**[{}]** {}\n\n---\n\n{}",
-        diagnostic.code,
-        diagnostic.message,
-        diagnostic.code.doc()
-    )
-}
-
 /// Answer a `textDocument/hover` request: compile `root` with open buffers
 /// overlaid and hover the diagnostic on 1-based `line` in `path`, if any.
 ///
@@ -48,17 +36,14 @@ pub fn hover_at(
     get_line_text: impl Fn(u32) -> Option<String>,
 ) -> Option<lsp_types::Hover> {
     let diagnostic = diagnostics.iter().find(|diagnostic| {
-        diagnostic.file.as_deref() == Some(path)
-            && diagnostic
-                .line
-                .map_or(line_one_based == 1, |line| line == line_one_based)
+        diagnostic.file.as_deref() == Some(path) && diagnostic.anchor_line() == line_one_based
     })?;
-    let anchor = diagnostic.line.unwrap_or(1);
+    let anchor = diagnostic.anchor_line();
     let line_text = get_line_text(anchor);
     Some(lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
             kind: lsp_types::MarkupKind::Markdown,
-            value: hover_markdown(diagnostic),
+            value: diagnostic.hover_markdown(),
         }),
         range: Some(crate::line_to_range(anchor, line_text.as_deref())),
     })

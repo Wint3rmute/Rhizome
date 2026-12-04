@@ -16,6 +16,8 @@ pub struct DiagnosticJS {
     level: String,
     file: Option<String>,
     line: Option<u32>,
+    anchor_line: u32,
+    hover: String,
     doc: String,
 }
 
@@ -57,6 +59,22 @@ impl DiagnosticJS {
         self.line
     }
 
+    /// 1-based line an editor should mark the diagnostic on: `line`, or the
+    /// top of the file when it has none.
+    #[wasm_bindgen(getter, js_name = anchorLine)]
+    #[must_use]
+    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
+    pub fn anchor_line(&self) -> u32 {
+        self.anchor_line
+    }
+
+    /// Markdown hover body: code, message, then the full reference doc.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn hover(&self) -> String {
+        self.hover.clone()
+    }
+
     /// Full Markdown reference for the diagnostic's code (the
     /// `SPEC/diagnostics/*.md` document it was generated from).
     #[wasm_bindgen(getter)]
@@ -74,6 +92,8 @@ impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
             level: format!("{:?}", d.code.level),
             file: d.file.as_ref().map(|f| f.to_string_lossy().into_owned()),
             line: d.line,
+            anchor_line: d.anchor_line(),
+            hover: d.hover_markdown(),
             doc: d.code.doc().to_string(),
         }
     }

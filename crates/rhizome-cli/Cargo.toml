@@ -18,7 +18,6 @@ rhizome-core          = { path = "../rhizome-core" }
 rhizome-lsp           = { path = "../rhizome-lsp" }
 rhizome-server        = { path = "../rhizome-server" }
 anyhow              = "1"
-walkdir             = "2"
 serde               = { version = "1", features = ["derive"] }
 clap                = { version = "4", features = ["derive", "env"] }
 owo-colors          = "4"

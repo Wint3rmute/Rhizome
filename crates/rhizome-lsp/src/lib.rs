@@ -84,19 +84,11 @@ pub fn diagnostic_to_lsp(
     line_text: Option<&str>,
 ) -> Option<lsp_types::Diagnostic> {
     diagnostic.file.as_ref()?;
-    let range = diagnostic.line.map_or(
-        lsp_types::Range {
-            start: lsp_types::Position {
-                line: 0,
-                character: 0,
-            },
-            end: lsp_types::Position {
-                line: 0,
-                character: 0,
-            },
-        },
-        |line| line_to_range(line, line_text),
-    );
+    let range = diagnostic
+        .line
+        .map_or_else(lsp_types::Range::default, |line| {
+            line_to_range(line, line_text)
+        });
     Some(lsp_types::Diagnostic {
         range,
         severity: diagnostic_severity(diagnostic),
@@ -181,20 +173,7 @@ pub fn sources_with_overlay(
     root: &Path,
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
 ) -> Vec<rhizome_core::Source> {
-    // Only the marker and the `views/` and `docs/` trees can hold project
-    // files, so those are the only places walked.
-    let mut on_disk: Vec<PathBuf> = vec![root.join(rhizome_core::PROJECT_MARKER)];
-    for subdir in ["views", "docs"] {
-        on_disk.extend(
-            walkdir::WalkDir::new(root.join(subdir))
-                .into_iter()
-                .filter_map(Result::ok)
-                .filter(|entry| entry.file_type().is_file())
-                .map(|entry| entry.path().to_path_buf()),
-        );
-    }
-    on_disk.retain(|path| path.is_file() && is_project_file(root, path));
-    on_disk.sort();
+    let on_disk = rhizome_core::project_files(root);
 
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut sources = Vec::new();

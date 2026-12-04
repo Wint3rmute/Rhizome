@@ -7,10 +7,11 @@ describe("diagnosticsToMarkers", () => {
       [
         {
           file: "main.hcl",
-          line: 14,
+          anchorLine: 14,
           code: "E001",
           message: "duplicate",
           level: "Error",
+          hover: "**[E001]** duplicate",
         },
       ],
       "main.hcl",
@@ -21,7 +22,7 @@ describe("diagnosticsToMarkers", () => {
         severity: 8,
         message: "duplicate",
         code: "E001",
-        doc: "",
+        hover: "**[E001]** duplicate",
         source: "rhizome",
         startLineNumber: 14,
         startColumn: 1,
@@ -36,25 +37,27 @@ describe("diagnosticsToMarkers", () => {
       [
         {
           file: "main.hcl",
-          line: 2,
+          anchorLine: 2,
           code: "W001",
           message: "non-leaf",
           level: "Warning",
+          hover: "h",
         },
         {
           file: "views/main.hcl",
-          line: 2,
+          anchorLine: 2,
           code: "W001",
           message: "elsewhere",
           level: "Warning",
+          hover: "h",
         },
-        { file: null, line: 1, code: "E000", message: "wide", level: "Error" },
         {
-          file: "main.hcl",
-          line: null,
-          code: "E016",
-          message: "noline",
+          file: null,
+          anchorLine: 1,
+          code: "E000",
+          message: "wide",
           level: "Error",
+          hover: "h",
         },
       ],
       "main.hcl",
@@ -64,7 +67,7 @@ describe("diagnosticsToMarkers", () => {
         severity: 4,
         message: "non-leaf",
         code: "W001",
-        doc: "",
+        hover: "h",
         source: "rhizome",
         startLineNumber: 2,
         startColumn: 1,
@@ -72,5 +75,22 @@ describe("diagnosticsToMarkers", () => {
         endColumn: 1,
       },
     ]);
+  });
+
+  it("keeps a diagnostic with no line, anchored where core says", () => {
+    const markers = diagnosticsToMarkers(
+      [
+        {
+          file: "views/empty.hcl",
+          anchorLine: 1,
+          code: "E016",
+          message: "no view block",
+          level: "Error",
+          hover: "h",
+        },
+      ],
+      "views/empty.hcl",
+    );
+    expect(markers.map((m) => m.startLineNumber)).toEqual([1]);
   });
 });

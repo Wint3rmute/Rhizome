@@ -98,6 +98,35 @@ pub fn is_project_source(relative: &Path) -> bool {
     }
 }
 
+/// Every project file on disk under `root`, as `root`-joined paths sorted for
+/// a deterministic compile order: the [`PROJECT_MARKER`] (when it exists),
+/// `views/**.hcl` and `docs/**.md`.
+///
+/// This is the one directory walk behind the CLI, the language server and
+/// the book. Only the `views/` and `docs/` trees are descended into, and
+/// every candidate passes [`is_project_source`]. Dotfiles, dot-directories
+/// and symlinks are skipped. A missing marker is not an error here: callers
+/// decide what that means (the CLI refuses, the LSP overlays open buffers).
+#[must_use]
+pub fn project_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = vec![root.join(PROJECT_MARKER)];
+    for subdir in ["views", "docs"] {
+        files.extend(
+            walkdir::WalkDir::new(root.join(subdir))
+                .into_iter()
+                .filter_entry(|entry| {
+                    entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
+                })
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_file())
+                .map(walkdir::DirEntry::into_path),
+        );
+    }
+    files.retain(|path| path.is_file() && path.strip_prefix(root).is_ok_and(is_project_source));
+    files.sort();
+    files
+}
+
 /// Returns `true` when `filename` names a view/diagram source file.
 ///
 /// View files live under a `views/` directory. They are validated
@@ -671,6 +700,62 @@ system "sys2" {
         ] {
             assert!(!is_project_source(Path::new(no)), "{no} is outside");
         }
+    }
+
+    #[test]
+    fn project_files_walks_marker_views_and_docs_sorted() {
+        let dir =
+            std::env::temp_dir().join(format!("rhizome-project-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (path, body) in [
+            ("main.hcl", ""),
+            ("views/b.hcl", ""),
+            ("views/a.hcl", ""),
+            ("views/sub/c.hcl", ""),
+            ("views/notes.md", ""),
+            ("views/.hidden.hcl", ""),
+            ("docs/x.md", ""),
+            ("docs/x.hcl", ""),
+            ("other.hcl", ""),
+            ("nested/main.hcl", ""),
+        ] {
+            let file = dir.join(path);
+            std::fs::create_dir_all(file.parent().expect("has parent")).expect("mkdir");
+            std::fs::write(file, body).expect("write");
+        }
+        let names: Vec<String> = project_files(&dir)
+            .iter()
+            .map(|p| {
+                p.strip_prefix(&dir)
+                    .expect("under root")
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            names,
+            [
+                "docs/x.md",
+                "main.hcl",
+                "views/a.hcl",
+                "views/b.hcl",
+                "views/sub/c.hcl"
+            ]
+        );
+    }
+
+    #[test]
+    fn project_files_without_a_marker_lists_only_what_exists() {
+        let dir = std::env::temp_dir().join(format!(
+            "rhizome-project-files-empty-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let files = project_files(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(files, Vec::<PathBuf>::new());
     }
 
     #[test]

@@ -16,20 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - Share diagnostic presentation and project discovery via `rhizome-core`
-
-From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
-
-1. Move diagnostic presentation into `rhizome-core` (hover Markdown, where a
-   diagnostic with no line is shown, severity) and use it from both
-   `rhizome-lsp` and `rhizome-wasm` (`DiagnosticJS`). Drop the TypeScript
-   copies in `web/src/diagnosticMarkers.ts` / `diagnosticHover.ts`. The two
-   already disagree: the Code page drops diagnostics with no line, while the
-   LSP shows them at the top of the file.
-2. Move the project file walk (`main.hcl` + `views/**.hcl` + `docs/**.md`)
-   into `rhizome-core` and use it from the CLI's `load_sources`, the LSP's
-   `sources_with_overlay` and `rhizome-book/src/project.rs`.
-
 ## Task - LSP: cache compiles and tidy the server
 
 From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
