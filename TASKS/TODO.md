@@ -16,12 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - remove the project and version badges
-
-Remove the "project" and version badges from the /overview page. This should
-make the top bar take less vertical space overall.
-
-
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation

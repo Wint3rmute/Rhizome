@@ -4,6 +4,13 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - remove the project and version badges
+
+- **Overview (`web/src/routes/projects/[id]/overview/Overview.svelte`):** removed the `Project` and `v{version}` badge row above the title and dropped the now-unneeded `mt-2` on the `h1`, so the header is just the title + description + author tags and takes less vertical space.
+- **Checks:** `nix run .#test-web` 1564 passed; `just vrt` 7 changed (tour-walk welcome/overview-preview/done × light/dark + backgrounds background_2 light — all header-only badge removal + content shift) plus `pages-landing--mobile-stacks--light` downstream of the new `background_2.png` (side-gutter pixels only), reviewed and accepted. `web/src/screenshots/background_2.png` re-synced from its baseline. `just lint-frontend` shows the same 357 pre-existing wasm-type `no-unsafe-*` errors on clean main (environmental, CI is source of truth). e2e left to CI.
+
+---
+
 ## Task - Make ctrl/command-k menu work on site root and project search
 
 - **Root palette (`web/src/commands/ProjectListPaletteHost.svelte`, `projectListItems.ts`):** mounted in the root layout, active only on `/` and `/projects`. Ctrl/Cmd-K lists "Open project <name>" for every project (most recent first, read fresh on open), "Create new empty project" (the name prompt) and "Create project from example" (the example picker modal). Inside a project the project palette (`PaletteHost`) owns the chord and none of these rows exist.
