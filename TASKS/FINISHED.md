@@ -4,6 +4,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - LSP: cache compiles and tidy the server
+
+- **Cache (`crates/rhizome-lsp/src/server.rs`):** `Server` keeps the last `CompileResult` plus the file texts it was built from (`Cached`), reused for hover, definition and formatting until buffers or the disk change. `ensure_cached` compiles once; `invalidate` clears on `didOpen`/`didChange`/`didClose`/`didSave`/`didChangeWatchedFiles`. When several `didChange`s are queued, the server publishes once the inbox drains, so only the latest recompiles; pending diagnostics flush before `shutdown`.
+- **Watched files:** `serve` sends `client/registerCapability` for `**/*.hcl` and `**/*.md`; `workspace/didChangeWatchedFiles` invalidates and republishes. In-memory test `watched_files_recompile_the_project` (red→green).
+- **API (`crates/rhizome-lsp/src/lib.rs`, `server.rs`, `definition.rs`, `hover.rs`, `format.rs`, `symbols.rs`):** public API is `run_stdio_server`/`serve` only, the rest `pub(crate)` (dead helpers `file_lines`, `line_text_at`, `diagnostics_for_file`, `compile_with_overlay` removed). Requests dispatch through a generic `on::<R: Request>` using `R::METHOD`; malformed params answer `InvalidParams` (`-32602`), unknown methods `MethodNotFound` via `Response::new_err`. Tests `malformed_request_answers_invalid_params`, `unknown_request_answers_method_not_found` (red→green).
+- **Text once (`server.rs`, `lib.rs`, `definition.rs`, `format.rs`):** `Server::text` (open → cached → disk) replaces `file_lines` + `join("\n")` round trips; `line_in_text` slices lines from that one read, preserving `\r`/final newline for the parser. `format_cached` reuses the cached model via `serialize_model` instead of recompiling; the redundant view filter in `format_document` is gone (that wrapper is removed).
+- **Hover (`hover.rs`):** `hover_at` joins every diagnostic on the line instead of the first; `hover_at_request` (which recompiled per request) is gone, the server calls `hover_at` on the cached result. New test `hover_shows_every_diagnostic_on_the_line`.
+- **Paths:** `workspace_root` and `uri_to_path` canonicalize (`fs::canonicalize`, fallback to original) so symlinked roots match editor URIs.
+- **Checks:** `test-rust` green (36 lsp tests), `lint-rust` clean (fmt, clippy, machete, doc). E2E left to CI.
+
+---
+
 ## Task - Share diagnostic presentation and project discovery via `rhizome-core`
 
 - **Diagnostic presentation (`crates/rhizome-core/src/diagnostics.rs`):** `Diagnostic::anchor_line()` (a diagnostic with no line is anchored at line 1) and `Diagnostic::hover_markdown()` now live in core. `rhizome-lsp` uses both (its own `hover_markdown` is gone; `diagnostic_to_lsp` uses `Range::default()`), and `DiagnosticJS` exposes them as `anchorLine` and `hover`. Unit tests in core plus an extra assertion in the wasm test.
