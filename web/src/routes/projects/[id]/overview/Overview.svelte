@@ -154,18 +154,8 @@
             data-testid="overview-header"
           >
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="badge badge-sm">Project</span>
-                {#if project?.version}
-                  <span
-                    class="badge badge-sm badge-ghost normal-case tabular-nums"
-                  >
-                    v{project.version}
-                  </span>
-                {/if}
-              </div>
               <h1
-                class="mt-2 text-[28px] leading-9 font-semibold tracking-[-0.018em] text-base-content"
+                class="text-[28px] leading-9 font-semibold tracking-[-0.018em] text-base-content"
               >
                 {title}
               </h1>
