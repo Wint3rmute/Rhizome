@@ -20,7 +20,7 @@ test("explore renders a drone diagram, toast, and embed modal", async ({
   // No second navbar above the canvas: the diagrams sidebar carries the
   // whole chrome (file tree + the open diagram + the embed button).
   await expect(page.getByRole("navigation")).toHaveCount(0);
-  const sidebar = page.getByRole("complementary", { name: "Diagrams" });
+  const sidebar = page.getByTestId("explore-pane-left");
   await expect(sidebar).toBeVisible();
   // The open diagram is marked in the tree itself (aria-current), so the
   // breadcrumb that used to spell it out is redundant. The mobile chip row
@@ -53,7 +53,7 @@ test("explore hides the embed action on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/projects/${id}/explore`);
 
-  const sidebar = page.getByRole("complementary", { name: "Diagrams" });
+  const sidebar = page.getByTestId("explore-pane-left");
   await expect(sidebar).toBeVisible();
   // Copying an embed snippet is an authoring aid, not a phone task, and
   // the strip is precious vertical space there.
@@ -101,7 +101,7 @@ test.describe("with motion", () => {
     const battery = page.getByRole("link", { name: /battery/i });
     await expect(battery).toBeVisible();
 
-    const sidebar = page.getByRole("complementary", { name: "Diagrams" });
+    const sidebar = page.getByTestId("explore-pane-left");
     await sidebar
       .getByRole("button", { name: "flight-controller.hcl" })
       .click();

@@ -226,7 +226,7 @@ export const MobileNoEmbed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryAllByRole("navigation")).toHaveLength(0);
-    const sidebar = canvas.getByRole("complementary", { name: "Diagrams" });
+    const sidebar = canvas.getByTestId("explore-pane-left");
     const sidebarQueries = within(sidebar);
     // The open diagram is marked inside the sidebar (aria-current) — that
     // is what the breadcrumb used to spell out above the canvas. Marked in

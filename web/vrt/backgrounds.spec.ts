@@ -198,7 +198,7 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   await settleThemeEarly(page);
   const id = await createApollo(page, "VRT backgrounds apollo 4");
   await page.goto(`${APP_URL}/projects/${id}/explore`);
-  const sidebar = page.getByRole("complementary", { name: "Diagrams" });
+  const sidebar = page.getByTestId("explore-pane-left");
   await expect(sidebar).toBeVisible();
   await expect(page.locator("svg").first()).toBeVisible();
   await stabilise(page);
