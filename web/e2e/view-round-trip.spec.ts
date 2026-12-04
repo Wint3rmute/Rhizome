@@ -142,14 +142,14 @@ test("an edit still persists, and keeps the view's own attributes", async ({
 
   // Open a filtered view, so an edit has attributes it does not own to lose.
   await page
-    .locator("button", { hasText: "ground-station.hcl" })
+    .locator("button", { hasText: "ground-control.hcl" })
     .first()
     .click();
-  await expect(page).toHaveURL(/ground-station\.hcl$/);
+  await expect(page).toHaveURL(/ground-control\.hcl$/);
   await page.waitForTimeout(1000);
 
   const before = await storedFiles(page);
-  const path = `${project}/views/ground-station.hcl`;
+  const path = `${project}/views/ground-control.hcl`;
   expect(before[path]).toContain("filter {");
 
   // Place a component: the smallest edit that must reach disk. Scope to

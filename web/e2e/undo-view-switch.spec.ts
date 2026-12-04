@@ -13,8 +13,11 @@ test("ctrl+z after switching views does not restore the previous view", async ({
   await skipTourIfPresent(page);
 
   // Diagram A: place one component, which records an undo point.
-  await page.locator("button", { hasText: "fc-internals.hcl" }).first().click();
-  await expect(page).toHaveURL(/fc-internals\.hcl$/);
+  await page
+    .locator("button", { hasText: "flight-controller.hcl" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/flight-controller\.hcl$/);
   await page.waitForTimeout(1000);
   const checkboxA = page.getByRole("checkbox").first();
   await expect(checkboxA).toBeVisible();
@@ -23,8 +26,8 @@ test("ctrl+z after switching views does not restore the previous view", async ({
   await expect(checkboxA).toBeChecked({ checked: !checkedBeforeA });
 
   // Diagram B: a different view. Remember its exact checkbox state.
-  await page.locator("button", { hasText: "overview.hcl" }).first().click();
-  await expect(page).toHaveURL(/overview\.hcl$/);
+  await page.locator("button", { hasText: "drone.hcl" }).first().click();
+  await expect(page).toHaveURL(/drone\.hcl$/);
   await page.waitForTimeout(1000);
   const checkboxStates = async () =>
     page

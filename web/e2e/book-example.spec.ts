@@ -17,7 +17,7 @@ test("book embed transitions between diagram views", async ({ page }) => {
   await page.goto("/book-example?example=drone");
   await expect(page.getByText("flight-controller").first()).toBeVisible();
 
-  await page.getByRole("tab", { name: "views/ground-station.hcl" }).click();
+  await page.getByRole("tab", { name: "views/ground-control.hcl" }).click();
   // Scope to the diagram <svg>: "battery" also appears as inline code in
   // diagnostics, which must not count here.
   const diagram = page.locator("svg");
