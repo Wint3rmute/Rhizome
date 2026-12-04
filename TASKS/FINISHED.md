@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Architecture review of Rhizome LSP
+
+- **Review (`TASKS/reviews/lsp-architecture.md`):** the core split is sound (a thin adapter over `rhizome-core`; go to definition follows resolved ids; UTF-16 positions are handled correctly). Findings: diagnostic presentation is duplicated in Rust and TypeScript and the copies have drifted (the Code page drops diagnostics with no line); project discovery is written three times (CLI, LSP, book); every request and keystroke recompiles the project from disk; files changed outside the editor go unnoticed; the public API is too wide; methods are dispatched by name strings; malformed params get a `null` answer. Turned into two follow-up tasks in `TODO.md`.
+- **Fixed: stale diagnostics (`crates/rhizome-lsp/src/server.rs`):** files the editor did not have open kept their errors after the cause was fixed elsewhere. `Server` now remembers which files it last published diagnostics for and publishes those again, empty if needed. In-memory protocol test `fixed_diagnostics_clear_in_files_that_are_not_open` (red→green).
+- **Fixed: `rhizome lsp` never exited:** the I/O threads were joined while the connection's sender was still alive, so the writer thread never ended. `serve` now takes the `Connection` by value. Binary test `lsp_exits_after_shutdown_and_exit` (red→green; it timed out at 10s before the fix).
+- **Refactor:** the message loop is extracted as `serve(Connection, WarningLevel)` so tests can drive it in memory (`Connection::memory()`); session state lives in a `Server` struct; `publish_all` no longer clones diagnostics; the redundant `url` dependency is dropped (`lsp_types::Url` is `url::Url`).
+- **Checks:** `rhizome-lsp` 33 tests and the new CLI test green; `nix run .#lint-rust` clean (fmt, clippy, machete, docs).
+
+---
+
 ## Task - Rework `overview` page
 
 - **Layout (`web/src/routes/projects/[id]/overview/Overview.svelte`):** a project header (PROJECT and version tags, the `full_name` as the page title, the `description` in muted body-lg, authors as tags), then a 12-column grid: the view gallery (8) beside the component tree (4), both 34rem tall, then the completion breakdown (8) beside the figures stacked in one column (4). One column below `lg`. The page now takes `projectId` (from `+page.svelte`; `TourWalk.svelte` passes it too). `RawModelPayload` gained the `project` block the payload already carried.
