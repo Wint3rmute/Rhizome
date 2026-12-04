@@ -138,7 +138,7 @@ the call-site message describes the _specific instance_.
 ### Location
 
 Each diagnostic also carries the `file` and `line` of the block it is about,
-so front-ends can jump to it (`system.hcl:14`). The line is the line of the
+so front-ends can jump to it (`main.hcl:14`). The line is the line of the
 block's identifier (`component "motor" {`). The call site attaches it with
 `.at(...)`:
 

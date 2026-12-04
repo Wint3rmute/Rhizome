@@ -13,13 +13,13 @@ language for defining system architectures at various levels of abstraction.
 
 ## 1. Project Structure
 
-A project consists of a single system model file (`system.hcl` or `main.hcl`)
+A project consists of a single system model file named `main.hcl`
 containing the system architecture model. View definition files live under `views/*.hcl`. Component documentation
 lives under `docs/*.md`, with each Markdown file corresponding to a component (e.g. `component "plane"` -> `docs/plane.md`).
 
 ```
 project/
-├── system.hcl      # system model
+├── main.hcl      # system model (project marker)
 ├── docs/*.md       # component documentation
 └── views/*.hcl  # system views
 ```
@@ -29,6 +29,24 @@ All system model entities (`project`, `system`, `component`, `protocol`, `port`,
 single-file model structure enables bidirectional translation: visual editing in
 the UI deterministically serializes the complete model back to HCL without
 cross-file resolution ambiguity.
+
+### 1.1 Project Discovery
+
+`main.hcl` is the **project marker**: a directory is a Rhizome project if and
+only if it directly contains a file named `main.hcl`. That directory is the
+project root.
+
+- Tools (CLI, LSP, web server) are pointed at a directory and check for
+  `<dir>/main.hcl`. They do **not** search subdirectories or parent directories
+  for a project, and no other file name (including `system.hcl`) is accepted
+  as the system model.
+- If `<dir>/main.hcl` does not exist, the directory is not a project and tools
+  report an error (CLI) or stay inactive (LSP) instead of guessing.
+- Only the files described above are part of the project: `main.hcl`,
+  `views/*.hcl` and `docs/*.md`. Any other `.hcl` file under the root, and any
+  nested directory containing its own `main.hcl`, is ignored.
+- For the LSP the project root is the workspace folder; the server activates
+  only when the workspace folder contains `main.hcl`.
 
 ---
 
@@ -144,7 +162,7 @@ leaf, between child instances)
 `instance` block.
 
 ```hcl
-# system.hcl - top-level component definition
+# main.hcl - top-level component definition
 component "flight-controller" {
   full_name = "Main flight computer"
   tags        = ["electronics", "compute"]
@@ -1274,12 +1292,12 @@ rhizome <command> [options] [path]
 $ rhizome build ./drone-project/
 
   Parsing 2 files...
-  ✓ Parsed: system.hcl, views/overview.hcl
+  ✓ Parsed: main.hcl, views/overview.hcl
 
   Validation:
-  ✗ E002  system.hcl:14  connection "uart-link" references undefined component "gps-module"
-  ⚠ W001  system.hcl:31  component "power-regulator" has no child components (leaf=false)
-  ⚠ W004  system.hcl:82  component "motor" is missing a full_name
+  ✗ E002  main.hcl:14  connection "uart-link" references undefined component "gps-module"
+  ⚠ W001  main.hcl:31  component "power-regulator" has no child components (leaf=false)
+  ⚠ W004  main.hcl:82  component "motor" is missing a full_name
 
   1 error, 2 warnings — aborting (fix errors to continue)
 ```
@@ -1290,8 +1308,8 @@ $ rhizome build ./drone-project/   # after fix
   Parsing 2 files... ✓
 
   Validation:
-  ⚠ W001  system.hcl:31  component "power-regulator" has no child components (leaf=false)
-  ⚠ W004  system.hcl:82  component "motor" is missing a full_name
+  ⚠ W001  main.hcl:31  component "power-regulator" has no child components (leaf=false)
+  ⚠ W004  main.hcl:82  component "motor" is missing a full_name
   0 errors, 2 warnings
 
   Completion Report — mini-drone
