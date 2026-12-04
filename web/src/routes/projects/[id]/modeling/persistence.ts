@@ -19,7 +19,7 @@ import type { Box, ConnectionSide, PortSpot, TextAlign } from "./geometry";
 
 // Re-export the canvas's alignment/side unions so persistence consumers share
 // one definition (`geometry.ts` remains the source of truth).
-export type { ConnectionSide, TextAlign } from "./geometry";
+export type { TextAlign } from "./geometry";
 
 export interface StoredConnection {
   hidden?: boolean | undefined;

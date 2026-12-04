@@ -182,6 +182,3 @@ export function createPaneLayout(options: PaneLayoutOptions) {
     resize,
   };
 }
-
-/** A layout store as returned by {@link createPaneLayout}. */
-export type PaneLayoutStore = ReturnType<typeof createPaneLayout>;
