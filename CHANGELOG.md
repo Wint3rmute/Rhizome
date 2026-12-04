@@ -83,6 +83,7 @@
 
 ### Refactor
 
+- **cli**: drop legacy root-level views.hcl support
 - **core**: point module paths at renamed rename modules
 - **core**: rename mutation modules to match ops
 - **web**: place toolbar kbd hints inline in extra-small size
