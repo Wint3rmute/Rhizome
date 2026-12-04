@@ -230,7 +230,7 @@
           </section>
 
           <!-- ── How far along it is ── -->
-          <div class="lg:col-span-8">
+          <div class="grid lg:col-span-8">
             <CompletionBreakdown
               {overallPct}
               {completeTotal}
@@ -241,7 +241,7 @@
               messages={toCat(score?.messages)}
             />
           </div>
-          <div class="lg:col-span-4">
+          <div class="grid lg:col-span-4">
             <ModelStatsRow
               vertical
               systemCount={systems.length}
