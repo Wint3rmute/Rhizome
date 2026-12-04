@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
   export interface CategoryScore {
     complete: number;
     partial: number;
@@ -26,34 +29,36 @@
     messages,
   }: Props = $props();
 
+  // Same Lucide icons as the stats row above, so both read as one set.
+  const componentsIcon = builtin("boxes");
+  const portsIcon = builtin("zap");
+  const connectionsIcon = builtin("arrow-right-left");
+  const messagesIcon = builtin("mail");
+
   const rows = $derived([
     {
       label: "Components",
-      icon: "▦",
+      icon: componentsIcon,
       cat: components,
       color: "progress-primary",
-      ring: "text-primary",
     },
     {
       label: "Ports",
-      icon: "⚡",
+      icon: portsIcon,
       cat: ports,
       color: "progress-secondary",
-      ring: "text-secondary",
     },
     {
       label: "Connections",
-      icon: "⇄",
+      icon: connectionsIcon,
       cat: connections,
       color: "progress-accent",
-      ring: "text-accent",
     },
     {
       label: "Messages",
-      icon: "✉",
+      icon: messagesIcon,
       cat: messages,
       color: "progress-success",
-      ring: "text-success-ink",
     },
   ]);
 </script>
@@ -129,7 +134,7 @@
         <div class="bg-base-100 p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <span class="text-lg {row.ring}">{row.icon}</span>
+              <Icon icon={row.icon} class="h-5 w-5 text-muted shrink-0" />
               <span class="font-semibold text-base-content">{row.label}</span>
             </div>
             <span
