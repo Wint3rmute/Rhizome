@@ -122,14 +122,6 @@ fn is_hcl_path(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "hcl")
 }
 
-/// Whether `path` names a view/diagram source, mirroring
-/// `rhizome_core::is_view_source`: anything under a `views` directory, or a
-/// root-level `views.hcl`.
-fn is_view_path(path: &Path) -> bool {
-    path.components().any(|c| c.as_os_str() == "views")
-        || path.file_name().is_some_and(|name| name == "views.hcl")
-}
-
 /// The `parentId` for an entry at `prefix`, or `None` at the project root.
 ///
 /// The root of a project has no parent *node* — its parent is the project
@@ -1349,7 +1341,7 @@ fn rewrite_view_files(
             continue;
         };
         let relative = Path::new(relative_of(project_id, id));
-        if !is_view_path(relative) || !is_hcl_path(relative) {
+        if !rhizome_core::is_view_source(&relative.to_string_lossy()) || !is_hcl_path(relative) {
             continue;
         }
         let rewritten = match rewrite(content) {

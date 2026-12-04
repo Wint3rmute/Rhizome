@@ -22,17 +22,6 @@ pub mod symbols;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// Returns `true` when `dir` is a Rhizome project root: it directly contains
-/// the project marker (`main.hcl`).
-///
-/// There is no search of subdirectories or parent directories — this mirrors
-/// `rhizome-cli`'s `load_sources`, which refuses a directory without the
-/// marker.
-#[must_use]
-pub fn is_rhizome_project(dir: &Path) -> bool {
-    dir.join(rhizome_core::PROJECT_MARKER).is_file()
-}
-
 /// Returns `true` when `path` is a file of the project rooted at `root`.
 ///
 /// That means the marker, a `views/**.hcl` view or a `docs/**.md` document
@@ -384,21 +373,6 @@ mod tests {
         });
         assert_eq!(markers.len(), 1);
         assert!(markers[0].message.contains('a'));
-    }
-
-    #[test]
-    fn is_rhizome_project_needs_the_marker_at_the_root() {
-        let dir = tempfile::tempdir().expect("tempdir creates");
-        assert!(!is_rhizome_project(dir.path()));
-        std::fs::write(dir.path().join("notes.md"), "# hi").expect("write creates");
-        // Other `.hcl` files — at the root or nested — do not make a project.
-        std::fs::write(dir.path().join("system.hcl"), "system \"a\" {}").expect("write creates");
-        std::fs::create_dir(dir.path().join("nested")).expect("dir creates");
-        std::fs::write(dir.path().join("nested/main.hcl"), "system \"a\" {}")
-            .expect("write creates");
-        assert!(!is_rhizome_project(dir.path()));
-        std::fs::write(dir.path().join("main.hcl"), "system \"a\" {}").expect("write creates");
-        assert!(is_rhizome_project(dir.path()));
     }
 
     #[test]

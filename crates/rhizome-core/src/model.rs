@@ -734,7 +734,7 @@ pub struct ConnectionLayout {
 /// A text annotation placed at an absolute position on a view canvas.
 ///
 /// Annotations are view-level diagram metadata (like node/connection
-/// layouts): they are saved in `views.hcl` and never in the system model.
+/// layouts): they are saved in the view's `views/<label>.hcl` and never in the system model.
 /// Position is absolute in canvas units; anchors are explicitly not supported
 /// (the task deliberately dropped node anchoring).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

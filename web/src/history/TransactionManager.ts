@@ -5,7 +5,7 @@
 // `applyModelMutation` have no `undo()` — so add/remove leaves
 // `main.hcl` behind. This manager consolidates both domains: each action
 // encapsulates bidirectional execution (`do()` / `undo()`), covering the
-// primary HCL write *and* the corresponding `views.hcl` layout write.
+// primary HCL write *and* the corresponding `views/<label>.hcl` layout write.
 //
 // There is no second TypeScript model on the write path — transactions go
 // through the single entry point `applyModelMutation` (Rust-owned

@@ -1108,7 +1108,6 @@ system "s" {
             "project {\n  name    = \"fmt-test\"\n}\n",
         )
         .expect("write clean main.hcl");
-        std::fs::write(dir.path().join("views.hcl"), "").expect("write empty views.hcl");
         let cli = parse_args(&["fmt", dir.path().to_str().unwrap(), "--check", "--no-color"]);
         // Should not fail (exit 0) because the input is already canonical.
         let code = run(&cli);
@@ -1146,11 +1145,6 @@ system "s" {
         let cli = parse_args(&["fmt", dir.path().to_str().unwrap(), "--no-color"]);
         let code = run(&cli);
         assert_eq!(code, 1, "fmt on compile error should exit 1");
-        // No views.hcl should have been created (fmt refuses on errors).
-        assert!(
-            !dir.path().join("views.hcl").exists(),
-            "views.hcl should not be created"
-        );
     }
 
     #[test]
@@ -1172,10 +1166,6 @@ system "s" {
             run(&cli),
             0,
             "fmt must succeed despite an invalid view file"
-        );
-        assert!(
-            !dir.path().join("views.hcl").exists(),
-            "fmt must not create views.hcl"
         );
         assert_eq!(
             std::fs::read_to_string(dir.path().join("views/overview.hcl")).unwrap(),
