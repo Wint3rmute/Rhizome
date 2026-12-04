@@ -2,7 +2,7 @@
 // component so they can be unit tested.
 
 /** How long each view stays up before the gallery moves on. */
-export const GALLERY_INTERVAL_MS = 7000;
+export const GALLERY_INTERVAL_MS = 12000;
 
 /** The index `delta` steps away from `index`, wrapping around `count` views. */
 export function stepGallery(
