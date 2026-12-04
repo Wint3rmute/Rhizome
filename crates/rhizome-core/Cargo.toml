@@ -8,6 +8,11 @@ license.workspace = true
 [lints]
 workspace = true
 
+# The `hcl-rs` package's library is named `hcl`, which cargo-machete cannot map
+# back to the dependency name.
+[package.metadata.cargo-machete]
+ignored = ["hcl-rs"]
+
 [dependencies]
 hcl-rs  = "0.20"
 anyhow  = "1"
