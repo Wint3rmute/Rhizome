@@ -133,7 +133,7 @@ await init(); // loads and initialises the .wasm binary (--target web only)
 
 const result = compile_sources([
   { filename: "project.hcl", content: "..." },
-  { filename: "system.hcl", content: "..." },
+  { filename: "main.hcl", content: "..." },
 ]);
 // result: { model: Model | null, diagnostics: Diagnostic[] }
 ```

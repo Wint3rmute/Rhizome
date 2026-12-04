@@ -283,7 +283,7 @@ on disk.
 ## Diagnostic locations
 
 Each row of the diagnostics panel (the status bar's expanded list) shows where
-the diagnostic points, between its code and its message: `system.hcl:14` or
+the diagnostic points, between its code and its message: `main.hcl:14` or
 `views/overview.hcl:8` (see "Location" in `SPEC/diagnostics.md`). A
 diagnostic with a file but no line (a view file with no `view` block) shows
 just the path; project-wide diagnostics name no file and show nothing.
@@ -365,7 +365,7 @@ retried on the next poll; a version that disappears means the project was
 deleted, which toasts and returns to the project list.
 
 The server does not invent a container format for that payload: it expands a
-project into a **directory of ordinary files** — `system.hcl`, `views/*.hcl`,
+project into a **directory of ordinary files** — `main.hcl`, `views/*.hcl`,
 `docs/*.md`, plus anything else the project contains — one directory per
 project, named by the project's address (`vfs/slug`). So a data dir is a plain
 directory tree, the repository's `examples/` is a valid one, and the files a

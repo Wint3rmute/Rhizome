@@ -10,7 +10,7 @@
 rhizome <command> [options] [path]
 ```
 
-`path` defaults to `.` (current directory). The project's system model file (`system.hcl` or `main.hcl`) and any view definition files (`views/*.hcl`) are discovered and compiled.
+`path` defaults to `.` (current directory). `path` must be a project root, i.e. contain a `main.hcl` (see [Project Discovery](../SPEC.md#11-project-discovery)); there is no recursive or upward search. `main.hcl`, the view definition files (`views/*.hcl`) and component docs (`docs/*.md`) are compiled; other `.hcl` files are ignored. Without a `main.hcl` the command fails with an error.
 
 ---
 
@@ -18,7 +18,7 @@ rhizome <command> [options] [path]
 
 | Command | Description                                                                 | Exit code                       |
 | ------- | --------------------------------------------------------------------------- | ------------------------------- |
-| `check` | Parse project `.hcl` files (`system.hcl`, view files), validate, print errors/warnings. | `0` if no errors, `1` otherwise |
+| `check` | Parse project `.hcl` files (`main.hcl`, view files), validate, print errors/warnings. | `0` if no errors, `1` otherwise |
 | `score` | Run `check`, then print the completion report.                              | `0` if no errors, `1` otherwise |
 | `build` | Run `check` + `score` in sequence. Default when no command given.           | `0` if no errors, `1` otherwise |
 | `fmt`   | Canonically format the model `.hcl` files in place (or verify with `--check`). | `0` on success, `1` if files need formatting (with `--check`) or on error |
@@ -93,10 +93,10 @@ remains human-readable for fatal parse errors.
 ```jsonc
 {
   "errors": [
-    { "code": "E002", "file": "system.hcl", "line": 14, "message": "..." }
+    { "code": "E002", "file": "main.hcl", "line": 14, "message": "..." }
   ],
   "warnings": [
-    { "code": "W001", "file": "system.hcl", "line": 31, "message": "..." }
+    { "code": "W001", "file": "main.hcl", "line": 31, "message": "..." }
   ],
   // the level the warnings above were filtered to
   "warning_level": "component",
