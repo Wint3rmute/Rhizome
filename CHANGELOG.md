@@ -88,6 +88,7 @@
 
 ### Refactor
 
+- **web**: show diagnostics with no line on the Code page like the editor does
 - **cli**: drop legacy root-level views.hcl support
 - **core**: point module paths at renamed rename modules
 - **core**: rename mutation modules to match ops
