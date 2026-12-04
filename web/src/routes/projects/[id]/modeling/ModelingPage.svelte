@@ -1937,9 +1937,9 @@
   // together. A different page (e.g. the HCL text editor) wants its own,
   // unrelated undo behavior.
   //
-  // The t/b/c/f attribute-cycling shortcuts only fire while the canvas has
-  // focus (canvasFocused) and no modifier is held, so they never trigger
-  // while typing in the inspector or the HCL editor.
+  // The t/b/c/f attribute-cycling shortcuts only fire when no modifier is
+  // held and the user is not typing, so they never trigger while typing in
+  // the inspector or the HCL editor.
   // Typing guard: canvas shortcuts must not fire while the user is editing
   // text (inspector inputs, modal fields, search boxes) — otherwise typing
   // "h" in a component name would hide the node.
@@ -1951,8 +1951,8 @@
     );
   }
 
-  // Page-level guard for all canvas shortcuts. The old `canvasFocused` (SVG
-  // DOM focus) requirement made shortcuts silently dead unless the SVG itself
+  // Page-level guard for all canvas shortcuts. The old SVG DOM-focus
+  // requirement made shortcuts silently dead unless the SVG itself
   // held focus — in practice they only worked right after opening the context
   // menu, which focuses the canvas. Typing, open modals, and modifiers still
   // opt out.
@@ -2231,12 +2231,6 @@
       ? nodeBox(primarySelected)
       : null,
   );
-
-  // Whether the canvas (the SVG) currently has keyboard focus. The t/b/c/f
-  // attribute-cycling shortcuts below only fire while the canvas is focused,
-  // so they never trigger while the user is typing in the inspector or the
-  // HCL editor.
-  let canvasFocused = $state(false);
 
   function focusCanvas() {
     // Every canvas mousedown below calls preventDefault (needed to suppress
@@ -4917,8 +4911,6 @@
           editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
         tabindex="0"
         class:diagram-cinematic={cinematic.enabled}
-        onfocus={() => (canvasFocused = true)}
-        onblur={() => (canvasFocused = false)}
         onmousemove={onSvgMouseMove}
         onmouseup={onSvgMouseUp}
         onmouseleave={onSvgMouseLeave}

@@ -1,7 +1,6 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
-  import { builtin } from "../../../../iconHelper";
 
   // "New connection" dialog. Opens when an arrow is dragged between two
   // components and creates the connection together with one new port on each
@@ -206,13 +205,6 @@
       : delegationSide === "to"
         ? toEnd
         : undefined,
-  );
-  // The protocol picker is locked to the inner port's protocol when the
-  // inner end already exists; it only types newly created inner ports.
-  let innerExistingProtocol = $derived(
-    innerEnd?.existingPort !== undefined
-      ? (innerEnd.existingPortProtocol ?? "")
-      : undefined,
   );
   let protocolLocked = $derived(
     isDelegation && innerEnd?.existingPort !== undefined,

@@ -1,7 +1,6 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
-  import { builtin } from "../../../../iconHelper";
 
   // Creation modal for a protocol: a label, an optional full name and a `leaf`
   // flag. The label is what ports and connections name the protocol by, so it
