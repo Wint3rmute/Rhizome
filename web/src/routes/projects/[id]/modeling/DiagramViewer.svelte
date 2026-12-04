@@ -245,6 +245,30 @@
     return () => document.removeEventListener("scroll", onScroll, true);
   });
 
+  // Keep the doc card inside the canvas: sit 12px below-right of the cursor,
+  // flip to the other side of it when the card would cross an edge, and cap
+  // its height to the canvas so long docs are clipped instead of cut off.
+  const POPUP_OFFSET = 12;
+  const POPUP_MARGIN = 8;
+  let popupSize = $state({ w: 0, h: 0 });
+  let containerSize = $state({ w: 0, h: 0 });
+  let popupPlacement = $derived.by(() => {
+    const pos = hoverPos ?? { x: 0, y: 0 };
+    const maxHeight = Math.max(containerSize.h - 2 * POPUP_MARGIN, 0);
+    const h = Math.min(popupSize.h, maxHeight);
+    const flipX = pos.x + POPUP_OFFSET + popupSize.w > containerSize.w;
+    const flipY = pos.y + POPUP_OFFSET + h > containerSize.h;
+    const left = flipX
+      ? pos.x - POPUP_OFFSET - popupSize.w
+      : pos.x + POPUP_OFFSET;
+    const top = flipY ? pos.y - POPUP_OFFSET - h : pos.y + POPUP_OFFSET;
+    return {
+      left: Math.max(left, POPUP_MARGIN),
+      top: Math.max(top, POPUP_MARGIN),
+      maxHeight,
+    };
+  });
+
   let hoveredDoc = $derived.by(() => {
     if (hoveredIndex === null) return null;
     const component = components[hoveredIndex];
@@ -316,6 +340,8 @@
 
 <div
   bind:this={container}
+  bind:clientWidth={containerSize.w}
+  bind:clientHeight={containerSize.h}
   class="relative flex h-full min-h-0 w-full flex-1 flex-col"
 >
   {#if !layoutLoaded && pending}
@@ -350,11 +376,14 @@
   {/if}
   {#if hoveredDoc && hoverPos}
     <div
-      class="absolute z-30 max-w-sm pointer-events-none"
-      style="left: {hoverPos.x + 12}px; top: {hoverPos.y + 12}px;"
+      bind:clientWidth={popupSize.w}
+      bind:clientHeight={popupSize.h}
+      class="absolute z-30 w-88 max-w-[calc(100%-1rem)] pointer-events-none"
+      style="left: {popupPlacement.left}px; top: {popupPlacement.top}px;"
     >
       <div
-        class="card border-line-strong shadow-(--shadow-overlay) p-3"
+        class="doc-popup card border-line-strong shadow-(--shadow-overlay) overflow-hidden p-4"
+        style="max-height: {popupPlacement.maxHeight}px;"
         data-testid="explore-doc-tooltip"
       >
         <Markdown content={hoveredDoc} />
