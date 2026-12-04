@@ -1691,7 +1691,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
- "url",
  "walkdir",
 ]
 
