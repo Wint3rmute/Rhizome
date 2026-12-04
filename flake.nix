@@ -28,15 +28,6 @@
             "examples/.*"
           ];
 
-          # Seeded into the image's /data: the server treats a directory of
-          # HCL projects as its data dir, so these are the example systems a
-          # fresh container comes up with. Note this is the `examples`
-          # directory itself, not a filter over the repo root — the image
-          # copies its *contents* into /data, and one wrapper level would
-          # otherwise turn all six systems into a single project named
-          # "examples" (the server walks each project directory recursively).
-          examplesSrc = ./examples;
-
           rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix { src = rustSrc; };
 
           rhizome-frontend = pkgs.callPackage ./nix/frontend.nix {
@@ -63,7 +54,6 @@
           # run it, so the attribute is only defined where it means something.
           rhizome-docker = pkgs.callPackage ./nix/docker.nix {
             inherit rhizome-server;
-            examples = examplesSrc;
           };
 
           # Runnable scripts for every `just` recipe (see Justfile): each

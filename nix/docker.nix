@@ -21,7 +21,6 @@
   lib,
   dockerTools,
   rhizome-server,
-  examples,
 }:
 
 dockerTools.buildLayeredImage {
@@ -35,23 +34,14 @@ dockerTools.buildLayeredImage {
     dockerTools.caCertificates
   ];
 
-  # Seed the VFS data dir. The server keeps a project as a plain directory of
-  # HCL (see rhizome-server's storage module), so `examples/` is already a valid
-  # data dir: a fresh container comes up with six editable systems and no
-  # migration step. A volume mounted at /data shadows these, as it does today.
-  #
-  # `--no-preserve=mode,ownership` because the store copies are read-only
-  # (mode 444): without it the seeded projects would be writable only by the
-  # DAC-override path, and an edit in the UI would fail on the first save.
   extraCommands = ''
     mkdir -p data
-    cp -r --no-preserve=mode,ownership ${examples}/. data/
   '';
 
   config = {
     # `rhizome web` binds RHIZOME_ADDR (default 127.0.0.1:3000); the platform
     # forwards to the container port, so bind all interfaces. The data dir
-    # defaults to ./rhizome-data relative to cwd, so point it at the seed above.
+    # defaults to ./rhizome-data relative to cwd, so point it at /data.
     Env = [
       "RHIZOME_ADDR=0.0.0.0:8080"
       "RHIZOME_DATA_DIR=/data"
