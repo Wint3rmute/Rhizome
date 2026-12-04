@@ -74,7 +74,9 @@ design document.
   compiled to WASM); the frontend owns only I/O and presentation.
 - Stack: Svelte 5 + SvelteKit, TypeScript, Vite, Tailwind with DaisyUI
   (DaisyUI components preferred over raw utilities), custom SVG diagram
-  renderer, Lucide icons. Light and dark themes.
+  renderer. Light, dark and opt-in Netrunner themes. Lucide icons (model
+  `icon` takes Lucide names); the model `color` attribute is a closed set of
+  seven names enforced by the compiler (E023).
 - Primary output is a 2D diagram. Non-goals: simulation, fancy animated
   visualisations of the model.
 - Status: open source (EUPL-1.2), early / pre-1.0. Distributed via the CLI for
@@ -84,14 +86,38 @@ design document.
 
 ## Brand Commitments
 
+- **Binding visual authority: the Rhizome 0.17.0 design system**
+  (https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga). It defines the look as an
+  "engineering instrument": greyscale chrome with hairline structure, one
+  `accent` signal per view, status as solid blocks, square corners, Inter for
+  language and JetBrains Mono for uppercase labels and buttons, CAD-style
+  diagrams where model colour is only ever a 1px line, Lucide line icons, light
+  and dark as equals plus an opt-in Netrunner theme. All design work follows it;
+  its tokens, components and rules are not restated here.
+- **Rollout status:** 0.17.0 is largely implemented on `main` (unreleased):
+  `web/src/app.css` carries the light, dark and Netrunner themes mapped onto
+  daisyUI, icons are Lucide, and the compiler enforces the seven model colours
+  (E023). The design system's own "not yet implemented" note is out of date.
+  Where `app.css` deliberately differs from the artifact (e.g. `line-strong`
+  was raised for contrast), the code is the current truth; flag other drift
+  instead of silently picking a side.
 - Name "Rhizome": portmanteau of "rizz" and the philosophical rhizome
   (connections between any elements, no fixed entry point).
-- Logo mark, lockup, favicons, intro and social-preview videos are generated
+- Logo: the molecule mark (six dots joined by bars, branching from a hub with
+  no dot), single-colour in `ink`; from 0.17.0 the wordmark is Inter Display
+  Bold. Mark, lockup, favicons, intro and social-preview videos are generated
   from `logo/src/`; brandbook published at
   https://wint3rmute.github.io/Rhizome/brandbook/ (sources in `logo/`).
   Generated assets are never hand-edited.
-- Voice in the book: first-person, candid, engineer-to-engineer; plain
-  language, a little irreverent ("ramblings of the author ahead!").
+- **UI voice** (from the design system): plain, direct sentence case; no
+  exclamation marks, no emoji. Name things by what the user sees in the model
+  (component, interface, system, connection, protocol). Diagnostic rows read
+  location, code, message (the app changed this from the design system's
+  code, message, location). Numbers are terse and tabular ("Score 84%", "3 errors · 2
+  warnings"). Mono labels are nouns or states, never instructions.
+- **Book voice:** first-person, candid, engineer-to-engineer; plain language, a
+  little irreverent ("ramblings of the author ahead!"). This is for the book,
+  not the app's UI copy.
 
 ## Evidence on Hand
 
@@ -120,4 +146,7 @@ design document.
 ## Accessibility & Inclusion
 
 No formal standard committed (undecided). Best effort; existing work already
-provides keyboard shortcuts, a command palette and light/dark themes.
+provides keyboard shortcuts, a command palette and light/dark themes. The
+design system sets its own floor: text at 4.5:1 in every theme (3:1 for large
+text, control borders, focus rings, icons), states told apart by lightness and
+not hue alone, and nothing moving under reduced motion.
