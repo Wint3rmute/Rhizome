@@ -6,7 +6,7 @@ import {
   viewFile,
 } from "./helpers";
 
-// End-to-end projection lifecycle (SPEC.md §6.3–§6.5): a low-level connection
+// End-to-end projection lifecycle (SPEC/view-rendering.md §6.3–§6.5): a low-level connection
 // shown through placed ancestors jumps to the real ports when the owners are
 // revealed — without transferring the projected spot — and jumps back when an
 // owner is hidden again. A hierarchy rename orphans the old spot: rendering

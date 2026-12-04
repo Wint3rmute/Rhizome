@@ -717,7 +717,7 @@ system "demo" {
   });
 });
 
-describe("proxy ports and delegation (SPEC.md §6.9)", () => {
+describe("proxy ports and delegation (SPEC/view-rendering.md §6.9)", () => {
   const HCL = `protocol "rest" {
   leaf = true
   roles = ["provider", "consumer"]

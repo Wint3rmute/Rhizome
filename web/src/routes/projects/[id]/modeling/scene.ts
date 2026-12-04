@@ -57,7 +57,7 @@ export interface DiagramEdge {
   toPort?: string | undefined;
   selected: boolean;
   opacity?: number | undefined;
-  /** Delegation segments (SPEC.md §6.9) carry an arrowhead showing flow
+  /** Delegation segments (SPEC/view-rendering.md §6.9) carry an arrowhead showing flow
    * direction (inner provider = outward, inner consumer = inward). `none`
    * stays arrowless for untyped roles. */
   noArrow?: boolean | undefined;

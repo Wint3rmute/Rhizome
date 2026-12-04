@@ -136,8 +136,8 @@ spelling (`low`, `bank-x/low` and `/banking/bank-a/low` all follow).
 Views are not part of `Model`. Each `views/*.hcl` file yields one
 `ViewDefinition` (see `serialize.rs`: label, system, filter, nodes, connection
 layouts, annotations) validated per step 8 above. `filter` is parsed and
-round-tripped but not applied by any renderer yet. Projection (see SPEC.md
-§6.2–§6.8) is derived at render time from `Model` + `ViewDefinition` and is
+round-tripped but not applied by any renderer yet. Projection (see
+[view rendering](view-rendering.md) §6.2–§6.8) is derived at render time from `Model` + `ViewDefinition` and is
 never stored in `Model`.
 
 A view `connection` block carries a
@@ -156,7 +156,7 @@ block left with neither a side nor `visible` is dropped. `offset` defaults to
 `0.5` and is only written next to a `side`. A
 `PortLayout` port label names either a direct port on the node's component or
 a view-local projected port (`<relative-component-path>/<original-port-name>`,
-see SPEC.md §6.4) resolved against that node's component in that view only.
+see view-rendering.md §6.4) resolved against that node's component in that view only.
 Stale projected-port entries that no longer resolve are ignored at render
 time, like stale `node` paths (W016).
 

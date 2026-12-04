@@ -33,7 +33,7 @@ export interface DiagramStaticConnection {
   fromPort?: string | undefined;
   /** Port label on the `to` component. Anchors the edge to that dot. */
   toPort?: string | undefined;
-  /** Delegation edge (SPEC.md §6.9): draws with an arrowhead showing flow
+  /** Delegation edge (SPEC/view-rendering.md §6.9): draws with an arrowhead showing flow
    * direction, or arrowless when the inner role is untyped. */
   isDelegation?: boolean | undefined;
 }
