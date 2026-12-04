@@ -58,6 +58,10 @@ dockerTools.buildLayeredImage {
       "RUST_LOG=info"
     ];
 
+    Labels = {
+      "org.opencontainers.image.description" = "Rhizome: model-based systems engineering tool";
+    };
+
     # Absolute path: this image is built from scratch and has no PATH to
     # search. The binary lands at /bin/rhizome (`rhizome` installs into $out/bin).
     Cmd = [ "/bin/rhizome" "web" ];
