@@ -63,6 +63,7 @@
 
 ### Fix
 
+- **web**: use the app's icon set in the completion breakdown
 - **web**: keep Code page glyphs and markers across content loads
 - **core**: satisfy clippy for delete split
 - **server**: update MCP tool list gates for definition rename
