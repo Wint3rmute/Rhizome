@@ -64,6 +64,7 @@
 
 ### Fix
 
+- **web**: stretch the Overview view gallery to fill its grid row
 - **web**: draw the Code page's find widget icons correctly
 - **lsp**: clear fixed diagnostics in unopened files and exit on shutdown
 - **web**: colour completion bars by verdict and label them for screen readers
