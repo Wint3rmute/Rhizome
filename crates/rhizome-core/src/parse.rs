@@ -841,14 +841,20 @@ mod tests {
         assert_eq!(proj.name.as_deref(), Some("drone-system"));
         assert_eq!(proj.version.as_deref(), Some("0.3.0"));
 
-        // Two systems: quadcopter + ground-control
-        assert_eq!(raw.systems.len(), 2, "expected 2 systems");
+        // Three systems: quadcopter + ground-control + mission
+        assert_eq!(raw.systems.len(), 3, "expected 3 systems");
         let quad = raw
             .systems
             .iter()
             .find(|s| s.label == "quadcopter")
             .unwrap();
         assert!(quad.inner.full_name.is_some());
+
+        // The mission system is a deployment placeholder with no instances yet.
+        assert!(
+            raw.systems.iter().any(|s| s.label == "mission"),
+            "mission system missing"
+        );
 
         // The quadcopter system now groups everything under a single
         // `drone` airframe assembly for readability: one instance sourcing

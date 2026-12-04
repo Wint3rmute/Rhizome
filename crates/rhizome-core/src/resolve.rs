@@ -2251,8 +2251,12 @@ mod tests {
         let raw = parse_dir(&example_dir("drone")).expect("drone should parse");
         let (model, warnings) = resolve(raw).expect("drone should resolve without errors");
 
-        // Two systems
-        assert_eq!(model.systems.len(), 2);
+        // Three systems: quadcopter + ground-control + mission
+        assert_eq!(model.systems.len(), 3);
+        assert!(
+            model.systems.iter().any(|s| s.label == "mission"),
+            "mission system missing"
+        );
         let quad_sid = model
             .systems
             .iter()
