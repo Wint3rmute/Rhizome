@@ -16,21 +16,6 @@ How to work on this file:
 
 ---
 
-## Task - LSP: cache compiles and tidy the server
-
-From the LSP architecture review (`TASKS/reviews/lsp-architecture.md`).
-
-- Keep the last `CompileResult` in `Server` and reuse it for hover and
-  definition until the buffers change; when several `didChange`s for a
-  buffer are queued, compile only the latest.
-- Register `workspace/didChangeWatchedFiles` so changes made outside the
-  editor (web app, git) show up.
-- Narrow the public API to `run_stdio_server`/`serve` (`pub(crate)` for the
-  rest); dispatch requests by `lsp_types::request::Request` type instead of
-  matching method-name strings; answer malformed params with `InvalidParams`.
-- Read each file once as text (no `lines()` → `join("\n")` round trip);
-  hover every diagnostic on a line; canonicalize the root and incoming paths.
-
 ## Task - Make ctrl/command-k menu work on site root and project search
 
 This task completes the keyboard-driven navigation across Rhizome screens.
