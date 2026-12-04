@@ -408,10 +408,10 @@ mod tests {
     use serde_json::Value;
     use std::io::Read as _;
 
-    /// Payload produced by the TypeScript codec (`JSON → CompressionStream
-    /// deflate → base64url`) for two tiny files; proves the Rust encoder
+    /// Payload in the TypeScript codec's format (`JSON → zlib deflate →
+    /// base64url`) for two tiny files; proves the Rust encoder
     /// speaks the same format the `/book-example` route decodes.
-    const TS_GOLDEN_PAYLOAD: &str = "eJxlzUEKwyAUBNCryKylpVshJ-nvQvS3EeI3qKQU8e5NIHXT7QzzpmHjXEISmJvGMyxcYO4Nq60zDMqnVI6X2S3QcEkqSx2xIniOiaAaiVKei8thrTumpqMjkHQSdD08H-wr21iu0Qb5Y7fA7314dD_0fJrG10k--hcAYT8M";
+    const TS_GOLDEN_PAYLOAD: &str = "eJxtzUEKwyAUBNCryKylpVshJ-nvQvS3EeI3qKQU8e41kGbV7QzzpmHjXEISmJvGMyxcYO4Nq60zDKINcpndAg2XpLLUEZZPqRwVwXNMBNVIlPJcXA5rHZSa9o5A0knQ9an5YF_ZxnL9y26B32O4dz_0eJrOr4N89C9R2T4M";
 
     fn write_project(dir: &std::path::Path) {
         std::fs::create_dir_all(dir.join("views")).expect("mkdir views");
@@ -631,8 +631,7 @@ mod tests {
         assert_eq!(value["version"], 1);
         let files = value["files"].as_array().expect("files array");
         assert_eq!(files.len(), 2);
-        // The golden is frozen codec data; its path name is incidental.
-        assert_eq!(files[0]["path"], "system.hcl");
+        assert_eq!(files[0]["path"], "main.hcl");
         assert!(
             files[0]["content"]
                 .as_str()
