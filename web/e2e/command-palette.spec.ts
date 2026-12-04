@@ -226,12 +226,14 @@ test("the inventory section appears only on the inventory page", async ({
     "E2E palette inventory scope",
   );
   // The drone example declares 13 definitions; they are only ever offered
-  // where they can actually be opened.
+  // where they can actually be opened. Component rows are the inventory
+  // section — doc files like docs/battery.md may still match on the Code
+  // page, so scope the assertion to component rows.
   for (const path of ["overview", "code", "modeling/main.hcl"]) {
     await gotoProject(page, id, path);
     await page.keyboard.press("Control+k");
     await expect(section(page, "Inventory")).not.toBeVisible();
-    await expect(options(page, "battery")).toHaveCount(0);
+    await expect(options(page, "Go to component")).toHaveCount(0);
     await page.keyboard.press("Escape");
   }
 });

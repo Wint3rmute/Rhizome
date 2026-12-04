@@ -8,12 +8,12 @@ import { createFromExample } from "./helpers";
 // covered in view-url-paths.spec.ts; this is the diagram-click path into the
 // same handler.)
 //
-// No example ships a per-component view: the preview reads `views/<label>.hcl`
-// and every view in the examples is named after something else, so all of their
-// previews are the "no diagram yet" empty state. The fixture is therefore built
-// through the app — create the view from Inventory's own empty state, then give
-// it nodes by editing that file on the Code page — rather than by reaching past
-// the UI into the store.
+// No example used to ship a per-component view: every view in the examples
+// was named after something else, so all of their previews were the
+// "no diagram yet" empty state. The drone example now ships
+// `views/flight-controller.hcl`, so the fixture overwrites that file with a
+// two-node layout through the app — by editing it on the Code page — rather
+// than by reaching past the UI into the store.
 
 const VIEW_FILE = "views/flight-controller.hcl";
 // Node keys are the components' qualified paths, which is what `layoutToHcl`
@@ -88,21 +88,9 @@ async function projectWithAPreviewedView(page: Page): Promise<string> {
     /Quadcopter Drone/,
     "E2E inventory node click",
   );
-  await page.goto(`/projects/${id}/inventory`);
-  // `flight-controller` is a composite definition and has no view of its own,
-  // which is the state every example's preview is in.
-  await page.getByText("flight-controller").first().click();
-  const emptyState = page.getByTestId("inventory-empty-diagram");
-  await expect(emptyState).toBeVisible();
-  await emptyState
-    .getByRole("button", { name: "Create a view for this component" })
-    .click();
-
-  // The app writes that file and opens it in Modeling; give it the nodes by
-  // editing what it wrote. The Code page saves each change back to the store.
-  await expect(page).toHaveURL(
-    `/projects/${id}/modeling/flight-controller.hcl`,
-  );
+  // The drone example ships a `views/flight-controller.hcl` of its own, so
+  // overwrite it with the two-node fixture instead of creating it from the
+  // Inventory empty state. The Code page saves each change back to the store.
   await page.goto(`/projects/${id}/code?file=${encodeURIComponent(VIEW_FILE)}`);
   await replaceEditorContent(page, VIEW_HCL);
   // Asserted on the rendered lines, so a mangled edit fails on the edit rather

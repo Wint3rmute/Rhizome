@@ -11,7 +11,7 @@ test("explore renders a drone diagram, toast, and embed modal", async ({
   );
   await page.goto(`/projects/${id}/explore`);
 
-  // Explore opens the first layout-bearing view (drone-overview.hcl for drone).
+  // Explore opens the first layout-bearing view (drone.hcl for drone).
   const battery = page.getByRole("link", {
     name: /battery, no detailed view/i,
   });
@@ -27,7 +27,7 @@ test("explore renders a drone diagram, toast, and embed modal", async ({
   // is hidden on this viewport, hence the row-scoped lookup.
   const openRow = sidebar.locator("li button[aria-current='true']");
   await expect(openRow).toHaveCount(1);
-  await expect(openRow).toHaveText(/^drone-overview\.hcl$/);
+  await expect(openRow).toHaveText(/^drone\.hcl$/);
 
   await battery.click();
   await expect(
@@ -102,13 +102,15 @@ test.describe("with motion", () => {
     await expect(battery).toBeVisible();
 
     const sidebar = page.getByRole("complementary", { name: "Diagrams" });
-    await sidebar.getByRole("button", { name: "fc-internals.hcl" }).click();
-    await expect(page).toHaveURL(/diagram=fc-internals\.hcl/);
-    // fc-internals does not place the battery; the overview does.
+    await sidebar
+      .getByRole("button", { name: "flight-controller.hcl" })
+      .click();
+    await expect(page).toHaveURL(/diagram=flight-controller\.hcl/);
+    // flight-controller does not place the battery; the overview does.
     await expect(battery).toHaveCount(0);
 
-    await sidebar.getByRole("button", { name: "drone-overview.hcl" }).click();
-    await expect(page).toHaveURL(/diagram=drone-overview\.hcl/);
+    await sidebar.getByRole("button", { name: "drone.hcl" }).click();
+    await expect(page).toHaveURL(/diagram=drone\.hcl/);
     await expect(battery).toBeVisible();
   });
 });
