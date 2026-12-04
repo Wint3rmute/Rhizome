@@ -87,7 +87,7 @@ test("the inspector's two panels name the file each half writes to", async ({
   await expect(view).toBeVisible();
   await expect(
     page.getByTestId("component-attributes-heading"),
-  ).toHaveAttribute("data-tip", /system\.hcl/);
+  ).toHaveAttribute("data-tip", /main\.hcl/);
   await expect(page.getByTestId("view-attributes-heading")).toHaveAttribute(
     "data-tip",
     /views\//,

@@ -1052,7 +1052,7 @@ pub fn rename_components_in_views(hcl: &str, renames: JsValue) -> Result<Option<
         .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
 }
 
-/// Serializes an array of [`rhizome_core::ViewDefinition`] JS objects into canonical HCL for `views.hcl`.
+/// Serializes an array of [`rhizome_core::ViewDefinition`] JS objects into canonical HCL for a view file (`views/<label>.hcl`).
 ///
 /// # Errors
 ///
@@ -1064,7 +1064,7 @@ pub fn serialize_views(views: JsValue) -> Result<String, JsError> {
     Ok(rhizome_core::serialize_views(&views))
 }
 
-/// Parses an HCL string representing `views.hcl` into an array of [`rhizome_core::ViewDefinition`] JS objects.
+/// Parses an HCL string representing a view file (`views/<label>.hcl`) into an array of [`rhizome_core::ViewDefinition`] JS objects.
 ///
 /// # Errors
 ///

@@ -21,7 +21,7 @@ async function gotoProject(
   await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
 }
 
-function options(page: Page, text: string) {
+function options(page: Page, text: string | RegExp) {
   return page
     .getByTestId(PALETTE)
     .getByTestId("command-palette-option")
@@ -54,7 +54,7 @@ test("Ctrl-K offers the commands and the files in one list", async ({
   await expect(
     palette.getByRole("option", { name: /go to inventory/i }),
   ).toBeVisible();
-  await expect(options(page, "main.hcl")).toHaveCount(1);
+  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
   await expect(options(page, "views/main.hcl")).toHaveCount(1);
   // Both groups are drawn, so the list reads as "both of these" rather
   // than as one list that happens to contain some files.
@@ -78,7 +78,7 @@ test("Modeling and Explore offer only the diagrams", async ({ page }) => {
     await page.keyboard.press("Control+k");
     // Five views in the drone example, and no root file among them.
     await expect(options(page, "views/")).toHaveCount(5);
-    await expect(options(page, "main.hcl")).toHaveCount(0);
+    await expect(options(page, /^\s*main\.hcl/)).toHaveCount(0);
     await expect(section(page, "Views")).toBeVisible();
     await page.keyboard.press("Escape");
   }
@@ -94,7 +94,7 @@ test("Code offers every file", async ({ page }) => {
   await page.keyboard.press("Control+k");
   // The same project, but now the root file is on offer as well as the
   // views — Code is about files, so it lists all of them.
-  await expect(options(page, "main.hcl")).toHaveCount(1);
+  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
   await expect(options(page, "views/main.hcl")).toHaveCount(1);
   await expect(section(page, "Files")).toBeVisible();
 });
@@ -122,7 +122,7 @@ test("Inventory offers the pages and the definitions, and opens one", async ({
   // So no file is on offer there — not the system model, not the views, not
   // the docs. They are all still one chord away on the pages that are about
   // them.
-  await expect(options(page, "main.hcl")).toHaveCount(0);
+  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(0);
   await expect(options(page, "views/")).toHaveCount(0);
   await expect(options(page, "docs/")).toHaveCount(0);
 

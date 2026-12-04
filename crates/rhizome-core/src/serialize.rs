@@ -938,7 +938,7 @@ fn block_label(block: &hcl::edit::structure::Block, what: &str) -> anyhow::Resul
         .ok_or_else(|| anyhow::anyhow!("{what} block is missing a label"))
 }
 
-/// Parses an HCL string representing `views.hcl` into a vector of [`ViewDefinition`]s.
+/// Parses an HCL string representing a view file (`views/<label>.hcl`) into a vector of [`ViewDefinition`]s.
 ///
 /// Each view, node and filter records the line of its block (see
 /// [`SourceLine`]), so view diagnostics can point at it.

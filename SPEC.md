@@ -44,9 +44,8 @@ project root.
   report an error (CLI) or stay inactive (LSP) instead of guessing.
 - Only the files described above are part of the project: `main.hcl`,
   `.hcl` files under `views/` and `.md` files under `docs/` (see
-  `rhizome_core::is_project_source`). Any other `.hcl` file under the root, a
-  legacy root-level `views.hcl` included, and any nested directory containing
-  its own `main.hcl`, is ignored.
+  `rhizome_core::is_project_source`). Any other `.hcl` file under the root and
+  any nested directory containing its own `main.hcl` is ignored.
 - For the LSP the project root is the workspace folder; the server activates
   only when the workspace folder contains `main.hcl`.
 

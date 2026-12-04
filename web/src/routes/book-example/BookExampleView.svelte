@@ -154,13 +154,14 @@
     views: ViewDefinition[];
   }
 
-  // Any `.hcl` file carrying view blocks is a diagram candidate — this covers
-  // both `views/*.hcl` layouts and root-level `views.hcl` files shipped by
-  // the worked examples. Files that fail to parse as views are skipped.
+  // Every `views/*.hcl` layout is a diagram candidate. Files that fail to
+  // parse as views are skipped.
   let diagramFiles = $derived.by((): DiagramFile[] => {
     const out: DiagramFile[] = [];
     for (const file of files) {
-      if (!file.path.endsWith(".hcl")) continue;
+      if (!file.path.startsWith("views/") || !file.path.endsWith(".hcl")) {
+        continue;
+      }
       try {
         const views = parse_views(file.content);
         if (views.length > 0) out.push({ path: file.path, views });

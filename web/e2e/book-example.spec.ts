@@ -7,7 +7,7 @@ test("book embed shows the diagram and can switch to code", async ({
   await expect(page.getByText("flight-controller").first()).toBeVisible();
   await expect(page.getByRole("tablist")).toBeVisible();
 
-  await page.getByRole("tab", { name: "main.hcl" }).click();
+  await page.getByRole("tab", { name: "main.hcl", exact: true }).click();
   await expect(page.locator("pre")).toContainText(
     'component "flight-controller"',
   );

@@ -100,17 +100,14 @@ pub fn is_project_source(relative: &Path) -> bool {
 
 /// Returns `true` when `filename` names a view/diagram source file.
 ///
-/// View files live under a `views/` directory or are a legacy root-level
-/// `views.hcl`. They are validated one-file-at-a-time in phase 2 rather than
-/// being merged into the system model.
+/// View files live under a `views/` directory. They are validated
+/// one-file-at-a-time in phase 2 rather than being merged into the system
+/// model.
 #[must_use]
 pub fn is_view_source(filename: &str) -> bool {
-    let path = Path::new(filename);
-    let under_views = path
+    Path::new(filename)
         .components()
-        .any(|component| component.as_os_str() == "views");
-    let named_views = path.file_name().is_some_and(|name| name == "views.hcl");
-    under_views || named_views
+        .any(|component| component.as_os_str() == "views")
 }
 
 /// Returns `true` when `filename` names a component documentation file.
@@ -160,7 +157,7 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 /// 1. The system model sources (`main.hcl`, i.e. anything that is
 ///    not a view file) are parsed, merged, resolved and validated exactly as
 ///    before. When this phase produces hard errors, phase 2 is skipped.
-/// 2. Each view file (`views/*.hcl` or a root-level `views.hcl`) is parsed
+/// 2. Each view file (`views/*.hcl`) is parsed
 ///    and validated independently against the resolved model. View errors are
 ///    appended to the result but never clear the model, so one bad view file
 ///    cannot hide the others or the model itself.
@@ -677,12 +674,11 @@ system "sys2" {
     }
 
     #[test]
-    fn is_view_source_classifies_views_and_legacy_views() {
+    fn is_view_source_classifies_files_under_views() {
         assert!(is_view_source("views/overview.hcl"));
         assert!(is_view_source("examples/drone/views/main.hcl"));
-        assert!(is_view_source("views.hcl"));
-        assert!(is_view_source("examples/drone/views.hcl"));
         assert!(is_view_source("views/views.hcl"));
+        assert!(!is_view_source("views.hcl"));
         assert!(!is_view_source("main.hcl"));
         assert!(!is_view_source("examples/drone/main.hcl"));
         assert!(!is_view_source("diagrams.hcl"));
@@ -899,23 +895,6 @@ system "sys2" {
             .collect();
         assert_eq!(e016.len(), 1, "expected one E016, got {:?}", codes(&result));
         assert!(e016[0].message.contains("overview"));
-    }
-
-    #[test]
-    fn legacy_root_views_hcl_emits_e016() {
-        let content = "view \"a\" { system = \"s\" }\nview \"b\" { system = \"s\" }";
-        let sources = vec![
-            model_source(SINGLE_SYSTEM),
-            view_source("views.hcl", content),
-        ];
-        let result = compile(&sources);
-        let e016: Vec<_> = result
-            .diagnostics
-            .iter()
-            .filter(|d| d.code == DiagnosticCode::E016)
-            .collect();
-        assert_eq!(e016.len(), 1, "expected one E016, got {:?}", codes(&result));
-        assert!(e016[0].message.contains("views.hcl"));
     }
 
     #[test]

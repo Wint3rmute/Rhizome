@@ -7,7 +7,7 @@
 /// A single source file in an embedded example project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExampleFile {
-    /// Relative path within the project (e.g. `"main.hcl"` or `"views.hcl"`).
+    /// Relative path within the project (e.g. `"main.hcl"` or `"views/main.hcl"`).
     pub path: &'static str,
     /// UTF-8 HCL content.
     pub content: &'static str,

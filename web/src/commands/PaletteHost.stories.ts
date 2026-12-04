@@ -238,7 +238,7 @@ export const InventorySectionOnInventory: Story = {
     // diagrams the user can still reach from Modeling, and not the doc that
     // sits one folder away from the definition it shadows.
     await expect(
-      canvas.queryByRole("option", { name: /^(views\/|system\.hcl|docs\/)/ }),
+      canvas.queryByRole("option", { name: /^(views\/|main\.hcl|docs\/)/ }),
     ).not.toBeInTheDocument();
   },
 };
