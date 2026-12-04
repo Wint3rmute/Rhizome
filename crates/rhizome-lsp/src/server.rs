@@ -16,9 +16,13 @@ use crate::{compile_with_overlay, diagnostics_for_file, file_lines, format, hove
 /// Convert an LSP file URI to a filesystem path.
 #[must_use]
 pub fn uri_to_path(uri: &lsp_types::Url) -> Option<PathBuf> {
-    url::Url::parse(uri.as_str())
+    let path = url::Url::parse(uri.as_str())
         .ok()
-        .and_then(|url| url.to_file_path().ok())
+        .and_then(|url| url.to_file_path().ok());
+    if path.is_none() {
+        tracing::debug!(%uri, "ignoring URI that is not a local file path");
+    }
+    path
 }
 
 /// Convert a filesystem path to an LSP file URI.
@@ -50,6 +54,25 @@ pub fn workspace_root(params: &InitializeParams) -> PathBuf {
 /// Named here because `lsp_server::ErrorCode` exposes no `i32` conversion
 /// and the workspace denies `as` casts.
 const METHOD_NOT_FOUND_CODE: i32 = -32601;
+
+/// Deserialize request/notification params, logging why when they are malformed.
+fn parse_params<T: serde::de::DeserializeOwned>(
+    method: &str,
+    params: serde_json::Value,
+) -> Option<T> {
+    serde_json::from_value(params)
+        .inspect_err(|err| tracing::warn!(method, %err, "malformed LSP params; ignoring"))
+        .ok()
+}
+
+/// Text of `path`: the open editor buffer, else the file on disk.
+fn buffer_or_disk(open: &HashMap<PathBuf, String>, path: &Path) -> Option<String> {
+    open.get(path).cloned().or_else(|| {
+        std::fs::read_to_string(path)
+            .inspect_err(|err| tracing::warn!(path = %path.display(), %err, "cannot read file"))
+            .ok()
+    })
+}
 
 /// Recompile and publish diagnostics for every open file plus every file that
 /// has diagnostics (so closed files with errors still surface, and fixed
@@ -106,7 +129,7 @@ fn handle_did_open(
     params: serde_json::Value,
     open: &mut HashMap<PathBuf, String>,
 ) -> Option<PathBuf> {
-    let params: DidOpenTextDocumentParams = serde_json::from_value(params).ok()?;
+    let params: DidOpenTextDocumentParams = parse_params("textDocument/didOpen", params)?;
     let path = uri_to_path(&params.text_document.uri)?;
     open.insert(path.clone(), params.text_document.text);
     Some(path)
@@ -117,9 +140,10 @@ fn handle_did_change(
     params: serde_json::Value,
     open: &mut HashMap<PathBuf, String>,
 ) -> Option<PathBuf> {
-    let params: DidChangeTextDocumentParams = serde_json::from_value(params).ok()?;
+    let params: DidChangeTextDocumentParams = parse_params("textDocument/didChange", params)?;
     let path = uri_to_path(&params.text_document.uri)?;
     if !open.contains_key(&path) {
+        tracing::debug!(path = %path.display(), "didChange for a buffer that was never opened; ignoring");
         return None;
     }
     let change = params.content_changes.into_iter().last()?;
@@ -132,7 +156,7 @@ fn handle_did_close(
     params: serde_json::Value,
     open: &mut HashMap<PathBuf, String>,
 ) -> Option<PathBuf> {
-    let params: DidCloseTextDocumentParams = serde_json::from_value(params).ok()?;
+    let params: DidCloseTextDocumentParams = parse_params("textDocument/didClose", params)?;
     let path = uri_to_path(&params.text_document.uri)?;
     open.remove(&path);
     Some(path)
@@ -164,6 +188,7 @@ pub fn run_stdio_server(warning_level: rhizome_core::WarningLevel) -> anyhow::Re
     let params: InitializeParams =
         serde_json::from_value(init_params).context("initialize params deserialize")?;
     let root = workspace_root(&params);
+    tracing::info!(root = %root.display(), "LSP server initialized");
 
     let mut open: HashMap<PathBuf, String> = HashMap::new();
     publish_all(&connection, &root, &open, warning_level);
@@ -215,11 +240,16 @@ fn respond(
     let response = lsp_server::Response {
         id,
         result: Some(result.map_or(serde_json::Value::Null, |value| {
-            serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+            serde_json::to_value(value).unwrap_or_else(|err| {
+                tracing::error!(%err, "cannot serialize LSP response; answering null");
+                serde_json::Value::Null
+            })
         })),
         error: None,
     };
-    let _ignored = connection.sender.send(Message::Response(response));
+    if connection.sender.send(Message::Response(response)).is_err() {
+        tracing::debug!("client connection closed; dropping response");
+    }
 }
 
 /// Whole-document formatting with the canonical model text.
@@ -230,30 +260,27 @@ fn handle_formatting(
     open: &HashMap<PathBuf, String>,
 ) {
     let Request { id, params, .. } = request;
-    let result = serde_json::from_value::<lsp_types::DocumentFormattingParams>(params)
-        .ok()
-        .and_then(|params| {
-            let path = uri_to_path(&params.text_document.uri)?;
-            let formatted = format::format_document(root, open, &path)?;
-            let current = open
-                .get(&path)
-                .cloned()
-                .or_else(|| std::fs::read_to_string(&path).ok())?;
-            let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
-            Some(vec![lsp_types::TextEdit {
-                range: lsp_types::Range {
-                    start: lsp_types::Position {
-                        line: 0,
-                        character: 0,
+    let result =
+        parse_params::<lsp_types::DocumentFormattingParams>("textDocument/formatting", params)
+            .and_then(|params| {
+                let path = uri_to_path(&params.text_document.uri)?;
+                let formatted = format::format_document(root, open, &path)?;
+                let current = buffer_or_disk(open, &path)?;
+                let end_line = u32::try_from(current.lines().count()).unwrap_or(u32::MAX);
+                Some(vec![lsp_types::TextEdit {
+                    range: lsp_types::Range {
+                        start: lsp_types::Position {
+                            line: 0,
+                            character: 0,
+                        },
+                        end: lsp_types::Position {
+                            line: end_line,
+                            character: 0,
+                        },
                     },
-                    end: lsp_types::Position {
-                        line: end_line,
-                        character: 0,
-                    },
-                },
-                new_text: formatted,
-            }])
-        });
+                    new_text: formatted,
+                }])
+            });
     respond(connection, id, result);
 }
 
@@ -264,16 +291,13 @@ fn handle_document_symbol(
     open: &HashMap<PathBuf, String>,
 ) {
     let Request { id, params, .. } = request;
-    let result = serde_json::from_value::<lsp_types::DocumentSymbolParams>(params)
-        .ok()
-        .and_then(|params| {
-            let path = uri_to_path(&params.text_document.uri)?;
-            let text = open
-                .get(&path)
-                .cloned()
-                .or_else(|| std::fs::read_to_string(&path).ok())?;
-            Some(crate::symbols::document_symbols(&text))
-        });
+    let result =
+        parse_params::<lsp_types::DocumentSymbolParams>("textDocument/documentSymbol", params)
+            .and_then(|params| {
+                let path = uri_to_path(&params.text_document.uri)?;
+                let text = buffer_or_disk(open, &path)?;
+                Some(crate::symbols::document_symbols(&text))
+            });
     respond(connection, id, result);
 }
 
@@ -286,8 +310,7 @@ fn handle_definition(
     warning_level: rhizome_core::WarningLevel,
 ) {
     let Request { id, params, .. } = request;
-    let result = serde_json::from_value::<lsp_types::GotoDefinitionParams>(params)
-        .ok()
+    let result = parse_params::<lsp_types::GotoDefinitionParams>("textDocument/definition", params)
         .and_then(|params| {
             let position = params.text_document_position_params.position;
             let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
@@ -316,9 +339,8 @@ fn handle_hover(
     warning_level: rhizome_core::WarningLevel,
 ) {
     let Request { id, params, .. } = request;
-    let result = serde_json::from_value::<lsp_types::HoverParams>(params)
-        .ok()
-        .and_then(|params| {
+    let result =
+        parse_params::<lsp_types::HoverParams>("textDocument/hover", params).and_then(|params| {
             let position = params.text_document_position_params.position;
             let path = uri_to_path(&params.text_document_position_params.text_document.uri)?;
             let line = position.line.saturating_add(1);
@@ -329,6 +351,7 @@ fn handle_hover(
 
 /// Answer an unknown request with `MethodNotFound` so the client can move on.
 fn respond_method_not_found(connection: &Connection, request: Request) {
+    tracing::debug!(method = %request.method, "unsupported LSP request");
     let response = lsp_server::Response {
         id: request.id,
         result: None,
