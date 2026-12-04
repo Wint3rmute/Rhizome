@@ -125,7 +125,7 @@
 </script>
 
 <section
-  class="card flex min-h-[26rem] flex-col overflow-hidden"
+  class="card flex min-h-[26rem] flex-1 flex-col overflow-hidden"
   aria-roledescription="carousel"
   aria-label="View gallery"
   data-testid="overview-gallery"
