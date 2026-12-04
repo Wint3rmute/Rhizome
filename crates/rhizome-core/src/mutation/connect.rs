@@ -67,7 +67,7 @@ pub struct ConnectEnd {
 /// [`MutationError::InvalidInput`] for unusable input: a blank or taken
 /// connection label, an unknown component, a missing or clashing port label,
 /// or a protocol that cannot be created. Nothing is written in that case.
-pub fn connect_components(
+pub(super) fn connect_components(
     raw: &mut RawFile,
     scope_path: &str,
     label: &str,
