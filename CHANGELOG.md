@@ -6,6 +6,7 @@
 
 ### Feat
 
+- **web**: keep each Overview gallery view up for 12 seconds
 - **lsp**: log why requests are ignored, to stderr
 - **web**: rework Overview into columns with a cycling view gallery and a component tree
 - **cli**: require main.hcl as the project marker and ignore other .hcl files
