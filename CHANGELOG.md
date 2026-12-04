@@ -63,6 +63,7 @@
 
 ### Fix
 
+- **web**: colour completion bars by verdict and label them for screen readers
 - **web**: use the app's icon set in the completion breakdown
 - **web**: keep Code page glyphs and markers across content loads
 - **core**: satisfy clippy for delete split
