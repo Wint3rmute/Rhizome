@@ -3,6 +3,11 @@
   // expands in place to its wiring, its warnings and the messages of its
   // protocol, so nothing here sends the reader to another page.
   import { SvelteSet } from "svelte/reactivity";
+  import type { ResolvedPathname } from "$app/types";
+  import {
+    codeLocationQuery,
+    diagnosticLocation,
+  } from "../../../../components/diagnosticLocation";
   import DiagnosticRow from "../../../../components/DiagnosticRow.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
@@ -11,6 +16,7 @@
     type IfaceProtocol,
     type InterfaceRow,
     type RowGroup,
+    type RowWarning,
   } from "./interfaces";
 
   interface Props {
@@ -18,9 +24,25 @@
     /** Key of the component the table is rooted at. */
     scope: string;
     protocols: ReadonlyMap<string, IfaceProtocol>;
+    /** The project's Code page: a warning's `file:line` links there. */
+    codeHref?: ResolvedPathname | null;
   }
 
-  let { groups, scope, protocols }: Props = $props();
+  let { groups, scope, protocols, codeHref = null }: Props = $props();
+
+  // The location a warning stems from, in the diagnostics bar's format: the
+  // `file:line` label, linking to the Code page when there is one.
+  function warningLocation(warning: RowWarning) {
+    const location = diagnosticLocation(warning.location ?? {});
+    if (location === null) return null;
+    return {
+      label: location.label,
+      href:
+        codeHref === null
+          ? null
+          : (`${codeHref}${codeLocationQuery(location)}` as ResolvedPathname),
+    };
+  }
 
   const open = new SvelteSet<string>();
 
@@ -178,6 +200,7 @@
           <ul>
             <DiagnosticRow
               diagnostic={{ code: warning.code, message: warning.text }}
+              location={warningLocation(warning)}
             />
           </ul>
           <p class="px-3 pb-2 pl-9 text-muted">{warning.hint}</p>

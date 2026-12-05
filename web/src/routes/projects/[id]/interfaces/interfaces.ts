@@ -5,6 +5,12 @@
 // unit-testable in Node and reusable by the page and its stories. The compiled
 // model is projected into the `Iface*` input shapes by `interfacesModel.ts`.
 
+/** Where a declaration sits in the project's sources. */
+export interface SourceSpot {
+  file: string;
+  line: number;
+}
+
 /** A port as the table reads it. */
 export interface IfacePort {
   label: string;
@@ -16,6 +22,8 @@ export interface IfacePort {
   tags: string[];
   /** Proxy port: protocol and role come from the delegation target. */
   inferredFrom?: { port: string; owner: string } | undefined;
+  /** The port's block in the sources, when the compiler reports one. */
+  location?: SourceSpot | undefined;
 }
 
 /** A component or instance, addressed by its canonical key. */
@@ -44,6 +52,8 @@ export interface IfaceConnection {
   isDelegation: boolean;
   /** Labels of the connections that realize this one. */
   realizedBy: string[];
+  /** The connection's block in the sources, when the compiler reports one. */
+  location?: SourceSpot | undefined;
 }
 
 export interface IfaceProtocol {
@@ -61,6 +71,7 @@ export interface Peer {
   key: string;
   port: string;
   connection: string;
+  location: SourceSpot | undefined;
 }
 
 export interface RowWarning {
@@ -68,6 +79,9 @@ export interface RowWarning {
   text: string;
   /** What to change to clear it. */
   hint: string;
+  /** The block the warning stems from: the port for W010, the connection for
+   * W008. Undefined when the compiler reports none. */
+  location: SourceSpot | undefined;
 }
 
 /** How an interface is wired right now. */
@@ -199,6 +213,7 @@ export function interfaceRows(
               key: otherKey,
               port: otherPort,
               connection: conn.label,
+              location: conn.location,
             });
             for (const label of conn.realizedBy) {
               if (!realizedBy.includes(label)) realizedBy.push(label);
@@ -219,6 +234,7 @@ export function interfaceRows(
           code: "W010",
           text: "Required port is not wired to anything outside this component.",
           hint: "Connect it to a port in the parent system, or set required = false if it may stay open.",
+          location: port.location,
         });
       }
       for (const peer of peers) {
@@ -235,6 +251,7 @@ export function interfaceRows(
             code: "W008",
             text: `Speaks ${port.protocol}, but ${relativeKey(scope.key, peer.key)}/${peer.port} speaks ${peerProtocol}.`,
             hint: "Wire it to a port with the same protocol, or change the protocol on one of the two ends.",
+            location: peer.location,
           });
         }
       }

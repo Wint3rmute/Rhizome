@@ -333,6 +333,8 @@ pub struct ConnectionJS {
     pub from: usize,
     pub to: usize,
     is_delegation: bool,
+    file: Option<String>,
+    line: Option<u32>,
 }
 
 impl ConnectionJS {
@@ -377,6 +379,11 @@ impl ConnectionJS {
             from: conn.from.component.0,
             to: conn.to.component.0,
             is_delegation: conn.is_delegation,
+            file: conn
+                .location
+                .as_ref()
+                .map(|l| l.file.to_string_lossy().into_owned()),
+            line: conn.location.as_ref().map(|l| l.line),
         }
     }
 }
@@ -474,6 +481,21 @@ impl ConnectionJS {
     pub fn is_delegation(&self) -> bool {
         self.is_delegation
     }
+
+    /// Project-relative path of the file the connection is declared in, if known.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn file(&self) -> Option<String> {
+        self.file.clone()
+    }
+
+    /// 1-based line of the connection's block, if known.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
+    pub fn line(&self) -> Option<u32> {
+        self.line
+    }
 }
 
 // ── PortJS ───────────────────────────────────────────────────────────────────
@@ -490,6 +512,8 @@ pub struct PortJS {
     required: bool,
     tags: Vec<String>,
     owner_component_index: usize,
+    file: Option<String>,
+    line: Option<u32>,
 }
 
 #[wasm_bindgen]
@@ -552,6 +576,21 @@ impl PortJS {
     pub fn owner_component_index(&self) -> usize {
         self.owner_component_index
     }
+
+    /// Project-relative path of the file the port is declared in, if known.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn file(&self) -> Option<String> {
+        self.file.clone()
+    }
+
+    /// 1-based line of the port's block, if known.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
+    pub fn line(&self) -> Option<u32> {
+        self.line
+    }
 }
 
 impl From<&rhizome_core::Port> for PortJS {
@@ -565,6 +604,11 @@ impl From<&rhizome_core::Port> for PortJS {
             required: p.required,
             tags: p.tags.clone(),
             owner_component_index: p.owner.0,
+            file: p
+                .location
+                .as_ref()
+                .map(|l| l.file.to_string_lossy().into_owned()),
+            line: p.location.as_ref().map(|l| l.line),
         }
     }
 }
