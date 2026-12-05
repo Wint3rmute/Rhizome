@@ -327,9 +327,12 @@ section below the Diagrams tree. It edits the open view's
 
 ## Interfaces page
 
-`/projects/<id>/interfaces` lists one component's outward-facing interfaces as
-a table, the shape of an interface control document (ICD). It is read-only: it
-projects the compiled model and writes nothing.
+`/projects/<id>/interfaces` lists the outward-facing interfaces of one or more
+components, one chapter each, in the shape of an interface control document
+(ICD). Each chapter is a table under a sticky header (the component's icon in
+its model colour, key, name and counts) that collapses; a component with
+nothing to list starts collapsed. The page is read-only: it projects the
+compiled model and writes nothing.
 
 - **Rows.** The scope's ports with `external = true`, one row each. Ports that
   are not external are internal and never listed, and neither are the
@@ -343,18 +346,20 @@ projects the compiled model and writes nothing.
 - **Warnings.** Derived from the same rules as the compiler for the rows
   shown: W010 for a required port nothing outside is wired to, W008 for a
   protocol that differs from the peer's.
-- **Scope bar.** One query field. Its first chip is the scope (any placed
-  component or top-level definition, completed from the model); the chips
-  after it are filter terms: `tag:`, `protocol:`, `role:`, `peer:` or free text.
+- **Scope bar.** One query field. Its leading chips are the scope (any placed
+  component or top-level definition, completed from the model; choosing one
+  adds a chapter, a chip's `x` removes it, and the last one stays); the chips
+  after them are filter terms: `tag:`, `protocol:`, `role:`, `peer:` or free text.
   Terms on one field are alternatives, terms on different fields all hold.
-  Choosing a component re-roots the table; choosing a value adds a term.
+  The filters apply to every chapter.
 - **Group by** none, protocol or peer. Grouping by peer lists an interface
   under each component it is wired to.
 - **Details** open in place on a row: wiring, warnings and the messages and
   fields of the protocol (a placeholder when the protocol defines none).
-- **Address.** `?scope=<component key>&f=<term>&group=<protocol|peer>` carries
-  the view, so it can be linked. An unknown scope falls back to the first
-  placed component that has interfaces.
+- **Peers.** A peer that has a chapter of its own on the page links to it.
+- **Address.** `?scope=<key>&scope=<key>&f=<term>&group=<protocol|peer>`
+  carries the view, so it can be linked. Unknown scopes are dropped; with none
+  left the page opens on the first placed component that has interfaces.
 
 ## Persistence
 

@@ -420,7 +420,8 @@ export function groupRows(
 
 /** What the address bar carries, so a view of the table can be linked. */
 export interface InterfacesState {
-  scope: string | null;
+  /** Component keys, one section each, in the order they were added. */
+  scopes: string[];
   filters: Filter[];
   group: GroupBy;
 }
@@ -430,7 +431,7 @@ export function readState(
 ): InterfacesState {
   const group = params.get("group");
   return {
-    scope: params.get("scope"),
+    scopes: [...new Set(params.getAll("scope"))],
     filters: params
       .getAll("f")
       .map(parseFilter)
@@ -441,7 +442,7 @@ export function readState(
 
 export function writeState(state: InterfacesState): URLSearchParams {
   const params = new URLSearchParams();
-  if (state.scope !== null) params.set("scope", state.scope);
+  for (const scope of state.scopes) params.append("scope", scope);
   for (const filter of state.filters) params.append("f", formatFilter(filter));
   if (state.group !== "none") params.set("group", state.group);
   return params;
