@@ -1337,20 +1337,35 @@ fn follow_renames(
         })?;
     }
     for rename in renames {
-        if let rhizome_core::RenameEffect::Doc { from, to } = rename {
-            move_doc(root, from, to)?;
+        let rhizome_core::RenameEffect::Doc { from, to } = rename else {
+            continue;
+        };
+        let name = format!("{from}.md");
+        for entry in &found {
+            let Found::File { id, .. } = entry else {
+                continue;
+            };
+            let relative = Path::new(relative_of(project_id, id));
+            if rhizome_core::is_docs_source(&relative.to_string_lossy())
+                && relative.file_name().is_some_and(|file| *file == *name)
+            {
+                move_doc(root, relative, to)?;
+            }
         }
     }
     Ok(())
 }
 
-/// Moves `docs/<from>.md` to `docs/<to>.md`. Nothing to move is not an
-/// error, and an existing `docs/<to>.md` is never overwritten: both files
-/// stay and the old one shows up as an orphan doc.
-fn move_doc(root: &Path, from: &str, to: &str) -> Result<(), MutateProjectError> {
-    let doc =
-        |label: &str| resolve_confined_path(root, &Path::new("docs").join(format!("{label}.md")));
-    let (Ok(source), Ok(target)) = (doc(from), doc(to)) else {
+/// Moves the doc file `relative` (`docs/<from>.md`, or one in a subfolder of
+/// `docs/`) to `<to>.md` next to it. Nothing to move is not an error, and an
+/// existing `<to>.md` is never overwritten: both files stay and the old one
+/// shows up as an orphan doc.
+fn move_doc(root: &Path, relative: &Path, to: &str) -> Result<(), MutateProjectError> {
+    let target = relative.with_file_name(format!("{to}.md"));
+    let (Ok(source), Ok(target)) = (
+        resolve_confined_path(root, relative),
+        resolve_confined_path(root, &target),
+    ) else {
         return Ok(());
     };
     let is_file = std::fs::symlink_metadata(&source).is_ok_and(|meta| meta.is_file());

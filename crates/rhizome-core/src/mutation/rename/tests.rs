@@ -521,7 +521,14 @@ fn a_placed_instance_rename_rekeys_it_and_its_descendants() {
             ("home/p/r", "home/q/r"),
         ]
     );
-    assert_eq!(nodes(&result).len(), result.renames.len(), "no doc moves");
+    assert_eq!(filter_components(&result), [("home", "p", "q", false)]);
+    assert!(
+        !result
+            .renames
+            .iter()
+            .any(|r| matches!(r, RenameEffect::Doc { .. })),
+        "no doc moves"
+    );
 }
 
 #[test]
@@ -964,6 +971,154 @@ fn views_without_renamed_blocks_are_left_untouched() {
         );
     }
     assert!(apply_renames_to_views("view {", &[node("a", "b")]).is_err());
+}
+
+/// `(system, from, to, kept)` of every `FilterComponent` effect, sorted.
+fn filter_components(result: &MutationResult) -> Vec<(&str, &str, &str, bool)> {
+    let mut found: Vec<(&str, &str, &str, bool)> = result
+        .renames
+        .iter()
+        .filter_map(|r| match r {
+            RenameEffect::FilterComponent {
+                system,
+                from,
+                to,
+                kept,
+            } => Some((system.as_str(), from.as_str(), to.as_str(), *kept)),
+            _ => None,
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+fn filter_component(system: &str, from: &str, to: &str, kept: bool) -> RenameEffect {
+    RenameEffect::FilterComponent {
+        system: system.to_owned(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        kept,
+    }
+}
+
+#[test]
+fn an_instance_rename_reports_its_label_to_view_filters() {
+    assert_eq!(
+        filter_components(&apply(MODEL, &instance("home/solo", "single"))),
+        [("home", "solo", "single", false)]
+    );
+}
+
+#[test]
+fn a_nested_instance_rename_reports_its_label_in_every_system_placing_it() {
+    assert_eq!(
+        filter_components(&apply(NESTED, &instance("outer/inner", "core"))),
+        [("s", "inner", "core", false), ("t", "inner", "core", false)]
+    );
+}
+
+#[test]
+fn a_label_still_carried_in_the_system_is_kept_in_view_filters() {
+    let model = r#"
+component "leaf" {
+  leaf = true
+}
+
+component "a" {
+  instance "x" { source = "leaf" }
+}
+
+component "b" {
+  instance "x" { source = "leaf" }
+}
+
+system "s" {
+  instance "a" { source = "a" }
+  instance "b" { source = "b" }
+}
+"#;
+    assert_eq!(
+        filter_components(&apply(model, &instance("a/x", "y"))),
+        [("s", "x", "y", true)]
+    );
+}
+
+#[test]
+fn definition_and_system_renames_leave_view_filters_alone() {
+    for op in [component("box", "crate"), system("home", "house")] {
+        assert_eq!(filter_components(&apply(MODEL, &op)), [], "{op:?}");
+    }
+}
+
+const FILTERED_VIEWS: &str = r#"
+view "home" {
+  system = "home"
+
+  filter {
+    components = ["solo", "p"]
+  }
+}
+
+view "away" {
+  system = "away"
+
+  filter {
+    components = ["solo"]
+  }
+}
+"#;
+
+/// The `filter.components` list of each view in [`FILTERED_VIEWS`] after
+/// `renames`, or `None` when nothing changed.
+fn listed(renames: &[RenameEffect]) -> Option<Vec<(String, Vec<String>)>> {
+    let hcl = apply_renames_to_views(FILTERED_VIEWS, renames).expect("valid views")?;
+    Some(
+        parse_views(&hcl)
+            .expect("rewritten views parse")
+            .into_iter()
+            .map(|v| (v.label, v.filter.components))
+            .collect(),
+    )
+}
+
+/// The expected lists, in the serializer's view order (by label).
+fn lists(home: &[&str], away: &[&str]) -> Vec<(String, Vec<String>)> {
+    let owned = |labels: &[&str]| labels.iter().map(|l| (*l).to_owned()).collect();
+    vec![
+        ("away".to_owned(), owned(away)),
+        ("home".to_owned(), owned(home)),
+    ]
+}
+
+#[test]
+fn view_filters_follow_an_instance_rename_over_their_system() {
+    let renames = apply(MODEL, &instance("home/solo", "single")).renames;
+    assert_eq!(listed(&renames), Some(lists(&["single", "p"], &["solo"])));
+}
+
+#[test]
+fn view_filters_list_the_new_label_next_to_a_kept_one() {
+    assert_eq!(
+        listed(&[filter_component("home", "solo", "single", true)]),
+        Some(lists(&["solo", "p", "single"], &["solo"]))
+    );
+}
+
+#[test]
+fn view_filters_already_listing_the_new_label_drop_the_old_one() {
+    assert_eq!(
+        listed(&[filter_component("home", "solo", "p", false)]),
+        Some(lists(&["p"], &["solo"]))
+    );
+    assert_eq!(listed(&[filter_component("home", "solo", "p", true)]), None);
+}
+
+#[test]
+fn view_filters_not_listing_the_label_are_left_untouched() {
+    assert_eq!(
+        listed(&[filter_component("home", "other", "x", false)]),
+        None
+    );
 }
 
 #[test]

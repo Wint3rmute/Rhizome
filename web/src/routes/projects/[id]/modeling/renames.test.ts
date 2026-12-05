@@ -12,6 +12,7 @@ import {
   followRenames,
   renameComponentKeys,
   renamedKey,
+  renameFilterComponents,
   renameOpenView,
   renamePortEntries,
   renameSavedConnections,
@@ -39,6 +40,9 @@ const portRename: RenameEffect[] = [
 ];
 const connectionRename: RenameEffect[] = [
   { kind: "connection", system: "home", from: "ethernet", to: "lan" },
+];
+const relabel = (kept: boolean, to = "router"): RenameEffect[] => [
+  { kind: "filter_component", system: "home", from: "p", to, kept },
 ];
 
 describe("the open view", () => {
@@ -92,6 +96,34 @@ describe("the open view", () => {
     );
   });
 
+  it("follows a relabeled component in the filter list of views over its system", () => {
+    const listed = ["p", "solo"];
+    expect(renameFilterComponents(listed, relabel(false), "home")).toEqual([
+      "router",
+      "solo",
+    ]);
+    expect(listed).toEqual(["p", "solo"]);
+    // Other components still labeled `p`: the new label joins it.
+    expect(renameFilterComponents(listed, relabel(true), "home")).toEqual([
+      "p",
+      "solo",
+      "router",
+    ]);
+    // Already listed: the old label only goes away (or stays, when kept).
+    expect(
+      renameFilterComponents(listed, relabel(false, "solo"), "home"),
+    ).toEqual(["solo"]);
+    expect(
+      renameFilterComponents(listed, relabel(true, "solo"), "home"),
+    ).toEqual(listed);
+    expect(renameFilterComponents(listed, relabel(false), "office")).toEqual(
+      listed,
+    );
+    expect(renameFilterComponents(["solo"], relabel(false), "home")).toEqual([
+      "solo",
+    ]);
+  });
+
   it("re-keys every map of the open view in one call", () => {
     const view = renameOpenView(
       {
@@ -100,11 +132,19 @@ describe("the open view", () => {
         portPositions: { "home/p": { link: { side: "left", offset: 0.5 } } },
         visiblePorts: { "home/p": ["link"] },
         savedConnections: { ethernet: { hidden: true } },
+        filterComponents: ["p", "l"],
       },
       [
         ...systemRename,
         { kind: "port", component: "house/p", from: "link", to: "eth" },
         { kind: "connection", system: "house", from: "ethernet", to: "lan" },
+        {
+          kind: "filter_component",
+          system: "house",
+          from: "l",
+          to: "leaf",
+          kept: false,
+        },
       ],
       "home",
     );
@@ -114,6 +154,7 @@ describe("the open view", () => {
       portPositions: { "house/p": { eth: { side: "left", offset: 0.5 } } },
       visiblePorts: { "house/p": ["eth"] },
       savedConnections: { lan: { hidden: true } },
+      filterComponents: ["p", "leaf"],
     });
   });
 });
@@ -169,7 +210,9 @@ describe("followRenames", () => {
       "house/p",
       "house/p/l",
     ]);
-    expect(followed.docs).toEqual([{ from: "home", to: "house" }]);
+    expect(followed.docs).toEqual([
+      { from: "docs/home.md", to: "docs/house.md" },
+    ]);
     expect(await fs.readFile("docs/house.md")).toBe("# Home\n");
     // The open view is the caller's to re-key in memory; views over another
     // system and broken views are left byte-identical.
@@ -183,6 +226,38 @@ describe("followRenames", () => {
     );
     expect(await fs.readFile("docs/home.md")).toBe("# Home\n");
     await expect(fs.readFile("docs/house.md")).rejects.toThrow();
+  });
+
+  it("moves a doc kept in a subfolder of docs/, and undoes it", async () => {
+    await fs.mkdir("docs/sites", { recursive: true });
+    await fs.writeFile("docs/sites/home.md", "# Site\n");
+    const followed = await followRenames(fs, systemRename, null);
+    expect(followed.docs).toEqual([
+      { from: "docs/home.md", to: "docs/house.md" },
+      { from: "docs/sites/home.md", to: "docs/sites/house.md" },
+    ]);
+    expect(await fs.readFile("docs/sites/house.md")).toBe("# Site\n");
+    await unfollowRenames(fs, followed);
+    expect(await fs.readFile("docs/sites/home.md")).toBe("# Site\n");
+    await expect(fs.readFile("docs/sites/house.md")).rejects.toThrow();
+  });
+
+  it("re-keys the filter list of views over the system", async () => {
+    await fs.writeFile(
+      "views/filtered.hcl",
+      `view "filtered" {
+  system = "home"
+
+  filter {
+    components = ["p", "solo"]
+  }
+}
+`,
+    );
+    const followed = await followRenames(fs, relabel(false), null);
+    expect([...followed.views.keys()]).toEqual(["views/filtered.hcl"]);
+    const [filtered] = parse_views(await fs.readFile("views/filtered.hcl"));
+    expect(filtered?.filter?.components).toEqual(["router", "solo"]);
   });
 
   it("re-keys port and connection blocks in views over the system", async () => {

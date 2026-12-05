@@ -8,8 +8,9 @@ import {
 
 // Renaming a placed component from the Node Inspector changes the key of that
 // node and of every node below it (`home/p` -> `home/q`, `home/p/l` ->
-// `home/q/l`). Every view keeps those nodes, the open one and the others,
-// and one undo step puts it all back.
+// `home/q/l`). Every view keeps those nodes, the open one and the others, the
+// filter's `components` list follows the new label, and one undo step puts it
+// all back.
 const MODEL = `component "box" {
   leaf = true
   port "x" {}
@@ -28,6 +29,10 @@ system "home" {
 // A second view, not the one the canvas opens, that places both nodes.
 const OTHER_VIEW = `view "other" {
   system = "home"
+
+  filter {
+    components = ["p", "solo"]
+  }
 
   node "home/p" {
     x = 200
@@ -58,7 +63,12 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
   const id = await createNewProject(page, "E2E component rename");
   await replaceModel(page, MODEL);
   await seedView(page, id, "other.hcl", OTHER_VIEW);
-  await seedView(page, id, "main.hcl", 'view "main" {\n  system = "home"\n}\n');
+  await seedView(
+    page,
+    id,
+    "main.hcl",
+    'view "main" {\n  system = "home"\n\n  filter {\n    components = ["p"]\n  }\n}\n',
+  );
   // Open `main.hcl`, so `other.hcl` is a view the canvas does not show.
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
@@ -93,6 +103,9 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
   await expect
     .poll(() => fileEnding(page, "views/main.hcl"))
     .toContain('node "home/q/l"');
+  expect(await fileEnding(page, "views/main.hcl")).toMatch(
+    /components\s+= \["q"\]/,
+  );
   // ...and so does the view that is not open, with its layout and port spot.
   await expect
     .poll(() => fileEnding(page, "views/other.hcl"))
@@ -102,6 +115,7 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
   // Canonical output aligns the `=` signs.
   expect(other).toMatch(/x\s+= 220/);
   expect(other).toMatch(/side\s+= "left"/);
+  expect(other).toMatch(/components\s+= \["q", "solo"\]/);
   expect(other).not.toContain("home/p");
 
   // One undo puts the model and the other view back.
@@ -112,4 +126,7 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
   ).toBeVisible();
   await expect(canvas.getByText("l", { exact: true })).toBeVisible();
   await expect.poll(() => fileEnding(page, "views/other.hcl")).toBe(OTHER_VIEW);
+  await expect
+    .poll(() => fileEnding(page, "views/main.hcl"))
+    .toMatch(/components\s+= \["p"\]/);
 });
