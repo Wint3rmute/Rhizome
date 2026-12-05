@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: confirm definition renames in the Inventory, listing what changes
 - **web**: rename systems from the Inventory, after a confirmation of what changes
 - **mcp**: rename a system with the rename_system tool
 - **web**: add a Toggle diagnostics action to the command palette
