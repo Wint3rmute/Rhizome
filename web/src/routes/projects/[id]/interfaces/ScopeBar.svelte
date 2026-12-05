@@ -151,11 +151,10 @@
         draft = "";
       }
     } else if (event.key === "Backspace" && draft === "") {
-      // Filter terms go first, then scope chips from the right; the last
-      // scope chip stays, like its missing `x`.
+      // Filter terms go first, then scope chips from the right.
       const last = filters[filters.length - 1];
       if (last !== undefined) removeFilter(last);
-      else if (scopes.length > 1) onscopes(scopes.slice(0, -1));
+      else if (scopes.length > 0) onscopes(scopes.slice(0, -1));
     }
   }
 
@@ -187,26 +186,21 @@
         <span class="chip chip-scope" data-testid="scope-chip">
           <span class="chip-key">scope</span>
           <span class="font-mono normal-case">{scope}</span>
-          <!-- The last component cannot be removed: the page would have
-               nothing to list. Switching is adding the new one, then
-               removing the old. -->
-          {#if scopes.length > 1}
-            <button
-              type="button"
-              class="chip-remove"
-              aria-label={`Remove ${scope} from the scope`}
-              onclick={(event) => {
-                event.stopPropagation();
-                onscopes(scopes.filter((s) => s !== scope));
-              }}
-            >
-              <Icon
-                icon={builtin("x")}
-                class="h-3 w-3"
-                strokeWidth={ICON_STROKE_EMPHASIS}
-              />
-            </button>
-          {/if}
+          <button
+            type="button"
+            class="chip-remove"
+            aria-label={`Remove ${scope} from the scope`}
+            onclick={(event) => {
+              event.stopPropagation();
+              onscopes(scopes.filter((s) => s !== scope));
+            }}
+          >
+            <Icon
+              icon={builtin("x")}
+              class="h-3 w-3"
+              strokeWidth={ICON_STROKE_EMPHASIS}
+            />
+          </button>
         </span>
       {/each}
       {#each filters as filter (formatFilter(filter))}

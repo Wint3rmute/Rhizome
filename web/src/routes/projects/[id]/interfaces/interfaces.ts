@@ -428,8 +428,10 @@ export function groupRows(
 
 /** What the address bar carries, so a view of the table can be linked. */
 export interface InterfacesState {
-  /** Component keys, one section each, in the order they were added. */
-  scopes: string[];
+  /** Component keys, one section each, in the order they were added. `null`
+   * means the address names none, so the page opens on its default component;
+   * `[]` means the person removed every scope on purpose. */
+  scopes: string[] | null;
   filters: Filter[];
   group: GroupBy;
 }
@@ -438,8 +440,11 @@ export function readState(
   params: Pick<URLSearchParams, "get" | "getAll">,
 ): InterfacesState {
   const group = params.get("group");
+  const named = params.getAll("scope");
   return {
-    scopes: [...new Set(params.getAll("scope"))],
+    // An empty `scope=` is the written form of "nothing selected".
+    scopes:
+      named.length === 0 ? null : [...new Set(named.filter((k) => k !== ""))],
     filters: params
       .getAll("f")
       .map(parseFilter)
@@ -450,7 +455,8 @@ export function readState(
 
 export function writeState(state: InterfacesState): URLSearchParams {
   const params = new URLSearchParams();
-  for (const scope of state.scopes) params.append("scope", scope);
+  if (state.scopes?.length === 0) params.append("scope", "");
+  for (const scope of state.scopes ?? []) params.append("scope", scope);
   for (const filter of state.filters) params.append("f", formatFilter(filter));
   if (state.group !== "none") params.set("group", state.group);
   return params;

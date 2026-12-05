@@ -351,7 +351,7 @@ compiled model and writes nothing.
   the counts say how many are unspecified.
 - **Scope bar.** One query field. Its leading chips are the scope (any placed
   component or top-level definition, completed from the model; choosing one
-  adds a chapter, a chip's `x` removes it, and the last one stays); the chips
+  adds a chapter, a chip's `x` removes it, even the last one, which leaves a "No component selected" note); the chips
   after them are filter terms: `tag:`, `protocol:`, `role:`, `peer:` or free text.
   Terms on one field are alternatives, terms on different fields all hold.
   The filters apply to every chapter. Enter takes the highlighted completion
