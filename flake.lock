@@ -4,16 +4,17 @@
       "locked": {
         "lastModified": 1787326676,
         "narHash": "sha256-lWhBbBvC05/xwivKBBiM2YNizpmgqCgyOIzomvRuwxs=",
-        "owner": "ipetkov",
-        "repo": "crane",
+        "ref": "refs/tags/v0.24.0",
         "rev": "692f7e9ef2ece8125b466f66f2af532b3edaed0d",
-        "type": "github"
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/ipetkov/crane"
       },
       "original": {
-        "owner": "ipetkov",
-        "ref": "v0.24.0",
-        "repo": "crane",
-        "type": "github"
+        "ref": "refs/tags/v0.24.0",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/ipetkov/crane"
       }
     },
     "nixpkgs": {
