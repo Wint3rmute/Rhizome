@@ -1,0 +1,427 @@
+<script lang="ts">
+  // The scope bar: one query field for the whole table, like the top-level
+  // filter of a log search. The first chip is the scope (which component's
+  // boundary is listed); the chips after it are filter terms (`tag:rf`,
+  // `protocol:uart`). Typing offers both kinds of completion in one list:
+  // choosing a component re-roots the table, choosing a value adds a term.
+  import Icon from "../../../../components/Icon.svelte";
+  import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
+  import {
+    filterSuggestions,
+    formatFilter,
+    parseFilter,
+    type Filter,
+    type GroupBy,
+    type InterfaceRow,
+    type ScopeOption,
+  } from "./interfaces";
+
+  interface Props {
+    options: readonly ScopeOption[];
+    scope: string | null;
+    filters: readonly Filter[];
+    /** The interfaces of the current scope, before filtering: the values the
+     * bar can complete from. */
+    rows: readonly InterfaceRow[];
+    group: GroupBy;
+    onscope: (key: string) => void;
+    onfilters: (filters: Filter[]) => void;
+    ongroup: (group: GroupBy) => void;
+  }
+
+  let {
+    options,
+    scope,
+    filters,
+    rows,
+    group,
+    onscope,
+    onfilters,
+    ongroup,
+  }: Props = $props();
+
+  type Item =
+    | { kind: "scope"; id: string; option: ScopeOption }
+    | { kind: "filter"; id: string; filter: Filter };
+
+  const LIST_ID = "interfaces-scope-list";
+  const GROUPS: { value: GroupBy; label: string }[] = [
+    { value: "none", label: "None" },
+    { value: "protocol", label: "Protocol" },
+    { value: "peer", label: "Peer" },
+  ];
+
+  let draft = $state("");
+  let open = $state(false);
+  let highlighted = $state(0);
+  let input: HTMLInputElement | null = $state(null);
+  let blurTimer: ReturnType<typeof setTimeout> | undefined;
+
+  let query = $derived(draft.trim().toLowerCase());
+
+  let items = $derived.by((): Item[] => {
+    const out: Item[] = [];
+    const typed = parseFilter(draft);
+    // A complete `field:value` the user typed is always offered as-is, so a
+    // value the current rows do not carry can still be tried.
+    if (typed !== null && typed.field !== "text" && draft.includes(":")) {
+      out.push({
+        kind: "filter",
+        id: `f-${formatFilter(typed)}`,
+        filter: typed,
+      });
+    }
+    for (const filter of filterSuggestions(rows, filters)) {
+      const text = formatFilter(filter);
+      if (query === "" || text.toLowerCase().includes(query)) {
+        if (
+          !out.some(
+            (i) => i.kind === "filter" && formatFilter(i.filter) === text,
+          )
+        ) {
+          out.push({ kind: "filter", id: `f-${text}`, filter });
+        }
+      }
+    }
+    if (typed?.field === "text" && !draft.includes(":")) {
+      out.push({ kind: "filter", id: `f-text-${typed.value}`, filter: typed });
+    }
+    const scopes = options
+      .filter((o) => query === "" || o.key.toLowerCase().includes(query))
+      .slice(0, 40)
+      .map((option): Item => ({
+        kind: "scope",
+        id: `s-${option.key}`,
+        option,
+      }));
+    return [...scopes, ...out];
+  });
+
+  let scopeItems = $derived(items.filter((i) => i.kind === "scope"));
+  let filterItems = $derived(items.filter((i) => i.kind === "filter"));
+
+  function indexOf(item: Item): number {
+    return items.indexOf(item);
+  }
+
+  function choose(item: Item): void {
+    clearTimeout(blurTimer);
+    if (item.kind === "scope") {
+      onscope(item.option.key);
+    } else {
+      onfilters([...filters, item.filter]);
+    }
+    draft = "";
+    highlighted = 0;
+    // Closed until the next keystroke or click, so the table is visible.
+    open = false;
+    input?.focus();
+  }
+
+  function removeFilter(filter: Filter): void {
+    onfilters(filters.filter((f) => f !== filter));
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      open = true;
+      if (items.length === 0) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      highlighted = (highlighted + step + items.length) % items.length;
+      document
+        .getElementById(`${LIST_ID}-${String(highlighted)}`)
+        ?.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const typed = parseFilter(draft);
+      const item = items[highlighted];
+      if (open && item !== undefined && draft === "") choose(item);
+      else if (typed !== null) {
+        onfilters([...filters, typed]);
+        draft = "";
+        open = false;
+      } else if (open && item !== undefined) choose(item);
+    } else if (event.key === "Escape") {
+      if (open || draft !== "") {
+        event.preventDefault();
+        open = false;
+        draft = "";
+      }
+    } else if (event.key === "Backspace" && draft === "") {
+      const last = filters[filters.length - 1];
+      if (last !== undefined) removeFilter(last);
+    }
+  }
+
+  function onblur(): void {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      open = false;
+    }, 120);
+  }
+</script>
+
+<div class="scope-bar flex flex-wrap items-stretch gap-x-6 gap-y-2 px-4 py-3">
+  <div class="relative min-w-[320px] flex-1">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      class="query flex min-h-9 flex-wrap items-center gap-1 px-2 py-1"
+      data-testid="scope-bar"
+      onclick={() => {
+        open = true;
+        input?.focus();
+      }}
+    >
+      <Icon
+        icon={builtin("search")}
+        class="h-4 w-4 shrink-0 text-muted"
+        strokeWidth={ICON_STROKE_EMPHASIS}
+      />
+      {#if scope !== null}
+        <span class="chip chip-scope" data-testid="scope-chip">
+          <span class="chip-key">scope</span>
+          <span class="font-mono normal-case">{scope}</span>
+        </span>
+      {/if}
+      {#each filters as filter (formatFilter(filter))}
+        <span class="chip" data-testid="filter-chip">
+          <span class="font-mono normal-case">{formatFilter(filter)}</span>
+          <button
+            type="button"
+            class="chip-remove"
+            aria-label={`Remove filter ${formatFilter(filter)}`}
+            onclick={(event) => {
+              event.stopPropagation();
+              removeFilter(filter);
+            }}
+          >
+            <Icon
+              icon={builtin("x")}
+              class="h-3 w-3"
+              strokeWidth={ICON_STROKE_EMPHASIS}
+            />
+          </button>
+        </span>
+      {/each}
+      <input
+        bind:this={input}
+        bind:value={draft}
+        class="min-w-[160px] flex-1 bg-transparent px-1 font-mono text-[13px] outline-none placeholder:text-muted"
+        placeholder={scope === null
+          ? "Choose a component, or filter: tag:rf"
+          : "Change scope, or filter: tag:rf protocol:uart"}
+        role="combobox"
+        aria-label="Scope and filters"
+        aria-autocomplete="list"
+        aria-expanded={open && items.length > 0}
+        aria-controls={LIST_ID}
+        aria-activedescendant={open && items.length > 0
+          ? `${LIST_ID}-${String(highlighted)}`
+          : undefined}
+        autocomplete="off"
+        spellcheck="false"
+        onfocus={() => {
+          clearTimeout(blurTimer);
+          open = true;
+        }}
+        onclick={() => {
+          open = true;
+        }}
+        oninput={() => {
+          open = true;
+          highlighted = 0;
+        }}
+        {onkeydown}
+        {onblur}
+      />
+    </div>
+
+    {#if open && items.length > 0}
+      <div
+        id={LIST_ID}
+        role="listbox"
+        aria-label="Scopes and filters"
+        class="suggestions absolute top-full right-0 left-0 z-50 mt-1 max-h-[360px] overflow-y-auto"
+        data-testid="scope-suggestions"
+      >
+        {#if scopeItems.length > 0}
+          <div class="section-title">Scope</div>
+          {#each scopeItems as item (item.id)}
+            {#if item.kind === "scope"}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <div
+                id="{LIST_ID}-{String(indexOf(item))}"
+                role="option"
+                tabindex="-1"
+                aria-selected={highlighted === indexOf(item)}
+                class="option"
+                class:current={item.option.key === scope}
+                class:active={highlighted === indexOf(item)}
+                onmouseenter={() => (highlighted = indexOf(item))}
+                onmousedown={(event) => event.preventDefault()}
+                onclick={() => choose(item)}
+              >
+                <span class="font-mono text-[13px] normal-case">
+                  {item.option.key}
+                </span>
+                <span class="meta">
+                  {item.option.isDefinition ? "definition" : "instance"}
+                  · {item.option.interfaceCount}
+                  {item.option.interfaceCount === 1
+                    ? "interface"
+                    : "interfaces"}
+                </span>
+              </div>
+            {/if}
+          {/each}
+        {/if}
+        {#if filterItems.length > 0}
+          <div class="section-title">Filter</div>
+          {#each filterItems as item (item.id)}
+            {#if item.kind === "filter"}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <div
+                id="{LIST_ID}-{String(indexOf(item))}"
+                role="option"
+                tabindex="-1"
+                aria-selected={highlighted === indexOf(item)}
+                class="option"
+                class:active={highlighted === indexOf(item)}
+                onmouseenter={() => (highlighted = indexOf(item))}
+                onmousedown={(event) => event.preventDefault()}
+                onclick={() => choose(item)}
+              >
+                <span class="font-mono text-[13px] normal-case">
+                  {formatFilter(item.filter)}
+                </span>
+                <span class="meta">add filter</span>
+              </div>
+            {/if}
+          {/each}
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <div class="flex items-center gap-2">
+    <span class="label-mono" id="interfaces-group-label">Group by</span>
+    <div
+      class="segmented"
+      role="group"
+      aria-labelledby="interfaces-group-label"
+    >
+      {#each GROUPS as option (option.value)}
+        <button
+          type="button"
+          class="segment"
+          aria-pressed={group === option.value}
+          onclick={() => ongroup(option.value)}
+        >
+          {option.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+</div>
+
+<style>
+  .scope-bar {
+    background: var(--color-chrome, var(--color-base-200));
+    border-bottom: 1px solid var(--color-base-300);
+  }
+  .query {
+    background: var(--color-sunken, var(--color-base-200));
+    border: 1px solid var(--color-line-strong, var(--color-base-300));
+    cursor: text;
+  }
+  .query:focus-within {
+    border-color: var(--color-accent-fill, var(--color-primary));
+    box-shadow: var(--focus-ring);
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 6px;
+    background: var(--color-base-100);
+    border: 1px solid var(--color-line-strong, var(--color-base-300));
+    font-size: 12px;
+  }
+  .chip-scope {
+    border-color: var(--color-base-content);
+  }
+  .chip-key,
+  .label-mono,
+  .section-title,
+  .meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(
+      --color-muted,
+      color-mix(in oklab, var(--color-base-content) 60%, transparent)
+    );
+  }
+  .chip-remove {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    color: var(--color-muted);
+  }
+  .chip-remove:hover {
+    color: var(--color-base-content);
+  }
+  .suggestions {
+    background: var(--color-base-100);
+    border: 1px solid var(--color-line-strong, var(--color-base-300));
+    box-shadow: var(--shadow-overlay);
+  }
+  .section-title {
+    padding: 8px 12px 4px;
+  }
+  .option {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 28px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .option.current {
+    font-weight: 600;
+  }
+  .option.active {
+    background: var(--color-inverse, var(--color-base-content));
+    color: var(--color-inverse-ink, var(--color-base-100));
+  }
+  .option.active .meta {
+    color: inherit;
+    opacity: 0.7;
+  }
+  .segmented {
+    display: inline-flex;
+    border: 1px solid var(--color-line-strong, var(--color-base-300));
+  }
+  .segment {
+    height: 28px;
+    padding: 0 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .segment + .segment {
+    border-left: 1px solid var(--color-line-strong, var(--color-base-300));
+  }
+  .segment:hover {
+    background: var(--color-sunken, var(--color-base-200));
+  }
+  .segment[aria-pressed="true"] {
+    background: var(--color-inverse, var(--color-base-content));
+    color: var(--color-inverse-ink, var(--color-base-100));
+  }
+</style>

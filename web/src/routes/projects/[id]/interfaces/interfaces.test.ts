@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyFilters,
+  defaultScope,
+  filterSuggestions,
+  groupRows,
+  interfaceRows,
+  parseFilter,
+  readState,
+  relativeKey,
+  scopeOptions,
+  writeState,
+  type IfaceComponent,
+  type IfaceConnection,
+  type IfacePort,
+} from "./interfaces";
+
+function port(label: string, over: Partial<IfacePort> = {}): IfacePort {
+  return {
+    label,
+    fullName: "",
+    protocol: "uart",
+    role: "peer",
+    external: true,
+    required: true,
+    tags: [],
+    ...over,
+  };
+}
+
+function component(
+  key: string,
+  ports: IfacePort[],
+  isDefinition = false,
+): IfaceComponent {
+  return {
+    key,
+    label: key.split("/").pop() ?? key,
+    fullName: "",
+    isDefinition,
+    ports,
+  };
+}
+
+function wire(
+  label: string,
+  from: [string, string],
+  to: [string, string],
+  over: Partial<IfaceConnection> = {},
+): IfaceConnection {
+  return {
+    label,
+    fromKey: from[0],
+    fromPort: from[1],
+    toKey: to[0],
+    toPort: to[1],
+    isDelegation: false,
+    realizedBy: [],
+    ...over,
+  };
+}
+
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("fixture missing");
+  return value;
+}
+
+const FC = "quad/drone/fc";
+const components = [
+  component(FC, [
+    port("gps", { tags: ["data", "navigation"] }),
+    port("rc-in", { protocol: "crsf", role: "consumer", tags: ["rf"] }),
+    port("debug", { external: false }),
+    port("spare", { required: false }),
+  ]),
+  component("quad/drone/gps", [port("serial", { external: false })]),
+  component("quad/drone/rx", [
+    port("crsf", { protocol: "crsf", role: "provider", external: false }),
+  ]),
+  component("fc", [port("gps")], true),
+];
+const connections = [
+  wire("gps-link", [FC, "gps"], ["quad/drone/gps", "serial"]),
+  wire("rc-link", ["quad/drone/rx", "crsf"], [FC, "rc-in"], {
+    realizedBy: ["radio"],
+  }),
+];
+
+describe("interfaceRows", () => {
+  const scope = must(components[0]);
+  const rows = interfaceRows(scope, components, connections);
+
+  it("lists only external ports", () => {
+    expect(rows.map((r) => r.port)).toEqual(["gps", "rc-in", "spare"]);
+  });
+
+  it("resolves the component on the other end whichever way the wire points", () => {
+    expect(rows[0]?.peers).toEqual([
+      { key: "quad/drone/gps", port: "serial", connection: "gps-link" },
+    ]);
+    expect(rows[1]?.peers[0]?.key).toBe("quad/drone/rx");
+    expect(rows[1]?.realizedBy).toEqual(["radio"]);
+  });
+
+  it("flags a required port that nothing is wired to as W010", () => {
+    expect(rows[0]?.status).toBe("connected");
+    const unwired = interfaceRows(scope, components, connections.slice(1));
+    expect(unwired[0]?.status).toBe("unconnected");
+    expect(unwired[0]?.warnings.map((w) => w.code)).toEqual(["W010"]);
+  });
+
+  it("does not warn for an optional unwired port", () => {
+    expect(rows[2]?.status).toBe("unconnected");
+    expect(rows[2]?.warnings).toEqual([]);
+  });
+
+  it("treats a delegation edge as the inside of the interface, not a peer", () => {
+    const outer = component("sys/box", [port("bus")]);
+    const inner = component("sys/box/mcu", [port("uart", { external: false })]);
+    const delegation = wire("d", ["sys/box", "bus"], ["sys/box/mcu", "uart"], {
+      isDelegation: true,
+    });
+    const [row] = interfaceRows(outer, [outer, inner], [delegation]);
+    expect(row?.peers).toEqual([]);
+    expect(row?.delegatedTo).toEqual({ key: "sys/box/mcu", port: "uart" });
+  });
+
+  it("reports a protocol mismatch with the peer as W008", () => {
+    const other = component("quad/drone/gps", [
+      port("serial", { protocol: "spi", external: false }),
+    ]);
+    const [row] = interfaceRows(scope, [scope, other], [must(connections[0])]);
+    expect(row?.warnings.map((w) => w.code)).toEqual(["W008"]);
+  });
+
+  it("shows a definition's ports as a contract with no warnings", () => {
+    const def = must(components[3]);
+    const [row] = interfaceRows(def, components, connections);
+    expect(row?.status).toBe("contract");
+    expect(row?.warnings).toEqual([]);
+  });
+});
+
+describe("scope", () => {
+  it("lists components with interfaces first, instances before definitions", () => {
+    const options = scopeOptions(components);
+    expect(options.map((o) => o.key)).toEqual([
+      FC,
+      "fc",
+      "quad/drone/gps",
+      "quad/drone/rx",
+    ]);
+    expect(options[0]?.interfaceCount).toBe(3);
+  });
+
+  it("opens on the first placed component that has interfaces", () => {
+    expect(defaultScope(components)).toBe(FC);
+    expect(defaultScope([])).toBeNull();
+  });
+
+  it("writes peers relative to the scope's parent", () => {
+    expect(relativeKey(FC, "quad/drone/gps")).toBe("gps");
+    expect(relativeKey(FC, "quad/ground/pc")).toBe("ground/pc");
+  });
+});
+
+describe("filters", () => {
+  const rows = interfaceRows(must(components[0]), components, connections);
+
+  it("parses field expressions and bare text", () => {
+    expect(parseFilter("tag:rf")).toEqual({ field: "tag", value: "rf" });
+    expect(parseFilter("gps")).toEqual({ field: "text", value: "gps" });
+    expect(parseFilter("tag:")).toBeNull();
+    expect(parseFilter("  ")).toBeNull();
+  });
+
+  it("narrows by tag", () => {
+    const out = applyFilters(rows, [{ field: "tag", value: "rf" }]);
+    expect(out.map((r) => r.port)).toEqual(["rc-in"]);
+  });
+
+  it("ors terms on one field and ands across fields", () => {
+    const either = applyFilters(rows, [
+      { field: "tag", value: "rf" },
+      { field: "tag", value: "data" },
+    ]);
+    expect(either.map((r) => r.port)).toEqual(["gps", "rc-in"]);
+    const both = applyFilters(rows, [
+      { field: "tag", value: "rf" },
+      { field: "protocol", value: "uart" },
+    ]);
+    expect(both).toEqual([]);
+  });
+
+  it("offers values from the current rows, minus those already set", () => {
+    const tags = filterSuggestions(rows, [{ field: "tag", value: "rf" }])
+      .filter((f) => f.field === "tag")
+      .map((f) => f.value);
+    expect(tags).toEqual(["data", "navigation"]);
+  });
+});
+
+describe("groupRows", () => {
+  const rows = interfaceRows(must(components[0]), components, connections);
+
+  it("returns one untitled block when ungrouped", () => {
+    expect(groupRows(rows, "none")).toHaveLength(1);
+  });
+
+  it("groups by protocol", () => {
+    const groups = groupRows(rows, "protocol");
+    expect(groups.map((g) => g.title)).toEqual(["crsf", "uart"]);
+    expect(groups[1]?.rows.map((r) => r.port)).toEqual(["gps", "spare"]);
+  });
+
+  it("groups by peer and collects unwired interfaces", () => {
+    const titles = groupRows(rows, "peer").map((g) => g.title);
+    expect(titles).toEqual([
+      "Not connected",
+      "quad/drone/gps",
+      "quad/drone/rx",
+    ]);
+  });
+});
+
+describe("URL state", () => {
+  it("round-trips scope, filters and grouping", () => {
+    const state = {
+      scope: FC,
+      filters: [
+        { field: "tag" as const, value: "rf" },
+        { field: "text" as const, value: "gps link" },
+      ],
+      group: "protocol" as const,
+    };
+    expect(readState(writeState(state))).toEqual(state);
+  });
+
+  it("defaults to no scope, no filters, no grouping", () => {
+    expect(readState(new URLSearchParams(""))).toEqual({
+      scope: null,
+      filters: [],
+      group: "none",
+    });
+  });
+});

@@ -17,6 +17,8 @@ export const TOUR_TARGETS = {
   navModeling: "nav-modeling",
   /** Navbar link to the Inventory page (tour preview stops). */
   navInventory: "nav-inventory",
+  /** Navbar link to the Interfaces page. */
+  navInterfaces: "nav-interfaces",
   /** Navbar link to the Explore page (tour preview stops). */
   navExplore: "nav-explore",
   /** Navbar link to the Code page (tour preview stops). */

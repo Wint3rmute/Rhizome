@@ -12,6 +12,7 @@ describe("commandItems", () => {
       "Go to Overview",
       "Go to Modeling",
       "Go to Inventory",
+      "Go to Interfaces",
       "Go to Explore",
       "Go to Code",
     ]);
@@ -69,6 +70,7 @@ describe("commandItems", () => {
       "overview",
       "modeling",
       "inventory",
+      "interfaces",
       "explore",
       "code",
     ]);

@@ -1,0 +1,272 @@
+<script lang="ts">
+  // The ICD table: one row per outward-facing interface of the scope. A row
+  // expands in place to its wiring, its warnings and the messages of its
+  // protocol, so nothing here sends the reader to another page.
+  import { SvelteSet } from "svelte/reactivity";
+  import Icon from "../../../../components/Icon.svelte";
+  import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
+  import {
+    relativeKey,
+    type IfaceProtocol,
+    type InterfaceRow,
+    type RowGroup,
+  } from "./interfaces";
+
+  interface Props {
+    groups: readonly RowGroup[];
+    /** Key of the component the table is rooted at. */
+    scope: string;
+    protocols: ReadonlyMap<string, IfaceProtocol>;
+  }
+
+  let { groups, scope, protocols }: Props = $props();
+
+  const open = new SvelteSet<string>();
+
+  function rowId(group: RowGroup, row: InterfaceRow): string {
+    return `${group.key}\u0000${row.id}`;
+  }
+
+  // An id the DOM accepts: the group and port names are model identifiers.
+  function domId(id: string): string {
+    return `detail-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  }
+
+  function toggle(id: string): void {
+    if (open.has(id)) open.delete(id);
+    else open.add(id);
+  }
+
+  function peerLabel(key: string, port: string): string {
+    return `${relativeKey(scope, key)}/${port}`;
+  }
+</script>
+
+<div class="overflow-x-auto">
+  <table
+    class="table table-sm w-full min-w-[880px]"
+    data-testid="interface-table"
+  >
+    <thead>
+      <tr>
+        <th class="w-9"><span class="sr-only">Details</span></th>
+        <th>Interface</th>
+        <th>Protocol</th>
+        <th>Role</th>
+        <th>Connected to</th>
+        <th>Realized by</th>
+        <th>Required</th>
+        <th>Tags</th>
+        <th>Warnings</th>
+      </tr>
+    </thead>
+    {#each groups as group (group.key)}
+      <tbody>
+        {#if group.title !== null}
+          <tr class="group-row" data-testid="interface-group">
+            <th colspan="9" scope="rowgroup">
+              <span class="font-mono normal-case">{group.title}</span>
+              <span class="ml-2 text-muted">{group.rows.length}</span>
+            </th>
+          </tr>
+        {/if}
+        {#each group.rows as row (row.id)}
+          {@const id = rowId(group, row)}
+          {@const expanded = open.has(id)}
+          <tr
+            class="interface-row"
+            class:expanded
+            data-testid="interface-row"
+            data-port={row.port}
+          >
+            <td class="p-0">
+              <button
+                type="button"
+                class="expander"
+                aria-expanded={expanded}
+                aria-controls={domId(id)}
+                aria-label={`${expanded ? "Hide" : "Show"} details of ${row.port}`}
+                onclick={() => toggle(id)}
+              >
+                <Icon
+                  icon={builtin(expanded ? "chevron-down" : "chevron-right")}
+                  class="h-4 w-4"
+                  strokeWidth={ICON_STROKE_EMPHASIS}
+                />
+              </button>
+            </td>
+            <td>
+              <div class="font-mono text-[13px]">{row.port}</div>
+              {#if row.fullName !== ""}
+                <div class="text-muted">{row.fullName}</div>
+              {/if}
+            </td>
+            <td class="font-mono text-[13px]">
+              {row.protocol === "" ? "—" : row.protocol}
+            </td>
+            <td>
+              <span class="badge badge-sm">{row.role}</span>
+            </td>
+            <td>
+              {#if row.status === "contract"}
+                <span class="text-muted">Definition: nothing wired</span>
+              {:else if row.peers.length === 0}
+                <span class="text-muted">Not connected</span>
+              {:else}
+                <ul class="flex flex-col gap-0.5">
+                  {#each row.peers as peer (peer.connection)}
+                    <li class="font-mono text-[13px]">
+                      {peerLabel(peer.key, peer.port)}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </td>
+            <td class="font-mono text-[13px]">
+              {row.realizedBy.length === 0 ? "—" : row.realizedBy.join(", ")}
+            </td>
+            <td>{row.required ? "Required" : "Optional"}</td>
+            <td>
+              <div class="flex flex-wrap gap-1">
+                {#each row.tags as tag (tag)}
+                  <span class="badge badge-sm normal-case">{tag}</span>
+                {/each}
+              </div>
+            </td>
+            <td>
+              {#each row.warnings as warning (warning.code + warning.text)}
+                <span class="badge badge-sm badge-warning" title={warning.text}>
+                  <Icon
+                    icon={builtin("triangle-exclamation-point")}
+                    class="h-3 w-3"
+                    strokeWidth={ICON_STROKE_EMPHASIS}
+                  />
+                  {warning.code}
+                </span>
+              {/each}
+            </td>
+          </tr>
+          {#if expanded}
+            <tr class="detail-row" data-testid="interface-detail">
+              <td></td>
+              <td colspan="8" id={domId(id)}>
+                {@render detail(row)}
+              </td>
+            </tr>
+          {/if}
+        {/each}
+      </tbody>
+    {/each}
+  </table>
+</div>
+
+{#snippet detail(row: InterfaceRow)}
+  {@const protocol = protocols.get(row.protocol)}
+  <div class="grid gap-x-8 gap-y-4 py-2 md:grid-cols-2">
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+      <dt class="text-muted">Wiring</dt>
+      <dd>
+        {#if row.peers.length === 0 && row.delegatedTo === undefined}
+          <span class="text-muted">Nothing is wired to this port.</span>
+        {/if}
+        {#each row.peers as peer (peer.connection)}
+          <div>
+            <span class="font-mono text-[13px]">
+              {peerLabel(peer.key, peer.port)}
+            </span>
+            <span class="text-muted">
+              via
+              <span class="font-mono text-[13px] normal-case">
+                {peer.connection}
+              </span>
+            </span>
+          </div>
+        {/each}
+        {#if row.delegatedTo !== undefined}
+          <div class="text-muted">
+            Terminates at
+            <span class="font-mono text-[13px] text-base-content">
+              {row.delegatedTo.key.slice(scope.length + 1)}/{row.delegatedTo
+                .port}
+            </span>
+          </div>
+        {/if}
+      </dd>
+      {#if row.inferredFrom !== undefined}
+        <dt class="text-muted">Inherits</dt>
+        <dd class="text-muted">
+          Protocol and role from
+          <span class="font-mono text-[13px] text-base-content">
+            {row.inferredFrom.owner}/{row.inferredFrom.port}
+          </span>
+        </dd>
+      {/if}
+      {#each row.warnings as warning (warning.code + warning.text)}
+        <dt class="font-mono text-[12px] text-warning-ink">{warning.code}</dt>
+        <dd>{warning.text}</dd>
+      {/each}
+    </dl>
+
+    <div>
+      <div class="mb-1 text-muted">Messages</div>
+      {#if protocol === undefined || protocol.messages.length === 0}
+        <p class="text-muted" data-testid="no-messages">
+          {row.protocol === ""
+            ? "This port names no protocol."
+            : `No messages are defined for ${row.protocol} yet.`}
+        </p>
+      {:else}
+        <ul class="flex flex-col gap-2">
+          {#each protocol.messages as message (message.label)}
+            <li>
+              <span class="font-mono text-[13px]">{message.label}</span>
+              {#if message.fullName !== ""}
+                <span class="text-muted"> {message.fullName}</span>
+              {/if}
+              {#if message.fields.length > 0}
+                <ul class="mt-0.5 ml-4">
+                  {#each message.fields as field (field.label)}
+                    <li class="font-mono text-[12px]">
+                      {field.label}
+                      <span class="text-muted">
+                        {field.type}{field.unit === ""
+                          ? ""
+                          : ` · ${field.unit}`}
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
+<style>
+  .expander {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    cursor: pointer;
+    color: var(--color-muted);
+  }
+  .expander:hover {
+    color: var(--color-base-content);
+  }
+  .interface-row.expanded,
+  .interface-row.expanded + .detail-row {
+    background: var(--color-sunken);
+  }
+  .group-row th {
+    background: var(--color-sunken);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-base-content);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+</style>
