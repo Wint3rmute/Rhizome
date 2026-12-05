@@ -45,7 +45,8 @@
 
 {#snippet pathList(paths: readonly string[], shown: number)}
   {#each paths.slice(0, shown) as path, i (path)}
-    <code class="font-mono">{path}</code>{i < Math.min(paths.length, shown) - 1
+    <code class="inline-code">{path}</code>{i <
+    Math.min(paths.length, shown) - 1
       ? ", "
       : ""}
   {/each}{#if paths.length > shown}, and {paths.length - shown} more{/if}
@@ -65,9 +66,9 @@
     >
       <p>
         Rename {noun}
-        <code class="font-mono font-bold">{request.from}</code>
+        <code class="inline-code font-bold">{request.from}</code>
         to
-        <code class="font-mono font-bold">{request.to}</code>?
+        <code class="inline-code font-bold">{request.to}</code>?
       </p>
 
       <div>
@@ -76,11 +77,11 @@
           {#if request.kind === "system"}
             <li data-testid="rename-system-paths">
               Connection paths that start at the system (<code
-                class="font-mono"
+                class="inline-code"
               >
                 /{request.from}/…
               </code>) in
-              <code class="font-mono">main.hcl</code>.
+              <code class="inline-code">main.hcl</code>.
             </li>
             <li data-testid="rename-system-views">
               {#if request.impact.views.length === 0}
@@ -103,8 +104,8 @@
                   "placed components",
                 )}
                 change their path from
-                <code class="font-mono">{request.from}/…</code> to
-                <code class="font-mono">{request.to}/…</code>; their diagram
+                <code class="inline-code">{request.from}/…</code> to
+                <code class="inline-code">{request.to}/…</code>; their diagram
                 layout follows in every view.
               {/if}
             </li>
@@ -115,7 +116,7 @@
               {:else}
                 {plural(request.impact.ports.length, "port", "ports")} that name it
                 as their
-                <code class="font-mono">protocol</code>: {@render pathList(
+                <code class="inline-code">protocol</code>: {@render pathList(
                   request.impact.ports,
                   SHOWN_PLACEMENTS,
                 )}.
@@ -123,7 +124,7 @@
             </li>
             {#if request.impact.carriers.length > 0}
               <li data-testid="rename-protocol-carriers">
-                The <code class="font-mono">encapsulates</code> of
+                The <code class="inline-code">encapsulates</code> of
                 {plural(
                   request.impact.carriers.length,
                   "protocol",
@@ -146,14 +147,14 @@
                   "placements",
                 )}
                 that name it as their
-                <code class="font-mono">source</code>: {@render pathList(
+                <code class="inline-code">source</code>: {@render pathList(
                   request.impact.placements,
                   SHOWN_PLACEMENTS,
                 )}. Their names and diagram layout stay as they are.
               {/if}
             </li>
             <li data-testid="rename-definition-nodes">
-              Diagram nodes of the definition itself (<code class="font-mono">
+              Diagram nodes of the definition itself (<code class="inline-code">
                 node "{request.from}"
               </code>) in every view.
             </li>
@@ -161,8 +162,8 @@
           {#if request.impact.hasDocs}
             <li data-testid="rename-docs">
               The description moves from
-              <code class="font-mono">docs/{request.from}.md</code> to
-              <code class="font-mono">docs/{request.to}.md</code>.
+              <code class="inline-code">docs/{request.from}.md</code> to
+              <code class="inline-code">docs/{request.to}.md</code>.
             </li>
           {/if}
         </ul>
@@ -177,17 +178,17 @@
           <p class="font-semibold mb-1">Not updated</p>
           <p>
             Anything outside the model that names
-            <code class="font-mono">{request.from}</code>: links and bookmarks
+            <code class="inline-code">{request.from}</code>: links and bookmarks
             to its pages, mentions in documentation text, and scripts or tools
             that read the model. They will point at a {noun} that no longer exists.
           </p>
           {#if request.impact.defaultView !== null}
             <p class="mt-2" data-testid="rename-default-view">
               The view
-              <code class="font-mono">{request.impact.defaultView}</code>
+              <code class="inline-code">{request.impact.defaultView}</code>
               keeps its name, so it is no longer shown as this {noun}'s diagram
               here (that is
-              <code class="font-mono">views/{request.to}.hcl</code>).
+              <code class="inline-code">views/{request.to}.hcl</code>).
             </p>
           {/if}
         </div>

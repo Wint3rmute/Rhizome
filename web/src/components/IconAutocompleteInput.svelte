@@ -237,7 +237,7 @@
       class="mt-1 text-xs text-error-ink"
       data-testid="icon-unknown-hint"
     >
-      Unknown Lucide icon: the diagram draws it as <code class="font-mono">
+      Unknown Lucide icon: the diagram draws it as <code class="inline-code">
         package
       </code>.
     </p>

@@ -50,7 +50,7 @@
   <p
     class="text-sm font-medium border border-error/40 bg-error/10 px-3 py-2 text-error-ink"
   >
-    Delete <code class="font-mono">{label}</code> from the system model? This cannot
+    Delete <code class="inline-code">{label}</code> from the system model? This cannot
     be undone.
   </p>
   <div class="form-control">

@@ -418,7 +418,7 @@
             {:else if docContent === null}
               <p class="text-base-content/50 italic">
                 No documentation yet — write it here; it is stored as
-                <code>docs/{definition.label}.md</code>.
+                <code class="inline-code">docs/{definition.label}.md</code>.
               </p>
               <button
                 type="button"

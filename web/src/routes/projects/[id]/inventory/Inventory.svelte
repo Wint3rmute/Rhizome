@@ -1391,7 +1391,7 @@
                   <div class="card-body items-center max-w-md">
                     <p class="text-sm text-base-content/70">
                       Please create a default view diagram under
-                      <code class="text-base-content bg-sunken px-1 py-0.5">
+                      <code class="inline-code">
                         {emptyStatePath}
                       </code>
                     </p>
