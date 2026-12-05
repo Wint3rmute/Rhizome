@@ -4,6 +4,7 @@ import type { ResolvedPathname } from "$app/types";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import DiagnosticsStatusBar from "./DiagnosticsStatusBar.svelte";
 import { forgetDiagnosticsLayout } from "./modular_ui/diagnosticsLayout";
+import { netActivity } from "../netActivity";
 
 type StoryDiagnostic = Pick<DiagnosticJS, "code" | "message"> & {
   file?: string;
@@ -207,6 +208,84 @@ export const FullStrip: Story = {
       toggle,
     );
     await expect(toggle.contains(bar.getByLabelText("Strictness"))).toBe(false);
+  },
+};
+
+// The bar is wired to the app-wide `netActivity` tracker: a request tracked
+// anywhere in the app shows up in its pill. Drives the real singleton (the
+// pill's own looks are covered by the NetActivityIndicator stories), so the
+// tracker is reset before and after: no other story may inherit a pending
+// request. Interaction-only: VRT would capture the pill mid-request.
+export const LiveNetActivity: Story = {
+  tags: ["no-vrt"],
+  loaders: [
+    resetDiagnosticsBar,
+    () => {
+      netActivity.reset();
+    },
+  ],
+  parameters: {
+    viewport: { defaultViewport: "responsive" },
+  },
+  play: async ({ canvasElement }) => {
+    try {
+      const canvas = within(canvasElement);
+      const bar = within(canvas.getByTestId("diagnostics-status-bar"));
+      // Presence and text, not visibility: the pill is `hidden` below `sm`,
+      // and the test runner's viewport is phone-sized (see FullStrip).
+      const pill = bar.getByTestId("net-activity");
+      await expect(pill).toHaveAttribute("data-state", "saved");
+
+      // A request that never settles: the pill switches once the 300ms
+      // show delay has passed.
+      void netActivity.track(
+        "http://test/api/projects/x/files",
+        "PUT",
+        () => new Promise<never>(() => {}),
+      );
+      await waitFor(
+        async () => {
+          await expect(bar.getByTestId("net-activity")).toHaveTextContent(
+            "Uploading…",
+          );
+        },
+        { timeout: 2000 },
+      );
+      await expect(
+        within(bar.getByTestId("net-activity")).getByTestId(
+          "net-activity-spinner",
+        ),
+      ).toBeInTheDocument();
+
+      netActivity.reset();
+      await waitFor(async () => {
+        await expect(bar.getByTestId("net-activity")).toHaveAttribute(
+          "data-state",
+          "saved",
+        );
+      });
+
+      // A failed sync shows its error label. Once nothing is in flight the
+      // error fades out (instantly under reduced motion, as in this runner),
+      // so a second request stays pending to hold the pill on screen.
+      void netActivity.track(
+        "http://test/api/projects/x/files",
+        "PUT",
+        () => new Promise<never>(() => {}),
+      );
+      await netActivity
+        .track("http://test/api/vfs", "GET", () =>
+          Promise.reject(new TypeError("network down")),
+        )
+        .catch(() => undefined);
+      await waitFor(async () => {
+        const failed = bar.getByTestId("net-activity");
+        await expect(failed).toHaveTextContent("Sync failed");
+        await expect(failed).toHaveAttribute("data-error", "true");
+      });
+    } finally {
+      netActivity.reset();
+    }
   },
 };
 
