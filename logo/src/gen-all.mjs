@@ -1,30 +1,44 @@
 // gen-all.mjs — regenerates every declaratively generated graphic (SVGs and
 // the web app's copies of them). Run via `npm run gen:all` from logo/; the
-// `assets` Nix script wraps it and adds favicon.ico. Steps run in order
-// because later ones read earlier outputs (the lockup embeds the mark).
+// `assets` Nix script wraps it and adds favicon.ico. Needs WORDMARK_FONT
+// (the Nix script exports it). Each generator is a pure function; this file
+// only decides what goes where.
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderMolecule } from './molecule.mjs';
+import { renderLockup } from './lockup.mjs';
+import { renderConstruction } from './construction.mjs';
+import { renderFavicon } from './favicon.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PUBLIC = 'remotion/public';
-const MOLECULES = 'renders/molecule';
+const fontPath = process.env.WORDMARK_FONT;
+if (!fontPath) throw new Error('Set WORDMARK_FONT to Inter Display Bold (`nix run .#assets` does).');
 
-const node = (script, ...args) => execFileSync('node', [`src/${script}.mjs`, ...args], { cwd: root, stdio: 'inherit' });
+const write = (rel, content) => {
+  const file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+  console.log(`wrote ${rel}`);
+};
 
-// Light variants (black on transparent), then the white-on-dark variants.
-for (const [suffix, fill] of [['', []], ['-white', ['--fill', '#fff']]]) {
-  const mark = `${PUBLIC}/molecule-ref${suffix}.svg`;
-  node('molecule', '--preset', 'reference', ...fill, '--out', mark);
-  node('lockup', '--mark', mark, ...fill, '--out', `${PUBLIC}/lockup-ref${suffix}.svg`);
+// Mark and lockup, in black and in white for dark backgrounds. The `bounds`
+// sidecar is what the Remotion compositions read to size the mark.
+let blackMark;
+for (const [suffix, fill] of [['', '#000'], ['-white', '#fff']]) {
+  const mark = renderMolecule({ preset: 'reference', fill });
+  const base = `remotion/public/molecule-ref${suffix}`;
+  write(`${base}.svg`, mark.svg);
+  write(`${base}.bounds.json`, JSON.stringify({ seed: 1, preset: 'reference', bounds: mark.bounds }) + '\n');
+  write(`remotion/public/lockup-ref${suffix}.svg`, renderLockup({ markSvg: mark.svg, bounds: mark.bounds, fontPath, fill }).lockup);
+  if (!suffix) blackMark = mark;
 }
 
-node('construction', '--out', `${MOLECULES}/construction-ref.svg`);
-node('construction', '--theme', 'dark', '--out', `${MOLECULES}/construction-ref-dark.svg`);
+write('renders/molecule/construction-ref.svg', renderConstruction({ theme: 'light' }).svg);
+write('renders/molecule/construction-ref-dark.svg', renderConstruction({ theme: 'dark' }).svg);
 
 // The web build (nix `src = ./web`) cannot see logo/, so the navbar mark and
 // the favicon are written under web/.
-fs.copyFileSync(path.join(root, PUBLIC, 'molecule-ref.svg'), path.join(root, '../web/assets/logo-mark.svg'));
-node('favicon', '--out', '../web/static/favicon.svg');
+write('../web/assets/logo-mark.svg', blackMark.svg);
+write('../web/static/favicon.svg', renderFavicon({ markSvg: blackMark.svg, bounds: blackMark.bounds }));
