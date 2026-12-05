@@ -1,8 +1,11 @@
 {
   description = "rhizome dev environment";
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+  # Splits Rust builds into a dependency-only derivation and a workspace one,
+  # so editing our own crates never recompiles third-party code (see nix/backend.nix).
+  inputs.crane.url = "github:ipetkov/crane";
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, crane }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
@@ -14,6 +17,7 @@
       packages = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          craneLib = crane.mkLib pkgs;
           # Build inputs for the Rust stages: the workspace manifests plus
           # everything `rhizome-core`'s build script reads via include_str! and
           # `cargo:rerun-if-changed` (SPEC/diagnostics, examples/).
@@ -28,7 +32,7 @@
             "examples/.*"
           ];
 
-          rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix { src = rustSrc; };
+          rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix { inherit craneLib; src = rustSrc; };
 
           rhizome-frontend = pkgs.callPackage ./nix/frontend.nix {
             src = ./web;
@@ -36,6 +40,7 @@
           };
 
           rhizome-server = pkgs.callPackage ./nix/backend.nix {
+            inherit craneLib;
             src = rustSrc;
             inherit rhizome-frontend;
             # `shortRev` exists only for a clean git tree; `dirtyShortRev`
