@@ -134,6 +134,9 @@ export function captureFor(story: {
       ...(story.id.endsWith("--expanded") && {
         context: '[data-testid="diagnostics-panel"]',
       }),
+      ...(story.id.endsWith("--locked-project") && {
+        context: '[data-testid="lock-badge"] .dropdown-content',
+      }),
     };
   }
   const target = componentTargets.find(([id]) => id.test(story.id))?.[1];
