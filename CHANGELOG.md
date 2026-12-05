@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show the lock holder's name in monospace and set the popup's footer apart
 - **web**: move the project lock to the bottom bar as a spinning lock toggle
 - **web**: rename protocols from the Inventory
 - **web**: show the open project's name next to the logo in the navbar
