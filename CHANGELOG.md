@@ -20,6 +20,7 @@
 
 ### Fix
 
+- **web**: open every Interfaces chapter, even one with no external ports
 - **web**: use Inter in the Netrunner theme so switching themes no longer shifts text
 - **web**: keep view filters and docs in subfolders in step with renames
 - **web**: rename a nested instance in every system that places it
