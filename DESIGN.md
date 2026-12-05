@@ -288,7 +288,7 @@ A separate seven-colour palette belongs to the user's model.
 
 **Display / Body Font:** Inter Variable (100–900 with italic; fallback `ui-sans-serif, system-ui`), feature settings `cv11`, `ss03`
 **Label / Mono Font:** JetBrains Mono Variable (fallback `ui-monospace, SFMono-Regular, Menlo, Consolas`)
-**Netrunner only:** Archivo Variable for uppercase, heavy, widened titles (`--font-netrunner`); Silkscreen (`--font-pixel`) for decorative status words only
+**Netrunner wordmark only:** Archivo Variable (`--font-wordmark`) for the wide, heavy landing title and navbar brand
 
 **Character:** a quiet, precise humanist sans for everything that reads as language, paired with a tracked uppercase mono that names things, like annotation on a drawing. All faces are OFL and self-hosted through `@fontsource`. The app makes no third-party font requests and works offline.
 
@@ -396,7 +396,7 @@ Durations are 100ms for hover, press and colour changes, 150ms for menus, popove
 ### Netrunner theme
 An opt-in third theme (`data-theme="netrunner"`), scoped so light and dark are untouched:
 - **Colours:** a black ground with off-white ink. **Acid lime** (`#c6ff00`, black text) is the primary, the current page, the active step and the accent line. **Electric ultramarine** (`#2222ff`, white text) floods highlighted rows, the open accordion and button hover.
-- **Type:** titles are uppercase, heavy, widened Archivo.
+- **Type:** titles are uppercase and heavy in Inter, like every theme; only the landing title and navbar brand keep wide Archivo.
 - **Shape:** controls take 2px ink outlines, overlays a hard 6px offset shadow, and framed things (cards, modals, the palette) get 6px registration squares in their corners.
 - **Motifs:** at most two per view. The landing title is the display word on an electric field, empty states carry checker markers, and the delete-connection modal has a hazard band.
 
