@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: list the interfaces of several components, a chapter each
 - **web**: link an interface warning to the code it stems from
 - **web**: open an interface's details from its warning badge
 - **web**: add an Interfaces page for a component's outward-facing interfaces
