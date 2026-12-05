@@ -75,10 +75,10 @@ export default defineConfig({
     // Live app for landing-background screenshots (vrt/backgrounds.spec.ts).
     // Playwright starts both servers; stories.spec.ts keeps using baseURL
     // (storybook), backgrounds.spec.ts talks to APP_URL below explicitly.
-    // Same production build the e2e suite uses, so example seeding via the UI
-    // works (and loads far faster than `vite dev`).
+    // A browser-only production build (no server, so no lock or slug names
+    // in the captures), loading far faster than `vite dev`.
     {
-      command: "npm run build:e2e && node e2e/serve.ts build-e2e 5199",
+      command: "npm run build:vrt && node vrt/serve.ts build-vrt 5199 404.html",
       url: "http://127.0.0.1:5199",
       reuseExistingServer: true,
       timeout: 120000,
