@@ -13,7 +13,14 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 export const sveltekitConfig: Config = {
   preprocess: vitePreprocess(),
   compilerOptions: { experimental: { async: true } },
-  adapter: adapter({ fallback: "404.html" }),
+  // RHIZOME_BUILD_DIR moves the output away from `build/`, the directory
+  // rhizome-server embeds: the e2e build (`npm run build:e2e`) is a
+  // browser-only build that must never end up in the server binary.
+  adapter: adapter({
+    pages: process.env.RHIZOME_BUILD_DIR ?? "build",
+    assets: process.env.RHIZOME_BUILD_DIR ?? "build",
+    fallback: "404.html",
+  }),
   paths: {
     // BASE_PATH is set when the app is served under a sub-path (see
     // rhizome-server); a dev server is always mounted at the root.
