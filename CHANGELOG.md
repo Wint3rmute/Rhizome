@@ -2,11 +2,16 @@
 
 ### Feat
 
+- **web**: flag interfaces that name no protocol
 - **web**: remove scope chips with Backspace in the Interfaces bar
 - **web**: list the interfaces of several components, a chapter each
 - **web**: link an interface warning to the code it stems from
 - **web**: open an interface's details from its warning badge
 - **web**: add an Interfaces page for a component's outward-facing interfaces
+
+### Fix
+
+- **web**: add new ports without assuming a protocol
 
 ## 0.17.0 (2026-12-05)
 
