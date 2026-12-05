@@ -2,8 +2,11 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 // Live-app screenshots for the landing/projects scrolling background
 // (`src/components/ScrollingBackground.svelte`, consumed by
-// `ProjectsPage.svelte`). Four views of the `apollo-11` example, matching the
-// previous hand-taken set: modeling+inspector, overview, code editor, explore.
+// `ProjectsPage.svelte`). Modeling, overview and code editor views of the
+// `apollo-11` example (matching the previous hand-taken set) plus the drone
+// `main` view in Explore with cinematic tilt on — the only Explore-only
+// feature, so background_4 reads as 3D instead of a fourth flat Apollo
+// diagram.
 //
 // Runs in the standard VRT flow: `just vrt` diffs the live page against the
 // baselines in `vrt/__screenshots__/backgrounds-*` (light theme, 0.02
@@ -121,18 +124,30 @@ async function skipTourIfPresent(page: Page): Promise<void> {
   }
 }
 
-// Seeds a fresh apollo-11 project through the real UI (same as e2e/helpers'
+// Seeds a fresh example project through the real UI (same as e2e/helpers'
 // createFromExample, but against the VRT app server with an absolute URL).
-async function createApollo(page: Page, name: string): Promise<string> {
+async function createExample(
+  page: Page,
+  example: RegExp,
+  name: string,
+): Promise<string> {
   await page.goto(`${APP_URL}/`);
   await page.getByRole("button", { name: "Learn by example" }).click();
   page.once("dialog", (dialog) => void dialog.accept(name));
-  await page.getByRole("button", { name: /Apollo 11 Mission Stack/ }).click();
+  await page.getByRole("button", { name: example }).click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   const id = new URL(page.url()).pathname.split("/")[2];
   if (!id) throw new Error("project id missing from URL");
   return id;
+}
+
+function createApollo(page: Page, name: string): Promise<string> {
+  return createExample(page, /Apollo 11 Mission Stack/, name);
+}
+
+function createDrone(page: Page, name: string): Promise<string> {
+  return createExample(page, /Quadcopter Drone/, name);
 }
 
 async function stabilise(page: Page): Promise<void> {
@@ -196,11 +211,23 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   const snapshotFile = annotate(testInfo, BACKGROUNDS[3].storyId, 4);
   await page.emulateMedia({ colorScheme: "light" });
   await settleThemeEarly(page);
-  const id = await createApollo(page, "VRT backgrounds apollo 4");
-  await page.goto(`${APP_URL}/projects/${id}/explore`);
+  const id = await createDrone(page, "VRT backgrounds drone 4");
+  await page.goto(`${APP_URL}/projects/${id}/explore?diagram=main.hcl`);
   const sidebar = page.getByTestId("explore-pane-left");
   await expect(sidebar).toBeVisible();
-  await expect(page.locator("svg").first()).toBeVisible();
+  await expect(
+    sidebar.getByRole("button", { name: "main.hcl" }),
+  ).toHaveAttribute("aria-current", "true");
+  // Cinematic tilt is Explore's whole point over Modeling/Overview: enable
+  // it so the capture reads as 3D extruded slabs, not a fourth flat diagram.
+  const toggle = page.getByTestId("viewer-cinematic-toggle");
+  await expect(toggle).toBeEnabled();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  const canvas = page.getByTestId("explore-canvas");
+  const stage = canvas.locator("svg").first();
+  await expect(stage).toHaveClass(/diagram-cinematic/);
+  await expect(canvas.getByTestId("diagram-node-slab").first()).toBeVisible();
   await stabilise(page);
   await expect(page).toHaveScreenshot(snapshotFile, { fullPage: true });
 });

@@ -78,7 +78,9 @@ let
     fi
     EXTRA+=(--browser-executable="$BROWSER")
     if [ "$(uname -s)" = Linux ]; then
-      EXTRA+=(--gl=swiftshader)
+      # Software WebGL via SwiftShader on ANGLE (plain --gl=swiftshader is a
+      # legacy flag modern Chrome ignores, leaving WebGL unavailable).
+      EXTRA+=(--gl=swangle)
       if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
         ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
         EXTRA+=(--binaries-directory=/tmp/remotion-nix-bin)
@@ -584,7 +586,7 @@ let
         set -euo pipefail
       '' + playwrightEnv + ''
         for f in logo/remotion/public/lockup-ref.svg logo/remotion/public/intro-light.mp4 \
-                 logo/remotion/public/drone-overview.png logo/remotion/public/drone-main.png; do
+                 logo/remotion/public/drone-inventory.png logo/remotion/public/drone-main.png; do
           if [ ! -s "$f" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$f"; then
             echo "Missing input data for $f." >&2
             echo "Run just media (it regenerates every input in order)," >&2
@@ -594,11 +596,21 @@ let
         done
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
         cd logo
+        # Remotion's bundler copies public/ into a /tmp bundle dir, where the
+        # intro-light.mp4 symlink (pointing at ../../renders/) dangles and the
+        # render 404s. Dereference it for the render; the EXIT trap below is
+        # extended to restore the link (a second `trap ... EXIT` would replace
+        # it, so both cleanups live in the one handler).
+        introTarget=$(readlink remotion/public/intro-light.mp4 || true)
+        if [ -n "$introTarget" ]; then
+          rm remotion/public/intro-light.mp4
+          cp "remotion/public/$introTarget" remotion/public/intro-light.mp4
+        fi
       '' + remotionBrowser + ''
         npm run -s remotion:render -- SocialReveal "renders/video/rhizome-remotion-social.mp4" \
           --crf=14 "''${EXTRA[@]}"
         STILL_DIR=$(mktemp -d)
-        trap 'rm -rf "$STILL_DIR"' EXIT
+        trap 'rm -rf "$STILL_DIR"; if [ -n "$introTarget" ]; then rm -f remotion/public/intro-light.mp4; ln -s "$introTarget" remotion/public/intro-light.mp4; fi' EXIT
         npm run -s remotion:still -- SocialReveal "$STILL_DIR/still.png" \
           --frame=239 --image-format=png "''${EXTRA[@]}"
         ffmpeg -y -i "$STILL_DIR/still.png" -vf scale=1920:-1 -q:v 3 \

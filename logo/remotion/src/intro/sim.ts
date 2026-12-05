@@ -1,16 +1,20 @@
 // The intro's motion model, ported 1:1 from the retired headless-Chromium
-// pipeline (logo/src/intro.mjs). Every dot size, bar length and position is
-// a damped spring chasing a target, integrated with a fixed step from a
-// fixed seed, so every render is identical.
+// pipeline (logo/src/intro.mjs). The organic network growth is kept, but it
+// happens in a single spot: the mark grows, breathes and settles directly
+// at its lockup position — there is no slide across the frame.
 //
 //   0.0–1.4 s  sprout   bars grow out of a seed at the hub, branch by branch;
 //                       decoy branches (not in the logo) sprout alongside
 //   1.2–2.8 s  breathe  dots swell and shrink, decoys retract into their
 //                       parents, everything drifts toward its true position
-//   2.9–3.3 s  settle   the organic shape crossfades into the exact mark
-//   3.1–3.8 s  slide    the mark moves into its lockup position
+//   2.9–3.3 s  settle   the organic shape crossfades into the exact mark,
+//                       already sitting at its lockup position
 //   3.7–4.5 s  wordmark "Rhizome" rises in letter by letter
 //   4.5–5.0 s  hold     the finished lockup
+//
+// The springs below still integrate the organic simulation eagerly (shared
+// timing source), but the SDF layer stays hidden — every frame draws the
+// exact committed artwork.
 //
 // The springs are integrated eagerly for all frames at module load (~300
 // frames x 10 substeps of trivial math): Remotion renders frames across
@@ -33,8 +37,6 @@ const T = {
   breatheEnd: 2.8,
   fadeStart: 2.9,
   fadeEnd: 3.3,
-  slideStart: 3.1,
-  slideEnd: 3.8,
   textStart: 3.7,
   letterDur: 0.45,
   letterStagger: 0.06,
@@ -48,7 +50,6 @@ const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
 
 // ---------------------------------------------------------------- lockup ---
@@ -323,16 +324,10 @@ export function frameState(
   const v = VARIANTS[variant];
   const f = SIM.frames[frame];
   const t = f.t;
-  const { bounds } = SIM;
 
-  // start: the mark alone, centred, half the frame tall
-  const s0 = (0.5 * height) / bounds.h;
-  const start = {
-    s: s0,
-    tx: width / 2 - (bounds.x + bounds.w / 2) * s0,
-    ty: height / 2 - (bounds.y + bounds.h / 2) * s0,
-  };
-  // end: the lockup, centred, 60% of the frame wide
+  // start = end: the mark sits at its lockup position from frame one.
+  // (The organic simulation still runs below as the shared clock, but the
+  // SDF layer stays hidden — see sdfAlpha.)
   const Ls = (0.6 * width) / lockup.viewBox.w;
   const ox = (width - lockup.viewBox.w * Ls) / 2 - lockup.viewBox.x * Ls;
   const oy = (height - lockup.viewBox.h * Ls) / 2 - lockup.viewBox.y * Ls;
@@ -340,12 +335,7 @@ export function frameState(
   const text = { s: Ls, tx: lockup.textX * Ls + ox, ty: oy };
 
   const fade = clamp((t - T.fadeStart) / (T.fadeEnd - T.fadeStart));
-  const sl = easeInOut(clamp((t - T.slideStart) / (T.slideEnd - T.slideStart)));
-  const mark = {
-    s: start.s + (end.s - start.s) * sl,
-    tx: start.tx + (end.tx - start.tx) * sl,
-    ty: start.ty + (end.ty - start.ty) * sl,
-  };
+  const mark = { ...end };
   const glyphs = lockup.glyphs.map((d, i) => {
     const p = clamp((t - T.textStart - i * T.letterStagger) / T.letterDur);
     return { d, alpha: easeOut(p), dy: (1 - easeOut(p)) * 0.35 * 142 * Ls };
