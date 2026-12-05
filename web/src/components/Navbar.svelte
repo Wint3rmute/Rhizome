@@ -130,17 +130,39 @@
   >
     <!-- Left section: Brand + Desktop navigation links -->
     <div class="flex items-stretch gap-2 min-w-0">
-      <a href={resolve("/projects")} class="nav-brand shrink-0">
-        <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
-        Rhizome
-      </a>
+      <!-- The brand. With no project open it is the full lockup (mark +
+           "Rhizome"); inside a project the wordmark gives way to the
+           project's name in the same weight, so the bar says where you are
+           in the slot people read first. The mark alone stays the way back
+           to the projects list, still named "Rhizome" for assistive tech. -->
+      <div class="flex items-stretch min-w-0">
+        <a
+          href={resolve("/projects")}
+          class="nav-brand shrink-0"
+          aria-label={activeProjectId ? "Rhizome" : undefined}
+          title={activeProjectId ? "All projects" : undefined}
+        >
+          <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
+          {#if !activeProjectId}Rhizome{/if}
+        </a>
+        <!-- The project name and the lock icon are one dropdown trigger
+             opening the holder menu. -->
+        {#if activeProject}
+          <span class="nav-project" data-testid="navbar-project">
+            <LockBadge
+              holder={projectLock.lockedBy}
+              label={activeProject.name}
+            />
+          </span>
+        {/if}
+      </div>
 
       <!-- Desktop navigation links (positioned next to ← rhizome button).
            Each link carries its tour anchor here only (not in the mobile
            copy below): querySelector resolves the first match, so a
            duplicated anchor would spotlight the hidden desktop link on
            mobile. -->
-      <div class="hidden md:flex items-stretch">
+      <div class="hidden md:flex items-stretch shrink-0">
         {#each navLinks as link (link.label)}
           <a
             href={link.href}
@@ -154,21 +176,8 @@
       </div>
     </div>
 
-    <!-- Center: project title, centred in the space the nav links and
-         controls leave over. It sits in the flow rather than being pinned to
-         the viewport middle, so a long link list can never slide under it.
-         The title and the lock icon are one dropdown trigger opening the
-         holder menu. -->
-    {#if activeProject}
-      <span
-        class="self-center hidden sm:flex flex-1 min-w-0 justify-center px-3"
-      >
-        <LockBadge holder={projectLock.lockedBy} label={activeProject.name} />
-      </span>
-    {/if}
-
     <!-- Right section: Desktop controls, Mobile hamburger button -->
-    <div class="ml-auto flex items-stretch min-w-0">
+    <div class="ml-auto flex items-stretch shrink-0">
       <!-- Desktop controls: palette (inside a project) and settings.
            Theme and tour live in the settings modal now. -->
       <div class="hidden md:flex items-stretch">
@@ -231,10 +240,6 @@
       class="md:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
     >
       {#if activeProjectId}
-        <LockBadge
-          holder={projectLock.lockedBy}
-          label={activeProject?.name ?? activeProjectId}
-        />
         <div class="flex flex-col gap-1">
           {#each navLinks as link (link.label)}
             <a

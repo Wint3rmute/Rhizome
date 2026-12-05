@@ -78,7 +78,7 @@
       class="flex items-center gap-1 min-w-0 cursor-pointer"
       title={holder !== null
         ? `Locked by ${holder} — select for details`
-        : "Project details"}
+        : (label ?? "Project details")}
       aria-label={holder !== null
         ? `Locked by ${holder}`
         : (label ?? "Project details")}
