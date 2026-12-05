@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // Leaving Modeling for another page and coming back (navbar link or the

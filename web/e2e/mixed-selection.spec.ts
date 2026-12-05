@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // A component and a note can be selected together (shift-click each), and
 // the canvas operations that act on "the selection" then cover both: the

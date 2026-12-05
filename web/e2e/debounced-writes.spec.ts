@@ -1,70 +1,45 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
-// Every VFS mutation persists the whole blob, so the two high-frequency write
+// Every VFS mutation uploads the project, so the two high-frequency write
 // sources (the code editor's keystrokes, the canvas's drag ticks) are
 // debounced: a burst must collapse into *leading plus one trailing* persisted
 // writes — the first change uploads at once (locking the project), the rest
 // collapse into a single trailing write — and switching away mid-burst must
 // not swallow the tail of it.
 //
-// Writes are counted by recording every blob the app persists, before it
-// boots, and reading the file's content out of each one — a rewrite of
-// identical content isn't a write, so the count is of real changes to that
-// one file rather than of churn elsewhere in the blob.
+// Writes are counted by recording every project upload the app sends and
+// reading the file's content out of each one: a rewrite of identical content
+// isn't a write, so the count is of real changes to that one file.
 const VIEW = "views/main.hcl";
 const MAIN = "main.hcl";
 
+const uploads = new WeakMap<Page, { path: string; content?: string }[][]>();
+
 async function instrumentVfsWrites(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const original = Storage.prototype.setItem;
-    const writes: string[] = [];
-    Storage.prototype.setItem = function (key: string, value: string): void {
-      if (key.startsWith("rhizome:vfs")) writes.push(value);
-      original.call(this, key, value);
+  const sent: { path: string; content?: string }[][] = [];
+  uploads.set(page, sent);
+  page.on("request", (request) => {
+    if (request.method() !== "PUT" || !request.url().endsWith("/files")) return;
+    const body = request.postDataJSON() as {
+      files: { path: string; content?: string }[];
     };
-    (globalThis as unknown as { __vfsWrites?: string[] }).__vfsWrites = writes;
+    sent.push(body.files);
   });
+  return Promise.resolve();
 }
 
 // Every distinct content `path` was persisted with, in write order.
-async function persistedVersions(page: Page, path: string): Promise<string[]> {
-  return page.evaluate((filePath) => {
-    type Node = {
-      kind: "file" | "directory";
-      name: string;
-      parentId: string | null;
-      content?: string;
-    };
-    const segments = filePath.split("/");
-    const readFile = (blob: string): string | null => {
-      const nodes = (JSON.parse(blob) as { nodes: Node[] }).nodes;
-      const directories = new Map(
-        nodes.filter((n) => n.kind === "directory").map((n) => [n.id, n.name]),
-      );
-      const file = nodes.find(
-        (n) =>
-          n.kind === "file" &&
-          n.name === segments[segments.length - 1] &&
-          (segments.length === 1
-            ? n.parentId === null
-            : directories.get(n.parentId ?? "") ===
-              segments[segments.length - 2]),
-      );
-      return file?.content ?? null;
-    };
-    const blobs =
-      (globalThis as unknown as { __vfsWrites?: string[] }).__vfsWrites ?? [];
-    const versions: string[] = [];
-    let previous: string | null = null;
-    for (const blob of blobs) {
-      const content = readFile(blob);
-      if (content === null || content === previous) continue;
-      previous = content;
-      versions.push(content);
-    }
-    return versions;
-  }, path);
+function persistedVersions(page: Page, path: string): Promise<string[]> {
+  const versions: string[] = [];
+  let previous: string | null = null;
+  for (const files of uploads.get(page) ?? []) {
+    const content = files.find((f) => f.path === path)?.content ?? null;
+    if (content === null || content === previous) continue;
+    previous = content;
+    versions.push(content);
+  }
+  return Promise.resolve(versions);
 }
 
 async function lastPersisted(page: Page, path: string): Promise<string> {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Smoke: the landing page loads and the new-project flow reaches a workspace page.
 // Project persistence (OPFS/IDB) starts from a fresh browser context, so the

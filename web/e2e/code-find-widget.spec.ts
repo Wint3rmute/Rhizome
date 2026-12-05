@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // Monaco's find widget gives its "show replace" chevron the class `toggle`,

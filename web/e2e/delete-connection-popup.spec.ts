@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
   createNewProject,
   replaceModel,
@@ -57,6 +57,9 @@ async function openModeling(
   const boxes = page
     .getByTestId("modeling-pane-right")
     .locator('li input[type="checkbox"]');
+  // The components tree renders after the connections list; its first box
+  // must exist before counting, or only the (disabled) connection is seen.
+  await expect(boxes.first()).toBeEnabled();
   for (let i = 0; i < (await boxes.count()); i++) {
     const box = boxes.nth(i);
     if (!(await box.isChecked())) await box.check();
@@ -340,6 +343,9 @@ test("deleting a same-named connection removes the open view's own", async ({
   const boxes = page
     .getByTestId("modeling-pane-right")
     .locator('li input[type="checkbox"]');
+  // The components tree renders after the connections list; its first box
+  // must exist before counting, or only the (disabled) connection is seen.
+  await expect(boxes.first()).toBeEnabled();
   for (let i = 0; i < (await boxes.count()); i++) {
     const box = boxes.nth(i);
     if (!(await box.isChecked())) await box.check();

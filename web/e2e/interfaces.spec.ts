@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // Interfaces: a component's outward-facing ports as a table, narrowed and

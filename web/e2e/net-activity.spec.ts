@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 test("idle shows Project Saved", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // Selecting a component draws two nested frames and the blue connect

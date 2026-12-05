@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Inventory's modular workspace: a browser panel on the left, the diagram
 // preview in the centre, and the details panel on the right. Panels resize

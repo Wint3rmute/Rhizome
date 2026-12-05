@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Arrow keys nudge the selection on the Modeling canvas: one step per press,
 // rigidly across a multi-selection, one undo point per press — and never

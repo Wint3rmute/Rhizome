@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The book embeds `/book-example` in a cross-site iframe (mdBook site
 // framing the app host). With third-party storage blocked — Safari by

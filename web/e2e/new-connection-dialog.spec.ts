@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // Dragging an arrow between two components opens the "New connection" dialog,

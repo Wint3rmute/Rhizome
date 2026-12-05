@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject, replaceModel } from "./helpers";
 
 // The sidebar lists every in-system connection (placed or not). A connection

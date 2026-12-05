@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // The Node Inspector edits a component's tags as chips, like the view

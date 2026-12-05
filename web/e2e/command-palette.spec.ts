@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createFromExample, createNewProject } from "./helpers";
 
 // The palette, driven the way a person drives it: the chord, a search, and
@@ -19,6 +19,17 @@ async function gotoProject(
 ): Promise<void> {
   await page.goto(`/projects/${id}/${path}`);
   await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
+}
+
+/** Opens the palette once the page's shortcut is live and its rows loaded. */
+async function openPalette(page: Page): Promise<void> {
+  const palette = page.getByTestId(PALETTE);
+  await expect(async () => {
+    if (!(await palette.isVisible())) await page.keyboard.press("Control+k");
+    await expect(
+      palette.getByTestId("command-palette-option").first(),
+    ).toBeVisible({ timeout: 1000 });
+  }).toPass();
 }
 
 function options(page: Page, text: string | RegExp) {
@@ -45,7 +56,7 @@ test("Ctrl-K offers the commands and the files in one list", async ({
   );
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   await expect(palette).toBeVisible();
   await expect(palette.getByTestId("command-palette-input")).toBeFocused();
@@ -75,7 +86,7 @@ test("Modeling and Explore offer only the diagrams", async ({ page }) => {
   // the system file would open text where the user asked for a canvas.
   for (const path of ["modeling/main.hcl", "explore"]) {
     await gotoProject(page, id, path);
-    await page.keyboard.press("Control+k");
+    await openPalette(page);
     // Five views in the drone example, and no root file among them.
     await expect(options(page, "views/")).toHaveCount(5);
     await expect(options(page, /^\s*main\.hcl/)).toHaveCount(0);
@@ -91,7 +102,7 @@ test("Code offers every file", async ({ page }) => {
     "E2E palette files scope",
   );
   await gotoProject(page, id, "code");
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   // The same project, but now the root file is on offer as well as the
   // views — Code is about files, so it lists all of them.
   await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
@@ -111,7 +122,7 @@ test("Inventory offers the pages and the definitions, and opens one", async ({
   // Gate on the browser panel: the page is settled once it is visible.
   await expect(page.getByTestId("inventory-pane-left")).toBeVisible();
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   // Two sections, not three: the pages and the definitions. The page is
   // about entities, and a file row would be a third thing to search that
@@ -151,7 +162,7 @@ test("Inventory offers Go to system rows, and one opens the system", async ({
   );
   await gotoProject(page, id, "inventory");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   // The drone example declares two systems alongside its definitions.
   const row = palette.getByRole("option", {
@@ -180,7 +191,7 @@ test("searching on Inventory never surfaces a file", async ({ page }) => {
   );
   await gotoProject(page, id, "inventory");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   await expect(palette).toBeVisible();
   // Neither kind of file is on offer, so neither heading is drawn.
@@ -231,7 +242,7 @@ test("the inventory section appears only on the inventory page", async ({
   // page, so scope the assertion to component rows.
   for (const path of ["overview", "code", "modeling/main.hcl"]) {
     await gotoProject(page, id, path);
-    await page.keyboard.press("Control+k");
+    await openPalette(page);
     await expect(section(page, "Inventory")).not.toBeVisible();
     await expect(options(page, "Go to component")).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -251,7 +262,7 @@ test("a component row draws the component's own icon", async ({ page }) => {
   );
   await gotoProject(page, id, "inventory");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const rows = page.getByTestId(PALETTE).getByTestId("command-palette-option");
   // The definitions, and only the definitions: the page commands draw their
   // own Lucide glyphs, so a glyph count that included them would be
@@ -288,7 +299,7 @@ test("two words with a gap between them still find the component", async ({
   );
   await gotoProject(page, id, "inventory");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   const input = page.getByTestId("command-palette-input");
 
@@ -328,7 +339,7 @@ test("choosing a file opens it in the editor", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette file");
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await page.keyboard.type("main");
   await page.keyboard.press("Enter");
 
@@ -346,7 +357,7 @@ test("choosing a view opens the canvas, not the text", async ({ page }) => {
   );
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await page.keyboard.type("power");
   // The view is found by its project path, the same as any other file.
   await expect(options(page, "power-paths.hcl")).toHaveCount(1);
@@ -376,7 +387,7 @@ test("choosing a file from the code page switches the open editor", async ({
   await gotoProject(page, id, "code");
   const heading = page.locator("main h1");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await page.keyboard.type("platform-team.md");
   await page.keyboard.press("Enter");
 
@@ -398,7 +409,7 @@ test("choosing a view from the code page opens it in the editor", async ({
   );
   await gotoProject(page, id, "code");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await page.keyboard.type("power-paths");
   await page.keyboard.press("Enter");
 
@@ -413,7 +424,7 @@ test("choosing a command switches page", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette command");
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   await expect(palette).toBeVisible();
 
@@ -432,7 +443,7 @@ test("Ctrl-Shift-K does not open a palette", async ({ page }) => {
   // Ctrl-Shift-K is left to the browser.
   await page.keyboard.press("Control+Shift+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await expect(page.getByTestId(PALETTE)).toBeVisible();
 });
 
@@ -443,7 +454,7 @@ test("Escape closes the palette and leaves the page as it was", async ({
   await gotoProject(page, id, "code");
   const url = page.url();
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await expect(page.getByTestId(PALETTE)).toBeVisible();
   await page.keyboard.type("main");
   await page.keyboard.press("Escape");
@@ -462,7 +473,7 @@ test("the chord opens the palette over the HCL editor too", async ({
   // Monaco reserves Ctrl-K for its own chorded commands, so this only
   // works because the palette takes the chord on the capture phase.
   // Afterwards the editor must not open its own picker over the top.
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await expect(page.getByTestId(PALETTE)).toBeVisible();
   await expect(page.getByTestId("command-palette-input")).toBeFocused();
   await expect(page.locator(".quick-input-widget")).toHaveCount(0);
@@ -493,7 +504,7 @@ test("arrow keys move the highlight and wrap around", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette arrows");
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const rows = page.getByTestId(PALETTE).getByTestId("command-palette-option");
   await expect.poll(() => rows.count()).toBeGreaterThan(1);
 
@@ -528,7 +539,7 @@ test("opening the palette does not move the browser's own colour", async ({
     );
 
   const closed = await rootBackground();
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await expect(page.getByTestId(PALETTE)).toBeVisible();
   await page.waitForTimeout(500);
   const open = await rootBackground();
@@ -584,7 +595,7 @@ test("choosing open settings opens the settings modal", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette settings");
   await gotoProject(page, id, "overview");
 
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   const palette = page.getByTestId(PALETTE);
   await expect(palette).toBeVisible();
 
@@ -611,7 +622,7 @@ test("choosing cycle theme steps through light, dark, netrunner and notifies", a
   const start = await appliedTheme();
 
   const cycleOnce = async () => {
-    await page.keyboard.press("Control+k");
+    await openPalette(page);
     const palette = page.getByTestId(PALETTE);
     await expect(palette).toBeVisible();
 
@@ -656,7 +667,7 @@ test("choosing toggle diagnostics expands and collapses the panel, never hiding 
   await expect(panel).toHaveCount(0);
 
   const toggleOnce = async () => {
-    await page.keyboard.press("Control+k");
+    await openPalette(page);
     const palette = page.getByTestId(PALETTE);
     await expect(palette).toBeVisible();
     await page.keyboard.type("toggle diagnostics");

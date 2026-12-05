@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 test("explore renders a drone diagram, toast, and embed modal", async ({

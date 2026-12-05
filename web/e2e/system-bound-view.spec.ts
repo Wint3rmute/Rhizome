@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // System-bound views: each diagram is bound to one system at creation and

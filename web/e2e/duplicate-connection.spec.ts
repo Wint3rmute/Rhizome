@@ -1,41 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { confirmNewConnection, createNewProject } from "./helpers";
-
-const VFS_KEY = "rhizome:vfs:v1";
-
-/** Every file in the VFS, keyed by its project-relative path. */
-async function storedFiles(page: import("@playwright/test").Page) {
-  return page.evaluate((key) => {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) throw new Error("no VFS in localStorage");
-    const blob = JSON.parse(raw) as {
-      nodes: {
-        id: string;
-        parentId: string | null;
-        name: string;
-        kind: string;
-        content?: string;
-      }[];
-    };
-    const pathOf = (node: (typeof blob.nodes)[number]): string => {
-      const parts = [node.name];
-      let parent = node.parentId;
-      while (parent !== null) {
-        const found = blob.nodes.find((n) => n.id === parent);
-        if (found === undefined) break;
-        parts.unshift(found.name);
-        parent = found.parentId;
-      }
-      return parts.join("/");
-    };
-    const files: Record<string, string> = {};
-    for (const node of blob.nodes) {
-      if (node.kind !== "file") continue;
-      files[pathOf(node)] = node.content ?? "";
-    }
-    return files;
-  }, VFS_KEY);
-}
+import { expect, test } from "./fixtures";
+import { confirmNewConnection, createNewProject, storedFiles } from "./helpers";
 
 // Two connections with the same name: the dialog must refuse the second one
 // with a message instead of letting it through (or worse, replacing the

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // The middle mouse button over a node is the pointer's `V`: it opens that
 // component's detail view, creating one when the component has none — from the

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject, replaceModel } from "./helpers";
 
 // Ports whose connections are not drawn in the view stay hidden: only ports

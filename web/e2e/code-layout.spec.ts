@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The Code page is a modular workspace like Modeling and Inventory: a
 // resizable file sidebar on the left, the editor filling the main area, and

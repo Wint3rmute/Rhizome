@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Inspector color reset: setting a color and then back to "Default" must clear
 // the node's stroke to the default line-strong grey. Regression test —

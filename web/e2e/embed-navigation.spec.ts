@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Embed mode drill-down: nodes with a matching detail view navigate within
 // the embed route (back/forward friendly); nodes without one toast — the

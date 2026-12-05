@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
   createNewProject,
   replaceModel,
+  seedFile,
   seedView,
   storedFiles,
 } from "./helpers";
@@ -55,45 +56,7 @@ async function seedDocs(
   name: string,
   content: string,
 ): Promise<void> {
-  await page.evaluate(
-    ({ projectId, name, content }) => {
-      const key = "rhizome:vfs:v1";
-      const raw = window.localStorage.getItem(key);
-      if (raw === null) throw new Error("no VFS in localStorage");
-      const blob = JSON.parse(raw) as {
-        nodes: Record<string, unknown>[];
-      };
-      let docs = blob.nodes.find(
-        (n) =>
-          n.projectId === projectId &&
-          n.kind === "directory" &&
-          n.parentId === null &&
-          n.name === "docs",
-      );
-      if (docs === undefined) {
-        docs = {
-          id: `${projectId}-e2e-docs`,
-          projectId,
-          parentId: null,
-          name: "docs",
-          kind: "directory",
-        };
-        blob.nodes.push(docs);
-      }
-      blob.nodes.push({
-        id: `${projectId}-e2e-docs-${name}`,
-        projectId,
-        parentId: docs.id,
-        name,
-        kind: "file",
-        content,
-        revision: 0,
-        updatedAt: new Date().toISOString(),
-      });
-      window.localStorage.setItem(key, JSON.stringify(blob));
-    },
-    { projectId, name, content },
-  );
+  await seedFile(page, projectId, `docs/${name}`, content);
 }
 
 test("renaming a definition from Inventory rewrites sources, views and docs, with undo", async ({

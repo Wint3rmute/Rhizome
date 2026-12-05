@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createFromExample, skipTourIfPresent } from "./helpers";
+import { expect, test } from "./fixtures";
+import { createFromExample, skipTourIfPresent, storedFiles } from "./helpers";
 
 // Regression guard for data loss caused by merely *opening* a view.
 //
@@ -8,49 +8,6 @@ import { createFromExample, skipTourIfPresent } from "./helpers";
 // canvas does not model was therefore deleted on a plain visit: `full_name`,
 // `tags` and the selection `filter` were dropped, because the writer
 // re-emitted `full_name = ""`, `tags = []` and an empty filter.
-//
-// This runs against localStorage (the default e2e backend) on purpose — the
-// loss is in the layout projection, not in any backend, so the guard needs no
-// server. What a server-backed run adds is only visibility: there the change
-// lands in real, git-tracked files.
-const VFS_KEY = "rhizome:vfs:v1";
-
-/** Every file in the VFS, keyed by its project-relative path. */
-async function storedFiles(page: import("@playwright/test").Page) {
-  return page.evaluate((key) => {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) throw new Error("no VFS in localStorage");
-    const blob = JSON.parse(raw) as {
-      nodes: {
-        id: string;
-        projectId: string;
-        parentId: string | null;
-        name: string;
-        kind: string;
-        content?: string;
-      }[];
-    };
-    // The flat node graph has no paths, so rebuild each one from its parent
-    // chain — the same resolution `vfs/fs.ts` does.
-    const pathOf = (node: (typeof blob.nodes)[number]): string => {
-      const parts = [node.name];
-      let parent = node.parentId;
-      while (parent !== null) {
-        const found = blob.nodes.find((n) => n.id === parent);
-        if (found === undefined) break;
-        parts.unshift(found.name);
-        parent = found.parentId;
-      }
-      return parts.join("/");
-    };
-    const files: Record<string, string> = {};
-    for (const node of blob.nodes) {
-      if (node.kind !== "file") continue;
-      files[`${node.projectId}/${pathOf(node)}`] = node.content ?? "";
-    }
-    return files;
-  }, VFS_KEY);
-}
 
 /**
  * What a view file *means*, ignoring how it is formatted.
@@ -96,7 +53,7 @@ test("browsing views does not rewrite them", async ({ page }) => {
 
   const before = await storedFiles(page);
   const viewFiles = Object.keys(before)
-    .filter((path) => path.includes("/views/"))
+    .filter((path) => path.startsWith("views/"))
     .sort();
   expect(viewFiles.length).toBeGreaterThan(1);
   const facts = new Map(viewFiles.map((p) => [p, viewFacts(before[p])]));
@@ -149,7 +106,7 @@ test("an edit still persists, and keeps the view's own attributes", async ({
   await page.waitForTimeout(1000);
 
   const before = await storedFiles(page);
-  const path = `${project}/views/ground-control.hcl`;
+  const path = "views/ground-control.hcl";
   expect(before[path]).toContain("filter {");
 
   // Place a component: the smallest edit that must reach disk. Scope to

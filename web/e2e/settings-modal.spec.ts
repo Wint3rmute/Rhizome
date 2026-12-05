@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Global settings live only in localStorage (see TransitionState,
 // ThemeState, WarningLevelState).

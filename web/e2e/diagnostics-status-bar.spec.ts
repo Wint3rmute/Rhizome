@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // The layout-level diagnostics status bar is visible on every project
@@ -209,7 +209,9 @@ test("the score badge and strictness control live in the bar, not the navbar", a
     score.boundingBox(),
     strictness.boundingBox(),
     bar.getByTestId("net-activity").boundingBox(),
-    bar.getByRole("button").boundingBox(),
+    bar
+      .getByRole("button", { name: /(Expand|Collapse) diagnostics/ })
+      .boundingBox(),
   ]);
   if (!barBox || !badgeBox || !selectBox || !pillBox || !toggleBox) {
     throw new Error("the bar's controls have no bounding boxes");
