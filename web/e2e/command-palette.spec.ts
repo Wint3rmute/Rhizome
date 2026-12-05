@@ -498,8 +498,7 @@ test("arrow keys move the highlight and wrap around", async ({ page }) => {
   await expect.poll(() => rows.count()).toBeGreaterThan(1);
 
   // The first row starts highlighted, so pressing up from it wraps to the
-  // last one rather than to nothing. `last()` rather than an index from a
-  // one-off count: sections can still be filling in when the palette opens.
+  // last one rather than to nothing.
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
   await expect(rows.last()).toHaveAttribute("aria-selected", "true");

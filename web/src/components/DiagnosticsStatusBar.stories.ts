@@ -211,11 +211,8 @@ export const FullStrip: Story = {
   },
 };
 
-// The bar is wired to the app-wide `netActivity` tracker: a request tracked
-// anywhere in the app shows up in its pill. Drives the real singleton (the
-// pill's own looks are covered by the NetActivityIndicator stories), so the
-// tracker is reset before and after: no other story may inherit a pending
-// request. Interaction-only: VRT would capture the pill mid-request.
+// Drives the shared `netActivity` tracker; reset around the play so no other
+// story inherits a pending request.
 export const LiveNetActivity: Story = {
   tags: ["no-vrt"],
   loaders: [
@@ -231,13 +228,10 @@ export const LiveNetActivity: Story = {
     try {
       const canvas = within(canvasElement);
       const bar = within(canvas.getByTestId("diagnostics-status-bar"));
-      // Presence and text, not visibility: the pill is `hidden` below `sm`,
-      // and the test runner's viewport is phone-sized (see FullStrip).
+      // The pill is hidden below `sm`, so assert presence, not visibility.
       const pill = bar.getByTestId("net-activity");
       await expect(pill).toHaveAttribute("data-state", "saved");
 
-      // A request that never settles: the pill switches once the 300ms
-      // show delay has passed.
       void netActivity.track(
         "http://test/api/projects/x/files",
         "PUT",
@@ -265,9 +259,7 @@ export const LiveNetActivity: Story = {
         );
       });
 
-      // A failed sync shows its error label. Once nothing is in flight the
-      // error fades out (instantly under reduced motion, as in this runner),
-      // so a second request stays pending to hold the pill on screen.
+      // Keeps the error on screen: with nothing in flight it fades out.
       void netActivity.track(
         "http://test/api/projects/x/files",
         "PUT",
