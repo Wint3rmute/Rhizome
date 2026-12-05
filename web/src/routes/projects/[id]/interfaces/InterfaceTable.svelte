@@ -96,10 +96,9 @@
       <col style="width: 10%" />
       <col style="width: 9%" />
       <col style="width: 18%" />
-      <col style="width: 11%" />
       <col style="width: 8%" />
       <col />
-      <col style="width: 96px" />
+      <col style="width: 152px" />
     </colgroup>
     <thead>
       <tr>
@@ -108,7 +107,6 @@
         <th>Protocol</th>
         <th>Role</th>
         <th>Connected to</th>
-        <th>Realized by</th>
         <th>Required</th>
         <th>Tags</th>
         <th>Warnings</th>
@@ -118,7 +116,7 @@
       <tbody>
         {#if group.title !== null}
           <tr class="group-row" data-testid="interface-group">
-            <th colspan="9" scope="rowgroup">
+            <th colspan="8" scope="rowgroup">
               <span class="font-mono normal-case">{group.title}</span>
               <span class="ml-2 text-muted">{group.rows.length}</span>
             </th>
@@ -202,9 +200,6 @@
                 </ul>
               {/if}
             </td>
-            <td class="font-mono text-[13px]">
-              {row.realizedBy.length === 0 ? "—" : row.realizedBy.join(", ")}
-            </td>
             <td>{row.required ? "Required" : "Optional"}</td>
             <td>
               <div class="flex flex-wrap gap-1">
@@ -237,7 +232,7 @@
           {#if expanded}
             <tr class="detail-row" data-testid="interface-detail">
               <td></td>
-              <td colspan="8" id={domId(id)}>
+              <td colspan="7" id={domId(id)}>
                 {@render detail(row)}
               </td>
             </tr>

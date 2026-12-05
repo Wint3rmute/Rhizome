@@ -91,7 +91,6 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
     toKey: componentKeyAt(keys, conn.to),
     toPort: conn.to_port ?? undefined,
     isDelegation: conn.is_delegation,
-    realizedBy: conn.realized_by.map((ref) => ref.label),
     location: spot(conn),
   }));
 

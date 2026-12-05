@@ -64,29 +64,26 @@
   let items = $derived.by((): Item[] => {
     const out: Item[] = [];
     const typed = parseFilter(draft);
-    // A complete `field:value` the user typed is always offered as-is, so a
-    // value the current rows do not carry can still be tried.
-    if (typed !== null && typed.field !== "text" && draft.includes(":")) {
-      out.push({
-        kind: "filter",
-        id: `f-${formatFilter(typed)}`,
-        filter: typed,
-      });
-    }
     for (const filter of filterSuggestions(rows, filters)) {
       const text = formatFilter(filter);
       if (query === "" || text.toLowerCase().includes(query)) {
-        if (
-          !out.some(
-            (i) => i.kind === "filter" && formatFilter(i.filter) === text,
-          )
-        ) {
-          out.push({ kind: "filter", id: `f-${text}`, filter });
-        }
+        out.push({ kind: "filter", id: `f-${text}`, filter });
       }
     }
-    if (typed?.field === "text" && !draft.includes(":")) {
-      out.push({ kind: "filter", id: `f-text-${typed.value}`, filter: typed });
+    // What was typed comes after the completions, so Enter takes a completion
+    // of a half-typed value (`tag:r`) over the literal. A complete
+    // `field:value` is still offered as written, so a value the current rows
+    // do not carry can be tried; bare text becomes a text filter.
+    if (typed !== null) {
+      const text = formatFilter(typed);
+      const present = out.some(
+        (i) => i.kind === "filter" && formatFilter(i.filter) === text,
+      );
+      const literal = typed.field !== "text" ? draft.includes(":") : true;
+      const asText = typed.field === "text" && !draft.includes(":");
+      if (!present && (asText || (typed.field !== "text" && literal))) {
+        out.push({ kind: "filter", id: `f-${text}`, filter: typed });
+      }
     }
     const candidates = options
       .filter((o) => !scopes.includes(o.key))
@@ -137,14 +134,16 @@
         ?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const typed = parseFilter(draft);
+      // The highlighted suggestion is what Enter takes; the typed text is
+      // used as it stands only when nothing is offered for it.
       const item = items[highlighted];
-      if (open && item !== undefined && draft === "") choose(item);
+      const typed = parseFilter(draft);
+      if (open && item !== undefined) choose(item);
       else if (typed !== null) {
         onfilters([...filters, typed]);
         draft = "";
         open = false;
-      } else if (open && item !== undefined) choose(item);
+      }
     } else if (event.key === "Escape") {
       if (open || draft !== "") {
         event.preventDefault();

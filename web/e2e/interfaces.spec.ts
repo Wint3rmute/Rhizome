@@ -108,3 +108,36 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   await header.click();
   await expect(page.getByTestId("interfaces-empty-scope")).toBeVisible();
 });
+
+test("interfaces takes the highlighted suggestion on Enter and remembers the filters", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E interfaces memory",
+  );
+  await page.goto(`/projects/${id}/interfaces`);
+  await expect(page.getByTestId("interface-row").first()).toBeVisible();
+
+  // A half-typed value completes to the highlighted suggestion, not itself.
+  const bar = page.getByRole("combobox", { name: "Scope and filters" });
+  await bar.fill("tag:contr");
+  await expect(page.getByRole("option", { name: /tag:control/ })).toBeVisible();
+  await bar.press("Enter");
+  await expect(page.getByTestId("filter-chip")).toHaveText(/tag:control/);
+
+  // The expression survives a reload with a bare address...
+  await page.goto(`/projects/${id}/interfaces`);
+  await expect(page.getByTestId("filter-chip")).toHaveText(/tag:control/);
+  // ...and a trip to another page and back.
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("link", { name: "Interfaces" }).click();
+  await expect(page.getByTestId("filter-chip")).toHaveText(/tag:control/);
+
+  // Removing it is remembered too.
+  await page.getByRole("button", { name: "Remove filter tag:control" }).click();
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+});

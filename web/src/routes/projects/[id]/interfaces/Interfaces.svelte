@@ -10,16 +10,20 @@
   import EmptyState from "../../../../components/EmptyState.svelte";
   import { builtin } from "../../../../iconHelper";
   import { getProjectModel } from "../../../../ProjectModel.svelte";
+  import { safeGetItem, safeSetItem } from "../../../../safeStorage";
   import InterfaceSection from "./InterfaceSection.svelte";
   import ScopeBar from "./ScopeBar.svelte";
   import {
     applyFilters,
+    FILTERS_STORAGE_KEY,
     defaultScope,
     groupRows,
     interfaceRows,
     isUnspecified,
+    parseStoredFilters,
     readState,
     scopeOptions,
+    serializeFilters,
     writeState,
     type Filter,
     type GroupBy,
@@ -35,7 +39,26 @@
   const projectModel = getProjectModel();
 
   let input = $derived(interfacesInput(projectModel.model));
-  let state = $derived(readState(page.url.searchParams));
+  // The filter expression outlives the address: filters in the address (a
+  // linked view) win and are remembered, otherwise the remembered ones apply,
+  // so they survive switching pages and reloads.
+  let remembered = $state<Filter[]>(
+    parseStoredFilters(safeGetItem(FILTERS_STORAGE_KEY)),
+  );
+  let urlState = $derived(readState(page.url.searchParams));
+  let view: InterfacesState = $derived({
+    ...urlState,
+    filters: urlState.filters.length > 0 ? urlState.filters : remembered,
+  });
+
+  function remember(filters: Filter[]): void {
+    remembered = filters;
+    safeSetItem(FILTERS_STORAGE_KEY, serializeFilters(filters));
+  }
+
+  $effect(() => {
+    if (urlState.filters.length > 0) remember(urlState.filters);
+  });
   let options = $derived(scopeOptions(input.components));
 
   // Components named by the address that are still in the model, in the order
@@ -43,7 +66,7 @@
   // the page opens on the default component.
   let scopeKeys = $derived.by((): string[] => {
     const known = new Set(input.components.map((c) => c.key));
-    const named = state.scopes.filter((key) => known.has(key));
+    const named = view.scopes.filter((key) => known.has(key));
     if (named.length > 0) return named;
     const fallback = defaultScope(input.components);
     return fallback === null ? [] : [fallback];
@@ -65,12 +88,12 @@
         input.components,
         input.connections,
       );
-      const rows = applyFilters(allRows, state.filters);
+      const rows = applyFilters(allRows, view.filters);
       return [
         {
           component,
           allRows,
-          groups: groupRows(rows, state.group),
+          groups: groupRows(rows, view.group),
           anchor: `chapter-${String(index)}`,
         },
       ];
@@ -108,8 +131,8 @@
   function update(patch: Partial<InterfacesState>): void {
     const next: InterfacesState = {
       scopes: scopeKeys,
-      filters: state.filters,
-      group: state.group,
+      filters: view.filters,
+      group: view.group,
       ...patch,
     };
     const base = resolve("/projects/[id]/interfaces", { id: projectId });
@@ -126,6 +149,7 @@
     update({ scopes });
   };
   const setFilters = (filters: Filter[]) => {
+    remember(filters);
     update({ filters });
   };
   const setGroup = (group: GroupBy) => {
@@ -149,9 +173,9 @@
     <ScopeBar
       {options}
       scopes={scopeKeys}
-      filters={state.filters}
+      filters={view.filters}
       rows={barRows}
-      group={state.group}
+      group={view.group}
       onscopes={setScopes}
       onfilters={setFilters}
       ongroup={setGroup}

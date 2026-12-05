@@ -7,9 +7,11 @@ import {
   interfaceRows,
   isUnspecified,
   parseFilter,
+  parseStoredFilters,
   readState,
   relativeKey,
   scopeOptions,
+  serializeFilters,
   writeState,
   type IfaceComponent,
   type IfaceConnection,
@@ -58,7 +60,6 @@ function wire(
     toKey: to[0],
     toPort: to[1],
     isDelegation: false,
-    realizedBy: [],
     ...over,
   };
 }
@@ -84,9 +85,7 @@ const components = [
 ];
 const connections = [
   wire("gps-link", [FC, "gps"], ["quad/drone/gps", "serial"]),
-  wire("rc-link", ["quad/drone/rx", "crsf"], [FC, "rc-in"], {
-    realizedBy: ["radio"],
-  }),
+  wire("rc-link", ["quad/drone/rx", "crsf"], [FC, "rc-in"]),
 ];
 
 describe("interfaceRows", () => {
@@ -102,7 +101,6 @@ describe("interfaceRows", () => {
       { key: "quad/drone/gps", port: "serial", connection: "gps-link" },
     ]);
     expect(rows[1]?.peers[0]?.key).toBe("quad/drone/rx");
-    expect(rows[1]?.realizedBy).toEqual(["radio"]);
   });
 
   it("flags a required port that nothing is wired to as W010", () => {
@@ -276,6 +274,25 @@ describe("groupRows", () => {
       "Not connected",
       "quad/drone/gps",
       "quad/drone/rx",
+    ]);
+  });
+});
+
+describe("remembered filters", () => {
+  it("round-trips a filter expression", () => {
+    const filters = [
+      { field: "tag" as const, value: "rf" },
+      { field: "text" as const, value: "gps link" },
+    ];
+    expect(parseStoredFilters(serializeFilters(filters))).toEqual(filters);
+  });
+
+  it("reads missing or damaged storage as no filters", () => {
+    expect(parseStoredFilters(null)).toEqual([]);
+    expect(parseStoredFilters("not json")).toEqual([]);
+    expect(parseStoredFilters('{"a":1}')).toEqual([]);
+    expect(parseStoredFilters('["tag:rf", 7, "tag:"]')).toEqual([
+      { field: "tag", value: "rf" },
     ]);
   });
 });
