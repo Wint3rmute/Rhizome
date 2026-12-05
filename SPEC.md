@@ -603,7 +603,7 @@ round-tripped but not applied yet (see §7).
 | `include_tags`  | list(string) | no       | `[]` (none)      | Every component of the view's system having ≥1 of these tags must be placed as a `node` (W023) |
 | `exclude_tags`  | list(string) | no       | `[]`             | Exclude entities having any of these tags                                 |
 | `max_level`     | integer      | no       | `∞`              | Maximum abstraction level to display                                      |
-| `components`    | list(string) | no       | `[]` (all)       | Whitelist of component labels to include                                  |
+| `components`    | list(string) | no       | `[]` (all)       | Whitelist of component labels to include (renames keep it in step)       |
 | `show_messages` | bool         | no       | `true`           | Whether to list messages (from connected ports) as connection edge labels |
 
 **`connection` sub-block (zero or more per view):**

@@ -3573,11 +3573,14 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_rename_component_rewrites_sources_and_moves_its_doc() {
+    async fn tools_call_rename_component_rewrites_sources_and_moves_its_docs() {
         let tmp = tempfile::tempdir().unwrap();
         write_port_rename_project(tmp.path());
         std::fs::create_dir_all(tmp.path().join("demo/docs")).unwrap();
         std::fs::write(tmp.path().join("demo/docs/router.md"), "# Router\n").unwrap();
+        // A doc in a subfolder of docs/ documents the label too, and follows.
+        std::fs::create_dir_all(tmp.path().join("demo/docs/net")).unwrap();
+        std::fs::write(tmp.path().join("demo/docs/net/router.md"), "# Net\n").unwrap();
         // An existing doc under the new name is never overwritten.
         std::fs::write(tmp.path().join("demo/docs/pc.md"), "# PC\n").unwrap();
         std::fs::write(tmp.path().join("demo/docs/laptop.md"), "# Laptop\n").unwrap();
@@ -3606,6 +3609,11 @@ system "demo" {
             "# Router\n"
         );
         assert!(!docs.join("router.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(docs.join("net/gateway.md")).unwrap(),
+            "# Net\n"
+        );
+        assert!(!docs.join("net/router.md").exists());
 
         let payload = call_tool(
             &app,

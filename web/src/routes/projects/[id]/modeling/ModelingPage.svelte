@@ -1841,6 +1841,7 @@
           // The open view follows in memory (its save effect writes it);
           // every other view file and the doc are rewritten on disk.
           const renames = result.renames;
+          const filterComponents = carriedMeta.filter?.components ?? [];
           const view = renameOpenView(
             {
               checked,
@@ -1848,6 +1849,7 @@
               portPositions,
               visiblePorts,
               savedConnections,
+              filterComponents,
             },
             renames,
             effectiveSystem,
@@ -1857,6 +1859,20 @@
           portPositions = view.portPositions;
           visiblePorts = view.visiblePorts;
           savedConnections = view.savedConnections;
+          if (
+            view.filterComponents.length !== filterComponents.length ||
+            view.filterComponents.some(
+              (label, i) => label !== filterComponents[i],
+            )
+          ) {
+            carriedMeta = {
+              ...carriedMeta,
+              filter: {
+                ...carriedMeta.filter,
+                components: view.filterComponents,
+              },
+            };
+          }
           for (const key of [...selectedKeys]) {
             const next = renamedKey(key, renames);
             if (next !== key && selectedKeys.delete(key))

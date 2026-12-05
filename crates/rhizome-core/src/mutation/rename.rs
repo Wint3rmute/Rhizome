@@ -18,9 +18,10 @@
 //!   to the renamed declaration. Only that segment is rewritten: the rest of
 //!   the path keeps its spelling.
 //! - **Effects** ([`RenameEffect`]) tell callers what follows outside the
-//!   model file: view `node`, `port` and `connection` blocks, view bindings
-//!   and the documentation file. They come from comparing the model before
-//!   and after the rename entity by entity, so no op reports them by hand.
+//!   model file: view `node`, `port` and `connection` blocks, view bindings,
+//!   view filters' `components` lists and the documentation file. They come
+//!   from comparing the model before and after the rename entity by entity,
+//!   so no op reports them by hand.
 
 use std::collections::BTreeSet;
 
@@ -83,7 +84,22 @@ pub enum RenameEffect {
         /// The connection label after the rename.
         to: String,
     },
-    /// The documentation file `docs/<from>.md` becomes `docs/<to>.md`.
+    /// Entries `from` in the `filter { components = [...] }` list of the views
+    /// over `system` follow a component relabeled `to`. When `kept`, other
+    /// components of the system are still labeled `from`, so `to` joins the
+    /// list instead of replacing it.
+    FilterComponent {
+        /// Label of the system whose components were relabeled.
+        system: String,
+        /// The component label before the rename.
+        from: String,
+        /// The component label after the rename.
+        to: String,
+        /// Whether `from` still labels a component of `system`.
+        kept: bool,
+    },
+    /// A documentation file `<from>.md` under `docs/` (at any depth) becomes
+    /// `<to>.md` next to it.
     Doc {
         /// The documented label before the rename.
         from: String,
@@ -123,6 +139,21 @@ pub fn apply_renames_to_views(
         }) {
             view.system.clone_from(to);
             changed = true;
+        }
+        for rename in renames {
+            let RenameEffect::FilterComponent {
+                system,
+                from,
+                to,
+                kept,
+            } = rename
+            else {
+                continue;
+            };
+            if *system == view.system && follow_listed(&mut view.filter.components, from, to, *kept)
+            {
+                changed = true;
+            }
         }
         for node in &mut view.nodes {
             let (slash, key) = match node.component.strip_prefix('/') {
@@ -173,6 +204,27 @@ pub fn apply_renames_to_views(
         }
     }
     Ok(changed.then(|| serialize_views(&views)))
+}
+
+/// Follows a relabeled component in a view filter's `components` list: `to`
+/// replaces `from`, or joins it when `kept`. A list already naming `to` only
+/// loses `from`. Returns whether the list changed.
+fn follow_listed(list: &mut Vec<String>, from: &str, to: &str, kept: bool) -> bool {
+    if !list.iter().any(|label| label == from) {
+        return false;
+    }
+    let listed = list.iter().any(|label| label == to);
+    match (kept, listed) {
+        (true, true) => return false,
+        (true, false) => list.push(to.to_owned()),
+        (false, true) => list.retain(|label| label != from),
+        (false, false) => {
+            for label in list.iter_mut().filter(|label| *label == from) {
+                to.clone_into(label);
+            }
+        }
+    }
+    true
 }
 
 // ── The engine ────────────────────────────────────────────────────────────────
@@ -695,6 +747,7 @@ impl Snapshot {
                 });
             }
         }
+        effects.extend(self.filter_components(after));
         for ((owner, from), (_, to)) in self.ports.iter().zip(&after.ports) {
             if from != to
                 && let Some(component) = after.keys.get(*owner)
@@ -718,6 +771,49 @@ impl Snapshot {
             }
         }
         effects.into_iter().collect()
+    }
+
+    /// One [`RenameEffect::FilterComponent`] per label that changed in a
+    /// system's tree (views filter components by label, at any depth).
+    fn filter_components(&self, after: &Self) -> Vec<RenameEffect> {
+        let carried: BTreeSet<(usize, &str)> = (0..after.keys.len())
+            .filter_map(|index| Some((after.system_of(index)?, after.label(index)?)))
+            .collect();
+        let relabeled: BTreeSet<(usize, &str, &str)> = (0..self.keys.len())
+            .filter_map(|index| {
+                let (from, to) = (self.label(index)?, after.label(index)?);
+                (from != to).then_some((after.system_of(index)?, from, to))
+            })
+            .collect();
+        relabeled
+            .into_iter()
+            .filter_map(|(system, from, to)| {
+                Some(RenameEffect::FilterComponent {
+                    system: after.systems.get(system)?.clone(),
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    kept: carried.contains(&(system, from)),
+                })
+            })
+            .collect()
+    }
+
+    /// The label of component `index`: the last segment of its key.
+    fn label(&self, index: usize) -> Option<&str> {
+        self.keys.get(index)?.rsplit('/').next()
+    }
+
+    /// The system whose tree holds component `index`, or `None` for the
+    /// components of definitions.
+    fn system_of(&self, index: usize) -> Option<usize> {
+        let mut current = index;
+        for _ in 0..self.shape.len() {
+            match self.shape.get(current)?.1? {
+                ParentIndex::System(system) => return Some(system),
+                ParentIndex::Component(parent) => current = parent,
+            }
+        }
+        None
     }
 }
 

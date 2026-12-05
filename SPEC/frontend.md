@@ -211,11 +211,17 @@ the same rules, from one engine (`mutation/rename.rs`):
 - **Effects outside the model file** are reported as one list of
   `RenameEffect`s (`renames`), found by comparing the model before and after
   entity by entity: view bindings (`system`), node keys (`node`), `port` and
-  `connection` blocks, and the doc file (`doc`). The open view's state is
+  `connection` blocks, labels in the view filter's `components` list
+  (`filter_component`), and the doc file (`doc`). The open view's state is
   re-keyed in memory; every other view file is rewritten with
-  `apply_renames_to_views`, and `docs/<old>.md` moves to `docs/<new>.md` when
-  the old label is gone and the new one names only the renamed entity (a doc
-  already under the new name is never overwritten).
+  `apply_renames_to_views`, and `<old>.md` anywhere under `docs/` moves to
+  `<new>.md` next to it when the old label is gone and the new one names only
+  the renamed entity (a doc already under the new name is never
+  overwritten).
+- **A view filter's `components` list follows component labels** in the
+  view's system: a relabeled component's new label replaces the old one, or
+  joins it when other components of that system still carry the old label,
+  so the list matches the same components as before.
 - **One undo step** covers the model, the view files and the doc. The MCP
   `rename_*` tools run the same op and follow the same effects on disk.
 

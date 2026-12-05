@@ -114,6 +114,13 @@ export type RenameEffect =
   | { kind: "node"; from: string; to: string }
   | { kind: "port"; component: string; from: string; to: string }
   | { kind: "connection"; system: string; from: string; to: string }
+  | {
+      kind: "filter_component";
+      system: string;
+      from: string;
+      to: string;
+      kept: boolean;
+    }
   | { kind: "doc"; from: string; to: string };
 
 export interface ApplyModelOpResult {
@@ -145,7 +152,8 @@ export function parse_views(hcl: string): ViewDefinition[] {
 }
 
 /** Applies a rename's view effects to one view file: bindings, `node` keys,
- * and the `port` and `connection` blocks under them. `undefined` when the
+ * the `port` and `connection` blocks under them, and the filter's
+ * `components` list. `undefined` when the
  * file names nothing that was renamed (nothing to write). Throws when the
  * view HCL does not parse. */
 export function apply_renames_to_views(

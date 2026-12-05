@@ -1,7 +1,8 @@
 // Follows a `rename_*` model op outside the model file.
 //
 // Every rename reports what it changed outside `main.hcl` as `RenameEffect`s:
-// view bindings, node keys, `port` and `connection` blocks, and the doc file.
+// view bindings, node keys, `port` and `connection` blocks, the filter's
+// `components` list, and the doc files.
 // The open view's in-memory state follows through `renameOpenView` (its own
 // save effect writes it). Every other view file and the doc file follow
 // through `followRenames`, which returns what `unfollowRenames` needs to put
@@ -23,6 +24,10 @@ import {
 type NodeRename = Extract<RenameEffect, { kind: "node" }>;
 type PortRename = Extract<RenameEffect, { kind: "port" }>;
 type ConnectionRename = Extract<RenameEffect, { kind: "connection" }>;
+type FilterComponentRename = Extract<
+  RenameEffect,
+  { kind: "filter_component" }
+>;
 
 function ofKind<K extends RenameEffect["kind"]>(
   renames: readonly RenameEffect[],
@@ -42,6 +47,8 @@ export interface OpenView {
   portPositions: Record<string, Record<string, PortSpot>>;
   visiblePorts: Record<string, string[]>;
   savedConnections: Record<string, StoredConnection>;
+  /** The view filter's `components` list (component labels). */
+  filterComponents: string[];
 }
 
 /** The new key of component `key`, or `key` itself when no rename moved it. */
@@ -135,6 +142,34 @@ export function renameSavedConnections<T>(
   return result;
 }
 
+/** `components` (the filter list of a view over `system`, named after the
+ * rename) following each component relabeled in that system: the new label
+ * replaces the old one, or joins it when other components still carry the
+ * old label. A list already naming the new label only loses the old one. */
+export function renameFilterComponents(
+  components: readonly string[],
+  renames: readonly RenameEffect[],
+  system: string,
+): string[] {
+  let result = [...components];
+  const relabeled: FilterComponentRename[] = ofKind(
+    renames,
+    "filter_component",
+  );
+  for (const { system: holder, from, to, kept } of relabeled) {
+    if (holder !== system || !result.includes(from)) continue;
+    const listed = result.includes(to);
+    if (kept) {
+      if (!listed) result.push(to);
+    } else if (listed) {
+      result = result.filter((label) => label !== from);
+    } else {
+      result = result.map((label) => (label === from ? to : label));
+    }
+  }
+  return result;
+}
+
 /**
  * The open view's state after `renames`: node keys first, then the ports and
  * connections under them (whose effects name the keys and systems after the
@@ -147,6 +182,7 @@ export function renameOpenView(
   system: string,
 ): OpenView {
   const ports: PortRename[] = ofKind(renames, "port");
+  const boundTo = renamedSystem(system, renames);
   const rekeyed = {
     portPositions: renameComponentKeys(view.portPositions, renames),
     visiblePorts: renameComponentKeys(view.visiblePorts, renames),
@@ -159,7 +195,12 @@ export function renameOpenView(
     savedConnections: renameSavedConnections(
       view.savedConnections,
       renames,
-      renamedSystem(system, renames),
+      boundTo,
+    ),
+    filterComponents: renameFilterComponents(
+      view.filterComponents,
+      renames,
+      boundTo,
     ),
   };
 }
@@ -170,19 +211,20 @@ export function renameOpenView(
 export interface FollowedRenames {
   /** The previous content of each view file it rewrote, keyed by path. */
   views: Map<string, string>;
-  /** The doc files it moved. */
+  /** The doc files it moved, by path. */
   docs: { from: string; to: string }[];
 }
 
-const docPath = (label: string): string => `docs/${label}.md`;
+const DOCS_DIR = "docs";
 
 /**
  * Rewrites every view file except `skipPath` (the open view, which the
- * caller re-keys in memory with `renameOpenView`) and moves the doc file a
- * rename asks for. A view that does not parse is left as it is: it is
- * already broken, and the model write this follows has landed. A missing doc
- * has nothing to follow (W018 warns as usual), and an existing doc under the
- * new name is never overwritten.
+ * caller re-keys in memory with `renameOpenView`) and moves the doc files a
+ * rename asks for: `<old>.md` anywhere under `docs/` becomes `<new>.md` next
+ * to it. A view that does not parse is left as it is: it is already broken,
+ * and the model write this follows has landed. A missing doc has nothing to
+ * follow (W018 warns as usual), and an existing doc under the new name is
+ * never overwritten.
  *
  * Lock refusals propagate: the caller handles a lost lock.
  */
@@ -213,8 +255,19 @@ export async function followRenames(
     await fs.writeFile(path, after);
     followed.views.set(path, before);
   }
-  for (const { from, to } of ofKind(renames, "doc")) {
-    if (await moveDoc(fs, from, to)) followed.docs.push({ from, to });
+  const docRenames = ofKind(renames, "doc");
+  if (docRenames.length === 0) return followed;
+  // No docs directory: no doc to move.
+  const docs = await fs.readdir(DOCS_DIR, { recursive: true }).catch(() => []);
+  for (const { from, to } of docRenames) {
+    for (const entry of docs) {
+      if (!entry.isFile() || entry.name !== `${from}.md`) continue;
+      const source = `${DOCS_DIR}/${entry.path}`;
+      const target = `${source.slice(0, -entry.name.length)}${to}.md`;
+      if (await moveDoc(fs, source, target)) {
+        followed.docs.push({ from: source, to: target });
+      }
+    }
   }
   return followed;
 }
@@ -237,7 +290,7 @@ async function moveDoc(
   to: string,
 ): Promise<boolean> {
   try {
-    await fs.rename(docPath(from), docPath(to));
+    await fs.rename(from, to);
     return true;
   } catch (error) {
     if (
