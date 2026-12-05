@@ -224,6 +224,13 @@ block itself is relabeled.
   (use `rename_instance` for those) is an idle refusal.
 - Model and view rewrites are one undo step. The MCP `rename_component` tool
   re-keys every view file on disk.
+- In the Inventory, the definition's name field asks for confirmation first,
+  with the same dialog as a system rename (see below): it lists the
+  placements whose `source` follows (the first five, plus how many more),
+  the bare diagram nodes that are re-keyed and `docs/<definition>.md` when it
+  exists, and what does not follow (links, mentions in documentation text,
+  tools that read the model, and the definition's default diagram
+  `views/<definition>.hcl`, which keeps its file name).
 
 ## Renaming a system
 

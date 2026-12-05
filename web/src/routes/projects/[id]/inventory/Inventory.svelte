@@ -60,7 +60,7 @@
   import DefinitionCard from "./DefinitionCard.svelte";
   import DetailPane from "./DetailPane.svelte";
   import { definitionNameProblem, systemNameProblem } from "./definitionName";
-  import RenameSystemModal from "./RenameSystemModal.svelte";
+  import RenameConfirmModal from "./RenameConfirmModal.svelte";
   import ProtocolCard from "./ProtocolCard.svelte";
   import ProtocolDetailPane from "./ProtocolDetailPane.svelte";
   import { inventoryProtocolHref } from "./protocolLink";
@@ -86,7 +86,8 @@
     InventoryTab,
     preferredViewSystem,
     systemAsDefinition,
-    type SystemRenameImpact,
+    definitionRenameImpact,
+    type RenameRequest,
     systemRenameImpact,
     viewsBoundToSystem,
   } from "./inventory";
@@ -600,7 +601,7 @@
     }
     const mine =
       projectLock.lockedBy !== null && projectLock.lockedBy === projectLock.me;
-    const busy = openCreator !== null || pendingSystemRename !== null;
+    const busy = openCreator !== null || pendingRename !== null;
     if (!shouldReloadForVersion(appliedVersion, current, { mine, busy }))
       return;
     appliedVersion = current;
@@ -774,9 +775,9 @@
   // view-file rewrites and the docs-file move it causes, as a single undo
   // step. After apply the open entity navigates to the new label
   // (`selectedLabel` addresses entities by label); undo puts the model, the
-  // views, the docs file and the selection all back. A system rename asks
-  // for confirmation first (`RenameSystemModal`): its label is part of every
-  // path under it.
+  // views, the docs file and the selection all back. Both ask for
+  // confirmation first (`RenameConfirmModal`): the label is an address other
+  // parts of the project use.
 
   function refuseWhenReadonly(): boolean {
     if (!readonly) return false;
@@ -789,6 +790,9 @@
     );
     return true;
   }
+
+  // The rename waiting for confirmation; `null` keeps the dialog shut.
+  let pendingRename = $state<RenameRequest | null>(null);
 
   async function handleRenameDefinition(newLabel: string): Promise<void> {
     const oldLabel = selectedDefinition?.label;
@@ -805,23 +809,19 @@
       await projectModel.reload();
       return;
     }
-    await runRename(
-      oldLabel,
-      newLabel,
-      { kind: "rename_component", path: oldLabel, newLabel },
-      // No open editable view on this page (the preview is read-only), so
-      // every view file is rewritten here.
-      (fs, result) =>
-        renameComponentsInViewFiles(fs, result.componentRenames ?? [], null),
-    );
+    pendingRename = {
+      kind: "definition",
+      from: oldLabel,
+      to: newLabel,
+      impact: definitionRenameImpact(
+        oldLabel,
+        comps,
+        model?.component_keys() ?? [],
+        projectModel.sources,
+        typeof docContent === "string",
+      ),
+    };
   }
-
-  // The system rename waiting for confirmation; `null` keeps the dialog shut.
-  let pendingSystemRename = $state<{
-    from: string;
-    to: string;
-    impact: SystemRenameImpact;
-  } | null>(null);
 
   async function handleRenameSystem(newLabel: string): Promise<void> {
     const oldLabel = selectedDefinition?.label;
@@ -836,7 +836,8 @@
       await projectModel.reload();
       return;
     }
-    pendingSystemRename = {
+    pendingRename = {
+      kind: "system",
       from: oldLabel,
       to: newLabel,
       impact: systemRenameImpact(
@@ -848,14 +849,27 @@
     };
   }
 
-  async function confirmSystemRename(): Promise<void> {
-    const request = pendingSystemRename;
-    pendingSystemRename = null;
+  async function confirmRename(): Promise<void> {
+    const request = pendingRename;
+    pendingRename = null;
     if (request === null || refuseWhenReadonly()) return;
+    const { from, to } = request;
+    if (request.kind === "definition") {
+      await runRename(
+        from,
+        to,
+        { kind: "rename_component", path: from, newLabel: to },
+        // No open editable view on this page (the preview is read-only), so
+        // every view file is rewritten here.
+        (fs, result) =>
+          renameComponentsInViewFiles(fs, result.componentRenames ?? [], null),
+      );
+      return;
+    }
     await runRename(
-      request.from,
-      request.to,
-      { kind: "rename_system", path: request.from, newLabel: request.to },
+      from,
+      to,
+      { kind: "rename_system", path: from, newLabel: to },
       // Re-binds the views and re-keys their nodes in one pass per file.
       (fs, result) =>
         renameSystemsInViewFiles(
@@ -1497,10 +1511,10 @@
       oncreate={(label) => void handleSystemCreate(label)}
       onclose={() => (openCreator = null)}
     />
-    <RenameSystemModal
-      request={pendingSystemRename}
-      onconfirm={confirmSystemRename}
-      onclose={() => (pendingSystemRename = null)}
+    <RenameConfirmModal
+      request={pendingRename}
+      onconfirm={confirmRename}
+      onclose={() => (pendingRename = null)}
     />
     <CreateProtocolModal
       isOpen={openCreator === "protocol"}

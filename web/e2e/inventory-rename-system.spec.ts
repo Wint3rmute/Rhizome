@@ -68,12 +68,12 @@ test("renaming a system from Inventory is confirmed, rewrites the model and view
   await expect(
     page.getByTestId("inventory-definition-name-error"),
   ).toContainText("already exists");
-  await expect(page.getByTestId("rename-system-modal")).toHaveCount(0);
+  await expect(page.getByTestId("rename-confirm-modal")).toHaveCount(0);
 
   // A free name asks first, naming what follows; Cancel writes nothing.
   await name.fill("house");
   await name.press("Enter");
-  const modal = page.getByTestId("rename-system-modal");
+  const modal = page.getByTestId("rename-confirm-modal");
   await expect(modal).toBeVisible();
   await expect(page.getByTestId("rename-system-views")).toContainText(
     "views/home.hcl",
@@ -81,7 +81,7 @@ test("renaming a system from Inventory is confirmed, rewrites the model and view
   await expect(page.getByTestId("rename-system-components")).toContainText(
     "2 placed components",
   );
-  await expect(page.getByTestId("rename-system-default-view")).toContainText(
+  await expect(page.getByTestId("rename-default-view")).toContainText(
     "views/house.hcl",
   );
   await modal.getByRole("button", { name: "Cancel" }).click();
@@ -93,7 +93,7 @@ test("renaming a system from Inventory is confirmed, rewrites the model and view
   // dialog; Rename has focus, so a second Enter confirms.
   await name.fill("house");
   await name.press("Enter");
-  const confirm = page.getByTestId("rename-system-confirm");
+  const confirm = page.getByTestId("rename-confirm");
   await expect(confirm).toBeFocused();
   expect(await file(page, "main.hcl")).toBe(modelBefore);
   await page.keyboard.press("Enter");

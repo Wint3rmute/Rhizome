@@ -109,7 +109,7 @@ const componentTargets: readonly [RegExp, string][] = [
     /^diagrams-(createcomponentmodal|deleteconnectionmodal|embeddiagrambutton|newconnectionmodal|newviewmodal)--/,
     dialog,
   ],
-  [/^inventory-renamesystemmodal--/, dialog],
+  [/^inventory-renameconfirmmodal--/, dialog],
   [/^diagrams-contextmenu--/, '[data-testid="context-menu"]'],
   [/^diagrams-diagramtoolbar--/, toolbar],
   [/^components-toastcontainer--/, "div:has(> .toast-card)"],

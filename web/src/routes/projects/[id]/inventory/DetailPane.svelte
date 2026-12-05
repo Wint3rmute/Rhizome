@@ -78,8 +78,8 @@
     /** Delete the shown entity from the system model. */
     ondelete: () => Promise<void>;
     /**
-     * Rename the shown definition or system in the system model (a system
-     * rename asks for confirmation first, see `RenameSystemModal`). Omitted
+     * Rename the shown definition or system in the system model (the page
+     * asks for confirmation first, see `RenameConfirmModal`). Omitted
      * leaves the header read-only, mirroring the Connection Inspector's
      * disabled-when-no-handler pattern.
      */
@@ -342,7 +342,7 @@
             aria-label={isSystem ? "System name" : "Definition name"}
             title={isSystem
               ? "Rename the system (Enter to review, Escape to cancel)"
-              : "Rename the definition (Enter to save, Escape to cancel)"}
+              : "Rename the definition (Enter to review, Escape to cancel)"}
             aria-invalid={nameError !== null}
             data-testid="inventory-definition-name-input"
           />

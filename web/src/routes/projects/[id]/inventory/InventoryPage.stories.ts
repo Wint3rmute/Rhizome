@@ -1000,9 +1000,10 @@ export const RenameDefinitionNameTaken: Story = {
   },
 };
 
-// A free name commits on Enter (trimmed); the model, the sources and the
-// selection follow it. `controller` is instanced in `demo-system`, so the
-// rewrite covers the definition block and every `source` that names it.
+// A free name asks for confirmation on Enter (trimmed), listing the
+// placements; Rename commits, and the model, the sources and the selection
+// follow it. `controller` is instanced in `demo-system`, so the rewrite
+// covers the definition block and every `source` that names it.
 export const RenameDefinitionCommits: Story = {
   tags: ["no-vrt"],
   args: { requestedLabel: "controller" },
@@ -1017,9 +1018,14 @@ export const RenameDefinitionCommits: Story = {
     await userEvent.type(name, "draft{Escape}");
     await expect(name).toHaveValue("controller");
 
-    // Enter commits a free name, trimmed.
+    // Enter asks first; Rename commits the trimmed name.
     await userEvent.clear(name);
     await userEvent.type(name, " controller-new {Enter}");
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(
+      await page.findByTestId("rename-definition-placements"),
+    ).toHaveTextContent("demo-system/controller");
+    await userEvent.click(page.getByTestId("rename-confirm"));
 
     const readModel = async (): Promise<string> =>
       await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile("main.hcl");
@@ -1034,6 +1040,13 @@ export const RenameDefinitionCommits: Story = {
     await expect(
       await canvas.findByDisplayValue("controller-new"),
     ).toBeTruthy();
+
+    // Later stories share the seeded project: put its model back (the
+    // loader rewrites the view files itself).
+    await openProjectFs(projectStore, SEEDED_PROJECT_ID).writeFile(
+      "main.hcl",
+      INVENTORY_HCL,
+    );
   },
 };
 
@@ -1053,7 +1066,7 @@ export const RenameSystemNameTaken: Story = {
     await expect(
       await canvas.findByTestId("inventory-definition-name-error"),
     ).toHaveTextContent("A system named “aux-system” already exists.");
-    await expect(canvas.queryByTestId("rename-system-modal")).toBeNull();
+    await expect(canvas.queryByTestId("rename-confirm-modal")).toBeNull();
     const hcl = await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile(
       "main.hcl",
     );
@@ -1083,12 +1096,12 @@ export const RenameSystemConfirms: Story = {
       page.getByTestId("rename-system-components"),
     ).toHaveTextContent("placed components");
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
-    await expect(page.queryByTestId("rename-system-modal")).toBeNull();
+    await expect(page.queryByTestId("rename-confirm-modal")).toBeNull();
     await expect(await readModel()).toContain('system "demo-system"');
 
     await userEvent.clear(name);
     await userEvent.type(name, "lab{Enter}");
-    await userEvent.click(await page.findByTestId("rename-system-confirm"));
+    await userEvent.click(await page.findByTestId("rename-confirm"));
     await waitFor(async () => {
       await expect(await readModel()).toContain('system "lab"');
     });
