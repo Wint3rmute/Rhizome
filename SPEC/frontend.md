@@ -337,8 +337,7 @@ compiled model and writes nothing.
 - **Rows.** The scope's ports with `external = true`, one row each. Ports that
   are not external are internal and never listed, and neither are the
   interfaces of the scope's children. Columns: port, protocol, role, the
-  components wired to it, the connections that realize it (`realized_by`),
-  required/optional, tags and warnings.
+  components wired to it, required/optional, tags and warnings.
 - **Connected to.** The other end of every connection that touches the port
   from outside the scope. A delegation edge (the other end is inside the
   scope) is not a peer: the detail names the inner port the interface
@@ -355,7 +354,12 @@ compiled model and writes nothing.
   adds a chapter, a chip's `x` removes it, and the last one stays); the chips
   after them are filter terms: `tag:`, `protocol:`, `role:`, `peer:` or free text.
   Terms on one field are alternatives, terms on different fields all hold.
-  The filters apply to every chapter.
+  The filters apply to every chapter. Enter takes the highlighted completion
+  (typed text is used as written only when nothing is offered for it), and
+  Backspace in the empty field removes the newest chip. The filter expression
+  is remembered in `localStorage` (`rhizome-interfaces-filters:v1`), so it
+  survives page switches and reloads; filters in the address win and replace
+  it.
 - **Group by** none, protocol or peer. Grouping by peer lists an interface
   under each component it is wired to.
 - **Details** open in place on a row: wiring, warnings and the messages and

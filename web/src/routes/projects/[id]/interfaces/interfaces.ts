@@ -50,8 +50,6 @@ export interface IfaceConnection {
   toPort: string | undefined;
   /** Edge between a component's own port and one of its children's. */
   isDelegation: boolean;
-  /** Labels of the connections that realize this one. */
-  realizedBy: string[];
   /** The connection's block in the sources, when the compiler reports one. */
   location?: SourceSpot | undefined;
 }
@@ -104,8 +102,6 @@ export interface InterfaceRow {
   peers: Peer[];
   /** Inner component and port the interface is delegated to, if any. */
   delegatedTo: { key: string; port: string } | undefined;
-  /** Labels of the connections that realize the wires on this port. */
-  realizedBy: string[];
   warnings: RowWarning[];
 }
 
@@ -194,7 +190,6 @@ export function interfaceRows(
     .map((port) => {
       const peers: Peer[] = [];
       let delegatedTo: InterfaceRow["delegatedTo"];
-      const realizedBy: string[] = [];
       for (const conn of connections) {
         const ends = [
           {
@@ -221,9 +216,6 @@ export function interfaceRows(
               connection: conn.label,
               location: conn.location,
             });
-            for (const label of conn.realizedBy) {
-              if (!realizedBy.includes(label)) realizedBy.push(label);
-            }
           }
         }
       }
@@ -282,7 +274,6 @@ export function interfaceRows(
         status,
         peers,
         delegatedTo,
-        realizedBy,
         warnings,
       };
     });
@@ -463,4 +454,29 @@ export function writeState(state: InterfacesState): URLSearchParams {
   for (const filter of state.filters) params.append("f", formatFilter(filter));
   if (state.group !== "none") params.set("group", state.group);
   return params;
+}
+
+// ── Remembered filters ────────────────────────────────────────────────────
+
+/** Where the page keeps the filter expression between visits. */
+export const FILTERS_STORAGE_KEY = "rhizome-interfaces-filters:v1";
+
+export function serializeFilters(filters: readonly Filter[]): string {
+  return JSON.stringify(filters.map(formatFilter));
+}
+
+/** Reads what `serializeFilters` wrote; anything else (nothing stored, a hand
+ * edit, an older format) reads as no filters. */
+export function parseStoredFilters(raw: string | null): Filter[] {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === "string")
+      .map(parseFilter)
+      .filter((f): f is Filter => f !== null);
+  } catch {
+    return [];
+  }
 }
