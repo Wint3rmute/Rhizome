@@ -55,6 +55,8 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
       key,
       label: component.label,
       fullName: component.full_name ?? "",
+      icon: data.get(key)?.icon ?? "",
+      color: data.get(key)?.color ?? "default",
       isDefinition,
       ports: ports.map((p) => ({
         label: p.label,

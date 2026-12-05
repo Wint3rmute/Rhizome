@@ -58,6 +58,8 @@ protocol "telemetry" {
 
 component "flight-controller" {
   full_name = "Main flight computer"
+  icon      = "computer"
+  color     = "violet"
   tags      = ["electronics"]
   leaf      = true
 
@@ -192,6 +194,10 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     const rows = await canvas.findAllByTestId("interface-row");
     await expect(rows).toHaveLength(4);
+    // The header carries the component's own icon, in its model colour.
+    const icon = canvas.getByTestId("interfaces-scope-icon");
+    await expect(icon).toHaveAttribute("data-icon", "computer");
+    await expect(icon.style.color).toBe("var(--violet)");
     // The internal debug port is not part of the boundary.
     await expect(canvas.queryByText("swd")).not.toBeInTheDocument();
     await expect(

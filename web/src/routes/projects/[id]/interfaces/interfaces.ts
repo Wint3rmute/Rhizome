@@ -24,6 +24,10 @@ export interface IfaceComponent {
   key: string;
   label: string;
   fullName: string;
+  /** Lucide icon name from the model, empty when it has none. */
+  icon: string;
+  /** Model colour name, `default` when it has none. */
+  color: string;
   /** Top-level definitions have no counterparties: their ports are a contract. */
   isDefinition: boolean;
   ports: IfacePort[];
