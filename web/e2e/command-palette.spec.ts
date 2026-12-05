@@ -495,14 +495,14 @@ test("arrow keys move the highlight and wrap around", async ({ page }) => {
 
   await page.keyboard.press("Control+k");
   const rows = page.getByTestId(PALETTE).getByTestId("command-palette-option");
-  const count = await rows.count();
-  expect(count).toBeGreaterThan(1);
+  await expect.poll(() => rows.count()).toBeGreaterThan(1);
 
   // The first row starts highlighted, so pressing up from it wraps to the
-  // last one rather than to nothing.
+  // last one rather than to nothing. `last()` rather than an index from a
+  // one-off count: sections can still be filling in when the palette opens.
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
-  await expect(rows.nth(count - 1)).toHaveAttribute("aria-selected", "true");
+  await expect(rows.last()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowDown");
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
 });
