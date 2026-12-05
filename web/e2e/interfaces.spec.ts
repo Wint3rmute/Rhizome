@@ -81,6 +81,21 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
 
   // A component with nothing to list starts closed, and opens on request to
   // say why.
+  // Backspace in the empty field removes the newest chip, scope chips
+  // included: first esc, leaving the flight controller.
+  await bar.press("Backspace");
+  await expect(page.getByTestId("scope-chip")).toHaveCount(1);
+  await expect(page.getByTestId("scope-chip")).toContainText(
+    "flight-controller",
+  );
+  // ...and never the last one.
+  await bar.press("Backspace");
+  await expect(page.getByTestId("scope-chip")).toHaveCount(1);
+  await bar.fill("esc");
+  await page
+    .getByRole("option", { name: /drone\/esc/ })
+    .first()
+    .click();
   await page
     .getByRole("button", { name: /Remove .*flight-controller from the scope/ })
     .click();
