@@ -69,8 +69,10 @@ jobs:
 
   # The shipped `rhizome` binary with the frontend embedded (nix/backend.nix),
   # the same derivation the docker image wraps. e2e tests run against it.
+  # This is the only job that builds the server (rust.yml used to build it a
+  # second time). It does not wait for `wasm`: the derivation builds its own
+  # wasm inside Nix, so starting right away keeps it off e2e's critical path.
   build:
-    needs: wasm
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
