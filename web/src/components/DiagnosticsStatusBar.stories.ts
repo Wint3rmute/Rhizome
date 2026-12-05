@@ -4,6 +4,7 @@ import type { ResolvedPathname } from "$app/types";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import DiagnosticsStatusBar from "./DiagnosticsStatusBar.svelte";
 import { forgetDiagnosticsLayout } from "./modular_ui/diagnosticsLayout";
+import { projectLock } from "../collab/projectLock.svelte";
 import { netActivity } from "../netActivity";
 
 type StoryDiagnostic = Pick<DiagnosticJS, "code" | "message"> & {
@@ -460,5 +461,58 @@ export const ResizablePanel: Story = {
     // Re-query: the panel is inside an `{#if expanded}`, so hiding destroyed
     // the node — the reference captured above is detached, not hidden.
     await expect(canvas.getByTestId("diagnostics-panel")).toBeVisible();
+  },
+};
+
+// A locked project shows who holds it in the bottom bar. Opted out of VRT:
+// like ProjectOpen, the project (and the lock) is seeded in the test
+// runner, while the static VRT build would capture a plain navbar.
+export const LockedProject: Story = {
+  args: { diagnostics: [] },
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    projectLock.me = "alice";
+    projectLock.lockedBy = "bob";
+    try {
+      const canvas = within(canvasElement);
+      const badge = await canvas.findByTestId("lock-badge");
+      await userEvent.click(within(badge).getByRole("button"));
+      await expect(
+        await canvas.findByText(/Locked by bob/),
+      ).toBeInTheDocument();
+      // Someone else's lock cannot be freed here: no unlock affordance.
+      await expect(
+        canvas.queryByRole("button", { name: "Unlock" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      projectLock.stop();
+    }
+  },
+};
+
+// While holding the lock, the menu offers an immediate unlock next to
+// Rename — a DaisyUI warning button, so it reads as the destructive action
+// without shouting in either theme.
+export const LockedByMe: Story = {
+  args: { diagnostics: [] },
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    projectLock.me = "alice";
+    projectLock.lockedBy = "alice";
+    try {
+      const canvas = within(canvasElement);
+      const badge = await canvas.findByTestId("lock-badge");
+      // Open the holder menu first: the Unlock action lives inside the
+      // dropdown, like Rename.
+      await userEvent.click(within(badge).getByRole("button"));
+      await expect(
+        await canvas.findByText(/Locked by you/),
+      ).toBeInTheDocument();
+      const unlock = await canvas.findByRole("button", { name: "Unlock" });
+      await expect(unlock).toBeInTheDocument();
+      await expect(unlock.className).toContain("btn-warning");
+    } finally {
+      projectLock.stop();
+    }
   },
 };
