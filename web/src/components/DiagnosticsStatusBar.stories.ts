@@ -474,7 +474,9 @@ export const LockedProject: Story = {
   beforeEach: () => {
     projectLock.me = "alice";
     projectLock.lockedBy = "bob-the-builder@construction-site.example.com";
-    return () => projectLock.stop();
+    return () => {
+      projectLock.stop();
+    };
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
