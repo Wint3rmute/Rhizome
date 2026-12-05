@@ -23,6 +23,8 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/__screenshots__/{arg}{ext}",
   retries: 0,
   fullyParallel: true,
+  // CI runners have 4 cores; Playwright's default is half of them.
+  workers: process.env.CI ? 4 : undefined,
   reporter: [
     ["list"],
     ["./vrt/galleryReporter.ts", { outputDir: "vrt-report" }],
@@ -73,9 +75,10 @@ export default defineConfig({
     // Live app for landing-background screenshots (vrt/backgrounds.spec.ts).
     // Playwright starts both servers; stories.spec.ts keeps using baseURL
     // (storybook), backgrounds.spec.ts talks to APP_URL below explicitly.
-    // Same `vite dev` the e2e suite uses, so example seeding via the UI works.
+    // Same production build the e2e suite uses, so example seeding via the UI
+    // works (and loads far faster than `vite dev`).
     {
-      command: "npm run dev -- --port 5199 --host 127.0.0.1",
+      command: "npm run build:e2e && node e2e/serve.ts build-e2e 5199",
       url: "http://127.0.0.1:5199",
       reuseExistingServer: true,
       timeout: 120000,
