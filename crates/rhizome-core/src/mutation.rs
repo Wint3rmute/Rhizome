@@ -227,6 +227,11 @@ pub enum ModelOp {
     /// with it.
     #[serde(rename = "delete_protocol")]
     DeleteProtocol { path: String },
+    /// Rename a top-level protocol (bare label) and rewrite every port
+    /// `protocol` and `encapsulates` entry that names it.
+    #[serde(rename = "rename_protocol")]
+    #[serde(rename_all = "camelCase")]
+    RenameProtocol { path: String, new_label: String },
 }
 
 /// Options for [`ModelOp::AddDefinition`] / definition-mode creates.
@@ -520,6 +525,10 @@ pub enum LoggedAction {
     /// A protocol was deleted.
     #[serde(rename = "delete_protocol")]
     DeleteProtocol { path: String },
+    /// A protocol was renamed (ports and `encapsulates` naming it follow).
+    #[serde(rename = "rename_protocol")]
+    #[serde(rename_all = "camelCase")]
+    RenameProtocol { path: String, new_label: String },
 }
 
 // ── Outcome types ─────────────────────────────────────────────────────────────
@@ -864,6 +873,7 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
         ModelOp::RenameInstance { .. }
         | ModelOp::RenameComponent { .. }
         | ModelOp::RenameSystem { .. }
+        | ModelOp::RenameProtocol { .. }
         | ModelOp::RenamePort { .. }
         | ModelOp::RenameConnection { .. } => rename::rename(raw, op),
         ModelOp::UpdateComponent { path, patch } => update_component(raw, path, patch),
@@ -1884,6 +1894,7 @@ mod tests {
             r#"{"kind":"add_protocol","label":"spi","options":{"full_name":"x","tags":["t"],"roles":["provider"],"leaf":true,"encapsulates":["p"]}}"#,
             r#"{"kind":"update_protocol","path":"spi","patch":{"full_name":"x","tags":[],"roles":[],"leaf":false,"encapsulates":[]}}"#,
             r#"{"kind":"delete_protocol","path":"spi"}"#,
+            r#"{"kind":"rename_protocol","path":"spi","newLabel":"i2c"}"#,
         ];
         for json in cases {
             op(json);

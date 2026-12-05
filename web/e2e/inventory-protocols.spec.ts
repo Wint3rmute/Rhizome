@@ -49,10 +49,8 @@ async function openProtocol(
 ): Promise<void> {
   await page.goto(`/projects/${id}/inventory?tab=protocols&protocol=${label}`);
   await expect(
-    page.getByTestId("protocol-detail-pane").getByRole("heading", {
-      name: label,
-    }),
-  ).toBeVisible();
+    page.getByTestId("protocol-detail-pane").getByLabel("Protocol name"),
+  ).toHaveValue(label);
 }
 
 test("adding a protocol writes it to the model and opens it", async ({
@@ -159,6 +157,74 @@ test("an encapsulates cycle is refused with a toast and writes nothing", async (
   expect(await modelFile(page)).toBe(before);
 });
 
+test("renaming a protocol rewrites its ports and carriers, with undo", async ({
+  page,
+}) => {
+  const id = await seededProject(page, "E2E protocols rename");
+  // `bus` carries `power`, so a port and a protocol both name it.
+  await openProtocol(page, id, "bus");
+  const pane = page.getByTestId("protocol-detail-pane");
+  await pane.getByLabel("Add a protocol").fill("power");
+  await pane.getByTestId("protocol-encapsulates-option").click();
+  await expect
+    .poll(() => modelFile(page), { timeout: 10_000 })
+    .toMatch(/encapsulates\s*=\s*\["power"\]/);
+  const before = await modelFile(page);
+
+  await openProtocol(page, id, "power");
+  const name = pane.getByLabel("Protocol name");
+
+  // A taken name shows under the field and writes nothing.
+  await name.fill("bus");
+  await name.press("Enter");
+  await expect(pane.getByTestId("protocol-name-error")).toHaveText(
+    "A protocol named “bus” already exists.",
+  );
+  expect(await modelFile(page)).toBe(before);
+
+  // Escape puts the current name back.
+  await name.fill("draft");
+  await name.press("Escape");
+  await expect(name).toHaveValue("power");
+
+  // A free name asks first, listing what follows; Cancel writes nothing.
+  await name.fill("dc");
+  await name.press("Enter");
+  const dialog = page.getByTestId("rename-confirm-modal");
+  await expect(dialog.getByTestId("rename-protocol-ports")).toContainText(
+    "battery · out",
+  );
+  await expect(dialog.getByTestId("rename-protocol-carriers")).toContainText(
+    "bus",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await modelFile(page)).toBe(before);
+
+  // Confirmed, the port, the carrier and the URL follow.
+  await name.fill("dc");
+  await name.press("Enter");
+  await page.getByTestId("rename-confirm").click();
+  await expect(page).toHaveURL(
+    `/projects/${id}/inventory?tab=protocols&protocol=dc`,
+  );
+  await expect(name).toHaveValue("dc");
+  await expect
+    .poll(() => modelFile(page), { timeout: 10_000 })
+    .toContain('protocol "dc"');
+  const renamed = await modelFile(page);
+  expect(renamed).toMatch(/protocol\s*=\s*"dc"/);
+  expect(renamed).toMatch(/encapsulates\s*=\s*\["dc"\]/);
+  expect(renamed).not.toContain('"power"');
+
+  // One undo puts the model and the selection back.
+  await page.keyboard.press("Control+z");
+  await expect(page).toHaveURL(
+    `/projects/${id}/inventory?tab=protocols&protocol=power`,
+  );
+  await expect.poll(() => modelFile(page), { timeout: 10_000 }).toBe(before);
+});
+
 test("a used protocol cannot be deleted until its usages are removed", async ({
   page,
 }) => {
@@ -219,10 +285,8 @@ test("the protocol deep link survives a reload, and an unknown label is ignored"
     "true",
   );
   await expect(
-    page.getByTestId("protocol-detail-pane").getByRole("heading", {
-      name: "bus",
-    }),
-  ).toBeVisible();
+    page.getByTestId("protocol-detail-pane").getByLabel("Protocol name"),
+  ).toHaveValue("bus");
 
   await page.goto(`/projects/${id}/inventory?tab=protocols&protocol=nope`);
   await expect(page.getByRole("tab", { name: "Protocols" })).toHaveAttribute(

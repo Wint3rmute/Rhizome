@@ -4,7 +4,7 @@
 // Deliberately dependency-free so the logic is unit-testable in isolation and
 // reusable by both the page component and its Storybook stories.
 
-import type { ProtocolData } from "../../../../modelView";
+import type { ProtocolData, ProtocolUsage } from "../../../../modelView";
 
 /** Where a component's default (per-component) diagram lives in the VFS. */
 export const DEFAULT_VIEW_DIR = "views";
@@ -345,6 +345,29 @@ export function definitionRenameImpact(
   };
 }
 
+/** What follows a protocol rename: everything in the model naming it.
+ * Views and docs never name a protocol. */
+export interface ProtocolRenameImpact {
+  /** Ports whose `protocol` names it, as `definition · port`. */
+  ports: string[];
+  /** Protocols that list it in `encapsulates`. */
+  carriers: string[];
+  hasDocs: false;
+  defaultView: null;
+}
+
+/** The impact of renaming a protocol, from its `protocolUsage`. */
+export function protocolRenameImpact(
+  usage: Pick<ProtocolUsage, "ports" | "listedBy">,
+): ProtocolRenameImpact {
+  return {
+    ports: usage.ports.map((p) => `${p.componentLabel} · ${p.portLabel}`),
+    carriers: [...usage.listedBy],
+    hasDocs: false,
+    defaultView: null,
+  };
+}
+
 /** A rename waiting for confirmation (`RenameConfirmModal`). */
 export type RenameRequest =
   | { kind: "system"; from: string; to: string; impact: SystemRenameImpact }
@@ -353,6 +376,12 @@ export type RenameRequest =
       from: string;
       to: string;
       impact: DefinitionRenameImpact;
+    }
+  | {
+      kind: "protocol";
+      from: string;
+      to: string;
+      impact: ProtocolRenameImpact;
     };
 
 /** Case-insensitive substring match of `query` against a definition's label,

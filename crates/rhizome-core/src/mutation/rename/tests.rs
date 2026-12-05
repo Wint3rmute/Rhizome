@@ -10,9 +10,14 @@ use crate::mutation::{MutationResult, mutate_to_hcl};
 use crate::{Diagnostic, compile, parse_views};
 
 /// `home` places a `pair` (with a nested `cell`) and two `box`es, wired with
-/// relative and absolute endpoints and an absolute `realized_by`.
+/// relative and absolute endpoints and an absolute `realized_by`. The `box`
+/// ports speak `wire`, which `frame` encapsulates.
 const MODEL: &str = r#"
 protocol "wire" {}
+
+protocol "frame" {
+  encapsulates = ["wire"]
+}
 
 component "box" {
   leaf = true
@@ -185,6 +190,10 @@ fn connection(scope_path: &str, label: &str, new_label: &str) -> ModelOp {
     }))
 }
 
+fn protocol(path: &str, new_label: &str) -> ModelOp {
+    op(json!({"kind": "rename_protocol", "path": path, "newLabel": new_label}))
+}
+
 fn op(json: serde_json::Value) -> ModelOp {
     serde_json::from_value(json).expect("op JSON must parse")
 }
@@ -263,7 +272,7 @@ struct Case {
     noun: &'static str,
 }
 
-fn cases() -> [Case; 5] {
+fn cases() -> [Case; 6] {
     [
         Case {
             rename: |l| system("home", l),
@@ -299,6 +308,13 @@ fn cases() -> [Case; 5] {
             taken: "absolute",
             block: "connection",
             noun: "connection",
+        },
+        Case {
+            rename: |l| protocol("wire", l),
+            label: "wire",
+            taken: "frame",
+            block: "protocol",
+            noun: "protocol",
         },
     ]
 }
@@ -367,6 +383,10 @@ fn addresses_naming_nothing_of_the_kind_are_idle() {
         connection("nope", "direct", "x"),
         connection("home", "nope", "x"),
         connection("away/b", "direct", "x"),
+        protocol("nope", "x"),
+        protocol("box", "x"),
+        protocol("home/p", "x"),
+        protocol("", "x"),
     ] {
         let result = try_apply(MODEL, &op).expect("idle, not an error");
         assert!(!result.applied, "{op:?}");
@@ -383,6 +403,7 @@ fn ops_and_logged_actions_use_the_action_log_shape() {
         json!({"kind": "rename_instance", "path": "home/p", "newLabel": "q"}),
         json!({"kind": "rename_port", "component": "box", "label": "x", "newLabel": "z"}),
         json!({"kind": "rename_connection", "scopePath": "home", "label": "direct", "newLabel": "z"}),
+        json!({"kind": "rename_protocol", "path": "wire", "newLabel": "bus"}),
     ];
     for case in cases {
         let result = apply(MODEL, &op(case.clone()));
@@ -743,6 +764,40 @@ fn a_delegation_edge_can_be_renamed() {
     );
     assert!(hcl.contains(r#"connection "front""#), "{hcl}");
     assert_eq!(diagnostic_codes(&hcl), diagnostic_codes(WEATHER));
+}
+
+// ── Protocols ─────────────────────────────────────────────────────────────────
+
+#[test]
+fn a_protocol_rename_rewrites_ports_and_encapsulates() {
+    let result = apply(MODEL, &protocol("wire", "bus"));
+    // Views and docs never name a protocol.
+    assert_eq!(result.renames, []);
+    let hcl = result.hcl.expect("hcl");
+    assert!(hcl.contains(r#"protocol "bus""#), "{hcl}");
+    assert_eq!(hcl.matches(r#"= "bus""#).count(), 2, "{hcl}");
+    assert!(hcl.contains(r#"["bus"]"#), "{hcl}");
+    assert!(!hcl.contains("wire"), "{hcl}");
+}
+
+#[test]
+fn a_protocol_rename_keeps_the_example_valid() {
+    // The resolver only warns about an unknown protocol (`W014`, `W022`), so
+    // a missed reference would land silently: the diagnostics must not move.
+    let hcl = renamed_hcl(WEATHER, &protocol("rest", "http-api"));
+    assert!(hcl.contains(r#"protocol "http-api""#), "{hcl}");
+    assert!(!hcl.contains(r#""rest""#), "{hcl}");
+    assert_eq!(diagnostic_codes(&hcl), diagnostic_codes(WEATHER));
+}
+
+#[test]
+fn protocol_users_name_ports_and_carriers_but_not_the_protocol_itself() {
+    let raw = crate::parse::parse_file(MODEL, std::path::Path::new("main.hcl")).expect("parses");
+    assert_eq!(
+        protocol_users(&raw, "wire"),
+        ["port `x` of `box`", "port `y` of `box`", "protocol `frame`"]
+    );
+    assert_eq!(protocol_users(&raw, "frame"), Vec::<String>::new());
 }
 
 // ── Views ─────────────────────────────────────────────────────────────────────

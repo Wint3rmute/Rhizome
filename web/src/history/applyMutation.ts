@@ -131,7 +131,10 @@ export type ModelMutationOp =
     }
   | { kind: "add_protocol"; label: string; options?: ProtocolPatch }
   | { kind: "update_protocol"; path: string; patch: ProtocolPatch }
-  | { kind: "delete_protocol"; path: string };
+  | { kind: "delete_protocol"; path: string }
+  // Renames a protocol and rewrites every port `protocol` and `encapsulates`
+  // entry naming it.
+  | { kind: "rename_protocol"; path: string; newLabel: string };
 
 export interface ApplyMutationResult {
   applied: boolean;

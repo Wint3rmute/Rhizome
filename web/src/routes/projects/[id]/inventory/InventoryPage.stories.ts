@@ -880,7 +880,7 @@ export const ProtocolDetail: Story = {
       await canvas.findByRole("button", { name: /power/i }),
     );
     const pane = within(await canvas.findByTestId("protocol-detail-pane"));
-    await expect(pane.getByRole("heading", { name: "power" })).toBeTruthy();
+    await expect(pane.getByLabelText("Protocol name")).toHaveValue("power");
     await expect(pane.getByLabelText("Full name")).toHaveValue(
       "DC power delivery",
     );

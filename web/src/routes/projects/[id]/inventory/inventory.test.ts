@@ -20,6 +20,7 @@ import {
   protocolInventoryQuery,
   systemAsDefinition,
   definitionRenameImpact,
+  protocolRenameImpact,
   systemRenameImpact,
   viewsBoundToSystem,
 } from "./inventory";
@@ -449,6 +450,28 @@ describe("protocolInventoryQuery", () => {
     expect(protocolInventoryQuery("a b/c")).toBe(
       "?tab=protocols&protocol=a%20b%2Fc",
     );
+  });
+});
+
+describe("protocolRenameImpact", () => {
+  it("lists the ports and carriers that follow, and never docs or views", () => {
+    expect(
+      protocolRenameImpact({
+        ports: [
+          {
+            componentKey: "battery",
+            componentLabel: "battery",
+            portLabel: "out",
+          },
+        ],
+        listedBy: ["bus"],
+      }),
+    ).toEqual({
+      ports: ["battery · out"],
+      carriers: ["bus"],
+      hasDocs: false,
+      defaultView: null,
+    });
   });
 });
 
