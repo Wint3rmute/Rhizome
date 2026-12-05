@@ -53,6 +53,7 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-interfaces--default": { themes: BOTH },
   "pages-interfaces--warning-detail": { themes: LIGHT },
   "pages-interfaces--no-protocol-specified": { themes: LIGHT },
+  "pages-interfaces--chapter-with-nothing-to-list": { themes: LIGHT },
   "pages-inventory--add-protocol-opens-creation-modal": {
     themes: LIGHT,
     target: dialog,
