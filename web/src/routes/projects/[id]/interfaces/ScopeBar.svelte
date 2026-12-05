@@ -158,13 +158,41 @@
     }
   }
 
+  // S focuses the bar from anywhere on the page, so a reader can start typing
+  // a query straight away. Not while typing elsewhere, with a modifier held
+  // (Ctrl+S and friends stay the browser's), or while a dialog is open.
+  function isEditable(target: EventTarget | null): boolean {
+    return (
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.closest("input, textarea, select, [contenteditable]") !== null)
+    );
+  }
+
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "s" && event.key !== "S") return;
+    if (event.defaultPrevented || event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (isEditable(event.target)) return;
+    if (document.querySelector('[role="dialog"], dialog[open]') !== null) {
+      return;
+    }
+    event.preventDefault();
+    input?.focus();
+  }
+
+  let focused = $state(false);
+
   function onblur(): void {
+    focused = false;
     clearTimeout(blurTimer);
     blurTimer = setTimeout(() => {
       open = false;
     }, 120);
   }
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 <div class="scope-bar flex flex-wrap items-stretch gap-x-6 gap-y-2 px-4 py-3">
   <div class="relative min-w-[320px] flex-1">
@@ -240,7 +268,9 @@
           : undefined}
         autocomplete="off"
         spellcheck="false"
+        aria-keyshortcuts="s"
         onfocus={() => {
+          focused = true;
           clearTimeout(blurTimer);
           open = true;
         }}
@@ -254,6 +284,15 @@
         {onkeydown}
         {onblur}
       />
+      {#if !focused && draft === ""}
+        <kbd
+          class="kbd kbd-xs shrink-0 opacity-60"
+          title="Press S to search"
+          data-testid="scope-bar-shortcut"
+        >
+          S
+        </kbd>
+      {/if}
     </div>
 
     {#if open && items.length > 0}
