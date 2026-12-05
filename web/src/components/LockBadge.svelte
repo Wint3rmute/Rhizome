@@ -90,7 +90,14 @@
     class="dropdown-content z-50 card shadow-(--shadow-overlay) p-4 w-96 max-w-[90vw] text-left text-sm font-normal"
   >
     {#if holder !== null}
-      <p class="font-semibold break-all">Locked by {mine ? "you" : holder}</p>
+      <p class="font-semibold">
+        Locked by
+        {#if mine}you{:else}<span
+            class="font-mono font-normal normal-case [overflow-wrap:anywhere]"
+          >
+            {holder}
+          </span>{/if}
+      </p>
       <p class="text-base-content/60 mt-1">
         {mine
           ? "Your edits hold the project. Anyone else sees it read-only."
@@ -102,9 +109,12 @@
         Nobody holds this project. Your first edit takes the lock.
       </p>
     {/if}
-    <div class="mt-3 flex items-center gap-2">
-      <span class="text-base-content/60 break-all min-w-0">
-        You are {me ?? "unknown"}
+    <div class="mt-3 pt-3 border-t border-line flex items-center gap-2">
+      <span class="text-base-content/60 min-w-0">
+        You are
+        <span class="font-mono normal-case [overflow-wrap:anywhere]">
+          {me ?? "unknown"}
+        </span>
       </span>
       <button
         type="button"
