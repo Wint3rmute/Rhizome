@@ -33,6 +33,16 @@ test("hiding a connection removes it from the canvas and survives reload", async
     await modal.locator("#new-comp-name").fill(name);
     await modal.getByRole("button", { name: "Create Definition" }).click();
     await expect(modal).toBeHidden();
+    // The server build creates asynchronously and selects the new node when
+    // it lands. Wait for it, or the next iteration's click on empty canvas
+    // deselects too early and the next component nests inside this one
+    // (a delegation connection, which ignores the hidden flag).
+    await expect(
+      page
+        .getByTestId("diagram-canvas")
+        .getByText(name, { exact: true })
+        .first(),
+    ).toBeVisible();
   }
 
   const canvas = page.getByTestId("diagram-canvas");
@@ -222,6 +232,16 @@ test("Delete on a selected connection hides it instead of removing it", async ({
     await modal.locator("#new-comp-name").fill(name);
     await modal.getByRole("button", { name: "Create Definition" }).click();
     await expect(modal).toBeHidden();
+    // The server build creates asynchronously and selects the new node when
+    // it lands. Wait for it, or the next iteration's click on empty canvas
+    // deselects too early and the next component nests inside this one
+    // (a delegation connection, which ignores the hidden flag).
+    await expect(
+      page
+        .getByTestId("diagram-canvas")
+        .getByText(name, { exact: true })
+        .first(),
+    ).toBeVisible();
   }
 
   const canvas = page.getByTestId("diagram-canvas");
