@@ -50,6 +50,9 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     target: '[data-testid="explore-canvas"]',
   },
   "pages-explore--mobile-no-embed": { themes: BOTH },
+  "pages-interfaces--default": { themes: BOTH },
+  "pages-interfaces--warning-detail": { themes: LIGHT },
+  "pages-interfaces--no-protocol-specified": { themes: LIGHT },
   "pages-inventory--add-protocol-opens-creation-modal": {
     themes: LIGHT,
     target: dialog,
