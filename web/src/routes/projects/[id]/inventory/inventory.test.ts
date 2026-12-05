@@ -19,6 +19,7 @@ import {
   preferredViewSystem,
   protocolInventoryQuery,
   systemAsDefinition,
+  definitionRenameImpact,
   systemRenameImpact,
   viewsBoundToSystem,
 } from "./inventory";
@@ -475,5 +476,36 @@ describe("systemRenameImpact", () => {
       hasDocs: false,
       defaultView: null,
     });
+  });
+});
+
+describe("definitionRenameImpact", () => {
+  const components = [
+    { label: "main-chip", source: "mcu", parent: { System: 0 } },
+    { label: "spare", source: "mcu", parent: { System: 1 } },
+    { label: "mcu" },
+  ];
+  const keys = ["demo/main-chip", "other/spare", "mcu"];
+
+  it("lists the placements and finds the default diagram", () => {
+    expect(
+      definitionRenameImpact(
+        "mcu",
+        components,
+        keys,
+        [{ filename: "main.hcl" }, { filename: "views/mcu.hcl" }],
+        true,
+      ),
+    ).toEqual({
+      placements: ["demo/main-chip", "other/spare"],
+      hasDocs: true,
+      defaultView: "views/mcu.hcl",
+    });
+  });
+
+  it("reports nothing for an unused definition without a diagram", () => {
+    expect(definitionRenameImpact("idle", components, keys, [], false)).toEqual(
+      { placements: [], hasDocs: false, defaultView: null },
+    );
   });
 });

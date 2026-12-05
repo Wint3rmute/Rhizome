@@ -6,8 +6,9 @@ import {
   storedFiles,
 } from "./helpers";
 
-// Renaming a definition from the Inventory header rewrites every `source`
-// that names it, re-keys bare definition nodes in every view, moves
+// Renaming a definition from the Inventory header asks for confirmation,
+// then rewrites every `source` that names it, re-keys bare definition nodes
+// in every view, moves
 // `docs/<label>.md` alongside, navigates to the new label, and one undo
 // step puts it all back.
 const MODEL = `component "box" {
@@ -124,8 +125,25 @@ test("renaming a definition from Inventory rewrites sources, views and docs, wit
   await expect(name).toHaveValue("box");
 
   // A free name commits.
+  // A free name asks first, listing the placements; Cancel writes nothing.
   await name.fill("cube");
   await name.press("Enter");
+  const modal = page.getByTestId("rename-confirm-modal");
+  await expect(modal).toBeVisible();
+  await expect(page.getByTestId("rename-definition-placements")).toContainText(
+    "home/solo",
+  );
+  await expect(page.getByTestId("rename-docs")).toContainText("docs/cube.md");
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(name).toHaveValue("box");
+  expect(await fileEnding(page, "main.hcl")).toBe(MODEL);
+
+  // Rename has focus, so a second Enter confirms.
+  await name.fill("cube");
+  await name.press("Enter");
+  await expect(page.getByTestId("rename-confirm")).toBeFocused();
+  await page.keyboard.press("Enter");
 
   // The header and the URL follow the rename.
   await expect(name).toHaveValue("cube");

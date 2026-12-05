@@ -313,6 +313,48 @@ export function systemRenameImpact(
   };
 }
 
+/** What renaming a component definition changes, for the rename
+ * confirmation. */
+export interface DefinitionRenameImpact {
+  /** Keys of the placements whose `source` names the definition; their
+   * `source` follows the rename, their own keys stay. */
+  placements: string[];
+  /** Whether `docs/<definition>.md` exists and moves with the rename. */
+  hasDocs: boolean;
+  /** The definition's default diagram (`views/<definition>.hcl`), when it
+   * has one. The file keeps its name, so it stops being the default diagram. */
+  defaultView: string | null;
+}
+
+/** The impact of renaming `definitionLabel`. `components` and `keys` are
+ * the compiled model's components and `model.component_keys()`, index
+ * aligned; `sources` the project files. */
+export function definitionRenameImpact(
+  definitionLabel: string,
+  components: readonly RawPlacement[],
+  keys: readonly string[],
+  sources: readonly { filename: string }[],
+  hasDocs: boolean,
+): DefinitionRenameImpact {
+  return {
+    placements: instancePathsForDefinition(components, keys, definitionLabel),
+    hasDocs,
+    defaultView: hasDefaultView(sources, definitionLabel)
+      ? defaultViewPath(definitionLabel)
+      : null,
+  };
+}
+
+/** A rename waiting for confirmation (`RenameConfirmModal`). */
+export type RenameRequest =
+  | { kind: "system"; from: string; to: string; impact: SystemRenameImpact }
+  | {
+      kind: "definition";
+      from: string;
+      to: string;
+      impact: DefinitionRenameImpact;
+    };
+
 /** Case-insensitive substring match of `query` against a definition's label,
  * full_name, and tags. */
 function matchesQuery(def: InventoryDefinition, query: string): boolean {
