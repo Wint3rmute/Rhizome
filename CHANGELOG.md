@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: press S on the Interfaces page to start typing a search
 - **web**: confirm definition renames in the Inventory, listing what changes
 - **web**: rename systems from the Inventory, after a confirmation of what changes
 - **mcp**: rename a system with the rename_system tool
@@ -17,6 +18,7 @@
 
 ### Fix
 
+- **web**: tidy the Interfaces page's search bar and table
 - **web**: add new ports without assuming a protocol
 
 ## 0.17.0 (2026-12-05)
