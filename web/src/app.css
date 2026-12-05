@@ -4,12 +4,9 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
-/* The Netrunner theme's faces: Archivo with its weight and width axes (the
-   "standard" files), and Silkscreen for decorative pixel status words. Only
-   the subsets a page renders are downloaded, so light and dark never fetch
-   them. */
+/* Archivo (weight and width axes) is used only for the Rhizome wordmark text:
+   the Netrunner landing title and navbar brand. */
 @import "@fontsource-variable/archivo/standard.css";
-@import "@fontsource/silkscreen/400.css";
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
@@ -298,11 +295,8 @@
   --hairline: 1px;
   --border-strong: 1.5px;
   --border-emphasis: 2px;
-  --font-netrunner:
+  --font-wordmark:
     "Archivo Variable", Archivo, ui-sans-serif, system-ui, sans-serif;
-  --font-pixel:
-    Silkscreen, "JetBrains Mono Variable", "JetBrains Mono", ui-monospace,
-    monospace;
 }
 
 /* Tailwind utilities for the tokens daisyUI has no slot for (`text-muted`,
@@ -1394,21 +1388,16 @@ body.pane-dragging * {
    scoped to `[data-theme="netrunner"]`. Most of the theme is in its tokens
    (`electric` floods hovers and highlighted rows, `chrome` paints the
    navbar and status bar), so these rules only carry what tokens cannot:
-   Archivo titles, heavier labels, registration squares and the frame. */
+   uppercase titles, heavier labels, registration squares and the frame. */
 @layer utilities {
   @layer rhizome {
     /* Motif utilities (Motifs README). Inert unless used; the hazard band
        only shows in Netrunner. */
     .display {
       font: 900 64px/58px var(--font-sans);
-      font-variation-settings: "wdth" 125;
       text-transform: uppercase;
       letter-spacing: -0.01em;
       margin: 0;
-    }
-    .pixel {
-      font-family: var(--font-pixel);
-      font-weight: 400;
     }
     .micro {
       font: 500 10px/12px var(--font-mono);
@@ -1451,9 +1440,8 @@ body.pane-dragging * {
       display: block;
     }
 
-    /* Type: Archivo everywhere Inter was; titles uppercase, heavy, widened. */
+    /* Type: Inter as in dark; titles uppercase, heavy, widened. */
     [data-theme="netrunner"] {
-      --font-sans: var(--font-netrunner);
       --border-strong: 2px;
     }
     [data-theme="netrunner"]
@@ -1467,7 +1455,6 @@ body.pane-dragging * {
       ) {
       text-transform: uppercase;
       font-weight: 800;
-      font-variation-settings: "wdth" 112;
       letter-spacing: 0.01em;
     }
 
@@ -1537,8 +1524,12 @@ body.pane-dragging * {
       color: var(--on-chrome);
       text-transform: uppercase;
       font-weight: 900;
-      font-variation-settings: "wdth" 125;
       letter-spacing: 0.02em;
+    }
+    /* The wordmark keeps its wide Archivo. */
+    [data-theme="netrunner"] .nav-brand {
+      font-family: var(--font-wordmark);
+      font-variation-settings: "wdth" 125;
     }
     [data-theme="netrunner"] .nav-link {
       color: var(--on-chrome);
@@ -1580,7 +1571,7 @@ body.pane-dragging * {
       padding: 40px 24px 20px;
       background-color: var(--electric);
       color: var(--accent-fill);
-      font: 900 56px/52px var(--font-sans);
+      font: 900 56px/52px var(--font-wordmark);
       font-variation-settings: "wdth" 125;
       text-transform: uppercase;
       letter-spacing: -0.01em;
