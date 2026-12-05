@@ -1,7 +1,7 @@
 {
   description = "rhizome dev environment";
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-  inputs.crane.url = "github:ipetkov/crane/v0.24.0";
+  inputs.crane.url = "git+https://github.com/ipetkov/crane?ref=refs/tags/v0.24.0&shallow=1";
 
   outputs = { self, nixpkgs, crane }:
     let
