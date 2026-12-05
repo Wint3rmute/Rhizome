@@ -10,21 +10,27 @@ import { actionItems, ACTIONS_GROUP } from "./actionItems";
 // what is asserted is what gets offered and what each row says, not what
 // opening settings or cycling the theme does.
 const rows = () =>
-  actionItems({ onOpenSettings: () => {}, onCycleTheme: () => {} });
+  actionItems({
+    onOpenSettings: () => {},
+    onCycleTheme: () => {},
+    onToggleDiagnostics: () => {},
+  });
 
 describe("actionItems", () => {
-  it("offers open-settings and cycle-theme", () => {
+  it("offers open-settings, cycle-theme and toggle-diagnostics", () => {
     expect(rows().map((i) => i.id)).toEqual([
       "command:open-settings",
       "command:cycle-theme",
+      "command:toggle-diagnostics",
     ]);
     expect(rows().map((i) => i.label)).toEqual([
       "Open settings",
       "Cycle theme",
+      "Toggle diagnostics",
     ]);
   });
 
-  it("puts them both in one new group", () => {
+  it("puts them all in one new group", () => {
     expect(new Set(rows().map((i) => i.group))).toEqual(
       new Set([ACTIONS_GROUP]),
     );
@@ -48,6 +54,7 @@ describe("actionItems", () => {
     for (const item of actionItems({
       onOpenSettings: () => (opened += 1),
       onCycleTheme: () => (toggled += 1),
+      onToggleDiagnostics: () => {},
     })) {
       item.action?.();
     }
@@ -61,6 +68,7 @@ describe("actionItems", () => {
     const items = actionItems({
       onOpenSettings: () => (opened += 1),
       onCycleTheme: () => (toggled += 1),
+      onToggleDiagnostics: () => {},
     });
     items.find((i) => i.id === "command:open-settings")?.action?.();
     expect(opened).toBe(1);
@@ -90,6 +98,7 @@ describe("actionItems", () => {
     const items = actionItems({
       onOpenSettings: () => {},
       onCycleTheme: () => {},
+      onToggleDiagnostics: () => {},
       onToggleCinematic: () => {},
     });
     const row = items.find((i) => i.id === "command:toggle-cinematic");
@@ -103,9 +112,34 @@ describe("actionItems", () => {
     const items = actionItems({
       onOpenSettings: () => {},
       onCycleTheme: () => {},
+      onToggleDiagnostics: () => {},
       onToggleCinematic: () => (toggled += 1),
     });
     items.find((i) => i.id === "command:toggle-cinematic")?.action?.();
     expect(toggled).toBe(1);
+  });
+
+  it("calls back on toggle-diagnostics, and only there", () => {
+    let toggled = 0;
+    let themed = 0;
+    const items = actionItems({
+      onOpenSettings: () => {},
+      onCycleTheme: () => (themed += 1),
+      onToggleDiagnostics: () => (toggled += 1),
+    });
+    items.find((i) => i.id === "command:toggle-diagnostics")?.action?.();
+    expect(toggled).toBe(1);
+    expect(themed).toBe(0);
+  });
+
+  it("makes toggle-diagnostics searchable by what the bar shows", () => {
+    for (const query of ["diagnostics", "errors", "warnings", "status"]) {
+      const found = paletteRows(createPaletteIndex(rows()), query).map(
+        (r) => r.item.id,
+      );
+      expect(found, `${query} must find toggle-diagnostics`).toContain(
+        "command:toggle-diagnostics",
+      );
+    }
   });
 });
