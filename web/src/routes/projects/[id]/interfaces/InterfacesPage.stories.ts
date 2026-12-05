@@ -95,6 +95,13 @@ component "flight-controller" {
     tags      = ["rf", "data"]
   }
 
+  port "spare-io" {
+    full_name = "Spare I/O, not yet specified"
+    role      = "peer"
+    external  = true
+    required  = false
+  }
+
   port "swd" {
     full_name = "Debug header, internal"
     protocol  = "uart"
@@ -193,7 +200,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const rows = await canvas.findAllByTestId("interface-row");
-    await expect(rows).toHaveLength(4);
+    await expect(rows).toHaveLength(5);
     // The header carries the component's own icon, in its model colour.
     const icon = canvas.getByTestId("interfaces-scope-icon");
     await expect(icon).toHaveAttribute("data-icon", "computer");
@@ -221,7 +228,10 @@ export const WarningDetail: Story = {
   loaders: [ensureProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByTestId("interface-warning"));
+    const rows = await canvas.findAllByTestId("interface-row");
+    const row = rows.find((r) => r.dataset.port === "telemetry-out");
+    if (row === undefined) throw new Error("no telemetry-out row");
+    await userEvent.click(within(row).getByTestId("interface-warning"));
     const panel = within(await canvas.findByTestId("interface-warnings"));
     await expect(panel.getByRole("link", { name: "W010" })).toBeTruthy();
     // Where the warning stems from, linking to the Code page like the bar.
@@ -232,6 +242,26 @@ export const WarningDetail: Story = {
     );
     await expect(panel.getByText(/not wired to anything outside/)).toBeTruthy();
     await expect(panel.getByText(/set required = false/)).toBeTruthy();
+  },
+};
+
+// A port that names no protocol says so in its cell and in a warning, and the
+// warning explains the fix without a spec link (the compiler has no code for it).
+export const NoProtocolSpecified: Story = {
+  loaders: [ensureProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const rows = await canvas.findAllByTestId("interface-row");
+    const row = rows.find((r) => r.dataset.port === "spare-io");
+    if (row === undefined) throw new Error("no spare-io row");
+    await expect(
+      within(row).getByTestId("protocol-unspecified"),
+    ).toHaveTextContent("Not specified");
+    await userEvent.click(within(row).getByTestId("interface-warning"));
+    const panel = within(await canvas.findByTestId("interface-warnings"));
+    await expect(panel.getByText("no-protocol")).toBeTruthy();
+    await expect(panel.queryByRole("link", { name: "no-protocol" })).toBeNull();
+    await expect(panel.getByText(/No protocol specified/)).toBeTruthy();
   },
 };
 

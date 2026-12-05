@@ -75,7 +75,8 @@ export interface Peer {
 }
 
 export interface RowWarning {
-  code: "W008" | "W010";
+  /** `no-protocol` is this page's own notice: the compiler has no code for it. */
+  code: "W008" | "W010" | "no-protocol";
   text: string;
   /** What to change to clear it. */
   hint: string;
@@ -115,6 +116,11 @@ export interface ScopeOption {
   isDefinition: boolean;
   /** Ports facing outwards: what the table would list for this scope. */
   interfaceCount: number;
+}
+
+/** True when the interface names no protocol. */
+export function isUnspecified(row: InterfaceRow): boolean {
+  return row.protocol === "" && row.inferredFrom === undefined;
 }
 
 /** True when `key` lies strictly inside `scope`. */
@@ -237,6 +243,14 @@ export function interfaceRows(
           location: port.location,
         });
       }
+      if (port.protocol === "" && port.inferredFrom === undefined) {
+        warnings.push({
+          code: "no-protocol",
+          text: "No protocol specified: this interface is undocumented.",
+          hint: "Set protocol on the port to a top-level protocol block, or define one first.",
+          location: port.location,
+        });
+      }
       for (const peer of peers) {
         const peerProtocol = byKey
           .get(peer.key)
@@ -319,7 +333,10 @@ function matches(row: InterfaceRow, filter: Filter): boolean {
     case "tag":
       return row.tags.some((t) => t.toLowerCase() === needle);
     case "protocol":
-      return row.protocol.toLowerCase() === needle;
+      // `protocol:none` lists the interfaces that name no protocol.
+      return needle === "none" && row.protocol === ""
+        ? true
+        : row.protocol.toLowerCase() === needle;
     case "role":
       return row.role === needle;
     case "peer":
@@ -367,7 +384,7 @@ export function filterSuggestions(
   );
   add(
     "protocol",
-    rows.map((r) => r.protocol),
+    rows.map((r) => (r.protocol === "" ? "none" : r.protocol)),
   );
   add(
     "role",

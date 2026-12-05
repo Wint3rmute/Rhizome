@@ -5,6 +5,7 @@ import {
   filterSuggestions,
   groupRows,
   interfaceRows,
+  isUnspecified,
   parseFilter,
   readState,
   relativeKey,
@@ -134,6 +135,25 @@ describe("interfaceRows", () => {
     });
   });
 
+  it("warns once, as no-protocol, about a port that names no protocol", () => {
+    const bare = component(FC, [port("io", { protocol: "", required: false })]);
+    const [row] = interfaceRows(bare, [bare], []);
+    expect(row?.warnings.map((w) => w.code)).toEqual(["no-protocol"]);
+    expect(row === undefined ? false : isUnspecified(row)).toBe(true);
+  });
+
+  it("does not call a proxy port unspecified: it inherits its protocol", () => {
+    const proxy = component(FC, [
+      port("bus", {
+        protocol: "",
+        required: false,
+        inferredFrom: { port: "uart", owner: "mcu" },
+      }),
+    ]);
+    const [row] = interfaceRows(proxy, [proxy], []);
+    expect(row?.warnings).toEqual([]);
+  });
+
   it("does not warn for an optional unwired port", () => {
     expect(rows[2]?.status).toBe("unconnected");
     expect(rows[2]?.warnings).toEqual([]);
@@ -197,6 +217,18 @@ describe("filters", () => {
     expect(parseFilter("gps")).toEqual({ field: "text", value: "gps" });
     expect(parseFilter("tag:")).toBeNull();
     expect(parseFilter("  ")).toBeNull();
+  });
+
+  it("lists the interfaces without a protocol under protocol:none", () => {
+    const bare = component(FC, [port("io", { protocol: "" }), port("gps")]);
+    const all = interfaceRows(bare, [bare], []);
+    const none = applyFilters(all, [{ field: "protocol", value: "none" }]);
+    expect(none.map((r) => r.port)).toEqual(["io"]);
+    expect(
+      filterSuggestions(all, []).some(
+        (f) => f.field === "protocol" && f.value === "none",
+      ),
+    ).toBe(true);
   });
 
   it("narrows by tag", () => {

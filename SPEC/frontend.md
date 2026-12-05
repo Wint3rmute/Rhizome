@@ -345,7 +345,11 @@ compiled model and writes nothing.
   terminates at. A definition has no peers; its rows are a contract.
 - **Warnings.** Derived from the same rules as the compiler for the rows
   shown: W010 for a required port nothing outside is wired to, W008 for a
-  protocol that differs from the peer's.
+  protocol that differs from the peer's. A port that names no protocol (and is
+  not a proxy port, which inherits one) reads "Not specified" in its protocol
+  cell and carries the page's own `no-protocol` notice, which has no
+  compiler code and no spec link. `protocol:none` filters to those ports, and
+  the counts say how many are unspecified.
 - **Scope bar.** One query field. Its leading chips are the scope (any placed
   component or top-level definition, completed from the model; choosing one
   adds a chapter, a chip's `x` removes it, and the last one stays); the chips

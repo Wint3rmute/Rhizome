@@ -17,6 +17,7 @@
   let {
     diagnostic,
     location = null,
+    specLink = true,
   }: {
     diagnostic: { code: string; message: string };
     /**
@@ -25,6 +26,11 @@
      * plain text. Null hides it (the book embed, project-wide diagnostics).
      */
     location?: { label: string; href: ResolvedPathname | null } | null;
+    /**
+     * Whether the code links to its SPEC page. False for a code that has none
+     * (a page's own notice), which is then plain text.
+     */
+    specLink?: boolean;
   } = $props();
 
   let isError = $derived(diagnostic.code.startsWith("E"));
@@ -60,15 +66,19 @@
       {location.label}
     </span>
   {/if}
-  <a
-    class="link underline shrink-0 font-mono text-xs"
-    target="_blank"
-    rel="external noopener noreferrer"
-    href={specUrl(diagnostic.code)}
-    title={`Open the ${diagnostic.code} spec`}
-  >
-    {diagnostic.code}
-  </a>
+  {#if specLink}
+    <a
+      class="link underline shrink-0 font-mono text-xs"
+      target="_blank"
+      rel="external noopener noreferrer"
+      href={specUrl(diagnostic.code)}
+      title={`Open the ${diagnostic.code} spec`}
+    >
+      {diagnostic.code}
+    </a>
+  {:else}
+    <span class="shrink-0 font-mono text-xs">{diagnostic.code}</span>
+  {/if}
   <span class="truncate min-w-0 flex-1" title={diagnostic.message}>
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
     {@html renderMarkdownInline(diagnostic.message)}
