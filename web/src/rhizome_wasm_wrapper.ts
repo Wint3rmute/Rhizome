@@ -8,6 +8,7 @@ import {
   rename_components_in_views as wasm_rename_components_in_views,
   rename_connections_in_views as wasm_rename_connections_in_views,
   rename_ports_in_views as wasm_rename_ports_in_views,
+  rename_systems_in_views as wasm_rename_systems_in_views,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
@@ -127,6 +128,13 @@ export interface ComponentRename {
   to: string;
 }
 
+/** A system label that changed (`rename_system`). Views bound to `from`
+ * (`system = "from"`) are re-bound to `to`. */
+export interface SystemRename {
+  from: string;
+  to: string;
+}
+
 export interface ApplyModelOpResult {
   applied: boolean;
   hcl?: string;
@@ -137,8 +145,10 @@ export interface ApplyModelOpResult {
   portRenames: PortRename[];
   /** Connection labels that changed (`rename_connection` only). */
   connectionRenames: ConnectionRename[];
-  /** Component keys that changed (`rename_instance` and `rename_component` only). */
+  /** Component keys that changed (`rename_instance`, `rename_component` and `rename_system` only). */
   componentRenames: ComponentRename[];
+  /** System labels that changed (`rename_system` only). */
+  systemRenames: SystemRename[];
 }
 
 /** Applies one declarative model mutation via Rust; refusals come back as
@@ -187,6 +197,16 @@ export function rename_components_in_views(
   renames: readonly ComponentRename[],
 ): string | undefined {
   return wasm_rename_components_in_views(hcl, renames);
+}
+
+/** Re-binds one view file's views after a system rename (`system = …`).
+ * `undefined` when no view in the file is bound to a renamed system
+ * (nothing to write). Throws when the view HCL does not parse. */
+export function rename_systems_in_views(
+  hcl: string,
+  renames: readonly SystemRename[],
+): string | undefined {
+  return wasm_rename_systems_in_views(hcl, renames);
 }
 
 export interface ExampleFile {

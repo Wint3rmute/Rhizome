@@ -1037,17 +1037,69 @@ export const RenameDefinitionCommits: Story = {
   },
 };
 
-// Systems have no rename op: the header stays read-only, like a locked
-// project does for definitions.
-export const RenameSystemIsDisabled: Story = {
+// Renaming a system to a name another system already uses: the header says
+// why inline, no confirmation opens and nothing is written.
+export const RenameSystemNameTaken: Story = {
   tags: ["no-vrt"],
   args: { requestedLabel: "demo-system" },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("tab", { name: "Systems" }));
     const name = await canvas.findByLabelText("System name");
     await expect(name).toHaveValue("demo-system");
-    await expect(name).toBeDisabled();
+    await expect(name).toBeEnabled();
+    await userEvent.clear(name);
+    await userEvent.type(name, "aux-system{Enter}");
+    await expect(
+      await canvas.findByTestId("inventory-definition-name-error"),
+    ).toHaveTextContent("A system named “aux-system” already exists.");
+    await expect(canvas.queryByTestId("rename-system-modal")).toBeNull();
+    const hcl = await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile(
+      "main.hcl",
+    );
+    await expect(hcl).toContain('system "demo-system"');
+  },
+};
+
+// A free name asks for confirmation first, listing what follows the rename;
+// Cancel writes nothing and Rename commits.
+export const RenameSystemConfirms: Story = {
+  tags: ["no-vrt"],
+  args: { requestedLabel: "demo-system" },
+  loaders: [ensureInventoryProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const name = await canvas.findByLabelText("System name");
+    const readModel = async (): Promise<string> =>
+      await openProjectFs(projectStore, SEEDED_PROJECT_ID).readFile("main.hcl");
+
+    await userEvent.clear(name);
+    await userEvent.type(name, "lab{Enter}");
+    await expect(
+      await page.findByTestId("rename-system-views"),
+    ).toHaveTextContent("views/demo-system.hcl");
+    await expect(
+      page.getByTestId("rename-system-components"),
+    ).toHaveTextContent("placed components");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect(page.queryByTestId("rename-system-modal")).toBeNull();
+    await expect(await readModel()).toContain('system "demo-system"');
+
+    await userEvent.clear(name);
+    await userEvent.type(name, "lab{Enter}");
+    await userEvent.click(await page.findByTestId("rename-system-confirm"));
+    await waitFor(async () => {
+      await expect(await readModel()).toContain('system "lab"');
+    });
+    await expect(await readModel()).not.toContain('system "demo-system"');
+    await expect(await canvas.findByDisplayValue("lab")).toBeTruthy();
+
+    // Later stories share the seeded project: put its model back (the
+    // loader rewrites the view files itself).
+    await openProjectFs(projectStore, SEEDED_PROJECT_ID).writeFile(
+      "main.hcl",
+      INVENTORY_HCL,
+    );
   },
 };
