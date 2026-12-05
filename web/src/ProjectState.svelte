@@ -19,7 +19,7 @@
   import { getOrCreateUsername } from "./collab/identity";
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
-  import { netActivity, trackedFetch } from "./netActivity";
+  import { trackedFetch } from "./netActivity";
   import type { ProjectStore } from "./vfs/store";
   import type { Project } from "./vfs/types";
 
@@ -59,15 +59,6 @@
   // wired here, the one place the production store is built, because size
   // reporting is a browser-only concern the store itself stays free of.
   export const projectStore: ProjectStore = createDefaultStore();
-
-  // Test seam for the network-activity E2E: lets the spec drive a slow or
-  // failing tracked request without needing a real rhizome-server (local
-  // first-run has zero requests, so the widget would otherwise stay hidden).
-  if (import.meta.env.DEV && typeof window !== "undefined") {
-    (
-      window as unknown as { __netActivity?: typeof netActivity }
-    ).__netActivity = netActivity;
-  }
 
   /** The rhizome-server origin, or null for local/memory backends. */
   export function getServerBaseUrl(): string | null {
