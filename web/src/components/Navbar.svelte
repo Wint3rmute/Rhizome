@@ -154,12 +154,14 @@
       </div>
     </div>
 
-    <!-- Center: project title, truly centered regardless of side widths.
+    <!-- Center: project title, centred in the space the nav links and
+         controls leave over. It sits in the flow rather than being pinned to
+         the viewport middle, so a long link list can never slide under it.
          The title and the lock icon are one dropdown trigger opening the
          holder menu. -->
     {#if activeProject}
       <span
-        class="absolute left-1/2 -translate-x-1/2 self-center hidden sm:flex items-center gap-2 max-w-35 sm:max-w-50"
+        class="self-center hidden sm:flex flex-1 min-w-0 justify-center px-3"
       >
         <LockBadge holder={projectLock.lockedBy} label={activeProject.name} />
       </span>
