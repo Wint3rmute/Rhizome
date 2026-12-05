@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The scope bar: one query field for the whole table, like the top-level
-  // filter of a log search. The first chip is the scope (which component's
-  // boundary is listed); the chips after it are filter terms (`tag:rf`,
-  // `protocol:uart`). Typing offers both kinds of completion in one list:
-  // choosing a component re-roots the table, choosing a value adds a term.
+  // The scope bar: one query field for the whole page, like the top-level
+  // filter of a log search. The leading chips are the scope (the components
+  // whose boundaries are listed, one chapter each); the chips after them are
+  // filter terms (`tag:rf`, `protocol:uart`). Typing offers both kinds of
+  // completion in one list: choosing a component adds it to the scope,
+  // choosing a value adds a term.
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
   import {
@@ -18,24 +19,25 @@
 
   interface Props {
     options: readonly ScopeOption[];
-    scope: string | null;
+    /** Component keys in scope, in the order they were added. */
+    scopes: readonly string[];
     filters: readonly Filter[];
     /** The interfaces of the current scope, before filtering: the values the
      * bar can complete from. */
     rows: readonly InterfaceRow[];
     group: GroupBy;
-    onscope: (key: string) => void;
+    onscopes: (keys: string[]) => void;
     onfilters: (filters: Filter[]) => void;
     ongroup: (group: GroupBy) => void;
   }
 
   let {
     options,
-    scope,
+    scopes,
     filters,
     rows,
     group,
-    onscope,
+    onscopes,
     onfilters,
     ongroup,
   }: Props = $props();
@@ -86,7 +88,8 @@
     if (typed?.field === "text" && !draft.includes(":")) {
       out.push({ kind: "filter", id: `f-text-${typed.value}`, filter: typed });
     }
-    const scopes = options
+    const candidates = options
+      .filter((o) => !scopes.includes(o.key))
       .filter((o) => query === "" || o.key.toLowerCase().includes(query))
       .slice(0, 40)
       .map((option): Item => ({
@@ -94,7 +97,7 @@
         id: `s-${option.key}`,
         option,
       }));
-    return [...scopes, ...out];
+    return [...candidates, ...out];
   });
 
   let scopeItems = $derived(items.filter((i) => i.kind === "scope"));
@@ -107,7 +110,7 @@
   function choose(item: Item): void {
     clearTimeout(blurTimer);
     if (item.kind === "scope") {
-      onscope(item.option.key);
+      onscopes([...scopes, item.option.key]);
     } else {
       onfilters([...filters, item.filter]);
     }
@@ -178,12 +181,32 @@
         class="h-4 w-4 shrink-0 text-muted"
         strokeWidth={ICON_STROKE_EMPHASIS}
       />
-      {#if scope !== null}
+      {#each scopes as scope (scope)}
         <span class="chip chip-scope" data-testid="scope-chip">
           <span class="chip-key">scope</span>
           <span class="font-mono normal-case">{scope}</span>
+          <!-- The last component cannot be removed: the page would have
+               nothing to list. Switching is adding the new one, then
+               removing the old. -->
+          {#if scopes.length > 1}
+            <button
+              type="button"
+              class="chip-remove"
+              aria-label={`Remove ${scope} from the scope`}
+              onclick={(event) => {
+                event.stopPropagation();
+                onscopes(scopes.filter((s) => s !== scope));
+              }}
+            >
+              <Icon
+                icon={builtin("x")}
+                class="h-3 w-3"
+                strokeWidth={ICON_STROKE_EMPHASIS}
+              />
+            </button>
+          {/if}
         </span>
-      {/if}
+      {/each}
       {#each filters as filter (formatFilter(filter))}
         <span class="chip" data-testid="filter-chip">
           <span class="font-mono normal-case">{formatFilter(filter)}</span>
@@ -208,9 +231,9 @@
         bind:this={input}
         bind:value={draft}
         class="min-w-[160px] flex-1 bg-transparent px-1 font-mono text-[13px] outline-none placeholder:text-muted"
-        placeholder={scope === null
+        placeholder={scopes.length === 0
           ? "Choose a component, or filter: tag:rf"
-          : "Change scope, or filter: tag:rf protocol:uart"}
+          : "Add a component, or filter: tag:rf protocol:uart"}
         role="combobox"
         aria-label="Scope and filters"
         aria-autocomplete="list"
@@ -256,7 +279,6 @@
                 tabindex="-1"
                 aria-selected={highlighted === indexOf(item)}
                 class="option"
-                class:current={item.option.key === scope}
                 class:active={highlighted === indexOf(item)}
                 onmouseenter={() => (highlighted = indexOf(item))}
                 onmousedown={(event) => event.preventDefault()}
@@ -392,9 +414,6 @@
     min-height: 28px;
     padding: 4px 12px;
     cursor: pointer;
-  }
-  .option.current {
-    font-weight: 600;
   }
   .option.active {
     background: var(--color-inverse, var(--color-base-content));

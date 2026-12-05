@@ -26,9 +26,18 @@
     protocols: ReadonlyMap<string, IfaceProtocol>;
     /** The project's Code page: a warning's `file:line` links there. */
     codeHref?: ResolvedPathname | null;
+    /** DOM id of the chapter of each component on the page, by key: a peer
+     * with a chapter of its own links to it. */
+    anchors?: ReadonlyMap<string, string>;
   }
 
-  let { groups, scope, protocols, codeHref = null }: Props = $props();
+  let {
+    groups,
+    scope,
+    protocols,
+    codeHref = null,
+    anchors = new Map(),
+  }: Props = $props();
 
   // The location a warning stems from, in the diagnostics bar's format: the
   // `file:line` label, linking to the Code page when there is one.
@@ -77,9 +86,20 @@
 
 <div class="overflow-x-auto">
   <table
-    class="table table-sm w-full min-w-[880px]"
+    class="table table-sm w-full min-w-[880px] table-fixed"
     data-testid="interface-table"
   >
+    <colgroup>
+      <col style="width: 36px" />
+      <col style="width: 20%" />
+      <col style="width: 10%" />
+      <col style="width: 9%" />
+      <col style="width: 18%" />
+      <col style="width: 11%" />
+      <col style="width: 8%" />
+      <col />
+      <col style="width: 96px" />
+    </colgroup>
     <thead>
       <tr>
         <th class="w-9"><span class="sr-only">Details</span></th>
@@ -155,7 +175,18 @@
                 <ul class="flex flex-col gap-0.5">
                   {#each row.peers as peer (peer.connection)}
                     <li class="font-mono text-[13px]">
-                      {peerLabel(peer.key, peer.port)}
+                      {#if anchors.has(peer.key)}
+                        <a
+                          class="link link-hover"
+                          href="#{anchors.get(peer.key)}"
+                          title="Jump to {peer.key}"
+                          data-testid="peer-link"
+                        >
+                          {peerLabel(peer.key, peer.port)}
+                        </a>
+                      {:else}
+                        {peerLabel(peer.key, peer.port)}
+                      {/if}
                     </li>
                   {/each}
                 </ul>

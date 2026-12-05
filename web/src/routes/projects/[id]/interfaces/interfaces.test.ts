@@ -249,9 +249,9 @@ describe("groupRows", () => {
 });
 
 describe("URL state", () => {
-  it("round-trips scope, filters and grouping", () => {
+  it("round-trips scopes, filters and grouping", () => {
     const state = {
-      scope: FC,
+      scopes: [FC, "quad/drone/gps"],
       filters: [
         { field: "tag" as const, value: "rf" },
         { field: "text" as const, value: "gps link" },
@@ -263,7 +263,7 @@ describe("URL state", () => {
 
   it("defaults to no scope, no filters, no grouping", () => {
     expect(readState(new URLSearchParams(""))).toEqual({
-      scope: null,
+      scopes: [],
       filters: [],
       group: "none",
     });

@@ -51,9 +51,7 @@ test("interfaces lists the boundary, filters it and keeps the state in the URL",
   await expect(page).toHaveURL(/group=protocol/);
 });
 
-test("interfaces re-roots the table when another scope is chosen", async ({
-  page,
-}) => {
+test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   const id = await createFromExample(
     page,
     /Quadcopter Drone/,
@@ -61,10 +59,37 @@ test("interfaces re-roots the table when another scope is chosen", async ({
   );
   await page.goto(`/projects/${id}/interfaces`);
   await expect(page.getByTestId("interface-row").first()).toBeVisible();
+  await expect(page.getByTestId("interface-section")).toHaveCount(1);
+  // The only component in scope cannot be removed.
+  await expect(
+    page.getByRole("button", { name: /Remove .* from the scope/ }),
+  ).toHaveCount(0);
 
+  // Adding a component adds a chip and a chapter; the address keeps both.
   const bar = page.getByRole("combobox", { name: "Scope and filters" });
   await bar.fill("esc");
-  await page.getByRole("option", { name: /esc/ }).first().click();
+  await page
+    .getByRole("option", { name: /drone\/esc/ })
+    .first()
+    .click();
+  await expect(page.getByTestId("scope-chip")).toHaveCount(2);
+  await expect(page.getByTestId("interface-section")).toHaveCount(2);
+  await expect(page).toHaveURL(/scope=.*scope=/);
+
+  // A peer that has a chapter of its own links to it.
+  await expect(page.getByTestId("peer-link").first()).toBeVisible();
+
+  // A component with nothing to list starts closed, and opens on request to
+  // say why.
+  await page
+    .getByRole("button", { name: /Remove .*flight-controller from the scope/ })
+    .click();
+  await expect(page.getByTestId("interface-section")).toHaveCount(1);
   await expect(page.getByTestId("scope-chip")).toContainText("esc");
-  await expect(page).toHaveURL(/scope=/);
+  const header = page.getByTestId("interface-section").getByRole("button", {
+    name: /esc/,
+  });
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await header.click();
+  await expect(page.getByTestId("interfaces-empty-scope")).toBeVisible();
 });
