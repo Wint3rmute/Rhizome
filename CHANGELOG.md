@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: apply the highlighted suggestion on Enter and remember Interfaces filters
 - **web**: flag interfaces that name no protocol
 - **web**: remove scope chips with Backspace in the Interfaces bar
 - **web**: list the interfaces of several components, a chapter each
