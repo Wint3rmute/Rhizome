@@ -160,7 +160,8 @@ export type ModelAction =
     }
   | { op: "add_protocol"; label: string; options: ProtocolPatch }
   | { op: "update_protocol"; path: string; patch: ProtocolPatch }
-  | { op: "delete_protocol"; path: string };
+  | { op: "delete_protocol"; path: string }
+  | { op: "rename_protocol"; path: string; newLabel: string };
 
 export interface ActionLog {
   /** Appends an action to the log. */
@@ -347,6 +348,12 @@ function toMutationOp(action: ModelAction): unknown {
       };
     case "delete_protocol":
       return { kind: "delete_protocol", path: action.path };
+    case "rename_protocol":
+      return {
+        kind: "rename_protocol",
+        path: action.path,
+        newLabel: action.newLabel,
+      };
   }
 }
 

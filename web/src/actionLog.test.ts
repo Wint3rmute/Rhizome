@@ -340,7 +340,7 @@ describe("actionLog", () => {
     );
   });
 
-  it("encodes add_protocol, update_protocol and delete_protocol as dispatcher ops", () => {
+  it("encodes add_protocol, update_protocol, delete_protocol and rename_protocol as dispatcher ops", () => {
     expect(
       encodeCall(
         {
@@ -367,6 +367,11 @@ describe("actionLog", () => {
     );
     expect(encodeCall({ op: "delete_protocol", path: "spi" }, "fs")).toBe(
       'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"delete_protocol","path":"spi"});',
+    );
+    expect(
+      encodeCall({ op: "rename_protocol", path: "spi", newLabel: "i2c" }, "fs"),
+    ).toBe(
+      'await applyModelMutation(fs, "main.hcl", await fs.readFile("main.hcl"), {"kind":"rename_protocol","path":"spi","newLabel":"i2c"});',
     );
   });
 });

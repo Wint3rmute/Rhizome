@@ -191,8 +191,8 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
 
 ## Renames
 
-Systems, component definitions, instances, ports and connections are renamed
-with one `rename_*` op each (`rhizome-core::mutation`). Every rename follows
+Systems, component definitions, instances, ports, connections and protocols
+are renamed with one `rename_*` op each (`rhizome-core::mutation`). Every rename follows
 the same rules, from one engine (`mutation/rename.rs`):
 
 - **One atomic op.** The declaration is relabeled and everything naming it is
@@ -296,6 +296,22 @@ read-only.
   key a `connection` block (`hidden`) by name within their system; views over
   each system holding a copy follow.
 - The connection stays selected under its new name.
+
+### Renaming a protocol
+
+The name field at the top of the Inventory's protocol detail pane renames the
+open protocol (`rename_protocol`, `path` + `newLabel`). Enter (or leaving the
+field) opens the same confirmation dialog as a definition or system rename,
+listing the ports that name the protocol (the first five, plus how many more)
+and the protocols that carry it; the rename runs only on its Rename button.
+Escape in the field puts the current name back.
+
+- Every port `protocol` and every `encapsulates` entry naming the protocol
+  follows. The resolver only warns about an unknown protocol (W014, W022),
+  so these are the references a rename must not miss.
+- Views and docs never name a protocol, so nothing outside the model file
+  changes. The protocol stays open under its new name (the URL follows), and
+  Ctrl+Z on the page undoes it like a definition or system rename.
 
 ## Diagnostic locations
 

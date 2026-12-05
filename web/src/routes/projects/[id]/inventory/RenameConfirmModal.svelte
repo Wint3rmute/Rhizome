@@ -2,14 +2,16 @@
   import Modal from "../../../../components/Modal.svelte";
   import type { RenameRequest } from "./inventory";
 
-  // Confirmation before renaming a system or a component definition. Both
-  // labels are addresses other parts of the project use (a system's in every
-  // `system/instance/…` key and `/system/…` path, a definition's in every
-  // `source` that places it), so the dialog lists what follows the rename
-  // and what it cannot reach, and the rename runs only on Rename.
+  // Confirmation before renaming a system, a component definition or a
+  // protocol. Each label is an address other parts of the project use (a
+  // system's in every `system/instance/…` key and `/system/…` path, a
+  // definition's in every `source` that places it, a protocol's in every port
+  // and `encapsulates` naming it), so the dialog lists what follows the
+  // rename and what it cannot reach, and the rename runs only on Rename.
   //
   // Presentation only: Inventory computes the impact (`systemRenameImpact`,
-  // `definitionRenameImpact`) and runs the op on confirm.
+  // `definitionRenameImpact`, `protocolRenameImpact`) and runs the op on
+  // confirm.
   interface Props {
     /** The rename asked for; `null` keeps the dialog closed. */
     request: RenameRequest | null;
@@ -24,7 +26,7 @@
   // Long placement lists are cut here; the count still says how many.
   const SHOWN_PLACEMENTS = 5;
 
-  let noun = $derived(request?.kind === "definition" ? "definition" : "system");
+  let noun = $derived(request?.kind ?? "system");
 
   async function confirm(): Promise<void> {
     if (request === null || submitting) return;
@@ -106,6 +108,33 @@
                 layout follows in every view.
               {/if}
             </li>
+          {:else if request.kind === "protocol"}
+            <li data-testid="rename-protocol-ports">
+              {#if request.impact.ports.length === 0}
+                No port speaks this protocol yet.
+              {:else}
+                {plural(request.impact.ports.length, "port", "ports")} that name it
+                as their
+                <code class="font-mono">protocol</code>: {@render pathList(
+                  request.impact.ports,
+                  SHOWN_PLACEMENTS,
+                )}.
+              {/if}
+            </li>
+            {#if request.impact.carriers.length > 0}
+              <li data-testid="rename-protocol-carriers">
+                The <code class="font-mono">encapsulates</code> of
+                {plural(
+                  request.impact.carriers.length,
+                  "protocol",
+                  "protocols",
+                )}
+                carrying it: {@render pathList(
+                  request.impact.carriers,
+                  request.impact.carriers.length,
+                )}.
+              </li>
+            {/if}
           {:else}
             <li data-testid="rename-definition-placements">
               {#if request.impact.placements.length === 0}

@@ -88,6 +88,7 @@
     preferredViewSystem,
     systemAsDefinition,
     definitionRenameImpact,
+    protocolRenameImpact,
     type RenameRequest,
     systemRenameImpact,
     viewsBoundToSystem,
@@ -116,8 +117,9 @@
     await handleLockLost(() => projectModel.reload());
   }
 
-  // Undo for renames: one `rename_component` / `rename_system` model op plus
-  // the view-file rewrites and the docs-file move it caused, as a single step.
+  // Undo for renames: one `rename_component` / `rename_system` /
+  // `rename_protocol` model op plus the view-file rewrites and the docs-file
+  // move it caused, as a single step.
   // Other Inventory edits stay single already-guarded ops with no history.
   const renameHistory = new TransactionManager(100);
 
@@ -772,11 +774,11 @@
   }
 
   // ── Renames ──────────────────────────────────────────────────────────────
-  // One `rename_component` (definition) or `rename_system` model op plus the
-  // view-file rewrites and the docs-file move it causes, as a single undo
-  // step. After apply the open entity navigates to the new label
+  // One `rename_component` (definition), `rename_system` or `rename_protocol`
+  // (see the Protocols section) model op plus the view-file rewrites and the
+  // docs-file move it causes, as a single undo step. After apply the open entity navigates to the new label
   // (`selectedLabel` addresses entities by label); undo puts the model, the
-  // views, the docs file and the selection all back. Both ask for
+  // views, the docs file and the selection all back. All three ask for
   // confirmation first (`RenameConfirmModal`): the label is an address other
   // parts of the project use.
 
@@ -855,6 +857,15 @@
     pendingRename = null;
     if (request === null || refuseWhenReadonly()) return;
     const { from, to } = request;
+    if (request.kind === "protocol") {
+      const op: ModelMutationOp = {
+        kind: "rename_protocol",
+        path: from,
+        newLabel: to,
+      };
+      await runRename(op, from, to, selectProtocol);
+      return;
+    }
     const op: ModelMutationOp =
       request.kind === "definition"
         ? { kind: "rename_component", path: from, newLabel: to }
@@ -1015,6 +1026,35 @@
     const label = openProtocol?.label;
     if (label === undefined) return false;
     return applyProtocolOp({ kind: "update_protocol", path: label, patch });
+  }
+
+  // Asks to rename the open protocol: every port and `encapsulates` entry
+  // naming it follows, after the same confirmation and with the same undo as
+  // definition and system renames. The pane checks the name first; this is
+  // the backstop.
+  function handleRenameProtocol(newLabel: string): Promise<void> {
+    const oldLabel = openProtocol?.label;
+    if (oldLabel === undefined || newLabel === oldLabel) {
+      return Promise.resolve();
+    }
+    if (refuseWhenReadonly()) return Promise.resolve();
+    const taken = protocols
+      .map((p) => p.label)
+      .filter((label) => label !== oldLabel);
+    const problem = nameProblem("protocol", newLabel, taken);
+    if (problem !== undefined) {
+      toastState.show(`Change refused: ${problem}`, "error");
+      return Promise.resolve();
+    }
+    pendingRename = {
+      kind: "protocol",
+      from: oldLabel,
+      to: newLabel,
+      impact: protocolRenameImpact(
+        openProtocolUsage ?? { ports: [], listedBy: [] },
+      ),
+    };
+    return Promise.resolve();
   }
 
   async function handleDeleteProtocol(): Promise<void> {
@@ -1423,6 +1463,8 @@
             usage={openProtocolUsage}
             onupdate={handleProtocolUpdate}
             ondelete={handleDeleteProtocol}
+            onrename={handleRenameProtocol}
+            {readonly}
           />
         {:else}
           <div

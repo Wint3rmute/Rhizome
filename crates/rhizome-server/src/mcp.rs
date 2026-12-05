@@ -664,7 +664,7 @@ struct UpdateProtocolParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
-    /// Protocol label (labels never change).
+    /// Protocol label (`rename_protocol` changes it).
     #[schemars(length(min = 1))]
     path: String,
     /// Attribute patch (`full_name`, `tags`, `roles`, `leaf`, `encapsulates`).
@@ -680,6 +680,21 @@ struct DeleteProtocolParams {
     /// Top-level protocol label.
     #[schemars(length(min = 1))]
     path: String,
+}
+
+/// Arguments accepted by the `rename_protocol` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct RenameProtocolParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Top-level protocol label to rename (e.g. `"spi"`).
+    #[schemars(length(min = 1))]
+    path: String,
+    /// New protocol label.
+    #[schemars(length(min = 1))]
+    new_label: String,
 }
 
 /// Arguments accepted by the `create_project` tool.
@@ -1520,7 +1535,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Patch a protocol (`ModelOp update_protocol`; labels never change). `path` + `patch` (`full_name`, `tags`, `roles`, `leaf`, `encapsulates`). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Patch a protocol (`ModelOp update_protocol`; `rename_protocol` renames). `path` + `patch` (`full_name`, `tags`, `roles`, `leaf`, `encapsulates`). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
     async fn update_protocol(
         &self,
@@ -1550,6 +1565,28 @@ impl RhizomeMcp {
     ) -> Result<CallToolResult, ErrorData> {
         let op = rhizome_core::mutation::ModelOp::DeleteProtocol {
             path: params.0.path.clone(),
+        };
+        Ok(self.run_mutation(params.0.project.clone(), op).await)
+    }
+
+    /// Renames a protocol and every port and `encapsulates` entry naming it. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    #[tool(
+        name = "rename_protocol",
+        title = "Rename protocol",
+        annotations(
+            title = "Rename protocol",
+            destructive_hint = true,
+            idempotent_hint = true
+        ),
+        description = "Rename a top-level protocol (`ModelOp rename_protocol`). `path` + `newLabel`; port `protocol` and `encapsulates` entries follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+    )]
+    async fn rename_protocol(
+        &self,
+        params: Parameters<RenameProtocolParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let op = rhizome_core::mutation::ModelOp::RenameProtocol {
+            path: params.0.path.clone(),
+            new_label: params.0.new_label.clone(),
         };
         Ok(self.run_mutation(params.0.project.clone(), op).await)
     }
@@ -1964,6 +2001,7 @@ const fn tool_name_for_op(op: &rhizome_core::mutation::ModelOp) -> Option<&'stat
         rhizome_core::mutation::ModelOp::AddProtocol { .. } => Some("add_protocol"),
         rhizome_core::mutation::ModelOp::UpdateProtocol { .. } => Some("update_protocol"),
         rhizome_core::mutation::ModelOp::DeleteProtocol { .. } => Some("delete_protocol"),
+        rhizome_core::mutation::ModelOp::RenameProtocol { .. } => Some("rename_protocol"),
     }
 }
 
@@ -2462,6 +2500,7 @@ mod tests {
                 "rename_connection",
                 "rename_instance",
                 "rename_port",
+                "rename_protocol",
                 "rename_system",
                 "reparent_instance",
                 "update_component",
@@ -2504,7 +2543,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 27, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 28, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2522,6 +2561,7 @@ mod tests {
             ("rename_port", false, Some(true)),
             ("rename_connection", false, Some(true)),
             ("rename_system", false, Some(true)),
+            ("rename_protocol", false, Some(true)),
             ("reparent_instance", false, Some(true)),
             ("update_component", false, Some(true)),
             ("update_system", false, Some(true)),
@@ -2580,7 +2620,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 27);
+        assert_eq!(tools.len(), 28);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -2617,9 +2657,10 @@ mod tests {
             by_name.insert(name, desc);
         }
         // ~12.5k before the trim, which cut it by 30% (< 8750). The budget
-        // since grows only by the short `rename_system` description.
+        // since grows only by the short `rename_system` and `rename_protocol`
+        // descriptions.
         assert!(
-            total < 8900,
+            total < 9150,
             "total description chars must stay trimmed (was ~12.5k), got {total}"
         );
 
@@ -2633,6 +2674,7 @@ mod tests {
             "rename_port",
             "rename_connection",
             "rename_system",
+            "rename_protocol",
             "reparent_instance",
             "update_component",
             "update_system",
@@ -4533,6 +4575,49 @@ system "demo" {
 
         let after = std::fs::read(tmp.path().join("demo/main.hcl")).unwrap();
         assert_eq!(before, after, "a refused delete must not touch main.hcl");
+    }
+
+    #[tokio::test]
+    async fn tools_call_rename_protocol_rewrites_ports_and_carriers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("demo");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("main.hcl"),
+            "protocol \"spi\" {}\nprotocol \"link\" {\n  encapsulates = [\"spi\"]\n}\ncomponent \"cpu\" {\n  leaf = true\n  port \"bus\" { protocol = \"spi\" }\n}\nsystem \"demo\" {\n  instance \"a\" { source = \"cpu\" }\n}\n",
+        )
+        .unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            114,
+            "rename_protocol",
+            json!({ "project": "demo", "path": "spi", "newLabel": "i2c" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+        let content = std::fs::read_to_string(project.join("main.hcl")).unwrap();
+        assert!(content.contains(r#"protocol "i2c""#), "{content}");
+        assert!(content.contains(r#"= "i2c""#), "{content}");
+        assert!(content.contains(r#"["i2c"]"#), "{content}");
+        assert!(!content.contains("spi"), "{content}");
+
+        // A taken label is refused, byte-identical.
+        let before = std::fs::read(project.join("main.hcl")).unwrap();
+        let payload = call_tool(
+            &app,
+            &session,
+            115,
+            "rename_protocol",
+            json!({ "project": "demo", "path": "i2c", "newLabel": "link" }),
+        )
+        .await;
+        assert!(tool_error_text(&payload).contains("E000"), "{payload}");
+        assert_eq!(before, std::fs::read(project.join("main.hcl")).unwrap());
     }
 
     #[tokio::test]

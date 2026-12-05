@@ -18,6 +18,7 @@
   } from "../../../../modelView";
   import { inventoryEntityHref, inventoryProtocolHref } from "./protocolLink";
   import TagInput from "../../../../components/TagInput.svelte";
+  import { nameProblem } from "../../../../modelNames";
 
   let {
     projectId,
@@ -27,6 +28,8 @@
     usage,
     onupdate,
     ondelete,
+    onrename = undefined,
+    readonly = false,
   }: {
     projectId: string | null;
     protocol: ProtocolData;
@@ -40,7 +43,48 @@
      */
     onupdate: (patch: ProtocolPatch) => Promise<boolean>;
     ondelete: () => Promise<void>;
+    /**
+     * Rename the protocol in the system model (every port and `encapsulates`
+     * entry naming it follows). Omitted leaves the header read-only, like
+     * DetailPane's.
+     */
+    onrename?: ((newLabel: string) => Promise<void>) | undefined;
+    /** Freezes the name field (lock holder). */
+    readonly?: boolean;
   } = $props();
+
+  // Why the header field's value cannot be the protocol's name, shown under
+  // the field. The value stays so the user can fix it (Escape puts the
+  // current name back). Mirrors DetailPane's header.
+  let nameError = $state<string | null>(null);
+
+  function commitName(input: HTMLInputElement): void {
+    const current = protocol.label;
+    const name = input.value.trim();
+    if (name === current) {
+      input.value = current;
+      nameError = null;
+      return;
+    }
+    const taken = allProtocols
+      .map((p) => p.label)
+      .filter((label) => label !== current);
+    const problem = nameProblem("protocol", name, taken);
+    if (problem !== undefined) {
+      nameError = problem;
+      return;
+    }
+    nameError = null;
+    // Show the model's name until it reloads: a refused rename (reported as
+    // a toast) then leaves the field matching the model.
+    input.value = current;
+    void onrename?.(name);
+  }
+
+  function cancelName(input: HTMLInputElement): void {
+    input.value = protocol.label;
+    nameError = null;
+  }
 
   type Tab = "Overview" | "Messages" | "Usage" | "Delete";
   const TABS: readonly Tab[] = ["Overview", "Messages", "Usage", "Delete"];
@@ -55,6 +99,7 @@
   $effect(() => {
     if (protocol.label !== lastLabel) {
       lastLabel = protocol.label;
+      nameError = null;
       carriesQuery = "";
       carriesListOpen = false;
       carriesActiveIndex = -1;
@@ -178,8 +223,43 @@
   class="bg-base-100 flex flex-col flex-1 min-h-[180px] md:min-h-0 w-full min-w-0"
   data-testid="protocol-detail-pane"
 >
+  <!--
+    The label as an editable field, like DetailPane's header: Enter or blur
+    commits, Escape reverts, the problem shows under the field.
+  -->
   <div class="px-4 pt-3">
-    <h2 class="font-mono font-semibold text-base truncate">{protocol.label}</h2>
+    <h2 class="flex items-center gap-2 font-mono font-semibold text-base">
+      {#key protocol.label}
+        <input
+          type="text"
+          value={protocol.label}
+          onchange={(e) => commitName(e.currentTarget)}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+            if (e.key === "Escape") cancelName(e.currentTarget);
+          }}
+          disabled={readonly || onrename === undefined}
+          class="input input-sm font-mono font-semibold text-base min-w-0 flex-1"
+          class:input-error={nameError !== null}
+          aria-label="Protocol name"
+          title="Rename the protocol (Enter to save, Escape to cancel)"
+          aria-invalid={nameError !== null}
+          data-testid="protocol-name-input"
+        />
+      {/key}
+    </h2>
+    {#if nameError !== null}
+      <p
+        class="text-xs text-error-ink mt-1"
+        role="alert"
+        data-testid="protocol-name-error"
+      >
+        {nameError}
+      </p>
+    {/if}
     {#if protocol.full_name}
       <p class="text-xs text-base-content/60">{protocol.full_name}</p>
     {/if}

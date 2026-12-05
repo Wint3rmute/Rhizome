@@ -275,6 +275,7 @@ fn new_label_of(op: &ModelOp) -> Option<(&'static str, &str)> {
         ModelOp::RenameInstance { new_label, .. } => Some(("instance", new_label)),
         ModelOp::RenamePort { new_label, .. } => Some(("port", new_label)),
         ModelOp::RenameConnection { new_label, .. } => Some(("connection", new_label)),
+        ModelOp::RenameProtocol { new_label, .. } => Some(("protocol", new_label)),
         _ => None,
     }
 }
@@ -289,6 +290,9 @@ fn locate(raw: &RawFile, op: &ModelOp) -> Option<Entity> {
         ModelOp::RenameComponent { path, .. } => bare(path)
             .filter(|label| find_definition(raw, label).is_some())
             .map(|label| Entity::Definition(label.to_owned())),
+        ModelOp::RenameProtocol { path, .. } => bare(path)
+            .filter(|label| find_protocol(raw, label).is_some())
+            .map(|label| Entity::Protocol(label.to_owned())),
         ModelOp::RenameInstance { path, .. } => {
             let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
             let (&label, parent) = segments.split_last()?;
@@ -396,6 +400,10 @@ fn logged_action(op: &ModelOp, entity: &Entity) -> LoggedAction {
             new_label,
         },
         (_, Entity::System(label)) => LoggedAction::RenameSystem {
+            path: label.clone(),
+            new_label,
+        },
+        (_, Entity::Protocol(label)) => LoggedAction::RenameProtocol {
             path: label.clone(),
             new_label,
         },

@@ -1036,6 +1036,48 @@ protocol "b" {}
     expect(fs.store.get("main.hcl")).toBe(SPI);
   });
 
+  it("renames a protocol with its ports and carriers, as one action", async () => {
+    const carried = `${SPI}protocol "frame" {
+  encapsulates = ["spi"]
+}
+`;
+    const fs = memoryFs({ "main.hcl": carried });
+    const recorded: ModelAction[] = [];
+    const unsubscribe = subscribeToMutations((action) => {
+      recorded.push(action);
+    });
+    try {
+      const result = await applyModelMutation(fs, "main.hcl", carried, {
+        kind: "rename_protocol",
+        path: "spi",
+        newLabel: "i2c",
+      });
+      expect(result.applied).toBe(true);
+      // Views and docs never name a protocol.
+      expect(result.renames).toBeUndefined();
+      const content = fs.store.get("main.hcl") ?? "";
+      expect(content).toContain('protocol "i2c"');
+      expect(content).toMatch(/protocol\s+= "i2c"/);
+      expect(content).toContain('encapsulates = ["i2c"]');
+      expect(content).not.toContain("spi");
+      expect(recorded).toEqual([
+        { op: "rename_protocol", path: "spi", newLabel: "i2c" },
+      ]);
+
+      // A name another protocol uses is refused, writing nothing.
+      const taken = await applyModelMutation(fs, "main.hcl", content, {
+        kind: "rename_protocol",
+        path: "i2c",
+        newLabel: "frame",
+      });
+      expect(taken.applied).toBe(false);
+      expect(taken.refusal).toBe("a protocol named `frame` already exists");
+      expect(fs.store.get("main.hcl")).toBe(content);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("deletes a protocol once no port uses it", async () => {
     const unused = `protocol "spi" {}
 component "mcu" {

@@ -115,6 +115,41 @@ export const Definition: Story = {
   },
 };
 
+// A protocol spoken by ports and carried by another protocol. Views and docs
+// never name one, so only the model follows.
+export const Protocol: Story = {
+  args: {
+    request: {
+      kind: "protocol",
+      from: "power",
+      to: "dc",
+      impact: {
+        ports: ["battery · power-out", "mcu · power-in"],
+        carriers: ["bus"],
+        hasDocs: false,
+        defaultView: null,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const modal = within(canvasElement);
+    await expect(
+      await modal.findByRole("dialog", { name: "Rename protocol" }),
+    ).toBeTruthy();
+    await expect(modal.getByTestId("rename-protocol-ports")).toHaveTextContent(
+      "2 ports",
+    );
+    await expect(
+      modal.getByTestId("rename-protocol-carriers"),
+    ).toHaveTextContent("1 protocol carrying it: bus");
+    await expect(modal.queryByTestId("rename-docs")).toBeNull();
+    await expect(modal.queryByTestId("rename-default-view")).toBeNull();
+    await expect(
+      modal.getByRole("button", { name: "Rename protocol" }),
+    ).toBeTruthy();
+  },
+};
+
 // An unused definition with no description or diagram.
 export const UnusedDefinition: Story = {
   tags: ["no-vrt"],
