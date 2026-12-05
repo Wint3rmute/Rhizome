@@ -160,12 +160,6 @@ vrt-quick *args:
 vrt-accept *args:
     nix run .#vrt-accept -- {{args}}
 
-# Fails if the committed logo SVGs and favicons differ from what the `assets`
-# Nix script generates, without modifying the tree. CI runs the same check
-# (via `assets-verify`) in the visual-regressions job.
-assets-check:
-    nix run .#assets-check
-
 # Regenerates the examples table in examples/README.md from each example's
 # `project` block (`full_name`, `description`). `just test` fails when stale.
 examples-readme:

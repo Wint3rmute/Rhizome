@@ -30,7 +30,7 @@ let
 
   # Legacy `favicon.ico` (16/32/48 px) for browsers without SVG favicon
   # support: the black mark on a white rounded square, matching favicon.svg. Defines `render_favicon_ico <out.ico>`;
-  # shared by `assets` and `assets-check`. Root-relative paths.
+  # used by `assets`. Root-relative paths.
   faviconIcoLib = ''
     render_favicon_ico() {
       local out="$1" tmp s inner
@@ -90,7 +90,7 @@ let
   # variable TTF and a .ttc collection, and opentype.js (logo/src/lockup.mjs)
   # reads neither, so the static "Inter Display Bold" face (Inter's optical
   # size for large text) is pulled out of the collection. Pinned by flake.lock
-  # like every other input, so `assets-check` stays byte-stable.
+  # like every other input, so `assets-verify` stays byte-stable.
   wordmarkFont = pkgs.runCommand "inter-display-bold" {
     nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fonttools ])) ];
   } ''
@@ -139,8 +139,7 @@ let
     vrt = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
-    assets = [ imagemagick nodejs playwright-driver.browsers coreutils bash ];
-    "assets-check" = [ imagemagick nodejs diffutils coreutils bash ];
+    assets = [ imagemagick nodejs coreutils bash ];
     "assets-verify" = [ git coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
@@ -477,7 +476,7 @@ let
     #     logo/renders/molecule/, each with a dark-background variant, plus
     #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
     #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
-    #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-check` is the CI guard.
+    #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-verify` is the CI guard.
     #     Videos and the social preview are NOT part of `assets` (encodes aren't
     #     byte-reproducible, so they can't be freshness-checked): use `just media`.
     # Internal building block composed by `media`; it has no Justfile recipe.
@@ -491,85 +490,16 @@ let
         echo "== logo"
         export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
         npm ci --prefix logo --ignore-scripts --no-audit --no-fund
-        (cd logo && npm run -s gen:mark && npm run -s gen:lockup && npm run -s gen:construction)
-        # The web build (nix `src = ./web`) cannot see logo/, so the navbar's
-        # copy of the mark lives under web/assets.
-        cp logo/remotion/public/molecule-ref.svg web/assets/logo-mark.svg
-        # Browser-tab favicon (served from web/static), same reason.
-        (cd logo && npm run -s gen:favicon)
+        # Every SVG, plus the web app's copies (the web build, nix `src = ./web`,
+        # cannot see logo/, so the navbar mark and favicon live under web/).
+        (cd logo && npm run -s gen:all)
       '' + faviconIcoLib + ''
         render_favicon_ico web/static/favicon.ico
       '';
     };
 
-    # Freshness check for everything `assets` generates: regenerates the logo
-    # SVGs and favicons into a temp dir (the working tree is left untouched)
-    # and fails if any differs from the committed file. CI runs this in the
-    # VRT job.
-    assets-check = write {
-      name = "assets-check";
-      runtimeInputs = taskInputs."assets-check";
-      text = ''
-        set -euo pipefail
-        stale=0
-        OUTDIR=$(mktemp -d)
-        trap 'rm -rf "$OUTDIR"' EXIT
-      '' + faviconIcoLib + ''
-
-        echo "== logo"
-        export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
-        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
-        node logo/src/molecule.mjs --preset reference --out "$OUTDIR/molecule-ref.svg"
-        node logo/src/lockup.mjs --mark "$OUTDIR/molecule-ref.svg" --out "$OUTDIR/lockup-ref.svg"
-        node logo/src/construction.mjs --out "$OUTDIR/construction-ref.svg"
-        # dark-background variants (the brandbook swaps them in for dark themes)
-        node logo/src/molecule.mjs --preset reference --fill '#fff' --out "$OUTDIR/molecule-ref-white.svg"
-        node logo/src/lockup.mjs --mark "$OUTDIR/molecule-ref-white.svg" --fill '#fff' --out "$OUTDIR/lockup-ref-white.svg"
-        node logo/src/construction.mjs --theme dark --out "$OUTDIR/construction-ref-dark.svg"
-        for f in molecule-ref.svg molecule-ref.bounds.json lockup-ref.svg \
-                 molecule-ref-white.svg molecule-ref-white.bounds.json lockup-ref-white.svg; do
-          if ! cmp -s "$OUTDIR/$f" "logo/remotion/public/$f"; then
-            echo "logo/remotion/public/$f is out of date" >&2
-            stale=1
-          fi
-        done
-        for f in construction-ref.svg construction-ref-dark.svg; do
-          if ! cmp -s "$OUTDIR/$f" "logo/renders/molecule/$f"; then
-            echo "logo/renders/molecule/$f is out of date" >&2
-            stale=1
-          fi
-        done
-        if ! cmp -s "$OUTDIR/molecule-ref.svg" web/assets/logo-mark.svg; then
-          echo "web/assets/logo-mark.svg is out of date" >&2
-          stale=1
-        fi
-        node logo/src/favicon.mjs --mark "$OUTDIR/molecule-ref.svg" --out "$OUTDIR/favicon.svg"
-        if ! cmp -s "$OUTDIR/favicon.svg" web/static/favicon.svg; then
-          echo "web/static/favicon.svg is out of date" >&2
-          stale=1
-        fi
-        render_favicon_ico "$OUTDIR/favicon.ico"
-        # Compared per frame, by pixels, so ICO container metadata cannot cause false alarms.
-        for i in 0 1 2; do
-          diff_px=$(magick compare -metric AE "$OUTDIR/favicon.ico[$i]" "web/static/favicon.ico[$i]" null: 2>&1 || true)
-          diff_px=''${diff_px%% *}
-          if [ "$diff_px" != "0" ]; then
-            echo "web/static/favicon.ico is out of date (frame $i, $diff_px differing pixels)" >&2
-            stale=1
-          fi
-        done
-
-        if [ "$stale" -ne 0 ]; then
-          echo "Run \`just media\` and commit the regenerated files." >&2
-          exit 1
-        fi
-        echo "generated assets are up to date"
-      '';
-    };
-
     # CI guard: runs `assets`, then fails if anything in the working tree
-    # changed. The downloaded wasm package (crates/rhizome-wasm/pkg/) is
-    # ignored.
+    # changed.
     assets-verify = write {
       name = "assets-verify";
       runtimeInputs = taskInputs."assets-verify";
@@ -577,7 +507,7 @@ let
         set -euo pipefail
         ${scripts.assets}/bin/assets
 
-        changes=$(git status --porcelain -- . ':!crates/rhizome-wasm/pkg')
+        changes=$(git status --porcelain)
         if [ -n "$changes" ]; then
           echo "$changes" >&2
           echo "Run \`just media\` and commit the regenerated files." >&2
@@ -643,7 +573,7 @@ let
     # (`logo/renders/video/rhizome-remotion-social.mp4/.jpg`) from the
     # SocialReveal Remotion composition (see logo/remotion/README.md). Inputs
     # are the committed `remotion/public/` files: the lockup SVG (`assets`),
-    # the `intro-light.mp4` copy (`logo-intro`), and the drone screenshots
+    # the `intro-light.mp4` symlink to the intro render (`logo-intro`), and the drone screenshots
     # (`logo-social-shots`). Not part of `assets`/CI since video encodes
     # aren't byte-reproducible and can't be freshness-checked like the SVGs.
     # Internal building block composed by `media`; it has no Justfile recipe.
@@ -678,7 +608,7 @@ let
 
     # Regenerates every brand image/video in dependency order: logo SVGs +
     # favicons (`assets`), app screenshots (`logo-social-shots`), intro videos
-    # (`logo-intro`, plus the `public/intro-light.mp4` copy SocialReveal embeds),
+    # (`logo-intro`),
     # then the social-preview video + poster (`logo-social`). Needs the wasm
     # package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
     # Not run in CI: video encodes aren't byte-reproducible, so they can't be
@@ -696,9 +626,6 @@ let
         ${scripts.logo-social-shots}/bin/logo-social-shots
         echo "== logo-intro (intro videos)"
         ${scripts.logo-intro}/bin/logo-intro
-        # SocialReveal embeds this copy of the light intro (see
-        # logo/remotion/README.md), so refresh it after re-rendering.
-        cp logo/renders/video/rhizome-intro-light.mp4 logo/remotion/public/intro-light.mp4
         echo "== logo-social (social preview video + poster)"
         ${scripts.logo-social}/bin/logo-social
       '';
