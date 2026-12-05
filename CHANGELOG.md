@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: remove scope chips with Backspace in the Interfaces bar
 - **web**: list the interfaces of several components, a chapter each
 - **web**: link an interface warning to the code it stems from
 - **web**: open an interface's details from its warning badge
