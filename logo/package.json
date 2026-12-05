@@ -9,6 +9,7 @@
   "dependencies": {
     "@remotion/cli": "4.0.548",
     "@remotion/media": "4.0.548",
+    "@remotion/motion-blur": "^4.0.548",
     "opentype.js": "^2.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

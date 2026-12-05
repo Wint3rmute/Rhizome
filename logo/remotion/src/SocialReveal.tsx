@@ -8,6 +8,7 @@ import {
   Easing,
 } from "remotion";
 import { Video } from "@remotion/media";
+import { HtmlInCanvasMotionBlur } from "@remotion/motion-blur";
 
 // The social-preview video, staged in Remotion (2560x1280, 30fps). The old
 // headless-Chromium pipeline (social-reveal.mjs) is retired.
@@ -185,13 +186,18 @@ const Tagline: React.FC = () => {
 };
 
 export const SocialRevealCard: React.FC = () => {
+  // Only DOM content goes under the blur: the intro <Video> cannot be
+  // canvas-captured, and wrapping it blanks the whole card. The dock move
+  // stays unblurred; the slide-ups and the tagline rise get the smear.
   return (
     <AbsoluteFill style={{ backgroundColor: "#fff" }}>
       <Backdrop />
       <IntroClip />
-      <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
-      <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
-      <Tagline />
+      <HtmlInCanvasMotionBlur width={W} height={H} samples={8} shutterAngle={180}>
+        <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
+        <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
+        <Tagline />
+      </HtmlInCanvasMotionBlur>
     </AbsoluteFill>
   );
 };
