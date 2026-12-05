@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: rename systems from the Inventory, after a confirmation of what changes
+- **mcp**: rename a system with the rename_system tool
 - **web**: add a Toggle diagnostics action to the command palette
 - **web**: allow clearing every scope on the Interfaces page
 - **web**: apply the highlighted suggestion on Enter and remember Interfaces filters
