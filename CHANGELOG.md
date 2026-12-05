@@ -20,6 +20,8 @@
 
 ### Fix
 
+- **web**: keep edits made just before reloading or leaving the page
+- **web**: make quick repeated t/b/c/f presses on a node each take effect
 - **web**: show code in dialogs with the same inline-code look as documentation
 - **web**: open every Interfaces chapter, even one with no external ports
 - **web**: use Inter in the Netrunner theme so switching themes no longer shifts text
