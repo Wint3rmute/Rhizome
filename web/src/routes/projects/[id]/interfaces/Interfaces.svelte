@@ -17,6 +17,7 @@
     defaultScope,
     groupRows,
     interfaceRows,
+    isUnspecified,
     readState,
     scopeOptions,
     writeState,
@@ -100,6 +101,10 @@
     ),
   );
 
+  let unspecifiedCount = $derived(
+    chapters.reduce((n, c) => n + c.allRows.filter(isUnspecified).length, 0),
+  );
+
   function update(patch: Partial<InterfacesState>): void {
     const next: InterfacesState = {
       scopes: scopeKeys,
@@ -164,6 +169,9 @@
             : `${String(shownCount)} of ${String(totalCount)} interfaces`}
           {#if warningCount > 0}
             · {warningCount} with warnings
+          {/if}
+          {#if unspecifiedCount > 0}
+            · {unspecifiedCount} unspecified
           {/if}
         </p>
       {/if}

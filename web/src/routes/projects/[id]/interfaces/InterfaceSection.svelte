@@ -12,11 +12,12 @@
   import type { ResolvedPathname } from "$app/types";
   import { colorToSvgStroke } from "../modeling/visuals";
   import InterfaceTable from "./InterfaceTable.svelte";
-  import type {
-    IfaceComponent,
-    IfaceProtocol,
-    InterfaceRow,
-    RowGroup,
+  import {
+    isUnspecified,
+    type IfaceComponent,
+    type IfaceProtocol,
+    type InterfaceRow,
+    type RowGroup,
   } from "./interfaces";
 
   interface Props {
@@ -51,6 +52,7 @@
       0,
     ),
   );
+  let unspecified = $derived(allRows.filter(isUnspecified).length);
   let stroke = $derived(colorToSvgStroke(component.color));
 
   // Closed by the reader, or from the start when there is nothing to list.
@@ -97,6 +99,9 @@
         : `${String(shown)} of ${String(allRows.length)} interfaces`}
       {#if warnings > 0}
         · {warnings} with warnings
+      {/if}
+      {#if unspecified > 0}
+        · {unspecified} unspecified
       {/if}
     </span>
   </header>

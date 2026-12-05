@@ -12,6 +12,7 @@
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
   import {
+    isUnspecified,
     relativeKey,
     type IfaceProtocol,
     type InterfaceRow,
@@ -161,7 +162,16 @@
               {/if}
             </td>
             <td class="font-mono text-[13px]">
-              {row.protocol === "" ? "—" : row.protocol}
+              {#if isUnspecified(row)}
+                <span
+                  class="unspecified font-sans"
+                  data-testid="protocol-unspecified"
+                >
+                  Not specified
+                </span>
+              {:else}
+                {row.protocol === "" ? "—" : row.protocol}
+              {/if}
             </td>
             <td>
               <span class="badge badge-sm">{row.role}</span>
@@ -248,6 +258,7 @@
             <DiagnosticRow
               diagnostic={{ code: warning.code, message: warning.text }}
               location={warningLocation(warning)}
+              specLink={warning.code !== "no-protocol"}
             />
           </ul>
           <p class="px-3 pb-2 pl-9 text-muted">{warning.hint}</p>
@@ -335,6 +346,14 @@
 {/snippet}
 
 <style>
+  /* A gap in the model, not a value: Inter, muted, italic, dashed outline. */
+  .unspecified {
+    display: inline-block;
+    padding: 0 6px;
+    font-style: italic;
+    color: var(--color-muted);
+    border: 1px dashed var(--color-line-strong);
+  }
   .warning-panel {
     background: var(--color-chrome);
     border: 1px solid var(--color-line);
