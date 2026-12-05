@@ -94,7 +94,7 @@ test("inside a project the wordmark gives way to the project name", async ({
   // The mark stays (and stays the way back), the wordmark text goes.
   await expect(page.getByTestId("navbar-logo")).toBeVisible();
   await expect(brand).toHaveText("");
-  await expect(project.getByRole("button").first()).toHaveText("Brand swap");
+  await expect(project).toHaveText("Brand swap");
   await expect(header.getByText("Rhizome", { exact: true })).toHaveCount(0);
 
   // The name sits right after the mark and ahead of the workspace links.
