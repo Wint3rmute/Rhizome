@@ -139,3 +139,35 @@ test("interfaces takes the highlighted suggestion on Enter and remembers the fil
   await page.reload();
   await expect(page.getByTestId("filter-chip")).toHaveCount(0);
 });
+
+test("interfaces focuses the scope bar on S, so a query can be typed at once", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E interfaces shortcut",
+  );
+  await page.goto(`/projects/${id}/interfaces`);
+  const rows = page.getByTestId("interface-row");
+  await expect(rows.first()).toBeVisible();
+
+  // The bar shows its shortcut while it is not focused.
+  const bar = page.getByRole("combobox", { name: "Scope and filters" });
+  await expect(page.getByTestId("scope-bar-shortcut")).toHaveText("S");
+
+  // S focuses the bar without typing an "s"; the next keys go into it.
+  await page.locator("body").click({ position: { x: 5, y: 500 } });
+  await expect(bar).not.toBeFocused();
+  await page.keyboard.press("s");
+  await expect(bar).toBeFocused();
+  await expect(bar).toHaveValue("");
+  await expect(page.getByTestId("scope-bar-shortcut")).toHaveCount(0);
+  await page.keyboard.type("tag:rf");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("filter-chip")).toHaveText(/tag:rf/);
+
+  // Inside the bar, S is just a letter.
+  await page.keyboard.type("s");
+  await expect(bar).toHaveValue("s");
+});
