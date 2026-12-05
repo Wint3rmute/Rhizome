@@ -111,6 +111,29 @@ describe("interfaceRows", () => {
     expect(unwired[0]?.warnings.map((w) => w.code)).toEqual(["W010"]);
   });
 
+  it("points a warning at the block it stems from", () => {
+    const placed = component(FC, [
+      port("gps", { location: { file: "main.hcl", line: 12 } }),
+    ]);
+    const [unwired] = interfaceRows(placed, [placed], []);
+    expect(unwired?.warnings[0]?.location).toEqual({
+      file: "main.hcl",
+      line: 12,
+    });
+
+    const peerComp = component("quad/drone/gps", [
+      port("serial", { protocol: "spi", external: false }),
+    ]);
+    const wired = wire("gps-link", [FC, "gps"], ["quad/drone/gps", "serial"], {
+      location: { file: "main.hcl", line: 40 },
+    });
+    const [mismatch] = interfaceRows(placed, [placed, peerComp], [wired]);
+    expect(mismatch?.warnings[0]?.location).toEqual({
+      file: "main.hcl",
+      line: 40,
+    });
+  });
+
   it("does not warn for an optional unwired port", () => {
     expect(rows[2]?.status).toBe("unconnected");
     expect(rows[2]?.warnings).toEqual([]);

@@ -75,6 +75,8 @@
     });
   }
 
+  let codeHref = $derived(resolve("/projects/[id]/code", { id: projectId }));
+
   const setScope = (key: string) => {
     update({ scope: key });
   };
@@ -166,6 +168,7 @@
         </div>
       {:else}
         <InterfaceTable
+          {codeHref}
           {groups}
           scope={scope.key}
           protocols={input.protocols}

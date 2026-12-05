@@ -224,6 +224,12 @@ export const WarningDetail: Story = {
     await userEvent.click(await canvas.findByTestId("interface-warning"));
     const panel = within(await canvas.findByTestId("interface-warnings"));
     await expect(panel.getByRole("link", { name: "W010" })).toBeTruthy();
+    // Where the warning stems from, linking to the Code page like the bar.
+    const location = panel.getByTestId("diagnostic-location");
+    await expect(location).toHaveTextContent(/^main\.hcl:\d+$/);
+    await expect(location.getAttribute("href")).toContain(
+      "/code?file=main.hcl",
+    );
     await expect(panel.getByText(/not wired to anything outside/)).toBeTruthy();
     await expect(panel.getByText(/set required = false/)).toBeTruthy();
   },

@@ -10,6 +10,7 @@ import type {
   IfaceComponent,
   IfaceConnection,
   IfaceProtocol,
+  SourceSpot,
 } from "./interfaces";
 
 export interface InterfacesInput {
@@ -33,6 +34,16 @@ function inDefinitionTree(
   return parent?.System === undefined;
 }
 
+/** The source spot a wasm port or connection reports, if it has one. */
+function spot(
+  declaration:
+    { file?: string | undefined; line?: number | undefined } | undefined,
+): SourceSpot | undefined {
+  const file = declaration?.file;
+  const line = declaration?.line;
+  return file === undefined || line === undefined ? undefined : { file, line };
+}
+
 export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
   if (model === undefined) {
     return { components: [], connections: [], protocols: new Map() };
@@ -41,6 +52,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
   const rawComponents = raw.components ?? [];
   const keys = model.component_keys();
   const data = componentDataByKey(model);
+  const portJs = model.ports();
   const definitions = new Set(raw.definitions ?? []);
 
   const components: IfaceComponent[] = [];
@@ -58,7 +70,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
       icon: data.get(key)?.icon ?? "",
       color: data.get(key)?.color ?? "default",
       isDefinition,
-      ports: ports.map((p) => ({
+      ports: ports.map((p, i) => ({
         label: p.label,
         fullName: p.full_name ?? "",
         protocol: p.protocol ?? "",
@@ -67,6 +79,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
         required: p.required ?? true,
         tags: p.tags ?? [],
         inferredFrom: p.inferred === true ? p.inferredFrom : undefined,
+        location: spot(portJs[component.ports?.[i] ?? -1]),
       })),
     });
   });
@@ -79,6 +92,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
     toPort: conn.to_port ?? undefined,
     isDelegation: conn.is_delegation,
     realizedBy: conn.realized_by.map((ref) => ref.label),
+    location: spot(conn),
   }));
 
   const messages = raw.messages ?? [];
