@@ -1,9 +1,7 @@
 {
   description = "rhizome dev environment";
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-  # Splits Rust builds into a dependency-only derivation and a workspace one,
-  # so editing our own crates never recompiles third-party code (see nix/backend.nix).
-  inputs.crane.url = "github:ipetkov/crane";
+  inputs.crane.url = "github:ipetkov/crane/v0.24.0";
 
   outputs = { self, nixpkgs, crane }:
     let
@@ -11,28 +9,17 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
     in
     {
-      # Nix build pipeline (see nix/). These are additive: the devshell and the
-      # `just` recipes keep working unchanged. Only the inputs each stage needs
-      # are included, so a change to (say) web/ does not rebuild the wasm crate.
       packages = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
           craneLib = crane.mkLib pkgs;
-          # Build inputs for the Rust stages: the workspace manifests plus
-          # everything `rhizome-core`'s build script reads via include_str! and
-          # `cargo:rerun-if-changed` (SPEC/diagnostics, examples/).
-          rustSrc = pkgs.lib.sourceByRegex ./. [
-            "Cargo\\.toml"
-            "Cargo\\.lock"
-            "crates"
-            "crates/.*"
-            "SPEC"
-            "SPEC/.*"
-            "examples"
-            "examples/.*"
-          ];
+          rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
 
-          rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix { inherit craneLib; src = rustSrc; };
+          rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix {
+            inherit craneLib;
+            src = rustSrc.narrow [ "rhizome-core" "rhizome-wasm" ];
+            inherit (rustSrc) dummy vendorDir;
+          };
 
           rhizome-frontend = pkgs.callPackage ./nix/frontend.nix {
             src = ./web;
@@ -41,30 +28,19 @@
 
           rhizome-server = pkgs.callPackage ./nix/backend.nix {
             inherit craneLib;
-            src = rustSrc;
+            src = rustSrc.narrow [ "rhizome-core" "rhizome-lsp" "rhizome-server" "rhizome-cli" ];
+            inherit (rustSrc) dummy vendorDir;
             inherit rhizome-frontend;
-            # `shortRev` exists only for a clean git tree; `dirtyShortRev`
-            # marks a dirty one. Neither exists for a non-git source.
             gitSha = self.shortRev or self.dirtyShortRev or "unknown";
-            # Release tag (e.g. `0.10.0`) for tagged builds, shown in the UI
-            # via `/api/version`. Flakes evaluate purely, so the tag cannot
-            # be read from git here: CI tag builds pass `RHIZOME_GIT_TAG` with
-            # `--impure` (see `.github/workflows/docker.yml`). Empty (and
-            # therefore omitted from the payload) in every other build.
+            # Flakes are pure: CI tag builds pass RHIZOME_GIT_TAG with `--impure`.
             gitTag = builtins.getEnv "RHIZOME_GIT_TAG";
           };
 
-          # A container image is inherently Linux: on Darwin the same
-          # derivation would pack a Mach-O binary into an image that cannot
-          # run it, so the attribute is only defined where it means something.
+          # Linux only: a Darwin binary would not run in the image.
           rhizome-docker = pkgs.callPackage ./nix/docker.nix {
             inherit rhizome-server;
           };
 
-          # Runnable scripts for every `just` recipe (see Justfile): each
-          # declares exactly the binaries it needs, so `nix run .#lint-rust`
-          # realizes only the Rust toolchain. See nix/tasks.nix. `shellInputs`
-          # is the union of all task toolchains, for the devshell below.
           tasks = import ./nix/tasks.nix { inherit pkgs; };
         in
         {
@@ -75,35 +51,28 @@
           inherit rhizome-docker;
         });
 
+      checks = forAllSystems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          craneLib = crane.mkLib pkgs;
+          rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
+        in
+        import ./nix/checks.nix { inherit (pkgs) cacert; inherit craneLib; src = rustSrc.full; });
+
       devShells = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          # Pinned font set for visual regression tests, shared with the
-          # `vrt` task scripts (see nix/tasks.nix).
           vrtFontsConf = pkgs.callPackage ./nix/vrt-fonts.nix { };
-          # Union of every task script's toolchain (see `taskInputs` in
-          # nix/tasks.nix): the single source of truth for shared packages.
-          # Only devshell-only extras (no task uses them) are listed below.
           tasks = import ./nix/tasks.nix { inherit pkgs; };
         in
         {
           default = pkgs.mkShell {
             packages = tasks.shellInputs ++ (with pkgs; [
-              # The task runner itself (`just <recipe>` delegates to
-              # `nix run .#<task>`); the toolchains come from shellInputs.
               just
 
-              # Commented out, not used often enough: verifies `.#rhizome-docker`
-              # without a Docker daemon: `podman load -i result` then
-              # `podman run`. Daemonless and runs in a user namespace, so it
-              # needs no privileged service. Note the published port is
-              # forwarded over IPv4 only — probe 127.0.0.1, not localhost.
-              # podman
+              # podman: verifies `.#rhizome-docker` without a daemon; probe 127.0.0.1, not localhost.
             ]);
 
-            # Point Playwright at the Nix-provided browsers instead of
-            # ~/.cache/ms-playwright (for manual `npm run` invocations; the
-            # task scripts carry their own env).
             shellHook = ''
               export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers}"
               export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
