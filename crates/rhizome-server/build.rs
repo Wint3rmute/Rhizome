@@ -23,7 +23,7 @@ const PLACEHOLDER_HTML: &str = r#"<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><title>rhizome web</title></head>
   <body>
-    <h1>rhizome web is running</h1>
+    <h1>Rhizome server is running</h1>
     <p>The web frontend is not embedded in this binary.</p>
     <p>Rebuild with <code>just build</code> (or run
     <code>cd web &amp;&amp; npm run build</code> first) to bundle the editor UI.</p>
