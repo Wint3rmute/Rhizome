@@ -60,11 +60,6 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   await page.goto(`/projects/${id}/interfaces`);
   await expect(page.getByTestId("interface-row").first()).toBeVisible();
   await expect(page.getByTestId("interface-section")).toHaveCount(1);
-  // The only component in scope cannot be removed.
-  await expect(
-    page.getByRole("button", { name: /Remove .* from the scope/ }),
-  ).toHaveCount(0);
-
   // Adding a component adds a chip and a chapter; the address keeps both.
   const bar = page.getByRole("combobox", { name: "Scope and filters" });
   await bar.fill("esc");
@@ -88,16 +83,19 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   await expect(page.getByTestId("scope-chip")).toContainText(
     "flight-controller",
   );
-  // ...and never the last one.
+  // ...down to the last one, which can go too: the page then says so, and
+  // the address keeps it empty instead of reopening the default.
   await bar.press("Backspace");
-  await expect(page.getByTestId("scope-chip")).toHaveCount(1);
+  await expect(page.getByTestId("scope-chip")).toHaveCount(0);
+  await expect(page.getByTestId("interfaces-no-scope")).toContainText(
+    "No component selected",
+  );
+  await page.reload();
+  await expect(page.getByTestId("interfaces-no-scope")).toBeVisible();
   await bar.fill("esc");
   await page
     .getByRole("option", { name: /drone\/esc/ })
     .first()
-    .click();
-  await page
-    .getByRole("button", { name: /Remove .*flight-controller from the scope/ })
     .click();
   await expect(page.getByTestId("interface-section")).toHaveCount(1);
   await expect(page.getByTestId("scope-chip")).toContainText("esc");

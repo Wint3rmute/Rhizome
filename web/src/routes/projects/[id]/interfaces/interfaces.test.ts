@@ -310,9 +310,15 @@ describe("URL state", () => {
     expect(readState(writeState(state))).toEqual(state);
   });
 
-  it("defaults to no scope, no filters, no grouping", () => {
+  it("keeps a cleared scope apart from an unspecified one", () => {
+    const cleared = { scopes: [], filters: [], group: "none" as const };
+    expect(writeState(cleared).toString()).toBe("scope=");
+    expect(readState(writeState(cleared)).scopes).toEqual([]);
+  });
+
+  it("defaults to no scope given, no filters, no grouping", () => {
     expect(readState(new URLSearchParams(""))).toEqual({
-      scopes: [],
+      scopes: null,
       filters: [],
       group: "none",
     });

@@ -62,11 +62,13 @@
   let options = $derived(scopeOptions(input.components));
 
   // Components named by the address that are still in the model, in the order
-  // given. With none left (no scope given, or every one renamed or deleted)
-  // the page opens on the default component.
+  // given. With none given (or every one renamed or deleted) the page opens
+  // on the default component; an address that clears the scope stays empty.
   let scopeKeys = $derived.by((): string[] => {
     const known = new Set(input.components.map((c) => c.key));
-    const named = view.scopes.filter((key) => known.has(key));
+    // Removed on purpose: stay empty rather than reopening the default.
+    if (view.scopes !== null && view.scopes.length === 0) return [];
+    const named = (view.scopes ?? []).filter((key) => known.has(key));
     if (named.length > 0) return named;
     const fallback = defaultScope(input.components);
     return fallback === null ? [] : [fallback];
@@ -198,6 +200,16 @@
             · {unspecifiedCount} unspecified
           {/if}
         </p>
+      {/if}
+      {#if chapters.length === 0}
+        <div class="grid place-items-center py-16">
+          <EmptyState
+            icon={builtin("cable")}
+            title="No component selected"
+            description="Choose a component in the bar above to list its outward-facing interfaces."
+            testid="interfaces-no-scope"
+          />
+        </div>
       {/if}
       {#each chapters as chapter (chapter.component.key)}
         <InterfaceSection
