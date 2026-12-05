@@ -2,6 +2,7 @@
   import Icon from "../../../../components/Icon.svelte";
   import Modal from "../../../../components/Modal.svelte";
   import { builtin } from "../../../../iconHelper";
+  import { renderMarkdownInline } from "../../../../components/markdownRenderer";
 
   const trashIcon = builtin("trash");
   // "Delete connection" dialog. Replaces the browser confirm prompt and adds
@@ -121,7 +122,7 @@
       <p class="text-sm">
         Delete connection
         <code
-          class="font-mono font-semibold"
+          class="inline-code font-semibold"
           data-testid="delete-connection-label"
         >
           {request.label}
@@ -216,7 +217,7 @@
                   data-testid="delete-connection-port-checkbox"
                   aria-label={`Remove port ${port.port} on ${port.definition}`}
                 />
-                <code class="font-mono">{port.port}</code>
+                <code class="inline-code">{port.port}</code>
                 <span class="text-base-content/70">on {port.definition}</span>
                 <span
                   class="badge badge-sm {checked
@@ -239,7 +240,7 @@
                   checked={false}
                   aria-label={`Port ${port.port} on ${port.definition} is used elsewhere`}
                 />
-                <code class="font-mono">{port.port}</code>
+                <code class="inline-code">{port.port}</code>
                 <span class="text-base-content/70">on {port.definition}</span>
                 <span class="badge badge-sm badge-warning ml-auto">
                   Used by {port.usedBy.join(", ")}
@@ -255,8 +256,14 @@
           class="alert alert-info text-sm"
           data-testid="delete-connection-port-conflict"
         >
-          Only {selectedSummary} will be removed, as {keptSummary} is also used by
-          another connection.
+          <!-- The alert lays out its children as flex items, so the rendered
+               runs need one wrapper to flow as a sentence. -->
+          <span>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
+            {@html renderMarkdownInline(
+              `Only ${selectedSummary} will be removed, as ${keptSummary} is also used by another connection.`,
+            )}
+          </span>
         </div>
       {/if}
     </div>

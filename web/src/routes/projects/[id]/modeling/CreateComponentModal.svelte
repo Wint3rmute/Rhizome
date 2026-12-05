@@ -382,7 +382,7 @@
       <p class="text-xs text-base-content/60">
         The selected definition's body (including any children, ports, and
         internal connections) is reused as-is. This instance references it via
-        <code class="font-mono">source</code>.
+        <code class="inline-code">source</code>.
       </p>
     {/if}
   </div>
