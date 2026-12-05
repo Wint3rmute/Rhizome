@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: allow clearing every scope on the Interfaces page
 - **web**: apply the highlighted suggestion on Enter and remember Interfaces filters
 - **web**: flag interfaces that name no protocol
 - **web**: remove scope chips with Backspace in the Interfaces bar
