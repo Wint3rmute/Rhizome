@@ -101,4 +101,8 @@ test("a port added in the Inspector is shown in the open view", async ({
   page.once("dialog", (dialog) => void dialog.accept("extra"));
   await page.getByRole("button", { name: "+ Add Port" }).click();
   await expect(canvas.getByText("extra", { exact: true })).toBeVisible();
+  // A new port assumes no protocol: its field starts empty.
+  await expect(
+    page.getByTestId("node-inspector-port-protocol").last(),
+  ).toHaveValue("");
 });

@@ -120,7 +120,9 @@
       {
         label: portName,
         full_name: "",
-        protocol: "data",
+        // Empty on purpose: no protocol is assumed for a new port, and the
+        // Interfaces page flags it until one is chosen.
+        protocol: "",
         role: "peer" as const,
         external: false,
         required: true,
