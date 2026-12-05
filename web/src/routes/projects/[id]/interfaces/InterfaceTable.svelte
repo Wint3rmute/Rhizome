@@ -87,18 +87,18 @@
 
 <div class="overflow-x-auto">
   <table
-    class="table table-sm w-full min-w-[880px] table-fixed"
+    class="table table-sm w-full min-w-[1000px] table-fixed"
     data-testid="interface-table"
   >
     <colgroup>
       <col style="width: 36px" />
       <col style="width: 20%" />
-      <col style="width: 10%" />
+      <col style="width: 11%" />
       <col style="width: 9%" />
       <col style="width: 18%" />
-      <col style="width: 8%" />
+      <col style="width: 96px" />
       <col />
-      <col style="width: 152px" />
+      <col style="width: 168px" />
     </colgroup>
     <thead>
       <tr>
@@ -137,7 +137,7 @@
               toggle(id);
             }}
           >
-            <td class="p-0">
+            <td class="expander-cell p-0">
               <button
                 type="button"
                 class="expander"
@@ -162,7 +162,7 @@
             <td class="font-mono text-[13px]">
               {#if isUnspecified(row)}
                 <span
-                  class="unspecified font-sans"
+                  class="unspecified font-sans whitespace-nowrap"
                   data-testid="protocol-unspecified"
                 >
                   Not specified
@@ -171,9 +171,7 @@
                 {row.protocol === "" ? "—" : row.protocol}
               {/if}
             </td>
-            <td>
-              <span class="badge badge-sm">{row.role}</span>
-            </td>
+            <td class="font-mono text-[13px]">{row.role}</td>
             <td>
               {#if row.status === "contract"}
                 <span class="text-muted">Definition: nothing wired</span>
@@ -200,7 +198,9 @@
                 </ul>
               {/if}
             </td>
-            <td>{row.required ? "Required" : "Optional"}</td>
+            <td class:text-muted={!row.required}>
+              {row.required ? "Required" : "Optional"}
+            </td>
             <td>
               <div class="flex flex-wrap gap-1">
                 {#each row.tags as tag (tag)}
@@ -261,49 +261,53 @@
       {/each}
     </div>
   {/if}
-  <div class="grid gap-x-8 gap-y-4 py-2 md:grid-cols-2">
-    <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
-      <dt class="text-muted">Wiring</dt>
-      <dd>
-        {#if row.peers.length === 0 && row.delegatedTo === undefined}
-          <span class="text-muted">Nothing is wired to this port.</span>
-        {/if}
-        {#each row.peers as peer (peer.connection)}
-          <div>
-            <span class="font-mono text-[13px]">
-              {peerLabel(peer.key, peer.port)}
-            </span>
-            <span class="text-muted">
-              via
-              <span class="font-mono text-[13px] normal-case">
-                {peer.connection}
+  <div class="grid gap-x-8 gap-y-4 pt-2 pb-3 md:grid-cols-2">
+    <dl class="flex flex-col gap-4">
+      <div>
+        <dt class="detail-label">Wiring</dt>
+        <dd>
+          {#if row.peers.length === 0 && row.delegatedTo === undefined}
+            <span class="text-muted">Nothing is wired to this port.</span>
+          {/if}
+          {#each row.peers as peer (peer.connection)}
+            <div>
+              <span class="font-mono text-[13px]">
+                {peerLabel(peer.key, peer.port)}
               </span>
-            </span>
-          </div>
-        {/each}
-        {#if row.delegatedTo !== undefined}
-          <div class="text-muted">
-            Terminates at
-            <span class="font-mono text-[13px] text-base-content">
-              {row.delegatedTo.key.slice(scope.length + 1)}/{row.delegatedTo
-                .port}
-            </span>
-          </div>
-        {/if}
-      </dd>
-      {#if row.inferredFrom !== undefined}
-        <dt class="text-muted">Inherits</dt>
-        <dd class="text-muted">
-          Protocol and role from
-          <span class="font-mono text-[13px] text-base-content">
-            {row.inferredFrom.owner}/{row.inferredFrom.port}
-          </span>
+              <span class="text-muted">
+                via
+                <span class="font-mono text-[13px] normal-case">
+                  {peer.connection}
+                </span>
+              </span>
+            </div>
+          {/each}
+          {#if row.delegatedTo !== undefined}
+            <div class="text-muted">
+              Terminates at
+              <span class="font-mono text-[13px] text-base-content">
+                {row.delegatedTo.key.slice(scope.length + 1)}/{row.delegatedTo
+                  .port}
+              </span>
+            </div>
+          {/if}
         </dd>
+      </div>
+      {#if row.inferredFrom !== undefined}
+        <div>
+          <dt class="detail-label">Inherits</dt>
+          <dd class="text-muted">
+            Protocol and role from
+            <span class="font-mono text-[13px] text-base-content">
+              {row.inferredFrom.owner}/{row.inferredFrom.port}
+            </span>
+          </dd>
+        </div>
       {/if}
     </dl>
 
     <div>
-      <div class="mb-1 text-muted">Messages</div>
+      <div class="detail-label">Messages</div>
       {#if protocol === undefined || protocol.messages.length === 0}
         <p class="text-muted" data-testid="no-messages">
           {row.protocol === ""
@@ -366,6 +370,23 @@
   }
   .interface-row {
     cursor: pointer;
+  }
+  /* Cells share the first line's baseline, so a one-line value sits on the
+     line of the port name rather than between its two lines. The expander
+     is a 36px cell from the top, centred on that same first line. */
+  .interface-row > td {
+    vertical-align: baseline;
+  }
+  .interface-row > td.expander-cell {
+    vertical-align: top;
+  }
+  /* The detail's headings speak like the column headers above them. */
+  .detail-label {
+    margin-bottom: 4px;
+    font: 500 12px/16px var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
   }
   .interface-row.expanded,
   .interface-row.expanded + .detail-row {
