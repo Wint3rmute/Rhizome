@@ -2253,40 +2253,44 @@
   // Only fires when exactly one node is selected and the canvas has focus.
   function cycleSelectedAttribute(key: string) {
     if (primarySelected === null || primarySelected === undefined) return;
-    const comp = selectedComponentData;
-    if (!comp) return;
+    if (!selectedComponentData) return;
 
-    switch (key) {
-      case "t": {
-        const next = nextInCycle(TEXT_ALIGN_CYCLE, selectedBox?.textAlign);
-        setSelectedTextAlign(next);
-        break;
-      }
-      case "b": {
-        const next = nextInCycle(BORDER_CYCLE, comp.border);
-        // "solid" is the explicit default: it passes through as the clear
-        // signal, never undefined.
-        void handleUpdateSelectedComponent({ border: next }).catch(
-          reportDiagramError,
-        );
-        break;
-      }
-      case "c": {
-        const next = nextInCycle(COLOR_CYCLE, comp.color);
-        void handleUpdateSelectedComponent({ color: next }).catch(
-          reportDiagramError,
-        );
-        break;
-      }
-      case "f": {
-        const next = nextInCycle(FONT_CYCLE, comp.font);
-        void handleUpdateSelectedComponent({
-          font: next,
-        }).catch(reportDiagramError);
-        break;
-      }
+    if (key === "t") {
+      const next = nextInCycle(TEXT_ALIGN_CYCLE, selectedBox?.textAlign);
+      setSelectedTextAlign(next);
+      return;
     }
+    if (key !== "b" && key !== "c" && key !== "f") return;
+
+    // Each press picks its next value from the model *after* the previous
+    // press landed. A save is asynchronous on the server build, so reading
+    // `comp.color` at keypress time would start every quick press from the
+    // same stale value and several presses would collapse into one step.
+    // Presses therefore queue up, and the cycle step is computed only when
+    // the press's turn comes.
+    // The component is fixed at press time: a press still queued when the
+    // selection moves on (or clears) still belongs to the node it was
+    // pressed on.
+    const target = selectedKey;
+    if (!target) return;
+    cycleQueue = cycleQueue.then(async () => {
+      const comp = componentData.get(target);
+      if (!comp) return;
+      // "solid" and the other first entries are explicit defaults: they pass
+      // through as the clear signal, never undefined.
+      const patch: Partial<ComponentData> =
+        key === "b"
+          ? { border: nextInCycle(BORDER_CYCLE, comp.border) }
+          : key === "c"
+            ? { color: nextInCycle(COLOR_CYCLE, comp.color) }
+            : { font: nextInCycle(FONT_CYCLE, comp.font) };
+      await handleUpdateSelectedComponent(patch, target).catch(
+        reportDiagramError,
+      );
+    });
   }
+  // Tail of the queued t/b/c/f cycle presses (see cycleSelectedAttribute).
+  let cycleQueue: Promise<void> = Promise.resolve();
 
   // Which way each arrow key nudges the selection, as a unit direction in
   // world coordinates. ArrowUp decreases y: the canvas' y axis points down.
@@ -2657,9 +2661,10 @@
 
   async function handleUpdateSelectedComponent(
     patch: Partial<ComponentData>,
+    targetKey: string | null = selectedKey,
   ): Promise<void> {
-    if (!selectedKey) return;
-    const key = selectedKey;
+    if (!targetKey) return;
+    const key = targetKey;
     // Patches land on the definition: instances share their definition's
     // body, so the op takes the bare definition label, not the instance key.
     const definition = componentData.get(key)?.source ?? key;
