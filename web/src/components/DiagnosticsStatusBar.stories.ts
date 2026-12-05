@@ -464,29 +464,35 @@ export const ResizablePanel: Story = {
   },
 };
 
-// A locked project shows who holds it in the bottom bar. Opted out of VRT:
-// like ProjectOpen, the project (and the lock) is seeded in the test
-// runner, while the static VRT build would capture a plain navbar.
+// Someone else holds the project: the lock sits right of the strictness
+// select, and its popup (opened by a click, anchored above the bar) names the
+// holder in full — the long name pins the wider popup. Seeds the lock in
+// `beforeEach` and resets it on unmount, so the VRT capture taken after the
+// play function still shows it.
 export const LockedProject: Story = {
   args: { diagnostics: [] },
-  tags: ["no-vrt"],
-  play: async ({ canvasElement }) => {
+  beforeEach: () => {
     projectLock.me = "alice";
-    projectLock.lockedBy = "bob";
-    try {
-      const canvas = within(canvasElement);
-      const badge = await canvas.findByTestId("lock-badge");
-      await userEvent.click(within(badge).getByRole("button"));
-      await expect(
-        await canvas.findByText(/Locked by bob/),
-      ).toBeInTheDocument();
-      // Someone else's lock cannot be freed here: no unlock affordance.
-      await expect(
-        canvas.queryByRole("button", { name: "Unlock" }),
-      ).not.toBeInTheDocument();
-    } finally {
-      projectLock.stop();
-    }
+    projectLock.lockedBy = "bob-the-builder@construction-site.example.com";
+    return () => projectLock.stop();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Bottom-anchor like Expanded: the popup opens above the bar.
+    canvasElement.style.display = "flex";
+    canvasElement.style.flexDirection = "column";
+    canvasElement.style.justifyContent = "flex-end";
+    canvasElement.style.height = "100vh";
+    canvasElement.style.background = "var(--color-base-200)";
+    const badge = await canvas.findByTestId("lock-badge");
+    await userEvent.click(within(badge).getByRole("button"));
+    await expect(
+      await canvas.findByText(/Locked by bob-the-builder/),
+    ).toBeVisible();
+    // Someone else's lock cannot be freed here: no unlock affordance.
+    await expect(
+      canvas.queryByRole("button", { name: "Unlock" }),
+    ).not.toBeInTheDocument();
   },
 };
 
