@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show the open project's name next to the logo in the navbar
 - **web**: press S on the Interfaces page to start typing a search
 - **web**: confirm definition renames in the Inventory, listing what changes
 - **web**: rename systems from the Inventory, after a confirmation of what changes
