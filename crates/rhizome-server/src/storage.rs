@@ -1286,12 +1286,19 @@ pub fn mutate_project(
                     rhizome_core::rename_ports_in_views(content, &result.port_renames)
                 })?;
             }
+            // A system rename re-binds the views first, then re-keys their
+            // nodes below with the component renames it also reports.
+            if !result.system_renames.is_empty() {
+                rewrite_view_files(data_dir, project_id, &root, "rename_system", |content| {
+                    rhizome_core::rename_systems_in_views(content, &result.system_renames)
+                })?;
+            }
             if !result.component_renames.is_empty() {
                 rewrite_view_files(
                     data_dir,
                     project_id,
                     &root,
-                    "rename_instance/rename_component",
+                    "rename_instance/rename_component/rename_system",
                     |content| {
                         rhizome_core::rename_components_in_views(content, &result.component_renames)
                     },
