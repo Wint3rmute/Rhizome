@@ -13,7 +13,12 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 export const sveltekitConfig: Config = {
   preprocess: vitePreprocess(),
   compilerOptions: { experimental: { async: true } },
-  adapter: adapter({ fallback: "404.html" }),
+  // The VRT app build goes elsewhere: rhizome-server embeds `build/`.
+  adapter: adapter({
+    pages: process.env.RHIZOME_BUILD_DIR ?? "build",
+    assets: process.env.RHIZOME_BUILD_DIR ?? "build",
+    fallback: "404.html",
+  }),
   paths: {
     // BASE_PATH is set when the app is served under a sub-path (see
     // rhizome-server); a dev server is always mounted at the root.
