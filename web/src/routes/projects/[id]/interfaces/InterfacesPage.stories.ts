@@ -222,6 +222,39 @@ export const Default: Story = {
   },
 };
 
+// Every chapter starts open: one whose component has no outward-facing
+// ports says so at once, instead of hiding the note behind its header.
+export const ChapterWithNothingToList: Story = {
+  loaders: [ensureProject],
+  parameters: {
+    sveltekit_experimental: {
+      state: {
+        page: {
+          url: new URL(
+            "http://localhost/?scope=quadcopter/flight-controller&scope=quadcopter/gps-rcvr",
+          ),
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findAllByTestId("interface-section"),
+    ).toHaveLength(2);
+    const gps = canvasElement.querySelector<HTMLElement>(
+      '[data-scope="quadcopter/gps-rcvr"]',
+    );
+    await expect(gps).not.toBeNull();
+    await expect(
+      within(gps ?? canvasElement).getByRole("button", { expanded: true }),
+    ).toBeTruthy();
+    await expect(
+      await canvas.findByTestId("interfaces-empty-scope"),
+    ).toBeVisible();
+  },
+};
+
 // The warning badge opens the row to the same diagnostic row the bottom bar
 // uses (severity glyph, linked code, message) plus what to change.
 export const WarningDetail: Story = {
