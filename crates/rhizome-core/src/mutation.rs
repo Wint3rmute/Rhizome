@@ -34,11 +34,13 @@ mod rename_component;
 mod rename_connection;
 mod rename_instance;
 mod rename_port;
+mod rename_system;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
 pub use rename_connection::{ConnectionRename, rename_connections_in_views};
 pub use rename_instance::{ComponentRename, rename_components_in_views};
 pub use rename_port::{PortRename, rename_ports_in_views};
+pub use rename_system::{SystemRename, rename_systems_in_views};
 
 // ── Op input (mirrors the TypeScript `ModelMutationOp` JSON 1:1) ─────────────
 
@@ -107,6 +109,11 @@ pub enum ModelOp {
     #[serde(rename = "rename_component")]
     #[serde(rename_all = "camelCase")]
     RenameComponent { path: String, new_label: String },
+    /// Rename a system (bare label) and rewrite every absolute path that
+    /// names it (`/system/...` endpoints and `realized_by` entries).
+    #[serde(rename = "rename_system")]
+    #[serde(rename_all = "camelCase")]
+    RenameSystem { path: String, new_label: String },
     /// Rename a port on a definition (an instance path redirects to its
     /// definition) and rewrite every connection endpoint that lands on it.
     #[serde(rename = "rename_port")]
@@ -426,6 +433,10 @@ pub enum LoggedAction {
     #[serde(rename = "rename_component")]
     #[serde(rename_all = "camelCase")]
     RenameComponent { path: String, new_label: String },
+    /// A system was renamed (absolute paths naming it follow).
+    #[serde(rename = "rename_system")]
+    #[serde(rename_all = "camelCase")]
+    RenameSystem { path: String, new_label: String },
     /// A port was renamed (`component` is the definition it is declared on).
     #[serde(rename = "rename_port")]
     #[serde(rename_all = "camelCase")]
@@ -535,9 +546,12 @@ pub struct ApplyOutcome {
     /// Connection labels that changed (`RenameConnection` only), for
     /// re-keying view files.
     pub connection_renames: Vec<ConnectionRename>,
-    /// Component keys that changed (`RenameInstance` and `RenameComponent`
-    /// only), for re-keying view files.
+    /// Component keys that changed (`RenameInstance`, `RenameComponent` and
+    /// `RenameSystem` only), for re-keying view files.
     pub component_renames: Vec<ComponentRename>,
+    /// System labels that changed (`RenameSystem` only), for re-binding view
+    /// files.
+    pub system_renames: Vec<SystemRename>,
 }
 
 /// Malformed op input (as opposed to guard refusals, which are `applied:
@@ -577,9 +591,12 @@ pub struct MutationResult {
     pub connection_renames: Vec<ConnectionRename>,
     /// Component keys that changed (`RenameInstance`: the instance, its
     /// descendants, and every copy of them; `RenameComponent`: the bare
-    /// definition label). Callers re-key every view file with
-    /// [`rename_components_in_views`].
+    /// definition label; `RenameSystem`: every key under the system).
+    /// Callers re-key every view file with [`rename_components_in_views`].
     pub component_renames: Vec<ComponentRename>,
+    /// System labels that changed (`RenameSystem` only). Callers re-bind
+    /// every view file with [`rename_systems_in_views`].
+    pub system_renames: Vec<SystemRename>,
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -612,6 +629,7 @@ pub fn mutate_to_hcl(
             port_renames: Vec::new(),
             connection_renames: Vec::new(),
             component_renames: Vec::new(),
+            system_renames: Vec::new(),
         });
     }
     if removes_connections(op) {
@@ -648,6 +666,7 @@ pub fn mutate_to_hcl(
             port_renames: outcome.port_renames,
             connection_renames: outcome.connection_renames,
             component_renames: outcome.component_renames,
+            system_renames: outcome.system_renames,
         }),
         Err(diagnostics) => Err(diagnostics),
     }
@@ -875,9 +894,7 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             target_parent_path,
         } => reparent(raw, source_path, target_parent_path),
         ModelOp::RenameInstance { path, new_label } => rename_instance(raw, path, new_label),
-        ModelOp::RenameComponent { path, new_label } => {
-            rename_component::rename_component(raw, path, new_label)
-        }
+        ModelOp::RenameComponent { .. } | ModelOp::RenameSystem { .. } => rename_entity(raw, op),
         ModelOp::RenamePort {
             component,
             label,
@@ -940,6 +957,19 @@ fn delete_entity(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutati
     }
 }
 
+/// Rename a top-level definition or a system (both addressed by bare label).
+fn rename_entity(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, MutationError> {
+    match op {
+        ModelOp::RenameComponent { path, new_label } => {
+            rename_component::rename_component(raw, path, new_label)
+        }
+        ModelOp::RenameSystem { path, new_label } => {
+            rename_system::rename_system(raw, path, new_label)
+        }
+        _ => Ok(idle()),
+    }
+}
+
 const fn idle() -> ApplyOutcome {
     ApplyOutcome {
         applied: false,
@@ -948,6 +978,7 @@ const fn idle() -> ApplyOutcome {
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
         component_renames: Vec::new(),
+        system_renames: Vec::new(),
     }
 }
 
@@ -959,6 +990,7 @@ const fn applied(actions: Vec<LoggedAction>) -> ApplyOutcome {
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
         component_renames: Vec::new(),
+        system_renames: Vec::new(),
     }
 }
 
@@ -1208,6 +1240,7 @@ fn create_component(
         port_renames: Vec::new(),
         connection_renames: Vec::new(),
         component_renames: Vec::new(),
+        system_renames: Vec::new(),
     })
 }
 

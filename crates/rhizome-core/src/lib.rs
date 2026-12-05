@@ -36,7 +36,8 @@ pub use model::{
 };
 pub use mutation::{
     ComponentRename, ConnectionRename, LoggedAction, ModelOp, MutationResult, PortRename,
-    mutate_to_hcl, rename_components_in_views, rename_connections_in_views, rename_ports_in_views,
+    SystemRename, mutate_to_hcl, rename_components_in_views, rename_connections_in_views,
+    rename_ports_in_views, rename_systems_in_views,
 };
 pub use score::{CategoryScore, ScoreReport, score};
 pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};

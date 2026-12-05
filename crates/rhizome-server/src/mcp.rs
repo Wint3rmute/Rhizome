@@ -271,6 +271,21 @@ struct RenameComponentParams {
     new_label: String,
 }
 
+/// Arguments accepted by the `rename_system` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct RenameSystemParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Bare system label to rename (e.g. `"demo"`).
+    #[schemars(length(min = 1))]
+    path: String,
+    /// New system label.
+    #[schemars(length(min = 1))]
+    new_label: String,
+}
+
 /// Arguments accepted by the `rename_port` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1190,6 +1205,28 @@ impl RhizomeMcp {
         Ok(self.run_mutation(params.0.project.clone(), op).await)
     }
 
+    /// Renames a system and every absolute path and view naming it. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    #[tool(
+        name = "rename_system",
+        title = "Rename system",
+        annotations(
+            title = "Rename system",
+            destructive_hint = true,
+            idempotent_hint = true
+        ),
+        description = "Rename a system (`ModelOp rename_system`); `/system/…` paths and views follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+    )]
+    async fn rename_system(
+        &self,
+        params: Parameters<RenameSystemParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let op = rhizome_core::mutation::ModelOp::RenameSystem {
+            path: params.0.path.clone(),
+            new_label: params.0.new_label.clone(),
+        };
+        Ok(self.run_mutation(params.0.project.clone(), op).await)
+    }
+
     /// Renames a port and every endpoint and view naming it. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
         name = "rename_port",
@@ -1911,6 +1948,7 @@ const fn tool_name_for_op(op: &rhizome_core::mutation::ModelOp) -> Option<&'stat
         rhizome_core::mutation::ModelOp::ReparentInstance { .. } => Some("reparent_instance"),
         rhizome_core::mutation::ModelOp::RenameInstance { .. } => Some("rename_instance"),
         rhizome_core::mutation::ModelOp::RenameComponent { .. } => Some("rename_component"),
+        rhizome_core::mutation::ModelOp::RenameSystem { .. } => Some("rename_system"),
         rhizome_core::mutation::ModelOp::RenamePort { .. } => Some("rename_port"),
         rhizome_core::mutation::ModelOp::UpdateComponent { .. } => Some("update_component"),
         rhizome_core::mutation::ModelOp::UpdateSystem { .. } => Some("update_system"),
@@ -2424,6 +2462,7 @@ mod tests {
                 "rename_connection",
                 "rename_instance",
                 "rename_port",
+                "rename_system",
                 "reparent_instance",
                 "update_component",
                 "update_connection",
@@ -2465,7 +2504,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 26, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 27, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2482,6 +2521,7 @@ mod tests {
             ("rename_instance", false, Some(true)),
             ("rename_port", false, Some(true)),
             ("rename_connection", false, Some(true)),
+            ("rename_system", false, Some(true)),
             ("reparent_instance", false, Some(true)),
             ("update_component", false, Some(true)),
             ("update_system", false, Some(true)),
@@ -2540,7 +2580,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 26);
+        assert_eq!(tools.len(), 27);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -2576,10 +2616,11 @@ mod tests {
             );
             by_name.insert(name, desc);
         }
-        // ~12.5k before the trim; require >=30% reduction.
+        // ~12.5k before the trim, which cut it by 30% (< 8750). The budget
+        // since grows only by the short `rename_system` description.
         assert!(
-            total < 8750,
-            "total description chars must drop >=30% (was ~12.5k), got {total}"
+            total < 8900,
+            "total description chars must stay trimmed (was ~12.5k), got {total}"
         );
 
         // Shared lock sentence on every write tool.
@@ -2591,6 +2632,7 @@ mod tests {
             "rename_instance",
             "rename_port",
             "rename_connection",
+            "rename_system",
             "reparent_instance",
             "update_component",
             "update_system",
@@ -3511,6 +3553,34 @@ system "demo" {
         assert!(!content.contains(r#"component "router""#), "{content}");
         assert!(content.contains(r#"source = "gateway""#), "{content}");
         assert!(!content.contains(r#"source = "router""#), "{content}");
+    }
+
+    #[tokio::test]
+    async fn tools_call_rename_system_rewrites_the_model_and_views() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_port_rename_project(tmp.path());
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            90,
+            "rename_system",
+            json!({ "project": "demo", "path": "demo", "newLabel": "lab" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+
+        let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
+        assert!(content.contains(r#"system "lab""#), "{content}");
+        assert!(!content.contains(r#"system "demo""#), "{content}");
+        let view = std::fs::read_to_string(tmp.path().join("demo/views/main.hcl")).unwrap();
+        let views = rhizome_core::parse_views(&view).unwrap();
+        assert_eq!(views[0].system, "lab", "{view}");
+        assert!(view.contains(r#"node "lab/router""#), "{view}");
+        assert!(!view.contains("demo"), "{view}");
     }
 
     /// `write_port_rename_project` plus a view that hides `ethernet`.
@@ -4559,6 +4629,10 @@ system "demo" {
                 path: "c".to_owned(),
                 new_label: "d".to_owned(),
             },
+            ModelOp::RenameSystem {
+                path: "s".to_owned(),
+                new_label: "t".to_owned(),
+            },
             ModelOp::UpdateComponent {
                 path: "c".to_owned(),
                 patch: PatchJson::default(),
@@ -4632,7 +4706,7 @@ system "demo" {
                 ),
             }
         }
-        assert_eq!(mapped, 17, "every op except create_component must map");
+        assert_eq!(mapped, 18, "every op except create_component must map");
 
         // And every mapped name must actually be served on `/mcp`.
         let tmp = tempfile::tempdir().unwrap();

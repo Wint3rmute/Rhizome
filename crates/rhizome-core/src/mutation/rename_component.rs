@@ -89,6 +89,7 @@ pub(super) fn rename_component(
             from: old_label.to_owned(),
             to: new_label.to_owned(),
         }],
+        system_renames: Vec::new(),
     })
 }
 
