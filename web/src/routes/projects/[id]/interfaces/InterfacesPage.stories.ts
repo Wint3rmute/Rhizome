@@ -250,6 +250,23 @@ export const ExpandedRow: Story = {
   },
 };
 
+// The whole row is the target, not only the chevron: clicking a cell opens
+// the details, and a second click closes them again.
+export const ClickingARowTogglesItsDetails: Story = {
+  tags: ["no-vrt"],
+  loaders: [ensureProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const row = (await canvas.findAllByTestId("interface-row"))[0];
+    if (row === undefined) throw new Error("no interface rows");
+    const cell = within(row).getByText("uart");
+    await userEvent.click(cell);
+    await expect(await canvas.findByTestId("interface-detail")).toBeTruthy();
+    await userEvent.click(cell);
+    await expect(canvas.queryByTestId("interface-detail")).toBeNull();
+  },
+};
+
 // A protocol without messages gets a placeholder rather than an empty block.
 export const ExpandedRowWithoutMessages: Story = {
   tags: ["no-vrt"],

@@ -55,6 +55,16 @@
     return `detail-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
   }
 
+  // A click on a control inside the row belongs to that control, and a drag
+  // that selected text (to copy a port name) is not a request to expand.
+  function rowClickIgnored(event: MouseEvent): boolean {
+    const target = event.target;
+    if (target instanceof Element && target.closest("button, a") !== null) {
+      return true;
+    }
+    return (window.getSelection()?.toString() ?? "") !== "";
+  }
+
   function toggle(id: string): void {
     if (open.has(id)) open.delete(id);
     else open.add(id);
@@ -96,11 +106,17 @@
         {#each group.rows as row (row.id)}
           {@const id = rowId(group, row)}
           {@const expanded = open.has(id)}
+          <!-- The whole row opens the details. The chevron button stays the
+               keyboard route, and the badge and links keep their own clicks. -->
           <tr
             class="interface-row"
             class:expanded
             data-testid="interface-row"
             data-port={row.port}
+            onclick={(event) => {
+              if (rowClickIgnored(event)) return;
+              toggle(id);
+            }}
           >
             <td class="p-0">
               <button
@@ -302,6 +318,9 @@
   }
   .expander:hover {
     color: var(--color-base-content);
+  }
+  .interface-row {
+    cursor: pointer;
   }
   .interface-row.expanded,
   .interface-row.expanded + .detail-row {
