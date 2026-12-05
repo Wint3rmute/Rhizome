@@ -215,6 +215,20 @@ export const Default: Story = {
   },
 };
 
+// The warning badge opens the row to the same diagnostic row the bottom bar
+// uses (severity glyph, linked code, message) plus what to change.
+export const WarningDetail: Story = {
+  loaders: [ensureProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("interface-warning"));
+    const panel = within(await canvas.findByTestId("interface-warnings"));
+    await expect(panel.getByRole("link", { name: "W010" })).toBeTruthy();
+    await expect(panel.getByText(/not wired to anything outside/)).toBeTruthy();
+    await expect(panel.getByText(/set required = false/)).toBeTruthy();
+  },
+};
+
 // A row opens in place to its wiring and the messages of its protocol.
 export const ExpandedRow: Story = {
   loaders: [ensureProject],

@@ -66,6 +66,8 @@ export interface Peer {
 export interface RowWarning {
   code: "W008" | "W010";
   text: string;
+  /** What to change to clear it. */
+  hint: string;
 }
 
 /** How an interface is wired right now. */
@@ -216,6 +218,7 @@ export function interfaceRows(
         warnings.push({
           code: "W010",
           text: "Required port is not wired to anything outside this component.",
+          hint: "Connect it to a port in the parent system, or set required = false if it may stay open.",
         });
       }
       for (const peer of peers) {
@@ -231,6 +234,7 @@ export function interfaceRows(
           warnings.push({
             code: "W008",
             text: `Speaks ${port.protocol}, but ${relativeKey(scope.key, peer.key)}/${peer.port} speaks ${peerProtocol}.`,
+            hint: "Wire it to a port with the same protocol, or change the protocol on one of the two ends.",
           });
         }
       }
