@@ -131,10 +131,7 @@ pub(super) fn connect_components(
             create_protocol: create_protocol.map(str::to_owned),
             convert_outer_to_proxy,
         }],
-        port_renames: Vec::new(),
-        connection_renames: Vec::new(),
-        component_renames: Vec::new(),
-        system_renames: Vec::new(),
+        renames: Vec::new(),
     })
 }
 

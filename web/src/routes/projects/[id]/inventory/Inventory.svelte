@@ -13,7 +13,6 @@
   import { untrack } from "svelte";
   import {
     applyModelMutation,
-    type ApplyMutationResult,
     type ModelMutationOp,
   } from "../../../../history/applyMutation";
   import { TransactionManager } from "../../../../history/TransactionManager";
@@ -42,7 +41,6 @@
   import { projectStore } from "../../../../ProjectState.svelte";
   import { PROJECT_MARKER } from "../../../../vfs/compile";
   import { openProjectFs } from "../../../../vfs/fs";
-  import { VfsError } from "../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
@@ -54,12 +52,15 @@
     VIEW_LAYOUT_DIR,
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
-  import { renameComponentsInViewFiles } from "../modeling/componentRenames";
-  import { renameSystemsInViewFiles } from "../modeling/systemRenames";
+  import {
+    type FollowedRenames,
+    followRenames,
+    unfollowRenames,
+  } from "../modeling/renames";
   import CreateProtocolModal from "./CreateProtocolModal.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
   import DetailPane from "./DetailPane.svelte";
-  import { definitionNameProblem, systemNameProblem } from "./definitionName";
+  import { nameProblem } from "../../../../modelNames";
   import RenameConfirmModal from "./RenameConfirmModal.svelte";
   import ProtocolCard from "./ProtocolCard.svelte";
   import ProtocolDetailPane from "./ProtocolDetailPane.svelte";
@@ -801,7 +802,7 @@
     const taken = definitions
       .map((d) => d.label)
       .filter((label) => label !== oldLabel);
-    const problem = definitionNameProblem(newLabel, taken);
+    const problem = nameProblem("definition", newLabel, taken);
     if (problem !== undefined) {
       // DetailPane already shows this inline; the toast is the backstop for
       // a race (another definition taking the name between render and commit).
@@ -830,7 +831,7 @@
     const taken = systems
       .map((s) => s.label)
       .filter((label) => label !== oldLabel);
-    const problem = systemNameProblem(newLabel, taken);
+    const problem = nameProblem("system", newLabel, taken);
     if (problem !== undefined) {
       toastState.show(`Change refused: ${problem}`, "error");
       await projectModel.reload();
@@ -854,77 +855,39 @@
     pendingRename = null;
     if (request === null || refuseWhenReadonly()) return;
     const { from, to } = request;
-    if (request.kind === "definition") {
-      await runRename(
-        from,
-        to,
-        { kind: "rename_component", path: from, newLabel: to },
-        // No open editable view on this page (the preview is read-only), so
-        // every view file is rewritten here.
-        (fs, result) =>
-          renameComponentsInViewFiles(fs, result.componentRenames ?? [], null),
-      );
-      return;
-    }
-    await runRename(
-      from,
-      to,
-      { kind: "rename_system", path: from, newLabel: to },
-      // Re-binds the views and re-keys their nodes in one pass per file.
-      (fs, result) =>
-        renameSystemsInViewFiles(
-          fs,
-          result.systemRenames ?? [],
-          result.componentRenames ?? [],
-          null,
-        ),
-    );
+    const op: ModelMutationOp =
+      request.kind === "definition"
+        ? { kind: "rename_component", path: from, newLabel: to }
+        : { kind: "rename_system", path: from, newLabel: to };
+    await runRename(op, from, to, selectLabel);
   }
 
+  // Runs `op`, a rename of the entity labelled `from` to `to`, and follows it
+  // outside the model file (every view file, the docs file) as one undo step.
+  // There is no open editable view on this page (the preview is read-only),
+  // so every view file is rewritten. `select` opens the entity under its new
+  // label; undo reopens it under the old one.
   async function runRename(
-    oldLabel: string,
-    newLabel: string,
     op: ModelMutationOp,
-    rewriteViews: (
-      fs: ReturnType<typeof openProjectFs>,
-      result: ApplyMutationResult,
-    ) => Promise<Map<string, string>>,
+    from: string,
+    to: string,
+    select: (label: string) => void,
   ): Promise<void> {
     const id = projectId;
     if (!id) return;
     const fs = openProjectFs(projectStore, id);
-    const readMain = async (): Promise<{ path: string; content: string }> => {
-      const targetPath = PROJECT_MARKER;
-      const content = await fs.readFile(targetPath).catch(() => "");
-      return { path: targetPath, content };
-    };
-
-    const { path: targetPath, content: systemBefore } = await readMain();
-    let otherViewsBefore = new Map<string, string>();
-    let docsRenamed = false;
-
-    const renameDocs = async (from: string, to: string): Promise<boolean> => {
-      const oldPath = `docs/${from}.md`;
-      const newPath = `docs/${to}.md`;
-      try {
-        await fs.rename(oldPath, newPath);
-        return true;
-      } catch (error) {
-        if (isLockRefusal(error)) throw error;
-        if (error instanceof VfsError) {
-          // Missing source means no docs to follow (W018 warns as usual);
-          // an occupied destination is left alone rather than overwritten.
-          if (error.code === "ENOENT" || error.code === "EEXIST") return false;
-        }
-        throw error;
-      }
-    };
+    const targetPath = PROJECT_MARKER;
+    const readMain = (): Promise<string> =>
+      fs.readFile(targetPath).catch(() => "");
+    const systemBefore = await readMain();
+    let followed: FollowedRenames | undefined;
 
     const tx = {
-      label: `rename ${oldLabel}`,
+      label: `rename ${from}`,
       do: async (): Promise<boolean> => {
-        const cur = await readMain();
-        const result = await applyModelMutation(fs, cur.path, cur.content, op);
+        followed = undefined;
+        const content = await readMain();
+        const result = await applyModelMutation(fs, targetPath, content, op);
         if (result.locked) {
           await handleInventoryLockLost();
           return false;
@@ -938,8 +901,7 @@
         }
         await projectModel.reload();
         try {
-          otherViewsBefore = await rewriteViews(fs, result);
-          docsRenamed = await renameDocs(oldLabel, newLabel);
+          followed = await followRenames(fs, result.renames ?? [], null);
         } catch (error) {
           if (!isLockRefusal(error)) throw error;
           await handleInventoryLockLost();
@@ -947,28 +909,23 @@
         }
         // Views and docs changed after the model reload above: reload again
         // so the bound views and the description follow.
-        if (otherViewsBefore.size > 0 || docsRenamed) {
+        if (followed.views.size > 0 || followed.docs.length > 0) {
           await projectModel.reload();
         }
-        selectLabel(newLabel);
+        select(to);
         return true;
       },
       undo: async (): Promise<void> => {
         try {
           await fs.writeFile(targetPath, systemBefore);
-          for (const [path, content] of otherViewsBefore) {
-            await fs.writeFile(path, content);
-          }
-          if (docsRenamed) {
-            await renameDocs(newLabel, oldLabel);
-          }
+          if (followed !== undefined) await unfollowRenames(fs, followed);
         } catch (error) {
           if (!isLockRefusal(error)) throw error;
           await handleInventoryLockLost();
           return;
         }
         await projectModel.reload();
-        selectLabel(oldLabel);
+        select(from);
       },
     };
 

@@ -11,7 +11,7 @@
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { resolveModelIcon } from "../../../../iconHelper";
-  import { connectionNameProblem } from "./newConnection";
+  import { nameProblem } from "../../../../modelNames";
   import TagInput from "../../../../components/TagInput.svelte";
 
   interface Props {
@@ -128,7 +128,7 @@
     const taken = connections
       .map((other) => other.ref.label)
       .filter((label) => label !== current);
-    const problem = connectionNameProblem(name, taken);
+    const problem = nameProblem("connection", name, taken);
     if (problem !== undefined) {
       nameError = problem;
       return;

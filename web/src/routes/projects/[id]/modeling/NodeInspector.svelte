@@ -10,7 +10,7 @@
   import type { ComponentData, PortData } from "../../../../modelView";
   import ComponentStyleFields from "../../../../components/ComponentStyleFields.svelte";
   import TagInput from "../../../../components/TagInput.svelte";
-  import { portNameProblem } from "./portName";
+  import { nameProblem } from "../../../../modelNames";
 
   interface Props {
     componentKey: string;
@@ -151,10 +151,10 @@
       portNameError = null;
       return;
     }
-    const problem = portNameProblem(
+    const problem = nameProblem(
+      "port",
       name,
-      component.ports.map((p) => p.label),
-      portIdx,
+      component.ports.filter((_, i) => i !== portIdx).map((p) => p.label),
     );
     if (problem !== undefined) {
       portNameError = { index: portIdx, message: problem };

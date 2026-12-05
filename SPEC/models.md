@@ -126,10 +126,12 @@ Errors (`E*`) abort; warnings (`W*`) travel with the model. Scopes for
 label)` pairs held in a transient index built during resolution. A
 `realized_by` entry resolves through the same `.`/`..`/child walk as an endpoint
 path, and its target must share the declaring system or definition tree.
-Mutations that rename a connection (`rename_connection`) rely on this: they
-resolve every entry before the rename and rewrite the last segment of each one
-that lands on a copy of the renamed declaration, keeping the rest of its
-spelling (`low`, `bank-x/low` and `/banking/bank-a/low` all follow).
+Renames rely on this: before a rename, every `from`, `to` and `realized_by`
+path is walked from each scope a copy of its connection lives in, recording
+what each segment resolved to (a system, an `instance` block, a port of a
+definition, a connection block). The segments that resolved to the renamed
+declaration are rewritten, keeping the rest of each path's spelling (`low`,
+`bank-x/low` and `/banking/bank-a/low` all follow).
 
 ## View models
 

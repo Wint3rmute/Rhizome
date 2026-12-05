@@ -30,17 +30,10 @@ use crate::parse::{
 use crate::{Source, resolve, serialize};
 
 mod connect;
-mod rename_component;
-mod rename_connection;
-mod rename_instance;
-mod rename_port;
-mod rename_system;
+mod rename;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
-pub use rename_connection::{ConnectionRename, rename_connections_in_views};
-pub use rename_instance::{ComponentRename, rename_components_in_views};
-pub use rename_port::{PortRename, rename_ports_in_views};
-pub use rename_system::{SystemRename, rename_systems_in_views};
+pub use rename::{RenameEffect, apply_renames_to_views};
 
 // ── Op input (mirrors the TypeScript `ModelMutationOp` JSON 1:1) ─────────────
 
@@ -540,18 +533,8 @@ pub struct ApplyOutcome {
     pub path: Option<String>,
     /// Actions for the web action log.
     pub actions: Vec<LoggedAction>,
-    /// Port labels that changed on placed components (`RenamePort` only),
-    /// for re-keying view files.
-    pub port_renames: Vec<PortRename>,
-    /// Connection labels that changed (`RenameConnection` only), for
-    /// re-keying view files.
-    pub connection_renames: Vec<ConnectionRename>,
-    /// Component keys that changed (`RenameInstance`, `RenameComponent` and
-    /// `RenameSystem` only), for re-keying view files.
-    pub component_renames: Vec<ComponentRename>,
-    /// System labels that changed (`RenameSystem` only), for re-binding view
-    /// files.
-    pub system_renames: Vec<SystemRename>,
+    /// What a rename changed outside the model file (`Rename*` only).
+    pub renames: Vec<RenameEffect>,
 }
 
 /// Malformed op input (as opposed to guard refusals, which are `applied:
@@ -583,20 +566,11 @@ pub struct MutationResult {
     pub actions: Vec<LoggedAction>,
     /// Non-blocking resolve warnings accompanying the new model.
     pub warnings: Vec<Diagnostic>,
-    /// Port labels that changed on placed components (`RenamePort` only).
-    /// Callers re-key every view file with [`rename_ports_in_views`].
-    pub port_renames: Vec<PortRename>,
-    /// Connection labels that changed (`RenameConnection` only). Callers
-    /// re-key every view file with [`rename_connections_in_views`].
-    pub connection_renames: Vec<ConnectionRename>,
-    /// Component keys that changed (`RenameInstance`: the instance, its
-    /// descendants, and every copy of them; `RenameComponent`: the bare
-    /// definition label; `RenameSystem`: every key under the system).
-    /// Callers re-key every view file with [`rename_components_in_views`].
-    pub component_renames: Vec<ComponentRename>,
-    /// System labels that changed (`RenameSystem` only). Callers re-bind
-    /// every view file with [`rename_systems_in_views`].
-    pub system_renames: Vec<SystemRename>,
+    /// What a rename changed outside the model file (`Rename*` only): view
+    /// bindings, node keys, `port` and `connection` blocks, and the
+    /// documentation file. Callers apply the view effects to every view file
+    /// with [`apply_renames_to_views`] and move the documentation file.
+    pub renames: Vec<RenameEffect>,
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -626,10 +600,7 @@ pub fn mutate_to_hcl(
             path: None,
             actions: Vec::new(),
             warnings: Vec::new(),
-            port_renames: Vec::new(),
-            connection_renames: Vec::new(),
-            component_renames: Vec::new(),
-            system_renames: Vec::new(),
+            renames: Vec::new(),
         });
     }
     if removes_connections(op) {
@@ -663,10 +634,7 @@ pub fn mutate_to_hcl(
                     ..warning
                 })
                 .collect(),
-            port_renames: outcome.port_renames,
-            connection_renames: outcome.connection_renames,
-            component_renames: outcome.component_renames,
-            system_renames: outcome.system_renames,
+            renames: outcome.renames,
         }),
         Err(diagnostics) => Err(diagnostics),
     }
@@ -893,13 +861,11 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             source_path,
             target_parent_path,
         } => reparent(raw, source_path, target_parent_path),
-        ModelOp::RenameInstance { path, new_label } => rename_instance(raw, path, new_label),
-        ModelOp::RenameComponent { .. } | ModelOp::RenameSystem { .. } => rename_entity(raw, op),
-        ModelOp::RenamePort {
-            component,
-            label,
-            new_label,
-        } => rename_port::rename_port(raw, component, label, new_label),
+        ModelOp::RenameInstance { .. }
+        | ModelOp::RenameComponent { .. }
+        | ModelOp::RenameSystem { .. }
+        | ModelOp::RenamePort { .. }
+        | ModelOp::RenameConnection { .. } => rename::rename(raw, op),
         ModelOp::UpdateComponent { path, patch } => update_component(raw, path, patch),
         ModelOp::UpdateSystem { path, patch } => Ok(update_system(raw, path, patch)),
         ModelOp::DeleteComponent { .. } | ModelOp::DeleteInstance { .. } => delete_entity(raw, op),
@@ -937,11 +903,6 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             label,
             patch,
         } => update_connection(raw, scope_path, label, patch),
-        ModelOp::RenameConnection {
-            scope_path,
-            label,
-            new_label,
-        } => rename_connection::rename_connection(raw, scope_path, label, new_label),
         ModelOp::AddProtocol { label, options } => add_protocol(raw, label, options),
         ModelOp::UpdateProtocol { path, patch } => Ok(update_protocol(raw, path, patch)),
         ModelOp::DeleteProtocol { path } => delete_protocol(raw, path),
@@ -957,28 +918,12 @@ fn delete_entity(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutati
     }
 }
 
-/// Rename a top-level definition or a system (both addressed by bare label).
-fn rename_entity(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, MutationError> {
-    match op {
-        ModelOp::RenameComponent { path, new_label } => {
-            rename_component::rename_component(raw, path, new_label)
-        }
-        ModelOp::RenameSystem { path, new_label } => {
-            rename_system::rename_system(raw, path, new_label)
-        }
-        _ => Ok(idle()),
-    }
-}
-
 const fn idle() -> ApplyOutcome {
     ApplyOutcome {
         applied: false,
         path: None,
         actions: Vec::new(),
-        port_renames: Vec::new(),
-        connection_renames: Vec::new(),
-        component_renames: Vec::new(),
-        system_renames: Vec::new(),
+        renames: Vec::new(),
     }
 }
 
@@ -987,10 +932,7 @@ const fn applied(actions: Vec<LoggedAction>) -> ApplyOutcome {
         applied: true,
         path: None,
         actions,
-        port_renames: Vec::new(),
-        connection_renames: Vec::new(),
-        component_renames: Vec::new(),
-        system_renames: Vec::new(),
+        renames: Vec::new(),
     }
 }
 
@@ -1237,10 +1179,7 @@ fn create_component(
         applied: true,
         path: Some(format!("{parent}/{label}")),
         actions,
-        port_renames: Vec::new(),
-        connection_renames: Vec::new(),
-        component_renames: Vec::new(),
-        system_renames: Vec::new(),
+        renames: Vec::new(),
     })
 }
 
@@ -1294,352 +1233,6 @@ fn reparent(
     }]))
 }
 
-fn rename_instance(
-    raw: &mut RawFile,
-    path: &str,
-    new_label: &str,
-) -> Result<ApplyOutcome, MutationError> {
-    if new_label.is_empty() {
-        return Err(MutationError::InvalidInput(
-            "new label must not be empty".to_owned(),
-        ));
-    }
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let Some((&old_label, parent_segments)) = segments.split_last() else {
-        return Ok(idle());
-    };
-    if parent_segments.is_empty() {
-        // Bare labels address definitions: use `rename_component` for those.
-        return Ok(idle());
-    }
-    if old_label == new_label {
-        return Ok(idle());
-    }
-    let parent_path: String = parent_segments.join("/");
-    let Some(scope) = resolve_scope_or_idle(raw, &parent_path) else {
-        return Ok(idle());
-    };
-    if scope_instances(raw, scope)
-        .iter()
-        .any(|i| i.label == new_label)
-        || !scope_instances(raw, scope)
-            .iter()
-            .any(|i| i.label == old_label)
-    {
-        return Ok(idle());
-    }
-    // Views key nodes by component key; compare every key before and after
-    // to report the instance, its descendants and every copy of them.
-    let keys_before = rename_instance::component_keys(raw);
-    let instances = scope_instances_mut(raw, scope)?;
-    let Some(entry) = instances.iter_mut().find(|i| i.label == old_label) else {
-        return Ok(idle());
-    };
-    new_label.clone_into(&mut entry.label);
-    // Connections name instances textually (`a/p`, `/demo/a/p`, …), so a
-    // rename must rewrite the endpoints in this scope or the re-resolve
-    // refuses the whole op with E002/E011 (undefined component).
-    rewrite_connections_for_rename(raw, scope, old_label, new_label)?;
-    // Ancestor system connections can reach the renamed instance through a
-    // longer path (`outer/inner/p`); rewrite those too.
-    rewrite_ancestor_connections_for_rename(raw, &parent_path, old_label, new_label);
-    let component_renames = keys_before
-        .zip(rename_instance::component_keys(raw))
-        .map(|(before, after)| rename_instance::changed_keys(&before, &after))
-        .unwrap_or_default();
-    Ok(ApplyOutcome {
-        component_renames,
-        ..applied(vec![LoggedAction::RenameInstance {
-            path: path.to_owned(),
-            new_label: new_label.to_owned(),
-        }])
-    })
-}
-
-/// Rewrite one endpoint that names `old` as its first component segment.
-/// Handles relative (`a/p`, `a/b/p`, bare `a`), `./`-prefixed (`./a/p`),
-/// and absolute (`/sys/a/p`) spellings. `..`-prefixed paths name the parent,
-/// not a child, so they never match.
-fn rewrite_endpoint_for_rename(
-    endpoint: &str,
-    scope_system: Option<&str>,
-    old: &str,
-    new: &str,
-) -> Option<String> {
-    let ep = endpoint.trim();
-    if ep.is_empty() {
-        return None;
-    }
-    if ep.starts_with('/') {
-        let segments: Vec<&str> = ep.split('/').filter(|s| !s.is_empty()).collect();
-        let sys = scope_system?;
-        if segments.len() >= 2 && segments.first() == Some(&sys) && segments.get(1) == Some(&old) {
-            let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-            if let Some(slot) = owned.get_mut(1) {
-                new.clone_into(slot);
-            }
-            return Some(format!("/{}", owned.join("/")));
-        }
-        return None;
-    }
-    if let Some(rest) = ep.strip_prefix("./") {
-        if rest == old {
-            return Some(format!("./{new}"));
-        }
-        if let Some(suffix) = rest.strip_prefix(&format!("{old}/")) {
-            return Some(format!("./{new}/{suffix}"));
-        }
-        return None;
-    }
-    if ep == old {
-        return Some(new.to_owned());
-    }
-    if let Some(suffix) = ep.strip_prefix(&format!("{old}/")) {
-        return Some(format!("{new}/{suffix}"));
-    }
-    None
-}
-
-/// Rewrite one `realized_by` entry that routes through `old`. Unlike
-/// endpoints, a bare entry names a connection (not an instance), so only
-/// entries with a component prefix (`a/conn`, `./a/conn`, `/sys/a/conn`)
-/// can match.
-fn rewrite_realized_by_entry_for_rename(
-    entry: &str,
-    scope_system: Option<&str>,
-    old: &str,
-    new: &str,
-) -> Option<String> {
-    let ep = entry.trim();
-    if ep.is_empty() || !ep.contains('/') {
-        return None;
-    }
-    if ep.starts_with('/') {
-        let segments: Vec<&str> = ep.split('/').filter(|s| !s.is_empty()).collect();
-        let sys = scope_system?;
-        // `/sys/old/conn` or deeper; last segment is always the connection.
-        if segments.len() >= 3 && segments.first() == Some(&sys) && segments.get(1) == Some(&old) {
-            let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-            if let Some(slot) = owned.get_mut(1) {
-                new.clone_into(slot);
-            }
-            return Some(format!("/{}", owned.join("/")));
-        }
-        return None;
-    }
-    if let Some(rest) = ep.strip_prefix("./") {
-        if let Some(suffix) = rest.strip_prefix(&format!("{old}/")) {
-            return Some(format!("./{new}/{suffix}"));
-        }
-        return None;
-    }
-    if ep.starts_with("../") || ep == ".." || ep == "." {
-        return None;
-    }
-    if let Some(suffix) = ep.strip_prefix(&format!("{old}/")) {
-        return Some(format!("{new}/{suffix}"));
-    }
-    None
-}
-
-/// Rewrite `from`/`to`/`realized_by` in the renamed instance's own scope.
-fn rewrite_connections_for_rename(
-    raw: &mut RawFile,
-    scope: Scope,
-    old: &str,
-    new: &str,
-) -> Result<(), MutationError> {
-    let scope_system = match scope {
-        Scope::System(i) => raw.systems.get(i).map(|s| s.label.clone()),
-        Scope::Definition(_) => None,
-    };
-    let connections = scope_connections_mut(raw, scope)?;
-    for connection in &mut *connections {
-        if let Some(from) = connection.inner.from.clone()
-            && let Some(rewritten) =
-                rewrite_endpoint_for_rename(&from, scope_system.as_deref(), old, new)
-        {
-            connection.inner.from = Some(rewritten);
-        }
-        if let Some(to) = connection.inner.to.clone()
-            && let Some(rewritten) =
-                rewrite_endpoint_for_rename(&to, scope_system.as_deref(), old, new)
-        {
-            connection.inner.to = Some(rewritten);
-        }
-        for entry in &mut connection.inner.realized_by {
-            if let Some(rewritten) =
-                rewrite_realized_by_entry_for_rename(entry, scope_system.as_deref(), old, new)
-            {
-                *entry = rewritten;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Rewrite ancestor system connections that reach the renamed instance via a
-/// longer path. E.g. renaming `demo/outer/inner` to `z` rewrites system
-/// `demo` endpoints `outer/inner/p` and `/demo/outer/inner/p` to
-/// `outer/z/p` and `/demo/outer/z/p`.
-fn rewrite_ancestor_connections_for_rename(
-    raw: &mut RawFile,
-    parent_path: &str,
-    old: &str,
-    new: &str,
-) {
-    let parent_segments: Vec<&str> = parent_path.split('/').filter(|s| !s.is_empty()).collect();
-    let Some((system_label, parent_rest)) = parent_segments.split_first() else {
-        return;
-    };
-    // Parent is a bare definition (no system prefix): no ancestor system path
-    // to rewrite. Shared-definition siblings across systems stay as-is.
-    let Some(system_index) = find_system(raw, system_label) else {
-        return;
-    };
-    if parent_rest.is_empty() {
-        return;
-    }
-    let Some(system) = raw.systems.get_mut(system_index) else {
-        return;
-    };
-    for connection in &mut system.inner.connections {
-        for endpoint in [&mut connection.inner.from, &mut connection.inner.to] {
-            let Some(current) = endpoint.clone() else {
-                continue;
-            };
-            if let Some(rewritten) =
-                rewrite_nested_endpoint(&current, system_label, parent_rest, old, new)
-            {
-                *endpoint = Some(rewritten);
-            }
-        }
-        for entry in &mut connection.inner.realized_by {
-            if let Some(rewritten) =
-                rewrite_nested_realized_by(entry, system_label, parent_rest, old, new)
-            {
-                *entry = rewritten;
-            }
-        }
-    }
-}
-
-/// Rewrite `outer/inner/p` (relative to the ancestor system) or
-/// `/sys/outer/inner/p` (absolute) when `parent_rest` is `["outer"]` and
-/// `old` is `"inner"`.
-fn rewrite_nested_endpoint(
-    endpoint: &str,
-    system_label: &str,
-    parent_rest: &[&str],
-    old: &str,
-    new: &str,
-) -> Option<String> {
-    let ep = endpoint.trim();
-    if ep.is_empty() {
-        return None;
-    }
-    if ep.starts_with('/') {
-        let segments: Vec<&str> = ep.split('/').filter(|s| !s.is_empty()).collect();
-        if segments.first() != Some(&system_label) {
-            return None;
-        }
-        let after_system: &[&str] = segments.get(1..)?;
-        let needed = parent_rest.len().saturating_add(2);
-        if after_system.len() < needed {
-            return None;
-        }
-        if after_system.get(..parent_rest.len()) != Some(parent_rest) {
-            return None;
-        }
-        if after_system.get(parent_rest.len()) != Some(&old) {
-            return None;
-        }
-        let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-        let idx = 1_usize.saturating_add(parent_rest.len());
-        if let Some(slot) = owned.get_mut(idx) {
-            new.clone_into(slot);
-        }
-        return Some(format!("/{}", owned.join("/")));
-    }
-    if ep.starts_with("./") || ep.starts_with("../") || ep == "." || ep == ".." {
-        return None;
-    }
-    let segments: Vec<&str> = ep.split('/').collect();
-    let needed = parent_rest.len().saturating_add(2);
-    if segments.len() < needed {
-        return None;
-    }
-    if segments.get(..parent_rest.len()) != Some(parent_rest) {
-        return None;
-    }
-    if segments.get(parent_rest.len()) != Some(&old) {
-        return None;
-    }
-    let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-    if let Some(slot) = owned.get_mut(parent_rest.len()) {
-        new.clone_into(slot);
-    }
-    Some(owned.join("/"))
-}
-
-/// Rewrite `outer/inner-conn` style `realized_by` entries in ancestor systems.
-/// The last segment is always the connection label, so at least one segment
-/// must remain after the renamed instance.
-fn rewrite_nested_realized_by(
-    entry: &str,
-    system_label: &str,
-    parent_rest: &[&str],
-    old: &str,
-    new: &str,
-) -> Option<String> {
-    let ep = entry.trim();
-    if ep.is_empty() || !ep.contains('/') {
-        return None;
-    }
-    if ep.starts_with('/') {
-        let segments: Vec<&str> = ep.split('/').filter(|s| !s.is_empty()).collect();
-        if segments.first() != Some(&system_label) {
-            return None;
-        }
-        let after_system: &[&str] = segments.get(1..)?;
-        let needed = parent_rest.len().saturating_add(2);
-        if after_system.len() < needed {
-            return None;
-        }
-        if after_system.get(..parent_rest.len()) != Some(parent_rest) {
-            return None;
-        }
-        if after_system.get(parent_rest.len()) != Some(&old) {
-            return None;
-        }
-        let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-        let idx = 1_usize.saturating_add(parent_rest.len());
-        if let Some(slot) = owned.get_mut(idx) {
-            new.clone_into(slot);
-        }
-        return Some(format!("/{}", owned.join("/")));
-    }
-    if ep.starts_with("./") || ep.starts_with("../") || ep == "." || ep == ".." {
-        return None;
-    }
-    let segments: Vec<&str> = ep.split('/').collect();
-    let needed = parent_rest.len().saturating_add(2);
-    if segments.len() < needed {
-        return None;
-    }
-    if segments.get(..parent_rest.len()) != Some(parent_rest) {
-        return None;
-    }
-    if segments.get(parent_rest.len()) != Some(&old) {
-        return None;
-    }
-    let mut owned: Vec<String> = segments.iter().map(|s| (*s).to_owned()).collect();
-    if let Some(slot) = owned.get_mut(parent_rest.len()) {
-        new.clone_into(slot);
-    }
-    Some(owned.join("/"))
-}
-
 fn update_component(
     raw: &mut RawFile,
     path: &str,
@@ -1653,7 +1246,7 @@ fn update_component(
         return Ok(idle());
     };
     if let Some(ports) = &changes.ports {
-        rename_port::refuse_dropping_connected_ports(raw, label, ports)?;
+        rename::refuse_dropping_connected_ports(raw, label, ports)?;
     }
     let Some(body) = raw.components.get_mut(definition) else {
         return Ok(idle());
@@ -2243,7 +1836,7 @@ fn delete_protocol(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, Mutati
     let Some(index) = find_protocol(raw, path) else {
         return Ok(idle());
     };
-    let users = protocol_users(raw, path);
+    let users = rename::protocol_users(raw, path);
     if !users.is_empty() {
         return Err(MutationError::InvalidInput(format!(
             "protocol `{path}` is still used by {}; remove those first",
@@ -2254,26 +1847,6 @@ fn delete_protocol(raw: &mut RawFile, path: &str) -> Result<ApplyOutcome, Mutati
     Ok(applied(vec![LoggedAction::DeleteProtocol {
         path: path.to_owned(),
     }]))
-}
-
-/// Every place that keeps `label` in use: ports naming it and other
-/// protocols listing it in `encapsulates`. Connections are typed through
-/// their ports, so they need no separate entry.
-fn protocol_users(raw: &RawFile, label: &str) -> Vec<String> {
-    let mut users = Vec::new();
-    for component in &raw.components {
-        for port in &component.inner.ports {
-            if port.inner.protocol.as_deref() == Some(label) {
-                users.push(format!("port `{}` of `{}`", port.label, component.label));
-            }
-        }
-    }
-    for protocol in &raw.protocols {
-        if protocol.label != label && protocol.inner.encapsulates.iter().any(|e| e == label) {
-            users.push(format!("protocol `{}`", protocol.label));
-        }
-    }
-    users
 }
 
 #[cfg(test)]
@@ -2364,300 +1937,6 @@ mod tests {
         let second = mutate(&hcl, r#"{"kind":"add_system","label":"demo"}"#).expect("ok");
         assert!(second.applied);
         assert!(second.actions.is_empty(), "{:?}", second.actions);
-    }
-
-    #[test]
-    fn rename_refuses_collisions() {
-        let hcl = mutate("", r#"{"kind":"add_system","label":"demo"}"#)
-            .expect("ok")
-            .hcl
-            .expect("hcl");
-        let hcl = mutate(&hcl, r#"{"kind":"add_component_definition","label":"c"}"#)
-            .expect("ok")
-            .hcl
-            .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"a","source":"c"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"b","source":"c"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-
-        let refused = mutate(
-            &hcl,
-            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"b"}"#,
-        )
-        .expect("ok");
-        assert!(!refused.applied);
-
-        let renamed = mutate(
-            &hcl,
-            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"z"}"#,
-        )
-        .expect("ok");
-        assert!(renamed.applied);
-        let hcl = renamed.hcl.expect("hcl");
-        assert!(hcl.contains(r#"instance "z" { source = "c" }"#));
-        assert_eq!(renamed.actions.len(), 1);
-    }
-
-    #[test]
-    fn rename_rewrites_connections_in_same_scope() {
-        let hcl = mutate(
-            "",
-            r#"{"kind":"add_component_definition","label":"cpu","options":{"leaf":true,"ports":[{"label":"p"}]}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(&hcl, r#"{"kind":"add_system","label":"demo"}"#)
-            .expect("ok")
-            .hcl
-            .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"a","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"b","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"connect_components","scopePath":"demo","label":"link","from":{"component":"a","port":{"existing":"p"}},"to":{"component":"b","port":{"existing":"p"}}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-
-        let renamed = mutate(
-            &hcl,
-            r#"{"kind":"rename_instance","path":"demo/a","newLabel":"z"}"#,
-        )
-        .expect("rename with connections must apply");
-        assert!(renamed.applied);
-        let hcl = renamed.hcl.expect("hcl");
-        assert!(
-            hcl.contains(r#"instance "z" { source = "cpu" }"#),
-            "hcl:\n{hcl}"
-        );
-        // Serialization emits absolute endpoint paths (spacing is aligned).
-        assert!(hcl.contains("/demo/z/p"), "hcl:\n{hcl}");
-        assert!(hcl.contains("/demo/b/p"), "hcl:\n{hcl}");
-        assert!(!hcl.contains("/demo/a/p"), "hcl:\n{hcl}");
-    }
-
-    #[test]
-    fn rename_rewrites_to_side_and_absolute_and_dotslash() {
-        // Table-driven: same setup, different `from` spellings + renaming the
-        // `to` side. Connections are seeded as raw HCL so absolute and
-        // `./` spellings (legacy files, no longer creatable via any op) are
-        // still covered. Serialization is always absolute, so assertions check
-        // the absolute form.
-        let cases = [
-            ("a/p", "b/p", "demo/a", "z", "/demo/z/p", "/demo/b/p"),
-            (
-                "/demo/a/p",
-                "/demo/b/p",
-                "demo/a",
-                "z",
-                "/demo/z/p",
-                "/demo/b/p",
-            ),
-            ("./a/p", "./b/p", "demo/a", "z", "/demo/z/p", "/demo/b/p"),
-            ("a/p", "b/p", "demo/b", "y", "/demo/a/p", "/demo/y/p"),
-        ];
-        for (from, to, path, new_label, expect_from, expect_to) in cases {
-            let hcl = format!(
-                "component \"cpu\" {{\n  leaf = true\n  port \"p\" {{}}\n}}\nsystem \"demo\" {{\n  instance \"a\" {{ source = \"cpu\" }}\n  instance \"b\" {{ source = \"cpu\" }}\n  connection \"link\" {{\n    from = \"{from}\"\n    to = \"{to}\"\n  }}\n}}\n"
-            );
-
-            let renamed = mutate(
-                &hcl,
-                &format!(
-                    r#"{{"kind":"rename_instance","path":"{path}","newLabel":"{new_label}"}}"#
-                ),
-            )
-            .unwrap_or_else(|e| panic!("rename {path} -> {new_label} must apply: {e:?}"));
-            assert!(renamed.applied, "from {from} to {to}");
-            let hcl = renamed.hcl.expect("hcl");
-            assert!(hcl.contains(expect_from), "hcl:\n{hcl}");
-            assert!(hcl.contains(expect_to), "hcl:\n{hcl}");
-        }
-    }
-
-    #[test]
-    fn rename_rewrites_nested_ancestor_endpoints() {
-        // outer-def contains inner; system demo connects outer/inner/p.
-        // Renaming demo/outer/inner must rewrite the system connection.
-        let hcl = mutate(
-            "",
-            r#"{"kind":"add_component_definition","label":"inner-def","options":{"leaf":true,"ports":[{"label":"p"}]}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_component_definition","label":"outer-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"outer-def","label":"inner","source":"inner-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(&hcl, r#"{"kind":"add_system","label":"demo"}"#)
-            .expect("ok")
-            .hcl
-            .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"outer","source":"outer-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"other","source":"inner-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"connect_components","scopePath":"demo","label":"link","from":{"component":"outer/inner","port":{"existing":"p"}},"to":{"component":"other","port":{"existing":"p"}}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-
-        let renamed = mutate(
-            &hcl,
-            r#"{"kind":"rename_instance","path":"demo/outer/inner","newLabel":"z"}"#,
-        )
-        .expect("nested rename must apply");
-        assert!(renamed.applied);
-        let hcl = renamed.hcl.expect("hcl");
-        assert!(hcl.contains("/demo/outer/z/p"), "hcl:\n{hcl}");
-        assert!(!hcl.contains("outer/inner/p"), "hcl:\n{hcl}");
-    }
-
-    #[test]
-    fn rename_rewrites_realized_by_through_instance() {
-        // outer-def declares connection sub; system demo realizes top via
-        // outer/sub. Renaming outer must rewrite the realized_by entry.
-        let hcl = mutate(
-            "",
-            r#"{"kind":"add_component_definition","label":"cpu","options":{"leaf":true,"ports":[{"label":"p"}]}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_component_definition","label":"outer-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"outer-def","label":"x","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"outer-def","label":"y","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"connect_components","scopePath":"outer-def","label":"sub","from":{"component":"x","port":{"existing":"p"}},"to":{"component":"y","port":{"existing":"p"}}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(&hcl, r#"{"kind":"add_system","label":"demo"}"#)
-            .expect("ok")
-            .hcl
-            .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"outer","source":"outer-def"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"a","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"add_instance","parentPath":"demo","label":"b","source":"cpu"}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"connect_components","scopePath":"demo","label":"top","from":{"component":"a","port":{"existing":"p"}},"to":{"component":"b","port":{"existing":"p"}}}"#,
-        )
-        .expect("ok")
-        .hcl
-        .expect("hcl");
-        // Attach realized_by via update_connection.
-        let hcl = mutate(
-            &hcl,
-            r#"{"kind":"update_connection","scopePath":"demo","label":"top","patch":{"realized_by":[{"scopePath":"demo/outer","label":"sub"}]}}"#,
-        )
-        .expect("realized_by attach must apply")
-        .hcl
-        .expect("hcl");
-        assert!(
-            hcl.contains("outer/sub") || hcl.contains("/demo/outer/sub"),
-            "hcl:\n{hcl}"
-        );
-
-        let renamed = mutate(
-            &hcl,
-            r#"{"kind":"rename_instance","path":"demo/outer","newLabel":"z"}"#,
-        )
-        .expect("rename outer with realized_by must apply");
-        assert!(renamed.applied);
-        let hcl = renamed.hcl.expect("hcl");
-        assert!(
-            hcl.contains("z/sub") || hcl.contains("/demo/z/sub"),
-            "hcl:\n{hcl}"
-        );
-        assert!(!hcl.contains("outer/sub"), "hcl:\n{hcl}");
     }
 
     #[test]

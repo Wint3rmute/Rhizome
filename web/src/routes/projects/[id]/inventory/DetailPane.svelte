@@ -24,7 +24,7 @@
   import { createDebounced } from "../../../../debounce";
   import type { InventoryDefinition } from "./inventory";
   import { definitionDepth } from "./inventory";
-  import { definitionNameProblem, systemNameProblem } from "./definitionName";
+  import { nameProblem } from "../../../../modelNames";
   import {
     DEFAULT_COLOR,
     DEFAULT_FONT,
@@ -230,9 +230,11 @@
       return;
     }
     const taken = takenLabels.filter((label) => label !== current);
-    const problem = isSystem
-      ? systemNameProblem(name, taken)
-      : definitionNameProblem(name, taken);
+    const problem = nameProblem(
+      isSystem ? "system" : "definition",
+      name,
+      taken,
+    );
     if (problem !== undefined) {
       nameError = problem;
       return;

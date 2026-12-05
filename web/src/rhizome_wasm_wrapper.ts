@@ -1,14 +1,11 @@
 import {
   apply_model_op as wasm_apply_model_op,
+  apply_renames_to_views as wasm_apply_renames_to_views,
   CompileResultJS,
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
   parse_views as wasm_parse_views,
-  rename_components_in_views as wasm_rename_components_in_views,
-  rename_connections_in_views as wasm_rename_connections_in_views,
-  rename_ports_in_views as wasm_rename_ports_in_views,
-  rename_systems_in_views as wasm_rename_systems_in_views,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
@@ -103,37 +100,21 @@ export interface MutationDiagnostic {
   line: number | null;
 }
 
-/** A port label that changed on one placed component (`rename_port`), keyed
- * like view nodes (`Model::component_keys`). */
-export interface PortRename {
-  component: string;
-  from: string;
-  to: string;
-}
-
-/** A connection label that changed (`rename_connection`), with the systems a
- * copy of it is placed in: views over those systems re-key their
- * `connection` blocks. */
-export interface ConnectionRename {
-  systems: string[];
-  from: string;
-  to: string;
-}
-
-/** A component key that changed (`rename_instance`: the renamed instance,
- * each of its descendants, and every copy of them; `rename_component`: the
- * bare definition label). Views key `node` blocks by these keys. */
-export interface ComponentRename {
-  from: string;
-  to: string;
-}
-
-/** A system label that changed (`rename_system`). Views bound to `from`
- * (`system = "from"`) are re-bound to `to`. */
-export interface SystemRename {
-  from: string;
-  to: string;
-}
+/** Something outside the model file that a rename changed (`rename_*` ops):
+ * view files key their blocks by labels and component keys
+ * (`Model::component_keys`), and docs are named after what they document.
+ *
+ * - `system`: views bound to `from` (`system = "from"`) are bound to `to`.
+ * - `node`: `node` blocks keyed `from` are keyed `to` (a leading `/` stays).
+ * - `port`: `port` blocks named `from` under the node keyed `component`.
+ * - `connection`: `connection` blocks named `from` in views over `system`.
+ * - `doc`: `docs/<from>.md` becomes `docs/<to>.md`. */
+export type RenameEffect =
+  | { kind: "system"; from: string; to: string }
+  | { kind: "node"; from: string; to: string }
+  | { kind: "port"; component: string; from: string; to: string }
+  | { kind: "connection"; system: string; from: string; to: string }
+  | { kind: "doc"; from: string; to: string };
 
 export interface ApplyModelOpResult {
   applied: boolean;
@@ -141,14 +122,8 @@ export interface ApplyModelOpResult {
   path?: string;
   actions: ModelAction[];
   diagnostics: MutationDiagnostic[];
-  /** Port labels that changed on placed components (`rename_port` only). */
-  portRenames: PortRename[];
-  /** Connection labels that changed (`rename_connection` only). */
-  connectionRenames: ConnectionRename[];
-  /** Component keys that changed (`rename_instance`, `rename_component` and `rename_system` only). */
-  componentRenames: ComponentRename[];
-  /** System labels that changed (`rename_system` only). */
-  systemRenames: SystemRename[];
+  /** What a rename changed outside the model file (`rename_*` only). */
+  renames: RenameEffect[];
 }
 
 /** Applies one declarative model mutation via Rust; refusals come back as
@@ -169,44 +144,15 @@ export function parse_views(hcl: string): ViewDefinition[] {
   return wasm_parse_views(hcl) as ViewDefinition[];
 }
 
-/** Re-keys one view file's `port` blocks after a port rename. `undefined`
- * when the file names none of the renamed ports (nothing to write). Throws
- * when the view HCL does not parse. */
-export function rename_ports_in_views(
+/** Applies a rename's view effects to one view file: bindings, `node` keys,
+ * and the `port` and `connection` blocks under them. `undefined` when the
+ * file names nothing that was renamed (nothing to write). Throws when the
+ * view HCL does not parse. */
+export function apply_renames_to_views(
   hcl: string,
-  renames: readonly PortRename[],
+  renames: readonly RenameEffect[],
 ): string | undefined {
-  return wasm_rename_ports_in_views(hcl, renames);
-}
-
-/** Re-keys one view file's `connection` blocks after a connection rename.
- * `undefined` when the file names none of the renamed connections (nothing
- * to write). Throws when the view HCL does not parse. */
-export function rename_connections_in_views(
-  hcl: string,
-  renames: readonly ConnectionRename[],
-): string | undefined {
-  return wasm_rename_connections_in_views(hcl, renames);
-}
-
-/** Re-keys one view file's `node` blocks after a component rename.
- * `undefined` when the file names none of the renamed components (nothing to
- * write). Throws when the view HCL does not parse. */
-export function rename_components_in_views(
-  hcl: string,
-  renames: readonly ComponentRename[],
-): string | undefined {
-  return wasm_rename_components_in_views(hcl, renames);
-}
-
-/** Re-binds one view file's views after a system rename (`system = …`).
- * `undefined` when no view in the file is bound to a renamed system
- * (nothing to write). Throws when the view HCL does not parse. */
-export function rename_systems_in_views(
-  hcl: string,
-  renames: readonly SystemRename[],
-): string | undefined {
-  return wasm_rename_systems_in_views(hcl, renames);
+  return wasm_apply_renames_to_views(hcl, renames);
 }
 
 export interface ExampleFile {
