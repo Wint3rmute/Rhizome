@@ -22,8 +22,8 @@ brand generators; its sources live in `logo/remotion/`.
   lockup SVG sized to the clip's settled end frame, which docks to the
   upper left, the two app screenshots slide up from the bottom (back
   first, then front), and the tagline fades in below. `intro-light.mp4`
-  in `public/` is a copy of the Intro composition's light render; refresh
-  it after re-rendering the intro.
+  in `public/` is a symlink to the Intro composition's light render, so it
+  is always current after re-rendering the intro.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below, or `just media` from the repo root). A copy of the
   social video is committed through Git LFS under `logo/renders/video/`
