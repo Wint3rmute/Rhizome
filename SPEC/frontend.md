@@ -225,6 +225,37 @@ block itself is relabeled.
 - Model and view rewrites are one undo step. The MCP `rename_component` tool
   re-keys every view file on disk.
 
+## Renaming a system
+
+The name field in the Inventory's detail header renames the open system with
+one `rename_system` op (`path` is the bare system label, `newLabel` the new
+one). Enter (or leaving the field) opens a confirmation dialog first; the
+rename runs only on its Rename button (focused, so a second Enter confirms).
+Escape, Cancel or a click outside writes nothing.
+
+- The dialog lists what follows the rename: connection paths that start at
+  the system (`/system/…`), the views bound to it, the number of placed
+  components whose keys change, and `docs/<system>.md` when it exists. It
+  also says what does not follow: links and bookmarks to the system's pages,
+  mentions in documentation text, tools that read the model, and the name of
+  the system's default diagram (`views/<system>.hcl` keeps its file name and
+  label, so the Inventory no longer previews it for the renamed system).
+- Inside the model only absolute paths name a system: every `from`/`to` and
+  `realized_by` entry starting with `/old/` (in any scope) becomes `/new/`.
+  The serializer writes endpoints absolute, so in practice every endpoint of
+  the system follows. A same-named definition is left alone.
+- Every component key under the system changes (`old/a` → `new/a`); the op
+  reports them as `componentRenames`, plus one `systemRenames` entry. Every
+  view file is rewritten in one pass: views bound to the system are re-bound
+  (`rename_systems_in_views`) and their nodes re-keyed
+  (`rename_components_in_views`).
+- Refuses an empty name, a name with `/`, or one another system already uses
+  (E000, shown under the field before the dialog opens); an unknown system,
+  an unchanged name, or a path with `/` is an idle refusal.
+- Model, view and docs rewrites are one undo step (Ctrl+Z on the page). The
+  MCP `rename_system` tool runs the same op and rewrites every view file on
+  disk.
+
 ## Renaming a port
 
 A port's name field in the Node Inspector renames the port with one

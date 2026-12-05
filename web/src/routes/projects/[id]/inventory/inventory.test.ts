@@ -19,6 +19,7 @@ import {
   preferredViewSystem,
   protocolInventoryQuery,
   systemAsDefinition,
+  systemRenameImpact,
   viewsBoundToSystem,
 } from "./inventory";
 
@@ -447,5 +448,32 @@ describe("protocolInventoryQuery", () => {
     expect(protocolInventoryQuery("a b/c")).toBe(
       "?tab=protocols&protocol=a%20b%2Fc",
     );
+  });
+});
+
+describe("systemRenameImpact", () => {
+  const views = [
+    { path: "views/demo.hcl", system: "demo" },
+    { path: "views/demo-detail.hcl", system: "demo" },
+    { path: "views/other.hcl", system: "other" },
+  ];
+  const keys = ["demo/a", "demo/a/b", "demolition/x", "other/c", "cpu"];
+
+  it("counts the bound views and the components under the system", () => {
+    expect(systemRenameImpact("demo", keys, views, true)).toEqual({
+      views: ["views/demo.hcl", "views/demo-detail.hcl"],
+      components: 2,
+      hasDocs: true,
+      defaultView: "views/demo.hcl",
+    });
+  });
+
+  it("reports nothing for an empty, unbound system", () => {
+    expect(systemRenameImpact("empty", keys, views, false)).toEqual({
+      views: [],
+      components: 0,
+      hasDocs: false,
+      defaultView: null,
+    });
   });
 });

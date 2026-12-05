@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - Rename systems from the Inventory
+
+- **Core (`crates/rhizome-core/src/mutation/rename_system.rs`):** new `rename_system` op (`path` + `newLabel`) following `rename_component`/`rename_port`: relabels the system and rewrites every absolute `from`/`to`/`realized_by` path starting with `/old/` in any scope (the serializer writes endpoints absolute, so all of the system's endpoints follow). Reports every changed component key (`componentRenames`) plus a new `systemRenames` entry; `rename_systems_in_views` re-binds `system = …` in view files. Empty, `/` and taken (another system) names are E000; unknown/unchanged/slashed paths are idle. A same-named definition is left alone.
+- **Server/wasm:** MCP `rename_system` tool (rewrites view files on disk: re-bind, then re-key); `systemRenames` + `rename_systems_in_views` exposed to the web. The MCP description budget test moved from < 8750 to < 8900 chars for the new tool.
+- **Web:** the Inventory's system name field is editable. Enter validates inline (`systemNameProblem`), then `RenameSystemModal` lists what follows (absolute paths, bound views, number of placed components, `docs/<system>.md`) and what does not (links/bookmarks, mentions in docs text, external tools, the default diagram `views/<system>.hcl` keeping its name). Rename has focus; the field's Enter cancels its keypress so the same keystroke cannot confirm. Definition and system renames share one `runRename` transaction (model + every view file in one pass via `renameSystemsInViewFiles` + docs move, one Ctrl+Z step).
+- **Tests:** Rust unit tests (`rename_system.rs`), MCP `tools_call_rename_system_rewrites_the_model_and_views`, vitest for `systemRenames`, `systemRenameImpact`, `systemNameProblem`; Inventory stories `RenameSystemNameTaken`/`RenameSystemConfirms` (replacing `RenameSystemIsDisabled`); `RenameSystemModal` stories with VRT baselines; e2e `inventory-rename-system.spec.ts`.
+- **Checks:** `test-rust`, `test-web` (1576), `lint-rust`, `lint-frontend`, `build` green; e2e run for the two Inventory rename specs; VRT run for `inventory` stories (new modal baselines only). The wasm package was built with `wasm-pack` from the flake's nixpkgs, since `just wasm` could not fetch the crane input here.
+
+---
+
 ## Task - remove the project and version badges
 
 - **Overview (`web/src/routes/projects/[id]/overview/Overview.svelte`):** removed the `Project` and `v{version}` badge row above the title and dropped the now-unneeded `mt-2` on the `h1`, so the header is just the title + description + author tags and takes less vertical space.

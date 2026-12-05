@@ -13,6 +13,7 @@
   import { untrack } from "svelte";
   import {
     applyModelMutation,
+    type ApplyMutationResult,
     type ModelMutationOp,
   } from "../../../../history/applyMutation";
   import { TransactionManager } from "../../../../history/TransactionManager";
@@ -54,10 +55,12 @@
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
   import { renameComponentsInViewFiles } from "../modeling/componentRenames";
+  import { renameSystemsInViewFiles } from "../modeling/systemRenames";
   import CreateProtocolModal from "./CreateProtocolModal.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
   import DetailPane from "./DetailPane.svelte";
-  import { definitionNameProblem } from "./definitionName";
+  import { definitionNameProblem, systemNameProblem } from "./definitionName";
+  import RenameSystemModal from "./RenameSystemModal.svelte";
   import ProtocolCard from "./ProtocolCard.svelte";
   import ProtocolDetailPane from "./ProtocolDetailPane.svelte";
   import { inventoryProtocolHref } from "./protocolLink";
@@ -83,6 +86,8 @@
     InventoryTab,
     preferredViewSystem,
     systemAsDefinition,
+    type SystemRenameImpact,
+    systemRenameImpact,
     viewsBoundToSystem,
   } from "./inventory";
 
@@ -109,8 +114,8 @@
     await handleLockLost(() => projectModel.reload());
   }
 
-  // Undo for definition renames: one `rename_component` model op plus the
-  // view-file rewrites and the docs-file move it caused, as a single step.
+  // Undo for renames: one `rename_component` / `rename_system` model op plus
+  // the view-file rewrites and the docs-file move it caused, as a single step.
   // Other Inventory edits stay single already-guarded ops with no history.
   const renameHistory = new TransactionManager(100);
 
@@ -595,7 +600,7 @@
     }
     const mine =
       projectLock.lockedBy !== null && projectLock.lockedBy === projectLock.me;
-    const busy = openCreator !== null;
+    const busy = openCreator !== null || pendingSystemRename !== null;
     if (!shouldReloadForVersion(appliedVersion, current, { mine, busy }))
       return;
     appliedVersion = current;
@@ -764,27 +769,31 @@
     );
   }
 
-  // ── Definition rename ────────────────────────────────────────────────────
-  // One `rename_component` model op plus the view-file rewrites and the
-  // docs-file move it causes, as a single undo step. After apply the open
-  // entity navigates to the new label (`selectedLabel` addresses definitions
-  // by label); undo puts the model, the views, the docs file and the
-  // selection all back.
+  // ── Renames ──────────────────────────────────────────────────────────────
+  // One `rename_component` (definition) or `rename_system` model op plus the
+  // view-file rewrites and the docs-file move it causes, as a single undo
+  // step. After apply the open entity navigates to the new label
+  // (`selectedLabel` addresses entities by label); undo puts the model, the
+  // views, the docs file and the selection all back. A system rename asks
+  // for confirmation first (`RenameSystemModal`): its label is part of every
+  // path under it.
+
+  function refuseWhenReadonly(): boolean {
+    if (!readonly) return false;
+    const holder = projectLock.lockedBy;
+    toastState.show(
+      holder !== null
+        ? `This project is locked by ${holder} — read-only`
+        : "This project is read-only",
+      "warning",
+    );
+    return true;
+  }
+
   async function handleRenameDefinition(newLabel: string): Promise<void> {
-    const id = projectId;
     const oldLabel = selectedDefinition?.label;
-    if (!id || !oldLabel || selectedIsSystem) return;
-    if (readonly) {
-      const holder = projectLock.lockedBy;
-      toastState.show(
-        holder !== null
-          ? `This project is locked by ${holder} — read-only`
-          : "This project is read-only",
-        "warning",
-      );
-      return;
-    }
-    if (newLabel === oldLabel) return;
+    if (!projectId || !oldLabel || selectedIsSystem) return;
+    if (refuseWhenReadonly() || newLabel === oldLabel) return;
     const taken = definitions
       .map((d) => d.label)
       .filter((label) => label !== oldLabel);
@@ -796,7 +805,79 @@
       await projectModel.reload();
       return;
     }
+    await runRename(
+      oldLabel,
+      newLabel,
+      { kind: "rename_component", path: oldLabel, newLabel },
+      // No open editable view on this page (the preview is read-only), so
+      // every view file is rewritten here.
+      (fs, result) =>
+        renameComponentsInViewFiles(fs, result.componentRenames ?? [], null),
+    );
+  }
 
+  // The system rename waiting for confirmation; `null` keeps the dialog shut.
+  let pendingSystemRename = $state<{
+    from: string;
+    to: string;
+    impact: SystemRenameImpact;
+  } | null>(null);
+
+  async function handleRenameSystem(newLabel: string): Promise<void> {
+    const oldLabel = selectedDefinition?.label;
+    if (!projectId || !oldLabel || !selectedIsSystem) return;
+    if (refuseWhenReadonly() || newLabel === oldLabel) return;
+    const taken = systems
+      .map((s) => s.label)
+      .filter((label) => label !== oldLabel);
+    const problem = systemNameProblem(newLabel, taken);
+    if (problem !== undefined) {
+      toastState.show(`Change refused: ${problem}`, "error");
+      await projectModel.reload();
+      return;
+    }
+    pendingSystemRename = {
+      from: oldLabel,
+      to: newLabel,
+      impact: systemRenameImpact(
+        oldLabel,
+        model?.component_keys() ?? [],
+        boundViews,
+        typeof docContent === "string",
+      ),
+    };
+  }
+
+  async function confirmSystemRename(): Promise<void> {
+    const request = pendingSystemRename;
+    pendingSystemRename = null;
+    if (request === null || refuseWhenReadonly()) return;
+    await runRename(
+      request.from,
+      request.to,
+      { kind: "rename_system", path: request.from, newLabel: request.to },
+      // Re-binds the views and re-keys their nodes in one pass per file.
+      (fs, result) =>
+        renameSystemsInViewFiles(
+          fs,
+          result.systemRenames ?? [],
+          result.componentRenames ?? [],
+          null,
+        ),
+    );
+  }
+
+  async function runRename(
+    oldLabel: string,
+    newLabel: string,
+    op: ModelMutationOp,
+    rewriteViews: (
+      fs: ReturnType<typeof openProjectFs>,
+      result: ApplyMutationResult,
+    ) => Promise<Map<string, string>>,
+  ): Promise<void> {
+    const id = projectId;
+    if (!id) return;
     const fs = openProjectFs(projectStore, id);
     const readMain = async (): Promise<{ path: string; content: string }> => {
       const targetPath = PROJECT_MARKER;
@@ -829,11 +910,7 @@
       label: `rename ${oldLabel}`,
       do: async (): Promise<boolean> => {
         const cur = await readMain();
-        const result = await applyModelMutation(fs, cur.path, cur.content, {
-          kind: "rename_component",
-          path: oldLabel,
-          newLabel,
-        });
+        const result = await applyModelMutation(fs, cur.path, cur.content, op);
         if (result.locked) {
           await handleInventoryLockLost();
           return false;
@@ -846,27 +923,18 @@
           return false;
         }
         await projectModel.reload();
-        if (result.componentRenames !== undefined) {
-          try {
-            // No open editable view on this page (the preview is read-only),
-            // so every view file is rewritten here.
-            otherViewsBefore = await renameComponentsInViewFiles(
-              fs,
-              result.componentRenames,
-              null,
-            );
-          } catch (error) {
-            if (!isLockRefusal(error)) throw error;
-            await handleInventoryLockLost();
-            return false;
-          }
-        }
         try {
+          otherViewsBefore = await rewriteViews(fs, result);
           docsRenamed = await renameDocs(oldLabel, newLabel);
         } catch (error) {
           if (!isLockRefusal(error)) throw error;
           await handleInventoryLockLost();
           return false;
+        }
+        // Views and docs changed after the model reload above: reload again
+        // so the bound views and the description follow.
+        if (otherViewsBefore.size > 0 || docsRenamed) {
+          await projectModel.reload();
         }
         selectLabel(newLabel);
         return true;
@@ -1405,9 +1473,11 @@
           deleteBlockerKind={selectedIsSystem ? "view" : "instance"}
           ondelete={handleDeleteEntity}
           onrename={selectedIsSystem
-            ? undefined
+            ? (newLabel) => handleRenameSystem(newLabel)
             : (newLabel) => handleRenameDefinition(newLabel)}
-          takenLabels={definitions.map((d) => d.label)}
+          takenLabels={selectedIsSystem
+            ? systems.map((s) => s.label)
+            : definitions.map((d) => d.label)}
           {readonly}
         />
       {/if}
@@ -1426,6 +1496,11 @@
       isOpen={openCreator === "system"}
       oncreate={(label) => void handleSystemCreate(label)}
       onclose={() => (openCreator = null)}
+    />
+    <RenameSystemModal
+      request={pendingSystemRename}
+      onconfirm={confirmSystemRename}
+      onclose={() => (pendingSystemRename = null)}
     />
     <CreateProtocolModal
       isOpen={openCreator === "protocol"}

@@ -24,7 +24,7 @@
   import { createDebounced } from "../../../../debounce";
   import type { InventoryDefinition } from "./inventory";
   import { definitionDepth } from "./inventory";
-  import { definitionNameProblem } from "./definitionName";
+  import { definitionNameProblem, systemNameProblem } from "./definitionName";
   import {
     DEFAULT_COLOR,
     DEFAULT_FONT,
@@ -78,12 +78,14 @@
     /** Delete the shown entity from the system model. */
     ondelete: () => Promise<void>;
     /**
-     * Rename the definition in the system model. Omitted for systems (which
-     * have no rename op) — the header then stays read-only, mirroring the
-     * Connection Inspector's disabled-when-no-handler pattern.
+     * Rename the shown definition or system in the system model (a system
+     * rename asks for confirmation first, see `RenameSystemModal`). Omitted
+     * leaves the header read-only, mirroring the Connection Inspector's
+     * disabled-when-no-handler pattern.
      */
     onrename?: ((newLabel: string) => Promise<void>) | undefined;
-    /** Every other definition/system label in the model, for taken-name checks. */
+    /** Every label of the shown entity's kind in the model (definitions for a
+     * definition, systems for a system), for taken-name checks. */
     takenLabels?: readonly string[];
     /** Freezes editing (lock holder) while keeping navigation live. */
     readonly?: boolean;
@@ -106,9 +108,9 @@
       : ["Description", "Style", ...TABS.slice(1)],
   );
 
-  // Whether the open entity is a system (rename unsupported) rather than a
-  // component definition. Systems reuse the definition card/pane via a
-  // synthetic definition; the rename op only addresses definitions.
+  // Whether the open entity is a system rather than a component definition.
+  // Systems reuse the definition card/pane via a synthetic definition; they
+  // are renamed with their own op (`rename_system`) and name rules.
   let isSystem = $derived(onsystemstylechange !== undefined);
 
   // Why the header field's value cannot be the definition's name, shown under
@@ -228,7 +230,9 @@
       return;
     }
     const taken = takenLabels.filter((label) => label !== current);
-    const problem = definitionNameProblem(name, taken);
+    const problem = isSystem
+      ? systemNameProblem(name, taken)
+      : definitionNameProblem(name, taken);
     if (problem !== undefined) {
       nameError = problem;
       return;
@@ -307,7 +311,7 @@
       Definition header: the bare label as an editable field, following the
       Modeling inspector pattern (input, Enter/blur commits, Escape reverts,
       disabled when read-only) with the Connection Inspector's inline-error
-      pattern. Systems show the same header read-only — they have no rename op.
+      pattern. Systems use the same header; their rename is confirmed first.
     -->
     <div class="px-4 pt-3 pb-1">
       <div
@@ -323,7 +327,13 @@
             value={definition.label}
             onchange={(e) => commitName(e.currentTarget)}
             onkeydown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter") {
+                // No keypress follows: a system rename opens a dialog whose
+                // focused Rename button would take this Enter's keypress
+                // and confirm at once.
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
               if (e.key === "Escape") cancelName(e.currentTarget);
             }}
             disabled={readonly || onrename === undefined}
@@ -331,7 +341,7 @@
             class:input-error={nameError !== null}
             aria-label={isSystem ? "System name" : "Definition name"}
             title={isSystem
-              ? "Systems cannot be renamed from here"
+              ? "Rename the system (Enter to review, Escape to cancel)"
               : "Rename the definition (Enter to save, Escape to cancel)"}
             aria-invalid={nameError !== null}
             data-testid="inventory-definition-name-input"

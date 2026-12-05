@@ -278,6 +278,41 @@ export function viewsBoundToSystem(
     .map((view) => view.path);
 }
 
+/** What renaming a system changes, for the rename confirmation. */
+export interface SystemRenameImpact {
+  /** View files bound to the system (`system = …`); they follow the rename. */
+  views: string[];
+  /** Placed components under the system: their diagram keys
+   * (`system/instance/…`) change, and every view's nodes follow. */
+  components: number;
+  /** Whether `docs/<system>.md` exists and moves with the rename. */
+  hasDocs: boolean;
+  /** The system's default diagram (`views/<system>.hcl`), when it has one.
+   * The file keeps its name, so it stops being the default diagram. */
+  defaultView: string | null;
+}
+
+/** The impact of renaming `systemLabel`. `keys` is
+ * `model.component_keys()`; `views` the project's view files with their
+ * bound system. */
+export function systemRenameImpact(
+  systemLabel: string,
+  keys: readonly string[],
+  views: readonly { path: string; system: string }[],
+  hasDocs: boolean,
+): SystemRenameImpact {
+  const prefix = `${systemLabel}/`;
+  const defaultView = defaultViewPath(systemLabel);
+  return {
+    views: viewsBoundToSystem(views, systemLabel),
+    components: keys.filter((key) => key.startsWith(prefix)).length,
+    hasDocs,
+    defaultView: views.some((view) => view.path === defaultView)
+      ? defaultView
+      : null,
+  };
+}
+
 /** Case-insensitive substring match of `query` against a definition's label,
  * full_name, and tags. */
 function matchesQuery(def: InventoryDefinition, query: string): boolean {

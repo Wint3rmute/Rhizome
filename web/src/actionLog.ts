@@ -120,6 +120,7 @@ export type ModelAction =
     }
   | { op: "rename_instance"; path: string; newLabel: string }
   | { op: "rename_component"; path: string; newLabel: string }
+  | { op: "rename_system"; path: string; newLabel: string }
   | { op: "rename_port"; component: string; label: string; newLabel: string }
   | { op: "delete_component"; path: string }
   | { op: "delete_instance"; path: string }
@@ -260,6 +261,12 @@ function toMutationOp(action: ModelAction): unknown {
     case "rename_component":
       return {
         kind: "rename_component",
+        path: action.path,
+        newLabel: action.newLabel,
+      };
+    case "rename_system":
+      return {
+        kind: "rename_system",
         path: action.path,
         newLabel: action.newLabel,
       };

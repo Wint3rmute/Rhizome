@@ -25,6 +25,7 @@ import {
   type ComponentRename,
   type ConnectionRename,
   type PortRename,
+  type SystemRename,
 } from "../rhizome_wasm_wrapper";
 import { isLockRefusal } from "../vfs/vfsStore";
 
@@ -74,6 +75,13 @@ export type ModelMutationOp =
     }
   | { kind: "rename_instance"; path: string; newLabel: string }
   | { kind: "rename_component"; path: string; newLabel: string }
+  | {
+      // Renames a system and rewrites every absolute path (`/system/...`)
+      // that names it.
+      kind: "rename_system";
+      path: string;
+      newLabel: string;
+    }
   | {
       // Renames a port on the definition `component` names (an instance path
       // redirects) and rewrites every connection endpoint that lands on it.
@@ -145,9 +153,12 @@ export interface ApplyMutationResult {
   /** Connection labels that changed (`rename_connection` only), for
    * re-keying the views' `connection` blocks. */
   connectionRenames?: ConnectionRename[];
-  /** Component keys that changed (`rename_instance` and `rename_component`
-   * only), for re-keying the views' `node` blocks. */
+  /** Component keys that changed (`rename_instance`, `rename_component` and
+   * `rename_system` only), for re-keying the views' `node` blocks. */
   componentRenames?: ComponentRename[];
+  /** System labels that changed (`rename_system` only), for re-binding the
+   * views' `system`. */
+  systemRenames?: SystemRename[];
 }
 
 type MutationPlan =
@@ -159,6 +170,7 @@ type MutationPlan =
       portRenames: PortRename[];
       connectionRenames: ConnectionRename[];
       componentRenames: ComponentRename[];
+      systemRenames: SystemRename[];
     }
   | { ok: false; refusal: string };
 
@@ -204,6 +216,7 @@ function planModelMutation(
     portRenames: result.portRenames,
     connectionRenames: result.connectionRenames,
     componentRenames: result.componentRenames,
+    systemRenames: result.systemRenames,
   };
 }
 
@@ -245,5 +258,6 @@ export async function applyModelMutation(
     result.connectionRenames = plan.connectionRenames;
   if (plan.componentRenames.length > 0)
     result.componentRenames = plan.componentRenames;
+  if (plan.systemRenames.length > 0) result.systemRenames = plan.systemRenames;
   return result;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definitionNameProblem } from "./definitionName";
+import { definitionNameProblem, systemNameProblem } from "./definitionName";
 
 describe("definitionNameProblem", () => {
   it("refuses empty names", () => {
@@ -23,5 +23,19 @@ describe("definitionNameProblem", () => {
     // Callers filter the open definition out of `taken`, so an unchanged
     // name is idle rather than an error.
     expect(definitionNameProblem("lan", [])).toBeUndefined();
+  });
+});
+
+describe("systemNameProblem", () => {
+  it("refuses empty, slashed and taken names", () => {
+    expect(systemNameProblem(" ", [])).toBe("Give the system a name.");
+    expect(systemNameProblem("a/b", [])).toContain("/");
+    expect(systemNameProblem(" lab ", ["lab"])).toBe(
+      "A system named “lab” already exists.",
+    );
+  });
+
+  it("accepts a free name", () => {
+    expect(systemNameProblem("lab", ["home"])).toBeUndefined();
   });
 });
