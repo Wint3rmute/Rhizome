@@ -5,7 +5,7 @@ use crate::model::{
     PortId, Project, ProtocolId, Scope, ScopeIndex, System, SystemId,
 };
 use crate::parse::{Labeled, RawComponent, RawConnection, RawFile, RawMessage};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tracing::instrument;
 
 /// A system whose connections are processed after every instance is registered.
@@ -119,6 +119,13 @@ pub fn resolve(raw: RawFile) -> Result<(Model, Vec<Diagnostic>), Vec<Diagnostic>
             .collect();
         Ok((r.model, warnings))
     }
+}
+
+/// Resolve as far as `raw` allows and return the model, errors and all.
+/// Renames compare the model before and after the change entity by entity,
+/// and still want to when the baseline has errors elsewhere.
+pub(crate) fn resolve_lenient(raw: RawFile) -> Model {
+    resolve_pass(raw).model
 }
 
 /// Run every resolution pass and keep the whole resolver state, errors included.
@@ -1493,7 +1500,7 @@ pub(crate) struct RawRealizedByEntry {
 }
 
 /// A raw block that declares connections.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum RawOwner {
     /// A `system` block, by label.
     System(String),
@@ -1531,58 +1538,241 @@ fn raw_entry(model: &Model, cid: ConnectionId, entry: &str) -> Option<RawRealize
     })
 }
 
-/// What names the connection declared as `label` in the raw block `decl`
-/// (`"system:<label>"` / `"component:<label>"`), across every copy of it.
-#[derive(Debug, Default)]
-pub(crate) struct ConnectionReferences {
-    /// `realized_by` entries that resolve to a copy of it, deduplicated. The
-    /// copies of one declaration share their raw entries, so each raw entry is
-    /// listed once.
-    pub(crate) realized_by: Vec<RawRealizedByEntry>,
-    /// Labels of the systems a copy of it is placed in, sorted, deduplicated.
-    pub(crate) systems: Vec<String>,
+// ── Path references (renames) ─────────────────────────────────────────────────
+
+/// Which path attribute of a connection a [`PathReference`] sits in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PathField {
+    /// The `from` endpoint.
+    From,
+    /// The `to` endpoint.
+    To,
+    /// The `realized_by` entry at this index.
+    RealizedBy(usize),
 }
 
-/// Find what refers to a connection, by resolving the model (with whatever
-/// errors it has) and comparing resolved targets, not entry text: one
-/// connection is spelled differently from different scopes.
-pub(crate) fn connection_references(raw: RawFile, decl: &str, label: &str) -> ConnectionReferences {
-    let r = resolve_pass(raw);
-    let is_target = |cid: ConnectionId| {
-        r.model
-            .connection(cid)
-            .is_some_and(|c| c.decl == decl && c.label == label)
-    };
-    let mut refs = ConnectionReferences::default();
-    let mut declared: Vec<(ConnectionId, Scope)> = r
-        .scope_index
-        .connections
+/// The entity one path segment resolved to, named by the raw declaration it
+/// was copied from, so every copy of a definition names the same target.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PathTarget {
+    /// The leading segment of an absolute path.
+    System(String),
+    /// An `instance` block, by the raw block that declares it.
+    Instance {
+        /// The system or definition the `instance` block is written in.
+        owner: RawOwner,
+        /// The instance label.
+        label: String,
+    },
+    /// A port, by the definition that declares it.
+    Port {
+        /// The top-level definition the `port` block is written in.
+        definition: String,
+        /// The port label.
+        label: String,
+    },
+    /// A connection (the last segment of a `realized_by` entry).
+    Connection {
+        /// The system or definition the `connection` block is written in.
+        owner: RawOwner,
+        /// The connection label.
+        label: String,
+    },
+}
+
+/// One path segment of a raw connection attribute, with what it resolved to.
+///
+/// Copies of a definition share their raw text, so a segment is listed once
+/// however many copies resolved it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct PathReference {
+    /// The raw block the connection is declared in.
+    pub(crate) owner: RawOwner,
+    /// The connection label within that block.
+    pub(crate) connection: String,
+    /// The attribute holding the path.
+    pub(crate) field: PathField,
+    /// Index of the segment among the path's non-empty `/` segments.
+    pub(crate) segment: usize,
+    /// What the segment resolved to.
+    pub(crate) target: PathTarget,
+}
+
+/// Every resolved segment of every `from`, `to` and `realized_by` path, found
+/// by resolving the model (with whatever errors it has) and walking each raw
+/// path from every scope a copy of its connection was declared in. A segment
+/// that does not resolve is left out.
+pub(crate) fn path_references(raw: RawFile) -> Vec<PathReference> {
+    let mut texts: HashMap<(RawOwner, String), RawConnection> = HashMap::new();
+    let declared = raw
+        .systems
         .iter()
-        .map(|((scope, _), cid)| (*cid, *scope))
-        .collect();
-    declared.sort_by_key(|(cid, _)| cid.0);
-    for (cid, scope) in declared {
-        let Some(conn) = r.model.connection(cid) else {
+        .flat_map(|s| {
+            s.inner
+                .connections
+                .iter()
+                .map(|c| (RawOwner::System(s.label.clone()), c))
+        })
+        .chain(raw.components.iter().flat_map(|d| {
+            d.inner
+                .connections
+                .iter()
+                .map(|c| (RawOwner::Definition(d.label.clone()), c))
+        }));
+    for (owner, connection) in declared {
+        texts
+            .entry((owner, connection.label.clone()))
+            .or_insert_with(|| connection.inner.clone());
+    }
+    let r = resolve_pass(raw);
+    let mut found: BTreeSet<PathReference> = BTreeSet::new();
+    for ((scope, label), cid) in &r.scope_index.connections {
+        let Some(owner) = r.model.connection(*cid).and_then(|c| raw_owner(&c.decl)) else {
             continue;
         };
-        if is_target(cid)
-            && let Scope::System(sid) = scope_root(&r.model, scope)
-            && let Some(system) = r.model.system(sid)
-        {
-            refs.systems.push(system.label.clone());
+        let Some(text) = texts.get(&(owner.clone(), label.clone())) else {
+            continue;
+        };
+        let mut paths: Vec<(PathField, &str, bool)> = Vec::new();
+        if let Some(from) = text.from.as_deref() {
+            paths.push((PathField::From, from.trim(), true));
         }
-        for entry in &conn.realized_by {
-            if resolve_realized_by_entry(&r, entry, scope).is_ok_and(is_target)
-                && let Some(found) = raw_entry(&r.model, cid, entry)
-                && !refs.realized_by.contains(&found)
-            {
-                refs.realized_by.push(found);
+        if let Some(to) = text.to.as_deref() {
+            paths.push((PathField::To, to.trim(), true));
+        }
+        for (index, entry) in text.realized_by.iter().enumerate() {
+            paths.push((PathField::RealizedBy(index), entry.as_str(), false));
+        }
+        for (field, path, is_endpoint) in paths {
+            for (segment, target) in walk_targets(&r, *scope, path, is_endpoint) {
+                found.insert(PathReference {
+                    owner: owner.clone(),
+                    connection: label.clone(),
+                    field,
+                    segment,
+                    target,
+                });
             }
         }
     }
-    refs.systems.sort();
-    refs.systems.dedup();
-    refs
+    found.into_iter().collect()
+}
+
+/// Walk `path` from `scope` as endpoint (`is_endpoint`) or `realized_by`
+/// resolution does, and name what each segment resolved to. Stops at the
+/// first segment that does not resolve.
+fn walk_targets(
+    r: &Resolver,
+    scope: Scope,
+    path: &str,
+    is_endpoint: bool,
+) -> Vec<(usize, PathTarget)> {
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let mut targets = Vec::new();
+    // An absolute path starts at its system, named by segment 0.
+    let (mut current, first) = if path.starts_with('/') {
+        let Some(&system) = segments.first() else {
+            return targets;
+        };
+        let Some(start) = system_scope(r, system) else {
+            return targets;
+        };
+        targets.push((0, PathTarget::System(system.to_owned())));
+        (start, 1)
+    } else {
+        (scope, 0)
+    };
+    let Some((&last, prefix)) = segments.split_last() else {
+        return targets;
+    };
+    for (index, &segment) in prefix.iter().enumerate().skip(first) {
+        current = match segment {
+            "." => current,
+            ".." => match parent_scope(&r.model, current) {
+                Some(parent) => parent,
+                None => return targets,
+            },
+            name => {
+                let Some(&cid) = r.scope_index.components.get(&(current, name.to_owned())) else {
+                    return targets;
+                };
+                if let Some(target) = instance_target(&r.model, cid) {
+                    targets.push((index, target));
+                }
+                Scope::Component(cid)
+            }
+        };
+    }
+    let last_index = segments.len().saturating_sub(1);
+    if last_index < first {
+        return targets;
+    }
+    if is_endpoint {
+        if let Scope::Component(cid) = current
+            && let Some(pid) = r.scope_index.ports.get(&(cid, last.to_owned()))
+            && let Some(port) = r.model.port(*pid)
+            && let Some(definition) = definition_label(&r.model, port.owner)
+        {
+            targets.push((
+                last_index,
+                PathTarget::Port {
+                    definition,
+                    label: port.label.clone(),
+                },
+            ));
+        }
+    } else if let Some(cid) = r.scope_index.connections.get(&(current, last.to_owned()))
+        && let Some(connection) = r.model.connection(*cid)
+        && let Some(owner) = raw_owner(&connection.decl)
+    {
+        targets.push((
+            last_index,
+            PathTarget::Connection {
+                owner,
+                label: connection.label.clone(),
+            },
+        ));
+    }
+    targets
+}
+
+/// The scope `..` leads to from `scope`, or `None` above a system or a
+/// top-level definition.
+fn parent_scope(model: &Model, scope: Scope) -> Option<Scope> {
+    let Scope::Component(cid) = scope else {
+        return None;
+    };
+    match model.component(cid)?.parent? {
+        ComponentParent::Component(parent) => Some(Scope::Component(parent)),
+        ComponentParent::System(sid) => Some(Scope::System(sid)),
+    }
+}
+
+/// The raw `instance` block a resolved component was copied from.
+fn instance_target(model: &Model, cid: ComponentId) -> Option<PathTarget> {
+    let component = model.component(cid)?;
+    let owner = match component.parent? {
+        ComponentParent::System(sid) => RawOwner::System(model.system(sid)?.label.clone()),
+        ComponentParent::Component(parent) => {
+            RawOwner::Definition(definition_label(model, parent)?)
+        }
+    };
+    Some(PathTarget::Instance {
+        owner,
+        label: component.label.clone(),
+    })
+}
+
+/// The top-level definition whose body a resolved component holds: its
+/// `source`, or its own label for a definition.
+fn definition_label(model: &Model, cid: ComponentId) -> Option<String> {
+    let component = model.component(cid)?;
+    Some(
+        component
+            .source
+            .clone()
+            .unwrap_or_else(|| component.label.clone()),
+    )
 }
 
 /// Human-readable path of a scope, e.g. `banking/bank-a`.

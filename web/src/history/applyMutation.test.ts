@@ -155,8 +155,20 @@ system "homelab" {
         newLabel: "eth",
       });
       expect(result.applied).toBe(true);
-      expect(result.portRenames).toEqual([
-        { component: "homelab/router", from: "link-thinkcentre", to: "eth" },
+      // Every copy of the definition, placed or not.
+      expect(result.renames).toEqual([
+        {
+          kind: "port",
+          component: "homelab/router",
+          from: "link-thinkcentre",
+          to: "eth",
+        },
+        {
+          kind: "port",
+          component: "router",
+          from: "link-thinkcentre",
+          to: "eth",
+        },
       ]);
       const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('port "eth"');
@@ -218,8 +230,8 @@ system "home" {
         newLabel: "lan",
       });
       expect(result.applied).toBe(true);
-      expect(result.connectionRenames).toEqual([
-        { systems: ["home"], from: "ethernet", to: "lan" },
+      expect(result.renames).toEqual([
+        { kind: "connection", system: "home", from: "ethernet", to: "lan" },
       ]);
       const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('connection "lan"');

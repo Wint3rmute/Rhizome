@@ -189,56 +189,69 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
   removal shows a success toast: ``connection `name` removed!`` (the name is
   inline code).
 
-## Renaming an instance
+## Renames
 
-The Node Inspector's _Instance Name_ field renames a placed instance with one
-`rename_instance` op, committed when the field loses focus.
+Systems, component definitions, instances, ports and connections are renamed
+with one `rename_*` op each (`rhizome-core::mutation`). Every rename follows
+the same rules, from one engine (`mutation/rename.rs`):
 
-- Views key a node by its component key (`system/instance/child`), so the
-  rename changes the key of the instance and of every component below it,
-  in every copy when the instance sits inside a reusable definition. The op
-  finds them by comparing the model's component keys before and after the
-  rename and reports them (`componentRenames`).
-- The open view's per-node state (placement, size, port spots, shown ports,
-  selection) is re-keyed in memory, and every other view file is rewritten
-  with `rename_components_in_views`, so the nodes keep their layout
-  everywhere.
-- Model and view rewrites are one undo step. The MCP `rename_instance` tool
-  re-keys every view file on disk.
+- **One atomic op.** The declaration is relabeled and everything naming it is
+  rewritten together; if the model would not resolve afterwards, nothing is
+  written.
+- **One name rule.** An empty name, a name with `/`, or one already taken in
+  the entity's namespace is refused with E000 (the same message in every
+  name field, from `web/src/modelNames.ts`, shown under the field before
+  anything is written). An unknown target or an unchanged name is an idle
+  refusal.
+- **References are found by resolving the model**, not by matching text. A
+  path segment (`from`, `to`, `realized_by`) is rewritten only when it
+  resolved to the renamed declaration, in whatever spelling (relative,
+  absolute, `./`, `..`, nested) and from whichever copy of a definition; only
+  that segment changes. A same-named entity elsewhere is left alone.
+- **Effects outside the model file** are reported as one list of
+  `RenameEffect`s (`renames`), found by comparing the model before and after
+  entity by entity: view bindings (`system`), node keys (`node`), `port` and
+  `connection` blocks, and the doc file (`doc`). The open view's state is
+  re-keyed in memory; every other view file is rewritten with
+  `apply_renames_to_views`, and `docs/<old>.md` moves to `docs/<new>.md` when
+  the old label is gone and the new one names only the renamed entity (a doc
+  already under the new name is never overwritten).
+- **One undo step** covers the model, the view files and the doc. The MCP
+  `rename_*` tools run the same op and follow the same effects on disk.
 
-## Renaming a component definition
+### Renaming an instance
 
-A top-level definition (bare label, e.g. `motor`) is renamed with one
-`rename_component` op (`path` is the bare label, `newLabel` the new one).
-Like `rename_port`/`rename_connection`, it rewrites every reference as one
-atomic step: each `instance` block whose `source` names the old definition
-(in any system or any other definition) is re-pointed, and the `component`
-block itself is relabeled.
+The Node Inspector's _Instance Name_ field renames a placed instance
+(`rename_instance`, `path` + `newLabel`), committed when the field loses
+focus. The instance's `instance` block is renamed, so when it sits inside a
+reusable definition every copy follows, in every system placing it, whether
+it is addressed through a placement (`sys/outer/inner`) or its definition
+(`outer/inner`). The key of the instance and of every component below it
+changes. A bare label addresses a definition (use `rename_component`) and is
+an idle refusal.
 
-- Placed instance keys (`system/instance/...`) do not change, so only bare
-  definition nodes (`node "cpu"`) are re-keyed in views (one
-  `ComponentRename` from the old bare label to the new one, via
-  `rename_components_in_views`).
-- Refuses an empty name, a name with `/`, or one another definition already
-  uses (E000); an unknown definition, an unchanged name, or an instance path
-  (use `rename_instance` for those) is an idle refusal.
-- Model and view rewrites are one undo step. The MCP `rename_component` tool
-  re-keys every view file on disk.
-- In the Inventory, the definition's name field asks for confirmation first,
-  with the same dialog as a system rename (see below): it lists the
-  placements whose `source` follows (the first five, plus how many more),
-  the bare diagram nodes that are re-keyed and `docs/<definition>.md` when it
-  exists, and what does not follow (links, mentions in documentation text,
-  tools that read the model, and the definition's default diagram
-  `views/<definition>.hcl`, which keeps its file name).
+### Renaming a component definition
 
-## Renaming a system
+A top-level definition (bare label, e.g. `motor`) is renamed with
+`rename_component`. Each `instance` block whose `source` names it (in any
+system or definition) is re-pointed. Placed instance keys do not change; the
+definition's own node and its children's keys do (`motor/…`). An instance
+path is an idle refusal.
+
+In the Inventory, the definition's name field asks for confirmation first,
+with the same dialog as a system rename (see below): it lists the placements
+whose `source` follows (the first five, plus how many more), the bare diagram
+nodes that are re-keyed and `docs/<definition>.md` when it exists, and what
+does not follow (links, mentions in documentation text, tools that read the
+model, and the definition's default diagram `views/<definition>.hcl`, which
+keeps its file name).
+
+### Renaming a system
 
 The name field in the Inventory's detail header renames the open system with
-one `rename_system` op (`path` is the bare system label, `newLabel` the new
-one). Enter (or leaving the field) opens a confirmation dialog first; the
-rename runs only on its Rename button (focused, so a second Enter confirms).
-Escape, Cancel or a click outside writes nothing.
+`rename_system`. Enter (or leaving the field) opens a confirmation dialog
+first; the rename runs only on its Rename button (focused, so a second Enter
+confirms). Escape, Cancel or a click outside writes nothing.
 
 - The dialog lists what follows the rename: connection paths that start at
   the system (`/system/…`), the views bound to it, the number of placed
@@ -247,76 +260,42 @@ Escape, Cancel or a click outside writes nothing.
   mentions in documentation text, tools that read the model, and the name of
   the system's default diagram (`views/<system>.hcl` keeps its file name and
   label, so the Inventory no longer previews it for the renamed system).
-- Inside the model only absolute paths name a system: every `from`/`to` and
-  `realized_by` entry starting with `/old/` (in any scope) becomes `/new/`.
-  The serializer writes endpoints absolute, so in practice every endpoint of
-  the system follows. A same-named definition is left alone.
-- Every component key under the system changes (`old/a` → `new/a`); the op
-  reports them as `componentRenames`, plus one `systemRenames` entry. Every
-  view file is rewritten in one pass: views bound to the system are re-bound
-  (`rename_systems_in_views`) and their nodes re-keyed
-  (`rename_components_in_views`).
-- Refuses an empty name, a name with `/`, or one another system already uses
-  (E000, shown under the field before the dialog opens); an unknown system,
-  an unchanged name, or a path with `/` is an idle refusal.
-- Model, view and docs rewrites are one undo step (Ctrl+Z on the page). The
-  MCP `rename_system` tool runs the same op and rewrites every view file on
-  disk.
+- Inside the model only absolute paths name a system (`/old/…` becomes
+  `/new/…`). The serializer writes endpoints absolute, so in practice every
+  endpoint of the system follows. A same-named definition is left alone, and
+  keeps the shared doc file.
+- Views bound to the system are re-bound and every key under it changes.
 
-## Renaming a port
+### Renaming a port
 
-A port's name field in the Node Inspector renames the port with one
-`rename_port` op (`rhizome-core::mutation`), committed on Enter or when the
-field loses focus. Escape puts the current name back.
+A port's name field in the Node Inspector renames the port (`rename_port`,
+`component` + `label` + `newLabel`), committed on Enter or when the field
+loses focus. Escape puts the current name back.
 
-- Ports live on component _definitions_, so the rename reaches every instance.
-  The op rewrites every connection endpoint that lands on the port, in every
-  scope: relative, absolute, nested (`outer/inner/port`) and `./port`
-  delegation endpoints. Endpoints are found by resolving the model, so a port
-  of the same name on another definition is left alone.
-- Views key a port's `port` block (`side`, `offset`, `visible`) by its label.
-  The op reports each placed instance whose port changed (`portRenames`). The
-  open view's state is re-keyed in memory, and every other view file is
-  rewritten with `rename_ports_in_views`, so the port keeps its spot and shown
-  flag everywhere.
-- The field refuses an empty name, a name with `/`, or one the component
-  already uses. The error shows under the field and nothing is written.
-- Model and view rewrites are one undo step.
+- Ports live on component _definitions_ (an instance path addresses its
+  definition), so the rename reaches every copy, and every connection
+  endpoint landing on the port, including `./port` delegations.
+- Views key a port's `port` block (`side`, `offset`, `visible`) by its label
+  under its node, so the port keeps its spot and shown flag everywhere.
 - A full `ports` list update (`update_component`) still replaces the list. One
   that drops a port a connection ends on is refused with E000 naming the
   connection, instead of the resolver's bare "has no port" error.
 
-The MCP `rename_port` tool runs the same op and re-keys every view file on
-disk.
-
-## Renaming a connection
+### Renaming a connection
 
 The name at the top of the Connection Inspector is an input that renames the
-connection (its HCL label) with one `rename_connection` op
-(`rhizome-core::mutation`), committed on Enter or when the field loses focus.
+connection (`rename_connection`, addressed like `update_connection`:
+`scopePath` + `label`), committed on Enter or when the field loses focus.
 Escape puts the current name back. It is disabled while the project is
 read-only.
 
-- The op is addressed like `update_connection` (`scopePath` + `label`). A
-  connection declared in a definition is renamed there, so every copy of it in
-  the instances follows. Delegation edges can be renamed too.
-- Every `realized_by` entry that resolves to the connection is rewritten, from
-  any scope. Entries are found by resolving the model, so an entry naming
-  another connection with the same label is left alone.
-- Views key a connection's `connection` block (`hidden`) by name within their
-  system. The op reports the systems holding a copy (`connectionRenames`). The
-  open view's state is re-keyed in memory, and every other view file over
-  those systems is rewritten with `rename_connections_in_views`, so a hidden
-  connection stays hidden everywhere.
-- The field refuses an empty name, a name with `/`, or one any connection in
-  the model already uses (the New-connection dialog's rule, since views key
-  connections by name). The error shows under the field and nothing is
-  written.
-- The connection stays selected under its new name. Model and view rewrites
-  are one undo step.
-
-The MCP `rename_connection` tool runs the same op and re-keys every view file
-on disk.
+- A connection declared in a definition is renamed there, so every copy of it
+  follows. Delegation edges can be renamed too. Every `realized_by` entry
+  that resolves to it is rewritten.
+- Names are unique model-wide (the New-connection dialog's rule), since views
+  key a `connection` block (`hidden`) by name within their system; views over
+  each system holding a copy follow.
+- The connection stays selected under its new name.
 
 ## Diagnostic locations
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
+  import { nameProblem } from "../../../../modelNames";
 
   // Creation modal for a protocol: a label, an optional full name and a `leaf`
   // flag. The label is what ports and connections name the protocol by, so it
@@ -33,14 +34,13 @@
   });
 
   let trimmed = $derived(label.trim());
-  let problem = $derived.by<string | null>(() => {
-    if (trimmed === "") return null;
-    if (trimmed.includes("/")) return "A protocol label cannot contain “/”.";
-    if (existingLabels.includes(trimmed)) {
-      return `A protocol named “${trimmed}” already exists.`;
-    }
-    return null;
-  });
+  // An empty field is not a problem yet: Create stays disabled until it has
+  // a name.
+  let problem = $derived(
+    trimmed === ""
+      ? null
+      : (nameProblem("protocol", trimmed, existingLabels) ?? null),
+  );
   let canCreate = $derived(trimmed !== "" && problem === null);
 
   function handleCreate() {

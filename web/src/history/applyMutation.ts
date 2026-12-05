@@ -20,13 +20,7 @@ import type {
   SystemPatch,
 } from "../actionLog";
 import { recordModelAction } from "../mutationObserver";
-import {
-  apply_model_op,
-  type ComponentRename,
-  type ConnectionRename,
-  type PortRename,
-  type SystemRename,
-} from "../rhizome_wasm_wrapper";
+import { apply_model_op, type RenameEffect } from "../rhizome_wasm_wrapper";
 import { isLockRefusal } from "../vfs/vfsStore";
 
 // Minimal filesystem surface the dispatcher needs; `ProjectFs` satisfies it
@@ -147,18 +141,10 @@ export interface ApplyMutationResult {
   refusal?: string;
   /** The write was refused because someone else holds the project lock (`applied: false` only). */
   locked?: boolean;
-  /** Port labels that changed on placed components (`rename_port` only), for
-   * re-keying the views' `port` blocks. */
-  portRenames?: PortRename[];
-  /** Connection labels that changed (`rename_connection` only), for
-   * re-keying the views' `connection` blocks. */
-  connectionRenames?: ConnectionRename[];
-  /** Component keys that changed (`rename_instance`, `rename_component` and
-   * `rename_system` only), for re-keying the views' `node` blocks. */
-  componentRenames?: ComponentRename[];
-  /** System labels that changed (`rename_system` only), for re-binding the
-   * views' `system`. */
-  systemRenames?: SystemRename[];
+  /** What a rename changed outside the model file (`rename_*` only): view
+   * bindings, node keys, `port` and `connection` blocks, and the doc file.
+   * Callers follow them with `followRenames`. */
+  renames?: RenameEffect[];
 }
 
 type MutationPlan =
@@ -167,10 +153,7 @@ type MutationPlan =
       hcl: string;
       path: string | undefined;
       actions: ModelAction[];
-      portRenames: PortRename[];
-      connectionRenames: ConnectionRename[];
-      componentRenames: ComponentRename[];
-      systemRenames: SystemRename[];
+      renames: RenameEffect[];
     }
   | { ok: false; refusal: string };
 
@@ -213,10 +196,7 @@ function planModelMutation(
     hcl: result.hcl,
     path: result.path,
     actions: result.actions,
-    portRenames: result.portRenames,
-    connectionRenames: result.connectionRenames,
-    componentRenames: result.componentRenames,
-    systemRenames: result.systemRenames,
+    renames: result.renames,
   };
 }
 
@@ -253,11 +233,6 @@ export async function applyModelMutation(
   for (const action of plan.actions) recordModelAction(action);
   const result: ApplyMutationResult = { applied: true };
   if (plan.path !== undefined) result.path = plan.path;
-  if (plan.portRenames.length > 0) result.portRenames = plan.portRenames;
-  if (plan.connectionRenames.length > 0)
-    result.connectionRenames = plan.connectionRenames;
-  if (plan.componentRenames.length > 0)
-    result.componentRenames = plan.componentRenames;
-  if (plan.systemRenames.length > 0) result.systemRenames = plan.systemRenames;
+  if (plan.renames.length > 0) result.renames = plan.renames;
   return result;
 }

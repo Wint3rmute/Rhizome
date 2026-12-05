@@ -1192,7 +1192,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a top-level definition (`ModelOp rename_component`). `path` + `newLabel`; every `source` and view follows. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+        description = "Rename a top-level definition (`ModelOp rename_component`). `path` + `newLabel`; every `source`, view and its `docs/` file follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn rename_component(
         &self,
@@ -1214,7 +1214,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Rename a system (`ModelOp rename_system`); `/system/…` paths and views follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+        description = "Rename a system (`ModelOp rename_system`); `/system/…` paths, views and its `docs/` file follow. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn rename_system(
         &self,
@@ -3531,9 +3531,14 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn tools_call_rename_component_rewrites_sources() {
+    async fn tools_call_rename_component_rewrites_sources_and_moves_its_doc() {
         let tmp = tempfile::tempdir().unwrap();
         write_port_rename_project(tmp.path());
+        std::fs::create_dir_all(tmp.path().join("demo/docs")).unwrap();
+        std::fs::write(tmp.path().join("demo/docs/router.md"), "# Router\n").unwrap();
+        // An existing doc under the new name is never overwritten.
+        std::fs::write(tmp.path().join("demo/docs/pc.md"), "# PC\n").unwrap();
+        std::fs::write(tmp.path().join("demo/docs/laptop.md"), "# Laptop\n").unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
 
@@ -3553,6 +3558,27 @@ system "demo" {
         assert!(!content.contains(r#"component "router""#), "{content}");
         assert!(content.contains(r#"source = "gateway""#), "{content}");
         assert!(!content.contains(r#"source = "router""#), "{content}");
+        let docs = tmp.path().join("demo/docs");
+        assert_eq!(
+            std::fs::read_to_string(docs.join("gateway.md")).unwrap(),
+            "# Router\n"
+        );
+        assert!(!docs.join("router.md").exists());
+
+        let payload = call_tool(
+            &app,
+            &session,
+            90,
+            "rename_component",
+            json!({ "project": "demo", "path": "pc", "newLabel": "laptop" }),
+        )
+        .await;
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+        assert_eq!(
+            std::fs::read_to_string(docs.join("laptop.md")).unwrap(),
+            "# Laptop\n"
+        );
+        assert!(docs.join("pc.md").exists());
     }
 
     #[tokio::test]

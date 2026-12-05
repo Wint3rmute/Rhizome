@@ -9,6 +9,7 @@
 import type { ConnectEnd } from "../../../../actionLog";
 import type { ModelMutationOp } from "../../../../history/applyMutation";
 import type { ProtocolData } from "../../../../modelView";
+import { nameProblem } from "../../../../modelNames";
 
 /** One end of the connection being drawn, as the dialog needs to know it. */
 export interface ConnectionEndInfo {
@@ -211,37 +212,6 @@ export function initialDraft(
   };
 }
 
-/** Why `name` cannot name a connection, or `undefined` when it can. `taken`
- * holds every other connection label in the model: views key connections by
- * name, so a name is taken anywhere. Shared by the New-connection dialog and
- * the Connection Inspector's rename field, and mirrors the core
- * `rename_connection` refusals. */
-export function connectionNameProblem(
-  name: string,
-  taken: readonly string[],
-): string | undefined {
-  const trimmed = name.trim();
-  if (trimmed === "") return "Give the connection a name.";
-  if (trimmed.includes("/")) return "A connection name cannot contain “/”.";
-  if (taken.includes(trimmed)) {
-    return `A connection named “${trimmed}” already exists.`;
-  }
-  return undefined;
-}
-
-function nameProblem(
-  name: string,
-  taken: readonly string[],
-  what: string,
-): string | undefined {
-  const trimmed = name.trim();
-  if (trimmed === "") return `Give the ${what} a name.`;
-  if (trimmed.includes("/")) return `A ${what} name cannot contain “/”.`;
-  if (taken.includes(trimmed))
-    return `A port named “${trimmed}” already exists.`;
-  return undefined;
-}
-
 function roleProblem(
   role: string,
   protocol: ProtocolData | undefined,
@@ -257,7 +227,9 @@ export function validateDraft(
   context: DraftContext,
 ): DraftValidation {
   const problems: DraftProblems = {};
-  const labelProblem = connectionNameProblem(
+  // Views key connections by name, so a name is taken anywhere.
+  const labelProblem = nameProblem(
+    "connection",
     draft.label,
     context.takenConnectionLabels,
   );
@@ -271,9 +243,9 @@ export function validateDraft(
 
   if (request.from.existingPort === undefined) {
     const problem = nameProblem(
+      "port",
       draft.from.name,
       request.from.portLabels,
-      "port",
     );
     if (problem !== undefined) problems.fromName = problem;
     const role = roleProblem(draft.from.role, protocol);
@@ -288,7 +260,7 @@ export function validateDraft(
     const taken = sameDefinition
       ? [...request.to.portLabels, draft.from.name.trim()]
       : request.to.portLabels;
-    const problem = nameProblem(draft.to.name, taken, "port");
+    const problem = nameProblem("port", draft.to.name, taken);
     if (problem !== undefined) problems.toName = problem;
     const role = roleProblem(draft.to.role, protocol);
     if (role !== undefined) problems.toRole = role;

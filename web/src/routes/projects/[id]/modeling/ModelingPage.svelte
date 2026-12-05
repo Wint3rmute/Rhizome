@@ -46,18 +46,12 @@
   import { componentInSystem, systemIndexOfComponent } from "./componentTree";
   import { portRowState, togglePortVisibility } from "./portVisibility";
   import {
-    renamePortSpots,
-    renamePortsInViewFiles,
-    renameVisiblePorts,
-  } from "./portRenames";
-  import {
-    renameConnectionsInViewFiles,
-    renameSavedConnections,
-  } from "./connectionRenames";
-  import {
-    renameComponentKeys,
-    renameComponentsInViewFiles,
-  } from "./componentRenames";
+    type FollowedRenames,
+    followRenames,
+    renamedKey,
+    renameOpenView,
+    unfollowRenames,
+  } from "./renames";
   import {
     type DetailViewTarget,
     detailViewTarget,
@@ -1824,13 +1818,14 @@
     }
     const diagramBefore = snapshotDiagram();
     const { path: targetPath, content: systemBefore } = await readMainContent();
-    // Other views a port, connection or component rename rewrote, with their content
-    // before it, so the undo puts them back too. Refilled by every do (redo
+    // What a rename changed outside the model file (other view files, the
+    // doc), so the undo puts it back too. Refilled by every do (redo
     // included).
-    let otherViewsBefore = new Map<string, string>();
+    let followed: FollowedRenames | undefined;
     const tx = {
       label,
       do: async (): Promise<boolean> => {
+        followed = undefined;
         const cur = await readMainContent();
         const result = await applyModelMutation(fs, cur.path, cur.content, op);
         if (result.locked) {
@@ -1842,57 +1837,33 @@
           return false;
         }
         await projectModel.reload();
-        if (result.portRenames !== undefined) {
-          // The open view's ports are re-keyed in memory (its save effect
-          // writes them); every other view file is rewritten here.
-          portPositions = renamePortSpots(portPositions, result.portRenames);
-          visiblePorts = renameVisiblePorts(visiblePorts, result.portRenames);
-          try {
-            otherViewsBefore = await renamePortsInViewFiles(
-              fs,
-              result.portRenames,
-              fullDiagramPath,
-            );
-          } catch (error) {
-            if (!isLockRefusal(error)) throw error;
-            await handleModelingLockLost();
-          }
-        }
-        if (result.componentRenames !== undefined) {
-          // Every per-node map of the open view follows the renamed keys (the
-          // node and its descendants); the other views are rewritten on disk.
-          const renames = result.componentRenames;
-          checked = renameComponentKeys(checked, renames);
-          savedLayout = renameComponentKeys(savedLayout, renames);
-          portPositions = renameComponentKeys(portPositions, renames);
-          visiblePorts = renameComponentKeys(visiblePorts, renames);
-          for (const { from, to } of renames) {
-            if (selectedKeys.delete(from)) selectedKeys.add(to);
-          }
-          try {
-            otherViewsBefore = await renameComponentsInViewFiles(
-              fs,
-              renames,
-              fullDiagramPath,
-            );
-          } catch (error) {
-            if (!isLockRefusal(error)) throw error;
-            await handleModelingLockLost();
-          }
-        }
-        if (result.connectionRenames !== undefined) {
-          // Same split as ports: the open view in memory, the rest on disk.
-          savedConnections = renameSavedConnections(
-            savedConnections,
-            result.connectionRenames,
+        if (result.renames !== undefined) {
+          // The open view follows in memory (its save effect writes it);
+          // every other view file and the doc are rewritten on disk.
+          const renames = result.renames;
+          const view = renameOpenView(
+            {
+              checked,
+              savedLayout,
+              portPositions,
+              visiblePorts,
+              savedConnections,
+            },
+            renames,
             effectiveSystem,
           );
+          checked = view.checked;
+          savedLayout = view.savedLayout;
+          portPositions = view.portPositions;
+          visiblePorts = view.visiblePorts;
+          savedConnections = view.savedConnections;
+          for (const key of [...selectedKeys]) {
+            const next = renamedKey(key, renames);
+            if (next !== key && selectedKeys.delete(key))
+              selectedKeys.add(next);
+          }
           try {
-            otherViewsBefore = await renameConnectionsInViewFiles(
-              fs,
-              result.connectionRenames,
-              fullDiagramPath,
-            );
+            followed = await followRenames(fs, renames, fullDiagramPath);
           } catch (error) {
             if (!isLockRefusal(error)) throw error;
             await handleModelingLockLost();
@@ -1905,9 +1876,7 @@
       undo: async (): Promise<void> => {
         try {
           await fs.writeFile(targetPath, systemBefore);
-          for (const [path, content] of otherViewsBefore) {
-            await fs.writeFile(path, content);
-          }
+          if (followed !== undefined) await unfollowRenames(fs, followed);
         } catch (error) {
           if (!isLockRefusal(error)) throw error;
           await handleModelingLockLost();

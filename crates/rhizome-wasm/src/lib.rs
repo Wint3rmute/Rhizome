@@ -1018,19 +1018,8 @@ struct ApplyOpResultJS {
     path: Option<String>,
     actions: Vec<rhizome_core::LoggedAction>,
     diagnostics: Vec<rhizome_core::Diagnostic>,
-    /// Port labels that changed on placed components (`rename_port` only).
-    #[serde(rename = "portRenames")]
-    port_renames: Vec<rhizome_core::PortRename>,
-    /// Connection labels that changed (`rename_connection` only).
-    #[serde(rename = "connectionRenames")]
-    connection_renames: Vec<rhizome_core::ConnectionRename>,
-    /// Component keys that changed (`rename_instance`, `rename_component` and
-    /// `rename_system` only).
-    #[serde(rename = "componentRenames")]
-    component_renames: Vec<rhizome_core::ComponentRename>,
-    /// System labels that changed (`rename_system` only).
-    #[serde(rename = "systemRenames")]
-    system_renames: Vec<rhizome_core::SystemRename>,
+    /// What a rename changed outside the model file (`rename_*` only).
+    renames: Vec<rhizome_core::RenameEffect>,
 }
 
 /// Applies one declarative model mutation to a primary file and returns
@@ -1050,10 +1039,7 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
             path: result.path,
             actions: result.actions,
             diagnostics: result.warnings,
-            port_renames: result.port_renames,
-            connection_renames: result.connection_renames,
-            component_renames: result.component_renames,
-            system_renames: result.system_renames,
+            renames: result.renames,
         },
         Err(diagnostics) => ApplyOpResultJS {
             applied: false,
@@ -1061,83 +1047,28 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
             path: None,
             actions: Vec::new(),
             diagnostics,
-            port_renames: Vec::new(),
-            connection_renames: Vec::new(),
-            component_renames: Vec::new(),
-            system_renames: Vec::new(),
+            renames: Vec::new(),
         },
     };
     serde_wasm_bindgen::to_value(&outcome).map_err(|e| JsError::new(&e.to_string()))
 }
 
-/// Re-keys the `port` blocks of one view file after a port rename
-/// (`portRenames` from [`apply_model_op`]). Returns the rewritten canonical
-/// HCL, or `undefined` when the file names none of the renamed ports.
+/// Applies the view effects of a rename to one view file.
+///
+/// `renames` is `renames` from [`apply_model_op`]; it covers view bindings,
+/// `node` keys, and the `port` and `connection` blocks under them. Returns the
+/// rewritten canonical HCL, or `undefined` when the file names nothing that
+/// was renamed.
 ///
 /// # Errors
 ///
 /// Returns a `JsError` when the renames do not deserialize or the view HCL
 /// does not parse.
 #[wasm_bindgen]
-pub fn rename_ports_in_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
-    let renames: Vec<rhizome_core::PortRename> =
+pub fn apply_renames_to_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
+    let renames: Vec<rhizome_core::RenameEffect> =
         serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::rename_ports_in_views(hcl, &renames)
-        .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
-}
-
-/// Re-keys the `connection` blocks of one view file after a connection rename.
-///
-/// `renames` is `connectionRenames` from [`apply_model_op`]. Returns the
-/// rewritten canonical HCL, or `undefined` when the file names none of the
-/// renamed connections.
-///
-/// # Errors
-///
-/// Returns a `JsError` when the renames do not deserialize or the view HCL
-/// does not parse.
-#[wasm_bindgen]
-pub fn rename_connections_in_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
-    let renames: Vec<rhizome_core::ConnectionRename> =
-        serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::rename_connections_in_views(hcl, &renames)
-        .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
-}
-
-/// Re-keys the `node` blocks of one view file after a component rename.
-///
-/// `renames` is `componentRenames` from [`apply_model_op`]. Returns the
-/// rewritten canonical HCL, or `undefined` when the file names none of the
-/// renamed components.
-///
-/// # Errors
-///
-/// Returns a `JsError` when the renames do not deserialize or the view HCL
-/// does not parse.
-#[wasm_bindgen]
-pub fn rename_components_in_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
-    let renames: Vec<rhizome_core::ComponentRename> =
-        serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::rename_components_in_views(hcl, &renames)
-        .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
-}
-
-/// Re-binds the views of one view file after a system rename.
-///
-/// `renames` is `systemRenames` from [`apply_model_op`]. Returns the rewritten
-/// canonical HCL, or `undefined` when no view in the file is bound to a
-/// renamed system. Node keys follow separately, through
-/// [`rename_components_in_views`].
-///
-/// # Errors
-///
-/// Returns a `JsError` when the renames do not deserialize or the view HCL
-/// does not parse.
-#[wasm_bindgen]
-pub fn rename_systems_in_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
-    let renames: Vec<rhizome_core::SystemRename> =
-        serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::rename_systems_in_views(hcl, &renames)
+    rhizome_core::apply_renames_to_views(hcl, &renames)
         .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
 }
 

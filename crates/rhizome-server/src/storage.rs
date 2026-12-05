@@ -1281,43 +1281,7 @@ pub fn mutate_project(
                 }
                 SaveVfsError::Io(err) => MutateProjectError::Io(err),
             })?;
-            if !result.port_renames.is_empty() {
-                rewrite_view_files(data_dir, project_id, &root, "rename_port", |content| {
-                    rhizome_core::rename_ports_in_views(content, &result.port_renames)
-                })?;
-            }
-            // A system rename re-binds the views first, then re-keys their
-            // nodes below with the component renames it also reports.
-            if !result.system_renames.is_empty() {
-                rewrite_view_files(data_dir, project_id, &root, "rename_system", |content| {
-                    rhizome_core::rename_systems_in_views(content, &result.system_renames)
-                })?;
-            }
-            if !result.component_renames.is_empty() {
-                rewrite_view_files(
-                    data_dir,
-                    project_id,
-                    &root,
-                    "rename_instance/rename_component/rename_system",
-                    |content| {
-                        rhizome_core::rename_components_in_views(content, &result.component_renames)
-                    },
-                )?;
-            }
-            if !result.connection_renames.is_empty() {
-                rewrite_view_files(
-                    data_dir,
-                    project_id,
-                    &root,
-                    "rename_connection",
-                    |content| {
-                        rhizome_core::rename_connections_in_views(
-                            content,
-                            &result.connection_renames,
-                        )
-                    },
-                )?;
-            }
+            follow_renames(data_dir, project_id, &root, &result.renames)?;
             // The model changed: the idle timer restarts. (Always held here —
             // the acquire above succeeded.)
             let _ = locks.note_edit(project_id, user);
@@ -1328,18 +1292,21 @@ pub fn mutate_project(
     }
 }
 
-/// Re-keys every view file after a rename (`rewrite` is
-/// `rename_ports_in_views` or `rename_connections_in_views`), so a renamed
-/// port or connection keeps its per-view state in every view, open or not. A
-/// view file that does not parse is left as it is: it is already broken, and
-/// the model write it follows has landed. `op` names the rename in the log.
-fn rewrite_view_files(
+/// Carries a rename's effects to the rest of the project: every view file is
+/// re-keyed with [`rhizome_core::apply_renames_to_views`], so a renamed entity
+/// keeps its per-view state in every view, open or not, and a documentation
+/// file follows its system or definition ([`move_doc`]). A view file that does
+/// not parse is left as it is: it is already broken, and the model write it
+/// follows has landed.
+fn follow_renames(
     data_dir: &Path,
     project_id: &str,
     root: &Path,
-    op: &str,
-    rewrite: impl Fn(&str) -> anyhow::Result<Option<String>>,
+    renames: &[rhizome_core::RenameEffect],
 ) -> Result<(), MutateProjectError> {
+    if renames.is_empty() {
+        return Ok(());
+    }
     let Some(found) = collect_project_entries(data_dir, project_id)? else {
         return Ok(());
     };
@@ -1351,11 +1318,11 @@ fn rewrite_view_files(
         if !rhizome_core::is_view_source(&relative.to_string_lossy()) || !is_hcl_path(relative) {
             continue;
         }
-        let rewritten = match rewrite(content) {
+        let rewritten = match rhizome_core::apply_renames_to_views(content, renames) {
             Ok(Some(rewritten)) => rewritten,
             Ok(None) => continue,
             Err(err) => {
-                tracing::warn!(?err, path = %relative.display(), "{op}: view left as is");
+                tracing::warn!(?err, path = %relative.display(), "rename: view left as is");
                 continue;
             }
         };
@@ -1368,6 +1335,27 @@ fn rewrite_view_files(
             }
             SaveVfsError::Io(err) => MutateProjectError::Io(err),
         })?;
+    }
+    for rename in renames {
+        if let rhizome_core::RenameEffect::Doc { from, to } = rename {
+            move_doc(root, from, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Moves `docs/<from>.md` to `docs/<to>.md`. Nothing to move is not an
+/// error, and an existing `docs/<to>.md` is never overwritten: both files
+/// stay and the old one shows up as an orphan doc.
+fn move_doc(root: &Path, from: &str, to: &str) -> Result<(), MutateProjectError> {
+    let doc =
+        |label: &str| resolve_confined_path(root, &Path::new("docs").join(format!("{label}.md")));
+    let (Ok(source), Ok(target)) = (doc(from), doc(to)) else {
+        return Ok(());
+    };
+    let is_file = std::fs::symlink_metadata(&source).is_ok_and(|meta| meta.is_file());
+    if is_file && std::fs::symlink_metadata(&target).is_err() {
+        std::fs::rename(&source, &target)?;
     }
     Ok(())
 }
