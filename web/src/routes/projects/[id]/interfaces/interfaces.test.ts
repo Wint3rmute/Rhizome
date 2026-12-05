@@ -37,6 +37,8 @@ function component(
     key,
     label: key.split("/").pop() ?? key,
     fullName: "",
+    icon: "",
+    color: "default",
     isDefinition,
     ports,
   };

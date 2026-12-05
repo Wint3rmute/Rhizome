@@ -8,7 +8,13 @@
   import type { ResolvedPathname } from "$app/types";
   import { page } from "$app/state";
   import EmptyState from "../../../../components/EmptyState.svelte";
-  import { builtin } from "../../../../iconHelper";
+  import Icon from "../../../../components/Icon.svelte";
+  import {
+    ICON_STROKE_FINE,
+    builtin,
+    resolveModelIcon,
+  } from "../../../../iconHelper";
+  import { colorToSvgStroke } from "../modeling/visuals";
   import { getProjectModel } from "../../../../ProjectModel.svelte";
   import InterfaceTable from "./InterfaceTable.svelte";
   import ScopeBar from "./ScopeBar.svelte";
@@ -42,6 +48,8 @@
       : defaultScope(input.components),
   );
   let scope = $derived(input.components.find((c) => c.key === scopeKey));
+
+  let scopeStroke = $derived(colorToSvgStroke(scope?.color));
 
   let allRows = $derived(
     scope === undefined
@@ -106,6 +114,15 @@
       <header
         class="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line px-4 py-3"
       >
+        <Icon
+          icon={resolveModelIcon(scope.icon)?.icon ?? builtin("box")}
+          class="h-5 w-5 shrink-0 self-center {scopeStroke
+            ? ''
+            : 'text-base-content'}"
+          style={scopeStroke ? `color: ${scopeStroke}` : undefined}
+          strokeWidth={ICON_STROKE_FINE}
+          data-testid="interfaces-scope-icon"
+        />
         <h1 class="font-mono text-[15px] font-semibold normal-case">
           {scope.key}
         </h1>
