@@ -10,6 +10,8 @@
     type Locatable,
   } from "./diagnosticLocation";
   import NetActivityIndicator from "./NetActivityIndicator.svelte";
+  import LockBadge from "./LockBadge.svelte";
+  import { projectLock } from "../collab/projectLock.svelte";
   import ScoreBadge from "./ScoreBadge.svelte";
   import WarningLevelSelect from "./WarningLevelSelect.svelte";
   import Splitter from "./modular_ui/Splitter.svelte";
@@ -298,6 +300,11 @@
         class="flex items-center gap-2 py-1 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-auto"
       >
         <WarningLevelSelect />
+        <!-- The project lock, right before the saved indicator. Only on a
+             server backend (or while someone holds it). -->
+        {#if projectLock.active || projectLock.lockedBy !== null}
+          <LockBadge holder={projectLock.lockedBy} />
+        {/if}
         {#if activity.visible && activity.label !== null}
           <!-- Network status docks at the bar's far right, after the
                strictness control: display-only, so it never joins the

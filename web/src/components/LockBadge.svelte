@@ -1,20 +1,24 @@
-<!-- The project lock affordance: an optional label (the project name) with
-     an inline lock icon when held — no badge chrome. The whole thing is one
-     dropdown trigger opening the holder menu (who holds it, your name, the
-     rename row, and — while you hold it — an unlock button). Reads the
-     holder as a prop so stories stay deterministic; the app passes the
-     shared lock state. Renders nothing without a holder and without a
-     label. -->
+<!-- The project lock affordance, docked in the bottom bar next to the saved
+     indicator: a lucide lock that spins (DaisyUI swap-rotate, like the
+     modeling toolbar's Grid switch) between open and closed. The whole thing
+     is one dropdown trigger opening the holder menu (who holds it, your
+     name, the rename row, and — while you hold it — an unlock button). Reads
+     the holder as a prop so stories stay deterministic; the app passes the
+     shared lock state. -->
 <script lang="ts">
   import { projectLock } from "../collab/projectLock.svelte";
   import { setUsername } from "../collab/identity";
   import { toastState } from "../ToastState.svelte";
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
+
+  const lockedIcon = builtin("lock");
+  const unlockedIcon = builtin("lock-open");
 
   let {
     holder,
     me = projectLock.me,
-    direction = "bottom",
-    label = null,
+    direction = "top",
   }: {
     /** Who holds the project, or null when it is free (no icon then). */
     holder: string | null;
@@ -22,11 +26,6 @@
     me?: string | null;
     /** Which way the details pop over opens. */
     direction?: "top" | "bottom";
-    /**
-     * Leading label (the project name). The label plus the optional lock
-     * icon form a single dropdown trigger.
-     */
-    label?: string | null;
   } = $props();
 
   const mine = $derived(holder !== null && holder === me);
@@ -67,69 +66,63 @@
   }
 </script>
 
-{#if holder !== null || label !== null}
+<div
+  class="dropdown dropdown-end {direction === 'top' ? 'dropdown-top' : ''}"
+  data-testid="lock-badge"
+>
   <div
-    class="dropdown {direction === 'top' ? 'dropdown-top' : ''} min-w-0"
-    data-testid="lock-badge"
+    tabindex="0"
+    role="button"
+    class="btn btn-ghost btn-xs btn-square"
+    title={holder !== null
+      ? `Locked by ${holder} — select for details`
+      : "Not locked — select for details"}
+    aria-label={holder !== null ? `Locked by ${holder}` : "Not locked"}
   >
-    <div
-      tabindex="0"
-      role="button"
-      class="flex items-center gap-1 min-w-0 cursor-pointer"
-      title={holder !== null
-        ? `Locked by ${holder} — select for details`
-        : (label ?? "Project details")}
-      aria-label={holder !== null
-        ? `Locked by ${holder}`
-        : (label ?? "Project details")}
-    >
-      {#if label !== null}
-        <span class="truncate">{label}</span>
-      {/if}
-      {#if holder !== null}
-        <span aria-hidden="true">🔒</span>
-      {/if}
-    </div>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      tabindex="0"
-      class="dropdown-content z-50 card shadow-(--shadow-overlay) p-3 w-64 text-left text-sm font-normal"
-    >
-      {#if holder !== null}
-        <p class="font-semibold">🔒 Locked by {mine ? "you" : holder}</p>
-        <p class="text-base-content/60 mt-1">
-          {mine
-            ? "Your edits hold the project. Anyone else sees it read-only."
-            : "The project is read-only until they let go."}
-        </p>
-      {:else}
-        <p class="font-semibold">Not locked</p>
-        <p class="text-base-content/60 mt-1">
-          Nobody holds this project. Your first edit takes the lock.
-        </p>
-      {/if}
-      <div class="mt-2 flex items-center gap-2">
-        <span class="text-base-content/60 truncate">
-          You are {me ?? "unknown"}
-        </span>
+    <span class="swap swap-rotate {holder !== null ? 'swap-active' : ''}">
+      <span class="swap-on"><Icon icon={lockedIcon} class="h-4 w-4" /></span>
+      <span class="swap-off"><Icon icon={unlockedIcon} class="h-4 w-4" /></span>
+    </span>
+  </div>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    tabindex="0"
+    class="dropdown-content z-50 card shadow-(--shadow-overlay) p-4 w-96 max-w-[90vw] text-left text-sm font-normal"
+  >
+    {#if holder !== null}
+      <p class="font-semibold break-all">Locked by {mine ? "you" : holder}</p>
+      <p class="text-base-content/60 mt-1">
+        {mine
+          ? "Your edits hold the project. Anyone else sees it read-only."
+          : "The project is read-only until they let go."}
+      </p>
+    {:else}
+      <p class="font-semibold">Not locked</p>
+      <p class="text-base-content/60 mt-1">
+        Nobody holds this project. Your first edit takes the lock.
+      </p>
+    {/if}
+    <div class="mt-3 flex items-center gap-2">
+      <span class="text-base-content/60 break-all min-w-0">
+        You are {me ?? "unknown"}
+      </span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs ml-auto shrink-0"
+        onclick={handleRename}
+      >
+        Rename
+      </button>
+      {#if mine}
         <button
           type="button"
-          class="btn btn-ghost btn-xs ml-auto shrink-0"
-          onclick={handleRename}
+          class="btn btn-warning btn-xs shrink-0"
+          onclick={() => void handleUnlock()}
+          disabled={unlocking}
         >
-          Rename
+          {unlocking ? "Unlocking…" : "Unlock"}
         </button>
-        {#if mine}
-          <button
-            type="button"
-            class="btn btn-warning btn-xs shrink-0"
-            onclick={() => void handleUnlock()}
-            disabled={unlocking}
-          >
-            {unlocking ? "Unlocking…" : "Unlock"}
-          </button>
-        {/if}
-      </div>
+      {/if}
     </div>
   </div>
-{/if}
+</div>

@@ -1238,26 +1238,9 @@ body.pane-dragging * {
       letter-spacing: -0.01em;
       color: var(--ink);
     }
-    .nav-project > .dropdown {
-      display: flex;
-      align-items: stretch;
-    }
-    .nav-project [role="button"] {
+    .nav-project {
+      align-items: center;
       padding: 0 10px 0 2px;
-      transition: background-color 0.1s ease-out;
-    }
-    .nav-project [role="button"]:hover {
-      background-color: var(--sunken);
-    }
-    .nav-project [role="button"]:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
-    .nav-project .dropdown-content {
-      font: 400 14px/1.4 var(--font-sans);
-      letter-spacing: normal;
-      text-transform: none;
-      font-variation-settings: normal;
     }
     .nav-link {
       display: inline-flex;

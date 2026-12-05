@@ -19,9 +19,7 @@
   import { getSettingsRequest } from "../commands/settingsRequest.svelte";
   import { paletteShortcutHint } from "./palette/commandPalette";
   import LogoMark from "./LogoMark.svelte";
-  import LockBadge from "./LockBadge.svelte";
   import SettingsModal from "./SettingsModal.svelte";
-  import { projectLock } from "../collab/projectLock.svelte";
 
   let settingsOpen = $state(false);
 
@@ -145,14 +143,9 @@
           <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
           {#if !activeProjectId}Rhizome{/if}
         </a>
-        <!-- The project name and the lock icon are one dropdown trigger
-             opening the holder menu. -->
         {#if activeProject}
           <span class="nav-project" data-testid="navbar-project">
-            <LockBadge
-              holder={projectLock.lockedBy}
-              label={activeProject.name}
-            />
+            <span class="truncate">{activeProject.name}</span>
           </span>
         {/if}
       </div>
