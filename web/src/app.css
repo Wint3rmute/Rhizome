@@ -1228,6 +1228,43 @@ body.pane-dragging * {
       color: var(--ink);
       text-decoration: none;
     }
+    /* Inside a project the brand's wordmark is replaced by the project
+       name: same face and weight as the wordmark, set right after the
+       mark. It is the lock-details dropdown trigger, so it is a full-height
+       cell like the workspace links, and truncates before it can crowd
+       them out. */
+    .nav-project {
+      display: flex;
+      align-items: stretch;
+      min-width: 0;
+      max-width: 18rem;
+      /* Not 1: the name truncates (overflow hidden), and a 1.0 line box
+         clips the descenders of g, y and p. */
+      font: 600 16px/1.375 var(--font-sans);
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .nav-project > .dropdown {
+      display: flex;
+      align-items: stretch;
+    }
+    .nav-project [role="button"] {
+      padding: 0 10px 0 2px;
+      transition: background-color 0.1s ease-out;
+    }
+    .nav-project [role="button"]:hover {
+      background-color: var(--sunken);
+    }
+    .nav-project [role="button"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    .nav-project .dropdown-content {
+      font: 400 14px/1.4 var(--font-sans);
+      letter-spacing: normal;
+      text-transform: none;
+      font-variation-settings: normal;
+    }
     .nav-link {
       display: inline-flex;
       align-items: center;
@@ -1495,7 +1532,8 @@ body.pane-dragging * {
 
     /* Navbar: black chrome with a 2px lime rule; the brand in wide black
        Archivo, the workspace links as mono labels, the current page lime. */
-    [data-theme="netrunner"] .nav-brand {
+    [data-theme="netrunner"] .nav-brand,
+    [data-theme="netrunner"] .nav-project {
       color: var(--on-chrome);
       text-transform: uppercase;
       font-weight: 900;
