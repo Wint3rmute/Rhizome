@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: add a Toggle diagnostics action to the command palette
 - **web**: allow clearing every scope on the Interfaces page
 - **web**: apply the highlighted suggestion on Enter and remember Interfaces filters
 - **web**: flag interfaces that name no protocol
