@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // localStorage key holding the JSON-encoded warning level (see
 // WARNING_LEVEL_STORAGE_KEY in WarningLevelState.svelte).

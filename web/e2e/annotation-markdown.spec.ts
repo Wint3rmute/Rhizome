@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Markdown annotations render as styled SVG (pure <text>/<tspan>, no
 // foreignObject): headings sized+bold, **bold** as font-weight runs,

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // Inventory's "Only with defined views" checkbox. It appears on the

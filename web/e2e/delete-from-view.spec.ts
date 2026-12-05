@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Delete on the Modeling page removes the node from the current view only:
 // the canvas hides it, but the model keeps the component — the tree row

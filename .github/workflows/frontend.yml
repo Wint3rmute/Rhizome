@@ -67,19 +67,8 @@ jobs:
           name: rhizome-wasm
           path: crates/rhizome-wasm/pkg/
 
-  # The app build, via its Nix derivation (nix/frontend.nix): the same `web/build`
-  # rhizome-server's build.rs embeds. This is the only place the real frontend is
-  # built in CI — nothing else embeds it, so a broken build here would otherwise
-  # only surface in the docker workflow.
-  #
-  # Runs on its own so a frontend failure is unambiguous, with no Rust
-  # toolchain in the way. `needs: wasm` so the shared rhizome-wasm-pkg
-  # derivation is a cache hit rather than being built twice in parallel.
-  #
-  # The derivation only, for the same reason as `wasm` above — the recipe's
-  # `web-build` tail only copies the store output into web/build/, which
-  # nothing in this job consumes. (`just build` still runs the full recipe
-  # locally, where the copy does matter.)
+  # The shipped `rhizome` binary with the frontend embedded (nix/backend.nix),
+  # the same derivation the docker image wraps. e2e tests run against it.
   build:
     needs: wasm
     runs-on: ubuntu-latest
@@ -95,7 +84,16 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      - run: nix build .#rhizome-frontend
+      # The binary links against store paths, so its whole closure travels.
+      - run: |
+          nix build .#rhizome-server
+          nix copy --to file://$PWD/server-closure ./result
+          readlink -f result > server-closure/out-path
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-server
+          path: server-closure/
 
   lint:
     needs: wasm
@@ -168,7 +166,7 @@ jobs:
   # from the flake (PLAYWRIGHT_BROWSERS_PATH); the HTML report + traces are
   # kept as an artifact for post-failure inspection.
   e2e:
-    needs: wasm
+    needs: [wasm, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -185,6 +183,16 @@ jobs:
         with:
           name: rhizome-wasm
           path: crates/rhizome-wasm/pkg/
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-server
+          path: server-closure/
+
+      - run: |
+          out=$(cat server-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/server-closure "$out"
+          echo "RHIZOME_BIN=$out/bin/rhizome" >> "$GITHUB_ENV"
 
       - run: nix run .#install-web
 

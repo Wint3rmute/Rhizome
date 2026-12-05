@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // The modeling toolbar (grid toggle, zoom to fill, ...) is re-used on

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // Inventory → Protocols: the project's protocols can be added, edited and

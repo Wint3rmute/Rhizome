@@ -337,6 +337,11 @@ let
             sys.exit("playwright/nix browser mismatch, missing: " + ", ".join(sorted(missing)))
         print("playwright browsers match: " + ", ".join(sorted(expected)))
         '
+        # The shipped binary. CI passes a prebuilt one; locally it is built here.
+        if [ -z "''${RHIZOME_BIN:-}" ]; then
+          RHIZOME_BIN="$(cd .. && nix build --no-link --print-out-paths .#rhizome-server)/bin/rhizome"
+        fi
+        export RHIZOME_BIN
         exec ${pkgs.nodejs}/bin/npm run test:e2e
       '';
     };

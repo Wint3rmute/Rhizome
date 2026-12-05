@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject, replaceModel } from "./helpers";
 
 // Unconnected ports can be shown per view from the Components tree, e.g. to

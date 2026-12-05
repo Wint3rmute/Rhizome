@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Right-click context menu on the Modeling canvas: per-target rows with
 // shortcut hints, actions reusing the existing handlers.

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample, skipTourIfPresent, storedFiles } from "./helpers";
 
 // The left sidebar's "Filters" section edits the open view's

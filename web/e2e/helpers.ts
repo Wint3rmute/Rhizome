@@ -68,40 +68,96 @@ export async function expectInViewport(target: Locator): Promise<void> {
     .toEqual({ left: true, top: true, right: true, bottom: true });
 }
 
-const VFS_KEY = "rhizome:vfs:v1";
+interface VfsNode {
+  id: string;
+  projectId: string;
+  parentId: string | null;
+  name: string;
+  kind: string;
+  content?: string;
+}
 
-/** Every file in the VFS, keyed by its project-relative path. */
-export async function storedFiles(page: import("@playwright/test").Page) {
-  return page.evaluate((key) => {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) throw new Error("no VFS in localStorage");
-    const blob = JSON.parse(raw) as {
-      nodes: {
-        id: string;
-        parentId: string | null;
-        name: string;
-        kind: string;
-        content?: string;
-      }[];
-    };
-    const pathOf = (node: (typeof blob.nodes)[number]): string => {
-      const parts = [node.name];
-      let parent = node.parentId;
-      while (parent !== null) {
-        const found = blob.nodes.find((n) => n.id === parent);
-        if (found === undefined) break;
-        parts.unshift(found.name);
-        parent = found.parentId;
-      }
-      return parts.join("/");
-    };
-    const files: Record<string, string> = {};
-    for (const node of blob.nodes) {
-      if (node.kind !== "file") continue;
-      files[pathOf(node)] = node.content ?? "";
+/** The server's whole VFS: every project and node. */
+async function loadVfs(page: Page): Promise<VfsNode[]> {
+  const response = await page.request.get("/api/vfs");
+  expect(response.ok()).toBe(true);
+  return ((await response.json()) as { nodes: VfsNode[] }).nodes;
+}
+
+function pathOf(nodes: VfsNode[], node: VfsNode): string {
+  const parts = [node.name];
+  let parent = node.parentId;
+  while (parent !== null) {
+    const found = nodes.find((n) => n.id === parent);
+    if (found === undefined) break;
+    parts.unshift(found.name);
+    parent = found.parentId;
+  }
+  return parts.join("/");
+}
+
+/** Every file on the server, keyed by its project-relative path. */
+export async function storedFiles(page: Page): Promise<Record<string, string>> {
+  const nodes = await loadVfs(page);
+  const files: Record<string, string> = {};
+  for (const node of nodes) {
+    if (node.kind !== "file") continue;
+    files[pathOf(nodes, node)] = node.content ?? "";
+  }
+  return files;
+}
+
+/**
+ * Rewrites one project's files on the server, as the page's own user (who
+ * holds its lock), before the page reloads them. `projectId` null picks the
+ * only project. `edit` gets path -> content (null for a directory).
+ */
+export async function editProjectFiles(
+  page: Page,
+  projectId: string | null,
+  edit: (files: Map<string, string | null>) => void,
+): Promise<void> {
+  const nodes = await loadVfs(page);
+  const id = projectId ?? nodes[0]?.projectId;
+  if (id === undefined) throw new Error("no project on the server");
+  const files = new Map<string, string | null>();
+  for (const node of nodes) {
+    if (node.projectId !== id) continue;
+    files.set(
+      pathOf(nodes, node),
+      node.kind === "file" ? (node.content ?? "") : null,
+    );
+  }
+  edit(files);
+  const user = await page.evaluate(() =>
+    window.localStorage.getItem("rhizome-username"),
+  );
+  const response = await page.request.put(`/api/projects/${id}/files`, {
+    headers: { "x-rhizome-user": user ?? "e2e" },
+    data: {
+      files: [...files].map(([path, content]) =>
+        content === null ? { path } : { path, content },
+      ),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** Adds (or overwrites) the file `path` in project `projectId`. */
+export async function seedFile(
+  page: Page,
+  projectId: string,
+  path: string,
+  content: string,
+): Promise<void> {
+  await editProjectFiles(page, projectId, (files) => {
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join("/");
+      if (!files.has(dir)) files.set(dir, null);
     }
-    return files;
-  }, VFS_KEY);
+    files.set(path, content);
+  });
 }
 
 export function viewFile(files: Record<string, string>): string {
@@ -114,30 +170,10 @@ export function viewFile(files: Record<string, string>): string {
 
 /** Replaces the content of the project's top-level model file before the page loads. */
 export async function replaceModel(page: Page, content: string): Promise<void> {
-  await page.evaluate(
-    ({ key, content }) => {
-      const raw = window.localStorage.getItem(key);
-      if (raw === null) throw new Error("no VFS in localStorage");
-      const blob = JSON.parse(raw) as {
-        nodes: {
-          parentId: string | null;
-          name: string;
-          kind: string;
-          content?: string;
-        }[];
-      };
-      const file = blob.nodes.find(
-        (n) =>
-          n.kind === "file" &&
-          n.parentId === null &&
-          (n.name === "main.hcl" || n.name === "main.hcl"),
-      );
-      if (!file) throw new Error("no top-level model file");
-      file.content = content;
-      window.localStorage.setItem(key, JSON.stringify(blob));
-    },
-    { key: VFS_KEY, content },
-  );
+  await editProjectFiles(page, null, (files) => {
+    if (!files.has("main.hcl")) throw new Error("no top-level model file");
+    files.set("main.hcl", content);
+  });
 }
 
 /**
@@ -163,42 +199,5 @@ export async function seedView(
   name: string,
   content: string,
 ): Promise<void> {
-  await page.evaluate(
-    ({ key, projectId, name, content }) => {
-      const raw = window.localStorage.getItem(key);
-      if (raw === null) throw new Error("no VFS in localStorage");
-      const blob = JSON.parse(raw) as {
-        nodes: Record<string, unknown>[];
-      };
-      let views = blob.nodes.find(
-        (n) =>
-          n.projectId === projectId &&
-          n.kind === "directory" &&
-          n.parentId === null &&
-          n.name === "views",
-      );
-      if (views === undefined) {
-        views = {
-          id: `${projectId}-e2e-views`,
-          projectId,
-          parentId: null,
-          name: "views",
-          kind: "directory",
-        };
-        blob.nodes.push(views);
-      }
-      blob.nodes.push({
-        id: `${projectId}-e2e-${name}`,
-        projectId,
-        parentId: views.id,
-        name,
-        kind: "file",
-        content,
-        revision: 0,
-        updatedAt: new Date().toISOString(),
-      });
-      window.localStorage.setItem(key, JSON.stringify(blob));
-    },
-    { key: VFS_KEY, projectId, name, content },
-  );
+  await seedFile(page, projectId, `views/${name}`, content);
 }

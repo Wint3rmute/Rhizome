@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // A diagnostic draws a glyph-margin icon on its line; clicking the icon

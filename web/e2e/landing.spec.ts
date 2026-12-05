@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // `/` is always the landing page and `/projects` is always the projects list:
@@ -64,7 +64,7 @@ test("projects list has its own empty state", async ({ page }) => {
 });
 
 test("landing stays the landing page once projects exist", async ({ page }) => {
-  await createNewProject(page, "Kept around");
+  await createNewProject(page, "kept-around");
 
   await page.goto("/");
   await expect(page.getByText(HERO)).toBeVisible();
@@ -72,7 +72,7 @@ test("landing stays the landing page once projects exist", async ({ page }) => {
 
   await projectsCard(page).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByRole("button", { name: /Kept around/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /kept-around/ })).toBeVisible();
 });
 
 test("navbar logo leads to the projects list", async ({ page }) => {

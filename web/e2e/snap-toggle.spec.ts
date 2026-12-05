@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample, skipTourIfPresent } from "./helpers";
 
 // Snap is a plain toggle now: `S` flips it with nothing selected (with a

@@ -1,11 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "playwright": false,
-  "entry": [
-    "playwright*.config.ts",
-    "e2e/**/*.spec.ts",
-    "vrt/*.ts",
-    "e2e/serve.ts"
-  ],
+  "entry": ["playwright*.config.ts", "e2e/**/*.spec.ts", "vrt/*.ts"],
   "ignoreExportsUsedInFile": true
 }

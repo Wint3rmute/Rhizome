@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { skipTourIfPresent } from "./helpers";
 
 // The diagram toolbar is a floating bar over the canvas, anchored to the

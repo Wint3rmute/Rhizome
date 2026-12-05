@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // The connection inspector has two panels: protocol is read-only and the

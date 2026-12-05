@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Dragging or resizing a component fades its body half-transparent (200ms
 // each way), so the canvas behind stays readable while matching its size.

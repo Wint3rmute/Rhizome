@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample, createNewProject } from "./helpers";
 
 test("overview gallery steps through the views and opens one in Modeling", async ({

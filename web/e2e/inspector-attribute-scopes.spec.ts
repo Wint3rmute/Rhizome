@@ -1,50 +1,12 @@
-import { expect, test } from "@playwright/test";
-import { createNewProject } from "./helpers";
+import { expect, test } from "./fixtures";
+import { createNewProject, storedFiles } from "./helpers";
 
 // The two halves of the inspector write to two different files, and that is
 // invisible until you look for it: edit a color and a text alignment, reopen
 // the same view elsewhere, and one of them is still there.
 //
 // This drives both edits through the real UI and reads the VFS back, so it
-// pins the *destination* rather than the control's state. Runs against
-// localStorage (the default e2e backend): what is under test is which file
-// each control writes to, which is a property of the frontend, not of a
-// backend.
-const VFS_KEY = "rhizome:vfs:v1";
-
-/** Every file in the VFS, keyed by its project-relative path. */
-async function storedFiles(page: import("@playwright/test").Page) {
-  return page.evaluate((key) => {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) throw new Error("no VFS in localStorage");
-    const blob = JSON.parse(raw) as {
-      nodes: {
-        id: string;
-        parentId: string | null;
-        name: string;
-        kind: string;
-        content?: string;
-      }[];
-    };
-    const pathOf = (node: (typeof blob.nodes)[number]): string => {
-      const parts = [node.name];
-      let parent = node.parentId;
-      while (parent !== null) {
-        const found = blob.nodes.find((n) => n.id === parent);
-        if (found === undefined) break;
-        parts.unshift(found.name);
-        parent = found.parentId;
-      }
-      return parts.join("/");
-    };
-    const files: Record<string, string> = {};
-    for (const node of blob.nodes) {
-      if (node.kind !== "file") continue;
-      files[pathOf(node)] = node.content ?? "";
-    }
-    return files;
-  }, VFS_KEY);
-}
+// pins the *destination* rather than the control's state.
 
 // A fresh project with one component already placed on `main`, so the
 // inspector is reachable without driving the creation modal.

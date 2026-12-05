@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample, skipTourIfPresent } from "./helpers";
 
 // Undo history belongs to the diagram it was recorded on. Switching views

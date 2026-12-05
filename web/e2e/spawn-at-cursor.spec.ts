@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Entities spawned by a keyboard shortcut land under the pointer, so a
 // keyboard-driven workflow never has to interleave mouse placement: the

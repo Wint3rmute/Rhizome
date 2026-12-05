@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createNewProject } from "./helpers";
 
 // One selection drives the canvas, the component list and the inspector. The

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Inventory → "Create a view for this component": a definition without a
 // same-named view gets a button that creates views/<label>.hcl (bound to

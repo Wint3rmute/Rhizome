@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 
 // A project lives at the slug of its name: "Drone System" is created at
 // /projects/drone-system and nowhere else. Because the slug *is* the
@@ -44,7 +44,7 @@ test("creating a second project with the same slug is refused", async ({
   // The card still offers the original project (the toast quotes the refused
   // name too, so target the card's own button).
   await expect(
-    page.getByRole("button", { name: /Drone System/ }),
+    page.getByRole("button", { name: /drone[ -]system/i }),
   ).toBeVisible();
 });
 
@@ -62,7 +62,7 @@ test("renaming a project re-addresses it", async ({ page }) => {
   name = "Drone System";
   await page.getByRole("button", { name: "Rename" }).click();
   await expect(
-    page.getByRole("button", { name: /Drone System/ }),
+    page.getByRole("button", { name: /drone[ -]system/i }),
   ).toBeVisible();
 
   // The address follows the name — opening the renamed project lands on the

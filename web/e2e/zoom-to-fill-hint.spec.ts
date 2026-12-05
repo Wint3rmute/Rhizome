@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // Zoom-to-fill announces itself in the activity hint (the canvas's

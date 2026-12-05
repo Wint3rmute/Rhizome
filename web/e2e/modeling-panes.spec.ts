@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 
 // Modeling's left panel (Inspector + diagram picker) is a modular Pane:
 // it hides behind its header button (leaving a full-bar restore rail),

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Undo/redo e2e surface: unified model+layout history is stable and
 // user-visible, so it earns browser coverage. Unit tests already prove HCL

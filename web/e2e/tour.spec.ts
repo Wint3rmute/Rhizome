@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { expectInViewport } from "./helpers";
 
 // Full walkthrough e2e: creating the first project auto-opens the guided

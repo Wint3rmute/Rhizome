@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
 // Inventory's preview is a diagram of the open definition, so a node in it is

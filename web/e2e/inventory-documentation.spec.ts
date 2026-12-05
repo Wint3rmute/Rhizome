@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Inventory → documentation tab: the "Description" tab shows the component's
 // `docs/<label>.md` (rendered Markdown) with a viewer/editor toggle, and

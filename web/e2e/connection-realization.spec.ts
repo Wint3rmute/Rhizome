@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // Realization is edited from the connection inspector through update_connection:
