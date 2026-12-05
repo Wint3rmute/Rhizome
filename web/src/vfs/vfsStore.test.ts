@@ -299,6 +299,25 @@ function makeFakeFetch(options: FakeServerFetchOptions = {}): FakeServerFetch {
 }
 
 describe("ServerProjectStore HTTP behavior", () => {
+  it("keeps the cache when a write dies in transit, so a final write needs no read", async () => {
+    const fake = makeFakeFetch();
+    let failNext = false;
+    const store = new ServerProjectStore("http://rhizome-server", {
+      fetch: (input, init) =>
+        failNext
+          ? Promise.reject(new TypeError("Failed to fetch"))
+          : fake.fetch(input, init),
+      getUser: () => "alice",
+    });
+    const { id } = await store.createProject("drone");
+    failNext = true;
+    await expect(store.renameProject(id, "A")).rejects.toThrow(TypeError);
+    failNext = false;
+    fake.calls.length = 0;
+    await store.createProject("other");
+    expect(fake.calls.some((c) => c.url.endsWith("/api/vfs"))).toBe(false);
+  });
+
   it("fetches before a mutation and writes each project on save", async () => {
     const fake = makeFakeFetch();
     const store = new ServerProjectStore("http://rhizome-server", {
