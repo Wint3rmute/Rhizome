@@ -13,9 +13,7 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 export const sveltekitConfig: Config = {
   preprocess: vitePreprocess(),
   compilerOptions: { experimental: { async: true } },
-  // RHIZOME_BUILD_DIR moves the output away from `build/`, the directory
-  // rhizome-server embeds: the e2e build (`npm run build:e2e`) is a
-  // browser-only build that must never end up in the server binary.
+  // The e2e build goes elsewhere: rhizome-server embeds `build/`.
   adapter: adapter({
     pages: process.env.RHIZOME_BUILD_DIR ?? "build",
     assets: process.env.RHIZOME_BUILD_DIR ?? "build",
