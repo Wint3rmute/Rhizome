@@ -74,8 +74,6 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   // A peer that has a chapter of its own links to it.
   await expect(page.getByTestId("peer-link").first()).toBeVisible();
 
-  // A component with nothing to list starts closed, and opens on request to
-  // say why.
   // Backspace in the empty field removes the newest chip, scope chips
   // included: first esc, leaving the flight controller.
   await bar.press("Backspace");
@@ -102,9 +100,14 @@ test("interfaces stacks a chapter per component in scope", async ({ page }) => {
   const header = page.getByTestId("interface-section").getByRole("button", {
     name: /esc/,
   });
-  await expect(header).toHaveAttribute("aria-expanded", "false");
-  await header.click();
+  // A component with nothing to list starts open like every other chapter,
+  // so its note says at once why the chapter is empty; it still closes on
+  // request.
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("interfaces-empty-scope")).toBeVisible();
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("interfaces-empty-scope")).toBeHidden();
 });
 
 test("interfaces takes the highlighted suggestion on Enter and remembers the filters", async ({

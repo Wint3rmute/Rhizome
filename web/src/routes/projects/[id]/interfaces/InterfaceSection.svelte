@@ -1,7 +1,7 @@
 <script lang="ts">
   // One component's chapter of the page: a sticky header (icon in its model
-  // colour, key, name, counts) over the component's interface table. A
-  // chapter with nothing to list starts closed with a one-line note.
+  // colour, key, name, counts) over the component's interface table. Every
+  // chapter starts open, so one with nothing to list shows its note at once.
   import Icon from "../../../../components/Icon.svelte";
   import {
     ICON_STROKE_EMPHASIS,
@@ -55,9 +55,8 @@
   let unspecified = $derived(allRows.filter(isUnspecified).length);
   let stroke = $derived(colorToSvgStroke(component.color));
 
-  // Closed by the reader, or from the start when there is nothing to list.
-  let closedByReader = $state<boolean | null>(null);
-  let closed = $derived(closedByReader ?? allRows.length === 0);
+  // Open until the reader closes it.
+  let closed = $state(false);
 </script>
 
 <section id={anchor} data-testid="interface-section" data-scope={component.key}>
@@ -68,7 +67,7 @@
       aria-expanded={!closed}
       aria-controls="{anchor}-body"
       onclick={() => {
-        closedByReader = !closed;
+        closed = !closed;
       }}
     >
       <!-- The chevron sits in the table's 36px expander gutter, so the icon
@@ -113,8 +112,9 @@
   <div id="{anchor}-body" hidden={closed}>
     {#if allRows.length === 0}
       <p class="px-4 py-3 text-muted" data-testid="interfaces-empty-scope">
-        None of the ports of {component.label} are marked external. Set external =
-        true on a port to list it here.
+        None of the ports of <code class="inline-code">{component.label}</code>
+        are marked external. Set
+        <code class="inline-code">external = true</code> on a port to list it here.
       </p>
     {:else if shown === 0}
       <p class="px-4 py-3 text-muted" data-testid="interfaces-empty-filter">
