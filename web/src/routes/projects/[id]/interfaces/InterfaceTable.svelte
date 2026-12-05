@@ -3,6 +3,7 @@
   // expands in place to its wiring, its warnings and the messages of its
   // protocol, so nothing here sends the reader to another page.
   import { SvelteSet } from "svelte/reactivity";
+  import DiagnosticRow from "../../../../components/DiagnosticRow.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
   import {
@@ -135,14 +136,22 @@
             </td>
             <td>
               {#each row.warnings as warning (warning.code + warning.text)}
-                <span class="badge badge-sm badge-warning" title={warning.text}>
+                <button
+                  type="button"
+                  class="badge badge-sm badge-warning cursor-pointer"
+                  aria-expanded={expanded}
+                  aria-controls={domId(id)}
+                  title={warning.text}
+                  data-testid="interface-warning"
+                  onclick={() => toggle(id)}
+                >
                   <Icon
                     icon={builtin("triangle-exclamation-point")}
                     class="h-3 w-3"
                     strokeWidth={ICON_STROKE_EMPHASIS}
                   />
                   {warning.code}
-                </span>
+                </button>
               {/each}
             </td>
           </tr>
@@ -162,6 +171,20 @@
 
 {#snippet detail(row: InterfaceRow)}
   {@const protocol = protocols.get(row.protocol)}
+  {#if row.warnings.length > 0}
+    <div class="mt-2 flex flex-col gap-2" data-testid="interface-warnings">
+      {#each row.warnings as warning (warning.code + warning.text)}
+        <div class="warning-panel">
+          <ul>
+            <DiagnosticRow
+              diagnostic={{ code: warning.code, message: warning.text }}
+            />
+          </ul>
+          <p class="px-3 pb-2 pl-9 text-muted">{warning.hint}</p>
+        </div>
+      {/each}
+    </div>
+  {/if}
   <div class="grid gap-x-8 gap-y-4 py-2 md:grid-cols-2">
     <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
       <dt class="text-muted">Wiring</dt>
@@ -201,10 +224,6 @@
           </span>
         </dd>
       {/if}
-      {#each row.warnings as warning (warning.code + warning.text)}
-        <dt class="font-mono text-[12px] text-warning-ink">{warning.code}</dt>
-        <dd>{warning.text}</dd>
-      {/each}
     </dl>
 
     <div>
@@ -246,6 +265,10 @@
 {/snippet}
 
 <style>
+  .warning-panel {
+    background: var(--color-chrome);
+    border: 1px solid var(--color-line);
+  }
   .expander {
     display: grid;
     place-items: center;
