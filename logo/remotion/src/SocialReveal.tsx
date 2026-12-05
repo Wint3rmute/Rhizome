@@ -11,10 +11,11 @@ import { Video } from "@remotion/media";
 
 // The social-preview video, staged in Remotion (2560x1280, 30fps). The old
 // headless-Chromium pipeline (social-reveal.mjs) is retired.
-// Same staging, not a 1:1 match: the gradient fades in, the mark springs in
-// large and centered with "Rhizome" rising letter by letter, the whole
-// lockup docks to the upper left, the two app screenshots slide up from
-// the bottom (back first, then front), and the tagline fades in below.
+// Same staging, not a 1:1 match: the gradient fades in, the mark grows in
+// place and "Rhizome" rises letter by letter, the whole intro freezes on its
+// settled end frame and docks to the upper left, the two app screenshots
+// slide up from the bottom (back first, then front), and the tagline fades
+// in below. No SVG crossfade: the clip's end frame already is the lockup.
 
 const W = 2560;
 const H = 1280;
@@ -62,14 +63,22 @@ const Backdrop: React.FC = () => {
 };
 
 const CLIP_FADE_IN_END = 12;
-const CLIP_FADE_OUT_START = 90;
-const CLIP_FADE_OUT_END = 110;
 
 // The real logo intro, replayed large and centered at 1.5x like the original
 // reveal does. Its background is flat white, so a multiply blend drops it
 // and the landing gradient shows through, while the black artwork stays.
+// Past its 5 s runtime the clip freezes on the settled end frame — which
+// already is the lockup — and docks with it to the upper left, so there is
+// no SVG crossfade to mask a seam. The dock transform lives on the Video
+// element itself: a transformed ancestor would open a new stacking context
+// and trap the multiply blend inside it, leaving an opaque white box.
 const IntroClip: React.FC = () => {
   const frame = useCurrentFrame();
+  const p = interpolate(frame, [DOCK_START, DOCK_END], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.4, 0, 0.2, 1),
+  });
   return (
     <Video
       src={staticFile("intro-light.mp4")}
@@ -80,63 +89,14 @@ const IntroClip: React.FC = () => {
         width: W,
         height: H,
         mixBlendMode: "multiply",
-        opacity: interpolate(
-          frame,
-          [0, CLIP_FADE_IN_END, CLIP_FADE_OUT_START, CLIP_FADE_OUT_END],
-          [0, 1, 1, 0],
-          {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          },
-        ),
-      }}
-    />
-  );
-};
-
-// The committed lockup SVG, sized to the clip's settled end frame (measured
-// 1504px wide on canvas) so the crossfade lands seamlessly.
-const LockupArt: React.FC = () => {
-  return (
-    <Img
-      src={staticFile("lockup-ref.svg")}
-      style={{
-        width: 1504,
-      }}
-    />
-  );
-};
-
-const Lockup: React.FC = () => {
-  const frame = useCurrentFrame();
-  const p = interpolate(frame, [DOCK_START, DOCK_END], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(0.4, 0, 0.2, 1),
-  });
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: W,
-        height: H,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
         scale: String(1 - 0.468 * p),
         translate: `${-736 * p}px ${-155 * p}px`,
-        // Hidden while the intro clip plays; fades in as the clip fades out,
-        // like the original's crossfade from the sim to the lockup SVG.
-        opacity: interpolate(frame, [CLIP_FADE_OUT_START, CLIP_FADE_OUT_END], [0, 1], {
+        opacity: interpolate(frame, [0, CLIP_FADE_IN_END], [0, 1], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         }),
       }}
-    >
-      <LockupArt />
-    </div>
+    />
   );
 };
 
@@ -229,8 +189,7 @@ export const SocialRevealCard: React.FC = () => {
     <AbsoluteFill style={{ backgroundColor: "#fff" }}>
       <Backdrop />
       <IntroClip />
-      <Lockup />
-      <Shot src="drone-overview.png" x={1200} y={96} start={BACK_START} />
+      <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
       <Tagline />
     </AbsoluteFill>

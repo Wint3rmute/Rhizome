@@ -123,11 +123,13 @@ function createSdfRenderer(): SdfRenderer {
 }
 
 // ------------------------------------------------------------- drawing ---
-// Per-canvas scratch state: WebGL renderer, the coverage layer, and the
-// Path2D cache. Persisted across frames of the same browser tab.
+// Per-canvas scratch state: the coverage layer and the Path2D cache,
+// persisted across frames of the same browser tab. The WebGL SDF renderer is
+// created lazily on first use (the retired organic phase is the only thing
+// that needs it), so exact-only compositions never touch the GPU.
 
 interface CanvasCtx {
-  sdf: SdfRenderer;
+  sdf: SdfRenderer | null;
   layer: CanvasRenderingContext2D;
   layerEl: HTMLCanvasElement;
   paths: Map<string, Path2D>;
@@ -143,7 +145,7 @@ function getCanvasCtx(canvas: HTMLCanvasElement): CanvasCtx {
   layerEl.height = H;
   const layer = layerEl.getContext("2d")!;
   const ctx: CanvasCtx = {
-    sdf: createSdfRenderer(),
+    sdf: null,
     layer,
     layerEl,
     paths: new Map(),
@@ -170,6 +172,7 @@ function drawFrame(canvas: HTMLCanvasElement, f: FrameState): void {
   L.clearRect(0, 0, W, H);
   L.globalCompositeOperation = "lighter";
   if (f.sdfAlpha > 0) {
+    if (!S.sdf) S.sdf = createSdfRenderer();
     L.globalAlpha = f.sdfAlpha;
     L.drawImage(S.sdf.draw(f), 0, 0);
   }

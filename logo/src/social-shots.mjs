@@ -1,9 +1,9 @@
 // social-shots.mjs — real screenshots of the running app, for the social image.
 //
 // Creates a project from the Quadcopter Drone example in the app at --url,
-// opens two of its diagram views and saves a 1920x1080 PNG of each. The
-// shots feed the Remotion SocialReveal composition and the reveal video.
-// Nothing is mocked: these are the app's own pixels.
+// opens an inventory entity and a diagram view and saves a 1920x1080 PNG of
+// each. The shots feed the Remotion SocialReveal composition and the reveal
+// video. Nothing is mocked: these are the app's own pixels.
 //
 // Run through `just media` (the `logo-social-shots` step): it starts the dev
 // server and provides Chromium.
@@ -18,12 +18,14 @@ import path from 'node:path';
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 
-// [diagram file in the drone example, output name, color scheme]
-// The social preview layers the overview behind the main view, so the back
-// shot is captured in the dark theme for contrast while the front stays light.
+// [app route under the project (modeling/<view>.hcl or inventory/<label>),
+// output name, color scheme]
+// The social preview layers the light modeling view over a dark backdrop, so
+// the back shot is the drone Inventory (flight-controller selected) captured
+// in the dark theme for contrast while the front stays a light diagram.
 export const SHOTS = [
-  ['drone-overview.hcl', 'drone-overview.png', 'dark'],
-  ['main.hcl', 'drone-main.png', 'light'],
+  ['inventory/flight-controller', 'drone-inventory.png', 'dark'],
+  ['modeling/main.hcl', 'drone-main.png', 'light'],
 ];
 
 export async function captureShots({ url, outdir }) {
@@ -39,17 +41,23 @@ export async function captureShots({ url, outdir }) {
     await page.getByRole('button', { name: /Quadcopter Drone/ }).dispatchEvent('click');
     await page.waitForURL(/\/projects\/[^/]+\/(code|overview)/);
     const base = page.url().replace(/\/(code|overview).*$/, '');
-    for (const [file, out, theme = 'light'] of SHOTS) {
+    for (const [route, out, theme = 'light'] of SHOTS) {
       // Fresh profile = "auto" selection, so the resolved theme follows the
       // emulated media. Set it before navigation so first paint is already
       // in the right theme (no mid-life Monaco re-theme).
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto(`${base}/modeling/${file}`);
+      await page.goto(`${base}/${route}`);
       await page.getByText(/^Score \d/).waitFor();
       await page.waitForFunction(
         (t) => document.documentElement.dataset.theme === t,
         theme,
       );
+      if (route.startsWith('inventory/')) {
+        // The inspected entity rides in the URL, so selection is applied on
+        // load — wait for the workspace and the flight-controller detail.
+        await page.getByTestId('inventory-workspace').waitFor();
+        await page.getByText('Main flight computer').waitFor();
+      }
       await page.waitForTimeout(1500); // fit-to-view + font settle
       await page.screenshot({ path: path.join(outdir, out) });
       console.log(`wrote ${path.join(outdir, out)}`);
