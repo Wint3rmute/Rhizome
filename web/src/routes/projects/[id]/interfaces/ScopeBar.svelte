@@ -152,8 +152,11 @@
         draft = "";
       }
     } else if (event.key === "Backspace" && draft === "") {
+      // Filter terms go first, then scope chips from the right; the last
+      // scope chip stays, like its missing `x`.
       const last = filters[filters.length - 1];
       if (last !== undefined) removeFilter(last);
+      else if (scopes.length > 1) onscopes(scopes.slice(0, -1));
     }
   }
 
