@@ -4,13 +4,13 @@ Browser-based system modeler & explorer. Pure SPA — no API, no external backen
 
 ## Stack
 
-| Layer          | Technology                                |
-| -------------- | ----------------------------------------- |
-| Runtime        | Node.js 24 (npm)                          |
-| Language       | TypeScript                                |
-| UI framework   | Svelte 5                                  |
-| Build tool     | Vite                                      |
-| Visualisation  | Custom SVG renderer                       |
+| Layer          | Technology                                    |
+| -------------- | --------------------------------------------- |
+| Runtime        | Node.js 24 (npm)                              |
+| Language       | TypeScript                                    |
+| UI framework   | Svelte 5                                      |
+| Build tool     | Vite                                          |
+| Visualisation  | Custom SVG renderer                           |
 | Model compiler | `rhizome-wasm` (WASM build of `rhizome-core`) |
 
 ## Architecture
@@ -141,14 +141,14 @@ gesture is a single undo step and a single entry in the action log.
 Everything is prefilled, so Enter creates with the defaults; Esc cancels and
 writes nothing.
 
-| Field            | Default                                                             |
-| ---------------- | ------------------------------------------------------------------- |
-| Connection name  | `<from>-to-<to>`, made unique across the model; focused on open     |
-| Protocol         | none. A name that no protocol has yet creates an empty protocol     |
-| Port name        | `link-<other component>`, made unique within the component          |
-| Role             | unset                                                               |
-| `external`       | `false` for a direct child of the connection's scope (siblings), `true` when the connection leaves a nested component |
-| `required`       | `true` (the spec default)                                           |
+| Field           | Default                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Connection name | `<from>-to-<to>`, made unique across the model; focused on open                                                       |
+| Protocol        | none. A name that no protocol has yet creates an empty protocol                                                       |
+| Port name       | `link-<other component>`, made unique within the component                                                            |
+| Role            | unset                                                                                                                 |
+| `external`      | `false` for a direct child of the connection's scope (siblings), `true` when the connection leaves a nested component |
+| `required`      | `true` (the spec default)                                                                                             |
 
 - A port name is neutral on purpose: a connection has no direction of its own
   (roles carry it, see view-rendering.md §6), so `to-<other>` would claim one.
@@ -158,7 +158,7 @@ writes nothing.
   is free text.
 - Defaults are computed once, when the dialog opens. They are not recomputed
   when another field changes, apart from the roles following the protocol.
-- Ports are created on the component *definitions* the instances are sourced
+- Ports are created on the component _definitions_ the instances are sourced
   from, so every instance of a definition gets the new port.
 - A drag that starts or ends on an existing port dot keeps that port and
   creates one only for the other end.
@@ -179,8 +179,8 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
 
 - **"Also remove ports on connected components"** is unchecked by default,
   because removing the ports is the destructive choice. The dialog lists the
-  endpoint ports and marks each *Keep* or *Used by <connections>*.
-- Ports live on component *definitions*, so removing one affects every instance
+  endpoint ports and marks each _Keep_ or _Used by <connections>_.
+- Ports live on component _definitions_, so removing one affects every instance
   of that definition. Only a port no other connection uses is removable;
   otherwise the single `delete_connection_by_label` op (with `removePorts`) is
   refused and the dialog stays open with the reason.
@@ -191,7 +191,7 @@ connection and both endpoints. Delete/Enter confirms and Esc cancels.
 
 ## Renaming an instance
 
-The Node Inspector's *Instance Name* field renames a placed instance with one
+The Node Inspector's _Instance Name_ field renames a placed instance with one
 `rename_instance` op, committed when the field loses focus.
 
 - Views key a node by its component key (`system/instance/child`), so the
@@ -231,7 +231,7 @@ A port's name field in the Node Inspector renames the port with one
 `rename_port` op (`rhizome-core::mutation`), committed on Enter or when the
 field loses focus. Escape puts the current name back.
 
-- Ports live on component *definitions*, so the rename reaches every instance.
+- Ports live on component _definitions_, so the rename reaches every instance.
   The op rewrites every connection endpoint that lands on the port, in every
   scope: relative, absolute, nested (`outer/inner/port`) and `./port`
   delegation endpoints. Endpoints are found by resolving the model, so a port
@@ -325,6 +325,37 @@ section below the Diagrams tree. It edits the open view's
   show yet. This is the editor-side mirror of W023, computed on the unsaved
   canvas state (`viewFilter.ts`), so ticking a component clears it at once.
 
+## Interfaces page
+
+`/projects/<id>/interfaces` lists one component's outward-facing interfaces as
+a table, the shape of an interface control document (ICD). It is read-only: it
+projects the compiled model and writes nothing.
+
+- **Rows.** The scope's ports with `external = true`, one row each. Ports that
+  are not external are internal and never listed, and neither are the
+  interfaces of the scope's children. Columns: port, protocol, role, the
+  components wired to it, the connections that realize it (`realized_by`),
+  required/optional, tags and warnings.
+- **Connected to.** The other end of every connection that touches the port
+  from outside the scope. A delegation edge (the other end is inside the
+  scope) is not a peer: the detail names the inner port the interface
+  terminates at. A definition has no peers; its rows are a contract.
+- **Warnings.** Derived from the same rules as the compiler for the rows
+  shown: W010 for a required port nothing outside is wired to, W008 for a
+  protocol that differs from the peer's.
+- **Scope bar.** One query field. Its first chip is the scope (any placed
+  component or top-level definition, completed from the model); the chips
+  after it are filter terms: `tag:`, `protocol:`, `role:`, `peer:` or free text.
+  Terms on one field are alternatives, terms on different fields all hold.
+  Choosing a component re-roots the table; choosing a value adds a term.
+- **Group by** none, protocol or peer. Grouping by peer lists an interface
+  under each component it is wired to.
+- **Details** open in place on a row: wiring, warnings and the messages and
+  fields of the protocol (a placeholder when the protocol defines none).
+- **Address.** `?scope=<component key>&f=<term>&group=<protocol|peer>` carries
+  the view, so it can be linked. An unknown scope falls back to the first
+  placed component that has interfaces.
+
 ## Persistence
 
 The editor keeps every project in a virtual filesystem (`web/src/vfs/`), which
@@ -335,7 +366,7 @@ after `node:fs/promises`) is the only thing pages use; the id-based
 - **Browser** (default): one JSON document in `localStorage` under
   `rhizome:vfs:v1`.
 - **`rhizome web`** (when the build sets `VITE_RHIZOME_SERVER_URL`): `GET
-  /api/vfs` fetches the whole VFS for bootstrapping, then each project is
+/api/vfs` fetches the whole VFS for bootstrapping, then each project is
   written on its own through `PUT /api/projects/{id}/files`
   (`{ user, base_version?, files: [{ path, content? }] }`, paths
   project-relative) and removed through `DELETE /api/projects/{id}`. Every

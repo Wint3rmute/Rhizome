@@ -14,7 +14,7 @@ import { TOUR_TARGETS } from "../tour/tourTargets";
  * routes), which it cannot do if the resolved string is stored instead.
  */
 export type WorkspacePageId =
-  "overview" | "modeling" | "inventory" | "explore" | "code";
+  "overview" | "modeling" | "inventory" | "interfaces" | "explore" | "code";
 
 export interface WorkspacePage {
   id: WorkspacePageId;
@@ -53,6 +53,13 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     tour: TOUR_TARGETS.navInventory,
     href: (id: string) =>
       resolve("/projects/[id]/inventory/[...label]", { id, label: "" }),
+  },
+  {
+    id: "interfaces",
+    label: "Interfaces",
+    icon: resolveIcon("cable"),
+    tour: TOUR_TARGETS.navInterfaces,
+    href: (id: string) => resolve("/projects/[id]/interfaces", { id }),
   },
   {
     id: "explore",

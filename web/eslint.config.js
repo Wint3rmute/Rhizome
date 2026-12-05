@@ -115,6 +115,7 @@ export default ts.config(
       "src/ProjectState.test.ts",
       "**/explore/Explore.stories.ts",
       "**/inventory/InventoryPage.stories.ts",
+      "**/interfaces/InterfacesPage.stories.ts",
       "**/code/CodePage.stories.ts",
       "**/components/Navbar.stories.ts",
       "**/components/DiagnosticsStatusBar.stories.ts",
