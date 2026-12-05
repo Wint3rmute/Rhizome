@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: open an interface's details from its warning badge
 - **web**: add an Interfaces page for a component's outward-facing interfaces
 
 ## 0.17.0 (2026-12-05)
