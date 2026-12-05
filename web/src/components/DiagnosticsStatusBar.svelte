@@ -27,6 +27,7 @@
     resizeDiagnosticsPanel,
     writeDiagnosticsLayout,
   } from "./modular_ui/diagnosticsLayout";
+  import { getDiagnosticsPanelRequest } from "../commands/diagnosticsPanelRequest.svelte";
 
   // Bottom status bar replacing the Overview page's diagnostics sidebar, and the
   // home of the project-wide controls that used to sit in the navbar: collapsed
@@ -105,6 +106,23 @@
   });
 
   let expanded = $derived(barLayout.expanded);
+
+  function toggleExpanded(): void {
+    barLayout = expanded
+      ? collapseDiagnosticsPanel(barLayout)
+      : expandDiagnosticsPanel(barLayout);
+  }
+
+  // The palette's "Toggle diagnostics" row (see
+  // ../commands/diagnosticsPanelRequest). Starts at the current generation so
+  // a request raised before this bar mounted is not replayed on mount.
+  let lastHandledPanelRequest = getDiagnosticsPanelRequest().generation;
+  $effect(() => {
+    const { generation } = getDiagnosticsPanelRequest();
+    if (generation === lastHandledPanelRequest) return;
+    lastHandledPanelRequest = generation;
+    toggleExpanded();
+  });
 
   let toggleLabel = $derived(
     expanded ? "Collapse diagnostics" : "Expand diagnostics",
@@ -237,10 +255,7 @@
     <button
       type="button"
       class="absolute inset-0 cursor-pointer hover:bg-base-200/60"
-      onclick={() =>
-        (barLayout = expanded
-          ? collapseDiagnosticsPanel(barLayout)
-          : expandDiagnosticsPanel(barLayout))}
+      onclick={toggleExpanded}
       aria-expanded={expanded}
       aria-label={toggleLabel}
       title={toggleLabel}

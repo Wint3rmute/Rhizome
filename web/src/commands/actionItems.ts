@@ -2,11 +2,13 @@
 // not files. Offered on every palette scope (modeling / explore / code /
 // inventory) — like the page commands, unlike the files.
 //
-// Only two rows: opening the settings modal (owned by the navbar, reached
-// via ./settingsRequest) and cycling the theme (via ThemeState). Rows are
-// built here and *acted* by the host — `actionItems` takes the callbacks,
-// because requesting settings and cycling the theme are the two things
-// that need a live component graph.
+// Opening the settings modal (owned by the navbar, reached via
+// ./settingsRequest), cycling the theme (via ThemeState) and expanding or
+// collapsing the status bar's diagnostics panel (via
+// ./diagnosticsPanelRequest), plus the
+// modeling-only cinematic toggle. Rows are built here and *acted* by the
+// host — `actionItems` takes the callbacks, because each of them needs a
+// live component graph.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { resolveIcon } from "../iconHelper";
 
@@ -15,10 +17,12 @@ export const ACTIONS_GROUP = "Actions";
 export function actionItems({
   onOpenSettings,
   onCycleTheme,
+  onToggleDiagnostics,
   onToggleCinematic,
 }: {
   onOpenSettings: () => void;
   onCycleTheme: () => void;
+  onToggleDiagnostics: () => void;
   /** Offered only on the modeling page, where the state lives. Omit
    * everywhere else and the row stays out of the palette. */
   onToggleCinematic?: (() => void) | undefined;
@@ -45,6 +49,18 @@ export function actionItems({
       hint: "dark light netrunner mode appearance theme",
       action: () => {
         onCycleTheme();
+      },
+    },
+    {
+      id: "command:toggle-diagnostics",
+      label: "Toggle diagnostics",
+      icon: resolveIcon("panel-bottom"),
+      group: ACTIONS_GROUP,
+      // What the panel lists and what toggling does, since a user hunting
+      // for it thinks of the errors, not of the word "diagnostics".
+      hint: "errors warnings status panel expand collapse",
+      action: () => {
+        onToggleDiagnostics();
       },
     },
     ...(onToggleCinematic !== undefined

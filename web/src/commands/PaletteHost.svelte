@@ -24,6 +24,7 @@
   import { actionItems } from "./actionItems";
   import { requestCinematicToggle } from "./cinematicRequest.svelte";
   import { commandItems, projectsListItem } from "./commandItems";
+  import { requestDiagnosticsPanelToggle } from "./diagnosticsPanelRequest.svelte";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
   import { inventoryEntities, inventoryItems } from "./inventoryItems";
   import { getPaletteRequest } from "./paletteRequest.svelte";
@@ -81,6 +82,7 @@
     ...actionItems({
       onOpenSettings: () => requestSettings(),
       onCycleTheme: () => cycleTheme(),
+      onToggleDiagnostics: () => requestDiagnosticsPanelToggle(),
       onToggleCinematic: onModelingPage
         ? () => requestCinematicToggle(projectId)
         : undefined,

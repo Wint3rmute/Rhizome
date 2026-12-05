@@ -644,3 +644,39 @@ test("choosing cycle theme steps through light, dark, netrunner and notifies", a
   await expect.poll(appliedTheme).toBe(start);
   await expect.poll(storedTheme).toBe(start);
 });
+
+test("choosing toggle diagnostics expands and collapses the panel, never hiding the bar", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E palette diagnostics");
+  await gotoProject(page, id, "overview");
+
+  const bar = page.getByTestId("diagnostics-status-bar");
+  const panel = page.getByTestId("diagnostics-panel");
+  await expect(bar).toBeVisible();
+  await expect(panel).toHaveCount(0);
+
+  const toggleOnce = async () => {
+    await page.keyboard.press("Control+k");
+    const palette = page.getByTestId(PALETTE);
+    await expect(palette).toBeVisible();
+    await page.keyboard.type("toggle diagnostics");
+    await expect(options(page, "Toggle diagnostics")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(palette).toHaveCount(0);
+  };
+
+  await toggleOnce();
+  await expect(panel).toBeVisible();
+  await expect(bar).toBeVisible();
+
+  // The panel's open state is the same one a click on the bar sets, so it
+  // survives a reload like a click-opened panel does.
+  await page.reload();
+  await gotoProject(page, id, "code");
+  await expect(panel).toBeVisible();
+
+  await toggleOnce();
+  await expect(panel).toHaveCount(0);
+  await expect(bar).toBeVisible();
+});

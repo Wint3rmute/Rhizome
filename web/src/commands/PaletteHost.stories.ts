@@ -373,6 +373,21 @@ export const FindsThemeAction: Story = {
   },
 };
 
+export const FindsDiagnosticsAction: Story = {
+  // Filtered state, no pixels to pin beyond the shell's own search stories.
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    await openVia();
+    const canvas = within(canvasElement);
+    const input = await canvas.findByTestId("command-palette-input");
+    // "errors" is only in the hint, so this proves the synonym path.
+    await userEvent.type(input, "errors");
+    await expect(
+      await canvas.findByRole("option", { name: "Toggle diagnostics" }),
+    ).toBeInTheDocument();
+  },
+};
+
 export const EscapeCloses: Story = {
   // VRT blank (byte-identical to ScoreBadge/NoScore and
   // DiagramStaticView/Empty): palette closed, no pixels to pin.
