@@ -91,21 +91,8 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#msrv
 
-  # Builds the production server through its Nix derivation (nix/backend.nix),
-  # which runs the whole pipeline: rhizome-wasm-pkg → rhizome-frontend →
-  # rhizome-server (with the frontend embedded). The derivation brings its own
-  # toolchain, so there is no devshell. It builds in the Nix sandbox and never
-  # touches the workspace target/, so there is no rust-cache step, only the
-  # /nix/store cache.
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
-        with:
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      - run: nix build .#rhizome-server
+  # The production server (`.#rhizome-server`) is built once per run, by the
+  # `build` job in frontend.yml, which hands it to e2e as an artifact.
 
 permissions:
   contents: read
