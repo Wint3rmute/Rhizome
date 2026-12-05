@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: move the project lock to the bottom bar as a spinning lock toggle
 - **web**: rename protocols from the Inventory
 - **web**: show the open project's name next to the logo in the navbar
 - **web**: press S on the Interfaces page to start typing a search
