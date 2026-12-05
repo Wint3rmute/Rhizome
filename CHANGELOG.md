@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: rename protocols from the Inventory
 - **web**: show the open project's name next to the logo in the navbar
 - **web**: press S on the Interfaces page to start typing a search
 - **web**: confirm definition renames in the Inventory, listing what changes
@@ -19,6 +20,8 @@
 
 ### Fix
 
+- **web**: keep view filters and docs in subfolders in step with renames
+- **web**: rename a nested instance in every system that places it
 - **web**: tidy the Interfaces page's search bar and table
 - **web**: add new ports without assuming a protocol
 
