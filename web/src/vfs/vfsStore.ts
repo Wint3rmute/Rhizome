@@ -106,6 +106,24 @@ export function localStorageBackend(
   };
 }
 
+// True from `pagehide` until the page is shown again (bfcache restore). A
+// write started in that window is the document's last act: the browser
+// cancels ordinary fetches when it unloads, and a follow-up request chained
+// on a response can never run. See `putProject`.
+let unloading = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    unloading = true;
+  });
+  window.addEventListener("pageshow", () => {
+    unloading = false;
+  });
+}
+
+// Bodies above this cannot ride a `keepalive` fetch (the browser caps the
+// in-flight keepalive payload at 64 KiB).
+const KEEPALIVE_LIMIT_BYTES = 60_000;
+
 /**
  * A backend over the rhizome-server HTTP API. Reads bootstrap from the
  * whole-VFS `GET /api/vfs`; writes go per project, so one client can never
@@ -188,17 +206,26 @@ export function httpBackend(
     projectId: string,
     files: { path: string; content?: string }[],
   ): Promise<void> => {
-    const baseVersion = await projectVersion(projectId);
+    // While the page is unloading there is no time for the version fetch:
+    // its answer would arrive in a document that no longer runs. The write
+    // goes out as one `keepalive` request instead, which the browser
+    // finishes after the page is gone. It carries no base version, only the
+    // project lock guards it: a version read earlier may already be stale
+    // because of a write of ours still in flight.
+    const leaving = unloading;
+    const baseVersion = leaving ? null : await projectVersion(projectId);
+    const body = JSON.stringify(
+      baseVersion === null ? { files } : { files, base_version: baseVersion },
+    );
     const response = await fetchImpl(
       `${origin}/api/projects/${projectId}/files`,
       {
         method: "PUT",
         headers: { "content-type": "application/json", ...userHeaders() },
-        body: JSON.stringify(
-          baseVersion === null
-            ? { files }
-            : { files, base_version: baseVersion },
-        ),
+        body,
+        ...(leaving && body.length < KEEPALIVE_LIMIT_BYTES
+          ? { keepalive: true }
+          : {}),
       },
     );
     if (!response.ok) {
@@ -390,7 +417,12 @@ export class VfsProjectStore implements ProjectStore {
   private mutate<T>(
     op: (data: VfsData) => { data: VfsData; value: T },
   ): Promise<T> {
-    const result = this.writeChain.then(async () => {
+    // An unloading page cannot wait for the write in flight: that one is a
+    // two-step fetch the unload cancels, and everything queued behind it
+    // would be lost with it. The cached blob already holds its change, so
+    // the last mutation derives from it directly.
+    const after = unloading ? Promise.resolve() : this.writeChain;
+    const result = after.then(async () => {
       const { data, value } = op(await this.load());
       this.cached = data;
       try {
@@ -398,8 +430,13 @@ export class VfsProjectStore implements ProjectStore {
       } catch (error) {
         // The backend never took this state, so the cache no longer
         // describes what is stored: drop it and let the next read start
-        // from the truth rather than from a write that failed.
-        this.cached = null;
+        // from the truth rather than from a write that failed. Except when
+        // the request itself never completed (`fetch` rejects with a
+        // TypeError: offline, or the page is unloading and the browser
+        // aborted it): the server did not answer, so nothing says the cache
+        // is wrong, and keeping it lets a final write derive from it
+        // without a read that an unloading page could never finish.
+        if (!(error instanceof TypeError)) this.cached = null;
         throw error;
       }
       this.reportPersistedSize(data);
