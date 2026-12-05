@@ -226,7 +226,7 @@
       <input
         bind:this={input}
         bind:value={draft}
-        class="min-w-[160px] flex-1 bg-transparent px-1 font-mono text-[13px] outline-none placeholder:text-muted"
+        class="min-w-[160px] flex-1 bg-transparent px-1 font-mono text-[13px] outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-muted"
         placeholder={scopes.length === 0
           ? "Choose a component, or filter: tag:rf"
           : "Add a component, or filter: tag:rf protocol:uart"}
@@ -261,7 +261,7 @@
         id={LIST_ID}
         role="listbox"
         aria-label="Scopes and filters"
-        class="suggestions absolute top-full right-0 left-0 z-50 mt-1 max-h-[360px] overflow-y-auto"
+        class="suggestions absolute top-full left-0 z-50 mt-1 max-h-[360px] w-full max-w-[560px] overflow-y-auto"
         data-testid="scope-suggestions"
       >
         {#if scopeItems.length > 0}
@@ -424,7 +424,8 @@
     border: 1px solid var(--color-line-strong, var(--color-base-300));
   }
   .segment {
-    height: 28px;
+    /* 34px inside the 1px frame: the same 36px as the query field beside it. */
+    height: 34px;
     padding: 0 12px;
     font-size: 13px;
     cursor: pointer;

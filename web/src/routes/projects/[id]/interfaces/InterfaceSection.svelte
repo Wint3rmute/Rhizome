@@ -64,18 +64,22 @@
   <header class="section-header flex flex-wrap items-center gap-x-4 gap-y-1">
     <button
       type="button"
-      class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-3 text-left"
+      class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pr-4 text-left"
       aria-expanded={!closed}
       aria-controls="{anchor}-body"
       onclick={() => {
         closedByReader = !closed;
       }}
     >
-      <Icon
-        icon={builtin(closed ? "chevron-right" : "chevron-down")}
-        class="h-4 w-4 shrink-0 text-muted"
-        strokeWidth={ICON_STROKE_EMPHASIS}
-      />
+      <!-- The chevron sits in the table's 36px expander gutter, so the icon
+           and key line up with the interface names below. -->
+      <span class="grid w-9 shrink-0 place-items-center">
+        <Icon
+          icon={builtin(closed ? "chevron-right" : "chevron-down")}
+          class="h-4 w-4 text-muted"
+          strokeWidth={ICON_STROKE_EMPHASIS}
+        />
+      </span>
       <Icon
         icon={resolveModelIcon(component.icon)?.icon ?? builtin("box")}
         class="h-5 w-5 shrink-0 {stroke ? '' : 'text-base-content'}"
