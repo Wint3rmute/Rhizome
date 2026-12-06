@@ -181,7 +181,18 @@
           },
           "system": ""
         },
-        "warnings": []
+        "warnings": [
+          {
+            "code": "W018",
+            "line": 1,
+            "message": "system `nothing` is missing documentation (`docs/nothing.md`)"
+          },
+          {
+            "code": "W018",
+            "line": 5,
+            "message": "system `also-nothing` is missing documentation (`docs/also-nothing.md`)"
+          }
+        ]
       }
     },
     {
@@ -275,7 +286,13 @@
           },
           "system": ""
         },
-        "warnings": []
+        "warnings": [
+          {
+            "code": "W018",
+            "line": 1,
+            "message": "system `nothing` is missing documentation (`docs/nothing.md`)"
+          }
+        ]
       }
     },
     {
@@ -448,6 +465,11 @@
             "code": "W018",
             "line": 14,
             "message": "component `controller` is missing documentation (`docs/controller.md`)"
+          },
+          {
+            "code": "W018",
+            "line": 22,
+            "message": "system `dev-rig` is missing documentation (`docs/dev-rig.md`)"
           },
           {
             "code": "W019",

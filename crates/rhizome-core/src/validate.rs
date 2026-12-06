@@ -512,11 +512,11 @@ pub fn validate_with_docs(
     warnings
 }
 
-/// Emit **W018** for every top-level component definition without matching
-/// documentation.
+/// Emit **W018** for every top-level component definition and every system
+/// without matching documentation.
 ///
 /// `doc_keys` holds doc paths relative to `docs/`, minus the `.md` suffix
-/// (e.g. `motor`, `sub/motor`). A definition matches when its label equals a
+/// (e.g. `motor`, `sub/motor`). An entity matches when its label equals a
 /// key or equals a key's final segment, so `docs/sub/motor.md` still
 /// documents `component "motor"`.
 #[must_use]
@@ -525,22 +525,25 @@ pub fn validate_docs(
     doc_keys: &HashSet<String, impl std::hash::BuildHasher>,
 ) -> Vec<Diagnostic> {
     let mut warnings = Vec::new();
-    for comp in &model.components {
-        if comp.kind == ComponentKind::Instance {
-            continue;
-        }
-        if has_doc(&comp.label, doc_keys) {
+    let components = model
+        .components
+        .iter()
+        .filter(|comp| comp.kind != ComponentKind::Instance)
+        .map(|comp| ("component", &comp.label, comp.location.as_ref()));
+    let systems = model
+        .systems
+        .iter()
+        .map(|sys| ("system", &sys.label, sys.location.as_ref()));
+    for (kind, label, location) in components.chain(systems) {
+        if has_doc(label, doc_keys) {
             continue;
         }
         warnings.push(
             Diagnostic::warning(
                 DiagnosticCode::W018,
-                format!(
-                    "component `{}` is missing documentation (`docs/{}.md`)",
-                    comp.label, comp.label
-                ),
+                format!("{kind} `{label}` is missing documentation (`docs/{label}.md`)"),
             )
-            .at(comp.location.as_ref()),
+            .at(location),
         );
     }
     warnings
@@ -1323,14 +1326,38 @@ component "user" {
         "#;
         let raw = crate::parse::parse_file(src, std::path::Path::new("test.hcl")).unwrap();
         let (model, _) = resolve(raw).unwrap();
-        // Only the definition is checked: one W018 for `motor`, none for `m1`.
+        // Only the definition and the system are checked: none for `m1`.
         let warnings = validate_docs(&model, &docs(&[]));
         let w018: Vec<&Diagnostic> = warnings
             .iter()
             .filter(|d| d.code == DiagnosticCode::W018)
             .collect();
-        assert_eq!(w018.len(), 1, "expected one W018, got {w018:?}");
-        assert!(w018[0].message.contains("motor"));
+        assert_eq!(w018.len(), 2, "expected two W018, got {w018:?}");
+        assert!(w018.iter().any(|d| d.message.contains("component `motor`")));
+        assert!(w018.iter().any(|d| d.message.contains("system `s`")));
+        assert!(w018.iter().all(|d| !d.message.contains("`m1`")));
+    }
+
+    #[test]
+    fn w018_fires_for_systems_naming_the_kind_and_path() {
+        let src = r#"
+            system "s" {
+              full_name = "d"
+            }
+        "#;
+        let raw = crate::parse::parse_file(src, std::path::Path::new("test.hcl")).unwrap();
+        let (model, _) = resolve(raw).unwrap();
+        let warnings = validate_docs(&model, &docs(&[]));
+        assert!(
+            warnings.iter().any(|d| d.code == DiagnosticCode::W018
+                && d.message == "system `s` is missing documentation (`docs/s.md`)"),
+            "expected a system W018, got: {warnings:?}"
+        );
+        let documented = validate_docs(&model, &docs(&["s"]));
+        assert!(
+            documented.iter().all(|d| d.code != DiagnosticCode::W018),
+            "system doc present, expected no W018, got: {documented:?}"
+        );
     }
 
     #[test]
