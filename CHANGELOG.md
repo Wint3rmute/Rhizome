@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **core**: warn about systems missing documentation, not just components
 - **server**: serve an auto-generated /llms.txt for LLM clients
 - **web**: fade leaving diagram entities out first, arriving ones in last
 - **web**: add a Warning level heading to the bottom bar level popup
