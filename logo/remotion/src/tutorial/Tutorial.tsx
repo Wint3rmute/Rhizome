@@ -23,8 +23,8 @@ import {
 // web/tutorials/director.ts. Silent by design: narration is subtitles.
 //
 // Every step plays as: approach (the pre-action screenshot while a large
-// synthetic cursor glides to the target and a ring marks it), press (a click
-// ripple), the action (the session video, cut at the step's timestamps), and
+// synthetic cursor glides to the target and a ring marks it), dwell (the
+// cursor rests on the target for a second, then clicks), the action (the session video, cut at the step's timestamps), and
 // hold (the post-action screenshot, long enough to read the subtitle).
 // `show` steps skip the action and point at the target with an arrow.
 
@@ -262,7 +262,7 @@ const Step: React.FC<{
   video: string;
 }> = ({ timing, capture, video }) => {
   const frame = useCurrentFrame();
-  const { step, approach, press, clip, hold, duration } = timing;
+  const { step, approach, dwell, clip, hold, duration } = timing;
   const file = (name: string) => staticFile(`${capture}/${name}`);
   const box = step.preBox ?? step.postBox;
   const acting = step.kind !== "show";
@@ -274,7 +274,7 @@ const Step: React.FC<{
     x: timing.cursorFrom.x + (timing.cursorTo.x - timing.cursorFrom.x) * travel,
     y: timing.cursorFrom.y + (timing.cursorTo.y - timing.cursorFrom.y) * travel,
   };
-  const actionAt = approach + press;
+  const actionAt = approach + dwell;
   // Keep the subtitle clear of the target.
   const subtitleTop = box !== null && center(box).y > H * 0.62;
   return (
@@ -304,10 +304,10 @@ const Step: React.FC<{
       </Sequence>
       {acting ? (
         <>
-          <Sequence from={approach} durationInFrames={20} layout="none">
+          <Sequence from={actionAt} durationInFrames={20} layout="none">
             <Ripple at={timing.cursorTo} />
           </Sequence>
-          <Cursor at={at} pressAt={approach} />
+          <Cursor at={at} pressAt={actionAt} />
         </>
       ) : null}
       <Subtitle text={step.say} top={subtitleTop} duration={duration} />
