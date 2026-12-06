@@ -25,6 +25,9 @@
 
 ### Fix
 
+- **web**: hold the inventory entity fallback during Protocols navigation
+- **web**: let the Protocols query own its tab in inventory
+- **web**: keep inventory URL on the visible tab and stabilize e2e selection races
 - **server**: stop test runs from reporting errors to Sentry
 - **web**: keep edits made just before reloading or leaving the page
 - **web**: make quick repeated t/b/c/f presses on a node each take effect

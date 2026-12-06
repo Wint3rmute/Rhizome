@@ -15,6 +15,12 @@ async function createPlacedComponent(
   await modal.locator("#new-comp-name").fill(name);
   await modal.getByRole("button", { name: "Create Definition" }).click();
   await expect(modal).toBeHidden();
+  // The server build creates asynchronously and selects the new node when
+  // it lands. Wait for it, or the next click on empty canvas deselects
+  // too early and the next component nests inside this one.
+  await expect(
+    page.getByTestId("diagram-canvas").getByText(name, { exact: true }).first(),
+  ).toBeVisible();
 }
 
 test("selecting a component in the list moves the inspector too", async ({

@@ -374,6 +374,13 @@
   // would undo the very click that caused it.
   let lastHandledLabel: string | null = null;
 
+  // A `?tab=protocols` navigation is async: selectTab switches the tab
+  // synchronously for instant feedback while the URL catches up a tick
+  // later. The entity effect below must not run a fallback in that window —
+  // it would replace the Protocols goto with a bare-path one. Cleared when
+  // the query lands (first branch below) or when the tab moves on.
+  let navigatingToProtocols = $state(false);
+
   // The Protocols tab is addressed by query (`?tab=protocols[&protocol=…]`),
   // so the URL decides whether it is open. This effect is declared before the
   // entity effect below, so a cold protocol link settles the tab first. Reads
@@ -401,36 +408,44 @@
     // Keep the bookkeeping cleared so leaving the tab resolves afresh.
     if (page.url.searchParams.get("tab") === InventoryTab.Protocols) {
       lastHandledLabel = null;
+      navigatingToProtocols = false;
       return;
     }
+    // A `?tab=protocols` goto is still in flight (or was superseded by an
+    // entity tab click, which clears the flag above via activeTab): wait for
+    // the URL instead of falling back against the stale one.
+    if (activeTab !== InventoryTab.Protocols) navigatingToProtocols = false;
+    if (navigatingToProtocols) return;
     const requested = requestedLabel;
-    // Already settled — this is our own navigation echoing back (or a filter
-    // change re-running the effect), not a new entity to open.
-    if (requested === lastHandledLabel) return;
-    lastHandledLabel = requested;
-    // A new path names an entity, so it ends the Protocols tab.
-    if (activeTab === InventoryTab.Protocols) {
-      activeTab = InventoryTab.Systems;
-    }
-    const isOpenable =
-      requested !== "" &&
-      (definitions.some((d) => d.label === requested) ||
-        systems.some((s) => s.label === requested));
-    if (isOpenable) {
-      selectedLabel = requested;
-      // Keep the tab on the kind that holds the deep-linked entity, so the
-      // sidebar shows the open row instead of falling back elsewhere.
-      if (systems.some((s) => s.label === requested)) {
+    const isNewPath = requested !== lastHandledLabel;
+    if (isNewPath) {
+      lastHandledLabel = requested;
+      // A new path names an entity, so it ends the Protocols tab.
+      if (activeTab === InventoryTab.Protocols) {
         activeTab = InventoryTab.Systems;
-      } else if (definitions.some((d) => d.label === requested)) {
-        activeTab = InventoryTab.Components;
       }
-      return;
+      const isOpenable =
+        requested !== "" &&
+        (definitions.some((d) => d.label === requested) ||
+          systems.some((s) => s.label === requested));
+      if (isOpenable) {
+        selectedLabel = requested;
+        // Keep the tab on the kind that holds the deep-linked entity, so the
+        // sidebar shows the open row instead of falling back elsewhere.
+        if (systems.some((s) => s.label === requested)) {
+          activeTab = InventoryTab.Systems;
+        } else if (definitions.some((d) => d.label === requested)) {
+          activeTab = InventoryTab.Components;
+        }
+        return;
+      }
     }
     // Nothing openable in the path — a bare page, or an entity that has since
-    // been renamed or deleted. The open entity has to be one the current filter
-    // still shows, so fall back to the first match and take the URL with it:
-    // the address bar must keep naming what the detail pane is showing.
+    // been renamed or deleted — or a settled URL whose tab/filter changed
+    // underneath it (e.g. switching from Systems to Components leaves the
+    // system selection invisible). The open entity has to be one the current
+    // filter still shows, so fall back to the first match and take the URL
+    // with it: the address bar must keep naming what the detail pane shows.
     if (visibleLabels.length === 0) {
       if (selectedLabel !== null) selectLabel(null, true);
       return;
@@ -959,6 +974,9 @@
   function selectTab(tab: InventoryTab): void {
     activeTab = tab;
     if (tab === InventoryTab.Protocols) {
+      // Synchronous for instant feedback; the entity effect holds its
+      // fallback until this goto lands (see navigatingToProtocols).
+      navigatingToProtocols = true;
       navigateTo(inventoryProtocolHref(projectId, selectedProtocol));
       return;
     }

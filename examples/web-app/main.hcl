@@ -1,16 +1,16 @@
 project {
-  name        = "web-app"
+  name    = "web-app"
   full_name   = "Web Application"
   description = "Full-stack web application with frontend, backend API, and database"
-  version     = "0.3.0"
-  authors     = ["rhizome-examples"]
+  version = "0.3.0"
+  authors = ["rhizome-examples"]
 }
 
 protocol "https" {
   full_name = "HTTPS REST API"
-  leaf = true
-  encapsulates = ["jwt"]
   roles       = ["provider", "consumer"]
+  leaf        = true
+  encapsulates = ["jwt"]
 
   message "api-request" {
     full_name = "Generic HTTP API request"
@@ -81,8 +81,8 @@ protocol "jwt" {
 
 protocol "postgresql" {
   full_name = "PostgreSQL wire protocol"
-  leaf = true
   roles       = ["provider", "consumer"]
+  leaf        = true
 
   message "db-query" {
     full_name = "SQL query sent to the database"
@@ -101,8 +101,8 @@ protocol "postgresql" {
 
 protocol "ui-nav" {
   full_name = "Frontend page routing and navigation events"
-  leaf = true
   roles       = ["provider", "consumer"]
+  leaf        = true
 
   message "nav-event" {
     full_name = "Signals a page transition"
@@ -116,8 +116,8 @@ protocol "ui-nav" {
 
 protocol "websocket" {
   full_name = "Real-time bidirectional WebSocket event channel"
-  leaf = true
   roles       = ["provider", "consumer"]
+  leaf        = true
 
   message "match-event" {
     full_name = "A new match created by a right swipe"
@@ -134,34 +134,80 @@ protocol "websocket" {
   }
 }
 
+component "auth-middleware" {
+  color       = "teal"
+  leaf        = true
+
+  port "auth-reqs" {
+    protocol    = "jwt"
+    role        = "provider"
+  }
+}
+
 component "backend" {
   full_name = "Backend server"
-  leaf        = true
+  icon        = "brain-cog"
+  color       = "teal"
 
   port "api-in" {
     full_name = "REST API endpoint"
-    protocol    = "https"
-    role        = "provider"
     external    = true
   }
 
   port "auth-in" {
     full_name = "JWT authentication endpoint"
-    protocol    = "jwt"
-    role        = "provider"
     external    = true
   }
 
   port "db-out" {
     full_name = "Database query connection"
+    external    = true
+  }
+
+  instance "auth-middleware" { source = "auth-middleware" }
+
+  instance "business-logic" { source = "business-logic" }
+
+  instance "router" { source = "router" }
+
+  connection "auth-in" {
+    from         = "./auth-in"
+    to           = "auth-middleware/auth-reqs"
+  }
+
+  connection "calls" {
+    from         = "router/calls"
+    to           = "business-logic/public-functions"
+  }
+
+  connection "postgres" {
+    from         = "business-logic/orm"
+    to           = "./db-out"
+  }
+
+  connection "request" {
+    from         = "./api-in"
+    to           = "router/handler"
+  }
+}
+
+component "business-logic" {
+  color       = "teal"
+  leaf        = true
+
+  port "orm" {
     protocol    = "postgresql"
     role        = "provider"
-    external    = true
+  }
+
+  port "public-functions" {
   }
 }
 
 component "chat_mode" {
   full_name = "Chat with horses you have matched with"
+  icon        = "hand-heart"
+  color       = "violet"
   leaf        = true
 
   port "match-in" {
@@ -173,6 +219,8 @@ component "chat_mode" {
 
 component "database" {
   full_name = "PostgreSQL database"
+  icon        = "database"
+  color       = "green"
   leaf        = true
 
   port "db-in" {
@@ -185,6 +233,8 @@ component "database" {
 
 component "frontend" {
   full_name = "Frontend application"
+  icon        = "book-image"
+  color       = "blue"
 
   port "api-out" {
     full_name = "REST API calls sent to the backend"
@@ -221,6 +271,8 @@ component "frontend" {
 
 component "login_page" {
   full_name = "Available at /login"
+  icon        = "lock"
+  color       = "amber"
   leaf        = true
 
   port "nav-out" {
@@ -232,6 +284,7 @@ component "login_page" {
 
 component "main_app" {
   full_name = "Root page (/), shows pictures of horses"
+  color       = "green"
 
   port "nav-in" {
     full_name = "Navigation event that enters the main application"
@@ -256,8 +309,23 @@ component "main_app" {
   }
 }
 
+component "router" {
+  color       = "teal"
+  leaf        = true
+
+  port "calls" {
+  }
+
+  port "handler" {
+    protocol    = "https"
+    role        = "provider"
+  }
+}
+
 component "settings_page" {
   full_name = "Available at /settings"
+  icon        = "cog"
+  color       = "green"
   leaf        = true
 
   port "nav-in" {
@@ -269,6 +337,8 @@ component "settings_page" {
 
 component "swipe_mode" {
   full_name = "Swipe horses left or right to like or pass"
+  icon        = "book-heart"
+  color       = "violet"
   leaf        = true
 
   port "match-out" {
@@ -278,7 +348,7 @@ component "swipe_mode" {
   }
 }
 
-system "Web Application" {
+system "web-application" {
   full_name = "Web Application - Tinder for Horses"
   tags        = ["web", "application"]
 
@@ -290,20 +360,20 @@ system "Web Application" {
 
   connection "auth" {
     full_name  = "JWT authentication API"
-    from         = "/Web Application/frontend/auth-out"
-    to           = "/Web Application/backend/auth-in"
+    from         = "/web-application/frontend/auth-out"
+    to           = "/web-application/backend/auth-in"
     realized_by  = ["rest-api"]
   }
 
-  connection "database-connection" {
+  connection "postgres-tls" {
     full_name  = "TLS connection from the backend to the database"
-    from         = "/Web Application/backend/db-out"
-    to           = "/Web Application/database/db-in"
+    from         = "/web-application/backend/db-out"
+    to           = "/web-application/database/db-in"
   }
 
   connection "rest-api" {
     full_name  = "REST API served by the backend to the frontend"
-    from         = "/Web Application/frontend/api-out"
-    to           = "/Web Application/backend/api-in"
+    from         = "/web-application/frontend/api-out"
+    to           = "/web-application/backend/api-in"
   }
 }
