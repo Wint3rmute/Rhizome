@@ -190,6 +190,7 @@ export const FullStrip: Story = {
     const pill = bar.getByTestId("net-activity");
     await expect(pill).toBeInTheDocument();
     await expect(pill).toHaveAttribute("data-state", "saved");
+    await expect(pill).toHaveTextContent("Project Saved");
 
     // The strip's toggle is a full-bleed layer *under* the content: the row is
     // capped to the panel's content edges, so a button inside it leaves the

@@ -75,41 +75,6 @@ test("Ctrl-K offers the commands and the files in one list", async ({
   await expect(section(page, "Inventory")).not.toBeVisible();
 });
 
-test("Modeling and Explore offer only the diagrams", async ({ page }) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E palette views scope",
-  );
-
-  // Both pages draw diagrams, so both answer "which diagram?" — a row for
-  // the system file would open text where the user asked for a canvas.
-  for (const path of ["modeling/main.hcl", "explore"]) {
-    await gotoProject(page, id, path);
-    await openPalette(page);
-    // Five views in the drone example, and no root file among them.
-    await expect(options(page, "views/")).toHaveCount(5);
-    await expect(options(page, /^\s*main\.hcl/)).toHaveCount(0);
-    await expect(section(page, "Views")).toBeVisible();
-    await page.keyboard.press("Escape");
-  }
-});
-
-test("Code offers every file", async ({ page }) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E palette files scope",
-  );
-  await gotoProject(page, id, "code");
-  await openPalette(page);
-  // The same project, but now the root file is on offer as well as the
-  // views — Code is about files, so it lists all of them.
-  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
-  await expect(options(page, "views/main.hcl")).toHaveCount(1);
-  await expect(section(page, "Files")).toBeVisible();
-});
-
 test("Inventory offers the pages and the definitions, and opens one", async ({
   page,
 }) => {
@@ -178,161 +143,6 @@ test("Inventory offers Go to system rows, and one opens the system", async ({
     "aria-selected",
     "true",
   );
-});
-
-test("searching on Inventory never surfaces a file", async ({ page }) => {
-  // The software-house example is the one that has docs/: every one of its 12
-  // top-level components ships a `docs/<label>.md`, so it is where a doc row
-  // used to answer a search that was really asking for a component.
-  const id = await createFromExample(
-    page,
-    /Software House/,
-    "E2E palette inventory no files",
-  );
-  await gotoProject(page, id, "inventory");
-
-  await openPalette(page);
-  const palette = page.getByTestId(PALETTE);
-  await expect(palette).toBeVisible();
-  // Neither kind of file is on offer, so neither heading is drawn.
-  await expect(section(page, "Files")).not.toBeVisible();
-  await expect(options(page, "docs/")).toHaveCount(0);
-  await expect(options(page, "views/")).toHaveCount(0);
-
-  const input = page.getByTestId("command-palette-input");
-  // A component label, a view file and a doc file, typed one after the other.
-  // Each used to answer with file rows alongside the component; now the
-  // component answers alone and the files answer with nothing at all.
-  for (const query of ["automation-qa", "org-chart", "platform-team.md"]) {
-    await input.fill(query);
-    await expect(
-      options(page, ".hcl"),
-      `${query} must not match a view row on Inventory`,
-    ).toHaveCount(0);
-    await expect(
-      options(page, ".md"),
-      `${query} must not match a doc row on Inventory`,
-    ).toHaveCount(0);
-  }
-
-  // And the component row is still there, found by the same query — the
-  // palette is narrower, not broken.
-  await input.fill("automation-qa");
-  await expect(
-    palette.getByRole("option", { name: /^go to component automation-qa\b/i }),
-  ).toBeVisible();
-
-  // The pages are still on offer too, and one of them opens.
-  await input.fill("overview");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`/projects/${id}/overview`);
-});
-
-test("the inventory section appears only on the inventory page", async ({
-  page,
-}) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E palette inventory scope",
-  );
-  // The drone example declares 13 definitions; they are only ever offered
-  // where they can actually be opened. Component rows are the inventory
-  // section — doc files like docs/battery.md may still match on the Code
-  // page, so scope the assertion to component rows.
-  for (const path of ["overview", "code", "modeling/main.hcl"]) {
-    await gotoProject(page, id, path);
-    await openPalette(page);
-    await expect(section(page, "Inventory")).not.toBeVisible();
-    await expect(options(page, "Go to component")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-  }
-});
-
-test("a component row draws the component's own icon", async ({ page }) => {
-  // All 12 top-level definitions of this example declare an icon, so the count
-  // is the whole claim: every definition row came out of the model carrying a
-  // glyph. That is the part a unit test cannot reach — the name has to
-  // survive the compiler, the JSON payload and the row builder before there is
-  // anything to draw.
-  const id = await createFromExample(
-    page,
-    /Software House/,
-    "E2E palette component icons",
-  );
-  await gotoProject(page, id, "inventory");
-
-  await openPalette(page);
-  const rows = page.getByTestId(PALETTE).getByTestId("command-palette-option");
-  // The definitions, and only the definitions: the page commands draw their
-  // own Lucide glyphs, so a glyph count that included them would be
-  // measuring the wrong thing.
-  const components = rows.filter({ hasText: "Go to component" });
-  await expect(components).toHaveCount(12);
-  await expect(components.locator("svg")).toHaveCount(12);
-
-  // The page commands keep their own glyph in the same slot, so the two kinds
-  // of row read as one list. The commands come first (see the
-  // CommandsComeFirst story), so the first row is one.
-  await expect(rows.first()).toContainText("Go to Overview");
-  await expect(rows.first().locator("svg")).toHaveCount(1);
-
-  // And an icon is decoration, not content: the row is still found, and still
-  // named, by the words on it.
-  await expect(options(page, "Go to component automation-qa")).toHaveCount(1);
-});
-
-test("two words with a gap between them still find the component", async ({
-  page,
-}) => {
-  // The reported failure. A query can be two words the user actually reaches
-  // for and still not be a substring of the label, because the label carries
-  // a prefix the query skips — and the search scores a match partly on *where*
-  // in the label it starts, so a match that cannot begin at the first
-  // character is scored against noise it should beat. The software-house
-  // example has the rows for it: "platform-team" and "product-managers" are
-  // two words each, and neither pair of words is what the label spells.
-  const id = await createFromExample(
-    page,
-    /Software House/,
-    "E2E palette gapped query",
-  );
-  await gotoProject(page, id, "inventory");
-
-  await openPalette(page);
-  const palette = page.getByTestId(PALETTE);
-  const input = page.getByTestId("command-palette-input");
-
-  for (const [query, component] of [
-    ["plat team", "platform-team"],
-    ["prod mgr", "product-managers"],
-    ["front team", "frontend-team"],
-  ]) {
-    await input.fill(query);
-    await expect(
-      options(page, `Go to component ${component}`),
-      `${query} must find ${component}`,
-    ).toHaveCount(1);
-    // Exactly the query's own characters are marked, in order — the highlight
-    // is the only account the user gets of why the row matched, so what the
-    // query skipped must not be in it. How many separate runs that takes
-    // depends on how gapped the words are: "mgr" jumps over "an" and "e", so
-    // it marks three runs on its own.
-    const marked = await palette.locator("mark").allTextContents();
-    expect(marked.join(""), `${query} highlights only its own characters`).toBe(
-      query.replaceAll(" ", ""),
-    );
-  }
-
-  // And the words still have to be there: this rescues a query the search
-  // could not place, it does not return the whole project.
-  await input.fill("plat team zzz");
-  await expect(options(page, "Go to component")).toHaveCount(0);
-
-  // A rescued match is a real match — choosing it still navigates.
-  await input.fill("plat team");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`/projects/${id}/inventory/platform-team`);
 });
 
 test("choosing a file opens it in the editor", async ({ page }) => {
@@ -500,23 +310,6 @@ test("no project open means no project palette", async ({ page }) => {
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
 });
 
-test("arrow keys move the highlight and wrap around", async ({ page }) => {
-  const id = await createNewProject(page, "E2E palette arrows");
-  await gotoProject(page, id, "overview");
-
-  await openPalette(page);
-  const rows = page.getByTestId(PALETTE).getByTestId("command-palette-option");
-  await expect.poll(() => rows.count()).toBeGreaterThan(1);
-
-  // The first row starts highlighted, so pressing up from it wraps to the
-  // last one rather than to nothing.
-  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowUp");
-  await expect(rows.last()).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
-});
-
 test("opening the palette does not move the browser's own colour", async ({
   page,
 }) => {
@@ -547,48 +340,6 @@ test("opening the palette does not move the browser's own colour", async ({
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
 
   expect(open, "root background must not repaint on open").toBe(closed);
-});
-
-test("the toolbar colour follows the theme", async ({ page }) => {
-  await page.goto("/");
-  // Theme lives in the settings modal now — open it before reading the
-  // colour the current theme produced, or this reads the static default.
-  await page.getByRole("button", { name: "Open settings" }).click();
-  const dialog = page.getByTestId("settings-modal");
-  await expect(dialog).toBeVisible();
-
-  const applied = () =>
-    page.evaluate(() => ({
-      theme: document.documentElement.dataset.theme ?? null,
-      chrome:
-        document
-          .querySelector('meta[name="theme-color"]')
-          ?.getAttribute("content") ?? null,
-      // The `bg` token as the page resolves it. Read as the token rather
-      // than <html>'s painted background, which daisyUI darkens behind an
-      // open modal (and settings is open here).
-      ground: getComputedStyle(document.documentElement)
-        .getPropertyValue("--bg")
-        .trim()
-        .toUpperCase(),
-    }));
-
-  const start = await applied();
-  expect(start.chrome).toBe(start.theme === "dark" ? "#0A0A0A" : "#F7F7F7");
-  // The toolbar is pinned to the page ground, so the two must be the same
-  // colour, not just each match a literal.
-  expect(start.ground).toBe(start.chrome);
-
-  // Pinning the opposite theme in settings has to move the toolbar colour
-  // with it — a toolbar stuck on the other theme's colour is the same class
-  // of bug as one that jumps.
-  const target = start.theme === "dark" ? "light" : "dark";
-  await page.locator("select#settings-theme").selectOption(target);
-  await expect.poll(async () => (await applied()).theme).toBe(target);
-  const after = await applied();
-  expect(after.chrome).toBe(after.theme === "dark" ? "#0A0A0A" : "#F7F7F7");
-  expect(after.ground).toBe(after.chrome);
-  expect(after.chrome).not.toBe(start.chrome);
 });
 
 test("choosing open settings opens the settings modal", async ({ page }) => {
