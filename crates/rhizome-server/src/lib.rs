@@ -23,6 +23,9 @@ pub mod assets;
 /// Proof-of-concept MCP endpoint exposing `fetch_projects`.
 pub mod mcp;
 
+/// The generated `/llms.txt` index for LLM clients.
+pub mod llms;
+
 /// Filesystem persistence for the VFS API: one directory per project.
 pub mod storage;
 
