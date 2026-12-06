@@ -24,6 +24,10 @@ brand generators; its sources live in `logo/remotion/`.
   first, then front), and the tagline fades in below. `intro-light.mp4`
   in `public/` is a symlink to the Intro composition's light render, so it
   is always current after re-rendering the intro.
+- Composition `Tutorial` (`src/tutorial/`): 1920×1080, 30 fps, length
+  from its capture bundle. Renders a video tutorial from a bundle recorded
+  by `web/tutorials/` (props: `capture`, a folder under `public/`). See
+  `videos/README.md`; `just videos` records and renders them all.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below, or `just media` from the repo root). A copy of the
   social video is committed through Git LFS under `logo/renders/video/`
