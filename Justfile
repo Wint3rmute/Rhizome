@@ -201,3 +201,18 @@ remotion:
 # If you're an AI, never use this. It will just hang forever.
 serve: web-build
     nix run .#serve
+
+# Records every video tutorial (web/tutorials) against the shipped binary and
+# compares each step's pre/post screenshot with its baseline in videos/.
+# Extra args go to Playwright. See videos/README.md.
+tutorials *args: wasm
+    nix run .#tutorials -- {{args}}
+
+# Same as `tutorials`, but re-baselines changed screenshots (review first!).
+tutorials-accept *args: wasm
+    nix run .#tutorials-accept -- {{args}}
+
+# Records the tutorials, then renders videos/<slug>.mp4 with Remotion.
+# Extra args go to the recording, e.g. `just videos --update-snapshots=all`.
+videos *args: wasm
+    nix run .#videos -- {{args}}

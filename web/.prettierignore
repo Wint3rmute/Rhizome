@@ -10,3 +10,5 @@ coverage
 .svelte-kit
 .eslintcache
 package-lock.json
+tutorial-captures
+tutorials-report
