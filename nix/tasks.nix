@@ -51,7 +51,7 @@ let
         # favicon), the black mark centred on it
         magick -size "''${s}x''${s}" xc:none -fill white \
           -draw "roundrectangle 0,0 $((s - 1)),$((s - 1)) $((s * 94 / 1000)),$((s * 94 / 1000))" "$tmp/bg$s.png"
-        magick -background none -density 1200 logo/remotion/public/molecule-ref.svg \
+        magick -background none -density 1200 media/remotion/public/molecule-ref.svg \
           -trim +repage -resize "''${inner}x''${inner}" "$tmp/mark$s.png"
         magick "$tmp/bg$s.png" "$tmp/mark$s.png" -gravity center -composite "$tmp/$s.png"
         frames+=("$tmp/$s.png")
@@ -62,7 +62,7 @@ let
   '';
 
   # Browser wiring shared by the Remotion render scripts (`logo-intro`,
-  # `logo-social`; see logo/remotion/README.md for the manual equivalent).
+  # `logo-social`; see media/remotion/README.md for the manual equivalent).
   # Always points Remotion at the Nix-provided chrome-headless-shell via
   # --browser-executable (pinned by flake.lock, no network download): the
   # shell ships for Linux and macOS alike, only the inner directory differs
@@ -98,7 +98,7 @@ let
   '';
 
   # The wordmark face for the logo lockup. nixpkgs ships Inter only as a
-  # variable TTF and a .ttc collection, and opentype.js (logo/src/lockup.mjs)
+  # variable TTF and a .ttc collection, and opentype.js (media/src/lockup.mjs)
   # reads neither, so the static "Inter Display Bold" face (Inter's optical
   # size for large text) is pulled out of the collection. Pinned by flake.lock
   # like every other input, so `assets-verify` stays byte-stable.
@@ -229,7 +229,11 @@ let
         ${pkgs.nodejs}/bin/npm run format:check
         ${pkgs.nodejs}/bin/npm run eslint
         ${pkgs.nodejs}/bin/npm run knip
-        exec ${pkgs.nodejs}/bin/npm run check-only
+        ${pkgs.nodejs}/bin/npm run check-only
+        # media/: the Remotion compositions and the tutorial scripts.
+        cd ../media || exit 1
+        ${pkgs.nodejs}/bin/npm ci --ignore-scripts --no-audit --no-fund
+        exec ${pkgs.nodejs}/bin/npm run remotion:lint
       '';
     };
 
@@ -404,18 +408,18 @@ let
       runtimeInputs = taskInputs.brandbook;
       text = ''
         out=out/brandbook
-        public=logo/remotion/public
-        renders=logo/renders
+        public=media/remotion/public
+        renders=media/renders
         videos=("$renders"/video/rhizome-intro-{light,dark}.mp4)
 
         for video in "''${videos[@]}"; do
           if [ ! -s "$video" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$video"; then
-            echo "Missing video data for $video. Run git lfs pull --include='logo/renders/video/rhizome-intro-*.mp4'." >&2
+            echo "Missing video data for $video. Run git lfs pull --include='media/renders/video/rhizome-intro-*.mp4'." >&2
             exit 1
           fi
         done
 
-        install -Dm644 logo/brandbook/index.html "$out/index.html"
+        install -Dm644 media/brandbook/index.html "$out/index.html"
         install -Dm644 -t "$out/assets" \
           "$public"/{lockup-ref,lockup-ref-white,molecule-ref,molecule-ref-white}.svg \
           "$public/gradient.jpg" \
@@ -490,9 +494,9 @@ let
     };
 
     # Regenerates every declaratively generated graphic:
-    #   - the logo SVGs (mark and lockup in logo/remotion/public/ — also the
+    #   - the logo SVGs (mark and lockup in media/remotion/public/ — also the
     #     Remotion project's static assets — and the construction drawing in
-    #     logo/renders/molecule/, each with a dark-background variant, plus
+    #     media/renders/molecule/, each with a dark-background variant, plus
     #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
     #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
     #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-verify` is the CI guard.
@@ -508,10 +512,10 @@ let
 
         echo "== logo"
         export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
-        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
+        npm ci --prefix media --ignore-scripts --no-audit --no-fund
         # Every SVG, plus the web app's copies (the web build, nix `src = ./web`,
-        # cannot see logo/, so the navbar mark and favicon live under web/).
-        (cd logo && npm run -s gen:all)
+        # cannot see media/, so the navbar mark and favicon live under web/).
+        (cd media && npm run -s gen:all)
       '' + faviconIcoLib + ''
         render_favicon_ico web/static/favicon.ico
       '';
@@ -536,10 +540,10 @@ let
       '';
     };
 
-    # Renders the logo intro (logo/renders/video/rhizome-intro-*.mp4 + poster
+    # Renders the logo intro (media/renders/video/rhizome-intro-*.mp4 + poster
     # stills): the network sprouts, breathes and settles into the mark, then
     # the wordmark appears and the lockup holds. Full HD, 5 s, light + dark,
-    # via the Intro Remotion composition (see logo/remotion/). Not part of
+    # via the Intro Remotion composition (see media/remotion/). Not part of
     # `assets` since video encodes aren't byte-reproducible and can't be
     # freshness-checked like the SVGs. Internal building block composed by
     # `media`; it has no Justfile recipe.
@@ -549,8 +553,8 @@ let
       text = ''
         set -euo pipefail
       '' + playwrightEnv + ''
-        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
-        cd logo
+        npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        cd media
       '' + remotionBrowser + ''
         for variant in light dark; do
           npm run -s remotion:render -- Intro "renders/video/rhizome-intro-$variant.mp4" \
@@ -564,7 +568,7 @@ let
 
     # Re-captures the screenshots `assets` composes: starts the web dev
     # server, drives the Quadcopter Drone example in real Chromium and saves
-    # logo/remotion/public/drone-*.png. Needs the wasm package (`just wasm`).
+    # media/remotion/public/drone-*.png. Needs the wasm package (`just wasm`).
     # Internal building block composed by `media`; it has no Justfile recipe.
     logo-social-shots = write {
       name = "logo-social-shots";
@@ -583,14 +587,14 @@ let
           curl -sf "http://localhost:$PORT" >/dev/null && break
           sleep 1
         done
-        cd logo
+        cd media
         node src/social-shots.mjs --url "http://localhost:$PORT" "$@"
       '';
     };
 
     # Renders the social-preview video + poster still
-    # (`logo/renders/video/rhizome-remotion-social.mp4/.jpg`) from the
-    # SocialReveal Remotion composition (see logo/remotion/README.md). Inputs
+    # (`media/renders/video/rhizome-remotion-social.mp4/.jpg`) from the
+    # SocialReveal Remotion composition (see media/remotion/README.md). Inputs
     # are the committed `remotion/public/` files: the lockup SVG (`assets`),
     # the `intro-light.mp4` symlink to the intro render (`logo-intro`), and the drone screenshots
     # (`logo-social-shots`). Not part of `assets`/CI since video encodes
@@ -602,8 +606,8 @@ let
       text = ''
         set -euo pipefail
       '' + playwrightEnv + ''
-        for f in logo/remotion/public/lockup-ref.svg logo/remotion/public/intro-light.mp4 \
-                 logo/remotion/public/drone-inventory.png logo/remotion/public/drone-main.png; do
+        for f in media/remotion/public/lockup-ref.svg media/remotion/public/intro-light.mp4 \
+                 media/remotion/public/drone-inventory.png media/remotion/public/drone-main.png; do
           if [ ! -s "$f" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$f"; then
             echo "Missing input data for $f." >&2
             echo "Run just media (it regenerates every input in order)," >&2
@@ -611,8 +615,8 @@ let
             exit 1
           fi
         done
-        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
-        cd logo
+        npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        cd media
         # Remotion's bundler copies public/ into a /tmp bundle dir, where the
         # intro-light.mp4 symlink (pointing at ../../renders/) dangles and the
         # render 404s. Dereference it for the render; the EXIT trap below is
@@ -635,55 +639,54 @@ let
       '';
     };
 
-    # Records every video tutorial (web/tutorials/*.tutorial.ts) against the
-    # shipped binary, writing capture bundles to web/tutorial-captures/ and
-    # comparing each step's pre/post screenshot with its baseline in
-    # videos/<slug>/ (Git LFS). Extra args go to Playwright. CI runs this.
+    # Records every video tutorial (media/tutorials/*.tutorial.ts) against the
+    # shipped binary, writing capture bundles to
+    # media/remotion/public/tutorial-captures/ and comparing each step's
+    # pre/post screenshot with its baseline in media/videos/<slug>/ (Git
+    # LFS). Extra args go to Playwright. CI runs this.
     tutorials = write {
       name = "tutorials";
       runtimeInputs = taskInputs.tutorials;
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
-        cd web || exit 1
+        ${pkgs.nodejs}/bin/npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        cd media || exit 1
         exec ${pkgs.nodejs}/bin/npm run test:tutorials -- "$@"
       '';
     };
 
     # Same as `tutorials`, but re-baselines changed/new screenshots in
-    # videos/<slug>/. Review the diff before committing.
+    # media/videos/<slug>/. Review the diff before committing.
     tutorials-accept = write {
       name = "tutorials-accept";
       runtimeInputs = taskInputs."tutorials-accept";
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
-        cd web || exit 1
+        ${pkgs.nodejs}/bin/npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        cd media || exit 1
         exec ${pkgs.nodejs}/bin/npm run test:tutorials -- --update-snapshots=all "$@"
       '';
     };
 
     # Records the tutorials (args go to Playwright, e.g.
     # `--update-snapshots=all`), then renders each capture bundle with the
-    # Remotion `Tutorial` composition into videos/<slug>.mp4 (silent, Git
-    # LFS). Not run in CI: encodes are not byte-reproducible.
+    # Remotion `Tutorial` composition into media/videos/<slug>.mp4 (silent,
+    # Git LFS). Not run in CI: encodes are not byte-reproducible.
     videos = write {
       name = "videos";
       runtimeInputs = taskInputs.videos;
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
-        (cd web && ${pkgs.nodejs}/bin/npm run test:tutorials -- "$@")
-        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
-        public=logo/remotion/public/tutorial-captures
-        rm -rf "$public"
-        mkdir -p "$public"
-        cp -r web/tutorial-captures/. "$public"/
-        cd logo
+        npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        cd media
+        npm run -s test:tutorials -- "$@"
       '' + remotionBrowser + ''
         for bundle in remotion/public/tutorial-captures/*/; do
           slug=$(basename "$bundle")
-          npm run -s remotion:render -- Tutorial "../videos/$slug.mp4" \
+          npm run -s remotion:render -- Tutorial "videos/$slug.mp4" \
             --props="{\"capture\":\"tutorial-captures/$slug\"}" \
             --muted --crf=20 "''${EXTRA[@]}"
         done
@@ -737,13 +740,13 @@ let
       '';
     };
 
-    # Starts Remotion Studio for the brand videos (logo/remotion/).
+    # Starts Remotion Studio for the brand videos (media/remotion/).
     remotion = write {
       name = "remotion";
       runtimeInputs = taskInputs.remotion;
       text = ''
         set -euo pipefail
-        cd logo || exit 1
+        cd media || exit 1
         ${pkgs.nodejs}/bin/npm ci
         exec ${pkgs.nodejs}/bin/npx remotion studio
       '';

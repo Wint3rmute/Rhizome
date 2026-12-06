@@ -12,5 +12,10 @@
     "forceConsistentCasingInFileNames": true,
     "noUnusedLocals": true
   },
-  "include": ["remotion/src", "remotion.config.ts"]
+  "include": [
+    "remotion/src",
+    "remotion.config.ts",
+    "tutorials",
+    "playwright.tutorials.config.ts"
+  ]
 }

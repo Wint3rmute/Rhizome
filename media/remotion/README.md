@@ -1,8 +1,8 @@
 # Remotion video
 
-Remotion compositions for Rhizome, built from the brand assets in `logo/`
-(see `logo/README.md`). The project shares `logo/package.json` with the
-brand generators; its sources live in `logo/remotion/`.
+Remotion compositions for Rhizome, built from the brand assets in `media/`
+(see `media/README.md`). The project shares `media/package.json` with the
+brand generators; its sources live in `media/remotion/`.
 
 - Composition `Intro` (`src/intro/`): 1920×1080, 60 fps, 300 frames (5 s),
   with a `variant` prop (`light`/`dark`, default light). The logo "appear"
@@ -10,10 +10,10 @@ brand generators; its sources live in `logo/remotion/`.
   WebGL signed-distance shader), breathes, settles into the exact mark,
   slides into the lockup position while "Rhizome" rises letter by letter.
   The motion model (`src/intro/sim.ts`) is a 1:1 port of the retired
-  headless-Chromium pipeline (`logo/src/intro.mjs`), driven per frame from
+  headless-Chromium pipeline (`media/src/intro.mjs`), driven per frame from
   a precomputed, deterministic spring simulation. Rendered output (MP4 +
   poster still per variant) is committed through Git LFS under
-  logo/renders/video/` — `just media` does all of it.
+  media/renders/video/` — `just media` does all of it.
 - Composition `SocialReveal` (`src/SocialReveal.tsx`): 2560×1280, 30 fps,
   240 frames (8 s). The social-preview video, staged in Remotion (the old
   headless-Chromium pipeline is retired): the landing gradient fades in,
@@ -26,11 +26,11 @@ brand generators; its sources live in `logo/remotion/`.
   is always current after re-rendering the intro.
 - Composition `Tutorial` (`src/tutorial/`): 1920×1080, 30 fps, length
   from its capture bundle. Renders a video tutorial from a bundle recorded
-  by `web/tutorials/` (props: `capture`, a folder under `public/`). See
-  `videos/README.md`; `just videos` records and renders them all.
+  by `media/tutorials/` (props: `capture`, a folder under `public/`). See
+  `media/videos/README.md`; `just videos` records and renders them all.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below, or `just media` from the repo root). A copy of the
-  social video is committed through Git LFS under `logo/renders/video/`
+  social video is committed through Git LFS under `media/renders/video/`
   (`rhizome-remotion-social.mp4` with a `.jpg` poster still), alongside the
   other brand videos. That poster doubles as the repo's social preview
   image: it is a still of `SocialReveal`'s last frame, refreshed with the
@@ -43,15 +43,15 @@ brand generators; its sources live in `logo/remotion/`.
 
 Run everything through the repo's Nix devshell so Node matches the pinned
 toolchain (`nix develop --command …`). Dependencies are installed once for
-the whole `logo/` directory:
+the whole `media/` directory:
 
 ```console
-nix develop --command bash -c 'cd logo && npm ci'
+nix develop --command bash -c 'cd media && npm ci'
 ```
 
-Remotion commands run from `logo/` (the Remotion root — `logo/package.json`
-and `logo/remotion.config.ts`, which points the entry file and `public/`
-dir at `remotion/`), or via the `remotion:*` scripts in `logo/package.json`
+Remotion commands run from `media/` (the Remotion root — `media/package.json`
+and `media/remotion.config.ts`, which points the entry file and `public/`
+dir at `remotion/`), or via the `remotion:*` scripts in `media/package.json`
 (`npm run remotion:lint`, …).
 
 **Preview (Remotion Studio)**
@@ -60,9 +60,9 @@ dir at `remotion/`), or via the `remotion:*` scripts in `logo/package.json`
 just remotion
 ```
 
-This installs `logo/` dependencies and starts a long-running server — don't
+This installs `media/` dependencies and starts a long-running server — don't
 run it as an AI agent, just share the printed URL with the user. (The manual
-equivalent is `nix develop --command bash -c 'cd logo && npx remotion
+equivalent is `nix develop --command bash -c 'cd media && npx remotion
 studio'`.)
 
 **Render the video**
@@ -73,7 +73,7 @@ on NixOS, so point Remotion at the Nix-provided ones (the same browsers
 
 ```console
 nix develop --command bash -c '\
-  cd logo && \
+  cd media && \
   FFBIN=$(dirname $(command -v ffmpeg)) && \
   mkdir -p /tmp/remotion-nix-bin && \
   ln -sf "$FFBIN/ffmpeg" "$FFBIN/ffprobe" /tmp/remotion-nix-bin/ && \
@@ -97,7 +97,7 @@ render) and `SocialReveal` → `remotion/out/social-reveal.mp4`.
 
 ```console
 nix develop --command bash -c '\
-  cd logo && \
+  cd media && \
   BROWSER=$(realpath "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell") && \
   npx remotion still SocialReveal remotion/out/still.png --frame=220 --browser-executable="$BROWSER"'
 ```
@@ -108,6 +108,6 @@ nix develop --command bash -c '\
 
 - [Remotion fundamentals](https://www.remotion.dev/docs/the-fundamentals)
 - [Render CLI](https://www.remotion.dev/docs/cli/render.md)
-- Project skills are local-only (see `logo/.gitignore`) — reinstall them
-  with `npx remotion skills add` from `logo/remotion/`. The useful ones
+- Project skills are local-only (see `media/.gitignore`) — reinstall them
+  with `npx remotion skills add` from `media/remotion/`. The useful ones
   here are `remotion-create`, `remotion-studio` and `remotion-render`.

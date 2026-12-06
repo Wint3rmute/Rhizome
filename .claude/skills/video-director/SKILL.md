@@ -1,6 +1,6 @@
 ---
 name: video-director
-description: Write, update and render Rhizome's video tutorials (videos/, web/tutorials/). Use when asked to make a new tutorial video, change an existing one, or refresh videos after a UI change.
+description: Write, update and render Rhizome's video tutorials (media/videos/, media/tutorials/). Use when asked to make a new tutorial video, change an existing one, or refresh videos after a UI change.
 ---
 
 # Directing Rhizome video tutorials
@@ -8,8 +8,8 @@ description: Write, update and render Rhizome's video tutorials (videos/, web/tu
 You write a short script of steps. The pipeline handles everything else:
 recording against a fresh server, cursor motion, click ripples, highlight
 rings, arrows, subtitles and timing. You should not need to read the
-recorder (`web/tutorials/director.ts`) or the Remotion composition
-(`logo/remotion/src/tutorial/`). If you find you need to, the task is
+recorder (`media/tutorials/director.ts`) or the Remotion composition
+(`media/remotion/src/tutorial/`). If you find you need to, the task is
 probably a pipeline change rather than directing, so say so.
 
 Videos are **silent**. Narration is shown only as subtitles.
@@ -18,10 +18,10 @@ Videos are **silent**. Narration is shown only as subtitles.
 
 | Path | What it is |
 | --- | --- |
-| `web/tutorials/<slug>.tutorial.ts` | The script. The only file you normally edit. |
-| `videos/<slug>.mp4` | Rendered video (Git LFS). Generated, never hand-edited. |
-| `videos/<slug>/NN-pre.png`, `NN-post.png` | The screen before and after step `NN` (Git LFS). These are VRT baselines that CI compares. |
-| `videos/README.md` | Human-facing overview of the pipeline. |
+| `media/tutorials/<slug>.tutorial.ts` | The script. The only file you normally edit. |
+| `media/videos/<slug>.mp4` | Rendered video (Git LFS). Generated, never hand-edited. |
+| `media/videos/<slug>/NN-pre.png`, `NN-post.png` | The screen before and after step `NN` (Git LFS). These are VRT baselines that CI compares. |
+| `media/videos/README.md` | Human-facing overview of the pipeline. |
 
 ## The script
 
@@ -93,16 +93,16 @@ locators for most screens.
 
 ## Workflow
 
-1. Write or edit `web/tutorials/<slug>.tutorial.ts`.
+1. Write or edit `media/tutorials/<slug>.tutorial.ts`.
 2. Record and accept the screenshots: `just tutorials-accept -g "<title>"`.
    This builds the server if needed, records, and writes the baselines to
-   `videos/<slug>/`.
+   `media/videos/<slug>/`.
 3. **Review the stills before rendering**: read every
-   `videos/<slug>/NN-pre.png` and `NN-post.png` in order. Each `pre` should
+   `media/videos/<slug>/NN-pre.png` and `NN-post.png` in order. Each `pre` should
    show the target that the step's narration talks about, and each `post`
    should show the outcome. This is fast and catches most script mistakes.
 4. Render: `just videos`. It re-records every tutorial and writes
-   `videos/<slug>.mp4`. For a quick look without watching the whole video,
+   `media/videos/<slug>.mp4`. For a quick look without watching the whole video,
    extract a few frames with ffmpeg.
 5. Commit the script, the PNGs and the MP4 together, e.g.
    `docs(videos): add the "Connect two components" video tutorial`. Use
@@ -117,15 +117,15 @@ and commit them along with the re-rendered MP4.
 
 - **A step times out waiting for the target:** the locator doesn't match or
   the element isn't visible yet. Check the previous step's `post` PNG in
-  `web/tutorial-captures/<slug>/` for what was actually on screen.
+  `media/remotion/public/tutorial-captures/<slug>/` for what was actually on screen.
 - **Screenshots differ between runs:** something on screen is
   time-dependent. Ambient CSS loops are frozen automatically, so look for
   clocks, relative dates or random ids. A real fix belongs in the director
   or the app. Never loosen the comparison threshold to hide it.
 - **The PNGs are tiny text files or decoding fails:** they are LFS
-  pointers. Run `git lfs pull --include="videos/**"`, then
-  `git lfs checkout videos`.
+  pointers. Run `git lfs pull --include="media/videos/**"`, then
+  `git lfs checkout media/videos`.
 - **The pacing feels off:** timing constants (1 s dwell, half of each
   action recording, reading speed) live in
-  `logo/remotion/src/tutorial/timeline.ts`. Changing them is a pipeline
+  `media/remotion/src/tutorial/timeline.ts`. Changing them is a pipeline
   change that affects every video. Re-render them all with `just videos`.

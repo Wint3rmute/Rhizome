@@ -105,8 +105,8 @@ design document.
 - Logo: the molecule mark (six dots joined by bars, branching from a hub with
   no dot), single-colour in `ink`; from 0.17.0 the wordmark is Inter Display
   Bold. Mark, lockup, favicons, intro and social-preview videos are generated
-  from `logo/src/`; brandbook published at
-  https://wint3rmute.github.io/Rhizome/brandbook/ (sources in `logo/`).
+  from `media/src/`; brandbook published at
+  https://wint3rmute.github.io/Rhizome/brandbook/ (sources in `media/`).
   Generated assets are never hand-edited.
 - **UI voice** (from the design system): plain, direct sentence case; no
   exclamation marks, no emoji. Name things by what the user sees in the model
@@ -123,8 +123,8 @@ design document.
 - Example projects in `examples/`: apollo-11, drone, social-media,
   software-house, weather-service, web-app.
 - The Rhizome book (`book/src/`), specification (`SPEC.md`, `SPEC/`).
-- Brand renders in `logo/renders/` (social preview, intro video, construction
-  drawing) and drone screenshots in `logo/remotion/public/`.
+- Brand renders in `media/renders/` (social preview, intro video, construction
+  drawing) and drone screenshots in `media/remotion/public/`.
 - No testimonials, customer logos, adoption numbers or benchmarks exist. Do not
   invent them.
 

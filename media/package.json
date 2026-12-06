@@ -1,5 +1,5 @@
 {
-  "name": "rhizome-logo",
+  "name": "rhizome-media",
   "version": "0.1.0",
   "type": "module",
   "private": true,
@@ -15,7 +15,9 @@
     "remotion": "4.0.548"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@remotion/eslint-config-flat": "4.0.548",
+    "@types/node": "^24.19.4",
     "@types/react": "19.3.0",
     "@types/web": "0.0.166",
     "eslint": "10.15.0",
@@ -30,7 +32,8 @@
     "remotion:render": "remotion render",
     "remotion:still": "remotion still",
     "remotion:upgrade": "remotion upgrade",
-    "remotion:lint": "eslint remotion/src && tsc"
+    "remotion:lint": "eslint remotion/src tutorials && tsc",
+    "test:tutorials": "playwright test -c playwright.tutorials.config.ts"
   },
   "allowScripts": {
     "esbuild": false

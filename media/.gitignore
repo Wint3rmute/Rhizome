@@ -4,3 +4,5 @@ renders/png/
 .playwright-mcp/
 remotion/public/*-text.svg
 remotion/public/tutorial-captures/
+test-results/
+tutorials-report/
