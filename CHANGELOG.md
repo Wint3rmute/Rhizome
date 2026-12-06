@@ -37,6 +37,10 @@
 - **web**: tidy the Interfaces page's search bar and table
 - **web**: add new ports without assuming a protocol
 
+### Perf
+
+- **web**: serve the landing and projects backgrounds as AVIF/WebP
+
 ## 0.17.0 (2026-12-05)
 
 ### BREAKING CHANGE
