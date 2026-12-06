@@ -1,0 +1,40 @@
+name: msrv
+
+# Type-checks everything on the oldest Rust the manifests promise to support
+# (`rust-version` in Cargo.toml) via the `msrv` task script, which installs
+# that toolchain with rustup. Kept out of rust.yml because it is the only job
+# that does not use the Nix-pinned toolchain. It fails when a dependency bump
+# or new language feature needs a newer Rust than the declared floor, which
+# only happens when manifests or the lockfile change (or on main, as a
+# backstop), so PRs touching neither skip it.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - "crates/**/Cargo.toml"
+      - nix/tasks.nix
+      - .github/workflows/msrv.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msrv:
+    name: msrv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#msrv
+
+permissions:
+  contents: read

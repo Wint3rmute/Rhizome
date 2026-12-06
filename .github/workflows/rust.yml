@@ -75,22 +75,6 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#audit
 
-  # Type-checks everything on the oldest Rust the manifests promise to support
-  # (`rust-version` in Cargo.toml) via the `msrv` task script, which installs
-  # that toolchain with rustup. Separate from `check` because it is the only
-  # job that does not use the Nix-pinned toolchain; it fails when a dependency
-  # bump or new language feature needs a newer Rust than the declared floor.
-  msrv:
-    name: msrv
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
-        with:
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      - run: nix run .#msrv
-
   # The production server (`.#rhizome-server`) is built once per run, by the
   # `build` job in frontend.yml, which hands it to e2e as an artifact.
 
