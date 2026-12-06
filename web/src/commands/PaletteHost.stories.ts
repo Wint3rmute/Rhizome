@@ -185,6 +185,24 @@ export const DiagramsOnlyOnModeling: Story = {
   },
 };
 
+// Code is about files, so it lists all of them: the root system file as well
+// as the views (which Modeling and Explore list alone).
+export const CodeOffersEveryFile: Story = {
+  tags: ["no-vrt"],
+  args: { pathname: "/projects/p/code" },
+  play: async ({ canvasElement }) => {
+    await openVia();
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("option", { name: "main.hcl" }),
+    ).toBeInTheDocument();
+    await expect(
+      await canvas.findByRole("option", { name: "views/main.hcl" }),
+    ).toBeInTheDocument();
+    await expect(canvas.getByText("Files")).toBeInTheDocument();
+  },
+};
+
 export const FindsAView: Story = {
   tags: ["no-vrt"],
   args: { pathname: "/projects/p/modeling/main.hcl" },

@@ -136,3 +136,56 @@ export const MobileExpanded: Story = {
     isOpen: true,
   },
 };
+
+// Outside a project the brand is the logo mark followed by the "Rhizome"
+// wordmark. Replaces two navbar-logo e2e tests: nothing in them needs a
+// server, only the rendered navbar with no project open.
+export const LogoLeftOfWordmark: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    clearCurrentProject();
+    const canvas = within(canvasElement);
+    const logo = await canvas.findByTestId("navbar-logo");
+    const brand = canvas.getByRole("link", { name: "Rhizome", exact: true });
+    const logoBox = logo.getBoundingClientRect();
+    const brandBox = brand.getBoundingClientRect();
+    // Inside the brand link, ahead of the wordmark.
+    await expect(logoBox.x).toBeGreaterThanOrEqual(brandBox.x);
+    const range = document.createRange();
+    const text = [...brand.childNodes].find(
+      (n) =>
+        n.nodeType === Node.TEXT_NODE && n.textContent?.trim() === "Rhizome",
+    );
+    if (!text) throw new Error("wordmark text node missing");
+    range.selectNodeContents(text);
+    const textBox = range.getBoundingClientRect();
+    await expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(textBox.x);
+    // Vertically centred on the same line as the text.
+    const logoMid = logoBox.y + logoBox.height / 2;
+    const textMid = textBox.y + textBox.height / 2;
+    await expect(Math.abs(logoMid - textMid)).toBeLessThanOrEqual(2);
+  },
+};
+
+// The mark is a mask over currentColor: it has to take the text colour in
+// every theme rather than staying black on a dark navbar.
+export const LogoFollowsTextColour: Story = {
+  tags: ["no-vrt"],
+  afterEach: () => {
+    document.documentElement.removeAttribute("data-theme");
+  },
+  play: async ({ canvasElement }) => {
+    clearCurrentProject();
+    const canvas = within(canvasElement);
+    const logo = await canvas.findByTestId("navbar-logo");
+    const link = logo.closest("a");
+    if (!link) throw new Error("brand link missing");
+    for (const theme of ["light", "dark"]) {
+      document.documentElement.setAttribute("data-theme", theme);
+      await expect(getComputedStyle(logo).backgroundColor).toBe(
+        getComputedStyle(link).color,
+      );
+      await expect(getComputedStyle(logo).maskImage).toContain("url(");
+    }
+  },
+};
