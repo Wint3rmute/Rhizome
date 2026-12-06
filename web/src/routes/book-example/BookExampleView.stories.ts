@@ -130,6 +130,10 @@ system "demo" {
     path: "docs/hub.md",
     content: "# hub\n\nReading collector.\n",
   },
+  {
+    path: "docs/demo.md",
+    content: "# demo\n\nSensor feeding a hub.\n",
+  },
 ];
 
 const meta = {
