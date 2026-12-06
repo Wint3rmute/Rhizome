@@ -59,3 +59,6 @@ tutorial({ slug: "my-tutorial", title: "Do the thing" }, async (t, page) => {
 
 Then run `just tutorials-accept` and `just videos`, and commit the
 screenshots and the video.
+
+Agents directing new videos: see the `video-director` skill in
+`.claude/skills/video-director/SKILL.md`.
