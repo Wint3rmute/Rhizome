@@ -35,10 +35,10 @@ current with the UI. Nothing here is edited by hand.
 ## Commands
 
 ```bash
-just tutorials          # record all tutorials, compare screenshots (CI runs this)
-just tutorials-accept   # re-baseline changed screenshots; review the diff
-just videos             # record, then render every media/videos/<slug>.mp4
-just videos --update-snapshots=all   # both at once after a UI change
+just video-frames          # record all tutorials, compare screenshots (CI runs this)
+just video-frames-accept   # re-baseline changed screenshots; review the diff
+just video-renders             # record, then render every media/videos/<slug>.mp4
+just video-renders --update-snapshots=all   # both at once after a UI change
 ```
 
 ## Adding a tutorial
@@ -57,7 +57,7 @@ tutorial({ slug: "my-tutorial", title: "Do the thing" }, async (t, page) => {
 });
 ```
 
-Then run `just tutorials-accept` and `just videos`, and commit the
+Then run `just video-frames-accept` and `just video-renders`, and commit the
 screenshots and the video.
 
 Agents directing new videos: see the `video-director` skill in

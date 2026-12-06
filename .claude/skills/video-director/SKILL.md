@@ -94,14 +94,14 @@ locators for most screens.
 ## Workflow
 
 1. Write or edit `media/tutorials/<slug>.tutorial.ts`.
-2. Record and accept the screenshots: `just tutorials-accept -g "<title>"`.
+2. Record and accept the screenshots: `just video-frames-accept -g "<title>"`.
    This builds the server if needed, records, and writes the baselines to
    `media/videos/<slug>/`.
 3. **Review the stills before rendering**: read every
    `media/videos/<slug>/NN-pre.png` and `NN-post.png` in order. Each `pre` should
    show the target that the step's narration talks about, and each `post`
    should show the outcome. This is fast and catches most script mistakes.
-4. Render: `just videos`. It re-records every tutorial and writes
+4. Render: `just video-renders`. It re-records every tutorial and writes
    `media/videos/<slug>.mp4`. For a quick look without watching the whole video,
    extract a few frames with ffmpeg.
 5. Commit the script, the PNGs and the MP4 together, e.g.
@@ -109,8 +109,8 @@ locators for most screens.
    `docs` because tutorials are documentation and stay out of the
    changelog.
 
-After a UI change breaks the screenshots (CI's `tutorials` job fails):
-`just videos --update-snapshots=all`, review the changed PNGs as in step 3,
+After a UI change breaks the screenshots (CI's `video-frames` job fails):
+`just video-renders --update-snapshots=all`, review the changed PNGs as in step 3,
 and commit them along with the re-rendered MP4.
 
 ## Troubleshooting
@@ -128,4 +128,4 @@ and commit them along with the re-rendered MP4.
 - **The pacing feels off:** timing constants (1 s dwell, half of each
   action recording, reading speed) live in
   `media/remotion/src/tutorial/timeline.ts`. Changing them is a pipeline
-  change that affects every video. Re-render them all with `just videos`.
+  change that affects every video. Re-render them all with `just video-renders`.

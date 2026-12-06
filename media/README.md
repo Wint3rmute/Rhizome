@@ -23,6 +23,6 @@ Run from the repository root:
 | `just brandbook` | Build the standalone site; open `out/brandbook/index.html` to preview. |
 | `just media` | Regenerate all brand media in order (SVGs, screenshots, intros, social preview). |
 | `just remotion` | Preview the video compositions. See the [Remotion guide](remotion/README.md) for render commands. |
-| `just tutorials` | Record the video tutorials and compare their screenshots (CI runs this). |
-| `just videos` | Record and render the video tutorials into `videos/`. |
+| `just video-frames` | Record the video tutorials and compare their screenshots (CI runs this). |
+| `just video-renders` | Record and render the video tutorials into `videos/`. |
 | `git lfs pull` | Fetch videos and other LFS assets if the checkout contains only pointers. |

@@ -205,14 +205,14 @@ serve: web-build
 # Records every video tutorial (media/tutorials) against the shipped binary and
 # compares each step's pre/post screenshot with its baseline in media/videos/.
 # Extra args go to Playwright. See media/videos/README.md.
-tutorials *args:
-    nix run .#tutorials -- {{args}}
+video-frames *args:
+    nix run .#video-frames -- {{args}}
 
-# Same as `tutorials`, but re-baselines changed screenshots (review first!).
-tutorials-accept *args:
-    nix run .#tutorials-accept -- {{args}}
+# Same as `video-frames`, but re-baselines changed screenshots (review first!).
+video-frames-accept *args:
+    nix run .#video-frames-accept -- {{args}}
 
 # Records the tutorials, then renders media/videos/<slug>.mp4 with Remotion.
-# Extra args go to the recording, e.g. `just videos --update-snapshots=all`.
-videos *args:
-    nix run .#videos -- {{args}}
+# Extra args go to the recording, e.g. `just video-renders --update-snapshots=all`.
+video-renders *args:
+    nix run .#video-renders -- {{args}}

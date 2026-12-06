@@ -6,13 +6,13 @@ import { defineConfig } from "@playwright/test";
 // `Tutorial` composition. The pre/post screenshot of every step is compared
 // against its baseline in videos/<slug>/; the session video is never
 // compared.
-// Run via `just tutorials` / `just tutorials-accept` / `just videos`.
+// Run via `just video-frames` / `just video-frames-accept` / `just video-renders`.
 
 // Same pinned fonts as VRT, so the screenshots match across machines.
 const fontconfig = process.env.RHIZOME_VRT_FONTCONFIG_FILE;
 if (!fontconfig) {
   throw new Error(
-    "RHIZOME_VRT_FONTCONFIG_FILE is unset: run tutorials via `just tutorials` " +
+    "RHIZOME_VRT_FONTCONFIG_FILE is unset: run via `just video-frames` " +
       "(Nix) so screenshots use the pinned fonts.",
   );
 }

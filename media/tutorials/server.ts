@@ -30,7 +30,7 @@ export const test = base.extend({
   // eslint-disable-next-line no-empty-pattern
   baseURL: async ({}, use, testInfo) => {
     if (!BIN) {
-      throw new Error("RHIZOME_BIN is unset: run via `just tutorials`");
+      throw new Error("RHIZOME_BIN is unset: run via `just video-frames`");
     }
     // A port range of its own, clear of the e2e suite's (20000+).
     const port = 30_000 + testInfo.parallelIndex * 100 + (started++ % 100);
