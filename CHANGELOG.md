@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: fade leaving diagram entities out first, arriving ones in last
 - **web**: add a Warning level heading to the bottom bar level popup
 - **web**: highlight the lock icon in the bottom bar while the project is locked
 - **web**: show the lock holder's name in monospace and set the popup's footer apart

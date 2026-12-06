@@ -74,7 +74,7 @@ describe("blendScenes", () => {
       0.8,
     );
     expect(mid.nodes[0]?.box).toMatchObject({ x: 10, y: 20 });
-    expect(mid.nodes[0]?.opacity).toBe(0.5);
+    expect(mid.nodes[0]?.opacity).toBeCloseTo(0.5);
   });
 
   it("fades a leaving node out at its last box", () => {

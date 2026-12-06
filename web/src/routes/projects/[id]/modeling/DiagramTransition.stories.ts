@@ -78,8 +78,8 @@ export const LabelsHalfwayThroughViewSwitch: Story = {
     await expect(gps?.getAttribute("text-anchor")).toBe("start");
     await expect(Number(gps?.getAttribute("x"))).toBeGreaterThan(8);
     // The children arriving with the container are half faded in.
-    await expect(labels.get("drone/fc/mcu")?.getAttribute("opacity")).toBe(
-      "0.5",
-    );
+    await expect(
+      Number(labels.get("drone/fc/mcu")?.getAttribute("opacity")),
+    ).toBeCloseTo(0.5);
   },
 };
