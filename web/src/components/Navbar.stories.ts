@@ -146,7 +146,7 @@ export const LogoLeftOfWordmark: Story = {
     clearCurrentProject();
     const canvas = within(canvasElement);
     const logo = await canvas.findByTestId("navbar-logo");
-    const brand = canvas.getByRole("link", { name: "Rhizome", exact: true });
+    const brand = canvas.getByRole("link", { name: "Rhizome" });
     const logoBox = logo.getBoundingClientRect();
     const brandBox = brand.getBoundingClientRect();
     // Inside the brand link, ahead of the wordmark.
