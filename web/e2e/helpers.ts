@@ -108,6 +108,25 @@ export async function storedFiles(page: Page): Promise<Record<string, string>> {
 }
 
 /**
+ * Waits until the server holds a file set that satisfies `predicate`. The app
+ * saves asynchronously, and a `page.goto` right after an edit reloads the page
+ * and can overtake that save, so specs that navigate after a create wait for
+ * the write to land first.
+ */
+export async function waitForStored(
+  page: Page,
+  predicate: (files: Record<string, string>) => boolean,
+  message = "the server should hold the saved edit",
+): Promise<void> {
+  await expect
+    .poll(async () => predicate(await storedFiles(page)), {
+      message,
+      timeout: 10_000,
+    })
+    .toBe(true);
+}
+
+/**
  * Rewrites one project's files on the server, as the page's own user (who
  * holds its lock), before the page reloads them. `projectId` null picks the
  * only project. `edit` gets path -> content (null for a directory).

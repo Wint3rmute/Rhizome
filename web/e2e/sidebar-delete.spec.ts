@@ -192,19 +192,20 @@ test("deleting a component that has a connection removes both, without a refusal
   // The instance and its connection both leave the model, and the model
   // accepts the change: no refusal toast appears.
   await expect(row).toBeHidden();
-  await expect
-    .poll(async () => (await modelText(page)).includes('instance "trash-d"'), {
-      timeout: 10_000,
-    })
-    .toBe(false);
+  // One poll for both: the saved model must lose the instance and its
+  // connection together, never one without the other.
   await expect
     .poll(
-      async () => (await modelText(page)).includes('connection "link-de"'),
-      {
-        timeout: 10_000,
+      async () => {
+        const text = await modelText(page);
+        return (
+          !text.includes('instance "trash-d"') &&
+          !text.includes('connection "link-de"')
+        );
       },
+      { timeout: 10_000 },
     )
-    .toBe(false);
+    .toBe(true);
   await expect(page.getByText("Change refused")).toBeHidden();
 });
 

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, waitForStored } from "./helpers";
 
 // Inventory's "Only with defined views" checkbox. It appears on the
 // Components and Systems tabs (never Protocols) and narrows the list to
@@ -25,6 +25,10 @@ async function createComponent(
   await modal.locator("#new-comp-name").fill(name);
   await modal.getByRole("button", { name: "Create Definition" }).click();
   await expect(modal).toBeHidden();
+  // The server build saves asynchronously; the next step reloads the page.
+  await waitForStored(page, (files) =>
+    (files["main.hcl"] ?? "").includes(`component "${name}"`),
+  );
 }
 
 async function createSystem(
@@ -40,6 +44,9 @@ async function createSystem(
   await modal.locator("#new-sys-name").fill(name);
   await modal.getByRole("button", { name: "Create System" }).click();
   await expect(modal).toBeHidden();
+  await waitForStored(page, (files) =>
+    (files["main.hcl"] ?? "").includes(`system "${name}"`),
+  );
 }
 
 /** Creates the definition/system's own view (`views/<label>.hcl`) through the
@@ -60,6 +67,7 @@ async function createViewFor(
     .getByRole("button", { name: buttonName })
     .click();
   await expect(page).toHaveURL(`/projects/${id}/modeling/${label}.hcl`);
+  await waitForStored(page, (files) => `views/${label}.hcl` in files);
 }
 
 async function seedComponentViews(page: Page, name: string): Promise<string> {
