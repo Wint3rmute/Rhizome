@@ -15,6 +15,7 @@ import {
   type InventoryDefinition,
   type InventorySystem,
   InventoryTab,
+  INVENTORY_TABS,
   type PortInfo,
   preferredViewSystem,
   protocolInventoryQuery,
@@ -530,5 +531,15 @@ describe("definitionRenameImpact", () => {
     expect(definitionRenameImpact("idle", components, keys, [], false)).toEqual(
       { placements: [], hasDocs: false, defaultView: null },
     );
+  });
+});
+
+describe("INVENTORY_TABS", () => {
+  it("lists systems first, then components, then protocols", () => {
+    expect([...INVENTORY_TABS]).toEqual([
+      InventoryTab.Systems,
+      InventoryTab.Components,
+      InventoryTab.Protocols,
+    ]);
   });
 });

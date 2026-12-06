@@ -60,6 +60,7 @@ test("embed navigates back and forth through linked views", async ({
   // Create the detail view views/e2e-nav-widget.hcl via Inventory, so the
   // widget node becomes linked while e2e-nav-plain stays unlinked.
   await page.goto(`/projects/${id}/inventory`);
+  await page.getByRole("tab", { name: "Components" }).click();
   await page.getByText("e2e-nav-widget").first().click();
   const emptyState = page.getByTestId("inventory-empty-diagram");
   await expect(emptyState).toBeVisible();

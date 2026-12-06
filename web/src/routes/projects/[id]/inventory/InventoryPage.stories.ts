@@ -260,6 +260,7 @@ export const AddComponentOpensDefinitionModal: Story = {
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("tab", { name: "Components" }));
     await userEvent.click(canvas.getByRole("button", { name: "+ New" }));
     const modal = within(await canvas.findByTestId("create-component-modal"));
     await expect(modal.getByText("Create New Component")).toBeTruthy();
@@ -323,6 +324,7 @@ export const MissingDefaultDiagram: Story = {
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("tab", { name: "Components" }));
     const card = canvas.getByText("draft-module");
     await userEvent.click(card);
     await expect(canvas.getByTestId("inventory-empty-diagram")).toBeTruthy();
@@ -384,10 +386,11 @@ export const DocumentationTab: Story = {
   // VRT duplicate of Desktop (byte-identical baselines: ends on Battery
   // viewer). Play still runs in vitest.
   tags: ["no-vrt"],
+  args: { requestedLabel: "battery" },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // battery is selected by default; its seeded docs/battery.md renders
+    // battery is opened by the deep link; its seeded docs/battery.md renders
     // as Markdown in the Description tab (read-only here — e2e covers save).
     await canvas.findByTestId("inventory-doc-viewer");
     await expect(canvas.getByRole("heading", { name: "Battery" })).toBeTruthy();
@@ -483,6 +486,7 @@ export const DetailPaneStacksBelowTheDiagram: Story = {
  */
 export const EveryTabFitsInThePane: Story = {
   tags: ["no-vrt"],
+  args: { requestedLabel: "battery" },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -526,6 +530,7 @@ export const EveryTabFitsInThePane: Story = {
 // it at all: a story that ends in edit mode is the only place the pane as a
 // whole can be compared.
 export const DocumentationEditorOpen: Story = {
+  args: { requestedLabel: "battery" },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
