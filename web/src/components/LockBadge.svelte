@@ -73,7 +73,9 @@
   <div
     tabindex="0"
     role="button"
-    class="btn btn-xs btn-square {holder !== null ? 'btn-primary' : 'btn-ghost'}"
+    class="btn btn-xs btn-square {holder !== null
+      ? 'btn-primary'
+      : 'btn-ghost'}"
     title={holder !== null
       ? `Locked by ${holder} — select for details`
       : "Not locked — select for details"}
