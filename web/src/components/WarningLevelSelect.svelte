@@ -40,17 +40,14 @@
   value={warningLevel}
   onchange={(event) => setWarningLevel(event.currentTarget.value)}
 >
-  <!-- The list carries a group heading, so opening the control says what the
-       numbers mean instead of leaving three bare words. `<optgroup>` is the
-       honest way to do that: it is a real, non-selectable heading the browser
-       draws, and assistive technology announces the group with the option.
-       daisyUI has nothing for it — it styles `option` (padding, radius, hover)
-       and the popup, but has no `optgroup` rules, so the heading is drawn by
-       the browser. The alternative, a disabled first `<option>`, would have
-       inherited daisyUI's option styling and read as a fourth level. -->
-  <optgroup label="Strictness level">
-    {#each WARNING_LEVELS as level (level)}
-      <option value={level}>{warningLevelLabel(level)}</option>
-    {/each}
-  </optgroup>
+  <!-- The popup opens with a heading, so it says what is being chosen rather
+       than leaving three bare words. It is a disabled first `<option>` styled
+       as `menu-title`, not an `<optgroup>`: some platforms' native popups
+       (macOS) draw no optgroup label at all, which left the list headerless.
+       Disabled options are skipped by selection and keyboard navigation, and
+       the select's `value` always points at a real level. -->
+  <option class="menu-title" value="" disabled>Warning level</option>
+  {#each WARNING_LEVELS as level (level)}
+    <option value={level}>{warningLevelLabel(level)}</option>
+  {/each}
 </select>

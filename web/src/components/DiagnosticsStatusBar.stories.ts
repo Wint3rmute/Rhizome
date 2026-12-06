@@ -77,7 +77,20 @@ export const Collapsed: Story = {
     await expect(bar.queryByRole("alert")).not.toBeInTheDocument();
     // The strictness control is part of the strip now, not the navbar: it is
     // the bar's right-hand zone, so a bar rendered on its own has to carry it.
-    await expect(bar.getByLabelText("Strictness")).toBeInTheDocument();
+    const level = bar.getByLabelText("Strictness");
+    await expect(level).toBeInTheDocument();
+    // The level list opens with a disabled "Warning level" heading (a native
+    // popup draws no optgroup label on macOS), then the three levels; the
+    // value never lands on the heading.
+    const options = within(level).getAllByRole("option");
+    await expect(options.map((o) => o.textContent)).toEqual([
+      "Warning level",
+      "Business",
+      "Architectural",
+      "Component",
+    ]);
+    await expect(options[0]).toBeDisabled();
+    await expect(level).toHaveValue("component");
   },
 };
 
