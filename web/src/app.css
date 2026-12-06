@@ -1607,10 +1607,10 @@ body.pane-dragging * {
     .diagram-stage {
       /* Stays on the base element so both directions animate: removing
          `.diagram-cinematic` drops the transform but keeps this. Duration
-         follows the Settings view-transition time (500ms fallback =
+         follows the Settings view-transition time (800ms fallback =
          TRANSITION_MS_DEFAULT); always set by the page, even with the
          mode off, so toggling off animates too. */
-      transition: transform var(--cinematic-ms, 500ms) ease;
+      transition: transform var(--cinematic-ms, 800ms) ease;
     }
     @media (prefers-reduced-motion: reduce) {
       [data-testid="diagram-canvas"],
