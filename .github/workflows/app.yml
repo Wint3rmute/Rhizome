@@ -29,6 +29,9 @@ concurrency:
 # jobs use the task scripts, each realizing only the toolchain it needs
 # (Node without Rust, and vice versa).
 
+permissions:
+  contents: read
+
 jobs:
   # Build the wasm package once, hand it to every job that needs it.
   #
@@ -276,9 +279,6 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#assets-verify
-
-permissions:
-  contents: read
 
   # Container image (nix/docker.nix) pushed to ghcr.io, then deployed to Fly.io.
   # Replaces the former docker.yml: the image now ships only after e2e passed
