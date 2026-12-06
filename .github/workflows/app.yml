@@ -1,4 +1,4 @@
-name: frontend
+name: app
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 # runs locally, without entering the devshell. No per-tool setup actions
 # (rust-toolchain, setup-node, mdbook, wasm-pack installer) remain.
 #
-# The two build jobs (`wasm`, `app-build`) call `nix build` on their derivation
+# The two build jobs (`wasm`, `build`) call `nix build` on their derivation
 # directly: their recipes need no toolchain, so entering the devshell (or even
 # realizing a task closure just to obtain `just`) would only realize its
 # ~2.7 GiB of Playwright browsers, clippy, rustfmt and mdbook. The remaining
@@ -33,7 +33,7 @@ jobs:
   # realizes the whole shared shell first: measured at 1191 paths / ~2.7 GiB
   # more than this derivation needs (Playwright browsers, clippy, rustfmt,
   # mdbook — none of which the wasm build touches). Every command below is
-  # base-image coreutils. The same numbers apply to the `app-build` job.
+  # base-image coreutils. The same numbers apply to the `build` job.
   wasm:
     runs-on: ubuntu-latest
     steps:
@@ -72,7 +72,7 @@ jobs:
   # This is the only job that builds the server (rust.yml used to build it a
   # second time). It does not wait for `wasm`: the derivation builds its own
   # wasm inside Nix, so starting right away keeps it off e2e's critical path.
-  app-build:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -167,8 +167,8 @@ jobs:
   # Full-app browser tests via @playwright/test (web/e2e). Chromium comes
   # from the flake (PLAYWRIGHT_BROWSERS_PATH); the HTML report + traces are
   # kept as an artifact for post-failure inspection.
-  app-e2e:
-    needs: [wasm, app-build]
+  e2e:
+    needs: [wasm, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -210,7 +210,7 @@ jobs:
           path: web/playwright-report/
 
   # Visual regression tests over every Storybook story (web/vrt). Split out
-  # of `app-e2e` so a story diff doesn't queue behind the full browser suite. The
+  # of `e2e` so a story diff doesn't queue behind the full browser suite. The
   # static diff gallery is kept as an artifact for post-failure inspection.
   visual-regressions:
     needs: wasm
