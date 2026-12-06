@@ -22,8 +22,8 @@ describe("projectListItems", () => {
     expect(
       rows([project("a", "Alpha"), project("b", "Beta")]).map((i) => i.label),
     ).toEqual([
-      "Open project Alpha",
-      "Open project Beta",
+      "Open Project: Alpha",
+      "Open Project: Beta",
       "Create new empty project",
       "Create project from example",
     ]);
