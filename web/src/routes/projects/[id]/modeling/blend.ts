@@ -200,13 +200,36 @@ function drawnEdges(scene: DiagramScene): DiagramEdge[] {
   );
 }
 
+// Leaving entities fade out over the first 40% of the transition's time
+// and arriving ones fade in over the last 40%; between the two only the
+// entities present in both scenes are visible.
+export const FADE_WINDOW = 0.4;
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+export function fadeOutAt(raw: number): number {
+  return 1 - clamp01(raw / FADE_WINDOW);
+}
+
+export function fadeInAt(raw: number): number {
+  return clamp01((raw - (1 - FADE_WINDOW)) / FADE_WINDOW);
+}
+
+// `t` is the eased progress that drives geometry. `raw` is the linear time
+// fraction that drives the fade windows, so they span true fractions of the duration
+// rather than fractions of the eased curve.
 export function blendScenes(
   from: DiagramScene,
   to: DiagramScene,
   t: number,
+  raw: number = t,
 ): DiagramScene {
   if (t <= 0) return from;
   if (t >= 1) return to;
+  const out = fadeOutAt(raw);
+  const arriving = fadeInAt(raw);
 
   const incoming = [...to.nodes];
   const nodes: DiagramNode[] = [];
@@ -217,10 +240,11 @@ export function blendScenes(
         ...lerpBox(node.box, match.box, t),
         textAlign: match.box.textAlign,
       };
+      // A retargeted tween starts from a blended frame: carry its opacity.
       const blended = restingNode(
         match,
         box,
-        1,
+        lerp(node.opacity ?? 1, 1, t),
         blendPorts(node.box, node.ports, match.box, match.ports, t),
       );
       if (node.box.textAlign !== match.box.textAlign) {
@@ -228,22 +252,35 @@ export function blendScenes(
       }
       nodes.push(blended);
     } else {
-      nodes.push(restingNode(node, node.box, 1 - t, node.ports));
+      nodes.push(
+        restingNode(node, node.box, (node.opacity ?? 1) * out, node.ports),
+      );
     }
   }
   for (const node of incoming) {
-    nodes.push(restingNode(node, node.box, t, node.ports));
+    nodes.push(restingNode(node, node.box, arriving, node.ports));
   }
 
   const incomingEdges = drawnEdges(to);
   const edges: DiagramEdge[] = [];
   for (const edge of drawnEdges(from)) {
     const match = takeMatch(incomingEdges, (item) => item.id, edge.id);
-    if (match) edges.push({ ...match, selected: false, opacity: 1 });
-    else edges.push({ ...edge, selected: false, opacity: 1 - t });
+    if (match) {
+      edges.push({
+        ...match,
+        selected: false,
+        opacity: lerp(edge.opacity ?? 1, 1, t),
+      });
+    } else {
+      edges.push({
+        ...edge,
+        selected: false,
+        opacity: (edge.opacity ?? 1) * out,
+      });
+    }
   }
   for (const edge of incomingEdges) {
-    edges.push({ ...edge, selected: false, opacity: t });
+    edges.push({ ...edge, selected: false, opacity: arriving });
   }
 
   // Notes are not matched. Both views key them by index (`note-0`), so a
@@ -254,13 +291,13 @@ export function blendScenes(
       ...note,
       id: `out:${note.id}`,
       selected: false,
-      opacity: 1 - t,
+      opacity: (note.opacity ?? 1) * out,
     })),
     ...to.notes.map((note) => ({
       ...note,
       id: `in:${note.id}`,
       selected: false,
-      opacity: t,
+      opacity: arriving,
     })),
   ];
 
@@ -307,7 +344,7 @@ export function frameAt(
   }
   const t = easeInOutCubic(Math.max(0, raw));
   return {
-    scene: blendScenes(tween.fromScene, tween.toScene, t),
+    scene: blendScenes(tween.fromScene, tween.toScene, t, Math.max(0, raw)),
     camera: tween.moveCamera
       ? blendCamera(tween.fromCamera, tween.toCamera, t)
       : tween.fromCamera,
