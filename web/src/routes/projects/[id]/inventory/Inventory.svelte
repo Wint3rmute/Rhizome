@@ -244,7 +244,7 @@
   });
 
   // ── Sidebar state ───────────────────────────────────────────────────────────
-  let activeTab = $state<InventoryTab>(InventoryTab.Components);
+  let activeTab = $state<InventoryTab>(InventoryTab.Systems);
   let query = $state("");
   let selectedLabel = $state<string | null>(null);
   // The open protocol while the Protocols tab shows. Mirrored in the URL's
@@ -410,7 +410,7 @@
     lastHandledLabel = requested;
     // A new path names an entity, so it ends the Protocols tab.
     if (activeTab === InventoryTab.Protocols) {
-      activeTab = InventoryTab.Components;
+      activeTab = InventoryTab.Systems;
     }
     const isOpenable =
       requested !== "" &&

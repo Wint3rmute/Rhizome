@@ -11,6 +11,8 @@ import { createNewProject, waitForStored } from "./helpers";
 // ("main" without a view, "with-view-sys" with one).
 async function openInventory(page: Page, id: string): Promise<void> {
   await page.goto(`/projects/${id}/inventory`);
+  // Systems open by default; most of this spec exercises the Components tab.
+  await page.getByRole("tab", { name: "Components" }).click();
 }
 
 async function createComponent(

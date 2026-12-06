@@ -62,8 +62,8 @@ export enum InventoryTab {
 
 /** Sidebar tabs in display order. */
 export const INVENTORY_TABS: readonly InventoryTab[] = [
-  InventoryTab.Components,
   InventoryTab.Systems,
+  InventoryTab.Components,
   InventoryTab.Protocols,
 ];
 

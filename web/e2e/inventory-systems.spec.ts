@@ -51,7 +51,8 @@ test("inventory add buttons create systems and components", async ({
   const id = await createNewProject(page, "E2E inventory add");
 
   await page.goto(`/projects/${id}/inventory`);
-  // Components is the default tab, so its button shows first. It opens
+  await page.getByRole("tab", { name: "Components" }).click();
+  // The Components tab's button opens
   // the shared creation modal locked to new definitions — no reuse mode.
   const addComponent = page.getByTestId("inventory-add-entity");
   await expect(addComponent).toHaveText("+ New");
@@ -103,6 +104,7 @@ test("inventory detail pane keeps the active tab when switching entities", async
 }) => {
   const id = await createNewProject(page, "E2E inventory tab keeps");
   await page.goto(`/projects/${id}/inventory`);
+  await page.getByRole("tab", { name: "Components" }).click();
 
   // Create two components to switch between.
   for (const name of ["tab-comp-a", "tab-comp-b"]) {
@@ -138,6 +140,7 @@ test("inventory Delete tab removes systems and components from the model", async
 
   // A component with no instances deletes through the type-to-confirm gate.
   await page.goto(`/projects/${id}/inventory`);
+  await page.getByRole("tab", { name: "Components" }).click();
   await page.getByTestId("inventory-add-entity").click();
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
