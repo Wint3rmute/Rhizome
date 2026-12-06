@@ -34,13 +34,16 @@
     }
   });
 
-  // Fallback estimate until measurement lands (first frame). ~6px per glyph
-  // at 10px font (port labels use 5.2 at 9px).
-  let textW = $derived(measured ?? label.length * 7);
-  const padX = 6;
-  const boxH = 17;
-  // Baseline-relative: ~11px above baseline, ~4px below for 10px font.
-  let boxY = $derived(y - 12);
+  // Same metrics as DiagramPortLabel (9px mono, 4px side padding, 13px box)
+  // so both kinds of tag read as one family. Fallback estimate until
+  // measurement lands (first frame).
+  let textW = $derived(measured ?? label.length * 5.2);
+  const padX = 4;
+  const boxH = 13;
+  // Baseline-relative: ~10px above baseline, ~3px below for 9px font. The
+  // anchor sits 6 above the line, so the box's bottom edge floats 3 units
+  // clear of the arrow instead of sitting on it.
+  let boxY = $derived(y - 10);
   let boxX = $derived(x - textW / 2 - padX);
   let boxW = $derived(textW + padX * 2);
   // CanvasNode: a square mono label on `surface` with a hairline border,
@@ -64,9 +67,8 @@
   {x}
   {y}
   text-anchor="middle"
-  font-size="10"
+  font-size="9"
   font-family="var(--font-mono)"
-  font-weight="500"
   fill="var(--ink)"
   style="pointer-events: none; user-select: none"
 >
