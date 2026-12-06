@@ -30,6 +30,15 @@ async function createComponent(page: Page, label: string): Promise<void> {
   await modal.locator("#new-comp-name").fill(label);
   await modal.getByRole("button", { name: "Create Definition" }).click();
   await expect(modal).toBeHidden();
+  // The server build creates asynchronously and selects the new node when
+  // it lands. Wait for it, or the next click on empty canvas deselects
+  // too early and the next component nests inside this one.
+  await expect(
+    page
+      .getByTestId("diagram-canvas")
+      .getByText(label, { exact: true })
+      .first(),
+  ).toBeVisible();
 }
 
 test("trash on a component row removes the instance from the model after confirm", async ({
