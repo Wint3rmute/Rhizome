@@ -225,6 +225,49 @@ jobs:
           name: playwright-report
           path: web/playwright-report/
 
+  # Video tutorials (web/tutorials): records every tutorial against the
+  # shipped binary, so a UI change that breaks a script fails here, and
+  # compares each step's pre/post screenshot with its baseline in
+  # videos/<slug>/. The rendered videos are not compared (not reproducible);
+  # refresh them with `just videos`.
+  tutorials:
+    needs: [wasm, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # Only the screenshot baselines, not the rendered videos.
+      - run: git lfs pull --include="videos/*/*.png"
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix, as in `e2e`.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-server
+          path: server-closure/
+
+      - run: |
+          out=$(cat server-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/server-closure "$out"
+          echo "RHIZOME_BIN=$out/bin/rhizome" >> "$GITHUB_ENV"
+
+      - run: nix run .#install-web
+
+      - run: nix run .#tutorials
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tutorials-report
+          path: web/tutorials-report/
+
   # Visual regression tests over every Storybook story (web/vrt). Split out
   # of `e2e` so a story diff doesn't queue behind the full browser suite. The
   # static diff gallery is kept as an artifact for post-failure inspection.
