@@ -58,6 +58,23 @@ impl RhizomeMcp {
     }
 }
 
+/// Name and description of every tool the MCP endpoint offers, in the order
+/// `tools/list` reports them. Read straight from the dispatch table so
+/// `/llms.txt` can never drift from the real tool set.
+#[must_use]
+pub fn tool_summaries() -> Vec<(String, String)> {
+    RhizomeMcp::tool_router()
+        .list_all()
+        .into_iter()
+        .map(|tool| {
+            (
+                tool.name.to_string(),
+                tool.description.map(|d| d.to_string()).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
 /// Number of projects each `fetch_projects` page returns.
 const PAGE_SIZE: usize = 10;
 

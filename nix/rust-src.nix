@@ -18,6 +18,9 @@ let
     "SPEC/.*"
     "examples"
     "examples/.*"
+    "book"
+    "book/src"
+    "book/src/(SUMMARY|intro)\\.md"
   ];
 
   dummy = craneLib.mkDummySrc { src = full; };
@@ -33,6 +36,9 @@ let
             ../Cargo.lock
             ../SPEC
             ../examples
+            # `rhizome-server` embeds these two for /llms.txt.
+            ../book/src/SUMMARY.md
+            ../book/src/intro.md
           ]
           ++ map (c: ../crates + "/${c}") crates
         );
