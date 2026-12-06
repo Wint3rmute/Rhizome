@@ -391,10 +391,14 @@ for (const story of loadStories()) {
           capture.context,
           capture.padding ?? 0,
         );
-        await expect(page).toHaveScreenshot(filename, { clip });
+        await expect(page).toHaveScreenshot(filename, {
+          clip,
+          maxDiffPixels: capture.maxDiffPixels,
+        });
       } else {
         await expect(page).toHaveScreenshot(filename, {
           fullPage: capture.fullPage ?? false,
+          maxDiffPixels: capture.maxDiffPixels,
         });
       }
     });
