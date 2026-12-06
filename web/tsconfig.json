@@ -8,7 +8,12 @@
     "exactOptionalPropertyTypes": true,
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
-    "types": ["svelte", "@sveltejs/kit", "$app/types"],
+    "types": [
+      "svelte",
+      "@sveltejs/kit",
+      "@sveltejs/enhanced-img",
+      "$app/types"
+    ],
     "lib": ["dom", "dom.iterable", "esnext"]
   },
   "include": ["src/**/*"],

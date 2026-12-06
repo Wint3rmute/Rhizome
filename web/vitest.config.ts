@@ -6,6 +6,7 @@
 // shared plugins below.
 import { defineConfig } from "vitest/config";
 import { sveltekit } from "@sveltejs/kit/vite";
+import { enhancedImages } from "@sveltejs/enhanced-img";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
@@ -17,7 +18,7 @@ const dirname = import.meta.dirname;
 
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
-  plugins: [tailwindcss(), sveltekit(sveltekitConfig)],
+  plugins: [tailwindcss(), enhancedImages(), sveltekit(sveltekitConfig)],
   server: {
     fs: {
       allow: [".", "../crates/rhizome-wasm/pkg"],

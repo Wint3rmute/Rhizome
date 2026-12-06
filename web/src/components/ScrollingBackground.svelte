@@ -3,13 +3,14 @@
   // parent (which should be `relative` + `overflow-hidden`) and sits behind
   // whatever content is layered on top. The strip is rendered twice so the
   // -50% translate loops seamlessly.
-  // Import the screenshots directly so Vite processes them into hashed URLs
-  // that work regardless of the app's base path (local, GitHub Pages, and
-  // Storybook all resolve them correctly).
-  import bg1 from "../screenshots/background_1.png";
-  import bg2 from "../screenshots/background_2.png";
-  import bg3 from "../screenshots/background_3.png";
-  import bg4 from "../screenshots/background_4.png";
+  // Import the screenshots with `?enhanced` so @sveltejs/enhanced-img turns
+  // each PNG into AVIF + WebP + PNG variants at build time (served through a
+  // <picture>, with the PNG as the fallback) under hashed URLs that work
+  // regardless of the app's base path (local, GitHub Pages, and Storybook).
+  import bg1 from "../screenshots/background_1.png?enhanced";
+  import bg2 from "../screenshots/background_2.png?enhanced";
+  import bg3 from "../screenshots/background_3.png?enhanced";
+  import bg4 from "../screenshots/background_4.png?enhanced";
 
   const images = [bg1, bg2, bg3, bg4];
 
@@ -32,7 +33,7 @@
   <div class="scrolling-background flex h-full" style="width: {width}">
     {#each [0, 1] as _ (_)}
       {#each images as src (src)}
-        <img
+        <enhanced:img
           {src}
           alt=""
           class="h-full w-auto object-cover"

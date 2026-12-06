@@ -62,6 +62,7 @@
     "@storybook/addon-vitest": "^10.6.9",
     "@storybook/svelte": "^10.6.9",
     "@storybook/sveltekit": "^10.6.9",
+    "@sveltejs/enhanced-img": "^1.0.1",
     "@sveltejs/kit": "^3.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/d3-force": "^3.0.10",

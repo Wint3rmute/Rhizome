@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { sentrySvelteKit } from "@sentry/sveltekit/vite";
+import { enhancedImages } from "@sveltejs/enhanced-img";
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekitConfig } from "./sveltekit.config.ts";
 
@@ -45,6 +46,8 @@ export default defineConfig(({ mode }) => {
       // Before `sveltekit()`, as the Sentry docs require.
       sentrySvelteKit(sentry),
       tailwindcss(),
+      // Before `sveltekit()`: rewrites `<enhanced:img>` and `?enhanced` imports.
+      enhancedImages(),
       sveltekit(sveltekitConfig),
     ],
     server: {
