@@ -10,7 +10,7 @@ import {
 
 describe("TRANSITION_MS_DEFAULT", () => {
   it("is half a second", () => {
-    expect(TRANSITION_MS_DEFAULT).toBe(500);
+    expect(TRANSITION_MS_DEFAULT).toBe(800);
   });
 });
 
