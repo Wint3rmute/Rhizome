@@ -37,3 +37,7 @@ build-storybook.log
 /playwright-report
 /playwright/.cache
 /vrt-report
+
+# Tutorial capture bundles (`just tutorials`), rendered by `just videos`.
+/tutorial-captures
+/tutorials-report

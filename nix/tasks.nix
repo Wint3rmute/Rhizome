@@ -28,6 +28,15 @@ let
     export RHIZOME_VRT_FONTCONFIG_FILE="${fontsConf}"
   '';
 
+  # The shipped binary for browser runs against `rhizome web` (e2e,
+  # tutorials). CI passes a prebuilt one; locally it is built here.
+  rhizomeBin = ''
+    if [ -z "''${RHIZOME_BIN:-}" ]; then
+      RHIZOME_BIN="$(nix build --no-link --print-out-paths .#rhizome-server)/bin/rhizome"
+    fi
+    export RHIZOME_BIN
+  '';
+
   # Legacy `favicon.ico` (16/32/48 px) for browsers without SVG favicon
   # support: the black mark on a white rounded square, matching favicon.svg. Defines `render_favicon_ico <out.ico>`;
   # used by `assets`. Root-relative paths.
@@ -148,6 +157,9 @@ let
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
     media = [ imagemagick nodejs playwright-driver.browsers ffmpeg curl coreutils bash ];
     remotion = [ nodejs coreutils bash ];
+    tutorials = [ nodejs playwright-driver.browsers coreutils bash ];
+    "tutorials-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
+    videos = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
     serve = [ cargo rustc lld gcc coreutils bash ];
@@ -620,6 +632,61 @@ let
           --frame=239 --image-format=png "''${EXTRA[@]}"
         ffmpeg -y -i "$STILL_DIR/still.png" -vf scale=1920:-1 -q:v 3 \
           "renders/video/rhizome-remotion-social.jpg"
+      '';
+    };
+
+    # Records every video tutorial (web/tutorials/*.tutorial.ts) against the
+    # shipped binary, writing capture bundles to web/tutorial-captures/ and
+    # comparing each step's pre/post screenshot with its baseline in
+    # videos/<slug>/ (Git LFS). Extra args go to Playwright. CI runs this.
+    tutorials = write {
+      name = "tutorials";
+      runtimeInputs = taskInputs.tutorials;
+      text = ''
+        set -euo pipefail
+      '' + playwrightEnv + rhizomeBin + ''
+        cd web || exit 1
+        exec ${pkgs.nodejs}/bin/npm run test:tutorials -- "$@"
+      '';
+    };
+
+    # Same as `tutorials`, but re-baselines changed/new screenshots in
+    # videos/<slug>/. Review the diff before committing.
+    tutorials-accept = write {
+      name = "tutorials-accept";
+      runtimeInputs = taskInputs."tutorials-accept";
+      text = ''
+        set -euo pipefail
+      '' + playwrightEnv + rhizomeBin + ''
+        cd web || exit 1
+        exec ${pkgs.nodejs}/bin/npm run test:tutorials -- --update-snapshots=all "$@"
+      '';
+    };
+
+    # Records the tutorials (args go to Playwright, e.g.
+    # `--update-snapshots=all`), then renders each capture bundle with the
+    # Remotion `Tutorial` composition into videos/<slug>.mp4 (silent, Git
+    # LFS). Not run in CI: encodes are not byte-reproducible.
+    videos = write {
+      name = "videos";
+      runtimeInputs = taskInputs.videos;
+      text = ''
+        set -euo pipefail
+      '' + playwrightEnv + rhizomeBin + ''
+        (cd web && ${pkgs.nodejs}/bin/npm run test:tutorials -- "$@")
+        npm ci --prefix logo --ignore-scripts --no-audit --no-fund
+        public=logo/remotion/public/tutorial-captures
+        rm -rf "$public"
+        mkdir -p "$public"
+        cp -r web/tutorial-captures/. "$public"/
+        cd logo
+      '' + remotionBrowser + ''
+        for bundle in remotion/public/tutorial-captures/*/; do
+          slug=$(basename "$bundle")
+          npm run -s remotion:render -- Tutorial "../videos/$slug.mp4" \
+            --props="{\"capture\":\"tutorial-captures/$slug\"}" \
+            --muted --crf=20 "''${EXTRA[@]}"
+        done
       '';
     };
 
