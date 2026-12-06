@@ -183,7 +183,7 @@ dev: wasm
 storybook:
     nix run .#storybook
 
-# Starts Remotion Studio for the brand videos (logo/remotion/). If you're an AI, never use this. It will just hang forever.
+# Starts Remotion Studio for the brand videos (media/remotion/). If you're an AI, never use this. It will just hang forever.
 remotion:
     nix run .#remotion
 
@@ -202,17 +202,17 @@ remotion:
 serve: web-build
     nix run .#serve
 
-# Records every video tutorial (web/tutorials) against the shipped binary and
-# compares each step's pre/post screenshot with its baseline in videos/.
-# Extra args go to Playwright. See videos/README.md.
-tutorials *args: wasm
+# Records every video tutorial (media/tutorials) against the shipped binary and
+# compares each step's pre/post screenshot with its baseline in media/videos/.
+# Extra args go to Playwright. See media/videos/README.md.
+tutorials *args:
     nix run .#tutorials -- {{args}}
 
 # Same as `tutorials`, but re-baselines changed screenshots (review first!).
-tutorials-accept *args: wasm
+tutorials-accept *args:
     nix run .#tutorials-accept -- {{args}}
 
-# Records the tutorials, then renders videos/<slug>.mp4 with Remotion.
+# Records the tutorials, then renders media/videos/<slug>.mp4 with Remotion.
 # Extra args go to the recording, e.g. `just videos --update-snapshots=all`.
-videos *args: wasm
+videos *args:
     nix run .#videos -- {{args}}

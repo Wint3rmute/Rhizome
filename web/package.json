@@ -20,7 +20,6 @@
     "test:e2e": "playwright test",
     "test:vrt": "playwright test -c playwright.vrt.config.ts",
     "test:vrt:accept": "playwright test -c playwright.vrt.config.ts --update-snapshots=all",
-    "test:tutorials": "playwright test -c playwright.tutorials.config.ts",
     "storybook": "storybook dev --config-dir .storybook",
     "build-storybook": "svelte-kit sync && storybook build --config-dir .storybook --output-dir storybook-static",
     "lint": "svelte-kit sync && eslint . --cache --cache-location .eslintcache --cache-strategy content",

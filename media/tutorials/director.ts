@@ -1,6 +1,6 @@
 // The tutorial director: a small step vocabulary over Playwright that records
 // a capture bundle for the Remotion `Tutorial` composition
-// (logo/remotion/src/tutorial/). A tutorial script only says what to do and
+// (remotion/src/tutorial/). A tutorial script only says what to do and
 // what to tell the viewer; timing, cursor motion, highlights and framing are
 // the composition's job.
 //
@@ -14,15 +14,22 @@
 // One screencast covers the whole session; each step records when its action
 // started and when the app settled, so the composition can cut the clip.
 //
-// The bundle lands in web/tutorial-captures/<slug>/ (gitignored). The pre/post
-// screenshots are also compared against baselines in videos/<slug>/ (the VRT
-// part: `just tutorials-accept` re-baselines). Videos are never compared.
+// The bundle lands in remotion/public/tutorial-captures/<slug>/ (gitignored),
+// where the composition reads it. The pre/post screenshots are also compared
+// against baselines in videos/<slug>/ (the VRT part: `just tutorials-accept`
+// re-baselines). Videos are never compared.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "../e2e/fixtures";
+import { expect, type Locator, type Page, test } from "./server";
 
-/** Where capture bundles go; `just videos` renders them from here. */
-export const CAPTURE_DIR = join(import.meta.dirname, "..", "tutorial-captures");
+/** Where capture bundles go: the Remotion public dir, rendered from there. */
+export const CAPTURE_DIR = join(
+  import.meta.dirname,
+  "..",
+  "remotion",
+  "public",
+  "tutorial-captures",
+);
 
 /** The tutorial frame: a 1080p video, captured 1:1. */
 export const VIEWPORT = { width: 1920, height: 1080 } as const;
@@ -31,7 +38,7 @@ type Box = { x: number; y: number; width: number; height: number };
 
 type StepKind = "click" | "type" | "show";
 
-// Mirrored by logo/remotion/src/tutorial/manifest.ts; bump `version` on any
+// Mirrored by remotion/src/tutorial/manifest.ts; bump `version` on any
 // incompatible change.
 type ManifestStep = {
   kind: StepKind;

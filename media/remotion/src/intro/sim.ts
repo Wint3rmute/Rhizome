@@ -1,5 +1,5 @@
 // The intro's motion model, ported 1:1 from the retired headless-Chromium
-// pipeline (logo/src/intro.mjs). The organic network growth is kept, but it
+// pipeline (media/src/intro.mjs). The organic network growth is kept, but it
 // happens in a single spot: the mark grows, breathes and settles directly
 // at its lockup position — there is no slide across the frame.
 //

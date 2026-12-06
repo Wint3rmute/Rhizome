@@ -47,7 +47,7 @@ jobs:
 
       - name: Build the standalone brandbook
         run: |
-          git lfs pull --include='logo/renders/video/rhizome-intro-*.mp4' --exclude=''
+          git lfs pull --include='media/renders/video/rhizome-intro-*.mp4' --exclude=''
           nix run .#brandbook
 
       - uses: actions/upload-artifact@v7

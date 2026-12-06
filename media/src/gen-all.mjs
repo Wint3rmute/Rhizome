@@ -1,5 +1,5 @@
 // gen-all.mjs — regenerates every declaratively generated graphic (SVGs and
-// the web app's copies of them). Run via `npm run gen:all` from logo/; the
+// the web app's copies of them). Run via `npm run gen:all` from media/; the
 // `assets` Nix script wraps it and adds favicon.ico. Needs WORDMARK_FONT
 // (the Nix script exports it). Each generator is a pure function; this file
 // only decides what goes where.
@@ -38,7 +38,7 @@ for (const [suffix, fill] of [['', '#000'], ['-white', '#fff']]) {
 write('renders/molecule/construction-ref.svg', renderConstruction({ theme: 'light' }).svg);
 write('renders/molecule/construction-ref-dark.svg', renderConstruction({ theme: 'dark' }).svg);
 
-// The web build (nix `src = ./web`) cannot see logo/, so the navbar mark and
+// The web build (nix `src = ./web`) cannot see media/, so the navbar mark and
 // the favicon are written under web/.
 write('../web/assets/logo-mark.svg', blackMark.svg);
 write('../web/static/favicon.svg', renderFavicon({ markSvg: blackMark.svg, bounds: blackMark.bounds }));

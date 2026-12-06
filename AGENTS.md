@@ -23,13 +23,14 @@ get current project context.
 crates/              – source, split into subcrates
 web/                 – SvelteKit web application (the graphical frontend)
 examples/            – example systems
-videos/              – generated video tutorials + their screenshot baselines (videos/README.md)
 SPEC.md              – full specification (single file)
 SPEC/                – specification split by topic (cli.md, models.md, …)
 TASKS/TODO.md        – ordered implementation tasks
 TASKS/FINISHED.md    – completed tasks (most recent first)
 book/                – the Rhizome book
-logo/                – brand generators (src/) and their renders; see logo/README.md
+media/               – all image/video/vector media: logo + social generators (src/), Remotion
+                       compositions (remotion/), renders, brandbook, video tutorials
+                       (tutorials/ scripts, videos/ output); see media/README.md
 nix/                 – task scripts behind every `just` recipe (tasks.nix)
 .github/             – CI workflows
 .claude/skills/      – project skills (e.g. `steward` for driving a PR to green)
@@ -129,15 +130,15 @@ use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
 ## Generated files and Git LFS
 
 - **Never hand-edit generated assets.** `just media` regenerates all brand media
-  in order: the logo SVGs (mark and lockup in `logo/remotion/public/`,
-  construction drawing in `logo/renders/molecule/`), the web app's copies of
+  in order: the logo SVGs (mark and lockup in `media/remotion/public/`,
+  construction drawing in `media/renders/molecule/`), the web app's copies of
   the mark (`web/assets/logo-mark.svg`), the favicons (`web/static/favicon.svg`
-  and `favicon.ico`), the drone screenshots (`logo/remotion/public/drone-*.png`)
-  and the intro + social-preview videos (`logo/renders/video/`). Change
-  the generators in `logo/src/` or `nix/tasks.nix`, run `just media` and commit
+  and `favicon.ico`), the drone screenshots (`media/remotion/public/drone-*.png`)
+  and the intro + social-preview videos (`media/renders/video/`). Change
+  the generators in `media/src/` or `nix/tasks.nix`, run `just media` and commit
   the result. CI's `assets-verify` job fails if any SVG/favicon is stale. Generated graphics live under
-  `logo/renders/`; add new renders there and link to them rather than committing
-  duplicate copies. See `logo/README.md` for the brandbook and build commands.
+  `media/renders/`; add new renders there and link to them rather than committing
+  duplicate copies. See `media/README.md` for the brandbook and build commands.
 - **VRT screenshots and logo videos are Git LFS files** (`.gitattributes`). If
   the checkout has no LFS content they are small text pointers, and anything
   that reads them (`just media`, VRT) fails with errors like

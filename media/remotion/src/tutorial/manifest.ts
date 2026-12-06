@@ -1,4 +1,4 @@
-// The capture-bundle contract written by web/tutorials/director.ts. Keep the
+// The capture-bundle contract written by media/tutorials/director.ts. Keep the
 // two in step; bump `version` on any incompatible change.
 
 export type Box = { x: number; y: number; width: number; height: number };

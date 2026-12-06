@@ -25,7 +25,8 @@ into Remotion.
 
 ## Task — Bump Playwright to 1.65
 
-`@playwright/test` and `playwright` are at 1.64.1. The Nix-provided browsers
+`@playwright/test` and `playwright` are at 1.64.1 (in `web/package.json`, and
+`@playwright/test` again in `media/package.json` for the video tutorials). The Nix-provided browsers
 (`pkgs.playwright-driver.browsers`) must match the npm version, and
 `nix/tasks.nix` (`test-e2e`) fails fast on a mismatch. Bumping npm alone breaks
 e2e and VRT.

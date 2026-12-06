@@ -20,7 +20,7 @@ import {
 } from "./timeline";
 
 // A video tutorial rendered from a capture bundle recorded by
-// web/tutorials/director.ts. Silent by design: narration is subtitles.
+// media/tutorials/director.ts. Silent by design: narration is subtitles.
 //
 // Every step plays as: approach (the pre-action screenshot while a large
 // synthetic cursor glides to the target and a ring marks it), dwell (the

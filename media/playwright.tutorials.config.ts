@@ -1,10 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
-// Video tutorials (web/tutorials): each `*.tutorial.ts` drives the shipped
+// Video tutorials (tutorials/): each `*.tutorial.ts` drives the shipped
 // `rhizome web` binary (RHIZOME_BIN, fresh data dir per tutorial, see
-// e2e/fixtures.ts) and records a capture bundle for the Remotion `Tutorial`
-// composition. The pre/post screenshot of every step is compared against
-// its baseline in videos/<slug>/; the session video is never compared.
+// tutorials/server.ts) and records a capture bundle for the Remotion
+// `Tutorial` composition. The pre/post screenshot of every step is compared
+// against its baseline in videos/<slug>/; the session video is never
+// compared.
 // Run via `just tutorials` / `just tutorials-accept` / `just videos`.
 
 // Same pinned fonts as VRT, so the screenshots match across machines.
@@ -20,7 +21,7 @@ export default defineConfig({
   testDir: "./tutorials",
   testMatch: "*.tutorial.ts",
   outputDir: "./test-results/tutorials",
-  snapshotPathTemplate: "../videos/{arg}{ext}",
+  snapshotPathTemplate: "./videos/{arg}{ext}",
   retries: 0,
   fullyParallel: true,
   workers: process.env.CI ? 4 : undefined,
@@ -48,7 +49,7 @@ export default defineConfig({
     reducedMotion: "no-preference",
     launchOptions: {
       env: { ...process.env, FONTCONFIG_FILE: fontconfig },
-      // The VRT rasteriser flags (see playwright.vrt.config.ts).
+      // The VRT rasteriser flags (see web/playwright.vrt.config.ts).
       args: [
         "--disable-gpu",
         "--disable-gpu-compositing",
