@@ -31,6 +31,8 @@ struct AppState {
     data_dir: PathBuf,
     /// Who holds which project (proposal 0004).
     locks: LockManager,
+    /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
+    sentry: Option<sentry::Endpoint>,
 }
 
 /// Builds the complete axum router for the server.
@@ -38,6 +40,14 @@ struct AppState {
 /// Keep this as the single place that registers routes; the binary only
 /// binds a listener and hands it to [`axum::serve()`].
 pub fn app(data_dir: PathBuf) -> Router {
+    app_with_sentry(data_dir, None)
+}
+
+/// Like [`app`], with a Sentry endpoint.
+///
+/// Browser envelopes are forwarded to it (`RHIZOME_SENTRY_ENDPOINT`). With `None` they are only logged, so the same
+/// binary can be tested and shipped without tests reporting to Sentry.
+pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> Router {
     // One lock manager for the whole server: HTTP writes and MCP mutations
     // contend on the same per-project locks (proposal 0004).
     let locks = LockManager::new();
@@ -70,7 +80,11 @@ pub fn app(data_dir: PathBuf) -> Router {
         // TODO: auth (bearer token / OAuth 2.1) before exposing beyond localhost
         .nest_service("/mcp", mcp)
         .fallback(get(spa_fallback))
-        .with_state(AppState { data_dir, locks })
+        .with_state(AppState {
+            data_dir,
+            locks,
+            sentry,
+        })
 }
 
 /// Handles `GET /healthz`, used by orchestrators/tests to probe liveness.
@@ -85,12 +99,15 @@ const SENTRY_ENVELOPE_LIMIT: usize = 10 * 1024 * 1024;
 /// Tunnel endpoint the browser SDK posts envelopes to (`tunnel` option). The
 /// envelope is checked to belong to our Sentry project, then forwarded as-is;
 /// Sentry's status is passed back so the SDK can back off on rate limits.
-async fn sentry_tunnel(body: Bytes) -> Response {
-    if let Err(error) = sentry::check_envelope(&body) {
+async fn sentry_tunnel(State(state): State<AppState>, body: Bytes) -> Response {
+    let Some(endpoint) = &state.sentry else {
+        return sentry::log_payload(&body).into_response();
+    };
+    if let Err(error) = sentry::check_envelope(&body, endpoint) {
         tracing::warn!(%error, "rejected sentry envelope");
         return (StatusCode::BAD_REQUEST, error.to_string()).into_response();
     }
-    sentry::answer(sentry::forward(body).await).into_response()
+    sentry::answer(sentry::forward(endpoint, body).await).into_response()
 }
 
 /// The commit this binary was built from, injected by the build (see
@@ -572,7 +589,11 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
 ///
 /// Returns an error if the listener cannot bind to `addr` or if serving
 /// fails after bind.
-pub async fn run(addr: &str, data_dir: PathBuf) -> anyhow::Result<()> {
+pub async fn run(
+    addr: &str,
+    data_dir: PathBuf,
+    sentry: Option<sentry::Endpoint>,
+) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, data_dir = %data_dir.display(), "rhizome web listening");
 
@@ -582,7 +603,7 @@ pub async fn run(addr: &str, data_dir: PathBuf) -> anyhow::Result<()> {
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
     let shutdown = crate::signal::shutdown_signal();
-    axum::serve(listener, app(data_dir))
+    axum::serve(listener, app_with_sentry(data_dir, sentry))
         .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
@@ -599,6 +620,14 @@ mod tests {
 
     fn app_at(tmp: &tempfile::TempDir) -> Router {
         app(tmp.path().to_path_buf())
+    }
+
+    /// App with a Sentry endpoint configured, so envelopes are validated and
+    /// forwarded rather than only logged.
+    fn sentry_app(tmp: &tempfile::TempDir) -> Router {
+        let endpoint =
+            sentry::Endpoint::parse("https://o1.ingest.sentry.io/api/42/envelope/").unwrap();
+        app_with_sentry(tmp.path().to_path_buf(), Some(endpoint))
     }
 
     #[tokio::test]
@@ -735,7 +764,7 @@ mod tests {
     #[tokio::test]
     async fn sentry_tunnel_rejects_envelope_for_another_project() {
         let tmp = tempfile::tempdir().unwrap();
-        let response = app_at(&tmp)
+        let response = sentry_app(&tmp)
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -771,7 +800,7 @@ mod tests {
     async fn sentry_tunnel_accepts_envelope_larger_than_axum_default_limit() {
         let tmp = tempfile::tempdir().unwrap();
         let body = vec![b'x'; 3 * 1024 * 1024];
-        let response = app_at(&tmp)
+        let response = sentry_app(&tmp)
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -784,6 +813,24 @@ mod tests {
         // Past axum's 2 MB default, so the 10 MB route limit must let it through
         // to the handler, which rejects it as an invalid envelope.
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn sentry_tunnel_without_endpoint_logs_and_accepts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let response = app_at(&tmp)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/sentry")
+                    .body(Body::from(
+                        "{\"dsn\":\"https://key@o1.ingest.sentry.io/1\"}\n{}",
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[cfg(rhizome_has_embedded_assets)]

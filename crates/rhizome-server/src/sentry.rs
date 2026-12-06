@@ -2,8 +2,14 @@
 //!
 //! The browser SDK posts every envelope to `/api/sentry` (its `tunnel` option),
 //! so ad blockers see a same-origin request rather than one to Sentry's ingest
-//! host. This module checks that an envelope names the Sentry project this
-//! server reports to, then re-posts the untouched bytes to that project.
+//! host. Where the envelope goes is decided at runtime by the server's
+//! `RHIZOME_SENTRY_ENDPOINT` (the project's envelope URL, for example
+//! `https://<ingest-host>/api/<project-id>/envelope/`):
+//!
+//! - set: the envelope must name that project in its DSN, and is then
+//!   re-posted untouched to the endpoint;
+//! - unset (tests, local runs): the payload is only written to the server
+//!   log, and nothing leaves the machine.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,12 +18,41 @@ use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 
-/// Ingest host of the Sentry project browser events are forwarded to. Must
-/// match the DSN in `web/src/hooks.client.ts`.
-const INGEST_HOST: &str = "o4512171156045824.ingest.de.sentry.io";
+/// Where envelopes are forwarded.
+///
+/// The project's envelope URL, split into the parts an envelope's DSN must match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoint {
+    /// Full envelope URL the bytes are posted to.
+    url: String,
+    /// Ingest host the envelope DSN must name.
+    host: String,
+    /// Sentry project id the envelope DSN must name.
+    project: String,
+}
 
-/// Sentry project id that every forwarded envelope must name in its DSN.
-const PROJECT_ID: &str = "4512175383314512";
+impl Endpoint {
+    /// Parses an envelope URL of the form `https://host/api/<project>/envelope/`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the value is not a URL with a host and an `/api/<project>/`
+    /// path.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        let url = url::Url::parse(value).map_err(|e| format!("not a valid URL: {e}"))?;
+        let host = url.host_str().ok_or("URL has no host")?.to_owned();
+        let mut segments = url.path_segments().ok_or("URL has no path")?;
+        let project = match (segments.next(), segments.next()) {
+            (Some("api"), Some(project)) if !project.is_empty() => project.to_owned(),
+            _ => return Err("path must start with /api/<project-id>/".to_owned()),
+        };
+        Ok(Self {
+            url: url.to_string(),
+            host,
+            project,
+        })
+    }
+}
 
 /// Why an envelope was refused before it reached Sentry.
 #[derive(Debug, thiserror::Error)]
@@ -44,7 +79,7 @@ pub(crate) enum EnvelopeError {
 
 /// Checks that the envelope's header (its first line) carries a DSN for the
 /// configured Sentry project. The rest of the envelope is not inspected.
-pub(crate) fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
+pub(crate) fn check_envelope(envelope: &[u8], endpoint: &Endpoint) -> Result<(), EnvelopeError> {
     let header_line = envelope
         .split(|&byte| byte == b'\n')
         .next()
@@ -59,11 +94,11 @@ pub(crate) fn check_envelope(envelope: &[u8]) -> Result<(), EnvelopeError> {
     let dsn = url::Url::parse(dsn).map_err(EnvelopeError::InvalidDsn)?;
 
     let host = dsn.host_str().unwrap_or_default();
-    if host != INGEST_HOST {
+    if host != endpoint.host {
         return Err(EnvelopeError::ForeignHost(host.to_owned()));
     }
     let project = dsn.path().trim_matches('/');
-    if project != PROJECT_ID {
+    if project != endpoint.project {
         return Err(EnvelopeError::ForeignProject(project.to_owned()));
     }
     Ok(())
@@ -113,9 +148,26 @@ fn client() -> Result<reqwest::Client, reqwest::Error> {
 
 /// Posts the envelope to the configured project's Sentry endpoint and returns
 /// the status Sentry answered with (for example 200, or 429 when rate limited).
-pub(crate) async fn forward(envelope: Bytes) -> Result<reqwest::StatusCode, reqwest::Error> {
-    let upstream = format!("https://{INGEST_HOST}/api/{PROJECT_ID}/envelope/");
-    send(&client()?, &upstream, envelope).await
+pub(crate) async fn forward(
+    endpoint: &Endpoint,
+    envelope: Bytes,
+) -> Result<reqwest::StatusCode, reqwest::Error> {
+    send(&client()?, &endpoint.url, envelope).await
+}
+
+/// Longest payload written to the log; the rest is cut off.
+const LOG_LIMIT: usize = 8 * 1024;
+
+/// No endpoint is configured: log the payload instead of sending it.
+pub(crate) fn log_payload(envelope: &[u8]) -> StatusCode {
+    let shown = envelope.get(..LOG_LIMIT).unwrap_or(envelope);
+    tracing::info!(
+        bytes = envelope.len(),
+        truncated = envelope.len() > LOG_LIMIT,
+        payload = %String::from_utf8_lossy(shown),
+        "sentry envelope (no RHIZOME_SENTRY_ENDPOINT, not forwarded)"
+    );
+    StatusCode::OK
 }
 
 /// Posts `envelope` to `url`. Split from [`forward`] so tests can aim it at a
@@ -173,6 +225,27 @@ mod tests {
     use super::*;
 
     const VALID_DSN: &str = "https://c5757f769377fa9b99d42e5956213cbb@o4512171156045824.ingest.de.sentry.io/4512175383314512";
+
+    fn endpoint() -> Endpoint {
+        Endpoint::parse(
+            "https://o4512171156045824.ingest.de.sentry.io/api/4512175383314512/envelope/",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn endpoint_needs_a_project_path() {
+        assert!(Endpoint::parse("https://example.com/").is_err());
+        assert!(Endpoint::parse("nope").is_err());
+    }
+
+    #[test]
+    fn unconfigured_endpoint_logs_the_payload_and_answers_ok() {
+        let (status, logs) = capture_logs(|| log_payload(b"{\"dsn\":\"x\"}\n{}"));
+        assert_eq!(status, StatusCode::OK);
+        assert!(logs.contains("not forwarded"), "{logs}");
+        assert!(logs.contains("dsn"), "{logs}");
+    }
 
     fn envelope_with_dsn(dsn: &str) -> Vec<u8> {
         format!("{{\"dsn\":\"{dsn}\"}}\n{{}}\n{{}}").into_bytes()
@@ -289,13 +362,13 @@ mod tests {
 
     #[test]
     fn accepts_envelope_for_configured_project() {
-        assert!(check_envelope(&envelope_with_dsn(VALID_DSN)).is_ok());
+        assert!(check_envelope(&envelope_with_dsn(VALID_DSN), &endpoint()).is_ok());
     }
 
     #[test]
     fn rejects_empty_body() {
         assert!(matches!(
-            check_envelope(b""),
+            check_envelope(b"", &endpoint()),
             Err(EnvelopeError::MissingHeader)
         ));
     }
@@ -303,7 +376,7 @@ mod tests {
     #[test]
     fn rejects_header_that_is_not_json() {
         assert!(matches!(
-            check_envelope(b"not json\n{}"),
+            check_envelope(b"not json\n{}", &endpoint()),
             Err(EnvelopeError::InvalidHeader(_))
         ));
     }
@@ -311,7 +384,7 @@ mod tests {
     #[test]
     fn rejects_header_without_dsn() {
         assert!(matches!(
-            check_envelope(b"{\"event_id\":\"abc\"}\n{}"),
+            check_envelope(b"{\"event_id\":\"abc\"}\n{}", &endpoint()),
             Err(EnvelopeError::MissingDsn)
         ));
     }
@@ -319,7 +392,7 @@ mod tests {
     #[test]
     fn rejects_dsn_that_is_not_a_url() {
         assert!(matches!(
-            check_envelope(&envelope_with_dsn("not a dsn")),
+            check_envelope(&envelope_with_dsn("not a dsn"), &endpoint()),
             Err(EnvelopeError::InvalidDsn(_))
         ));
     }
@@ -327,7 +400,7 @@ mod tests {
     #[test]
     fn rejects_dsn_for_another_host() {
         let dsn = "https://key@o1.ingest.sentry.io/4512175383314512";
-        match check_envelope(&envelope_with_dsn(dsn)) {
+        match check_envelope(&envelope_with_dsn(dsn), &endpoint()) {
             Err(EnvelopeError::ForeignHost(host)) => assert_eq!(host, "o1.ingest.sentry.io"),
             other => panic!("expected ForeignHost, got {other:?}"),
         }
@@ -336,7 +409,7 @@ mod tests {
     #[test]
     fn rejects_dsn_for_another_project() {
         let dsn = "https://key@o4512171156045824.ingest.de.sentry.io/999";
-        match check_envelope(&envelope_with_dsn(dsn)) {
+        match check_envelope(&envelope_with_dsn(dsn), &endpoint()) {
             Err(EnvelopeError::ForeignProject(project)) => assert_eq!(project, "999"),
             other => panic!("expected ForeignProject, got {other:?}"),
         }
