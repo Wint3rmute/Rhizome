@@ -103,23 +103,32 @@ async function pinViewportHeight(page: Page): Promise<void> {
   });
 }
 
-// Waits until the page's scrollable size *and* the canvas box stop changing.
+// Waits until the page's scrollable size *and* every canvas stop changing.
 // Pinning the height re-lays out the page, and a canvas story refits itself
 // (`zoomToFill`) to the new box, so capturing straight away would race that —
 // two consecutive identical samples, a frame apart, is enough; the loop is
 // bounded so a permanently animating story still gets captured.
+//
+// Every rendered SVG counts, not just the first: in many stories the first is
+// a 16px icon, not the diagram. And the viewBox counts, not just the box: a
+// refit moves the diagram's camera (its viewBox) inside an unchanged box, and
+// a sub-pixel camera step shifts label anti-aliasing while crisp-edged
+// strokes stay put — a 1-pixel diff that depends on load timing.
 async function waitForStableLayout(page: Page): Promise<void> {
   let previous = "";
   let stable = 0;
   for (let attempt = 0; attempt < 20; attempt++) {
     const current = await page.evaluate(() => {
       const root = document.documentElement;
-      const svg = document.querySelector("svg");
-      const box = svg?.getBoundingClientRect();
-      return (
-        `${root.scrollWidth}x${root.scrollHeight}:` +
-        `${box?.width ?? 0}x${box?.height ?? 0}`
-      );
+      const canvases = [...document.querySelectorAll("svg")]
+        .map((svg) => {
+          const box = svg.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) return null;
+          const viewBox = svg.getAttribute("viewBox") ?? "";
+          return `${box.width}x${box.height}@${viewBox}`;
+        })
+        .filter((s) => s !== null);
+      return `${root.scrollWidth}x${root.scrollHeight}:${canvases.join(";")}`;
     });
     stable = current === previous ? stable + 1 : 0;
     if (stable >= 2) return;
