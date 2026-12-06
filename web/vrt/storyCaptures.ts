@@ -97,7 +97,14 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     // leaving 1 pixel past the threshold. Tolerate that, not a real change.
     maxDiffPixels: 2,
   },
-  "pages-landing--mobile-stacks": { themes: ALL },
+  "pages-landing--mobile-stacks": {
+    themes: ALL,
+    // Chrome rasterizes the faded background diagram's edge strokes one of
+    // two ways at the viewport's left and right edges (a few dozen pixels,
+    // nowhere near the content), with the same DOM and fonts. Tolerate that,
+    // not a real change.
+    maxDiffPixels: 100,
+  },
   "pages-landing--no-projects": {
     themes: ALL,
     hide: scrollingBackdrop,
