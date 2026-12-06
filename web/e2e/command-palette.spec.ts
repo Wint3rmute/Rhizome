@@ -240,7 +240,9 @@ test("choosing a command switches page", async ({ page }) => {
 
   await page.keyboard.type("inventory");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`/projects/${id}/inventory`);
+  // Inventory opens its first entity (the new project's only system) and
+  // names it in the address bar, so the bare path is only a passing state.
+  await expect(page).toHaveURL(`/projects/${id}/inventory/main`);
   // Selecting a row closes the palette — otherwise it would still be up on
   // the page it just navigated to.
   await expect(palette).toHaveCount(0);
