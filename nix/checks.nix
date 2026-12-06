@@ -1,5 +1,6 @@
 {
   cacert,
+  cargo-machete,
   craneLib,
   src,
 }:
@@ -30,6 +31,26 @@ let
   };
 in
 {
+  fmt = craneLib.cargoFmt { inherit (commonArgs) pname version src; };
+
+  # Unused dependencies: source-based, so it needs no compilation.
+  machete = craneLib.mkCargoDerivation {
+    inherit (commonArgs) pname version src;
+    cargoArtifacts = null;
+    doInstallCargoArtifacts = false;
+    nativeBuildInputs = [ cargo-machete ];
+    buildPhaseCargoCommand = "cargo-machete";
+    installPhaseCommand = "mkdir -p $out";
+  };
+
+  doc = craneLib.cargoDoc (
+    commonArgs
+    // {
+      inherit cargoArtifacts;
+      cargoDocExtraArgs = "--no-deps --all";
+    }
+  );
+
   clippy = craneLib.cargoClippy (
     commonArgs
     // {
