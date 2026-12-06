@@ -23,6 +23,7 @@ get current project context.
 crates/              – source, split into subcrates
 web/                 – SvelteKit web application (the graphical frontend)
 examples/            – example systems
+videos/              – generated video tutorials + their screenshot baselines (videos/README.md)
 SPEC.md              – full specification (single file)
 SPEC/                – specification split by topic (cli.md, models.md, …)
 TASKS/TODO.md        – ordered implementation tasks
