@@ -32,16 +32,20 @@ jobs:
           # unaffected.
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
-      # Swatinem/rust-cache persists workspace target/, which lives outside
-      # /nix/store and is therefore not covered by the Nix cache.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "rust"
-          cmd-format: nix develop -c {0}
-
-      # `lint-rust` covers fmt --check + clippy + cargo doc, each with only
-      # the Rust toolchain (no Node/browsers/mdbook).
-      - run: nix run .#lint-rust
+      # fmt, machete, doc, clippy, nextest and doctests are crane derivations
+      # (nix/checks.nix) sharing one dependency build, so they are cached in
+      # /nix/store like everything else and a change rebuilds only workspace
+      # crates. They use the same dev-profile settings as `just lint` /
+      # `just test`.
+      - run: >
+          nix build -L --no-link
+          .#checks.x86_64-linux.fmt
+          .#checks.x86_64-linux.machete
+          .#checks.x86_64-linux.doc
+          .#checks.x86_64-linux.clippy
+          .#checks.x86_64-linux.nextest
+          .#checks.x86_64-linux.doctest
+      # Coverage still runs in the working tree (cargo-llvm-cov, uncached).
       # Single instrumented pass: runs all tests (incl. doctests) + writes
       # lcov + enforces the 80% line-coverage gate. rhizome-wasm is excluded
       # (wasm cdylib, no host tests) and crates/*/tests are not counted as
