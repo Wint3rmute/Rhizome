@@ -40,7 +40,7 @@ for (const path of ["/", "/projects"]) {
       await page.keyboard.press("Control+k");
       await expect(palette).toBeVisible({ timeout: 500 });
     }).toPass();
-    await option("Open project e2e-root-palette").click();
+    await option("Open Project: e2e-root-palette").click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview`));
   });
 }
@@ -54,7 +54,7 @@ test("a project's palette offers Go to Projects", async ({ page }) => {
   }).toPass();
   await expect(
     page.getByTestId(PALETTE).getByTestId("command-palette-option").filter({
-      hasText: "Open project",
+      hasText: "Open Project:",
     }),
   ).toHaveCount(0);
   await page

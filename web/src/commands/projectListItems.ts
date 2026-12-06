@@ -23,7 +23,7 @@ export function projectListItems(
   return [
     ...projects.map<PaletteItem>((project) => ({
       id: `command:project:open:${project.id}`,
-      label: `Open project ${project.name}`,
+      label: `Open Project: ${project.name}`,
       icon: resolveIcon("folder-open"),
       group: PROJECTS_GROUP,
       hint: "open project",
