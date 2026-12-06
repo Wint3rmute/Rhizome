@@ -82,7 +82,7 @@ jobs:
       - run: nix run .#audit
 
   # The production server (`.#rhizome-server`) is built once per run, by the
-  # `build` job in frontend.yml, which hands it to e2e as an artifact.
+  # `app-build` job in frontend.yml, which hands it to `app-e2e` as an artifact.
 
 permissions:
   contents: read
