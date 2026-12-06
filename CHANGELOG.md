@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: highlight the lock icon in the bottom bar while the project is locked
 - **web**: show the lock holder's name in monospace and set the popup's footer apart
 - **web**: move the project lock to the bottom bar as a spinning lock toggle
 - **web**: rename protocols from the Inventory
