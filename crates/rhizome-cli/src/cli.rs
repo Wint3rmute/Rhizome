@@ -94,6 +94,10 @@ pub enum Command {
         /// Directory holding one sub-directory per project.
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
         data_dir: PathBuf,
+        /// Sentry envelope URL (`https://<host>/api/<project>/envelope/`) that
+        /// browser events are forwarded to. Unset: events are only logged.
+        #[arg(long, env = "RHIZOME_SENTRY_ENDPOINT", value_parser = rhizome_server::sentry::Endpoint::parse)]
+        sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
     },
     /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
     Lsp,
@@ -540,8 +544,13 @@ fn unified_diff(filename: &str, old: &str, new: &str) -> String {
 /// Dispatch to the appropriate pipeline based on the parsed CLI command.
 #[must_use]
 pub fn run(cli: &Cli) -> i32 {
-    if let Some(Command::Web { addr, data_dir }) = &cli.command {
-        return run_web(addr, data_dir);
+    if let Some(Command::Web {
+        addr,
+        data_dir,
+        sentry_endpoint,
+    }) = &cli.command
+    {
+        return run_web(addr, data_dir, sentry_endpoint.clone());
     }
     if matches!(cli.command, Some(Command::Lsp)) {
         return run_lsp(cli);
@@ -577,7 +586,11 @@ fn run_lsp(cli: &Cli) -> i32 {
 }
 
 /// Run the HTTP server (the `rhizome web` subcommand).
-fn run_web(addr: &str, data_dir: &Path) -> i32 {
+fn run_web(
+    addr: &str,
+    data_dir: &Path,
+    sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
+) -> i32 {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(err) => {
@@ -586,7 +599,11 @@ fn run_web(addr: &str, data_dir: &Path) -> i32 {
         }
     };
 
-    match runtime.block_on(rhizome_server::server::run(addr, data_dir.to_path_buf())) {
+    match runtime.block_on(rhizome_server::server::run(
+        addr,
+        data_dir.to_path_buf(),
+        sentry_endpoint,
+    )) {
         Ok(()) => 0,
         Err(err) => {
             tracing::error!(%err, "server exited with an error");
@@ -812,14 +829,14 @@ mod tests {
     #[test]
     fn parse_web_subcommand() {
         let cli = parse_args(&["web"]);
-        let Some(Command::Web { addr, data_dir }) = &cli.command else {
+        let Some(Command::Web { addr, data_dir, .. }) = &cli.command else {
             panic!("expected Web subcommand");
         };
         assert_eq!(addr, "127.0.0.1:3000");
         assert_eq!(data_dir, &PathBuf::from("rhizome-data"));
 
         let cli = parse_args(&["web", "--addr", "0.0.0.0:8080", "--data-dir", "/data"]);
-        let Some(Command::Web { addr, data_dir }) = &cli.command else {
+        let Some(Command::Web { addr, data_dir, .. }) = &cli.command else {
             panic!("expected Web subcommand");
         };
         assert_eq!(addr, "0.0.0.0:8080");

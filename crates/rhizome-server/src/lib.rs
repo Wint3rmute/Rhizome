@@ -30,4 +30,4 @@ pub mod storage;
 pub mod locks;
 
 /// Forwarding of browser Sentry envelopes to Sentry.
-mod sentry;
+pub mod sentry;

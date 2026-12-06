@@ -8,6 +8,7 @@ primary_region = 'fra'
 
 [env]
   RHIZOME_ADDR = '0.0.0.0:8080'
+  RHIZOME_SENTRY_ENDPOINT = 'https://o4512171156045824.ingest.de.sentry.io/api/4512175383314512/envelope/'
   RUST_LOG = 'info'
 
 [[mounts]]
