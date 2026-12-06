@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **core**: warn about systems missing documentation, not just components
 - **web**: fade leaving diagram entities out first, arriving ones in last
 - **web**: add a Warning level heading to the bottom bar level popup
 - **web**: highlight the lock icon in the bottom bar while the project is locked
