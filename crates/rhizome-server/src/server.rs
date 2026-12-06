@@ -102,7 +102,7 @@ const GIT_SHA: &str = match option_env!("RHIZOME_GIT_SHA") {
 
 /// Release tag this binary was built from, if any (see `nix/backend.nix`).
 /// Empty for untagged commits and local builds; CI tag builds inject it via
-/// `RHIZOME_GIT_TAG` (see `flake.nix` and `.github/workflows/docker.yml`).
+/// `RHIZOME_GIT_TAG` (see `flake.nix` and `.github/workflows/app.yml`).
 const GIT_TAG: &str = match option_env!("RHIZOME_GIT_TAG") {
     Some(tag) => tag,
     None => "",

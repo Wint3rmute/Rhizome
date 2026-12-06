@@ -3,13 +3,18 @@ name: app
 on:
   push:
     branches: [main, master]
+    # Version tags (bare semver per cz.toml) go through the same pipeline as
+    # main: build, e2e, then the image is pushed. Tags never deploy.
+    tags: ['*']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels stale PR/branch runs, but never a main or tag run:
+  # those end in an image push/deploy that must not be cut off half way.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 # Toolchains come from flake.nix (pinned via flake.lock): jobs install Nix,
 # warm /nix/store from cache, then run either a Nix derivation or a runnable
@@ -88,7 +93,15 @@ jobs:
 
       # The binary links against store paths, so its whole closure travels.
       - run: |
-          nix build .#rhizome-server
+          # Tag pushes bake the release tag into the binary (shown in the UI
+          # via `/api/version`): the flake reads `RHIZOME_GIT_TAG`, which needs
+          # `--impure`. The image job below builds with the same inputs, so it
+          # ships the very binary e2e tested.
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure .#rhizome-server
+          else
+            nix build .#rhizome-server
+          fi
           nix copy --to file://$PWD/server-closure ./result
           readlink -f result > server-closure/out-path
 
@@ -266,3 +279,100 @@ jobs:
 
 permissions:
   contents: read
+
+  # Container image (nix/docker.nix) pushed to ghcr.io, then deployed to Fly.io.
+  # Replaces the former docker.yml: the image now ships only after e2e passed
+  # on the same binary.
+  image:
+    # Only main and version tags ship; both wait for the e2e suite.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    needs: e2e
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses — the login's transient
+          # failures were stalling every job for 10-15s before continuing
+          # anyway. The /nix/store caching (magic-nix-cache-action) is
+          # unaffected.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      # `.#rhizome-docker` wraps the same `rhizome-server` derivation the
+      # `build` job produced and `e2e` tested (identical inputs, so it comes
+      # straight from the Nix cache). Tag pushes use the same `--impure`
+      # `RHIZOME_GIT_TAG` build as there.
+      - name: Build the image
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure .#rhizome-docker
+          else
+            nix build .#rhizome-docker
+          fi
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for the image
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # `latest` is published from the default branch only, so a
+          # feature-branch build can never overwrite what production pulls.
+          # The short sha and date stamp are applied to every build, which
+          # keeps any pushed image traceable. A version git tag (e.g. `0.6.0`)
+          # is published verbatim as an image tag; tag pushes never touch
+          # `latest` (`is_default_branch` is false for tags).
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=short
+            type=raw,value={{ date 'YYYYMMDD-HHmmss' }}
+
+      # The Nix image arrives as a docker-archive tarball whose only tag is the
+      # derivation's own name (`rhizome:latest`), so it is loaded first and the
+      # metadata tags above are applied by hand — `docker/build-push-action`
+      # used to do that from the Dockerfile.
+      - name: Load, tag and push the image
+        run: |
+          docker load -i result
+          printf '%s\n' "${{ steps.meta.outputs.tags }}" | while IFS= read -r tag; do
+            docker tag rhizome:latest "$tag"
+            docker push "$tag"
+          done
+
+  deploy:
+    # Only the default branch deploys: feature-branch builds are pushed for
+    # inspection but must never reach production.
+    if: github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-latest
+    # Never cancelled once started, even if a newer push queues behind it.
+    concurrency:
+      group: fly-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      # Deploys the image the image job pushed. The `sha-<short>` tag is
+      # produced by docker/metadata-action's `type=sha,format=short` rule above.
+      # The repository must be lowercased: ghcr and Fly reject uppercase image
+      # references (`github.repository` keeps the owner's casing).
+      - name: Deploy to Fly.io
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA::7}"
+          flyctl deploy --app rhizome --image "$image"
