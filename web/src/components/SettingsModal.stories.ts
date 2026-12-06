@@ -57,7 +57,7 @@ function resetSettings(): void {
     document.head.append(meta);
   }
   setWarningLevel("component");
-  setTransitionMs(500);
+  setTransitionMs(800);
   setUndoTransitionMs(250);
   localStorage.clear();
 }
@@ -143,12 +143,12 @@ export const ResetRestoresTransitionTime: Story = {
     await expect(reset).toBeEnabled();
     await userEvent.click(reset);
 
-    await expect(input).toHaveValue("500");
+    await expect(input).toHaveValue("800");
     await expect(
       canvas.getByTestId("settings-transition-value"),
-    ).toHaveTextContent("500 ms");
+    ).toHaveTextContent("800 ms");
     await expect(reset).toBeDisabled();
-    await expect(stored("RHIZOME_TRANSITION_MS")).toBe("500");
+    await expect(stored("RHIZOME_TRANSITION_MS")).toBe("800");
   },
 };
 

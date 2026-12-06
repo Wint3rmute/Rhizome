@@ -7,7 +7,7 @@
 // undo/redo or remote edit (the nodes move within the view), which reads
 // better quicker. Both share the range and the parsing below.
 export const TRANSITION_MS_STORAGE_KEY = "RHIZOME_TRANSITION_MS";
-export const TRANSITION_MS_DEFAULT = 500;
+export const TRANSITION_MS_DEFAULT = 800;
 export const UNDO_TRANSITION_MS_STORAGE_KEY = "RHIZOME_UNDO_TRANSITION_MS";
 export const UNDO_TRANSITION_MS_DEFAULT = 250;
 export const TRANSITION_MS_MIN = 0;
