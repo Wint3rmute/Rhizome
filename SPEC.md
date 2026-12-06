@@ -654,7 +654,7 @@ or validated and emits no diagnostics.
 
 ### 2.11 `docs/` Folder
 
-Markdown files under `docs/` document components (`docs/plane.md` ↔ `component "plane"`, matched by label). The compiler checks their presence: a definition without a matching doc file emits a `W018` warning (see `SPEC/diagnostics/W018.md`). Doc content itself is never parsed — only the filename matters.
+Markdown files under `docs/` document components and systems (`docs/plane.md` ↔ `component "plane"` or `system "plane"`, matched by label). The compiler checks their presence: a component definition or system without a matching doc file emits a `W018` warning (see `SPEC/diagnostics/W018.md`). Doc content itself is never parsed — only the filename matters.
 
 ---
 
