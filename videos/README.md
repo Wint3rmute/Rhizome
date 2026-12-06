@@ -25,7 +25,9 @@ current with the UI. Nothing here is edited by hand.
 3. **Composition** (`logo/remotion/src/tutorial/`): the Remotion `Tutorial`
    composition turns a bundle into a video. Each step plays as the pre
    screenshot while a large synthetic cursor glides to the target and a ring
-   marks it, a click ripple, the real session footage of the action, and the
+   marks it, a one-second pause on the target before the click (with a
+   ripple), the first half of the real session footage of the action (the
+   second half is only the recorder waiting for the app to settle), and the
    post screenshot held long enough to read the subtitle. `show` steps point
    at the target with an arrow. Timing comes from the capture and from the
    narration length (15 characters per second).
