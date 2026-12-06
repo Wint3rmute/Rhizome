@@ -11,8 +11,14 @@ const INTRO = 2 * FPS;
 const OUTRO = 1.5 * FPS;
 /** Cursor travel to the target, over the pre-action screenshot. */
 const APPROACH = Math.round(0.8 * FPS);
-/** Press: cursor rests on the target, ripple starts. */
-const PRESS = Math.round(0.2 * FPS);
+/** Dwell: the cursor rests on the target before it clicks. */
+const DWELL = 1 * FPS;
+/**
+ * Share of the recorded action that is played. The recorder waits for the
+ * app to settle with some margin, so the second half is static; the hold on
+ * the post-action screenshot covers it.
+ */
+const CLIP_SHARE = 0.5;
 /** Comfortable subtitle reading speed (characters per second). */
 const READ_CPS = 15;
 const MIN_HOLD = Math.round(0.8 * FPS);
@@ -24,7 +30,8 @@ export type StepTiming = {
   /** Absolute start frame of the step. */
   from: number;
   approach: number;
-  press: number;
+  /** Frames the cursor rests on the target; it clicks at the end. */
+  dwell: number;
   /** Frames of session video played for the action. */
   clip: number;
   /** Frames the post-action screenshot is held. */
@@ -56,23 +63,25 @@ export function buildTimeline(manifest: Manifest): Timeline {
     const cursorTo = target ? center(target) : cursor;
     const acts = step.kind !== "show";
     const approach = acts ? APPROACH : Math.round(APPROACH / 2);
-    const press = acts ? PRESS : 0;
+    const dwell = acts ? DWELL : 0;
     const clip = acts
       ? Math.max(
           1,
-          Math.round(((step.settledMs - step.actionStartMs) / 1000) * FPS),
+          Math.round(
+            ((step.settledMs - step.actionStartMs) / 1000) * FPS * CLIP_SHARE,
+          ),
         )
       : 0;
     const read = Math.round((step.say.length / READ_CPS) * FPS);
-    const hold = Math.max(MIN_HOLD, read - approach - press - clip);
+    const hold = Math.max(MIN_HOLD, read - approach - dwell - clip);
     const timing: StepTiming = {
       step,
       from,
       approach,
-      press,
+      dwell,
       clip,
       hold,
-      duration: approach + press + clip + hold,
+      duration: approach + dwell + clip + hold,
       cursorFrom: cursor,
       cursorTo,
     };
