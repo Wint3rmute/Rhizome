@@ -71,6 +71,7 @@ describe("blendScenes", () => {
       scene(),
       scene({ nodes: [node("new", 10, 20)] }),
       0.5,
+      0.8,
     );
     expect(mid.nodes[0]?.box).toMatchObject({ x: 10, y: 20 });
     expect(mid.nodes[0]?.opacity).toBe(0.5);
@@ -81,9 +82,10 @@ describe("blendScenes", () => {
       scene({ nodes: [node("old", 4, 8)] }),
       scene(),
       0.25,
+      0.2,
     );
     expect(mid.nodes).toHaveLength(1);
-    expect(mid.nodes[0]?.opacity).toBeCloseTo(0.75);
+    expect(mid.nodes[0]?.opacity).toBeCloseTo(0.5);
   });
 
   it("keeps ports on matched nodes and lerps same-side offsets", () => {
@@ -250,11 +252,11 @@ describe("blendScenes", () => {
     const fresh = node("fresh", 200, 200, { index: 3 });
     const from = scene({ nodes: [a, b, gone], edges });
     const to = scene({ nodes: [a, b, fresh], edges });
-    const mid = blendScenes(from, to, 0.25);
+    const mid = blendScenes(from, to, 0.25, 0.2);
     expect(mid.edges.map((e) => [e.id, e.opacity])).toEqual([
       ["stay", 1],
-      ["leave", 0.75],
-      ["arrive", 0.25],
+      ["leave", 0.5],
+      ["arrive", 0],
     ]);
   });
 
@@ -359,13 +361,13 @@ describe("blendScenes", () => {
         },
       ],
     });
-    const mid = blendScenes(from, to, 0.5);
+    const mid = blendScenes(from, to, 0.5, 0.2);
     expect(mid.notes.map((note) => note.id)).toEqual([
       "out:note-0",
       "in:note-0",
     ]);
     expect(mid.notes[0]).toMatchObject({ text: "old", x: 0, opacity: 0.5 });
-    expect(mid.notes[1]).toMatchObject({ text: "new", x: 40, opacity: 0.5 });
+    expect(mid.notes[1]).toMatchObject({ text: "new", x: 40, opacity: 0 });
   });
 });
 

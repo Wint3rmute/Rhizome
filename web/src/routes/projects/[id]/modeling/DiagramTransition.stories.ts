@@ -52,7 +52,13 @@ function viewScene(boxes: Record<number, DiagramStaticBox>) {
 
 export const LabelsHalfwayThroughViewSwitch: Story = {
   args: {
-    scene: blendScenes(viewScene(overviewBoxes), viewScene(mainBoxes), 0.5),
+    scene: blendScenes(
+      viewScene(overviewBoxes),
+      viewScene(mainBoxes),
+      0.5,
+      // Linear time 80%: the arriving children are half faded in.
+      0.8,
+    ),
     width: 1140,
     height: 660,
     viewBox: "-40 -40 760 440",
