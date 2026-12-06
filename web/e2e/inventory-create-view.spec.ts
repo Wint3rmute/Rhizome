@@ -34,8 +34,19 @@ test("inventory creates and opens a component-specific view", async ({
   await modal.locator("#new-comp-name").fill("e2e-widget");
   await modal.getByRole("button", { name: "Create Definition" }).click();
   await expect(modal).toBeHidden();
+  // The server build creates asynchronously and selects the new node when
+  // it lands. Wait for it, or the following goto can overtake the save
+  // and lose the edit.
+  await expect(
+    page
+      .getByTestId("diagram-canvas")
+      .getByText("e2e-widget", { exact: true })
+      .first(),
+  ).toBeVisible();
 
   await page.goto(`/projects/${id}/inventory`);
+  // Systems open by default; the definition lives on the Components tab.
+  await page.getByRole("tab", { name: "Components" }).click();
   await page.getByText("e2e-widget").first().click();
   const emptyState = page.getByTestId("inventory-empty-diagram");
   await expect(emptyState).toBeVisible();
@@ -53,6 +64,7 @@ test("inventory creates and opens a component-specific view", async ({
 
   // Back in Inventory the empty state is gone: the view loads as a preview.
   await page.goto(`/projects/${id}/inventory`);
+  await page.getByRole("tab", { name: "Components" }).click();
   await page.getByText("e2e-widget").first().click();
   await expect(page.getByTestId("inventory-empty-diagram")).toBeHidden();
 });

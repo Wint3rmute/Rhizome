@@ -788,6 +788,8 @@ export const PanesHideAndRestore: Story = {
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // Systems open by default; the battery definition lives on Components.
+    await userEvent.click(canvas.getByRole("tab", { name: "Components" }));
     const search = await canvas.findByLabelText("Search inventory");
     await userEvent.type(search, "battery");
     await expect(search).toHaveValue("battery");
