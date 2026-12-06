@@ -488,9 +488,13 @@ export const LockedProject: Story = {
     canvasElement.style.background = "var(--color-base-200)";
     const badge = await canvas.findByTestId("lock-badge");
     await userEvent.click(within(badge).getByRole("button"));
-    await expect(
-      await canvas.findByText(/Locked by bob-the-builder/),
-    ).toBeVisible();
+    // The holder's name is its own (mono) span inside the heading.
+    const holder = await canvas.findByText(
+      "bob-the-builder@construction-site.example.com",
+    );
+    // daisyUI fades the popup in (visibility + opacity transition), so wait
+    // for it rather than asserting on the first frame after the click.
+    await waitFor(() => expect(holder).toBeVisible());
     // Someone else's lock cannot be freed here: no unlock affordance.
     await expect(
       canvas.queryByRole("button", { name: "Unlock" }),
