@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **server**: serve an auto-generated /llms.txt for LLM clients
 - **web**: fade leaving diagram entities out first, arriving ones in last
 - **web**: add a Warning level heading to the bottom bar level popup
 - **web**: highlight the lock icon in the bottom bar while the project is locked
