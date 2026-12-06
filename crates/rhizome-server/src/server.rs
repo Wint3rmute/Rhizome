@@ -22,7 +22,7 @@ use serde_json::Value;
 use crate::assets::StaticAssets;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, LockManager};
 use crate::mcp::RhizomeMcp;
-use crate::{sentry, storage};
+use crate::{llms, sentry, storage};
 
 /// Shared axum state: the data dir plus the in-memory project locks.
 #[derive(Clone)]
@@ -66,6 +66,7 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
     Router::new()
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
+        .route("/llms.txt", get(llms_txt))
         .route("/api/vfs", get(get_vfs).put(put_vfs_gone))
         .route("/api/projects/{id}/state", get(project_state))
         .route("/api/projects/{id}/lock", post(acquire_lock))
@@ -85,6 +86,18 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
             locks,
             sentry,
         })
+}
+
+/// Handles `GET /llms.txt`: the generated index for LLM clients.
+async fn llms_txt() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        llms::render(),
+    )
+        .into_response()
 }
 
 /// Handles `GET /healthz`, used by orchestrators/tests to probe liveness.
@@ -708,6 +721,26 @@ mod tests {
             assert_eq!(response.status(), StatusCode::OK, "uri: {uri}");
             assert_content_type(&response, "text/html");
         }
+    }
+
+    #[tokio::test]
+    async fn llms_txt_is_served_as_plain_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        let response = app_at(&tmp)
+            .oneshot(Request::get("/llms.txt").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/plain; charset=utf-8"
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.starts_with("# Rhizome"));
+        assert!(text.contains("`fetch_projects`"));
     }
 
     #[tokio::test]
