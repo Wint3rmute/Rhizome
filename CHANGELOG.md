@@ -24,6 +24,7 @@
 
 ### Fix
 
+- **server**: stop test runs from reporting errors to Sentry
 - **web**: keep edits made just before reloading or leaving the page
 - **web**: make quick repeated t/b/c/f presses on a node each take effect
 - **web**: show code in dialogs with the same inline-code look as documentation
