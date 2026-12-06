@@ -169,6 +169,8 @@ test("inventory keeps the inspected entity in the URL path", async ({
   await createDefinition(page, "e2e-beta");
 
   await page.goto(`/projects/${id}/inventory`);
+  // Systems open by default; the definitions live on the Components tab.
+  await page.getByRole("tab", { name: "Components" }).click();
   // Nothing in the path yet: the first entity is opened and written back, so
   // the address bar is shareable from the first paint.
   await expect(page).toHaveURL(
