@@ -45,14 +45,16 @@ jobs:
           .#checks.x86_64-linux.clippy
           .#checks.x86_64-linux.nextest
           .#checks.x86_64-linux.doctest
-      # Coverage still runs in the working tree (cargo-llvm-cov, uncached).
-      # Single instrumented pass: runs all tests (incl. doctests) + writes
-      # lcov + enforces the 80% line-coverage gate. rhizome-wasm is excluded
-      # (wasm cdylib, no host tests) and crates/*/tests are not counted as
-      # source. --doctests is unstable, hence RUSTC_BOOTSTRAP=1; the cobertura
-      # report is generated from the same saved data (no re-test) for when
-      # GitHub's native Code Quality upload (beta) becomes available.
-      - run: nix run .#coverage
+      # Single instrumented pass (nix/checks.nix `coverage`): runs all tests
+      # (incl. doctests), enforces the 80% line-coverage gate and produces the
+      # lcov report. rhizome-wasm is excluded (wasm cdylib, no host tests) and
+      # crates/*/tests are not counted as source. --doctests is unstable, hence
+      # RUSTC_BOOTSTRAP=1. Instrumented builds cannot reuse the shared
+      # dependency build, but the whole derivation is cached by source hash.
+      - run: |
+          nix build -L --out-link coverage-result .#checks.x86_64-linux.coverage
+          mkdir -p target/coverage
+          cp coverage-result target/coverage/lcov.info
 
       # Raw lcov report kept for humans who want the data outside the log.
       - uses: actions/upload-artifact@v7

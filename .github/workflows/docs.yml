@@ -34,11 +34,6 @@ jobs:
           # unaffected.
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "book"
-          cmd-format: nix develop -c {0}
-
       - run: nix run .#book
       - run: |
           rm -rf book-artifact
@@ -77,17 +72,14 @@ jobs:
           # unaffected.
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "docs"
-          cmd-format: nix develop -c {0}
-
-      - run: nix run .#doc
-      - run: echo '<meta http-equiv="refresh" content="0; url=rhizome_core/index.html">' > target/doc/index.html
-
+      # The same crane derivation `rust.yml` builds as a check, so the
+      # dependency build comes from the Nix store cache.
+      - run: nix build -L --out-link doc-result .#checks.x86_64-linux.doc
       - run: |
           mkdir -p docs-artifact
-          cp -a target/doc/. docs-artifact/
+          cp -rL doc-result/share/doc/. docs-artifact/
+          chmod -R u+w docs-artifact
+          echo '<meta http-equiv="refresh" content="0; url=rhizome_core/index.html">' > docs-artifact/index.html
 
       - uses: actions/upload-artifact@v7
         with:

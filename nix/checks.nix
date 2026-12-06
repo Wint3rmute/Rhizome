@@ -2,6 +2,7 @@
   cacert,
   cargo-machete,
   craneLib,
+  llvmPackages_23,
   src,
 }:
 
@@ -56,6 +57,22 @@ in
     // {
       inherit cargoArtifacts;
       cargoClippyExtraArgs = "--all-targets -- -D warnings";
+    }
+  );
+
+  # Single instrumented pass over all tests (incl. doctests, which are unstable
+  # and need RUSTC_BOOTSTRAP) with the 80% line-coverage gate; $out is the lcov
+  # report. Instrumented builds use their own target dir, so this does not reuse
+  # `cargoArtifacts` and compiles dependencies again (cached as a whole by
+  # source hash). rustc 1.99 links LLVM 23: keep the pairing in step with
+  # `coverage` in tasks.nix.
+  coverage = craneLib.cargoLlvmCov (
+    testArgs
+    // {
+      RUSTC_BOOTSTRAP = "1";
+      LLVM_COV = "${llvmPackages_23.llvm}/bin/llvm-cov";
+      LLVM_PROFDATA = "${llvmPackages_23.llvm}/bin/llvm-profdata";
+      cargoLlvmCovExtraArgs = "--workspace --exclude rhizome-wasm --ignore-filename-regex \"crates/.*/tests/\" --doctests --fail-under-lines 80 --lcov --output-path $out";
     }
   );
 

@@ -57,7 +57,7 @@
           craneLib = crane.mkLib pkgs;
           rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
         in
-        import ./nix/checks.nix { inherit (pkgs) cacert cargo-machete; inherit craneLib; src = rustSrc.full; });
+        import ./nix/checks.nix { inherit (pkgs) cacert cargo-machete llvmPackages_23; inherit craneLib; src = rustSrc.full; });
 
       devShells = forAllSystems (system:
         let
