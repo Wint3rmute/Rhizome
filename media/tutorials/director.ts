@@ -16,7 +16,7 @@
 //
 // The bundle lands in remotion/public/tutorial-captures/<slug>/ (gitignored),
 // where the composition reads it. The pre/post screenshots are also compared
-// against baselines in videos/<slug>/ (the VRT part: `just tutorials-accept`
+// against baselines in videos/<slug>/ (the VRT part: `just video-frames-accept`
 // re-baselines). Videos are never compared.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

@@ -157,9 +157,9 @@ let
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
     media = [ imagemagick nodejs playwright-driver.browsers ffmpeg curl coreutils bash ];
     remotion = [ nodejs coreutils bash ];
-    tutorials = [ nodejs playwright-driver.browsers coreutils bash ];
-    "tutorials-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
-    videos = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
+    "video-frames" = [ nodejs playwright-driver.browsers coreutils bash ];
+    "video-frames-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
+    "video-renders" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
     serve = [ cargo rustc lld gcc coreutils bash ];
@@ -644,9 +644,9 @@ let
     # media/remotion/public/tutorial-captures/ and comparing each step's
     # pre/post screenshot with its baseline in media/videos/<slug>/ (Git
     # LFS). Extra args go to Playwright. CI runs this.
-    tutorials = write {
-      name = "tutorials";
-      runtimeInputs = taskInputs.tutorials;
+    video-frames = write {
+      name = "video-frames";
+      runtimeInputs = taskInputs."video-frames";
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
@@ -656,11 +656,11 @@ let
       '';
     };
 
-    # Same as `tutorials`, but re-baselines changed/new screenshots in
+    # Same as `video-frames`, but re-baselines changed/new screenshots in
     # media/videos/<slug>/. Review the diff before committing.
-    tutorials-accept = write {
-      name = "tutorials-accept";
-      runtimeInputs = taskInputs."tutorials-accept";
+    video-frames-accept = write {
+      name = "video-frames-accept";
+      runtimeInputs = taskInputs."video-frames-accept";
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
@@ -674,9 +674,9 @@ let
     # `--update-snapshots=all`), then renders each capture bundle with the
     # Remotion `Tutorial` composition into media/videos/<slug>.mp4 (silent,
     # Git LFS). Not run in CI: encodes are not byte-reproducible.
-    videos = write {
-      name = "videos";
-      runtimeInputs = taskInputs.videos;
+    video-renders = write {
+      name = "video-renders";
+      runtimeInputs = taskInputs."video-renders";
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
