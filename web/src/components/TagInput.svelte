@@ -126,7 +126,7 @@
   {#if tags.length > 0}
     <div class="flex flex-wrap gap-1 items-center">
       {#each tags as tag (tag)}
-        <span class="badge badge-sm gap-1 normal-case" data-testid="tag-chip">
+        <span class="badge badge-sm gap-1" data-testid="tag-chip">
           {tag}
           <button
             type="button"

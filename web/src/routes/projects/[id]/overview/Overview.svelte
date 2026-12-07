@@ -168,7 +168,7 @@
             {#if project?.authors && project.authors.length > 0}
               <div class="flex flex-wrap gap-2">
                 {#each project.authors as author, i (i)}
-                  <span class="badge badge-sm badge-outline normal-case">
+                  <span class="badge badge-sm badge-outline">
                     {author}
                   </span>
                 {/each}
@@ -200,7 +200,7 @@
             >
               <h2
                 id="overview-components-title"
-                class="font-mono text-xs font-medium tracking-[0.06em] uppercase"
+                class="font-mono text-xs font-medium"
               >
                 Components
               </h2>

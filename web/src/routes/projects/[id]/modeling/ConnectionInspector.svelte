@@ -250,9 +250,7 @@
 
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
-    <div class="text-[11px] text-base-content/50 font-mono uppercase">
-      Connection
-    </div>
+    <div class="text-[11px] text-base-content/50 font-mono">Connection</div>
     <h4 class="flex items-center gap-2 text-base font-bold text-base-content">
       {#key connection.ref.label}
         <input
@@ -502,7 +500,7 @@
             >
               <span class="font-mono truncate">{refLabel(row.ref)}</span>
               {#if row.protocol}
-                <span class="badge badge-ghost badge-xs normal-case">
+                <span class="badge badge-ghost badge-xs">
                   {row.protocol}
                 </span>
               {/if}

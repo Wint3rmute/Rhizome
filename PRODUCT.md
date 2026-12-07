@@ -90,7 +90,7 @@ design document.
   (https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga). It defines the look as an
   "engineering instrument": greyscale chrome with hairline structure, one
   `accent` signal per view, status as solid blocks, square corners, Inter for
-  language and JetBrains Mono for uppercase labels and buttons, CAD-style
+  language and JetBrains Mono for labels and buttons, CAD-style
   diagrams where model colour is only ever a 1px line, Lucide line icons, light
   and dark as equals plus an opt-in Netrunner theme. All design work follows it;
   its tokens, components and rules are not restated here (see `DESIGN.md`).

@@ -95,7 +95,7 @@
       <p class="font-semibold">
         Locked by
         {#if mine}you{:else}<span
-            class="font-mono font-normal normal-case [overflow-wrap:anywhere]"
+            class="font-mono font-normal [overflow-wrap:anywhere]"
           >
             {holder}
           </span>{/if}
@@ -114,7 +114,7 @@
     <div class="mt-3 pt-3 border-t border-line flex items-center gap-2">
       <span class="text-base-content/60 min-w-0">
         You are
-        <span class="font-mono normal-case [overflow-wrap:anywhere]">
+        <span class="font-mono [overflow-wrap:anywhere]">
           {me ?? "unknown"}
         </span>
       </span>

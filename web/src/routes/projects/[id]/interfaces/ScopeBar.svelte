@@ -213,7 +213,7 @@
       {#each scopes as scope (scope)}
         <span class="chip chip-scope" data-testid="scope-chip">
           <span class="chip-key">scope</span>
-          <span class="font-mono normal-case">{scope}</span>
+          <span class="font-mono">{scope}</span>
           <button
             type="button"
             class="chip-remove"
@@ -233,7 +233,7 @@
       {/each}
       {#each filters as filter (formatFilter(filter))}
         <span class="chip" data-testid="filter-chip">
-          <span class="font-mono normal-case">{formatFilter(filter)}</span>
+          <span class="font-mono">{formatFilter(filter)}</span>
           <button
             type="button"
             class="chip-remove"
@@ -319,7 +319,7 @@
                 onmousedown={(event) => event.preventDefault()}
                 onclick={() => choose(item)}
               >
-                <span class="font-mono text-[13px] normal-case">
+                <span class="font-mono text-[13px]">
                   {item.option.key}
                 </span>
                 <span class="meta">
@@ -349,7 +349,7 @@
                 onmousedown={(event) => event.preventDefault()}
                 onclick={() => choose(item)}
               >
-                <span class="font-mono text-[13px] normal-case">
+                <span class="font-mono text-[13px]">
                   {formatFilter(item.filter)}
                 </span>
                 <span class="meta">add filter</span>
@@ -416,7 +416,6 @@
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(
       --color-muted,
       color-mix(in oklab, var(--color-base-content) 60%, transparent)

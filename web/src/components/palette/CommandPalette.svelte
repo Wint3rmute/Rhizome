@@ -206,7 +206,7 @@
       class="palette w-full max-w-[560px] max-h-[70vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default"
     >
       <div
-        class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
+        class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium text-muted"
       >
         {#if title}<span class="truncate">{title}</span>{/if}
         {#if items.length > 0}
@@ -252,7 +252,7 @@
           {#if showGroups && row.item.group !== undefined && row.item.group !== rows[i - 1]?.item.group}
             <li
               role="presentation"
-              class="px-2.5 pt-2.5 pb-1 font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted"
+              class="px-2.5 pt-2.5 pb-1 font-mono text-[11px] leading-[14px] font-medium text-muted"
             >
               {row.item.group}
             </li>

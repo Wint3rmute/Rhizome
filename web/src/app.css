@@ -434,8 +434,7 @@ body {
 
 .prose th {
   font: 500 12px/16px var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: normal;
   color: var(--muted);
 }
 
@@ -537,7 +536,7 @@ body.pane-dragging * {
    working. */
 @layer utilities {
   @layer rhizome {
-    /* Button: square, mono uppercase. Default is a 1.5px ink outline;
+    /* Button: square, mono. Default is a 1.5px ink outline;
        primary, inverse and danger are solid blocks; ghost has no outline.
        Hover floods every button with `electric` (the inverse ink block in
        light and dark, ultramarine in Netrunner). */
@@ -554,8 +553,7 @@ body.pane-dragging * {
       font-family: var(--font-mono);
       font-size: 13px;
       font-weight: 500;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       transition:
         background-color 0.1s ease-out,
         color 0.1s ease-out,
@@ -669,7 +667,7 @@ body.pane-dragging * {
       }
     }
 
-    /* Badge: a Tag by default (square, mono uppercase, line-strong outline
+    /* Badge: a Tag by default (square, mono, line-strong outline
        on surface). Model values shown in a badge (tags, port and protocol
        names) keep their case with `normal-case` at the call site. */
     .badge {
@@ -685,8 +683,7 @@ body.pane-dragging * {
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 500;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       white-space: nowrap;
     }
     .badge-sm {
@@ -951,8 +948,7 @@ body.pane-dragging * {
     }
     .menu-title {
       font: 500 11px/14px var(--font-mono);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       color: var(--muted);
     }
 
@@ -1008,8 +1004,7 @@ body.pane-dragging * {
     }
     .table :where(thead, tfoot) :where(th, td) {
       font: 500 12px/16px var(--font-mono);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       color: var(--muted);
     }
     .table :where(tr) {
@@ -1022,8 +1017,7 @@ body.pane-dragging * {
     /* Stats (overview): mono label titles in muted, tabular figures. */
     .stat-title {
       font: 500 12px/16px var(--font-mono);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       color: var(--muted);
     }
     .stat-value {
@@ -1107,8 +1101,8 @@ body.pane-dragging * {
        A canvas toolbar is a 40px bar on `surface` with a `line` border and
        `shadow-overlay`, whose buttons are full-height cells split by `line`
        hairlines (`line-strong` in Netrunner), labels in Inter 13px at their
-       written case — not the mono uppercase button label, where a row of six
-       tracked capitals reads as shouting next to the drawing. The bar itself
+       written case — not the mono button label, where a row of six
+       labels reads as noise next to the drawing. The bar itself
        is `h-10` with `items-stretch` in the markup; the cells (every direct
        button/link/text cell and the Snap-to-Grid `join`) fill its height with
        a hairline on their left (none on the first cell). An active toggle
@@ -1332,8 +1326,7 @@ body.pane-dragging * {
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 500;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       white-space: nowrap;
       flex: none;
     }
@@ -1384,8 +1377,7 @@ body.pane-dragging * {
     }
     .micro {
       font: 500 10px/12px var(--font-mono);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: normal;
       color: var(--muted);
     }
     .vlabel {
@@ -1445,7 +1437,7 @@ body.pane-dragging * {
        heavier, wider-tracked labels. */
     [data-theme="netrunner"] .btn {
       font-weight: 600;
-      letter-spacing: 0.08em;
+      letter-spacing: normal;
     }
     /* Canvas toolbars keep their written-case labels untracked. */
     [data-theme="netrunner"] .toolbar .btn {
@@ -1467,7 +1459,7 @@ body.pane-dragging * {
     }
     [data-theme="netrunner"] :is(.badge-success, .badge-warning, .badge-error) {
       font-weight: 600;
-      letter-spacing: 0.08em;
+      letter-spacing: normal;
     }
     [data-theme="netrunner"] .badge:not(.badge-ghost, .badge-soft) {
       border-width: var(--border-strong);
@@ -1518,8 +1510,7 @@ body.pane-dragging * {
       color: var(--on-chrome);
       opacity: 0.7;
       font: 600 12px/1 var(--font-mono);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: normal;
     }
     [data-theme="netrunner"] .nav-link:hover {
       opacity: 1;

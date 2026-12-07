@@ -625,7 +625,7 @@
             {#if column.end.existingPort !== undefined}
               <p class="text-sm" data-testid="new-connection-existing-port">
                 Uses the existing port
-                <span class="badge badge-sm badge-outline normal-case">
+                <span class="badge badge-sm badge-outline">
                   {column.end.existingPort}
                 </span>
               </p>

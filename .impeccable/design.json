@@ -738,11 +738,11 @@
       },
       "label": {
         "displayName": "Label",
-        "purpose": "UPPERCASE mono: eyebrows, tags, status, table headers; buttons at 13px."
+        "purpose": "Mono: eyebrows, tags, status, table headers; buttons at 13px."
       },
       "label-sm": {
         "displayName": "Label Small",
-        "purpose": "UPPERCASE mono: canvas meta lines, tiny counts."
+        "purpose": "Mono: canvas meta lines, tiny counts."
       },
       "code": {
         "displayName": "Code",
@@ -905,7 +905,7 @@
       "refersTo": "button-primary",
       "description": "The one primary action per view: an accent-fill block.",
       "html": "<button class=\"ds-btn ds-btn-primary\">Create project</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-primary { background: var(--accent-fill); border-color: var(--accent-fill-edge); color: var(--on-accent); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-primary { background: var(--accent-fill); border-color: var(--accent-fill-edge); color: var(--on-accent); }"
     },
     {
       "name": "Default Button",
@@ -913,7 +913,7 @@
       "refersTo": "button",
       "description": "Secondary actions: a 1.5px ink outline that floods on hover.",
       "html": "<button class=\"ds-btn\">Cancel</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } }"
     },
     {
       "name": "Danger Button",
@@ -921,7 +921,7 @@
       "refersTo": "button-danger",
       "description": "Confirms a destruction, naming the object.",
       "html": "<button class=\"ds-btn ds-btn-danger\">Delete drone</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-danger { background: var(--error-solid); border-color: var(--error-solid); color: var(--on-status); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-danger { background: var(--error-solid); border-color: var(--error-solid); color: var(--on-status); }"
     },
     {
       "name": "Ghost Button",
@@ -929,7 +929,7 @@
       "refersTo": "button-ghost",
       "description": "Dense toolbars: no outline, hovers to sunken.",
       "html": "<button class=\"ds-btn ds-btn-ghost\">Duplicate</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-ghost { border-color: transparent; } .ds-btn-ghost:hover { background: var(--sunken); border-color: var(--sunken); color: var(--ink); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-ghost { border-color: transparent; } .ds-btn-ghost:hover { background: var(--sunken); border-color: var(--sunken); color: var(--ink); }"
     },
     {
       "name": "Status Block",
@@ -937,7 +937,7 @@
       "refersTo": "status-success",
       "description": "A solid result block with near-black text and an icon.",
       "html": "<span class=\"ds-status ds-ok\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Passed</span> <span class=\"ds-status ds-err\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>3 errors</span>",
-      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; color: var(--on-status); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; } .ds-ok { background: var(--success-solid); } .ds-err { background: var(--error-solid); }"
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; color: var(--on-status); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; } .ds-ok { background: var(--success-solid); } .ds-err { background: var(--error-solid); }"
     },
     {
       "name": "Tag",
@@ -945,7 +945,7 @@
       "refersTo": "tag",
       "description": "A square outlined mono label; model values keep their case.",
       "html": "<span class=\"ds-tag\">System</span> <span class=\"ds-tag ds-tag-id\">dshot600</span>",
-      "css": ".ds-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; } .ds-tag-id { text-transform: none; letter-spacing: normal; }"
+      "css": ".ds-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; } .ds-tag-id { text-transform: none; letter-spacing: normal; }"
     },
     {
       "name": "Text Field",
@@ -977,7 +977,7 @@
       "refersTo": "canvas-node",
       "description": "A CAD-style component: hairline outline in its model colour, icon cell, mono name and meta.",
       "html": "<div class=\"ds-node\" style=\"--c: var(--amber)\"><span class=\"ds-node-ico\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3\"/></svg></span><span class=\"ds-node-text\"><span class=\"ds-node-name\">esc</span><span class=\"ds-node-meta\">Motor controller</span></span></div>",
-      "css": ".ds-node { display: inline-flex; align-items: stretch; min-width: 200px; height: 48px; background: var(--bg); border: 1px solid var(--c, var(--line-strong)); border-radius: 0; color: var(--ink); } .ds-node-ico { display: grid; place-items: center; width: 44px; border-right: 1px solid var(--line); color: var(--c, var(--ink)); } .ds-node-text { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 12px; } .ds-node-name { font: 500 13px/16px var(--font-mono, 'JetBrains Mono', monospace); } .ds-node-meta { font: 500 10px/12px var(--font-mono, 'JetBrains Mono', monospace); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }"
+      "css": ".ds-node { display: inline-flex; align-items: stretch; min-width: 200px; height: 48px; background: var(--bg); border: 1px solid var(--c, var(--line-strong)); border-radius: 0; color: var(--ink); } .ds-node-ico { display: grid; place-items: center; width: 44px; border-right: 1px solid var(--line); color: var(--c, var(--ink)); } .ds-node-text { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 12px; } .ds-node-name { font: 500 13px/16px var(--font-mono, 'JetBrains Mono', monospace); } .ds-node-meta { font: 500 10px/12px var(--font-mono, 'JetBrains Mono', monospace); letter-spacing: .06em; color: var(--muted); }"
     }
   ],
   "narrative": {
@@ -988,7 +988,7 @@
       "One `accent` signal per view.",
       "Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.",
       "Square corners everywhere.",
-      "Inter for language, uppercase JetBrains Mono for labels and actions.",
+      "Inter for language, JetBrains Mono for labels and actions.",
       "Solid status blocks with near-black text.",
       "CAD-style diagrams: model colour is only ever a 1px line.",
       "Quick, functional motion that stops entirely under reduced motion."
@@ -1016,12 +1016,12 @@
       },
       {
         "name": "The Two Voices Rule",
-        "body": "Inter speaks; mono labels and acts. Mono labels are always uppercase and tracked, and are nouns or states (\"LIVE\", \"SYSTEM\", \"NOT BUILT\"), never sentences or instructions.",
+        "body": "Inter speaks; mono labels and acts. Mono labels are nouns or states (\"Live\", \"System\", \"Not built\"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.",
         "section": "typography"
       },
       {
         "name": "The Identifier Rule",
-        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, never uppercased, even inside an uppercase badge (`normal-case`).",
+        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, in their original case wherever they appear.",
         "section": "typography"
       },
       {
@@ -1044,7 +1044,7 @@
       "**Do** read every colour from its token (`var(--muted)`, `text-muted`, `bg-base-100`), so all three themes stay correct.",
       "**Do** restyle shared controls once in `app.css` (the `rhizome` layer over daisyUI) rather than with utilities at each call site, and prefer daisyUI components over raw Tailwind.",
       "**Do** keep text at 4.5:1 on its ground in every theme (3:1 at 24px and above, and for control borders, focus rings and icons). Tell states apart by lightness and by a word or icon, not by hue alone.",
-      "**Do** set model identifiers in mono in their original case, and add `normal-case` when one sits inside an uppercase badge.",
+      "**Do** set model identifiers in mono in their original case.",
       "**Do** give every icon-only control an `aria-label` and a `title`."
     ],
     "donts": [
