@@ -91,6 +91,18 @@ async function settle(page: Page): Promise<void> {
       }
     }
   });
+  await waitForShortAnimations(page, deadline);
+  // Network-driven updates (saves, diagnostics) land within a frame or two.
+  await page.waitForTimeout(400);
+  // ...and they can start animations of their own (the completion ring
+  // draws once the diagnostics arrive), so look again before the frame.
+  await waitForShortAnimations(page, Date.now() + 2_000);
+}
+
+async function waitForShortAnimations(
+  page: Page,
+  deadline: number,
+): Promise<void> {
   while (Date.now() < deadline) {
     const running = await page.evaluate(
       () =>
@@ -103,8 +115,6 @@ async function settle(page: Page): Promise<void> {
     if (running === 0) break;
     await page.waitForTimeout(100);
   }
-  // Network-driven updates (saves, diagnostics) land within a frame or two.
-  await page.waitForTimeout(400);
 }
 
 async function boxOf(target: Locator): Promise<Box | null> {
