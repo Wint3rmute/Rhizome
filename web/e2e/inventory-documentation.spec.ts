@@ -32,6 +32,10 @@ async function openInventory(page, name = "E2E inventory docs") {
   await expect(modal).toBeHidden();
 
   await page.goto(`/projects/${id}/inventory`);
+  // Systems open by default; the definition lives on the Components tab. Pick
+  // it from that list, not off the diagram preview: under load the preview
+  // can stay empty, and this spec is about the docs, not the preview.
+  await page.getByRole("tab", { name: "Components" }).click();
   await page.getByText("e2e-docs").first().click();
 }
 
