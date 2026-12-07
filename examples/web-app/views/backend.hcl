@@ -16,7 +16,7 @@ view "backend" {
 
     port "auth-in" {
       side    = "right"
-      offset  = 0.92
+      offset  = 0.9
       visible = true
     }
 
@@ -28,9 +28,9 @@ view "backend" {
   }
 
   node "web-application/backend/auth-middleware" {
-    x          = 30
-    y          = 1030
-    width      = 150
+    x          = 10
+    y          = 1020
+    width      = 130
     height     = 60
     text_align = "center"
 

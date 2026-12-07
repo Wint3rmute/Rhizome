@@ -284,6 +284,7 @@ component "login_page" {
 
 component "main_app" {
   full_name = "Root page (/), shows pictures of horses"
+  icon        = "gallery-horizontal"
   color       = "green"
 
   port "nav-in" {

@@ -7,28 +7,38 @@ view "frontend" {
     width      = 100
     height     = 100
     text_align = "center"
+
+    port "api-in" {
+      side   = "right"
+      offset = 0.2
+    }
+
+    port "auth-in" {
+      side   = "right"
+      offset = 0.8
+    }
   }
 
   node "web-application/frontend" {
     x          = 400
-    y          = 700
+    y          = 730
     width      = 400
-    height     = 400
+    height     = 360
     text_align = "top-center"
 
     port "api-out" {
       side   = "left"
-      offset = 0.55
+      offset = 0.5277777777777778
     }
 
     port "auth-out" {
       side   = "left"
-      offset = 0.6
+      offset = 0.6944444444444444
     }
   }
 
   node "web-application/frontend/login_page" {
-    x          = 670
+    x          = 620
     y          = 990
     width      = 100
     height     = 70
@@ -41,59 +51,59 @@ view "frontend" {
   }
 
   node "web-application/frontend/main_app" {
-    x          = 430
-    y          = 730
-    width      = 360
-    height     = 210
+    x          = 450
+    y          = 760
+    width      = 300
+    height     = 180
     text_align = "top-center"
 
     port "nav-in" {
       side   = "bottom"
-      offset = 0.8055555555555556
+      offset = 0.7333333333333333
     }
 
     port "settings-out" {
       side   = "bottom"
-      offset = 0.1111111111111111
+      offset = 0.26666666666666666
     }
   }
 
   node "web-application/frontend/main_app/chat_mode" {
-    x          = 550
-    y          = 880
-    width      = 130
-    height     = 50
-    text_align = "top-center"
+    x          = 520
+    y          = 870
+    width      = 160
+    height     = 40
+    text_align = "top-left"
 
     port "match-in" {
       side   = "top"
-      offset = 0.5384615384615384
+      offset = 0.8125
     }
   }
 
   node "web-application/frontend/main_app/swipe_mode" {
     x          = 520
-    y          = 770
-    width      = 200
-    height     = 50
+    y          = 790
+    width      = 160
+    height     = 40
     text_align = "top-center"
 
     port "match-out" {
       side   = "bottom"
-      offset = 0.5
+      offset = 0.8125
     }
   }
 
   node "web-application/frontend/settings_page" {
-    x          = 420
+    x          = 480
     y          = 990
-    width      = 180
+    width      = 100
     height     = 70
     text_align = "center"
 
     port "nav-in" {
       side   = "top"
-      offset = 0.2777777777777778
+      offset = 0.5
     }
   }
 }
