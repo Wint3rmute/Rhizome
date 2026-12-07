@@ -36,6 +36,12 @@ export default defineConfig({
       // but real changes, e.g. a card background shifting grey -> navy.
       // Rendering here is deterministic, so compare near-exactly.
       threshold: 0.02,
+      // Chrome occasionally rasterizes a glyph or stroke one of two ways, a
+      // sub-pixel apart, with identical DOM and fonts (load timing decides),
+      // leaving a pixel or two past the threshold. Tolerate that globally; a
+      // real change moves far more pixels. A story that needs more sets its
+      // own `maxDiffPixels` in vrt/storyCaptures.ts.
+      maxDiffPixels: 2,
       caret: "hide",
       scale: "css",
     },

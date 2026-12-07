@@ -393,12 +393,16 @@ for (const story of loadStories()) {
         );
         await expect(page).toHaveScreenshot(filename, {
           clip,
-          maxDiffPixels: capture.maxDiffPixels,
+          ...(capture.maxDiffPixels !== undefined && {
+            maxDiffPixels: capture.maxDiffPixels,
+          }),
         });
       } else {
         await expect(page).toHaveScreenshot(filename, {
           fullPage: capture.fullPage ?? false,
-          maxDiffPixels: capture.maxDiffPixels,
+          ...(capture.maxDiffPixels !== undefined && {
+            maxDiffPixels: capture.maxDiffPixels,
+          }),
         });
       }
     });
