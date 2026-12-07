@@ -40,6 +40,10 @@
 - **web**: tidy the Interfaces page's search bar and table
 - **web**: add new ports without assuming a protocol
 
+### Refactor
+
+- **web**: drop uppercase from labels, buttons and tags
+
 ### Perf
 
 - **web**: serve the landing and projects backgrounds as AVIF/WebP
