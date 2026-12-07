@@ -19,7 +19,11 @@
     computePortPositions,
     computeResizeHandles,
     computeVisibleConnections,
+    ARROW_LENGTH,
     connectionLabelPoint,
+    elbowKnee,
+    portTagWidth,
+    type PortTag,
     elbowPath,
     type PortAnchor,
     type ResizeHandle,
@@ -146,8 +150,8 @@
     dirX: number,
     dirY: number,
   ): string {
-    const backX = tipX - dirX * 8;
-    const backY = tipY - dirY * 8;
+    const backX = tipX - dirX * ARROW_LENGTH;
+    const backY = tipY - dirY * ARROW_LENGTH;
     const sideX = -dirY * 3;
     const sideY = dirX * 3;
     return `${tipX},${tipY} ${backX + sideX},${backY + sideY} ${backX - sideX},${
@@ -212,6 +216,17 @@
       (index, portLabel) => portWorldByNode.get(index)?.get(portLabel),
     ),
   );
+
+  // The label tag a connection end's port draws, so the connection label can
+  // keep clear of it (see connectionLabelPoint).
+  function portTag(
+    index: number,
+    portLabel: string | undefined,
+  ): PortTag | undefined {
+    if (portLabel === undefined) return undefined;
+    const port = portWorldByNode.get(index)?.get(portLabel);
+    return port && { side: port.side, width: portTagWidth(portLabel) };
+  }
 
   function worldPoint(
     node: DiagramNode,
@@ -430,7 +445,23 @@
   dodging nodes is a separate routing change.
 -->
 {#each visibleEdges as { conn, a, b, orientation, endOrientation } (conn.id)}
-  {@const labelPoint = connectionLabelPoint(a, b, orientation, endOrientation)}
+  {@const drawsArrow = conn.noArrow !== true}
+  {@const tags = {
+    a: portTag(conn.from, conn.fromPort),
+    b: portTag(conn.to, conn.toPort),
+    arrowA:
+      drawsArrow && (conn.reverseArrow === true || conn.doubleArrow === true),
+    arrowB:
+      drawsArrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
+  }}
+  {@const knee = elbowKnee(a, b, orientation, endOrientation, tags)}
+  {@const labelPoint = connectionLabelPoint(
+    a,
+    b,
+    orientation,
+    endOrientation,
+    tags,
+  )}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
@@ -447,14 +478,14 @@
   >
     {#if edgeInteractive}
       <path
-        d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation)}
+        d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee)}
         stroke="transparent"
         stroke-width="14"
         fill="none"
       />
     {/if}
     <path
-      d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation)}
+      d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee)}
       stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
       stroke-width={conn.selected ? 1.5 : 1}
       stroke-dasharray={conn.selected ? undefined : "4 4"}

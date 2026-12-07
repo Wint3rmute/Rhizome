@@ -15,6 +15,7 @@ import {
   computeResizeHandles,
   computeVisibleConnections,
   connectionLabelPoint,
+  elbowKnee,
   depthOf,
   elbowPath,
   findConnectTarget,
@@ -425,6 +426,16 @@ function waypoints(d: string): { x: number; y: number }[] {
 }
 
 describe("elbowPath", () => {
+  it("crosses the middle segment at the given knee instead of halfway", () => {
+    const points = waypoints(
+      elbowPath(0, 0, 300, 100, "horizontal", 10, "horizontal", 100),
+    );
+    // Both vertical-segment waypoints sit at the knee's x.
+    expect(points.filter((p) => p.x === 100).map((p) => p.y)).toEqual([10, 90]);
+    expect(points[0]).toEqual({ x: 0, y: 0 });
+    expect(points.at(-1)).toEqual({ x: 300, y: 100 });
+  });
+
   it("draws a straight line when horizontal and the two points are already y-aligned", () => {
     const d = elbowPath(0, 50, 300, 50, "horizontal");
     expect(waypoints(d)).toEqual([
@@ -515,7 +526,7 @@ describe("connectionLabelPoint", () => {
         "horizontal",
         "horizontal",
       ),
-    ).toEqual({ x: 100, y: 44 });
+    ).toEqual({ x: 100, y: 50 });
   });
   it("puts straight labels at the endpoint midpoint", () => {
     expect(
@@ -525,7 +536,7 @@ describe("connectionLabelPoint", () => {
         "horizontal",
         "horizontal",
       ),
-    ).toEqual({ x: 100, y: 44 });
+    ).toEqual({ x: 100, y: 50 });
   });
   it("anchors single-knee labels to the longer leave leg", () => {
     expect(
@@ -535,7 +546,7 @@ describe("connectionLabelPoint", () => {
         "horizontal",
         "vertical",
       ),
-    ).toEqual({ x: 100, y: -6 });
+    ).toEqual({ x: 100, y: 0 });
   });
   it("anchors single-knee labels to the longer arrive leg (screenshot repro)", () => {
     expect(
@@ -545,7 +556,7 @@ describe("connectionLabelPoint", () => {
         "vertical",
         "horizontal",
       ),
-    ).toEqual({ x: 250, y: 194 });
+    ).toEqual({ x: 250, y: 200 });
   });
   it("prefers the leave leg on ties", () => {
     expect(
@@ -555,7 +566,189 @@ describe("connectionLabelPoint", () => {
         "horizontal",
         "vertical",
       ),
-    ).toEqual({ x: 50, y: -6 });
+    ).toEqual({ x: 50, y: 0 });
+  });
+});
+
+describe("connectionLabelPoint with port tags", () => {
+  it("centres a straight label on the wire left clear by a delegated port's inward tag (screenshot repro)", () => {
+    // a: outward-facing port, tag hangs away from the wire. b: delegated
+    // port whose tag hangs inward over the wire for 100 units.
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        "horizontal",
+        "horizontal",
+        { a: { side: "right", width: 50 }, b: { side: "right", width: 100 } },
+      ),
+    ).toEqual({ x: 100, y: 0 });
+  });
+  it("trims tags at both ends when both hang over the wire", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        "horizontal",
+        "horizontal",
+        { a: { side: "left", width: 60 }, b: { side: "right", width: 40 } },
+      ),
+    ).toEqual({ x: 160, y: 0 });
+  });
+  it("ignores tags that face away from the wire", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        "horizontal",
+        "horizontal",
+        { a: { side: "right", width: 50 }, b: { side: "left", width: 50 } },
+      ),
+    ).toEqual({ x: 100, y: 0 });
+  });
+  it("falls back to the plain midpoint when tags cover the whole wire", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        "horizontal",
+        "horizontal",
+        { a: { side: "left", width: 80 }, b: { side: "right", width: 80 } },
+      ),
+    ).toEqual({ x: 50, y: 0 });
+  });
+  it("trims the tag along a vertical wire using its height", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 0, y: 100 },
+        "vertical",
+        "vertical",
+        { a: { side: "top", width: 999 } },
+      ),
+    ).toEqual({ x: 0, y: 56.5 });
+  });
+  it("trims the arrive tag on the longer single-knee leg", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 100, y: 0 },
+        { x: 400, y: 200 },
+        "vertical",
+        "horizontal",
+        { b: { side: "right", width: 100 } },
+      ),
+    ).toEqual({ x: 200, y: 200 });
+  });
+  it("leaves double-knee labels at the endpoint midpoint", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 200, y: 100 },
+        "horizontal",
+        "horizontal",
+        { a: { side: "left", width: 60 }, b: { side: "right", width: 60 } },
+      ),
+    ).toEqual({ x: 100, y: 50 });
+  });
+});
+
+describe("double-knee routes with port tags (one grid step off level)", () => {
+  // auth-reqs -> delegated auth-ingest, nearly level: the route is H-V-H and
+  // its middle segment used to cross at the midpoint, under the inward tag.
+  const a = { x: 0, y: 0 };
+  const b = { x: 300, y: 27 };
+  const tags = {
+    a: { side: "right" as const, width: 50 },
+    b: { side: "right" as const, width: 100 },
+  };
+  it("moves the middle segment clear of the delegated port's tag", () => {
+    expect(elbowKnee(a, b, "horizontal", "horizontal", tags)).toBe(100);
+  });
+  it("puts the label on the moved middle segment", () => {
+    expect(
+      connectionLabelPoint(a, b, "horizontal", "horizontal", tags),
+    ).toEqual({ x: 100, y: 13.5 });
+  });
+  it("keeps the plain midpoint without tags", () => {
+    expect(elbowKnee(a, b, "horizontal", "horizontal")).toBe(150);
+  });
+  it("has no knee for straight or single-knee routes", () => {
+    expect(
+      elbowKnee(
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        "horizontal",
+        "horizontal",
+        tags,
+      ),
+    ).toBeUndefined();
+    expect(elbowKnee(a, b, "horizontal", "vertical", tags)).toBeUndefined();
+  });
+});
+
+describe("connection labels and arrowheads", () => {
+  it("centres a straight label in the wire left after the arrowhead (screenshot repro)", () => {
+    // db-out (x=300) -> db-in (x=0): the arrowhead sits on the wire at b.
+    expect(
+      connectionLabelPoint(
+        { x: 300, y: 0 },
+        { x: 0, y: 0 },
+        "horizontal",
+        "horizontal",
+        { arrowB: true },
+      ),
+    ).toEqual({ x: 154, y: 0 });
+  });
+  it("trims the arrowhead at the start for reversed arrows", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        "horizontal",
+        "horizontal",
+        { arrowA: true },
+      ),
+    ).toEqual({ x: 154, y: 0 });
+  });
+  it("trims both arrowheads of a double-arrow wire, which cancel out", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        "horizontal",
+        "horizontal",
+        { arrowA: true, arrowB: true },
+      ),
+    ).toEqual({ x: 150, y: 0 });
+  });
+  it("combines the arrowhead with the port tag at the same end", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 300, y: 0 },
+        { x: 0, y: 0 },
+        "horizontal",
+        "horizontal",
+        { b: { side: "left", width: 40 }, arrowB: true },
+      ),
+    ).toEqual({ x: 170, y: 0 });
+  });
+  it("leaves a double-knee middle segment alone for arrowheads, which sit on the end legs", () => {
+    expect(
+      elbowKnee({ x: 300, y: 0 }, { x: 0, y: 27 }, "horizontal", "horizontal", {
+        arrowB: true,
+      }),
+    ).toBe(150);
+  });
+  it("trims the arrowhead on a single-knee arrive leg", () => {
+    expect(
+      connectionLabelPoint(
+        { x: 100, y: 0 },
+        { x: 400, y: 200 },
+        "vertical",
+        "horizontal",
+        { arrowB: true },
+      ),
+    ).toEqual({ x: 246, y: 200 });
   });
 });
 
