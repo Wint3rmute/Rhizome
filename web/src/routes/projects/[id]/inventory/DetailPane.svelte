@@ -317,7 +317,7 @@
     -->
     <div class="px-4 pt-3 pb-1">
       <div
-        class="text-[11px] text-base-content/50 font-mono uppercase"
+        class="text-[11px] text-base-content/50 font-mono"
         data-testid="inventory-detail-kind"
       >
         {isSystem ? "System" : "Definition"}
@@ -537,7 +537,7 @@
             {:else}
               <div class="flex flex-wrap gap-1">
                 {#each flattenTags(definition) as tag (tag)}
-                  <span class="badge badge-ghost badge-sm normal-case">
+                  <span class="badge badge-ghost badge-sm">
                     {tag}
                   </span>
                 {/each}

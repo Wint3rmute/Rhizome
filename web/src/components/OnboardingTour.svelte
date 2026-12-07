@@ -112,7 +112,7 @@
           <div class="flex items-center justify-between gap-3">
             <span
               {...api.getProgressTextProps()}
-              class="font-mono text-[11px] leading-[14px] font-medium uppercase tracking-[0.06em] text-muted tabular-nums"
+              class="font-mono text-[11px] leading-[14px] font-medium text-muted tabular-nums"
             >
               Step {pad(api.stepIndex + 1)} / {pad(api.totalSteps)}
             </span>

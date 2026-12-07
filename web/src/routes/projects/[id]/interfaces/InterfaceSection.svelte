@@ -86,7 +86,7 @@
         strokeWidth={ICON_STROKE_FINE}
         data-testid="interfaces-scope-icon"
       />
-      <h2 class="font-mono text-[15px] font-semibold normal-case">
+      <h2 class="font-mono text-[15px] font-semibold">
         {component.key}
       </h2>
       {#if component.fullName !== ""}

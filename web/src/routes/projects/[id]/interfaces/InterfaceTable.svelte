@@ -117,7 +117,7 @@
         {#if group.title !== null}
           <tr class="group-row" data-testid="interface-group">
             <th colspan="8" scope="rowgroup">
-              <span class="font-mono normal-case">{group.title}</span>
+              <span class="font-mono">{group.title}</span>
               <span class="ml-2 text-muted">{group.rows.length}</span>
             </th>
           </tr>
@@ -204,7 +204,7 @@
             <td>
               <div class="flex flex-wrap gap-1">
                 {#each row.tags as tag (tag)}
-                  <span class="badge badge-sm normal-case">{tag}</span>
+                  <span class="badge badge-sm">{tag}</span>
                 {/each}
               </div>
             </td>
@@ -276,7 +276,7 @@
               </span>
               <span class="text-muted">
                 via
-                <span class="font-mono text-[13px] normal-case">
+                <span class="font-mono text-[13px]">
                   {peer.connection}
                 </span>
               </span>
@@ -385,7 +385,6 @@
     margin-bottom: 4px;
     font: 500 12px/16px var(--font-mono);
     letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--color-muted);
   }
   .interface-row.expanded,
@@ -397,7 +396,5 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--color-base-content);
-    text-transform: none;
-    letter-spacing: normal;
   }
 </style>

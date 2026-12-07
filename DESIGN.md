@@ -81,13 +81,13 @@ typography:
     fontSize: "12px"
     fontWeight: 500
     lineHeight: "16px"
-    letterSpacing: "0.06em"
+    letterSpacing: "0"
   label-sm:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
     fontSize: "11px"
     fontWeight: 500
     lineHeight: "14px"
-    letterSpacing: "0.06em"
+    letterSpacing: "0"
   code:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
     fontSize: "13px"
@@ -220,7 +220,7 @@ but calm: 14px body text, 28–36px controls, generous gutters between cards.
 
 Two typefaces have clear jobs. Inter speaks: titles, sentences, inputs, and the
 dense workspace chrome (pane headers, trees, canvas toolbars). JetBrains Mono,
-uppercase and tracked, labels and acts, like annotation on an engineering
+in sentence case, labels and acts, like annotation on an engineering
 drawing. It is the voice of buttons, tags, status blocks and table headers.
 Buttons and status are deliberately brutalist blocks: the loudest things on a
 quiet page, so the action and the verdict are found at a glance. Diagrams are
@@ -237,7 +237,7 @@ automatically.
 - One `accent` signal per view.
 - Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.
 - Square corners everywhere.
-- Inter for language, uppercase JetBrains Mono for labels and actions.
+- Inter for language, JetBrains Mono for labels and actions.
 - Solid status blocks with near-black text.
 - CAD-style diagrams: model colour is only ever a 1px line.
 - Quick, functional motion that stops entirely under reduced motion.
@@ -290,7 +290,7 @@ A separate seven-colour palette belongs to the user's model.
 **Label / Mono Font:** JetBrains Mono Variable (fallback `ui-monospace, SFMono-Regular, Menlo, Consolas`)
 **Netrunner wordmark only:** Archivo Variable (`--font-wordmark`) for the wide, heavy landing title and navbar brand
 
-**Character:** a quiet, precise humanist sans for everything that reads as language, paired with a tracked uppercase mono that names things, like annotation on a drawing. All faces are OFL and self-hosted through `@fontsource`. The app makes no third-party font requests and works offline.
+**Character:** a quiet, precise humanist sans for everything that reads as language, paired with a mono that names things, like annotation on a drawing. All faces are OFL and self-hosted through `@fontsource`. The app makes no third-party font requests and works offline.
 
 ### Hierarchy
 - **Display** (600, 44/52, −0.025em): the landing hero and empty-state headlines only.
@@ -300,17 +300,17 @@ A separate seven-colour palette belongs to the user's model.
 - **Body Large** (400, 17/28): card descriptions and landing copy, set in `muted`.
 - **Body** (400, 14/20): the UI default: menus, inputs, table cells, tree rows, navbar links. Not buttons.
 - **Body Small** (400, 12/16): hints, timestamps, tooltips.
-- **Label** (Mono 500, 12/16, +0.06em, UPPERCASE): eyebrows, tags, status blocks, table headers. Buttons use it at 13px.
-- **Label Small** (Mono 500, 11/14, +0.06em, UPPERCASE): canvas meta lines and small counts.
+- **Label** (Mono 500, 12/16): eyebrows, tags, status blocks, table headers. Buttons use it at 13px.
+- **Label Small** (Mono 500, 11/14): canvas meta lines and small counts.
 - **Code** (Mono 13/20): the editor, logs, inline code at 0.875em.
 - **Code Small** (Mono 12/16): diagnostic codes, `file:line`, identifiers.
 
 ### Named Rules
-**The Two Voices Rule.** Inter speaks; mono labels and acts. Mono labels are always uppercase and tracked, and are nouns or states ("LIVE", "SYSTEM", "NOT BUILT"), never sentences or instructions.
+**The Two Voices Rule.** Inter speaks; mono labels and acts. Mono labels are nouns or states ("Live", "System", "Not built"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.
 
-**The Identifier Rule.** Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, never uppercased, even inside an uppercase badge (`normal-case`).
+**The Identifier Rule.** Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, in their original case wherever they appear.
 
-**The Sentence Case Rule.** Everything in Inter is sentence case ("Create project"). Counts, scores and timestamps use tabular figures.
+**The Sentence Case Rule.** Everything is sentence case, Inter and mono alike ("Create project"). The one exception is the Netrunner theme's titles. Counts, scores and timestamps use tabular figures.
 
 ## Layout
 
@@ -344,18 +344,18 @@ Square by default. Every container, control, label, tag, status block, checkbox,
 
 ### Buttons
 Brutalist blocks that you find at a glance.
-- **Shape:** square (0), 36px tall, 16px inline padding, mono uppercase label at 13px/500/+0.06em, with an optional Lucide icon (stroke 2.5) before it.
-- **Default:** transparent with a 1.5px `ink` outline and `ink` text, for secondary actions (CANCEL, DUPLICATE).
-- **Primary:** an `accent-fill` block with `on-accent` text, one per view (CREATE PROJECT).
+- **Shape:** square (0), 36px tall, 16px inline padding, mono label at 13px/500, with an optional Lucide icon (stroke 2.5) before it.
+- **Default:** transparent with a 1.5px `ink` outline and `ink` text, for secondary actions (Cancel, Duplicate).
+- **Primary:** an `accent-fill` block with `on-accent` text, one per view (Create project).
 - **Inverse:** an `inverse` block, for strong neutral emphasis where a second primary would be wrong. It hovers to `accent-fill`.
-- **Danger:** an `error-solid` block with near-black text, only to confirm a destruction and always naming the object (DELETE DRONE).
+- **Danger:** an `error-solid` block with near-black text, only to confirm a destruction and always naming the object (Delete drone).
 - **Ghost:** no outline, for dense toolbars. It hovers to `sunken`.
 - **Hover / Press / Focus:** every solid or outlined button floods to the `electric` role on hover (the `inverse` ink block in light and dark, ultramarine in Netrunner) over 100ms. Press nudges it 1px down and right (off under reduced motion). Focus is a 2px `accent` outline at a 2px offset. Disabled is 40% opacity.
 - **Toolbar exception:** inside a `.toolbar` (the floating bars over a diagram), buttons are full-height cells set in Inter 13px/500 at their written case, with subtle `kbd-xs` shortcut chips.
 
 ### Status blocks and tags
-- **Status:** a solid square block (28px; 24px in tables and the diagnostics bar) in `*-solid` with `on-status` text, a mono uppercase word and a 2.5-stroke icon: PASSED, GENERATED, FAILED. Neutral states are ink-outlined. A word plus an icon, so status never depends on colour alone. The quiet tinted form is only for dense matrices.
-- **Tag:** a square, 24px mono uppercase label on `surface` with a `line-strong` hairline and an optional icon. Used for eyebrows, categories and the live indicator. Tags holding model values keep their case.
+- **Status:** a solid square block (28px; 24px in tables and the diagnostics bar) in `*-solid` with `on-status` text, a mono word and a 2.5-stroke icon: Passed, Generated, Failed. Neutral states are ink-outlined. A word plus an icon, so status never depends on colour alone. The quiet tinted form is only for dense matrices.
+- **Tag:** a square, 24px mono label on `surface` with a `line-strong` hairline and an optional icon. Used for eyebrows, categories and the live indicator. Tags holding model values keep their case.
 
 ### Cards / Containers
 - **Corner Style:** square (0).
@@ -375,11 +375,11 @@ Brutalist blocks that you find at a glance.
 
 ### Diagram parts (signature component)
 Diagrams are drawn like CAD parts.
-- **Component:** a square box on `bg` with a 1px outline: `line-strong` by default, or its model colour. A 44px icon cell holds a 16px Lucide icon at stroke 1.5. The name is mono 13px in its original case, followed by a mono uppercase `muted` meta line. Nothing is filled or tinted, and the name stays `ink`.
+- **Component:** a square box on `bg` with a 1px outline: `line-strong` by default, or its model colour. A 44px icon cell holds a 16px Lucide icon at stroke 1.5. The name is mono 13px in its original case, followed by a mono `muted` meta line. Nothing is filled or tinted, and the name stays `ink`.
 - **Ports:** 7px square pins on the outline, `bg` fill, `line-strong` stroke.
 - **Connections:** orthogonal 1px dashed (4/4) `line-strong` lines, labelled with square mono labels in the model's own case.
 - **Selection:** the only accent on the canvas. The part keeps its outline colour and gains two nested frames (`line-strong` at 4px, `accent-tint` at 9px) that scale and fade in over 160ms, plus `accent` square handles. Its connections turn solid `accent` at 1.5px.
-- **Systems:** hairline frames with 10px `line-strong` corner ticks and the name cut into the top edge as a mono uppercase label.
+- **Systems:** hairline frames with 10px `line-strong` corner ticks and the name cut into the top edge as a mono label.
 
 ### Diagnostics strip
 A 36px `chrome` strip with a `line` top edge. Collapsed, it shows flush full-height status blocks with counts, then the score in mono tabular figures, then a strictness segmented control. Expanded rows read severity glyph, location (`main.hcl:14`, muted mono, linking to the Code page), the code (`E…` in `error`, `W…` in `warning`), then the message in `ink`.
@@ -396,7 +396,7 @@ Durations are 100ms for hover, press and colour changes, 150ms for menus, popove
 ### Netrunner theme
 An opt-in third theme (`data-theme="netrunner"`), scoped so light and dark are untouched:
 - **Colours:** a black ground with off-white ink. **Acid lime** (`#c6ff00`, black text) is the primary, the current page, the active step and the accent line. **Electric ultramarine** (`#2222ff`, white text) floods highlighted rows, the open accordion and button hover.
-- **Type:** titles are uppercase and heavy in Inter, like every theme; only the landing title and navbar brand keep wide Archivo.
+- **Type:** titles are uppercase and heavy in Inter in this theme only; only the landing title and navbar brand keep wide Archivo.
 - **Shape:** controls take 2px ink outlines, overlays a hard 6px offset shadow, and framed things (cards, modals, the palette) get 6px registration squares in their corners.
 - **Motifs:** at most two per view. The landing title is the display word on an electric field, empty states carry checker markers, and the delete-connection modal has a hazard band.
 
@@ -406,7 +406,7 @@ An opt-in third theme (`data-theme="netrunner"`), scoped so light and dark are u
 - **Do** read every colour from its token (`var(--muted)`, `text-muted`, `bg-base-100`), so all three themes stay correct.
 - **Do** restyle shared controls once in `app.css` (the `rhizome` layer over daisyUI) rather than with utilities at each call site, and prefer daisyUI components over raw Tailwind.
 - **Do** keep text at 4.5:1 on its ground in every theme (3:1 at 24px and above, and for control borders, focus rings and icons). Tell states apart by lightness and by a word or icon, not by hue alone.
-- **Do** set model identifiers in mono in their original case, and add `normal-case` when one sits inside an uppercase badge.
+- **Do** set model identifiers in mono in their original case.
 - **Do** give every icon-only control an `aria-label` and a `title`.
 
 ### Don't:

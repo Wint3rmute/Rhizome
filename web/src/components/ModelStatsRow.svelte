@@ -42,12 +42,7 @@
   <header
     class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
   >
-    <h2
-      id="summary-title"
-      class="font-mono text-xs font-medium tracking-[0.06em] uppercase"
-    >
-      Summary
-    </h2>
+    <h2 id="summary-title" class="font-mono text-xs font-medium">Summary</h2>
   </header>
   <div
     class="stats stats-vertical w-full bg-base-100 {vertical
