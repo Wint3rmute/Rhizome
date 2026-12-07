@@ -10,7 +10,7 @@ interface Capture {
   padding?: number;
   hide?: string;
   fullPage?: boolean;
-  /** Pixels allowed past the colour threshold. Only for a story whose
+  /** Overrides the global `maxDiffPixels` (playwright.vrt.config.ts). Only for a story whose
    * identical frame Chrome rasterizes two ways; name the cause beside it. */
   maxDiffPixels?: number;
 }
@@ -90,13 +90,7 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   },
   "pages-inventory--desktop": { themes: LIGHT },
   "pages-inventory--empty-model": { themes: LIGHT },
-  "pages-inventory--panes-hidden-shows-rails": {
-    themes: LIGHT,
-    // Chrome rasterizes the two node labels one of two ways, a sub-pixel
-    // apart, with the same DOM, camera and fonts (load timing picks which),
-    // leaving 1 pixel past the threshold. Tolerate that, not a real change.
-    maxDiffPixels: 2,
-  },
+  "pages-inventory--panes-hidden-shows-rails": { themes: LIGHT },
   "pages-landing--mobile-stacks": {
     themes: ALL,
     // Chrome rasterizes the faded background diagram's edge strokes one of
