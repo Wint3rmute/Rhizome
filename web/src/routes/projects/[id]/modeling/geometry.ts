@@ -595,6 +595,10 @@ export function elbowPath(
   orientation: ConnectionOrientation,
   r = 10,
   endOrientation: ConnectionOrientation = orientation,
+  // Where a double-knee route's middle segment crosses, as an absolute
+  // coordinate on the leave axis (x for horizontal). Defaults to halfway;
+  // see elbowKnee for shifting it clear of port tags.
+  knee?: number,
 ): string {
   const horizontal = orientation === "horizontal";
   const toXY = (p: number, s: number): [number, number] =>
@@ -638,8 +642,13 @@ export function elbowPath(
     return `M ${String(x1)},${String(y1)} L ${String(x2)},${String(y2)}`;
   }
 
-  const mp = (ap + bp) / 2;
-  const rc = Math.min(r, Math.abs(dp) / 2, Math.abs(ds) / 2);
+  const mp = knee ?? (ap + bp) / 2;
+  const rc = Math.min(
+    r,
+    Math.abs(mp - ap),
+    Math.abs(bp - mp),
+    Math.abs(ds) / 2,
+  );
   const sp = dp >= 0 ? 1 : -1;
   const ss = ds >= 0 ? 1 : -1;
   const t1 = dp * ds > 0 ? 1 : 0;
@@ -666,16 +675,179 @@ export function elbowPath(
   ].join(" ");
 }
 
-// Baseline anchor for a connection label pill (the `y` is the text baseline,
-// 6px above the wire). Double-knee and straight routes use the endpoint
-// midpoint, which lands on the middle segment (or the line). Single-knee
-// L-shapes would float the endpoint midpoint in empty space, so anchor to
-// the middle of the longer leg instead, keeping the pill on the wire.
+// Port tags (DiagramPortLabel) are 13 units tall with 4 units of side padding
+// around ~5.2 units per glyph of 9px mono text. Canvas-side estimate of the
+// tag a port draws, mirroring DiagramPortLabel's pre-measurement fallback.
+const PORT_TAG_HEIGHT = 13;
+const PORT_TAG_PAD_X = 4;
+const PORT_TAG_GLYPH_WIDTH = 5.2;
+
+/** Length of a connection's arrowhead along the wire, in world units. */
+export const ARROW_LENGTH = 8;
+
+/** A port's label tag at one end of a connection, drawn inward from the port. */
+export interface PortTag {
+  side: ConnectionSide;
+  width: number;
+}
+
+/** Estimated width of the tag drawn for a port called `label`. */
+export function portTagWidth(label: string): number {
+  return label.length * PORT_TAG_GLYPH_WIDTH + PORT_TAG_PAD_X * 2;
+}
+
+// The stretch of `axis` that the tag of the port at `p` covers. Left/right
+// tags hang inward from the port; top/bottom tags are centred on it.
+function portTagSpan(
+  p: { x: number; y: number },
+  tag: PortTag,
+  axis: "x" | "y",
+): [number, number] {
+  if (axis === "x") {
+    switch (tag.side) {
+      case "left":
+        return [p.x, p.x + tag.width];
+      case "right":
+        return [p.x - tag.width, p.x];
+      case "top":
+      case "bottom":
+        return [p.x - tag.width / 2, p.x + tag.width / 2];
+    }
+  }
+  switch (tag.side) {
+    case "top":
+      return [p.y, p.y + PORT_TAG_HEIGHT];
+    case "bottom":
+      return [p.y - PORT_TAG_HEIGHT, p.y];
+    case "left":
+    case "right":
+      return [p.y - PORT_TAG_HEIGHT / 2, p.y + PORT_TAG_HEIGHT / 2];
+  }
+}
+
+type Span = [number, number];
+
+// Midpoint of the segment `from`→`to` after trimming off the stretches that
+// cover its ends (`spansFrom` at `from`, `spansTo` at `to`: port tags and
+// arrowheads). Falls back to the plain midpoint when they leave no wire
+// showing.
+function visibleMid(
+  from: number,
+  to: number,
+  spansFrom: Span[],
+  spansTo: Span[],
+): number {
+  const dir = Math.sign(to - from);
+  if (dir === 0) return from;
+  let start = from;
+  let end = to;
+  for (const span of spansFrom) {
+    start = dir > 0 ? Math.max(start, span[1]) : Math.min(start, span[0]);
+  }
+  for (const span of spansTo) {
+    end = dir > 0 ? Math.min(end, span[0]) : Math.max(end, span[1]);
+  }
+  return (end - start) * dir > 0 ? (start + end) / 2 : (from + to) / 2;
+}
+
+/**
+ * What covers the wire at each end of a connection, for label placement: the
+ * port's label tag, and whether an arrowhead is drawn there.
+ */
+export interface LabelEnds {
+  a?: PortTag | undefined;
+  b?: PortTag | undefined;
+  arrowA?: boolean | undefined;
+  arrowB?: boolean | undefined;
+}
+
+// Everything at the end `p` that covers the wire running along `axis` towards
+// `toward` (the coordinate of the other end of the segment).
+function endSpans(
+  p: { x: number; y: number },
+  toward: number,
+  axis: "x" | "y",
+  tag: PortTag | undefined,
+  arrow: boolean | undefined,
+): Span[] {
+  const spans: Span[] = [];
+  if (tag) spans.push(portTagSpan(p, tag, axis));
+  if (arrow) {
+    spans.push(
+      toward > p[axis]
+        ? [p[axis], p[axis] + ARROW_LENGTH]
+        : [p[axis] - ARROW_LENGTH, p[axis]],
+    );
+  }
+  return spans;
+}
+
+const axisOf = (o: ConnectionOrientation): "x" | "y" =>
+  o === "horizontal" ? "x" : "y";
+
+// Where a straight route's label, or a double-knee route's middle segment,
+// sits along the leave axis: halfway through the stretch of wire that the
+// port tags at both ends leave uncovered (and, on a straight route only, the
+// arrowheads: a double-knee route's middle segment crosses the wire at right
+// angles, so its arrowheads on the end legs never touch it).
+function sharedAxisMid(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  axis: "x" | "y",
+  tags: LabelEnds,
+  withArrows: boolean,
+): number {
+  return visibleMid(
+    a[axis],
+    b[axis],
+    endSpans(a, b[axis], axis, tags.a, withArrows && tags.arrowA),
+    endSpans(b, a[axis], axis, tags.b, withArrows && tags.arrowB),
+  );
+}
+
+// Same threshold elbowPath uses to draw a route straight.
+function isStraight(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  orientation: ConnectionOrientation,
+): boolean {
+  const cross = orientation === "horizontal" ? "y" : "x";
+  return Math.abs(a[cross] - b[cross]) < 0.5;
+}
+
+/**
+ * Where a double-knee route's middle segment should cross (pass to
+ * `elbowPath` as `knee`), so it stays clear of the port tags at both ends:
+ * a delegated port's tag hangs inward over the wire, and the plain midpoint
+ * can land under it. `undefined` for straight and single-knee routes.
+ */
+export function elbowKnee(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  orientation: ConnectionOrientation,
+  endOrientation: ConnectionOrientation,
+  tags: LabelEnds = {},
+): number | undefined {
+  if (endOrientation !== orientation || isStraight(a, b, orientation)) {
+    return undefined;
+  }
+  return sharedAxisMid(a, b, axisOf(orientation), tags, false);
+}
+
+// Centre of a connection label pill, which DiagramConnectionLabel centres on
+// this point (box and text), so the pill sits on the wire. Double-knee routes
+// put it on the middle segment (see elbowKnee). Single-knee L-shapes would
+// float the endpoint midpoint in empty space, so anchor to the middle of the
+// longer leg instead, keeping the pill on the wire. Straight routes and
+// single-knee legs also skip the stretch covered by a port's own label tag
+// (`tags`), which for a delegated port hangs inward over the wire, and the
+// arrowheads, so the pill centres in the part of the wire still visible.
 export function connectionLabelPoint(
   a: { x: number; y: number },
   b: { x: number; y: number },
   orientation: ConnectionOrientation,
   endOrientation: ConnectionOrientation,
+  tags: LabelEnds = {},
 ): { x: number; y: number } {
   if (endOrientation !== orientation) {
     const corner =
@@ -688,13 +860,33 @@ export function connectionLabelPoint(
       orientation === "horizontal"
         ? Math.abs(b.y - corner.y)
         : Math.abs(b.x - corner.x);
-    const mid =
-      lenLeave >= lenArrive
-        ? { x: (a.x + corner.x) / 2, y: (a.y + corner.y) / 2 }
-        : { x: (corner.x + b.x) / 2, y: (corner.y + b.y) / 2 };
-    return { x: mid.x, y: mid.y - 6 };
+    if (lenLeave >= lenArrive) {
+      const axis = axisOf(orientation);
+      const v = visibleMid(
+        a[axis],
+        corner[axis],
+        endSpans(a, corner[axis], axis, tags.a, tags.arrowA),
+        [],
+      );
+      return axis === "x" ? { x: v, y: a.y } : { x: a.x, y: v };
+    }
+    const axis = axisOf(endOrientation);
+    const v = visibleMid(
+      corner[axis],
+      b[axis],
+      [],
+      endSpans(b, corner[axis], axis, tags.b, tags.arrowB),
+    );
+    return axis === "x" ? { x: v, y: b.y } : { x: b.x, y: v };
   }
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 6 };
+  const axis = axisOf(orientation);
+  const straight = isStraight(a, b, orientation);
+  const v = sharedAxisMid(a, b, axis, tags, straight);
+  // Straight: on the wire at `v`. Double-knee: on the middle segment, which
+  // crosses at `v` and is centred between the two ends across the axis.
+  return axis === "x"
+    ? { x: v, y: (a.y + b.y) / 2 }
+    : { x: (a.x + b.x) / 2, y: v };
 }
 
 // Number of parent hops from the model root to `index`, following

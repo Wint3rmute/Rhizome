@@ -12,7 +12,7 @@
   }: {
     label: string;
     selected?: boolean;
-    /** Midpoint anchor (text baseline position, before the pill offset). */
+    /** Centre of the pill: the midpoint of the connection. */
     x: number;
     y: number;
   } = $props();
@@ -40,10 +40,10 @@
   let textW = $derived(measured ?? label.length * 5.2);
   const padX = 4;
   const boxH = 13;
-  // Baseline-relative: ~10px above baseline, ~3px below for 9px font. The
-  // anchor sits 6 above the line, so the box's bottom edge floats 3 units
-  // clear of the arrow instead of sitting on it.
-  let boxY = $derived(y - 10);
+  // The box is centred vertically on the anchor; the text baseline sits
+  // ~3.5px below the centre so 9px glyphs look centred in the box.
+  let boxY = $derived(y - boxH / 2);
+  let baselineY = $derived(y + 3.5);
   let boxX = $derived(x - textW / 2 - padX);
   let boxW = $derived(textW + padX * 2);
   // CanvasNode: a square mono label on `surface` with a hairline border,
@@ -65,7 +65,7 @@
 <text
   bind:this={textEl}
   {x}
-  {y}
+  y={baselineY}
   text-anchor="middle"
   font-size="9"
   font-family="var(--font-mono)"
