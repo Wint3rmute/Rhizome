@@ -343,9 +343,35 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      # `.#rhizome-docker` wraps the same `rhizome-server` derivation the
-      # `build` job produced and `e2e` tested (identical inputs, so it comes
-      # straight from the Nix cache). Tag pushes use the same `--impure`
+      # Put the exact binary e2e tested into this job's store. `.#rhizome-docker`
+      # wraps `rhizome-server`; with the tested closure already present Nix
+      # uses it as is, instead of fetching from the cache or (on a cache miss,
+      # e.g. a throttled GitHub cache) rebuilding it from source, which could
+      # differ byte for byte. The check below fails the job if this commit's
+      # `rhizome-server` is not the store path `build` produced and `e2e` ran
+      # (tag pushes evaluate with the same `--impure` `RHIZOME_GIT_TAG`).
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-server
+          path: server-closure/
+
+      - name: Use the binary e2e tested
+        run: |
+          tested=$(cat server-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/server-closure "$tested"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            current=$(RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix eval --impure --raw .#rhizome-server.outPath)
+          else
+            current=$(nix eval --raw .#rhizome-server.outPath)
+          fi
+          if [[ "$current" != "$tested" ]]; then
+            echo "::error::The image would ship $current, but e2e tested $tested"
+            exit 1
+          fi
+          echo "Shipping the tested binary: $tested"
+
+      # `.#rhizome-docker` wraps that same `rhizome-server` derivation (already
+      # in the store from the step above). Tag pushes use the same `--impure`
       # `RHIZOME_GIT_TAG` build as there.
       - name: Build the image
         run: |
