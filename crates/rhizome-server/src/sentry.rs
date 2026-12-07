@@ -155,17 +155,68 @@ pub(crate) async fn forward(
     send(&client()?, &endpoint.url, envelope).await
 }
 
-/// Longest payload written to the log; the rest is cut off.
+/// Longest payload written to the log at debug level; the rest is cut off.
 const LOG_LIMIT: usize = 8 * 1024;
 
-/// No endpoint is configured: log the payload instead of sending it.
+/// Lists the items of an envelope as `type(payload bytes)`, for example
+/// `["replay_event(412)", "replay_recording(303)"]`.
+///
+/// Items are a JSON header line followed by a payload, which is `length` bytes
+/// when the header gives one and otherwise runs to the next newline. Parsing
+/// stops at the first malformed item, so a damaged envelope gives a short list.
+fn summarize_items(envelope: &[u8]) -> Vec<String> {
+    /// Splits at the first newline, dropping it.
+    fn split_line(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+        let end = bytes.iter().position(|&byte| byte == b'\n')?;
+        let (line, rest) = bytes.split_at_checked(end)?;
+        Some((line, rest.get(1..)?))
+    }
+
+    let mut items = Vec::new();
+    // Skip the envelope header line.
+    let Some((_, mut rest)) = split_line(envelope) else {
+        return items;
+    };
+    while let Some((header, body)) = split_line(rest) {
+        let Ok(header) = serde_json::from_slice::<serde_json::Value>(header) else {
+            break;
+        };
+        let kind = header
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown");
+        let length = header
+            .get("length")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|length| usize::try_from(length).ok())
+            .unwrap_or_else(|| split_line(body).map_or(body.len(), |(line, _)| line.len()))
+            .min(body.len());
+        items.push(format!("{kind}({length})"));
+        // Step over the payload and the newline that ends it.
+        rest = body
+            .split_at_checked(length)
+            .and_then(|(_, after)| after.get(1..))
+            .unwrap_or_default();
+    }
+    items
+}
+
+/// No endpoint is configured: log what arrived instead of sending it.
+///
+/// Envelopes can hold binary items (session replay recordings are compressed),
+/// so the info line only names the items and their sizes. The raw payload is
+/// available at debug level.
 pub(crate) fn log_payload(envelope: &[u8]) -> StatusCode {
-    let shown = envelope.get(..LOG_LIMIT).unwrap_or(envelope);
     tracing::info!(
         bytes = envelope.len(),
+        items = ?summarize_items(envelope),
+        "sentry envelope (no RHIZOME_SENTRY_ENDPOINT, not forwarded)"
+    );
+    let shown = envelope.get(..LOG_LIMIT).unwrap_or(envelope);
+    tracing::debug!(
         truncated = envelope.len() > LOG_LIMIT,
         payload = %String::from_utf8_lossy(shown),
-        "sentry envelope (no RHIZOME_SENTRY_ENDPOINT, not forwarded)"
+        "sentry envelope payload"
     );
     StatusCode::OK
 }
@@ -244,7 +295,20 @@ mod tests {
         let (status, logs) = capture_logs(|| log_payload(b"{\"dsn\":\"x\"}\n{}"));
         assert_eq!(status, StatusCode::OK);
         assert!(logs.contains("not forwarded"), "{logs}");
-        assert!(logs.contains("dsn"), "{logs}");
+    }
+
+    #[test]
+    fn summary_names_items_and_does_not_dump_binary_payloads() {
+        let mut envelope = b"{\"dsn\":\"x\"}\n{\"type\":\"replay_event\"}\n{\"a\":1}\n".to_vec();
+        envelope
+            .extend_from_slice(b"{\"type\":\"replay_recording\",\"length\":4}\n\xff\n\x00\x01\n");
+        assert_eq!(
+            summarize_items(&envelope),
+            ["replay_event(7)", "replay_recording(4)"]
+        );
+        let (_, logs) = capture_logs(|| log_payload(&envelope));
+        assert!(logs.contains("replay_recording(4)"), "{logs}");
+        assert!(!logs.contains("replay_recording\\"), "{logs}");
     }
 
     fn envelope_with_dsn(dsn: &str) -> Vec<u8> {
