@@ -1,5 +1,12 @@
 use std::process::ExitCode;
 
+// The web server hands allocations between Tokio worker threads; glibc malloc
+// contends heavily on cross-thread frees, jemalloc does not.
+// https://dial9-rs.github.io/blog/allocator-contention-in-a-tokio-service/
+#[cfg(not(target_env = "msvc"))]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 fn main() -> ExitCode {
     use clap::Parser as _;
     // Bare `rhizome` with no arguments shows help, just like `rhizome --help`.
