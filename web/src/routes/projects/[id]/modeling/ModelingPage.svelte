@@ -4818,11 +4818,7 @@
 
       <div class="divider"></div>
 
-      <h3
-        class="font-semibold text-sm mb-3 text-base-content/70 uppercase tracking-wide"
-      >
-        Diagrams
-      </h3>
+      <h3 class="font-semibold text-sm mb-3 text-base-content/70">Diagrams</h3>
       <FileTree
         entries={diagramEntries}
         bind:selectedPath={
@@ -5135,7 +5131,7 @@
       <div class="flex flex-col flex-1 min-h-0 overflow-y-auto">
         {#if selectedDiagramPath !== null}
           <div
-            class="font-semibold text-sm mb-1 text-base-content uppercase tracking-wide"
+            class="font-semibold text-sm mb-1 text-base-content"
             data-testid="diagram-system-label"
             title="This tree shows components of this system only. The view is bound to it (immutable after creation) — delete and recreate, or hand-edit in Code, to re-bind."
           >
@@ -5201,9 +5197,7 @@
 
         <div class="divider"></div>
 
-        <h3
-          class="font-semibold text-sm mb-3 text-base-content/70 uppercase tracking-wide"
-        >
+        <h3 class="font-semibold text-sm mb-3 text-base-content/70">
           Connections
         </h3>
 

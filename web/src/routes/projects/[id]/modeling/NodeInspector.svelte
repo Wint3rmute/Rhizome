@@ -212,7 +212,7 @@
     -->
     <div class="space-y-2" data-testid="component-attributes">
       <span
-        class="tooltip tooltip-right block w-fit text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
         data-testid="component-attributes-heading"
         data-tip="Written to {SCOPE_FILE.component} — these travel with the component wherever it is used"
       >
@@ -297,16 +297,14 @@
 
     <div class="space-y-1 pt-1" data-testid="view-attributes">
       <span
-        class="tooltip tooltip-right block w-fit text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
         data-testid="view-attributes-heading"
         data-tip="Written to {SCOPE_FILE.view} — these apply to this diagram only"
       >
         This view
       </span>
       <div class="space-y-1 pt-1">
-        <span
-          class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
-        >
+        <span class="text-xs font-semibold text-base-content/70">
           Text alignment
         </span>
         <div class="seg w-full">
@@ -341,9 +339,7 @@
   <!-- Ports Section -->
   <div class="space-y-3">
     <div class="flex items-center justify-between">
-      <span
-        class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
-      >
+      <span class="text-xs font-semibold text-base-content/70">
         Ports ({component.ports.length})
       </span>
       <button
@@ -415,9 +411,7 @@
 
             <div class="grid grid-cols-2 gap-2">
               <div class="form-control">
-                <span
-                  class="text-[10px] uppercase font-semibold text-base-content/60"
-                >
+                <span class="text-[10px] font-semibold text-base-content/60">
                   Protocol
                 </span>
                 <input
@@ -437,9 +431,7 @@
                 />
               </div>
               <div class="form-control">
-                <span
-                  class="text-[10px] uppercase font-semibold text-base-content/60"
-                >
+                <span class="text-[10px] font-semibold text-base-content/60">
                   Role
                 </span>
                 <select

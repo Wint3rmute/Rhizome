@@ -135,9 +135,7 @@
         data-testid="delete-connection-endpoints"
       >
         <div class="flex-1 min-w-0 text-center">
-          <div class="text-xs uppercase tracking-wider text-base-content/60">
-            From
-          </div>
+          <div class="text-xs text-base-content/60">From</div>
           <div
             class="font-semibold truncate"
             data-testid="delete-connection-from"
@@ -152,9 +150,7 @@
         </div>
         <div class="text-primary" aria-hidden="true">→</div>
         <div class="flex-1 min-w-0 text-center">
-          <div class="text-xs uppercase tracking-wider text-base-content/60">
-            To
-          </div>
+          <div class="text-xs text-base-content/60">To</div>
           <div
             class="font-semibold truncate"
             data-testid="delete-connection-to"
@@ -191,9 +187,7 @@
       </label>
 
       <div data-testid="delete-connection-ports">
-        <h4
-          class="font-semibold text-xs uppercase tracking-wider text-base-content/70 mb-2"
-        >
+        <h4 class="font-semibold text-xs text-base-content/70 mb-2">
           Endpoint ports
         </h4>
         {#if request.removablePorts.length === 0 && request.keptPorts.length === 0}

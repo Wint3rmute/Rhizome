@@ -23,11 +23,7 @@
 </script>
 
 <section data-testid="view-filters" aria-label="Filters">
-  <h3
-    class="font-semibold text-sm mb-1 text-base-content/70 uppercase tracking-wide"
-  >
-    Filters
-  </h3>
+  <h3 class="font-semibold text-sm mb-1 text-base-content/70">Filters</h3>
   <fieldset disabled={readonly} class="fieldset p-0">
     <div class="flex items-center gap-1">
       <label class="fieldset-label text-xs" for="view-filter-tag-input">

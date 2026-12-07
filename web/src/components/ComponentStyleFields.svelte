@@ -60,9 +60,7 @@
      track the control's id by hand in each. -->
 {#snippet fieldLabel(id: string, text: string)}
   <label class="label py-1" for={id}>
-    <span
-      class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-    >
+    <span class="label-text text-xs font-semibold text-base-content/70">
       {text}
     </span>
   </label>

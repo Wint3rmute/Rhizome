@@ -493,9 +493,7 @@
     {:else if activeTab === "Usage"}
       <div class="flex flex-col gap-4" data-testid="protocol-usage">
         <section>
-          <h3
-            class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-1"
-          >
+          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
             Ports using it
           </h3>
           {#if usage.ports.length === 0}
@@ -519,9 +517,7 @@
         </section>
 
         <section>
-          <h3
-            class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-1"
-          >
+          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
             Protocols that can carry it
           </h3>
           {#if usage.listedBy.length === 0}
@@ -545,9 +541,7 @@
         </section>
 
         <section>
-          <h3
-            class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-1"
-          >
+          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
             Connections it types
           </h3>
           {#if usage.connections.length === 0}
