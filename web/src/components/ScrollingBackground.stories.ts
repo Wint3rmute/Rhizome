@@ -1,18 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import ScrollingBackground from "./ScrollingBackground.svelte";
+import ScrollingBackgroundFrame from "./ScrollingBackgroundFrame.svelte";
 
 const meta = {
   title: "Components/ScrollingBackground",
-  component: ScrollingBackground,
+  component: ScrollingBackgroundFrame,
   parameters: {
     layout: "fullscreen",
   },
-} satisfies Meta<typeof ScrollingBackground>;
+} satisfies Meta<typeof ScrollingBackgroundFrame>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  tags: ["no-vrt"],
-};
+// The VRT run disables CSS animations, which parks the strip at offset 0, so
+// this is deterministic. It guards the desktop-width layout: every screenshot
+// tile must keep its natural width, not shrink to fit the strip.
+export const Default: Story = {};
