@@ -318,12 +318,14 @@ jobs:
       - run: nix run .#assets-verify
 
   # Container image (nix/docker.nix) pushed to ghcr.io, then deployed to Fly.io.
-  # Replaces the former docker.yml: the image now ships only after e2e passed
-  # on the same binary.
+  # Replaces the former docker.yml: the image ships only after every check in
+  # this workflow passed (lint, unit tests, e2e on the same binary, visual
+  # regressions, tutorial frames and the generated-asset check). `needs` waits
+  # for all of them and skips the image if any failed.
   image:
-    # Only main and version tags ship; both wait for the e2e suite.
+    # Only main and version tags ship; both wait for every check.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
-    needs: e2e
+    needs: [lint, test, e2e, visual-regressions, video-frames, assets]
     runs-on: ubuntu-latest
     permissions:
       contents: read
