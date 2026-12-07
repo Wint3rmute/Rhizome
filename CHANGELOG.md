@@ -27,6 +27,7 @@
 
 ### Fix
 
+- **web**: show form labels and panel headings in sentence case
 - **web**: restore full-size scrolling backgrounds on the landing and projects pages
 - **server**: stop test runs from reporting errors to Sentry
 - **web**: keep edits made just before reloading or leaving the page
