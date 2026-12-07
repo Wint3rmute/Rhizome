@@ -7,7 +7,7 @@
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.548",
+    "@remotion/cli": "4.0.549",
     "@remotion/media": "4.0.548",
     "opentype.js": "^2.0.0",
     "react": "19.3.1",
