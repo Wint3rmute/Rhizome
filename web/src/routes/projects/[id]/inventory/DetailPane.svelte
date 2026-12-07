@@ -430,9 +430,7 @@
               </button>
             {:else}
               <div class="flex items-center justify-between mb-2">
-                <span
-                  class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
-                >
+                <span class="text-xs font-semibold text-base-content/70">
                   Documentation
                 </span>
                 <button

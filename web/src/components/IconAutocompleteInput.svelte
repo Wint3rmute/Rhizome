@@ -131,9 +131,7 @@
 >
   {#if label}
     <label class="label py-1" for={id}>
-      <span
-        class="label-text text-xs font-semibold uppercase tracking-wider text-base-content/70"
-      >
+      <span class="label-text text-xs font-semibold text-base-content/70">
         {label}
       </span>
     </label>

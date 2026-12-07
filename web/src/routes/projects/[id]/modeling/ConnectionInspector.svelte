@@ -336,9 +336,7 @@
     <div class="divider my-0"></div>
 
     <div class="space-y-2" data-testid="endpoint-ports">
-      <span
-        class="text-[10px] font-semibold uppercase tracking-wider text-base-content/60"
-      >
+      <span class="text-[10px] font-semibold text-base-content/60">
         Endpoint ports
       </span>
       {@render portList(
@@ -364,7 +362,7 @@
   -->
   <div class="space-y-2" data-testid="protocol-attributes">
     <span
-      class="tooltip tooltip-right block w-fit text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
       data-testid="protocol-attributes-heading"
       data-tip={protocol === undefined
         ? `Defined by the protocol in ${SCOPE_FILE.model} — shared by every connection and port that uses it`
@@ -421,7 +419,7 @@
 
   <div class="space-y-2" data-testid="connection-attributes">
     <span
-      class="tooltip tooltip-right block w-fit text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
       data-testid="connection-attributes-heading"
       data-tip={sharedWithCopies
         ? `Written to ${SCOPE_FILE.model} — applies to this connection and to its copies in every instance`
@@ -468,9 +466,7 @@
 
     <div class="space-y-2 pt-1" data-testid="realization">
       <div class="flex items-center justify-between">
-        <span
-          class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
-        >
+        <span class="text-xs font-semibold text-base-content/70">
           Realization
         </span>
         <span

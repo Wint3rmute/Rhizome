@@ -55,9 +55,7 @@
   </p>
   <div class="form-control">
     <label class="label py-1" for={inputId}>
-      <span
-        class="label-text text-xs font-semibold tracking-wider text-base-content/70"
-      >
+      <span class="label-text text-xs font-semibold text-base-content/70">
         Type "{label}" to confirm
       </span>
     </label>
@@ -91,9 +89,7 @@
       class="border border-warning/40 bg-warning/10 px-3 py-2"
       data-testid="inventory-delete-blockers"
     >
-      <p
-        class="text-xs font-semibold uppercase tracking-wider text-warning-ink"
-      >
+      <p class="text-xs font-semibold text-warning-ink">
         {blockersTitle}
       </p>
       <ul class="mt-1 text-sm">

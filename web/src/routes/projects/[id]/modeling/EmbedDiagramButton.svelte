@@ -99,9 +99,7 @@
       <div class="flex flex-col gap-4 text-sm">
         <!-- Direct URL -->
         <div class="flex flex-col gap-1.5">
-          <span
-            class="font-semibold text-xs uppercase tracking-wide text-base-content/70"
-          >
+          <span class="font-semibold text-xs text-base-content/70">
             Direct Embed URL
           </span>
           <div class="join w-full">
@@ -125,9 +123,7 @@
 
         <!-- iframe Snippet -->
         <div class="flex flex-col gap-1.5">
-          <span
-            class="font-semibold text-xs uppercase tracking-wide text-base-content/70"
-          >
+          <span class="font-semibold text-xs text-base-content/70">
             HTML &lt;iframe&gt; Embed Code
           </span>
           <textarea

@@ -21,11 +21,7 @@
 </script>
 
 <section data-testid="viewer-panel" aria-label="Viewer">
-  <h3
-    class="font-semibold text-sm mb-1 text-base-content/70 uppercase tracking-wide"
-  >
-    Viewer
-  </h3>
+  <h3 class="font-semibold text-sm mb-1 text-base-content/70">Viewer</h3>
   <fieldset class="fieldset p-0 flex flex-col gap-3">
     <label class="flex items-center justify-between gap-2 text-xs">
       <span class="fieldset-label">Cinematic mode</span>

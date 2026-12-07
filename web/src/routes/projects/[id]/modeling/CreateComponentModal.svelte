@@ -352,9 +352,7 @@
     <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
     {#if mode === "new"}
       <div class="bg-base-200/50 p-4 border border-base-300">
-        <h4
-          class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-3"
-        >
+        <h4 class="text-xs font-semibold text-base-content/70 mb-3">
           Component Properties & Ports
         </h4>
         <NodeInspector
