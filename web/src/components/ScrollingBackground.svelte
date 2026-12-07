@@ -33,13 +33,17 @@
   <div class="scrolling-background flex h-full" style="width: {width}">
     {#each [0, 1] as _ (_)}
       {#each images as src (src)}
-        <enhanced:img
-          {src}
-          alt=""
-          class="h-full w-auto object-cover"
-          style="filter: blur({blur})"
-          draggable="false"
-        />
+        <!-- <enhanced:img> renders a <picture>; as a flex item it would shrink
+             (the strip is only `width` wide), so pin it to the image's size. -->
+        <div class="h-full shrink-0">
+          <enhanced:img
+            {src}
+            alt=""
+            class="h-full w-auto max-w-none object-cover"
+            style="filter: blur({blur})"
+            draggable="false"
+          />
+        </div>
       {/each}
     {/each}
   </div>
