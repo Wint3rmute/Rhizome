@@ -99,10 +99,10 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     // not a real change.
     maxDiffPixels: 100,
   },
-  "pages-landing--no-projects": {
-    themes: ALL,
-    hide: scrollingBackdrop,
-  },
+  // Keeps the scrolling backdrop: VRT disables CSS animations, which parks the
+  // strip at offset 0, and this is the desktop-width shot that guards its
+  // layout (tiles must keep their natural width) behind the hero card.
+  "pages-landing--no-projects": { themes: ALL },
   "pages-projects--empty-projects": {
     themes: BOTH,
     hide: scrollingBackdrop,
