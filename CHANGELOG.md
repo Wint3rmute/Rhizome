@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Perf
+
+- **web**: animate diagram view transitions with less work per frame
+
 ## 0.18.0 (2026-12-09)
 
 ### Feat
