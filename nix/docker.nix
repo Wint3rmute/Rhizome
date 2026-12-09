@@ -4,11 +4,9 @@
 # it in a container image. This replaces the three-stage Dockerfile, whose
 # frontend/backend stages re-implemented stages 2–3 by hand.
 #
-# Built `from scratch`: the binary is a Nix artifact whose dynamic dependencies
-# live under /nix/store and are reached by absolute RPATH, so it needs no
-# userland from a base image. `dockerTools` walks the binary's closure and
-# ships it; the Debian base the Dockerfile used only contributed
-# ca-certificates, which is added explicitly below.
+# Built `from scratch`: the binary is statically linked (musl), so it needs no
+# userland from a base image. The Debian base the Dockerfile used only
+# contributed ca-certificates, which is added explicitly below.
 #
 # Differences from the Dockerfile image, both deliberate:
 #   - Sentry mode is set by the frontend derivation (nix/frontend.nix), which
