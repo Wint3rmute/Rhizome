@@ -3,9 +3,13 @@ import {
   buildEditorScene,
   buildReadOnlyScene,
   diagramEdgeId,
+  type DiagramNode,
+  layoutScenePorts,
+  portEdgeSummary,
   portLabelOpacity,
   portsUsedByEdges,
 } from "./scene";
+import { computePortPositions } from "./geometry";
 
 const box = (x: number, y: number) => ({
   x,
@@ -374,5 +378,82 @@ describe("portLabelOpacity", () => {
         0,
       ),
     ).toEqual(new Map());
+  });
+});
+
+describe("portEdgeSummary", () => {
+  const edges = [
+    { from: 0, to: 1, fromPort: "out", toPort: "in", selected: false },
+    { from: 0, to: 2, fromPort: "out", opacity: 0.2, selected: true },
+    {
+      from: 2,
+      to: 2,
+      fromPort: "a",
+      toPort: "b",
+      opacity: 0.5,
+      selected: false,
+    },
+    { from: 1, to: 0, selected: true },
+  ];
+
+  it("matches the per-node helpers for every node in one pass", () => {
+    const summary = portEdgeSummary(edges);
+    for (const index of [0, 1, 2]) {
+      expect(summary.get(index)?.used).toEqual(portsUsedByEdges(edges, index));
+      expect(summary.get(index)?.fades).toEqual(portLabelOpacity(edges, index));
+      expect(summary.get(index)?.selected).toEqual(
+        portsUsedByEdges(
+          edges.filter((edge) => edge.selected),
+          index,
+        ),
+      );
+    }
+  });
+
+  it("has no entry for a node no edge names a port of", () => {
+    expect(portEdgeSummary(edges).has(3)).toBe(false);
+  });
+});
+
+describe("layoutScenePorts", () => {
+  const node = (
+    id: string,
+    index: number,
+    x: number,
+    ports: DiagramNode["ports"],
+  ): DiagramNode => ({
+    id,
+    index,
+    label: id,
+    box: { x, y: 10, width: 100, height: 60, textAlign: "center" },
+    selected: false,
+    dimmed: false,
+    reparentTarget: false,
+    ports,
+    handles: "none",
+  });
+
+  it("places each node's ports locally and anchors them in world space", () => {
+    const ports: DiagramNode["ports"] = [
+      { label: "in", role: "consumer" },
+      { label: "out", role: "provider" },
+    ];
+    const { perNode, anchors } = layoutScenePorts([node("a", 0, 40, ports)]);
+    const local = computePortPositions(100, 60, ports);
+    expect(perNode[0]?.ports).toEqual(local);
+    expect(anchors.get(0)?.get("out")).toEqual({
+      x: 40 + (local[1]?.x ?? NaN),
+      y: 10 + (local[1]?.y ?? NaN),
+      side: "right",
+    });
+  });
+
+  it("does not let a portless node hide another node's anchors on its index", () => {
+    const { perNode, anchors } = layoutScenePorts([
+      node("leaving", 0, 0, [{ label: "p", role: "peer" }]),
+      node("arriving", 0, 200, []),
+    ]);
+    expect(perNode[1]?.ports).toEqual([]);
+    expect(anchors.get(0)?.has("p")).toBe(true);
   });
 });

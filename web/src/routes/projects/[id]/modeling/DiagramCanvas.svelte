@@ -7,7 +7,6 @@
   // notes, and overlays, and reports which thing was hit. Paths are recomputed
   // from boxes on every render so a later tween can move boxes without morphing
   // path strings.
-  import { SvelteMap } from "svelte/reactivity";
   import AnnotationText from "./AnnotationText.svelte";
   import DiagramConnectionLabel from "./DiagramConnectionLabel.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
@@ -16,7 +15,6 @@
   import {
     annotationBounds,
     computeDirectionalHandles,
-    computePortPositions,
     computeResizeHandles,
     computeVisibleConnections,
     ARROW_LENGTH,
@@ -25,12 +23,11 @@
     portTagWidth,
     type PortTag,
     elbowPath,
-    type PortAnchor,
     type ResizeHandle,
   } from "./geometry";
   import { resolveModelIcon } from "../../../../iconHelper";
   import type { DiagramNode, DiagramScene } from "./scene";
-  import { portsUsedByEdges, portLabelOpacity } from "./scene";
+  import { boxesByIndex, layoutScenePorts, portEdgeSummary } from "./scene";
 
   // Same hit-area sizes the modeling page used before this canvas existed.
   const CORNER_HANDLE_SIZE = 10;
@@ -180,42 +177,37 @@
       onNoteResizePointerDown !== undefined,
   );
 
-  let boxesByIndex = $derived.by(() => {
-    const map = new SvelteMap<number, DiagramNode["box"]>();
-    for (const node of scene.nodes) map.set(node.index, node.box);
-    return map;
-  });
+  // Everything below is derived once per scene, and a transition hands over
+  // a new scene every frame: keep each piece computed once per render and
+  // shared, never recomputed per node or per edge. Plain maps, not
+  // SvelteMaps: each derived replaces its map wholesale and nobody mutates
+  // one, so per-entry signals would be pure overhead.
+  let boxes = $derived(boxesByIndex(scene.nodes));
 
-  // World-space port dots per node, for follow-the-dot edge anchoring.
-  // Key: node index → port label → { x, y (world), side }.
-  let portWorldByNode = $derived.by(() => {
-    const outer = new SvelteMap<number, SvelteMap<string, PortAnchor>>();
-    for (const node of scene.nodes) {
-      if (node.ports.length === 0) continue;
-      const inner = new SvelteMap<string, PortAnchor>();
-      for (const port of computePortPositions(
-        node.box.width,
-        node.box.height,
-        node.ports,
-      )) {
-        inner.set(port.label, {
-          x: node.box.x + port.x,
-          y: node.box.y + port.y,
-          side: port.side,
-        });
-      }
-      outer.set(node.index, inner);
-    }
-    return outer;
-  });
+  // Ports placed once per node: the node-local spots the port layer draws
+  // and the world-space anchors edges follow (node index → port label →
+  // { x, y, side }).
+  let portLayout = $derived(layoutScenePorts(scene.nodes));
+  let portWorldByNode = $derived(portLayout.anchors);
 
   let visibleEdges = $derived.by(() =>
     computeVisibleConnections(
       scene.edges,
-      (index) => boxesByIndex.get(index),
+      (index) => boxes.get(index),
       (index, portLabel) => portWorldByNode.get(index)?.get(portLabel),
     ),
   );
+
+  // Which ports drawn edges name, how faded, and which selected edges name,
+  // for every node in one pass over the edges.
+  let portEdges = $derived(
+    portEdgeSummary(visibleEdges.map((visible) => visible.conn)),
+  );
+  const NO_PORT_EDGES = {
+    used: new Set<string>(),
+    fades: new Map<string, number>(),
+    selected: new Set<string>(),
+  };
 
   // The label tag a connection end's port draws, so the connection label can
   // keep clear of it (see connectionLabelPoint).
@@ -462,6 +454,16 @@
     endOrientation,
     tags,
   )}
+  {@const path = elbowPath(
+    a.x,
+    a.y,
+    b.x,
+    b.y,
+    orientation,
+    10,
+    endOrientation,
+    knee,
+  )}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
@@ -477,15 +479,10 @@
       : undefined}
   >
     {#if edgeInteractive}
-      <path
-        d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee)}
-        stroke="transparent"
-        stroke-width="14"
-        fill="none"
-      />
+      <path d={path} stroke="transparent" stroke-width="14" fill="none" />
     {/if}
     <path
-      d={elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee)}
+      d={path}
       stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
       stroke-width={conn.selected ? 1.5 : 1}
       stroke-dasharray={conn.selected ? undefined : "4 4"}
@@ -553,28 +550,11 @@
   their leaving edge, instead of blinking at a transition boundary. A shown
   port stays regardless of its edges, so it only rides the node's fade.
 -->
-{#each scene.nodes as node (node.id)}
-  {@const allPortPositions =
-    node.ports.length > 0
-      ? computePortPositions(node.box.width, node.box.height, node.ports)
-      : []}
-  {@const usedPortLabels = portsUsedByEdges(
-    visibleEdges.map((visible) => visible.conn),
-    node.index,
-  )}
-  {@const portFades = portLabelOpacity(
-    visibleEdges.map((visible) => visible.conn),
-    node.index,
-  )}
-  {@const shownPortLabels = new Set(
-    node.ports
-      .filter((port) => port.visible === true)
-      .map((port) => port.label),
-  )}
-  {@const selectedPortLabels = portsUsedByEdges(
-    visibleEdges.map((visible) => visible.conn).filter((conn) => conn.selected),
-    node.index,
-  )}
+{#each portLayout.perNode as { node, ports: allPortPositions, shown: shownPortLabels } (node.id)}
+  {@const edgeInfo = portEdges.get(node.index) ?? NO_PORT_EDGES}
+  {@const usedPortLabels = edgeInfo.used}
+  {@const portFades = edgeInfo.fades}
+  {@const selectedPortLabels = edgeInfo.selected}
   {#each allPortPositions as port (port.label)}
     {@const portKey = `${String(node.index)}:${port.label}`}
     {@const hovered = hoveredPortKey === portKey}

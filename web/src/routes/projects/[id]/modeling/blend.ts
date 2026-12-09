@@ -5,6 +5,7 @@ import {
   type Box,
   computePortPositions,
   nearestPortSpot,
+  type TextAlign,
   unionBox,
 } from "./geometry";
 import { TRANSITION_MS_DEFAULT } from "../../../../transitionSetting";
@@ -108,16 +109,6 @@ export function sceneBounds(scene: DiagramScene): Box | null {
   return unionBox(boxes);
 }
 
-function takeMatch<T>(
-  pool: T[],
-  key: (item: T) => string,
-  wanted: string,
-): T | undefined {
-  const index = pool.findIndex((item) => key(item) === wanted);
-  if (index < 0) return undefined;
-  return pool.splice(index, 1)[0];
-}
-
 function restingNode(
   node: DiagramNode,
   box: DiagramNode["box"],
@@ -136,57 +127,6 @@ function restingNode(
     // A retargeted tween starts from a blended frame; its slide is over.
     labelTween: undefined,
   };
-}
-
-// Blends port spots of a node present in both scenes so the dot slides
-// along the outline instead of jumping. Both sides are first resolved to
-// node-local x/y (explicit spots win, otherwise the role default from
-// `computePortPositions`), lerped, then re-projected onto the in-between box
-// with `nearestPortSpot` — so same-side drags, undo-to-default, and even
-// side changes all travel the perimeter. Ports added mid-tween appear at
-// their target; removed ones vanish (ports have no opacity to crossfade).
-function blendPorts(
-  fromBox: Box,
-  from: DiagramNode["ports"],
-  toBox: Box,
-  to: DiagramNode["ports"],
-  t: number,
-): DiagramNode["ports"] {
-  const fromAt = new Map(
-    computePortPositions(fromBox.width, fromBox.height, from).map((port) => [
-      port.label,
-      port,
-    ]),
-  );
-  const toAt = new Map(
-    computePortPositions(toBox.width, toBox.height, to).map((port) => [
-      port.label,
-      port,
-    ]),
-  );
-  const box = lerpBox(fromBox, toBox, t);
-  const toOriginal = new Map(to.map((port) => [port.label, port]));
-  const out: DiagramNode["ports"] = [];
-  for (const [label, fromPort] of fromAt) {
-    const toPort = toAt.get(label);
-    const original = toOriginal.get(label);
-    if (toPort === undefined || original === undefined) continue;
-    const x = lerp(fromPort.x, toPort.x, t);
-    const y = lerp(fromPort.y, toPort.y, t);
-    // Everything but the spot comes from the target port. Keeping `visible`
-    // matters: a shown port rides only its node's fade, so dropping it made
-    // labels fade out with the leaving edges and pop back in at t = 1.
-    out.push({
-      ...original,
-      spot: nearestPortSpot(box.width, box.height, x, y),
-    });
-  }
-  for (const [label] of toAt) {
-    if (fromAt.has(label)) continue;
-    const original = toOriginal.get(label);
-    if (original !== undefined) out.push({ ...original });
-  }
-  return out;
 }
 
 // Edges a resting scene actually puts on screen: both endpoints placed.
@@ -217,6 +157,233 @@ export function fadeInAt(raw: number): number {
   return clamp01((raw - (1 - FADE_WINDOW)) / FADE_WINDOW);
 }
 
+// Everything about a from → to blend that does not depend on the tween's
+// progress: which entities match by id, which leave or arrive, the resolved
+// port spots at both ends, and the parents-first paint order. A tween asks
+// for ~60 frames between the same two scenes, so this is computed once per
+// scene pair (see `planFor`) and each frame only interpolates numbers.
+interface PortPlan {
+  /** The target port; everything but the spot comes from it. */
+  original: DiagramNode["ports"][number];
+  /** Node-local position at the from and to ends (null: arriving port). */
+  from: { x: number; y: number } | null;
+  to: { x: number; y: number };
+}
+
+type NodePlan =
+  | {
+      kind: "match";
+      from: DiagramNode;
+      to: DiagramNode;
+      fromOpacity: number;
+      ports: PortPlan[];
+      labelFrom: TextAlign | undefined;
+    }
+  | { kind: "leave"; base: DiagramNode; fromOpacity: number }
+  | { kind: "arrive"; base: DiagramNode };
+
+type EdgePlan =
+  | { kind: "match"; base: DiagramEdge; fromOpacity: number }
+  | { kind: "leave"; base: DiagramEdge; fromOpacity: number }
+  | { kind: "arrive"; base: DiagramEdge };
+
+interface BlendPlan {
+  /** Already in parents-first paint order. */
+  nodes: NodePlan[];
+  edges: EdgePlan[];
+  leavingNotes: { base: DiagramNote; fromOpacity: number }[];
+  arrivingNotes: DiagramNote[];
+}
+
+// Port spots of a node present in both scenes slide along the outline
+// instead of jumping. Both sides are first resolved to node-local x/y
+// (explicit spots win, otherwise the role default from
+// `computePortPositions`); each frame lerps those and re-projects onto the
+// in-between box with `nearestPortSpot` — so same-side drags,
+// undo-to-default, and even side changes all travel the perimeter. Ports
+// added mid-tween appear at their target; removed ones vanish (ports have no
+// opacity to crossfade).
+function planPorts(
+  fromBox: Box,
+  from: DiagramNode["ports"],
+  toBox: Box,
+  to: DiagramNode["ports"],
+): PortPlan[] {
+  const fromAt = new Map(
+    computePortPositions(fromBox.width, fromBox.height, from).map((port) => [
+      port.label,
+      port,
+    ]),
+  );
+  const toAt = new Map(
+    computePortPositions(toBox.width, toBox.height, to).map((port) => [
+      port.label,
+      port,
+    ]),
+  );
+  const toOriginal = new Map(to.map((port) => [port.label, port]));
+  const out: PortPlan[] = [];
+  for (const [label, fromPort] of fromAt) {
+    const toPort = toAt.get(label);
+    const original = toOriginal.get(label);
+    if (toPort === undefined || original === undefined) continue;
+    out.push({ original, from: fromPort, to: toPort });
+  }
+  for (const [label, toPort] of toAt) {
+    if (fromAt.has(label)) continue;
+    const original = toOriginal.get(label);
+    if (original !== undefined) out.push({ original, from: null, to: toPort });
+  }
+  return out;
+}
+
+function blendPorts(
+  plans: readonly PortPlan[],
+  box: Box,
+  t: number,
+): DiagramNode["ports"] {
+  return plans.map(({ original, from, to }) => {
+    // Keeping `visible` (and the rest of the target port) matters: a shown
+    // port rides only its node's fade, so dropping it made labels fade out
+    // with the leaving edges and pop back in at t = 1.
+    if (from === null) return { ...original };
+    return {
+      ...original,
+      spot: nearestPortSpot(
+        box.width,
+        box.height,
+        lerp(from.x, to.x, t),
+        lerp(from.y, to.y, t),
+      ),
+    };
+  });
+}
+
+// Pools target items by id, in order, so each source item takes the first
+// target with its id that is still free: a one-pass version of a linear
+// find-and-remove per item.
+function poolById<T extends { id: string }>(
+  items: readonly T[],
+): Map<string, T[]> {
+  const pool = new Map<string, T[]>();
+  for (const item of items) {
+    const list = pool.get(item.id);
+    if (list) list.push(item);
+    else pool.set(item.id, [item]);
+  }
+  return pool;
+}
+
+function buildPlan(from: DiagramScene, to: DiagramScene): BlendPlan {
+  const incoming = poolById(to.nodes);
+  const matched = new Set<DiagramNode>();
+  // Each plan with the node whose index/parentIndex it paints with.
+  const nodes: { plan: NodePlan; node: DiagramNode }[] = [];
+  for (const node of from.nodes) {
+    const match = incoming.get(node.id)?.shift();
+    if (match) {
+      matched.add(match);
+      nodes.push({
+        node: match,
+        plan: {
+          kind: "match",
+          from: node,
+          to: match,
+          fromOpacity: node.opacity ?? 1,
+          ports: planPorts(node.box, node.ports, match.box, match.ports),
+          labelFrom:
+            node.box.textAlign !== match.box.textAlign
+              ? node.box.textAlign
+              : undefined,
+        },
+      });
+    } else {
+      nodes.push({
+        node,
+        plan: {
+          kind: "leave",
+          base: restingNode(node, node.box, node.opacity ?? 1, node.ports),
+          fromOpacity: node.opacity ?? 1,
+        },
+      });
+    }
+  }
+  for (const node of to.nodes) {
+    if (matched.has(node)) continue;
+    nodes.push({
+      node,
+      plan: {
+        kind: "arrive",
+        base: restingNode(node, node.box, 0, node.ports),
+      },
+    });
+  }
+
+  const drawnTo = drawnEdges(to);
+  const incomingEdges = poolById(drawnTo);
+  const matchedEdges = new Set<DiagramEdge>();
+  const edges: EdgePlan[] = [];
+  for (const edge of drawnEdges(from)) {
+    const match = incomingEdges.get(edge.id)?.shift();
+    if (match) {
+      matchedEdges.add(match);
+      edges.push({
+        kind: "match",
+        base: { ...match, selected: false },
+        fromOpacity: edge.opacity ?? 1,
+      });
+    } else {
+      edges.push({
+        kind: "leave",
+        base: { ...edge, selected: false },
+        fromOpacity: edge.opacity ?? 1,
+      });
+    }
+  }
+  for (const edge of drawnTo) {
+    if (matchedEdges.has(edge)) continue;
+    edges.push({ kind: "arrive", base: { ...edge, selected: false } });
+  }
+
+  // Notes are not matched. Both views key them by index (`note-0`), so a
+  // crossfade would put two notes under one Svelte key. Fade every outgoing
+  // note out and every incoming note in, and prefix the ids so they cannot collide.
+  const leavingNotes = from.notes.map((note) => ({
+    base: { ...note, id: `out:${note.id}`, selected: false },
+    fromOpacity: note.opacity ?? 1,
+  }));
+  const arrivingNotes = to.notes.map((note) => ({
+    ...note,
+    id: `in:${note.id}`,
+    selected: false,
+  }));
+
+  return {
+    nodes: parentsFirst(nodes).map((entry) => entry.plan),
+    edges,
+    leavingNotes,
+    arrivingNotes,
+  };
+}
+
+// Plans are cached per (from, to) pair. Scenes are immutable snapshots, so
+// object identity is a safe key, and weak keys let finished tweens go.
+const plans = new WeakMap<DiagramScene, WeakMap<DiagramScene, BlendPlan>>();
+
+function planFor(from: DiagramScene, to: DiagramScene): BlendPlan {
+  let byTarget = plans.get(from);
+  if (!byTarget) {
+    byTarget = new WeakMap();
+    plans.set(from, byTarget);
+  }
+  let plan = byTarget.get(to);
+  if (!plan) {
+    plan = buildPlan(from, to);
+    byTarget.set(to, plan);
+  }
+  return plan;
+}
+
 // `t` is the eased progress that drives geometry. `raw` is the linear time
 // fraction that drives the fade windows, so they span true fractions of the duration
 // rather than fractions of the eased curve.
@@ -230,78 +397,55 @@ export function blendScenes(
   if (t >= 1) return to;
   const out = fadeOutAt(raw);
   const arriving = fadeInAt(raw);
+  const plan = planFor(from, to);
 
-  const incoming = [...to.nodes];
-  const nodes: DiagramNode[] = [];
-  for (const node of from.nodes) {
-    const match = takeMatch(incoming, (item) => item.id, node.id);
-    if (match) {
-      const box = {
-        ...lerpBox(node.box, match.box, t),
-        textAlign: match.box.textAlign,
-      };
-      // A retargeted tween starts from a blended frame: carry its opacity.
-      const blended = restingNode(
-        match,
-        box,
-        lerp(node.opacity ?? 1, 1, t),
-        blendPorts(node.box, node.ports, match.box, match.ports, t),
-      );
-      if (node.box.textAlign !== match.box.textAlign) {
-        blended.labelTween = { from: node.box.textAlign, t };
+  const nodes = plan.nodes.map((entry): DiagramNode => {
+    switch (entry.kind) {
+      case "match": {
+        const { from: node, to: match } = entry;
+        const box = {
+          ...lerpBox(node.box, match.box, t),
+          textAlign: match.box.textAlign,
+        };
+        // A retargeted tween starts from a blended frame: carry its opacity.
+        const blended = restingNode(
+          match,
+          box,
+          lerp(entry.fromOpacity, 1, t),
+          blendPorts(entry.ports, box, t),
+        );
+        if (entry.labelFrom !== undefined) {
+          blended.labelTween = { from: entry.labelFrom, t };
+        }
+        return blended;
       }
-      nodes.push(blended);
-    } else {
-      nodes.push(
-        restingNode(node, node.box, (node.opacity ?? 1) * out, node.ports),
-      );
+      case "leave":
+        return { ...entry.base, opacity: entry.fromOpacity * out };
+      case "arrive":
+        return { ...entry.base, opacity: arriving };
     }
-  }
-  for (const node of incoming) {
-    nodes.push(restingNode(node, node.box, arriving, node.ports));
-  }
+  });
 
-  const incomingEdges = drawnEdges(to);
-  const edges: DiagramEdge[] = [];
-  for (const edge of drawnEdges(from)) {
-    const match = takeMatch(incomingEdges, (item) => item.id, edge.id);
-    if (match) {
-      edges.push({
-        ...match,
-        selected: false,
-        opacity: lerp(edge.opacity ?? 1, 1, t),
-      });
-    } else {
-      edges.push({
-        ...edge,
-        selected: false,
-        opacity: (edge.opacity ?? 1) * out,
-      });
+  const edges = plan.edges.map((entry): DiagramEdge => {
+    switch (entry.kind) {
+      case "match":
+        return { ...entry.base, opacity: lerp(entry.fromOpacity, 1, t) };
+      case "leave":
+        return { ...entry.base, opacity: entry.fromOpacity * out };
+      case "arrive":
+        return { ...entry.base, opacity: arriving };
     }
-  }
-  for (const edge of incomingEdges) {
-    edges.push({ ...edge, selected: false, opacity: arriving });
-  }
+  });
 
-  // Notes are not matched. Both views key them by index (`note-0`), so a
-  // crossfade would put two notes under one Svelte key. Fade every outgoing
-  // note out and every incoming note in, and prefix the ids so they cannot collide.
   const notes: DiagramNote[] = [
-    ...from.notes.map((note) => ({
-      ...note,
-      id: `out:${note.id}`,
-      selected: false,
-      opacity: (note.opacity ?? 1) * out,
+    ...plan.leavingNotes.map(({ base, fromOpacity }) => ({
+      ...base,
+      opacity: fromOpacity * out,
     })),
-    ...to.notes.map((note) => ({
-      ...note,
-      id: `in:${note.id}`,
-      selected: false,
-      opacity: arriving,
-    })),
+    ...plan.arrivingNotes.map((base) => ({ ...base, opacity: arriving })),
   ];
 
-  return { nodes: parentsFirst(nodes), edges, notes, overlays: [] };
+  return { nodes, edges, notes, overlays: [] };
 }
 
 // Nodes paint in array order and their bodies are opaque, so a container
@@ -311,7 +455,10 @@ export function blendScenes(
 // siblings keep their order. Depth only follows parents present in the
 // blend, and the hop limit guards against a cycle when outgoing nodes
 // carry indexes from the previous model.
-function parentsFirst(nodes: DiagramNode[]): DiagramNode[] {
+function parentsFirst<T extends { node: DiagramNode }>(
+  entries: readonly T[],
+): T[] {
+  const nodes = entries.map((entry) => entry.node);
   const parentOf = new Map(nodes.map((node) => [node.index, node.parentIndex]));
   const depth = (node: DiagramNode): number => {
     let hops = 0;
@@ -326,8 +473,10 @@ function parentsFirst(nodes: DiagramNode[]): DiagramNode[] {
     }
     return hops;
   };
-  const depths = new Map(nodes.map((node) => [node, depth(node)]));
-  return [...nodes].sort((a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0));
+  const depths = new Map(entries.map((entry) => [entry, depth(entry.node)]));
+  return [...entries].sort(
+    (a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0),
+  );
 }
 
 export function frameAt(

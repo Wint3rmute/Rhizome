@@ -7,8 +7,11 @@
 // parent still counts toward depth).
 import {
   type Box,
+  computePortPositions,
   computeRenderOrder,
   type ConnectionOrientation,
+  type PortAnchor,
+  type PortGeometry,
   type TextAlign,
 } from "./geometry";
 import type {
@@ -157,6 +160,109 @@ export function portLabelOpacity(
     }
   }
   return out;
+}
+
+/** What the drawn edges say about one node's ports; see {@link portEdgeSummary}. */
+export interface PortEdgeInfo {
+  /** Labels a drawn edge names ({@link portsUsedByEdges}). */
+  used: Set<string>;
+  /** Fade per label ({@link portLabelOpacity}). */
+  fades: Map<string, number>;
+  /** Labels a selected edge names. */
+  selected: Set<string>;
+}
+
+/**
+ * {@link portsUsedByEdges}, {@link portLabelOpacity} and the selected-edge
+ * variant for every node at once, in one pass over the edges. The canvas
+ * needs all three per node on every render (every frame of a transition);
+ * asking per node walked every edge once per node, three times over.
+ */
+export function portEdgeSummary(
+  edges: readonly Pick<
+    DiagramEdge,
+    "from" | "to" | "fromPort" | "toPort" | "opacity" | "selected"
+  >[],
+): Map<number, PortEdgeInfo> {
+  const out = new Map<number, PortEdgeInfo>();
+  const note = (
+    nodeIndex: number,
+    label: string,
+    opacity: number,
+    selected: boolean,
+  ): void => {
+    let info = out.get(nodeIndex);
+    if (!info) {
+      info = { used: new Set(), fades: new Map(), selected: new Set() };
+      out.set(nodeIndex, info);
+    }
+    info.used.add(label);
+    info.fades.set(label, Math.max(info.fades.get(label) ?? 0, opacity));
+    if (selected) info.selected.add(label);
+  };
+  for (const edge of edges) {
+    const opacity = edge.opacity ?? 1;
+    if (edge.fromPort !== undefined) {
+      note(edge.from, edge.fromPort, opacity, edge.selected);
+    }
+    if (edge.toPort !== undefined) {
+      note(edge.to, edge.toPort, opacity, edge.selected);
+    }
+  }
+  return out;
+}
+
+/** Each node's box by arena index; the last node on an index wins. */
+export function boxesByIndex(
+  nodes: readonly DiagramNode[],
+): Map<number, DiagramNode["box"]> {
+  return new Map(nodes.map((node) => [node.index, node.box]));
+}
+
+const NO_LABELS: ReadonlySet<string> = new Set();
+
+/** A node with its ports placed on its outline (node-local). */
+export interface NodePortLayout {
+  node: DiagramNode;
+  ports: PortGeometry[];
+  /** Labels the view marks as shown (`port.visible`). */
+  shown: ReadonlySet<string>;
+}
+
+/**
+ * Places every node's ports once per render: the node-local spots the port
+ * layer draws, and the world-space anchors edges follow, keyed by node index
+ * then port label. A node without ports adds no anchors, so it never hides an
+ * earlier node's anchors under a shared index (a fading-out node can carry an
+ * index from the previous model).
+ */
+export function layoutScenePorts(nodes: readonly DiagramNode[]): {
+  perNode: NodePortLayout[];
+  anchors: Map<number, Map<string, PortAnchor>>;
+} {
+  const anchors = new Map<number, Map<string, PortAnchor>>();
+  const perNode = nodes.map((node) => {
+    if (node.ports.length === 0) return { node, ports: [], shown: NO_LABELS };
+    const ports = computePortPositions(
+      node.box.width,
+      node.box.height,
+      node.ports,
+    );
+    const inner = new Map<string, PortAnchor>();
+    for (const port of ports) {
+      inner.set(port.label, {
+        x: node.box.x + port.x,
+        y: node.box.y + port.y,
+        side: port.side,
+      });
+    }
+    anchors.set(node.index, inner);
+    const shown = new Set(
+      node.ports.filter((port) => port.visible === true).map((p) => p.label),
+    );
+    return { node, ports, shown };
+  });
+  return { perNode, anchors };
 }
 
 function textAlignOf(align: TextAlign | undefined): TextAlign {
