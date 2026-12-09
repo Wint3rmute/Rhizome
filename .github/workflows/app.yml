@@ -94,7 +94,9 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      # The binary links against store paths, so its whole closure travels.
+      # The binary is statically linked (musl) and has no store references of
+      # its own; the closure is still copied so later jobs can import the exact
+      # store path e2e tested.
       - run: |
           # Tag pushes bake the release tag into the binary (shown in the UI
           # via `/api/version`): the flake reads `RHIZOME_GIT_TAG`, which needs
@@ -107,11 +109,19 @@ jobs:
           fi
           nix copy --to file://$PWD/server-closure ./result
           readlink -f result > server-closure/out-path
+          # Plain copy of the static binary for the release job (no Nix there).
+          mkdir -p release-bin
+          cp -L result/bin/rhizome release-bin/rhizome
 
       - uses: actions/upload-artifact@v7
         with:
           name: rhizome-server
           path: server-closure/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-linux-x86_64
+          path: release-bin/rhizome
 
   lint:
     needs: wasm
@@ -416,6 +426,39 @@ jobs:
             docker tag rhizome:latest "$tag"
             docker push "$tag"
           done
+
+  # Attaches the static x86_64 Linux binary e2e tested to the GitHub Release of
+  # a version tag. The release itself is created by release.yml on the same tag
+  # push; that takes seconds, while this job only starts after every check has
+  # passed, so the loop below is a safety net, not the normal path.
+  release-binary:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [lint, test, e2e, visual-regressions, video-frames, assets, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-linux-x86_64
+          path: release-bin/
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name="rhizome-${GITHUB_REF_NAME}-x86_64-linux"
+          # upload-artifact drops the executable bit, so ship a tarball.
+          chmod +x release-bin/rhizome
+          tar -C release-bin -czf "$name.tar.gz" rhizome
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          for _ in $(seq 1 30); do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            echo "Waiting for release $GITHUB_REF_NAME to exist..."
+            sleep 10
+          done
+          gh release upload "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
 
   deploy:
     # Only the default branch deploys: feature-branch builds are pushed for

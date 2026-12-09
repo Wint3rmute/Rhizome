@@ -15,6 +15,13 @@
           craneLib = crane.mkLib pkgs;
           rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
 
+          # The server is the one artifact users run outside Nix, so on Linux
+          # it is a fully static musl binary (runs on any distro, no
+          # /nix/store paths). Darwin cannot link statically; it uses the
+          # regular toolchain.
+          serverPkgs = if pkgs.stdenv.hostPlatform.isLinux then pkgs.pkgsStatic else pkgs;
+          serverCraneLib = crane.mkLib serverPkgs;
+
           rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix {
             inherit craneLib;
             src = rustSrc.narrow [ "rhizome-core" "rhizome-wasm" ];
@@ -26,8 +33,8 @@
             inherit rhizome-wasm-pkg;
           };
 
-          rhizome-server = pkgs.callPackage ./nix/backend.nix {
-            inherit craneLib;
+          rhizome-server = serverPkgs.callPackage ./nix/backend.nix {
+            craneLib = serverCraneLib;
             src = rustSrc.narrow [ "rhizome-core" "rhizome-lsp" "rhizome-server" "rhizome-cli" ];
             inherit (rustSrc) dummy vendorDir;
             inherit rhizome-frontend;
