@@ -1,3 +1,9 @@
+## Unreleased
+
+### Feat
+
+- **cli**: ship a static Linux binary with every release
+
 ## 0.18.1 (2026-12-09)
 
 ### Perf
