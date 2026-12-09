@@ -34,6 +34,17 @@ test("a duplicate connection name is refused in the dialog", async ({
     await modal.locator("#new-comp-name").fill(name);
     await modal.getByRole("button", { name: "Create Definition" }).click();
     await expect(modal).toBeHidden();
+    // The server build creates asynchronously and selects the new node when
+    // it lands. Wait for it: one landing during the nudges below steals the
+    // selection, so the arrow presses meant for one node move another and
+    // the nodes end up stacked, sending the connection drags to the wrong
+    // target.
+    await expect(
+      page
+        .getByTestId("diagram-canvas")
+        .getByText(name, { exact: true })
+        .first(),
+    ).toBeVisible();
   }
 
   const canvas = page.getByTestId("diagram-canvas");
