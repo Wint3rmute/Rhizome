@@ -38,12 +38,23 @@ export const ICON_STROKE_FINE = 1.5;
 /** Every Lucide icon name, sorted. */
 export const ALL_ICON_NAMES: string[] = Object.keys(NODES).sort();
 
+// One ResolvedIcon per name. Diagram nodes resolve their icon on every
+// render, and transitions render every frame: handing <Icon> the same object
+// lets Svelte skip re-spreading every SVG element's attributes each frame.
+// Bounded by the Lucide set, so it never needs evicting.
+const RESOLVED = new Map<string, ResolvedIcon>();
+
 /** The icon called `name` (trimmed), or `null` when there is none. */
 export function resolveIcon(name?: string | null): ResolvedIcon | null {
   const key = name?.trim();
   if (!key) return null;
+  const cached = RESOLVED.get(key);
+  if (cached) return cached;
   const nodes = NODES[key];
-  return nodes ? { name: key, nodes } : null;
+  if (!nodes) return null;
+  const icon = { name: key, nodes };
+  RESOLVED.set(key, icon);
+  return icon;
 }
 
 /** Resolves `name`, which must exist: for the UI's own icons (throws otherwise). */

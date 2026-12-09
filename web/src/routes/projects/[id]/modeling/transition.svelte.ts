@@ -14,8 +14,11 @@ import type { DiagramScene } from "./scene";
 import { getTransitionMs } from "../../../../TransitionState.svelte";
 
 export function createDiagramTransition() {
-  let scene = $state<DiagramScene>(emptyScene());
-  let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
+  // Raw, not deep state: every frame replaces the whole scene and camera, and
+  // nothing mutates them in place. A deep proxy would wrap every node, box
+  // and port again on each frame as the canvas reads them.
+  let scene = $state.raw<DiagramScene>(emptyScene());
+  let camera = $state.raw<Camera>({ x: 0, y: 0, zoom: 1 });
   let settling = $state(false);
   let shown = $state(false);
   let tween: Tween | null = null;
