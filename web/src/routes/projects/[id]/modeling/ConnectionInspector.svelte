@@ -6,7 +6,6 @@
     connectionByRef,
     connectionRefKey,
     type ConnectionData,
-    type PortData,
     type ProtocolData,
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
@@ -27,15 +26,6 @@
     /** Lucide icon names of the endpoint components, drawn before the labels. */
     fromIcon?: string | undefined;
     toIcon?: string | undefined;
-    /** Ports declared on the from/to endpoint component instances. */
-    fromPorts: readonly PortData[];
-    toPorts: readonly PortData[];
-    /**
-     * Labels of those ports that a connection in the model ends on. Per placed
-     * instance: two instances of one definition can differ.
-     */
-    fromConnectedPorts: ReadonlySet<string>;
-    toConnectedPorts: ReadonlySet<string>;
     /**
      * True when the connection lives in a reusable component, so an edit also
      * reaches every copy of it in the instances.
@@ -80,10 +70,6 @@
     toLabel,
     fromIcon = undefined,
     toIcon = undefined,
-    fromPorts,
-    toPorts,
-    fromConnectedPorts,
-    toConnectedPorts,
     sharedWithCopies,
     protocol,
     protocolReason,
@@ -220,42 +206,6 @@
   );
 </script>
 
-{#snippet portList(
-  title: string,
-  ports: readonly PortData[],
-  connected: ReadonlySet<string>,
-  testId: string,
-)}
-  <div class="space-y-1" data-testid={testId}>
-    <span class="font-semibold text-base-content/70">{title}</span>
-    {#if ports.length === 0}
-      <p class="text-xs text-base-content/50 italic">No ports declared.</p>
-    {:else}
-      <ul class="space-y-1">
-        {#each ports as port (port.label)}
-          <li
-            class="flex items-center justify-between gap-2 text-xs"
-            data-testid="endpoint-port-row"
-          >
-            <span class="font-mono truncate">{port.label}</span>
-            <span
-              class="badge badge-xs {connected.has(port.label)
-                ? 'badge-success'
-                : 'badge-ghost'}"
-              data-testid="port-connection-status"
-              title={connected.has(port.label)
-                ? "Some connection in the model ends on this port"
-                : "No connection in the model ends on this port"}
-            >
-              {connected.has(port.label) ? "Connected" : "Not connected"}
-            </span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </div>
-{/snippet}
-
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
     <div class="text-[11px] text-base-content/50 font-mono">Connection</div>
@@ -353,26 +303,6 @@
         Reverse direction
       </button>
     {/if}
-
-    <div class="divider my-0"></div>
-
-    <div class="space-y-2" data-testid="endpoint-ports">
-      <span class="text-[10px] font-semibold text-base-content/60">
-        Endpoint ports
-      </span>
-      {@render portList(
-        `${fromLabel} ports`,
-        fromPorts,
-        fromConnectedPorts,
-        "from-ports",
-      )}
-      {@render portList(
-        `${toLabel} ports`,
-        toPorts,
-        toConnectedPorts,
-        "to-ports",
-      )}
-    </div>
   </div>
 
   <!--

@@ -80,7 +80,6 @@
   import {
     type ComponentData,
     componentDataByKey,
-    connectedPortLabels,
     connectionByRef,
     connectionDataList,
     definitionOptions,
@@ -3911,10 +3910,6 @@
       toLabel: components[conn.to]?.label ?? toKey,
       fromIcon: fromComponent?.icon ?? undefined,
       toIcon: toComponent?.icon ?? undefined,
-      fromPorts: fromComponent?.ports ?? [],
-      toPorts: toComponent?.ports ?? [],
-      fromConnectedPorts: connectedPortLabels(model, fromKey),
-      toConnectedPorts: connectedPortLabels(model, toKey),
       sharedWithCopies: !systemLabels.has(connection.ref.scopePath),
       protocol,
       protocolReason,
@@ -4817,10 +4812,6 @@
           toLabel={selectedConnectionInspector.toLabel}
           fromIcon={selectedConnectionInspector.fromIcon}
           toIcon={selectedConnectionInspector.toIcon}
-          fromPorts={selectedConnectionInspector.fromPorts}
-          toPorts={selectedConnectionInspector.toPorts}
-          fromConnectedPorts={selectedConnectionInspector.fromConnectedPorts}
-          toConnectedPorts={selectedConnectionInspector.toConnectedPorts}
           sharedWithCopies={selectedConnectionInspector.sharedWithCopies}
           protocol={selectedConnectionInspector.protocol}
           protocolReason={selectedConnectionInspector.protocolReason}
