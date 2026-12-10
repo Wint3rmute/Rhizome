@@ -5,6 +5,10 @@
 - **web**: reverse a connection's direction from the connection inspector
 - **web**: show the inspectors' delete buttons in red
 
+### Fix
+
+- **web**: draw the inner selection frame lighter than the component outline
+
 ## 0.19.1 (2026-12-10)
 
 ### Fix
