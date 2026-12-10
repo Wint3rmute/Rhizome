@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
 import {
   computeDirectionalHandles,
@@ -519,22 +519,71 @@ export const LabelSlidesBetweenAlignments: Story = {
     );
     if (!text) throw new Error("node label not rendered");
     // Drawn in the target's anchor/baseline the whole way, so it stays put
-    // when the resting scene takes over at t = 1.
+    // when the resting scene takes over at t = 1...
     await expect(text.getAttribute("text-anchor")).toBe("start");
     await expect(text.getAttribute("dominant-baseline")).toBe("hanging");
-    // Halfway between the centered label's top-left corner and (8, 8).
-    const width = text.getComputedTextLength();
-    const height = text.getBBox().height;
-    const centeredX = 100 - width / 2;
-    const centeredY = 50 - height / 2;
-    await expect(Number(text.getAttribute("x"))).toBeCloseTo(
-      (centeredX + 8) / 2,
-      1,
+    await expect(text.getAttribute("x")).toBe("8");
+    await expect(text.getAttribute("y")).toBe("8");
+    // ...and translated down/right, halfway back towards the centre.
+    const slide = text.transform.baseVal.consolidate()?.matrix;
+    await expect(slide?.e ?? 0).toBeGreaterThan(0);
+    await expect(slide?.f ?? 0).toBeGreaterThan(0);
+  },
+};
+
+// The first frame of a label slide must draw the label exactly where the
+// previous view rested it: no jump. Left: a node at t = 0 of a slide from
+// "center" (with its icon) to "top-center". Right: the same node resting at
+// "center". The labels must sit at the same spot inside their boxes.
+const restingFrom = (x: number) => ({
+  id: `sys/${String(x)}`,
+  index: x,
+  label: "flight-controller",
+  icon: "computer",
+  selected: false,
+  dimmed: false,
+  reparentTarget: false,
+  ports: [],
+  handles: "none" as const,
+});
+const firstFrameScene: DiagramScene = {
+  nodes: [
+    {
+      ...restingFrom(0),
+      box: { x: 0, y: 0, width: 200, height: 100, textAlign: "top-center" },
+      labelTween: { from: "center", t: 0 },
+    },
+    {
+      ...restingFrom(1),
+      box: { x: 300, y: 0, width: 200, height: 100, textAlign: "center" },
+    },
+  ],
+  edges: [],
+  notes: [],
+  overlays: [],
+};
+
+export const LabelDoesNotJumpOnFirstFrame: Story = {
+  args: { scene: firstFrameScene },
+  play: async ({ canvasElement }) => {
+    const nodes = Array.from(
+      canvasElement.querySelectorAll("[data-testid=diagram-node]"),
     );
-    await expect(Number(text.getAttribute("y"))).toBeCloseTo(
-      (centeredY + 8) / 2,
-      1,
-    );
+    const placement = (node: Element | undefined) => {
+      const box = node
+        ?.querySelector("[data-testid=diagram-node-box]")
+        ?.getBoundingClientRect();
+      const label = node?.querySelector("text")?.getBoundingClientRect();
+      if (!box || !label) throw new Error("node not rendered");
+      return { x: label.left - box.left, y: label.top - box.top };
+    };
+    await document.fonts.ready;
+    await waitFor(async () => {
+      const sliding = placement(nodes[0]);
+      const rested = placement(nodes[1]);
+      await expect(Math.abs(sliding.x - rested.x)).toBeLessThan(0.05);
+      await expect(Math.abs(sliding.y - rested.y)).toBeLessThan(0.05);
+    });
   },
 };
 

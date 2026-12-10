@@ -17,9 +17,10 @@
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_FINE, type ResolvedIcon } from "../../../../iconHelper";
   import {
-    blendLabelLayout,
+    blendNodeIcon,
+    labelHangingY,
+    labelLeftX,
     DEFAULT_FONT_SIZE,
-    NODE_FONT_BASE_PX,
     nodeFontSizePx,
     nodeLabelLayout,
     type FontSize,
@@ -133,9 +134,6 @@
   // falls back to a glyph-count estimate.
   let labelEl: SVGTextElement | undefined = $state();
   let measuredLabelWidth: number | undefined = $state();
-  // Rendered label height, only used to slide the label between alignments
-  // during a transition (see blendLabelLayout).
-  let measuredLabelHeight: number | undefined = $state();
 
   $effect(() => {
     // Re-measure once the web fonts are in (see FontLoadState).
@@ -151,28 +149,10 @@
     if (!labelEl) return;
     const measured = labelEl.getComputedTextLength();
     measuredLabelWidth = measured > 0 ? measured : undefined;
-    const height = labelHeight(labelEl);
-    measuredLabelHeight = height > 0 ? height : undefined;
   });
 
-  // getBBox throws while the node is display:none; report 0 (unmeasured).
-  function labelHeight(el: SVGTextElement): number {
-    try {
-      return el.getBBox().height;
-    } catch {
-      return 0;
-    }
-  }
-
-  // Fallbacks before the label has been measured: the glyph-count width
-  // estimate nodeLabelLayout uses, and a typical line height, both at the
-  // default 13px and scaled with the label's font size.
-  const LABEL_GLYPH_WIDTH = 7.5;
-  const LABEL_LINE_HEIGHT = 16;
-  let fontScale = $derived(fontPx / NODE_FONT_BASE_PX);
-
-  let layout = $derived.by(() => {
-    const resting = nodeLabelLayout(
+  let resting = $derived(
+    nodeLabelLayout(
       textAlign,
       label,
       width,
@@ -180,36 +160,56 @@
       icon !== null,
       measuredLabelWidth,
       fontSize,
-    );
-    if (
-      !labelTween ||
+    ),
+  );
+  // The layout the label is leaving, only while a transition changes its
+  // alignment or size.
+  let leaving = $derived(
+    !labelTween ||
       (labelTween.from === textAlign &&
         (labelTween.fromFontSize ?? DEFAULT_FONT_SIZE) ===
           (fontSize ?? DEFAULT_FONT_SIZE))
-    ) {
-      return resting;
-    }
-    const leaving = nodeLabelLayout(
-      labelTween.from,
-      label,
-      width,
-      height,
-      icon !== null,
-      measuredLabelWidth,
-      labelTween.fromFontSize,
-    );
-    return blendLabelLayout(
-      leaving,
-      resting,
-      {
-        width:
-          measuredLabelWidth ?? label.length * LABEL_GLYPH_WIDTH * fontScale,
-        height: measuredLabelHeight ?? LABEL_LINE_HEIGHT * fontScale,
-      },
-      labelTween.t,
-    );
+      ? null
+      : nodeLabelLayout(
+          labelTween.from,
+          label,
+          width,
+          height,
+          icon !== null,
+          measuredLabelWidth,
+          labelTween.fromFontSize,
+        ),
+  );
+  let iconBox = $derived(
+    leaving === null || !labelTween
+      ? resting.icon
+      : blendNodeIcon(leaving, resting, labelTween.t),
+  );
+
+  // Mid-transition the label is drawn at its target placement and slid by a
+  // translate from where the leaving layout drew it. Every label is drawn
+  // with the "hanging" baseline (see labelHangingY), so the start point is
+  // plain arithmetic, computed with the frame itself: the first frame starts
+  // exactly where the previous view drew the label.
+  let slide = $derived.by(() => {
+    if (leaving === null) return undefined;
+    const labelWidth = measuredLabelWidth ?? label.length * 0.6 * fontPx;
+    return {
+      dx:
+        labelLeftX(leaving.text, labelWidth) -
+        labelLeftX(resting.text, labelWidth),
+      dy:
+        labelHangingY(leaving.text, fontPx) -
+        labelHangingY(resting.text, fontPx),
+    };
   });
-  let iconBox = $derived(layout.icon);
+
+  // Mid-transition only the translate moves; t = 1 lands on no translate.
+  let textTransform = $derived(
+    leaving !== null && slide !== undefined && labelTween
+      ? `translate(${String(slide.dx * (1 - labelTween.t))} ${String(slide.dy * (1 - labelTween.t))})`
+      : undefined,
+  );
 </script>
 
 <g data-testid="diagram-node-body">
@@ -279,13 +279,14 @@
 
   <text
     bind:this={labelEl}
-    x={layout.text.x}
-    y={layout.text.y}
+    x={resting.text.x}
+    y={labelHangingY(resting.text, fontPx)}
+    transform={textTransform}
     fill="var(--ink)"
     font-family="var(--font-mono)"
     font-size={fontPx}
-    text-anchor={layout.text.anchor}
-    dominant-baseline={layout.text.baseline}
+    text-anchor={resting.text.anchor}
+    dominant-baseline="hanging"
     font-weight={fontSvg.fontWeight}
     font-style={fontSvg.fontStyle}
     text-decoration={fontSvg.textDecoration}

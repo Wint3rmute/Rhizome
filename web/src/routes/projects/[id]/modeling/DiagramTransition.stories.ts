@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { blendScenes } from "./blend";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
 import { buildReadOnlyScene } from "./scene";
@@ -74,9 +74,14 @@ export const LabelsHalfwayThroughViewSwitch: Story = {
     const fc = labels.get("drone/fc")?.querySelector("text");
     const gps = labels.get("drone/gps")?.querySelector("text");
     await expect(fc?.getAttribute("dominant-baseline")).toBe("hanging");
-    await expect(Number(fc?.getAttribute("y"))).toBeGreaterThan(8);
     await expect(gps?.getAttribute("text-anchor")).toBe("start");
-    await expect(Number(gps?.getAttribute("x"))).toBeGreaterThan(8);
+    // ...slid (by a translate) down/right from their top placements.
+    await waitFor(async () => {
+      const slide = (el: SVGTextElement | null | undefined) =>
+        el?.transform.baseVal.consolidate()?.matrix;
+      await expect(slide(fc)?.f ?? 0).toBeGreaterThan(0);
+      await expect(slide(gps)?.e ?? 0).toBeGreaterThan(0);
+    });
     // The children arriving with the container are half faded in.
     await expect(
       Number(labels.get("drone/fc/mcu")?.getAttribute("opacity")),
