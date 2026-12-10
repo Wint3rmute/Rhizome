@@ -33,16 +33,12 @@
       />
     </label>
 
-    <div class="form-control w-full">
-      <label class="label py-0" for="viewer-rotate-x">
-        <span class="label-text text-xs">Tilt X</span>
-        <span
-          class="label-text-alt tabular-nums text-xs"
-          data-testid="viewer-rotate-x-value"
-        >
-          {rotateX}°
-        </span>
-      </label>
+    <!-- One grid for all sliders: the label and value columns share a fixed
+         width, so every track starts and ends at the same x position. -->
+    <div
+      class="grid grid-cols-[max-content_1fr_2.75rem] items-center gap-x-2 gap-y-3"
+    >
+      <label class="label text-xs" for="viewer-rotate-x">Tilt X</label>
       <input
         id="viewer-rotate-x"
         type="range"
@@ -52,21 +48,17 @@
         value={rotateX}
         oninput={(e) => (rotateX = Number(e.currentTarget.value))}
         disabled={!enabled}
-        class="range range-xs range-primary"
+        class="range range-xs range-primary w-full"
         data-testid="viewer-rotate-x"
       />
-    </div>
+      <span
+        class="label tabular-nums text-xs justify-end"
+        data-testid="viewer-rotate-x-value"
+      >
+        {rotateX}°
+      </span>
 
-    <div class="form-control w-full">
-      <label class="label py-0" for="viewer-rotate-z">
-        <span class="label-text text-xs">Spin Z</span>
-        <span
-          class="label-text-alt tabular-nums text-xs"
-          data-testid="viewer-rotate-z-value"
-        >
-          {rotateZ}°
-        </span>
-      </label>
+      <label class="label text-xs" for="viewer-rotate-z">Spin Z</label>
       <input
         id="viewer-rotate-z"
         type="range"
@@ -76,21 +68,17 @@
         value={rotateZ}
         oninput={(e) => (rotateZ = Number(e.currentTarget.value))}
         disabled={!enabled}
-        class="range range-xs range-primary"
+        class="range range-xs range-primary w-full"
         data-testid="viewer-rotate-z"
       />
-    </div>
+      <span
+        class="label tabular-nums text-xs justify-end"
+        data-testid="viewer-rotate-z-value"
+      >
+        {rotateZ}°
+      </span>
 
-    <div class="form-control w-full">
-      <label class="label py-0" for="viewer-scale">
-        <span class="label-text text-xs">Scale</span>
-        <span
-          class="label-text-alt tabular-nums text-xs"
-          data-testid="viewer-scale-value"
-        >
-          {scale.toFixed(2)}
-        </span>
-      </label>
+      <label class="label text-xs" for="viewer-scale">Scale</label>
       <input
         id="viewer-scale"
         type="range"
@@ -100,21 +88,17 @@
         value={scale}
         oninput={(e) => (scale = Number(e.currentTarget.value))}
         disabled={!enabled}
-        class="range range-xs range-primary"
+        class="range range-xs range-primary w-full"
         data-testid="viewer-scale"
       />
-    </div>
+      <span
+        class="label tabular-nums text-xs justify-end"
+        data-testid="viewer-scale-value"
+      >
+        {scale.toFixed(2)}
+      </span>
 
-    <div class="form-control w-full">
-      <label class="label py-0" for="viewer-depth">
-        <span class="label-text text-xs">Depth</span>
-        <span
-          class="label-text-alt tabular-nums text-xs"
-          data-testid="viewer-depth-value"
-        >
-          {depth}px
-        </span>
-      </label>
+      <label class="label text-xs" for="viewer-depth">Depth</label>
       <input
         id="viewer-depth"
         type="range"
@@ -124,20 +108,16 @@
         value={depth}
         oninput={(e) => (depth = Number(e.currentTarget.value))}
         disabled={!enabled}
-        class="range range-xs range-primary"
+        class="range range-xs range-primary w-full"
         data-testid="viewer-depth"
       />
-    </div>
-    <div class="form-control w-full">
-      <label class="label py-0" for="viewer-opacity">
-        <span class="label-text text-xs">Opacity</span>
-        <span
-          class="label-text-alt tabular-nums text-xs"
-          data-testid="viewer-opacity-value"
-        >
-          {slabOpacity.toFixed(2)}
-        </span>
-      </label>
+      <span
+        class="label tabular-nums text-xs justify-end"
+        data-testid="viewer-depth-value"
+      >
+        {depth}px
+      </span>
+      <label class="label text-xs" for="viewer-opacity">Opacity</label>
       <input
         id="viewer-opacity"
         type="range"
@@ -147,9 +127,15 @@
         value={slabOpacity}
         oninput={(e) => (slabOpacity = Number(e.currentTarget.value))}
         disabled={!enabled}
-        class="range range-xs range-primary"
+        class="range range-xs range-primary w-full"
         data-testid="viewer-opacity"
       />
+      <span
+        class="label tabular-nums text-xs justify-end"
+        data-testid="viewer-opacity-value"
+      >
+        {slabOpacity.toFixed(2)}
+      </span>
     </div>
   </fieldset>
 </section>
