@@ -12,6 +12,7 @@ import {
   type ConnectionOrientation,
   type PortAnchor,
   type PortGeometry,
+  type FontSize,
   type TextAlign,
 } from "./geometry";
 import type {
@@ -30,7 +31,7 @@ export interface DiagramNode {
   /** Arena index. Callbacks speak this; `{#each}` keys must not. */
   index: number;
   label: string;
-  box: Box & { textAlign: TextAlign };
+  box: Box & { textAlign: TextAlign; fontSize?: FontSize | undefined };
   parentIndex?: number;
   icon?: string;
   color?: string;
@@ -436,7 +437,10 @@ export interface EditorSceneNodeInput {
   id: string;
   index: number;
   label: string;
-  box: Box & { textAlign?: TextAlign | undefined };
+  box: Box & {
+    textAlign?: TextAlign | undefined;
+    fontSize?: FontSize | undefined;
+  };
   parentIndex?: number | undefined;
   icon?: string | undefined;
   color?: string | undefined;

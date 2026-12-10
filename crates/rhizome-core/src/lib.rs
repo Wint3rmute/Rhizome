@@ -31,8 +31,8 @@ pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
-    FieldId, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project, Protocol,
-    ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
+    FieldId, FontSize, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project,
+    Protocol, ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
     LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_views, mutate_to_hcl,

@@ -6,7 +6,7 @@
   const closeIcon = builtin("x");
   import { resolve } from "$app/paths";
   import type { ComponentPatch } from "../../../../actionLog";
-  import type { TextAlign } from "./geometry";
+  import { FONT_SIZES, type FontSize, type TextAlign } from "./geometry";
   import type { ComponentData, PortData } from "../../../../modelView";
   import ComponentStyleFields from "../../../../components/ComponentStyleFields.svelte";
   import TagInput from "../../../../components/TagInput.svelte";
@@ -16,6 +16,8 @@
     componentKey: string;
     component: ComponentData;
     textAlign: TextAlign;
+    /** Label size of this node in the open view. */
+    fontSize: FontSize;
     /**
      * The attributes the inspector can edit. Deliberately `ComponentPatch` and
      * not `Partial<ComponentData>`: `source` is part of the component's
@@ -31,6 +33,7 @@
      */
     onrenameport?: ((label: string, newLabel: string) => void) | undefined;
     onsettextalign: (align: TextAlign) => void;
+    onsetfontsize: (size: FontSize) => void;
     ondelete?: () => void;
     /** Hide the name field (the creation modal already has its own). */
     showName?: boolean;
@@ -55,14 +58,23 @@
   // placeholder -- the inspector does not know which view is open.
   const SCOPE_FILE = { component: "main.hcl", view: "views/<view>.hcl" };
 
+  const FONT_SIZE_LABELS: Record<FontSize, string> = {
+    small: "Small",
+    medium: "Medium",
+    large: "Large",
+    xl: "XL",
+  };
+
   let {
     componentKey,
     component,
     textAlign,
+    fontSize,
     onupdate,
     onrename,
     onrenameport = undefined,
     onsettextalign,
+    onsetfontsize,
     ondelete,
     showName = true,
     projectId = undefined,
@@ -312,6 +324,22 @@
           >
             Top-left
           </button>
+        </div>
+      </div>
+      <div class="space-y-1 pt-1">
+        <span class="text-xs font-semibold text-base-content/70">
+          Font size
+        </span>
+        <div class="seg w-full" data-testid="font-size">
+          {#each FONT_SIZES as size (size)}
+            <button
+              class="seg-item flex-1"
+              aria-pressed={fontSize === size}
+              onclick={() => onsetfontsize(size)}
+            >
+              {FONT_SIZE_LABELS[size]}
+            </button>
+          {/each}
         </div>
       </div>
     </div>

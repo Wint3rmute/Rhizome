@@ -18,6 +18,8 @@ export interface NodeLayout {
   width?: number;
   height?: number;
   text_align?: string;
+  /** Label size: "small", "medium" (default), "large" or "xl". */
+  font_size?: string;
   /** Per-view port presentation: an outline spot (`side` + `offset`; absent
    * side means the role default applies) and/or `visible`, which shows the
    * port even when no drawn connection names it. */

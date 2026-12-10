@@ -93,6 +93,54 @@ test("a style edit rewrites the model and an alignment edit rewrites the view", 
   expect(model).not.toContain("text_align");
 });
 
+test("a font size edit resizes the label and rewrites only the view", async ({
+  page,
+}) => {
+  await openInspector(page, "E2E inspector font size");
+
+  const sizes = page.getByTestId("font-size");
+  await expect(page.getByTestId("view-attributes")).toContainText("Font size");
+  // A node with no `font_size` is shown at the default.
+  await expect(
+    sizes.getByRole("button", { name: "Medium", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await sizes.getByRole("button", { name: "XL", exact: true }).click();
+  await expect(
+    sizes.getByRole("button", { name: "XL", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const label = page
+    .getByTestId("diagram-canvas")
+    .locator("text", { hasText: "e2e-scopes" })
+    .first();
+  await expect(label).toHaveAttribute("font-size", "20");
+
+  await expect
+    .poll(
+      async () => {
+        const files = await storedFiles(page);
+        return files["views/main.hcl"] ?? "";
+      },
+      { timeout: 10_000 },
+    )
+    .toContain('font_size  = "xl"');
+  const files = await storedFiles(page);
+  expect(files["main.hcl"] ?? "").not.toContain("font_size");
+
+  // Back to the default drops the attribute instead of writing "medium".
+  await sizes.getByRole("button", { name: "Medium", exact: true }).click();
+  await expect(label).toHaveAttribute("font-size", "13");
+  await expect
+    .poll(
+      async () => {
+        const files = await storedFiles(page);
+        return files["views/main.hcl"] ?? "";
+      },
+      { timeout: 10_000 },
+    )
+    .not.toContain("font_size");
+});
+
 test("the Inventory Style tab writes to the model, not the view", async ({
   page,
 }) => {

@@ -22,6 +22,7 @@ import {
   findReparentTarget,
   MIN_ANNOTATION_SCALE,
   nearestPortSpot,
+  nodeFontSizePx,
   blendLabelLayout,
   nodeLabelLayout,
   normalizeAnnotationScale,
@@ -1544,5 +1545,20 @@ describe("blendLabelLayout", () => {
     const from = nodeLabelLayout("center", "fc", 200, 100, false);
     const to = nodeLabelLayout("top-left", "fc", 200, 100, true, 60);
     expect(blendLabelLayout(from, to, size, 0.5).icon).toEqual(to.icon);
+  });
+});
+
+describe("nodeFontSizePx", () => {
+  it("draws medium, and an unset size, at the original 13px", () => {
+    expect(nodeFontSizePx("medium")).toBe(13);
+    expect(nodeFontSizePx(undefined)).toBe(13);
+  });
+
+  it("grows strictly from small to xl", () => {
+    const sizes = (["small", "medium", "large", "xl"] as const).map(
+      nodeFontSizePx,
+    );
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    expect(new Set(sizes).size).toBe(4);
   });
 });

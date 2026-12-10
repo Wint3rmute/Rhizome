@@ -1,4 +1,4 @@
-import type { Box, PortSpot, TextAlign } from "./geometry";
+import type { Box, FontSize, PortSpot, TextAlign } from "./geometry";
 
 export interface DiagramStaticPort {
   label: string;
@@ -38,8 +38,12 @@ export interface DiagramStaticConnection {
   isDelegation?: boolean | undefined;
 }
 
-/** A placed node's position/size/label alignment — `textAlign` defaults to "center" when omitted. */
-export type DiagramStaticBox = Box & { textAlign?: TextAlign };
+/** A placed node's position/size/label style — `textAlign` defaults to
+ * "center" and `fontSize` to "medium" when omitted. */
+export type DiagramStaticBox = Box & {
+  textAlign?: TextAlign;
+  fontSize?: FontSize | undefined;
+};
 
 /** A view-level text annotation placed at an absolute canvas position. */
 export interface DiagramStaticAnnotation {

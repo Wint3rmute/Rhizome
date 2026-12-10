@@ -1779,6 +1779,7 @@ system "other" {
                     width: None,
                     height: None,
                     text_align: None,
+                    font_size: None,
                     ports: vec![],
                     line: SourceLine::default(),
                 })
