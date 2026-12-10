@@ -1,13 +1,6 @@
 <script module lang="ts">
   import persisted from "./Persisted.svelte";
 
-  const MIN_ZOOM = 0.25;
-  const MAX_ZOOM = 4;
-
-  export function clamp_zoom(zoom: number): number {
-    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-  }
-
   export type ViewEditorState = {
     view: { x: number; y: number; zoom: number };
   };

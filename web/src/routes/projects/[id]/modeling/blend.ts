@@ -9,6 +9,7 @@ import {
   unionBox,
 } from "./geometry";
 import { TRANSITION_MS_DEFAULT } from "../../../../transitionSetting";
+import { clampFitZoom } from "../../../../zoom";
 import type {
   DiagramEdge,
   DiagramNode,
@@ -21,8 +22,6 @@ export const TRANSITION_MS = TRANSITION_MS_DEFAULT;
 // Fraction of the viewport a fitted diagram fills. The single source of truth
 // for every zoom-to-fill / fit-on-switch path (modeling, explore, inventory).
 export const FIT_FRACTION = 0.9;
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 4;
 
 export interface Camera {
   x: number;
@@ -83,14 +82,10 @@ export function fitCamera(
   viewport: { width: number; height: number },
   fraction = FIT_FRACTION,
 ): Camera {
-  const zoom = Math.min(
-    MAX_ZOOM,
-    Math.max(
-      MIN_ZOOM,
-      Math.min(
-        (viewport.width * fraction) / Math.max(bounds.width, 1),
-        (viewport.height * fraction) / Math.max(bounds.height, 1),
-      ),
+  const zoom = clampFitZoom(
+    Math.min(
+      (viewport.width * fraction) / Math.max(bounds.width, 1),
+      (viewport.height * fraction) / Math.max(bounds.height, 1),
     ),
   );
   return {

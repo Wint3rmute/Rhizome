@@ -7,10 +7,10 @@
   import type { ResolvedPathname } from "$app/types";
   import { goto } from "$app/navigation";
   import {
-    clamp_zoom,
     create_editor_state,
     reset_view,
   } from "../../../../ViewEditorState.svelte";
+  import { clampZoom } from "../../../../zoom";
   import { isSpaceHeld } from "../../../../KeyboardState.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { onDestroy, tick, untrack } from "svelte";
@@ -3814,7 +3814,7 @@
     event.preventDefault();
     const zoom = editor_state.view.zoom;
     const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-    const newZoom = clamp_zoom(zoom * factor);
+    const newZoom = clampZoom(zoom * factor);
     if (newZoom === zoom) return;
 
     const mouseSvg = svgPoint(root_svg, event.clientX, event.clientY);
