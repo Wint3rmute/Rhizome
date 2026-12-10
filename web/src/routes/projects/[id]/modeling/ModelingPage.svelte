@@ -3932,6 +3932,19 @@
     });
   }
 
+  // Swaps the inspected connection's `from` and `to` ends (flips the data
+  // flow). One undo step; the connection stays selected.
+  async function handleReverseSelectedConnection(): Promise<void> {
+    const inspected = selectedConnectionInspector;
+    if (!inspected) return;
+    const { ref } = inspected.connection;
+    await runModelLayoutTransaction(`reverse connection ${ref.label}`, {
+      kind: "reverse_connection",
+      scopePath: ref.scopePath,
+      label: ref.label,
+    });
+  }
+
   // Renames the inspected connection. The core op rewrites every
   // `realized_by` entry naming it; the transaction re-keys the views'
   // `connection` blocks. The connection stays selected under its new name.
@@ -4807,6 +4820,8 @@
             void handleRenameSelectedConnection(newLabel).catch(
               reportDiagramError,
             )}
+          onreverse={() =>
+            void handleReverseSelectedConnection().catch(reportDiagramError)}
           onselect={selectConnectionByRef}
           ondelete={() => deleteConnectionFromModel(selectedConnection ?? "")}
         />

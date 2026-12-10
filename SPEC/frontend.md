@@ -303,6 +303,20 @@ read-only.
   each system holding a copy follow.
 - The connection stays selected under its new name.
 
+### Reversing a connection
+
+A "Reverse direction" button under the From/To rows of the Connection
+Inspector swaps the connection's `from` and `to` (`reverse_connection`,
+addressed like `update_connection`: `scopePath` + `label`). It is one undo
+step, every other attribute (name, `realized_by`, tags, …) is kept, and the
+connection stays selected. It is disabled while the project is read-only.
+
+- A connection declared in a definition is reversed there, so every copy of
+  it follows.
+- The new direction is checked like any other edit: a blocking error
+  refuses the reversal and writes nothing, and warnings (e.g. port roles)
+  show as usual.
+
 ### Renaming a protocol
 
 The name field at the top of the Inventory's protocol detail pane renames the

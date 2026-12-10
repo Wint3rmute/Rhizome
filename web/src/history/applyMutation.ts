@@ -122,6 +122,13 @@ export type ModelMutationOp =
       patch: ConnectionPatch;
     }
   | {
+      // Swaps a connection's `from` and `to` ends (addressed like
+      // `update_connection`).
+      kind: "reverse_connection";
+      scopePath: string;
+      label: string;
+    }
+  | {
       // Renames a connection (addressed like `update_connection`) and
       // rewrites every `realized_by` entry that resolves to it.
       kind: "rename_connection";

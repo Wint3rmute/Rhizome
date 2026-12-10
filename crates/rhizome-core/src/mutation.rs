@@ -210,6 +210,12 @@ pub enum ModelOp {
         label: String,
         new_label: String,
     },
+    /// Swap a connection's `from` and `to` ends, addressed like
+    /// [`ModelOp::UpdateConnection`] (an instance path redirects to the
+    /// declaring definition). Every other attribute stays as it is.
+    #[serde(rename = "reverse_connection")]
+    #[serde(rename_all = "camelCase")]
+    ReverseConnection { scope_path: String, label: String },
     /// Add a top-level protocol. A blank label, a label containing `/`, or
     /// a label that already exists is refused with `E000`.
     #[serde(rename = "add_protocol")]
@@ -513,6 +519,10 @@ pub enum LoggedAction {
         label: String,
         new_label: String,
     },
+    /// A connection's `from` and `to` were swapped (`scope_path` as addressed).
+    #[serde(rename = "reverse_connection")]
+    #[serde(rename_all = "camelCase")]
+    ReverseConnection { scope_path: String, label: String },
     /// A protocol was added (`options` as sent; absent fields are `{}`).
     #[serde(rename = "add_protocol")]
     AddProtocol {
@@ -913,6 +923,9 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             label,
             patch,
         } => update_connection(raw, scope_path, label, patch),
+        ModelOp::ReverseConnection { scope_path, label } => {
+            Ok(reverse_connection(raw, scope_path, label))
+        }
         ModelOp::AddProtocol { label, options } => add_protocol(raw, label, options),
         ModelOp::UpdateProtocol { path, patch } => Ok(update_protocol(raw, path, patch)),
         ModelOp::DeleteProtocol { path } => delete_protocol(raw, path),
@@ -1711,6 +1724,27 @@ fn update_connection(
         label: label.to_owned(),
         patch: patch.clone(),
     }]))
+}
+
+/// Swap the `from` and `to` ends of the connection `label` declared in
+/// `scope_path`. A guard miss (unknown scope or label) is a refusal without
+/// an error.
+fn reverse_connection(raw: &mut RawFile, scope_path: &str, label: &str) -> ApplyOutcome {
+    let Some(scope) = resolve_scope_or_idle(raw, scope_path) else {
+        return idle();
+    };
+    let Ok(connections) = scope_connections_mut(raw, scope) else {
+        return idle();
+    };
+    let Some(connection) = connections.iter_mut().find(|c| c.label == label) else {
+        return idle();
+    };
+    let inner = &mut connection.inner;
+    std::mem::swap(&mut inner.from, &mut inner.to);
+    applied(vec![LoggedAction::ReverseConnection {
+        scope_path: scope_path.to_owned(),
+        label: label.to_owned(),
+    }])
 }
 
 /// Canonical `realized_by` entries for `targets`, written from the scope that
@@ -3547,6 +3581,85 @@ system "banking" {
             "uplink",
             "the declaring scope itself is always a bare label"
         );
+    }
+}
+
+#[cfg(test)]
+mod reverse_connection_tests {
+    use super::{ModelOp, mutate_to_hcl};
+    use crate::diagnostics::Diagnostic;
+
+    fn mutate_op(content: &str, json: &str) -> Result<super::MutationResult, Vec<Diagnostic>> {
+        mutate_to_hcl(
+            "main.hcl",
+            content,
+            &serde_json::from_str::<ModelOp>(json).expect("op JSON must parse"),
+        )
+    }
+
+    const PUSH: &str = r#"
+component "stack" {
+  leaf = true
+
+  port "out" {}
+  port "in" {}
+}
+system "banking" {
+  instance "a" { source = "stack" }
+  instance "b" { source = "stack" }
+  connection "feed" {
+    full_name = "Data feed"
+    from = "a/out"
+    to = "b/in"
+  }
+}
+"#;
+
+    #[test]
+    fn swaps_from_and_to_and_keeps_other_attributes() {
+        let result = mutate_op(
+            PUSH,
+            r#"{"kind":"reverse_connection","scopePath":"banking","label":"feed"}"#,
+        )
+        .expect("ok");
+        assert!(result.applied);
+        let hcl = result.hcl.expect("hcl");
+        assert!(hcl.contains(r#"= "/banking/b/in""#), "{hcl}");
+        assert!(hcl.contains(r#"= "/banking/a/out""#), "{hcl}");
+        assert!(
+            hcl.find("/banking/b/in") < hcl.find("/banking/a/out"),
+            "`from` (now b/in) is written before `to`: {hcl}"
+        );
+        assert!(hcl.contains(r#""Data feed""#), "{hcl}");
+        assert_eq!(
+            result.actions,
+            vec![super::LoggedAction::ReverseConnection {
+                scope_path: "banking".to_owned(),
+                label: "feed".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn reversing_twice_restores_the_original() {
+        let op = r#"{"kind":"reverse_connection","scopePath":"banking","label":"feed"}"#;
+        let once = mutate_op(PUSH, op).expect("ok").hcl.expect("hcl");
+        let twice = mutate_op(&once, op).expect("ok").hcl.expect("hcl");
+        assert!(
+            twice.find("/banking/a/out") < twice.find("/banking/b/in"),
+            "{twice}"
+        );
+    }
+
+    #[test]
+    fn unknown_connection_is_idle() {
+        let result = mutate_op(
+            PUSH,
+            r#"{"kind":"reverse_connection","scopePath":"banking","label":"missing"}"#,
+        )
+        .expect("ok");
+        assert!(!result.applied);
+        assert_eq!(result.actions, vec![]);
     }
 }
 

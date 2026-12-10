@@ -151,6 +151,14 @@ describe("actionLog", () => {
       '{"kind":"rename_connection","scopePath":"main","label":"link","newLabel":"uplink"}',
     );
     expect(
+      encodeCall(
+        { op: "reverse_connection", scopePath: "main", label: "link" },
+        "fs",
+      ),
+    ).toContain(
+      '{"kind":"reverse_connection","scopePath":"main","label":"link"}',
+    );
+    expect(
       encodeCall({ op: "delete_instance", path: "main/drone" }, "fs"),
     ).toContain('{"kind":"delete_instance","path":"main/drone"}');
     expect(

@@ -10,7 +10,7 @@
     type ProtocolData,
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
-  import { resolveModelIcon } from "../../../../iconHelper";
+  import { builtin, resolveModelIcon } from "../../../../iconHelper";
   import { nameProblem } from "../../../../modelNames";
   import TagInput from "../../../../components/TagInput.svelte";
 
@@ -52,6 +52,11 @@
     onupdate: (patch: ConnectionPatch) => void;
     /** Renames the connection (its HCL label). */
     onrename?: (newLabel: string) => void;
+    /**
+     * Swaps the connection's `from` and `to` ends. The button is hidden when
+     * absent.
+     */
+    onreverse?: () => void;
     /** Selects a connection on the canvas. */
     onselect: (ref: ConnectionRef) => void;
     ondelete: () => void;
@@ -86,6 +91,7 @@
     placedLabels,
     onupdate,
     onrename = undefined,
+    onreverse = undefined,
     onselect,
     ondelete,
     readonly = false,
@@ -205,6 +211,8 @@
   let fromIconData = $derived(resolveModelIcon(fromIcon)?.icon ?? null);
   let toIconData = $derived(resolveModelIcon(toIcon)?.icon ?? null);
 
+  const reverseIcon = builtin("arrow-down-up");
+
   let roleSummary = $derived(
     protocol === undefined || protocol.roles.length === 0
       ? "any"
@@ -298,7 +306,10 @@
   </div>
 
   <div class="space-y-2 text-xs font-mono">
-    <div class="flex items-center justify-between">
+    <div
+      class="flex items-center justify-between"
+      data-testid="connection-from"
+    >
       <span class="text-base-content/60">From:</span>
       <span
         class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
@@ -314,7 +325,7 @@
         </span>
       </span>
     </div>
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between" data-testid="connection-to">
       <span class="text-base-content/60">To:</span>
       <span
         class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
@@ -330,6 +341,18 @@
         </span>
       </span>
     </div>
+    {#if onreverse !== undefined}
+      <button
+        class="btn btn-xs btn-outline w-full"
+        disabled={readonly}
+        title="Swap From and To, flipping the direction of the data flow"
+        data-testid="reverse-connection"
+        onclick={() => onreverse()}
+      >
+        <Icon icon={reverseIcon} class="w-3.5 h-3.5" />
+        Reverse direction
+      </button>
+    {/if}
 
     <div class="divider my-0"></div>
 
