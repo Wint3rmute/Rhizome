@@ -12,6 +12,9 @@
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
   import DiagramPortLabel from "./DiagramPortLabel.svelte";
   import { selectionMark } from "./selectionTransition";
+  import Outline from "./primitives/Outline.svelte";
+  import Pin from "./primitives/Pin.svelte";
+  import { BOLD, cornerSquare, EMPHASIS, HAIRLINE } from "./primitives/stroke";
   import {
     annotationBounds,
     computeDirectionalHandles,
@@ -312,16 +315,13 @@
       translucent={translucentNodeIds.has(node.index)}
     />
     {#if node.reparentTarget}
-      <rect
-        data-testid="diagram-reparent-target"
-        x={-4}
-        y={-4}
-        width={node.box.width + 8}
-        height={node.box.height + 8}
-        fill="none"
+      <Outline
+        testid="diagram-reparent-target"
+        box={{ x: 0, y: 0, width: node.box.width, height: node.box.height }}
+        offset={4}
         stroke="var(--accent)"
-        stroke-width="2"
-        stroke-dasharray="4 4"
+        strokeWidth={BOLD}
+        dasharray="4 4"
         class="animate-pulse"
         style="pointer-events: none"
       />
@@ -374,14 +374,10 @@
             >
               <title>Drag connection from {handle.side}</title>
             </circle>
-            <rect
-              x="-3.5"
-              y="-3.5"
-              width="7"
-              height="7"
+            <Pin
+              size={7}
               fill="var(--accent)"
               stroke="var(--bg)"
-              stroke-width="1"
               style="pointer-events: none"
             />
           </g>
@@ -484,7 +480,7 @@
     <path
       d={path}
       stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
-      stroke-width={conn.selected ? 1.5 : 1}
+      stroke-width={conn.selected ? EMPHASIS : HAIRLINE}
       stroke-dasharray={conn.selected ? undefined : "4 4"}
       fill="none"
       style={edgeInteractive ? undefined : "pointer-events: none"}
@@ -615,15 +611,11 @@
           <!-- CanvasNode: a 7px square pin on the outline, bg-filled with a
                line-strong stroke; hover marks it in accent. The role is in
                the tooltip, not a color. -->
-          <rect
-            data-testid="diagram-port-pin"
-            x="-3.5"
-            y="-3.5"
-            width="7"
-            height="7"
+          <Pin
+            testid="diagram-port-pin"
+            size={7}
             fill={hovered ? "var(--accent)" : "var(--bg)"}
             stroke={hovered ? "var(--accent)" : "var(--line-strong)"}
-            stroke-width="1"
             style="pointer-events: none; transition: fill 100ms ease-out, stroke 100ms ease-out"
           />
         {/if}
@@ -662,24 +654,20 @@
       />
     {/if}
     {#if note.selected}
-      <rect
-        data-testid="diagram-note-frame"
-        x={hit.x}
-        y={hit.y}
-        width={hit.width}
-        height={hit.height}
-        fill="none"
+      {@const grip = cornerSquare(hit, "top-right", CORNER_HANDLE_SIZE)}
+      <Outline
+        testid="diagram-note-frame"
+        box={hit}
         stroke="var(--accent)"
-        stroke-width="1"
         style="pointer-events: none"
       />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <rect
         data-testid="diagram-note-resize"
-        x={hit.x + hit.width - CORNER_HANDLE_SIZE}
-        y={hit.y}
-        width={CORNER_HANDLE_SIZE}
-        height={CORNER_HANDLE_SIZE}
+        x={grip.x}
+        y={grip.y}
+        width={grip.width}
+        height={grip.height}
         fill="var(--accent)"
         fill-opacity="0.9"
         style="cursor: nesw-resize"
@@ -700,16 +688,12 @@
 
 {#each scene.overlays as overlay (`${overlay.type}-${overlay.type === "marquee" ? overlay.box.x : overlay.from.x}`)}
   {#if overlay.type === "marquee"}
-    <rect
-      data-testid="diagram-marquee"
-      x={overlay.box.x}
-      y={overlay.box.y}
-      width={overlay.box.width}
-      height={overlay.box.height}
+    <Outline
+      testid="diagram-marquee"
+      box={overlay.box}
       fill="var(--accent)"
-      fill-opacity="0.15"
+      fillOpacity={0.15}
       stroke="var(--accent)"
-      stroke-width="1"
       style="pointer-events: none"
     />
   {:else}
@@ -724,7 +708,7 @@
       )}
       fill="none"
       stroke="var(--accent)"
-      stroke-width="2"
+      stroke-width={BOLD}
       stroke-dasharray="4 4"
       marker-end="url(#{markerId})"
       class="animate-pulse"

@@ -10,6 +10,8 @@
   // The decision logic (defaults, validation, the op sent) lives in
   // `newConnection.ts`; this file is the form around it.
   import { untrack } from "svelte";
+  import Outline from "./primitives/Outline.svelte";
+  import { BOLD, EMPHASIS } from "./primitives/stroke";
   import type { ModelMutationOp } from "../../../../history/applyMutation";
   import type { ProtocolData } from "../../../../modelView";
   import {
@@ -363,14 +365,11 @@
           </marker>
         </defs>
         {#each [{ x: 10, end: fromEnd }, { x: 390, end: toEnd }] as box (box.x)}
-          <rect
-            x={box.x}
-            y="25"
-            width="160"
-            height="70"
-            rx="6"
+          <Outline
+            box={{ x: box.x, y: 25, width: 160, height: 70 }}
+            rx={6}
             style="fill: var(--color-base-200); stroke: var(--color-base-300);"
-            stroke-width="1.5"
+            strokeWidth={EMPHASIS}
           />
           <text
             x={box.x + 80}
@@ -399,7 +398,7 @@
           x2="390"
           y2="60"
           stroke="currentColor"
-          stroke-width="2"
+          stroke-width={BOLD}
           stroke-dasharray="6 4"
           class="new-connection-flow"
           data-testid="new-connection-preview-line"

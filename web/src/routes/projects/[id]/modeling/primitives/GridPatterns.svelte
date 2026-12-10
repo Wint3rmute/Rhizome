@@ -1,11 +1,13 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-  // The diagram's background grid as a chain of SVG <pattern>s (see grid.ts),
-  // shared by every canvas that draws it so they render it identically. Goes
-  // inside the host <svg>'s <defs>; the host fills a rect with the coarsest
-  // pattern's id.
-  import type { GridPatternDescriptor } from "./grid";
+  // The diagram's background grid as a chain of SVG <pattern>s (see
+  // ../grid.ts), shared by every canvas that draws it so they render it
+  // identically. Goes inside the host <svg>'s <defs>; the host fills a rect
+  // with the coarsest pattern's id. Tiles are placed by `centredTile`
+  // (stroke.ts), so no line or crosshair touches a tile's clipped edge.
+  import type { GridPatternDescriptor } from "../grid";
+  import Crosshair from "./Crosshair.svelte";
 
   interface Props {
     patterns: readonly GridPatternDescriptor[];
@@ -20,7 +22,7 @@
   tile for the others), so the grid pans and zooms for free with the SVG's
   viewBox. Each tile draws its lines through its middle and is shifted back
   by `offset`, so the lines land exactly on world coordinates and no stroke
-  is clipped by the tile's edge (grid.ts explains why that matters).
+  is clipped by the tile's edge (rule 2 in stroke.ts).
 -->
 {#each patterns as pattern (pattern.id)}
   <pattern
@@ -57,13 +59,14 @@
       stroke-opacity={pattern.strokeOpacity}
       stroke-width={pattern.strokeWidth}
     />
-    {#if pattern.plusMarks}
-      <path
+    {#if pattern.crosshairArm !== undefined}
+      <Crosshair
         class="grid-plus"
-        d={pattern.plusMarks}
-        fill="none"
+        cx={pattern.linePosition}
+        cy={pattern.linePosition}
+        arm={pattern.crosshairArm}
         stroke="var(--line-strong)"
-        stroke-width={pattern.plusStrokeWidth}
+        strokeWidth={pattern.strokeWidth}
       />
     {/if}
   </pattern>

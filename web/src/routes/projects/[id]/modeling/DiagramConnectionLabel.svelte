@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fontLoads } from "../../../../FontLoadState.svelte";
+  import Outline from "./primitives/Outline.svelte";
   // Centered pill behind a connection label, matching the port-label language:
   // solid fill (primary when selected, base-content otherwise) with
   // background-colored text on top, so the name stays readable over
@@ -52,14 +53,10 @@
   let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
 </script>
 
-<rect
-  x={boxX}
-  y={boxY}
-  width={boxW}
-  height={boxH}
+<Outline
+  box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
   fill="var(--surface)"
   {stroke}
-  stroke-width="1"
   style="pointer-events: none"
 />
 <text
