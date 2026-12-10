@@ -3,10 +3,10 @@
   import Icon from "../../../../components/Icon.svelte";
   import { builtin } from "../../../../iconHelper";
   import {
-    clamp_zoom,
     create_editor_state,
     reset_view,
   } from "../../../../ViewEditorState.svelte";
+  import { clampZoom } from "../../../../zoom";
   import { fitCamera } from "./blend";
   import type { Box } from "./geometry";
 
@@ -103,7 +103,7 @@
     event.preventDefault();
     const zoom = editor_state.view.zoom;
     const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-    const newZoom = clamp_zoom(zoom * factor);
+    const newZoom = clampZoom(zoom * factor);
     if (newZoom === zoom) return;
 
     const rect = root_svg.getBoundingClientRect();
@@ -161,7 +161,7 @@
       const dy = first.clientY - second.clientY;
       const newDist = Math.hypot(dx, dy);
       const factor = newDist / touchStartDist;
-      editor_state.view.zoom = clamp_zoom(editor_state.view.zoom * factor);
+      editor_state.view.zoom = clampZoom(editor_state.view.zoom * factor);
       touchStartDist = newDist;
     }
   }
