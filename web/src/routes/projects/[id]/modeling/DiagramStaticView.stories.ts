@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor, within } from "storybook/test";
 import DiagramStaticView from "./DiagramStaticView.svelte";
-import { elbowPath, nodeFontSizePx, nodeLabelLayout } from "./geometry";
+import {
+  elbowPath,
+  labelHangingY,
+  nodeFontSizePx,
+  nodeLabelLayout,
+} from "./geometry";
 import type {
   DiagramStaticBox,
   DiagramStaticComponent,
@@ -249,13 +254,14 @@ export const IconsAndTextAlignments: Story = {
           String(expected.icon?.size),
         );
         await expect(text?.getAttribute("x")).toBe(String(expected.text.x));
-        await expect(text?.getAttribute("y")).toBe(String(expected.text.y));
+        // Labels are drawn in the "hanging" baseline (labelHangingY).
+        await expect(text?.getAttribute("y")).toBe(
+          String(labelHangingY(expected.text, 13)),
+        );
         await expect(text?.getAttribute("text-anchor")).toBe(
           expected.text.anchor,
         );
-        await expect(text?.getAttribute("dominant-baseline")).toBe(
-          expected.text.baseline,
-        );
+        await expect(text?.getAttribute("dominant-baseline")).toBe("hanging");
 
         // top-center: the icon+label row, measured as rendered, must be centered
         // on the box (this is the regression the measurement fixes).
@@ -274,7 +280,9 @@ export const IconsAndTextAlignments: Story = {
     const plain = nodeLabelLayout("center", "plain center", 200, 120, false);
     const plainText = bodies[5]?.querySelector("text");
     await expect(plainText?.getAttribute("x")).toBe(String(plain.text.x));
-    await expect(plainText?.getAttribute("y")).toBe(String(plain.text.y));
+    await expect(plainText?.getAttribute("y")).toBe(
+      String(labelHangingY(plain.text, 13)),
+    );
   },
 };
 

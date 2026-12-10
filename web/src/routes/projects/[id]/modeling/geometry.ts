@@ -541,56 +541,50 @@ export function nodeLabelLayout(
   }
 }
 
-// Share of the label's width left of its x (text-anchor) and of its height
-// above its y (dominant-baseline), for the values textPosition and
-// nodeLabelLayout produce.
+// Node labels are always drawn with dominant-baseline "hanging": a layout's
+// "middle" placement is converted with this font metric (where JetBrains
+// Mono's middle baseline sits relative to its hanging one, in em). Drawing
+// every label in one baseline is what lets a label slide between alignments
+// by plain arithmetic: mixing baselines needs the font's real metrics, which
+// browsers round per size and zoom, and any mismatch showed as a jump on a
+// transition's first frame.
+export const LABEL_MIDDLE_TO_HANGING_EM = -0.5252;
+
 const ANCHOR_SHARE: Record<string, number> = { start: 0, middle: 0.5, end: 1 };
-const BASELINE_SHARE: Record<string, number> = { hanging: 0, middle: 0.5 };
+
+/** The `y` to draw `text` at with dominant-baseline "hanging". */
+export function labelHangingY(text: NodeTextPlacement, fontPx: number): number {
+  return text.baseline === "middle"
+    ? text.y + LABEL_MIDDLE_TO_HANGING_EM * fontPx
+    : text.y;
+}
+
+/** Left edge of a label `width` wide drawn at `text`. */
+export function labelLeftX(text: NodeTextPlacement, width: number): number {
+  return text.x - (ANCHOR_SHARE[text.anchor] ?? 0) * width;
+}
 
 function lerpNumber(from: number, to: number, t: number): number {
   return from + (to - from) * t;
 }
 
 /**
- * Mixes two label layouts of one node for a diagram transition, so a label
- * whose text alignment changes slides instead of jumping. text-anchor and
- * dominant-baseline cannot be interpolated, so the source placement is
- * re-expressed in the target's anchor and baseline (using the label's
- * rendered size) and only x/y move. At t = 1 the result is exactly `to`, so
- * the label does not shift when the tween hands over to the resting scene.
- * The icon slides and resizes when both layouts have one; otherwise the
- * target's icon is used as is.
+ * The icon of a node whose label layout changes in a diagram transition: it
+ * slides and resizes from the leaving layout's icon to the target's, `t` of
+ * the way. When only one layout has an icon, the target's is used as is. The
+ * label itself is slid by DiagramNodeBody, which measures where the leaving
+ * layout drew it (baselines cannot be placed exactly by arithmetic).
  */
-export function blendLabelLayout(
+export function blendNodeIcon(
   from: NodeLabelLayout,
   to: NodeLabelLayout,
-  labelSize: { width: number; height: number },
   t: number,
-): NodeLabelLayout {
-  if (t >= 1) return to;
-  const shiftX = (anchor: string) =>
-    (ANCHOR_SHARE[anchor] ?? 0) * labelSize.width;
-  const shiftY = (baseline: string) =>
-    (BASELINE_SHARE[baseline] ?? 0) * labelSize.height;
-  const fromX = from.text.x - shiftX(from.text.anchor) + shiftX(to.text.anchor);
-  const fromY =
-    from.text.y - shiftY(from.text.baseline) + shiftY(to.text.baseline);
-  const icon =
-    from.icon && to.icon
-      ? {
-          x: lerpNumber(from.icon.x, to.icon.x, t),
-          y: lerpNumber(from.icon.y, to.icon.y, t),
-          size: lerpNumber(from.icon.size, to.icon.size, t),
-        }
-      : to.icon;
+): NodeIconPlacement | null {
+  if (t >= 1 || !from.icon || !to.icon) return to.icon;
   return {
-    icon,
-    text: {
-      x: lerpNumber(fromX, to.text.x, t),
-      y: lerpNumber(fromY, to.text.y, t),
-      anchor: to.text.anchor,
-      baseline: to.text.baseline,
-    },
+    x: lerpNumber(from.icon.x, to.icon.x, t),
+    y: lerpNumber(from.icon.y, to.icon.y, t),
+    size: lerpNumber(from.icon.size, to.icon.size, t),
   };
 }
 
