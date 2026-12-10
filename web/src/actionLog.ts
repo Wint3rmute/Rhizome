@@ -152,6 +152,7 @@ export type ModelAction =
       label: string;
       patch: ConnectionPatch;
     }
+  | { op: "reverse_connection"; scopePath: string; label: string }
   | {
       op: "rename_connection";
       scopePath: string;
@@ -326,6 +327,12 @@ function toMutationOp(action: ModelAction): unknown {
         scopePath: action.scopePath,
         label: action.label,
         patch: action.patch,
+      };
+    case "reverse_connection":
+      return {
+        kind: "reverse_connection",
+        scopePath: action.scopePath,
+        label: action.label,
       };
     case "rename_connection":
       return {

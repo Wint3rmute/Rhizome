@@ -321,6 +321,22 @@ struct RenamePortParams {
     new_label: String,
 }
 
+/// Arguments accepted by the `reverse_connection` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct ReverseConnectionParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Declaring system or definition, or an instance path that redirects to
+    /// its definition.
+    #[schemars(length(min = 1))]
+    scope_path: String,
+    /// Connection label.
+    #[schemars(length(min = 1))]
+    label: String,
+}
+
 /// Arguments accepted by the `rename_connection` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1516,6 +1532,28 @@ impl RhizomeMcp {
         Ok(self.run_mutation(params.0.project.clone(), op).await)
     }
 
+    /// Swaps a connection's `from` and `to` ends. Takes the project lock as the hardcoded `AI` user (proposal 0004).
+    #[tool(
+        name = "reverse_connection",
+        title = "Reverse connection",
+        annotations(
+            title = "Reverse connection",
+            destructive_hint = true,
+            idempotent_hint = true
+        ),
+        description = "Swap a connection's `from` and `to` (`scopePath` + `label`). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+    )]
+    async fn reverse_connection(
+        &self,
+        params: Parameters<ReverseConnectionParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let op = rhizome_core::mutation::ModelOp::ReverseConnection {
+            scope_path: params.0.scope_path.clone(),
+            label: params.0.label.clone(),
+        };
+        Ok(self.run_mutation(params.0.project.clone(), op).await)
+    }
+
     /// Adds a top-level protocol. Takes the project lock as the hardcoded `AI` user (proposal 0004).
     #[tool(
         name = "add_protocol",
@@ -2015,6 +2053,7 @@ const fn tool_name_for_op(op: &rhizome_core::mutation::ModelOp) -> Option<&'stat
         }
         rhizome_core::mutation::ModelOp::UpdateConnection { .. } => Some("update_connection"),
         rhizome_core::mutation::ModelOp::RenameConnection { .. } => Some("rename_connection"),
+        rhizome_core::mutation::ModelOp::ReverseConnection { .. } => Some("reverse_connection"),
         rhizome_core::mutation::ModelOp::AddProtocol { .. } => Some("add_protocol"),
         rhizome_core::mutation::ModelOp::UpdateProtocol { .. } => Some("update_protocol"),
         rhizome_core::mutation::ModelOp::DeleteProtocol { .. } => Some("delete_protocol"),
@@ -2520,6 +2559,7 @@ mod tests {
                 "rename_protocol",
                 "rename_system",
                 "reparent_instance",
+                "reverse_connection",
                 "update_component",
                 "update_connection",
                 "update_protocol",
@@ -2560,7 +2600,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 28, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 29, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2583,6 +2623,7 @@ mod tests {
             ("update_component", false, Some(true)),
             ("update_system", false, Some(true)),
             ("update_connection", false, Some(true)),
+            ("reverse_connection", false, Some(true)),
             ("update_protocol", false, Some(true)),
             ("create_project", false, Some(false)),
             ("create_file", false, Some(true)),
@@ -2637,7 +2678,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 28);
+        assert_eq!(tools.len(), 29);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -2674,10 +2715,10 @@ mod tests {
             by_name.insert(name, desc);
         }
         // ~12.5k before the trim, which cut it by 30% (< 8750). The budget
-        // since grows only by the short `rename_system` and `rename_protocol`
-        // descriptions.
+        // since grows only by the short `rename_system`, `rename_protocol`
+        // and `reverse_connection` descriptions.
         assert!(
-            total < 9150,
+            total < 9250,
             "total description chars must stay trimmed (was ~12.5k), got {total}"
         );
 
@@ -2690,6 +2731,7 @@ mod tests {
             "rename_instance",
             "rename_port",
             "rename_connection",
+            "reverse_connection",
             "rename_system",
             "rename_protocol",
             "reparent_instance",
@@ -3674,6 +3716,31 @@ system "demo" {
         assert_eq!(views[0].system, "lab", "{view}");
         assert!(view.contains(r#"node "lab/router""#), "{view}");
         assert!(!view.contains("demo"), "{view}");
+    }
+
+    #[tokio::test]
+    async fn tools_call_reverse_connection_swaps_from_and_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_port_rename_project(tmp.path());
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            91,
+            "reverse_connection",
+            json!({ "project": "demo", "scopePath": "demo", "label": "ethernet" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(result_value(&payload)["applied"], json!(true), "{payload}");
+
+        let model = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
+        assert!(
+            model.find("/demo/router/link") < model.find("/demo/pc/eth"),
+            "`from` is now the router end: {model}"
+        );
     }
 
     /// `write_port_rename_project` plus a view that hides `ethernet`.

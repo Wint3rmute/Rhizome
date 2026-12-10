@@ -198,6 +198,44 @@ system "homelab" {
     }
   });
 
+  it("reverses a connection, swapping from and to", async () => {
+    const push = `component "box" {
+  leaf = true
+  port "out" {}
+  port "in" {}
+}
+system "home" {
+  instance "a" { source = "box" }
+  instance "b" { source = "box" }
+  connection "feed" {
+    from = "a/out"
+    to   = "b/in"
+  }
+}
+`;
+    const fs = memoryFs({ "main.hcl": push });
+    const recorded: ModelAction[] = [];
+    const unsubscribe = subscribeToMutations((action) => {
+      recorded.push(action);
+    });
+    try {
+      const result = await applyModelMutation(fs, "main.hcl", push, {
+        kind: "reverse_connection",
+        scopePath: "home",
+        label: "feed",
+      });
+      expect(result.applied).toBe(true);
+      const content = fs.store.get("main.hcl") ?? "";
+      expect(content).toMatch(/from\s+= "(\/home\/)?b\/in"/);
+      expect(content).toMatch(/to\s+= "(\/home\/)?a\/out"/);
+      expect(recorded).toEqual([
+        { op: "reverse_connection", scopePath: "home", label: "feed" },
+      ]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("renames a connection, rewriting realized_by and reporting the views to re-key", async () => {
     const lan = `component "box" {
   leaf = true

@@ -85,6 +85,7 @@ const meta = {
     placedLabels: ["fund-transfer", "http-request"],
     onupdate: noop,
     onrename: noop,
+    onreverse: noop,
     onselect: noop,
     ondelete: noop,
   },
@@ -193,6 +194,21 @@ export const Rename: Story = {
   },
 };
 
+/** "Reverse direction" asks once to swap the connection's From and To. */
+export const ReverseDirection: Story = {
+  tags: ["no-vrt"],
+  args: {
+    onreverse: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Reverse direction" }),
+    );
+    await expect(args.onreverse).toHaveBeenCalledTimes(1);
+  },
+};
+
 /**
  * Locked by someone else: every editing control is disabled, while
  * navigation (the "Show" row button, the protocol link) stays live.
@@ -216,6 +232,9 @@ export const Readonly: Story = {
     ).toBeDisabled();
     await expect(
       canvas.getByRole("button", { name: "Delete connection" }),
+    ).toBeDisabled();
+    await expect(
+      canvas.getByRole("button", { name: "Reverse direction" }),
     ).toBeDisabled();
     await expect(canvas.getByLabelText(/add realization/i)).toBeDisabled();
     // ...while jumping to a realization still works.
