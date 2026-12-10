@@ -9,6 +9,7 @@
 
 ### Fix
 
+- **web**: give all Viewer sliders the same length
 - **web**: draw the grid crosshairs as thin as the grid lines
 - **web**: align the diagram grid and its crosshairs exactly with nodes
 - **web**: draw the inner selection frame lighter than the component outline
