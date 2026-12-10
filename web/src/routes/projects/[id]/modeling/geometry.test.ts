@@ -830,6 +830,44 @@ describe("routeConnection", () => {
     });
   });
 
+  describe("proxy port on an enclosing system boundary", () => {
+    // A system boundary with a proxy port on its left edge; the wire leaves
+    // it rightward, into the system, toward a child's bottom-edge port.
+    const system: Box = { x: 500, y: 0, width: 500, height: 360 };
+    const child: Box = { x: 780, y: 30, width: 200, height: 190 };
+    const proxy = { x: 500, y: 300 };
+    const childPort = { x: 860, y: 220 };
+
+    it("gets a single knee when leaving the proxy toward a bottom port", () => {
+      expect(
+        routeConnection(proxy, "left", childPort, "bottom", system, child),
+      ).toEqual({
+        orientation: "horizontal",
+        endOrientation: "vertical",
+        knees: 1,
+      });
+    });
+
+    it("gets a single knee when arriving at the proxy from a bottom port", () => {
+      expect(
+        routeConnection(childPort, "bottom", proxy, "left", child, system),
+      ).toEqual({
+        orientation: "vertical",
+        endOrientation: "horizontal",
+        knees: 1,
+      });
+    });
+
+    it("keeps the double knee when the corner would leave the system", () => {
+      // A child port on the top edge: the L corner (860, 300) is below the
+      // child, so its leg would run up through the child.
+      const topPort = { x: 860, y: 30 };
+      expect(
+        routeConnection(proxy, "left", topPort, "top", system, child),
+      ).toMatchObject({ knees: 2 });
+    });
+  });
+
   it("falls back to center-based routing when no sides are known", () => {
     expect(
       routeConnection({ x: 0, y: 0 }, undefined, { x: 200, y: 0 }, undefined),
