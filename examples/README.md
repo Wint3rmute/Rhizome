@@ -13,7 +13,7 @@ block (`full_name`, `description`); the table below is generated from them.
 | ------------------------------------ | ----------------------- | ------------------------------------------------------------------------ |
 | [apollo-11/](apollo-11/)             | Apollo 11 Mission Stack | Trans-lunar, lunar landing, and Deep Space Network architecture          |
 | [drone/](drone/)                     | Quadcopter Drone        | Quadcopter drone with ground station and flight controller decomposition |
-| [social-media/](social-media/)       | Social Media Platform   | Short-video platform backend services and event streaming pipelines      |
+| [homelab/](homelab/)                 | Homelab                 | Self-hosted servers, router and laptop linked over a WireGuard VPN       |
 | [software-house/](software-house/)   | Software House          | Organizational model of software engineering departments and processes   |
 | [weather-service/](weather-service/) | Weather Service         | Encapsulated backend with proxy ports and delegation                     |
 | [web-app/](web-app/)                 | Web Application         | Full-stack web application with frontend, backend API, and database      |

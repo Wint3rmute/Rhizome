@@ -326,27 +326,6 @@ mod tests {
         assert!(report.connections.total() >= 8, "drone connections total");
     }
 
-    // ── social-media ───────────────────────────────────────────────────────
-
-    #[test]
-    fn score_social_media() {
-        let raw = parse_dir(&example_dir("social-media")).expect("social-media should parse");
-        let (model, _) = resolve(raw).expect("social-media should resolve");
-        let report = score(&model);
-
-        // recommendation-engine: non-leaf, no children -> incomplete
-        assert!(
-            report.components.incomplete >= 1,
-            "social-media components incomplete"
-        );
-
-        // Messages: all defined messages have fields
-        assert_eq!(
-            report.messages.incomplete, 0,
-            "social-media messages incomplete"
-        );
-    }
-
     // ── software-house ─────────────────────────────────────────────────────
 
     #[test]

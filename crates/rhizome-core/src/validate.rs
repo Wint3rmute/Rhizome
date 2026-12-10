@@ -881,32 +881,6 @@ mod tests {
         );
     }
 
-    // ── social-media ───────────────────────────────────────────────────────
-
-    #[test]
-    fn validate_social_media_warnings() {
-        let raw = parse_dir(&example_dir("social-media")).expect("social-media should parse");
-        let (model, _) = resolve(raw).expect("social-media should resolve without errors");
-        let warnings = validate(&model);
-
-        // No errors
-        assert!(
-            warnings.iter().all(|d| !d.is_error()),
-            "unexpected errors in social-media: {:?}",
-            warning_codes(&warnings)
-        );
-
-        // W001 -- recommendation-engine: non-leaf, no children
-        assert!(
-            warnings
-                .iter()
-                .any(|d| d.code == DiagnosticCode::W001
-                    && d.message.contains("recommendation-engine")),
-            "expected W001 for recommendation-engine, got: {:?}",
-            warning_codes(&warnings)
-        );
-    }
-
     // ── software-house ─────────────────────────────────────────────────────
 
     #[test]
