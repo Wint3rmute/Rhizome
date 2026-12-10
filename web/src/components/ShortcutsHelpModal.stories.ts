@@ -25,7 +25,12 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+// Captured at a desktop height (1280×1024), the size the two columns are
+// laid out to show whole.
 export const Open: Story = {
+  globals: {
+    viewport: { value: "desktop" },
+  },
   args: {
     open: true,
     onclose: fn(),

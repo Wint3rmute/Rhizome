@@ -18,7 +18,9 @@ test("? and the palette open the keyboard shortcuts help", async ({ page }) => {
   const help = page.getByTestId("shortcuts-help");
   await page.keyboard.press("?");
   await expect(help).toBeVisible();
-  await expect(help.getByRole("heading", { name: "Modeling" })).toBeVisible();
+  await expect(
+    help.getByRole("heading", { name: "Modeling · Editing" }),
+  ).toBeVisible();
   // Aliases are listed too: all shortcuts means all shortcuts.
   await expect(help.locator('[data-shortcut="modeling.hide"] kbd')).toHaveText([
     "H",

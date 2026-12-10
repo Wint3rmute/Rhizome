@@ -69,7 +69,7 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[8vh] cursor-pointer bg-scrim"
+    class="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[5vh] cursor-pointer bg-scrim"
     role="dialog"
     aria-modal="true"
     aria-labelledby="shortcuts-help-title"
@@ -83,7 +83,7 @@
     <div
       bind:this={box}
       tabindex="-1"
-      class="w-full max-w-[920px] max-h-[84vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default outline-none"
+      class="w-full max-w-[920px] max-h-[90vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default outline-none"
       data-testid="shortcuts-help-box"
     >
       <div
@@ -109,7 +109,7 @@
               <ul class="text-[13px]">
                 {#each block.shortcuts as shortcut (shortcut.id)}
                   <li
-                    class="flex min-h-6 items-center gap-3 px-2.5"
+                    class="flex min-h-8 items-center gap-3 px-2.5"
                     data-shortcut={shortcut.id}
                   >
                     <span class="min-w-0">
