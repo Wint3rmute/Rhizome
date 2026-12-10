@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: keep hand-placed ports in place when resizing a component
 - **web**: reverse a connection's direction from the connection inspector
 - **web**: show the inspectors' delete buttons in red
 
