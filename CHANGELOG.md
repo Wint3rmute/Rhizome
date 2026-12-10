@@ -1,3 +1,10 @@
+## Unreleased
+
+### Feat
+
+- **web**: reverse a connection's direction from the connection inspector
+- **web**: show the inspectors' delete buttons in red
+
 ## 0.19.1 (2026-12-10)
 
 ### Fix
