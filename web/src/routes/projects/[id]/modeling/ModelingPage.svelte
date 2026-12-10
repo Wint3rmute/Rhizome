@@ -4789,8 +4789,6 @@
           onsettextalign={(align) => setSelectedTextAlign(align)}
           ondelete={() =>
             void handleDeleteSelectedComponent().catch(reportDiagramError)}
-          onopendocumentation={() =>
-            void handleOpenDocumentation().catch(reportDiagramError)}
         />
       {:else if selectedAnnotation}
         <AnnotationInspector

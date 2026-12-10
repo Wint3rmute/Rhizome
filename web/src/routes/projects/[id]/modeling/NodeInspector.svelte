@@ -32,8 +32,6 @@
     onrenameport?: ((label: string, newLabel: string) => void) | undefined;
     onsettextalign: (align: TextAlign) => void;
     ondelete?: () => void;
-    /** Open (creating if needed) the component's `docs/<label>.md` file. */
-    onopendocumentation?: () => void;
     /** Hide the name field (the creation modal already has its own). */
     showName?: boolean;
     /**
@@ -66,7 +64,6 @@
     onrenameport = undefined,
     onsettextalign,
     ondelete,
-    onopendocumentation,
     showName = true,
     projectId = undefined,
     readonly = false,
@@ -252,20 +249,6 @@
             {component.source}
           </a>
         </div>
-      {/if}
-
-      <!--
-        Documentation is per component (docs/<label>.md), not per port, so the
-        button sits with the component's identity rather than under the ports.
-      -->
-      {#if onopendocumentation}
-        <button
-          onclick={() => onopendocumentation?.()}
-          class="btn btn-xs btn-outline btn-primary w-full"
-          title="Open docs/{component.label}.md in the Editor (created if missing)"
-        >
-          Open component documentation
-        </button>
       {/if}
 
       <ComponentStyleFields style={component} onchange={onupdate} />
