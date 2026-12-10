@@ -113,6 +113,12 @@ describe("plus-marks (the grid crosshairs at major crossings)", () => {
     }
   });
 
+  it("are drawn as thick as the grid lines they sit on", () => {
+    for (const p of buildGraduatedGridPatterns()) {
+      expect(p.plusStrokeWidth).toBe(p.strokeWidth);
+    }
+  });
+
   it("draw a whole cross with equal arms in the middle of the tile", () => {
     const [pattern] = buildGraduatedGridPatterns([
       { multiple: 100, strokeWidth: 1, strokeOpacity: 1 },
@@ -163,11 +169,10 @@ describe("line placement (pixel-exact grid)", () => {
   it("keeps the plus-marks' arms and stroke inside the coarsest tile", () => {
     const patterns = buildGraduatedGridPatterns();
     const coarsest = patterns[patterns.length - 1];
-    const plusHalfStroke = 0.75; // stroke-width 1.5 in DiagramGridDefs
     expect(coarsest).toBeDefined();
     if (coarsest === undefined) return;
     expect(
-      coarsest.linePosition - GRID_PLUS_ARM - plusHalfStroke,
+      coarsest.linePosition - GRID_PLUS_ARM - coarsest.plusStrokeWidth / 2,
     ).toBeGreaterThan(0);
   });
 

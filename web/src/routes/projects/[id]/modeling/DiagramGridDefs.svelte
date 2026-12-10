@@ -63,7 +63,7 @@
         d={pattern.plusMarks}
         fill="none"
         stroke="var(--line-strong)"
-        stroke-width="1.5"
+        stroke-width={pattern.plusStrokeWidth}
       />
     {/if}
   </pattern>

@@ -94,6 +94,11 @@ export interface GridPatternDescriptor {
    * `grid-plus` class, which every theme shows (app.css).
    */
   plusMarks: string | undefined;
+  /**
+   * Stroke width of the plus-marks: the same as this level's lines, so a
+   * crosshair is only darker than the grid line it sits on, never thicker.
+   */
+  plusStrokeWidth: number;
 }
 
 function plusMarksPath(center: number, arm: number): string {
@@ -155,6 +160,7 @@ export function buildGraduatedGridPatterns(
         previous !== undefined
           ? `${idPrefix}-g${String(previous.multiple)}`
           : undefined,
+      plusStrokeWidth: g.strokeWidth,
       plusMarks:
         i === sorted.length - 1
           ? plusMarksPath(half, GRID_PLUS_ARM)
