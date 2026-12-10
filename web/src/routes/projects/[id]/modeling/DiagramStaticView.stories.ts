@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor, within } from "storybook/test";
 import DiagramStaticView from "./DiagramStaticView.svelte";
-import { elbowPath, nodeLabelLayout } from "./geometry";
+import { elbowPath, nodeFontSizePx, nodeLabelLayout } from "./geometry";
 import type {
   DiagramStaticBox,
   DiagramStaticComponent,
@@ -280,32 +280,69 @@ export const IconsAndTextAlignments: Story = {
 
 // The per-view `font_size` reaches the shared node body: the four sizes side
 // by side, each label drawn at its own size and centred in an equal box.
+// Every font size (rows) in every label placement (columns), with an icon,
+// plus an icon-less centred node, so a change to NODE_FONT_SCALE or
+// NODE_ICON_SCALE shows up as one deliberate VRT diff.
+const fontSizeRows = ["small", "medium", "large", "xl"] as const;
+const fontSizeColumns = [
+  { align: "top-left", icon: "microchip" },
+  { align: "top-center", icon: "server" },
+  { align: "center", icon: "wifi" },
+  { align: "center", icon: undefined },
+] as const;
+const FONT_GRID_WIDTH = 220;
+const FONT_GRID_HEIGHT = 140;
+const fontGrid = fontSizeRows.flatMap((size, row) =>
+  fontSizeColumns.map((column, col) => ({
+    component: {
+      label: size,
+      ...(column.icon === undefined ? {} : { icon: column.icon }),
+    },
+    box: {
+      x: col * (FONT_GRID_WIDTH + 40),
+      y: row * (FONT_GRID_HEIGHT + 40),
+      width: FONT_GRID_WIDTH,
+      height: FONT_GRID_HEIGHT,
+      textAlign: column.align,
+      fontSize: size,
+    },
+    hasIcon: column.icon !== undefined,
+  })),
+);
+
 export const NodeFontSizes: Story = {
   args: {
-    components: [
-      { label: "small" },
-      { label: "medium" },
-      { label: "large" },
-      { label: "xl", icon: "server" },
-    ],
+    components: fontGrid.map((cell) => cell.component),
     connections: [],
-    boxes: {
-      0: { x: 0, y: 0, width: 160, height: 90, fontSize: "small" },
-      1: { x: 200, y: 0, width: 160, height: 90 },
-      2: { x: 400, y: 0, width: 160, height: 90, fontSize: "large" },
-      3: { x: 600, y: 0, width: 160, height: 90, fontSize: "xl" },
-    },
+    boxes: Object.fromEntries(fontGrid.map((cell, i) => [i, cell.box])),
   },
   play: async ({ canvasElement }) => {
-    const labels = Array.from(
-      canvasElement.querySelectorAll("a > g > g > text"),
-    );
-    await expect(labels.map((text) => text.getAttribute("font-size"))).toEqual([
-      "11",
-      "13",
-      "16",
-      "20",
-    ]);
+    const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
+    await expect(bodies.length).toBe(fontGrid.length);
+    for (const [i, cell] of fontGrid.entries()) {
+      const text = bodies[i]?.querySelector("text");
+      await expect(Number(text?.getAttribute("font-size"))).toBe(
+        nodeFontSizePx(cell.box.fontSize),
+      );
+      // The icon grows with its label (NODE_ICON_SCALE).
+      const glyph = bodies[i]?.querySelector("svg");
+      if (!cell.hasIcon) {
+        await expect(glyph).toBeNull();
+        continue;
+      }
+      const expected = nodeLabelLayout(
+        cell.box.textAlign,
+        cell.component.label,
+        cell.box.width,
+        cell.box.height,
+        true,
+        undefined,
+        cell.box.fontSize,
+      );
+      await expect(glyph?.getAttribute("width")).toBe(
+        String(expected.icon?.size),
+      );
+    }
   },
 };
 

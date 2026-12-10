@@ -18,6 +18,8 @@
   import { ICON_STROKE_FINE, type ResolvedIcon } from "../../../../iconHelper";
   import {
     blendLabelLayout,
+    DEFAULT_FONT_SIZE,
+    NODE_FONT_BASE_PX,
     nodeFontSizePx,
     nodeLabelLayout,
     type FontSize,
@@ -30,6 +32,7 @@
     TRANSLUCENT_TRANSITION_MS,
   } from "./translucentNodes";
   import { prefersReducedMotion } from "./blend";
+  import type { LabelTween } from "./scene";
   import { getTransitionMs } from "../../../../TransitionState.svelte";
 
   let {
@@ -66,7 +69,7 @@
     fontSize?: FontSize | undefined;
     /** Set only mid-transition when the alignment changes: the label slides
      * from the `from` layout to `textAlign`'s, `t` of the way there. */
-    labelTween?: { from: TextAlign; t: number } | undefined;
+    labelTween?: LabelTween | undefined;
     /** Resolved Lucide icon, or null to render the label alone. */
     icon?: ResolvedIcon | null;
     /** Model-level visuals; mapped to SVG presentation values by ./visuals. */
@@ -105,7 +108,14 @@
 
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
-  let fontPx = $derived(nodeFontSizePx(fontSize));
+  // Mid-transition the label grows/shrinks from the size it is leaving.
+  let fontPx = $derived(
+    labelTween
+      ? nodeFontSizePx(labelTween.fromFontSize) +
+          (nodeFontSizePx(fontSize) - nodeFontSizePx(labelTween.fromFontSize)) *
+            labelTween.t
+      : nodeFontSizePx(fontSize),
+  );
   // CanvasNode: a model color is only ever the 1px outline and the icon; an
   // uncolored part has a line-strong outline and an ink icon. Selection
   // never recolours the part: the nested frames (and the editor's handles)
@@ -159,7 +169,7 @@
   // default 13px and scaled with the label's font size.
   const LABEL_GLYPH_WIDTH = 7.5;
   const LABEL_LINE_HEIGHT = 16;
-  let fontScale = $derived(fontPx / nodeFontSizePx(undefined));
+  let fontScale = $derived(fontPx / NODE_FONT_BASE_PX);
 
   let layout = $derived.by(() => {
     const resting = nodeLabelLayout(
@@ -169,8 +179,16 @@
       height,
       icon !== null,
       measuredLabelWidth,
+      fontSize,
     );
-    if (!labelTween || labelTween.from === textAlign) return resting;
+    if (
+      !labelTween ||
+      (labelTween.from === textAlign &&
+        (labelTween.fromFontSize ?? DEFAULT_FONT_SIZE) ===
+          (fontSize ?? DEFAULT_FONT_SIZE))
+    ) {
+      return resting;
+    }
     const leaving = nodeLabelLayout(
       labelTween.from,
       label,
@@ -178,6 +196,7 @@
       height,
       icon !== null,
       measuredLabelWidth,
+      labelTween.fromFontSize,
     );
     return blendLabelLayout(
       leaving,

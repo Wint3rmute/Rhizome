@@ -5,6 +5,8 @@ import {
   type Box,
   computePortPositions,
   nearestPortSpot,
+  DEFAULT_FONT_SIZE,
+  type FontSize,
   type TextAlign,
   unionBox,
 } from "./geometry";
@@ -172,7 +174,8 @@ type NodePlan =
       to: DiagramNode;
       fromOpacity: number;
       ports: PortPlan[];
-      labelFrom: TextAlign | undefined;
+      labelFrom:
+        { align: TextAlign; fontSize: FontSize | undefined } | undefined;
     }
   | { kind: "leave"; base: DiagramNode; fromOpacity: number }
   | { kind: "arrive"; base: DiagramNode };
@@ -287,8 +290,10 @@ function buildPlan(from: DiagramScene, to: DiagramScene): BlendPlan {
           fromOpacity: node.opacity ?? 1,
           ports: planPorts(node.box, node.ports, match.box, match.ports),
           labelFrom:
-            node.box.textAlign !== match.box.textAlign
-              ? node.box.textAlign
+            node.box.textAlign !== match.box.textAlign ||
+            (node.box.fontSize ?? DEFAULT_FONT_SIZE) !==
+              (match.box.fontSize ?? DEFAULT_FONT_SIZE)
+              ? { align: node.box.textAlign, fontSize: node.box.fontSize }
               : undefined,
         },
       });
@@ -411,7 +416,13 @@ export function blendScenes(
           blendPorts(entry.ports, box, t),
         );
         if (entry.labelFrom !== undefined) {
-          blended.labelTween = { from: entry.labelFrom, t };
+          blended.labelTween = {
+            from: entry.labelFrom.align,
+            ...(entry.labelFrom.fontSize !== undefined
+              ? { fromFontSize: entry.labelFrom.fontSize }
+              : {}),
+            t,
+          };
         }
         return blended;
       }

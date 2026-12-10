@@ -26,6 +26,14 @@ import { delegationArrowDirection } from "./connectionProjection";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
 
+/** A label mid-transition: where it is coming from, `t` of the way along. */
+export interface LabelTween {
+  from: TextAlign;
+  /** Size the label is leaving; absent means "medium". */
+  fromFontSize?: FontSize | undefined;
+  t: number;
+}
+
 export interface DiagramNode {
   id: string;
   /** Arena index. Callbacks speak this; `{#each}` keys must not. */
@@ -45,9 +53,10 @@ export interface DiagramNode {
   handles: DiagramNodeHandles;
   /** 1 while resting. Below 1 only while a transition is fading this node. */
   opacity?: number | undefined;
-  /** Only while a transition changes `box.textAlign`: the alignment the label
-   * is leaving and the tween's progress, so the renderer can slide it. */
-  labelTween?: { from: TextAlign; t: number } | undefined;
+  /** Only while a transition changes `box.textAlign` or `box.fontSize`: the
+   * alignment and size the label is leaving and the tween's progress, so the
+   * renderer can slide and grow/shrink it. */
+  labelTween?: LabelTween | undefined;
 }
 
 export interface DiagramEdge {

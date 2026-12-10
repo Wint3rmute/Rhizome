@@ -22,6 +22,7 @@ import {
   findReparentTarget,
   MIN_ANNOTATION_SCALE,
   nearestPortSpot,
+  NODE_ICON_SCALE,
   nodeFontSizePx,
   blendLabelLayout,
   nodeLabelLayout,
@@ -1545,6 +1546,25 @@ describe("blendLabelLayout", () => {
     const from = nodeLabelLayout("center", "fc", 200, 100, false);
     const to = nodeLabelLayout("top-left", "fc", 200, 100, true, 60);
     expect(blendLabelLayout(from, to, size, 0.5).icon).toEqual(to.icon);
+  });
+});
+
+describe("nodeLabelLayout font sizes", () => {
+  it("lays out medium exactly as an unsized label", () => {
+    for (const align of ["center", "top-center", "top-left"] as const) {
+      expect(
+        nodeLabelLayout(align, "fc", 200, 120, true, 40, "medium"),
+      ).toEqual(nodeLabelLayout(align, "fc", 200, 120, true, 40));
+    }
+  });
+
+  it("scales the icon with the label", () => {
+    const medium = nodeLabelLayout("top-left", "fc", 400, 200, true, 40);
+    const xl = nodeLabelLayout("top-left", "fc", 400, 200, true, 40, "xl");
+    const ratio = NODE_ICON_SCALE.xl / NODE_ICON_SCALE.medium;
+    expect(xl.icon?.size).toBeCloseTo((medium.icon?.size ?? 0) * ratio);
+    // The label still starts right after the (bigger) icon.
+    expect(xl.text.x).toBeGreaterThan(medium.text.x);
   });
 });
 
