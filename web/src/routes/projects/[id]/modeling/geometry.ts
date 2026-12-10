@@ -1153,11 +1153,31 @@ function beyondSide(
   }
 }
 
+// Whether point `p` lies on the side a wire from `side` of `box` heads to.
+// Usually that is beyond the side, outside the box. A proxy port on a system
+// boundary that encloses the other end is the exception: its inner wire
+// heads into the box, so the corner must sit strictly inside it instead.
+function clearOfEnd(
+  p: { x: number; y: number },
+  side: ConnectionSide,
+  box: Box,
+  other: Box,
+): boolean {
+  if (!boxContains(box, other)) return beyondSide(p, side, box);
+  return (
+    p.x > box.x &&
+    p.x < box.x + box.width &&
+    p.y > box.y &&
+    p.y < box.y + box.height
+  );
+}
+
 // Decides how many knees a connection needs from its endpoints, the sides
 // they leave from, and (optionally) the node boxes for a containment check.
 // Same-axis ends keep the legacy behavior (straight when aligned, double
 // knee otherwise). Different-axis ends get a single knee — but only when
-// the corner clears both boxes; otherwise the L would cut through a node
+// the corner clears both boxes (for an enclosing system's proxy port: lies
+// inside it); otherwise the L would cut through a node
 // and the legacy double knee degrades more gracefully. Unknown sides fall
 // back to the legacy center-based rule.
 export function routeConnection(
@@ -1183,7 +1203,8 @@ export function routeConnection(
       const clean =
         boxA === undefined ||
         boxB === undefined ||
-        (beyondSide(corner, sideA, boxA) && beyondSide(corner, sideB, boxB));
+        (clearOfEnd(corner, sideA, boxA, boxB) &&
+          clearOfEnd(corner, sideB, boxB, boxA));
       if (clean) return { orientation: axisA, endOrientation: axisB, knees: 1 };
     }
     const aligned =
