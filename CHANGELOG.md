@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: list every keyboard shortcut on a help page opened with ?
 - **web**: scale node icons with the label font size and animate size changes
 - **web**: set a node's label font size per view
 - **web**: let diagrams zoom in up to 1600%
