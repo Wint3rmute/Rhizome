@@ -32,7 +32,6 @@ const meta = {
     onrename: () => {},
     onsettextalign: () => {},
     ondelete: () => {},
-    onopendocumentation: () => {},
   },
 } satisfies Meta<typeof NodeInspector>;
 
@@ -159,9 +158,6 @@ export const Readonly: Story = {
       canvas.getByRole("button", { name: "+ Add Port" }),
     ).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Center" })).toBeDisabled();
-    await expect(
-      canvas.getByRole("button", { name: "Open component documentation" }),
-    ).toBeDisabled();
     await expect(
       canvas.getByRole("button", { name: "Remove from View" }),
     ).toBeDisabled();
