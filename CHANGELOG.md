@@ -12,6 +12,10 @@
 - **web**: align the diagram grid and its crosshairs exactly with nodes
 - **web**: draw the inner selection frame lighter than the component outline
 
+### Refactor
+
+- **web**: draw the diagram canvas from shared pixel-exact primitives
+
 ## 0.19.1 (2026-12-10)
 
 ### Fix
