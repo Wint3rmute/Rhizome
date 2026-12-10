@@ -13,9 +13,10 @@
   import { clampZoom } from "../../../../zoom";
   import { isSpaceHeld } from "../../../../KeyboardState.svelte";
   import {
+    handleShortcut,
     isTypingTarget,
-    matchShortcut,
     shortcutHint,
+    type ShortcutHandlers,
   } from "../../../../shortcuts/registry";
   import { SvelteSet } from "svelte/reactivity";
   import { onDestroy, tick, untrack } from "svelte";
@@ -1957,98 +1958,68 @@
   // project) and the selection conditions that split the double meanings —
   // C/F cycle color/font with a node selected and create/zoom without one,
   // S makes a view from a selection and toggles snapping without one. This
-  // handler only maps the matched id to its action.
+  // page only supplies one action per Modeling shortcut; the map is typed
+  // against the registry, so a missing or misspelt id does not compile.
+  const diagramShortcuts: ShortcutHandlers<"modeling"> = {
+    "modeling.undo": () => void undoDiagramEdit(),
+    "modeling.redo": () => void redoDiagramEdit(),
+    // The canvas' y axis points down.
+    "modeling.nudge-left": () => nudgeSelection(-1, 0),
+    "modeling.nudge-right": () => nudgeSelection(1, 0),
+    "modeling.nudge-up": () => nudgeSelection(0, -1),
+    "modeling.nudge-down": () => nudgeSelection(0, 1),
+    "modeling.cycle-alignment": () => cycleSelectedAttribute("t"),
+    "modeling.cycle-border": () => cycleSelectedAttribute("b"),
+    "modeling.cycle-color": () => cycleSelectedAttribute("c"),
+    "modeling.cycle-font": () => cycleSelectedAttribute("f"),
+    // The selected notes and/or component, or the selected connection
+    // (never part of a mixed selection).
+    "modeling.delete": () => deleteSelection(),
+    "modeling.hide": () => void hideSelectedFromView(),
+    "modeling.open-docs": () =>
+      void handleOpenDocumentation().catch(reportDiagramError),
+    // Its create-half is guarded inside handleDetailView, which every V path
+    // (key, middle-click, menu row) funnels through.
+    "modeling.detail-view": () => {
+      if (primarySelected === null || primarySelected === undefined) return;
+      void handleDetailView(primarySelected).catch(reportDiagramError);
+    },
+    "modeling.view-from-selection": () => void handleCreateViewFromSelection(),
+    // Pure canvas UI state (like the grid), not a model edit, so it stays
+    // live while frozen.
+    "modeling.toggle-snap": () => {
+      snapEnabled = !snapEnabled;
+    },
+    "modeling.new-note": () => addAnnotationHandler(),
+    "modeling.new-component": () => openCreateComponentModal(),
+    "modeling.zoom-to-fill": () => zoomToFillExplicit(),
+    "modeling.reset-view": () => reset_view(editor_state),
+    "modeling.toggle-grid": () => {
+      gridVisible = !gridVisible;
+    },
+  };
+
   function onDiagramKeyDown(event: KeyboardEvent) {
-    const match = matchShortcut(event, "modeling", {
-      typing: isTypingTarget(event.target),
-      dialogOpen:
-        createModal.open ||
-        newViewModal.open ||
-        newConnectionRequest !== null ||
-        deleteConnectionRequest !== null,
-      readonly,
-      selection: {
-        nodes: selected.size,
-        notes: selectedAnnotations.size,
-        primaryNode: primarySelected !== null && primarySelected !== undefined,
+    handleShortcut(
+      event,
+      "modeling",
+      {
+        typing: isTypingTarget(event.target),
+        dialogOpen:
+          createModal.open ||
+          newViewModal.open ||
+          newConnectionRequest !== null ||
+          deleteConnectionRequest !== null,
+        readonly,
+        selection: {
+          nodes: selected.size,
+          notes: selectedAnnotations.size,
+          primaryNode:
+            primarySelected !== null && primarySelected !== undefined,
+        },
       },
-    });
-    if (match === null || match.id === "modeling.pan") return;
-    event.preventDefault();
-    switch (match.id) {
-      case "modeling.undo":
-        void undoDiagramEdit();
-        break;
-      case "modeling.redo":
-        void redoDiagramEdit();
-        break;
-      case "modeling.nudge-left":
-        nudgeSelection(-1, 0);
-        break;
-      case "modeling.nudge-right":
-        nudgeSelection(1, 0);
-        break;
-      case "modeling.nudge-up":
-        // The canvas' y axis points down.
-        nudgeSelection(0, -1);
-        break;
-      case "modeling.nudge-down":
-        nudgeSelection(0, 1);
-        break;
-      case "modeling.cycle-alignment":
-        cycleSelectedAttribute("t");
-        break;
-      case "modeling.cycle-border":
-        cycleSelectedAttribute("b");
-        break;
-      case "modeling.cycle-color":
-        cycleSelectedAttribute("c");
-        break;
-      case "modeling.cycle-font":
-        cycleSelectedAttribute("f");
-        break;
-      case "modeling.delete":
-        // The selected notes and/or component, or the selected connection
-        // (never part of a mixed selection).
-        deleteSelection();
-        break;
-      case "modeling.hide":
-        void hideSelectedFromView();
-        break;
-      case "modeling.open-docs":
-        void handleOpenDocumentation().catch(reportDiagramError);
-        break;
-      case "modeling.detail-view":
-        // Its create-half is guarded inside handleDetailView, which every
-        // V path (key, middle-click, menu row) funnels through.
-        if (primarySelected !== null && primarySelected !== undefined) {
-          void handleDetailView(primarySelected).catch(reportDiagramError);
-        }
-        break;
-      case "modeling.view-from-selection":
-        void handleCreateViewFromSelection();
-        break;
-      case "modeling.toggle-snap":
-        // Pure canvas UI state (like the grid), not a model edit, so it
-        // stays live while frozen.
-        snapEnabled = !snapEnabled;
-        break;
-      case "modeling.new-note":
-        addAnnotationHandler();
-        break;
-      case "modeling.new-component":
-        openCreateComponentModal();
-        break;
-      case "modeling.zoom-to-fill":
-        zoomToFillExplicit();
-        break;
-      case "modeling.reset-view":
-        reset_view(editor_state);
-        break;
-      case "modeling.toggle-grid":
-        gridVisible = !gridVisible;
-        break;
-    }
+      diagramShortcuts,
+    );
   }
 
   async function hideSelectedFromView(): Promise<void> {

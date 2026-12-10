@@ -12,8 +12,8 @@
   import { page } from "$app/state";
   import { untrack } from "svelte";
   import {
+    handleShortcut,
     isTypingTarget,
-    matchShortcut,
   } from "../../../../shortcuts/registry";
   import {
     applyModelMutation,
@@ -151,17 +151,21 @@
   // a field keeps its own undo (text); history undo fires only from the
   // canvas/chrome around it — the registry's typing guard, same as Modeling.
   function handleRenameKeydown(event: KeyboardEvent): void {
-    const match = matchShortcut(event, "inventory", {
-      typing: isTypingTarget(event.target),
-      dialogOpen: false,
-      // A refused write is handled by undo/redo themselves (lock lost).
-      readonly: false,
-      selection: { nodes: 0, notes: 0, primaryNode: false },
-    });
-    if (match === null) return;
-    event.preventDefault();
-    if (match.id === "inventory.undo") void undoRename();
-    else void redoRename();
+    handleShortcut(
+      event,
+      "inventory",
+      {
+        typing: isTypingTarget(event.target),
+        dialogOpen: false,
+        // A refused write is handled by undo/redo themselves (lock lost).
+        readonly: false,
+        selection: { nodes: 0, notes: 0, primaryNode: false },
+      },
+      {
+        "inventory.undo": () => void undoRename(),
+        "inventory.redo": () => void redoRename(),
+      },
+    );
   }
 
   // The version this page has applied. Null seeds on mount and on project

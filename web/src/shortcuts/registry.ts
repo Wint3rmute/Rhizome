@@ -1,21 +1,23 @@
 // Every keyboard shortcut in the app, in one list.
 //
 // The pages keep their actions; what lives here is which key does what,
-// where, and when. A page's keydown handler asks `matchShortcut` which
-// shortcut (if any) an event is and switches on the returned id, so the keys
+// where, and when. A page's keydown handler passes `handleShortcut` one
+// action per shortcut of its scope (a typed map: a missing, extra or
+// misspelt id is a compile error), so the keys
 // a handler reacts to, the hints the UI prints (`shortcutHint`,
 // `ariaKeyShortcuts`) and the help page (ShortcutsHelpModal) all read the
 // same entries and cannot drift apart. registry.test.ts fails when two
 // shortcuts that can be live at the same time share a chord.
 //
-// To add a shortcut: add an entry here, switch on its id in the page's
-// handler, and print its hint with `shortcutHint(id)`. It shows up on the
+// To add a shortcut: add an entry here, add its action to the page's
+// handler map (the build fails until you do), and print its hint with
+// `shortcutHint(id)`. It shows up on the
 // help page by itself.
 
 /**
  * Where a shortcut is live. `global` overlaps every page; page scopes never
  * overlap each other (they are never mounted together). `dialogs` is
- * help-only: keys a focused widget handles itself (see `widget`).
+ * help-only: keys a focused widget handles itself (see `helpOnly`).
  */
 export type ShortcutScope =
   "global" | "modeling" | "inventory" | "interfaces" | "gallery" | "dialogs";
@@ -61,14 +63,20 @@ export interface Shortcut {
   chords: readonly Chord[];
   label: string;
   when?: Condition;
+  /** Sub-heading within the scope on the help page ("Editing"). */
+  section?: string;
   /** Edits the model: dropped while someone else holds the project. */
   mutates?: boolean;
   /** Still fires while focus is in a text field. */
   whileTyping?: boolean;
   /** Still fires while a dialog is open. */
   inDialog?: boolean;
-  /** Handled by the focused widget itself; listed on the help page only. */
-  widget?: boolean;
+  /**
+   * Handled outside `matchShortcut` (a focused widget's own keys, the held
+   * Space KeyboardState tracks): listed on the help page, never matched,
+   * and needs no handler.
+   */
+  helpOnly?: boolean;
 }
 
 export interface ShortcutContext {
@@ -111,7 +119,7 @@ const k = (key: string, extra: Omit<Chord, "key"> = {}): Chord => ({
   ...extra,
 });
 
-export const SHORTCUTS: readonly Shortcut[] = [
+export const SHORTCUTS = [
   // ── Everywhere ────────────────────────────────────────────────────────
   {
     id: "palette.open",
@@ -133,6 +141,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.undo",
     scope: "modeling",
+    section: "Editing",
     chords: [k("z", { mod: true })],
     label: "Undo",
     mutates: true,
@@ -142,6 +151,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.redo",
     scope: "modeling",
+    section: "Editing",
     chords: [k("y", { mod: true }), k("z", { mod: true, shift: true })],
     label: "Redo",
     mutates: true,
@@ -151,6 +161,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.nudge-left",
     scope: "modeling",
+    section: "Editing",
     chords: [k("arrowleft")],
     label: "Nudge the selection left",
     mutates: true,
@@ -158,6 +169,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.nudge-right",
     scope: "modeling",
+    section: "Editing",
     chords: [k("arrowright")],
     label: "Nudge the selection right",
     mutates: true,
@@ -165,6 +177,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.nudge-up",
     scope: "modeling",
+    section: "Editing",
     chords: [k("arrowup")],
     label: "Nudge the selection up",
     mutates: true,
@@ -172,6 +185,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.nudge-down",
     scope: "modeling",
+    section: "Editing",
     chords: [k("arrowdown")],
     label: "Nudge the selection down",
     mutates: true,
@@ -179,6 +193,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.delete",
     scope: "modeling",
+    section: "Editing",
     chords: [k("delete"), k("backspace")],
     label: "Hide the selection from this view",
     mutates: true,
@@ -186,6 +201,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.hide",
     scope: "modeling",
+    section: "Editing",
     chords: [k("h"), k("d")],
     label: "Hide the node from this view",
     when: NODE_SELECTED,
@@ -194,12 +210,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.open-docs",
     scope: "modeling",
+    section: "Create and navigate",
     chords: [k("o"), k("j")],
     label: "Jump to documentation",
   },
   {
     id: "modeling.detail-view",
     scope: "modeling",
+    section: "Create and navigate",
     // Creating the view is an edit, guarded inside the handler; jumping to
     // an existing one stays live while read-only.
     chords: [k("v")],
@@ -209,6 +227,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.cycle-alignment",
     scope: "modeling",
+    section: "Node style",
     chords: [k("t")],
     label: "Cycle text alignment",
     when: NODE_SELECTED,
@@ -217,6 +236,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.cycle-border",
     scope: "modeling",
+    section: "Node style",
     chords: [k("b")],
     label: "Cycle border style",
     when: NODE_SELECTED,
@@ -225,6 +245,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.cycle-color",
     scope: "modeling",
+    section: "Node style",
     chords: [k("c")],
     label: "Cycle color",
     when: NODE_SELECTED,
@@ -233,6 +254,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.cycle-font",
     scope: "modeling",
+    section: "Node style",
     chords: [k("f")],
     label: "Cycle font",
     when: NODE_SELECTED,
@@ -241,6 +263,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.new-component",
     scope: "modeling",
+    section: "Create and navigate",
     chords: [k("c")],
     label: "New component at the pointer",
     when: NO_NODE_SELECTED,
@@ -249,6 +272,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.new-note",
     scope: "modeling",
+    section: "Create and navigate",
     chords: [k("n")],
     label: "New note at the pointer",
     mutates: true,
@@ -256,6 +280,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.view-from-selection",
     scope: "modeling",
+    section: "Create and navigate",
     chords: [k("s")],
     label: "Create a new view from the selection",
     when: ANYTHING_SELECTED,
@@ -264,6 +289,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.toggle-snap",
     scope: "modeling",
+    section: "Canvas",
     chords: [k("s")],
     label: "Toggle snapping",
     when: NOTHING_SELECTED,
@@ -271,6 +297,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.zoom-to-fill",
     scope: "modeling",
+    section: "Canvas",
     chords: [k("f")],
     label: "Zoom to fill",
     when: NO_NODE_SELECTED,
@@ -278,21 +305,25 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "modeling.reset-view",
     scope: "modeling",
+    section: "Canvas",
     chords: [k("r")],
     label: "Reset view",
   },
   {
     id: "modeling.toggle-grid",
     scope: "modeling",
+    section: "Canvas",
     chords: [k("g")],
     label: "Toggle grid",
   },
   {
     id: "modeling.pan",
     scope: "modeling",
+    section: "Canvas",
     // Tracked by KeyboardState.svelte; the drag itself is the canvas's.
     chords: [k(" ", { hold: true })],
     label: "Hold and drag to pan",
+    helpOnly: true,
   },
 
   // ── Inventory ─────────────────────────────────────────────────────────
@@ -345,28 +376,28 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: "dialogs",
     chords: [k("escape")],
     label: "Close a dialog, menu or suggestion list; cancel a rename",
-    widget: true,
+    helpOnly: true,
   },
   {
     id: "dialogs.confirm",
     scope: "dialogs",
     chords: [k("enter")],
     label: "Confirm, pick the highlighted suggestion or save a field",
-    widget: true,
+    helpOnly: true,
   },
   {
     id: "dialogs.move",
     scope: "dialogs",
     chords: [k("arrowup"), k("arrowdown")],
     label: "Move through a list of suggestions",
-    widget: true,
+    helpOnly: true,
   },
   {
     id: "dialogs.remove-last",
     scope: "dialogs",
     chords: [k("backspace")],
     label: "Remove the last tag or filter from an empty field",
-    widget: true,
+    helpOnly: true,
   },
   {
     id: "dialogs.resize-pane",
@@ -377,15 +408,39 @@ export const SHORTCUTS: readonly Shortcut[] = [
       k("arrowleft", { shift: true }),
       k("arrowright", { shift: true }),
     ],
-    label: "Resize a focused pane divider (Shift for bigger steps)",
-    widget: true,
+    label: "Resize a focused pane divider",
+    helpOnly: true,
   },
-];
+] as const satisfies readonly Shortcut[];
 
-const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
+type Entry = (typeof SHORTCUTS)[number];
+
+/**
+ * Every shortcut id, as a type: a typo in a hint, a handler map or an id
+ * comparison is a compile error, not a key that silently does nothing.
+ */
+export type ShortcutId = Entry["id"];
+
+/** A registry entry whose id TypeScript knows. */
+export type KnownShortcut = Shortcut & { id: ShortcutId };
+
+/** The ids of `scope` that a page must handle (help-only ones excluded). */
+export type HandledShortcutId<S extends ShortcutScope> = Exclude<
+  Extract<Entry, { scope: S }>,
+  { helpOnly: true }
+>["id"];
+
+/** One action per shortcut of a scope: missing or unknown ids don't compile. */
+export type ShortcutHandlers<S extends ShortcutScope> = Record<
+  HandledShortcutId<S>,
+  () => void
+>;
+
+const ALL: readonly KnownShortcut[] = SHORTCUTS;
+const BY_ID = new Map(ALL.map((s) => [s.id, s]));
 
 /** The registry entry for `id`; throws on an unknown id (a typo). */
-export function shortcut(id: string): Shortcut {
+export function shortcut(id: ShortcutId): KnownShortcut {
   const found = BY_ID.get(id);
   if (!found) throw new Error(`Unknown shortcut "${id}"`);
   return found;
@@ -425,16 +480,16 @@ function chordMatches(chord: Chord, event: ShortcutKeyEvent): boolean {
 
 /**
  * The shortcut `event` triggers in `scope` (plus the global ones when
- * `scope` is a page), or null. Widget keys never match: their widgets handle
- * them. The registry test guarantees at most one entry can match.
+ * `scope` is a page), or null. Help-only keys never match: something else
+ * handles them. The registry test guarantees at most one entry can match.
  */
 export function matchShortcut(
   event: ShortcutKeyEvent,
   scope: ShortcutScope,
   context: ShortcutContext,
-): Shortcut | null {
-  for (const s of SHORTCUTS) {
-    if (s.widget === true || s.scope !== scope) continue;
+): KnownShortcut | null {
+  for (const s of ALL) {
+    if (s.helpOnly === true || s.scope !== scope) continue;
     if (context.typing && s.whileTyping !== true) continue;
     if (context.dialogOpen && s.inDialog !== true) continue;
     if (context.readonly && s.mutates === true) continue;
@@ -442,6 +497,29 @@ export function matchShortcut(
     if (s.chords.some((c) => chordMatches(c, event))) return s;
   }
   return null;
+}
+
+/**
+ * Runs the handler of the shortcut `event` triggers in `scope`, if any, and
+ * cancels the key's default. `handlers` must name every shortcut of the
+ * scope, so adding one to the registry fails to compile until the page
+ * handles it. Returns whether a shortcut ran.
+ */
+export function handleShortcut<S extends ShortcutScope>(
+  event: KeyboardEvent,
+  scope: S,
+  context: ShortcutContext,
+  handlers: ShortcutHandlers<S>,
+): boolean {
+  const match = matchShortcut(event, scope, context);
+  if (match === null) return false;
+  const handler = (handlers as Partial<Record<ShortcutId, () => void>>)[
+    match.id
+  ];
+  if (handler === undefined) return false;
+  event.preventDefault();
+  handler();
+  return true;
 }
 
 /** Whether focus is in a place where keys type text. */
@@ -495,7 +573,7 @@ export function formatChord(chord: Chord, apple: boolean): string {
 
 /** The primary chord of shortcut `id`, as this platform writes it. */
 export function shortcutHint(
-  id: string,
+  id: ShortcutId,
   userAgent: string = currentUserAgent(),
 ): string {
   const first = shortcut(id).chords[0];
@@ -515,7 +593,7 @@ const ARIA_KEY_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** Every chord of shortcut `id`, in `aria-keyshortcuts` syntax. */
-export function ariaKeyShortcuts(id: string): string {
+export function ariaKeyShortcuts(id: ShortcutId): string {
   return shortcut(id)
     .chords.filter((c) => c.hold !== true)
     .flatMap((c) => {

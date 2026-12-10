@@ -5,6 +5,7 @@ import {
   ariaKeyShortcuts,
   chordsCollide,
   formatChord,
+  handleShortcut,
   isApplePlatform,
   matchShortcut,
   scopesOverlap,
@@ -13,6 +14,7 @@ import {
   type Selection,
   type Shortcut,
   type ShortcutContext,
+  type ShortcutHandlers,
   type ShortcutScope,
 } from "./registry";
 
@@ -69,6 +71,7 @@ function idFor(
 describe("shortcut registry", () => {
   it("throws on an unknown id, so a typo in a hint fails loudly", () => {
     expect(shortcut("modeling.hide").label).not.toBe("");
+    // @ts-expect-error -- an unknown id does not compile either.
     expect(() => shortcut("modeling.hdie")).toThrow(/Unknown shortcut/);
   });
 
@@ -94,7 +97,9 @@ describe("shortcut registry", () => {
   // declared on disjoint selections.
   it("has no conflicting chords", () => {
     const conflicts: string[] = [];
-    const live = SHORTCUTS.filter((s) => s.widget !== true);
+    // Help-only keys are checked too: the widget keys collide only within
+    // their own scope.
+    const live: readonly Shortcut[] = SHORTCUTS;
     for (const [i, a] of live.entries()) {
       for (const b of live.slice(i + 1)) {
         if (!scopesOverlap(a.scope, b.scope)) continue;
@@ -232,8 +237,9 @@ describe("matchShortcut", () => {
     ).toBe(null);
   });
 
-  it("never matches help-only widget keys", () => {
+  it("never matches help-only keys", () => {
     expect(idFor(key("Escape"), "dialogs")).toBe(null);
+    expect(idFor(key(" "), "modeling")).toBe(null);
   });
 });
 
@@ -278,5 +284,60 @@ describe("isApplePlatform", () => {
       true,
     );
     expect(isApplePlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe(false);
+  });
+});
+
+describe("handleShortcut", () => {
+  function event(k: string) {
+    let prevented = false;
+    return {
+      ...key(k),
+      preventDefault: () => {
+        prevented = true;
+      },
+      get prevented() {
+        return prevented;
+      },
+    };
+  }
+
+  it("runs the matched shortcut's handler and cancels the key", () => {
+    const calls: string[] = [];
+    const e = event("ArrowRight");
+    const ran = handleShortcut(
+      e as unknown as KeyboardEvent,
+      "gallery",
+      ctx(),
+      {
+        "gallery.previous": () => calls.push("previous"),
+        "gallery.next": () => calls.push("next"),
+      },
+    );
+    expect(ran).toBe(true);
+    expect(calls).toEqual(["next"]);
+    expect(e.prevented).toBe(true);
+  });
+
+  it("leaves an unmatched key alone", () => {
+    const e = event("x");
+    const ran = handleShortcut(
+      e as unknown as KeyboardEvent,
+      "gallery",
+      ctx(),
+      {
+        "gallery.previous": () => {},
+        "gallery.next": () => {},
+      },
+    );
+    expect(ran).toBe(false);
+    expect(e.prevented).toBe(false);
+  });
+
+  it("requires a handler for every shortcut of the scope", () => {
+    // @ts-expect-error -- gallery.next has no handler.
+    const missing: ShortcutHandlers<"gallery"> = {
+      "gallery.previous": () => {},
+    };
+    expect(missing).toBeDefined();
   });
 });
