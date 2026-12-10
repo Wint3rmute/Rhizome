@@ -11,6 +11,10 @@ name: release
 #   `cz bump` at tag time).
 # - Tags containing `-` (e.g. `0.6-rc.1`) are marked as prereleases.
 # - Re-pushing a tag updates the existing release instead of failing.
+# - Releases are immutable once published (no assets can be added), so a tag
+#   push creates the release as a *draft*. The app workflow's `release-binary`
+#   job attaches the binary after all checks pass and then publishes it.
+#   Manual dispatches (backfills) have no such job and publish right away.
 on:
   push:
     tags: ['*']
@@ -79,7 +83,7 @@ jobs:
           echo "Title: $TITLE"
           head -n 5 notes.md
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [ -n "$(gh release list --limit 200 --json tagName --jq ".[]|select(.tagName==\"$TAG\")|.tagName")" ]; then
             echo "Release $TAG exists, updating title and notes."
             gh release edit "$TAG" --title "$TITLE" --notes-file notes.md
           else
@@ -88,6 +92,9 @@ jobs:
             case "$TAG" in
               *-* ) FLAGS="--prerelease" ;;
             esac
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              FLAGS="$FLAGS --draft"
+            fi
             # shellcheck disable=SC2086
             gh release create "$TAG" --title "$TITLE" --notes-file notes.md $FLAGS
           fi
