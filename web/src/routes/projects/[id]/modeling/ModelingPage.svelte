@@ -138,6 +138,7 @@
     normalizeAnnotationScale,
     type PortSpot,
     type ResizeHandle,
+    rebasePortSpots,
     snapPortSpot,
     surroundingBox,
     unionBox,
@@ -2377,6 +2378,10 @@
         startPointer: { x: number; y: number };
         groupBox: Box;
         startBoxes: Record<number, Box>;
+        /** The anchor node's placed port spots at resize start. A single-node
+         * resize rebases them from here every move (see rebasePortSpots), so
+         * hand-placed ports keep their world position instead of stretching. */
+        startPortSpots?: Record<string, PortSpot>;
         /** When set, this is an annotation resize: index into annotations + its start scale. */
         annotationResize?: { index: number; startScale: number };
       }
@@ -3449,6 +3454,7 @@
       height: DEFAULT_NODE_HEIGHT,
     };
     const svgCoords = svgPoint(root_svg, event.clientX, event.clientY);
+    const placedSpots = portPositions[getComponentKey(index)];
 
     interaction = {
       type: "resizing",
@@ -3458,6 +3464,7 @@
       startPointer: svgCoords,
       groupBox,
       startBoxes,
+      ...(placedSpots ? { startPortSpots: $state.snapshot(placedSpots) } : {}),
     };
   }
 
@@ -3665,6 +3672,13 @@
               height: snap(resizedBox.height),
             };
             writeClampedToActiveParent(current.anchorIndex, next);
+            // Keep hand-placed ports where they are in the world (group
+            // resize below still scales them with the boxes).
+            const finalBox = nodeBox(current.anchorIndex);
+            if (finalBox && current.startPortSpots) {
+              portPositions[getComponentKey(current.anchorIndex)] =
+                rebasePortSpots(anchorStart, finalBox, current.startPortSpots);
+            }
           } else {
             const resizedBox = computeResizedBox(
               anchorStart,
