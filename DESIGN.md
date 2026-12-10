@@ -349,6 +349,7 @@ Brutalist blocks that you find at a glance.
 - **Primary:** an `accent-fill` block with `on-accent` text, one per view (Create project).
 - **Inverse:** an `inverse` block, for strong neutral emphasis where a second primary would be wrong. It hovers to `accent-fill`.
 - **Danger:** an `error-solid` block with near-black text, only to confirm a destruction and always naming the object (Delete drone).
+- **Danger outline:** an `error` outline and `error` text, for the button that opens a destructive confirmation (Delete connection, Delete component). It hovers to the `error-solid` block.
 - **Ghost:** no outline, for dense toolbars. It hovers to `sunken`.
 - **Hover / Press / Focus:** every solid or outlined button floods to the `electric` role on hover (the `inverse` ink block in light and dark, ultramarine in Netrunner) over 100ms. Press nudges it 1px down and right (off under reduced motion). Focus is a 2px `accent` outline at a 2px offset. Disabled is 40% opacity.
 - **Toolbar exception:** inside a `.toolbar` (the floating bars over a diagram), buttons are full-height cells set in Inter 13px/500 at their written case, with subtle `kbd-xs` shortcut chips.

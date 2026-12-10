@@ -624,6 +624,13 @@ body.pane-dragging * {
       --btn-border: transparent;
       --btn-fg: var(--ink);
     }
+    /* Outlined danger: the button that opens a destructive confirmation
+       (Delete connection). `error` ink, flooding to the solid danger block
+       on hover; the solid block itself stays for the confirming button. */
+    .btn-outline.btn-error {
+      --btn-border: var(--error);
+      --btn-fg: var(--error);
+    }
     .btn-link {
       --btn-border: transparent;
       text-transform: none;
@@ -645,6 +652,11 @@ body.pane-dragging * {
         --btn-bg: var(--sunken);
         --btn-border: var(--sunken);
         --btn-fg: var(--ink);
+      }
+      .btn-outline.btn-error:hover {
+        --btn-bg: var(--error-solid);
+        --btn-border: var(--error-solid);
+        --btn-fg: var(--on-status);
       }
     }
     .btn:active {
