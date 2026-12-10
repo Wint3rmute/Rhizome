@@ -27,6 +27,7 @@ import {
   normalizeAnnotationScale,
   type PortAnchor,
   portSpotToXY,
+  rebasePortSpots,
   routeConnection,
   snapPortSpot,
   surroundingBox,
@@ -1270,6 +1271,79 @@ describe("nearestPortSpot", () => {
     // Corners never sit exactly on the edge: the inset clamps the offset.
     expect(nearestPortSpot(100, 60, 0, 0).offset).toBeGreaterThan(0);
     expect(nearestPortSpot(100, 60, 100, 60).offset).toBeLessThan(1);
+  });
+});
+
+describe("rebasePortSpots", () => {
+  const start: Box = { x: 100, y: 100, width: 200, height: 100 };
+
+  it("keeps top/bottom ports at their world x when the right edge moves", () => {
+    // Port at world x = 100 + 0.25 * 200 = 150.
+    const out = rebasePortSpots(
+      start,
+      { ...start, width: 400 },
+      { a: { side: "top", offset: 0.25 }, b: { side: "bottom", offset: 0.5 } },
+    );
+    expect(out.a).toEqual({ side: "top", offset: 50 / 400 });
+    expect(out.b).toEqual({ side: "bottom", offset: 100 / 400 });
+  });
+
+  it("keeps top ports at their world x when the left edge moves", () => {
+    // Left edge moves from 100 to 50; port stays at world x = 150.
+    const out = rebasePortSpots(
+      start,
+      { x: 50, y: 100, width: 250, height: 100 },
+      { a: { side: "top", offset: 0.25 } },
+    );
+    expect(out.a).toEqual({ side: "top", offset: 100 / 250 });
+  });
+
+  it("moves ports on a dragged side along with that side", () => {
+    // Right-side port keeps its world y (offset unchanged) while the side
+    // itself follows the new right edge.
+    const out = rebasePortSpots(
+      start,
+      { ...start, width: 300 },
+      { a: { side: "right", offset: 0.3 } },
+    );
+    expect(out.a).toEqual({ side: "right", offset: 0.3 });
+  });
+
+  it("keeps left/right ports at their world y when the height changes", () => {
+    // Port at world y = 100 + 0.5 * 100 = 150; box grows to 200 tall.
+    const out = rebasePortSpots(
+      start,
+      { ...start, height: 200 },
+      { a: { side: "left", offset: 0.5 } },
+    );
+    expect(out.a).toEqual({ side: "left", offset: 0.25 });
+  });
+
+  it("clamps a port the shrinking side passed to the corner inset", () => {
+    // Port at world x = 280; box shrinks to x 100..200.
+    const out = rebasePortSpots(
+      start,
+      { ...start, width: 100 },
+      { a: { side: "top", offset: 0.9 } },
+    );
+    expect(out.a?.side).toBe("top");
+    expect(out.a?.offset).toBeCloseTo(0.92);
+  });
+
+  it("keeps a grid-snapped port on the grid", () => {
+    const out = rebasePortSpots(
+      start,
+      { ...start, width: 260 },
+      { a: { side: "bottom", offset: 0.6 } },
+    );
+    const spot = out.a;
+    if (!spot) throw new Error("no rebased spot");
+    const xy = portSpotToXY(260, 100, spot);
+    expect(100 + xy.x).toBeCloseTo(220);
+  });
+
+  it("returns an empty record for no spots", () => {
+    expect(rebasePortSpots(start, start, {})).toEqual({});
   });
 });
 

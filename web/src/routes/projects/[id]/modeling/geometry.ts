@@ -1051,6 +1051,39 @@ export function snapPortSpot(
   };
 }
 
+// Re-expresses placed port spots after a node resize so every dot keeps its
+// world coordinate along its side: resizing a node no longer stretches a
+// hand-made port layout. A dot on a side that moves rides along with it
+// (its along-side coordinate is unchanged), dots on the other sides stay
+// put. A dot the shrinking box passed ends up clamped at the corner inset.
+// Always rebase from the spots captured at resize start (not the previous
+// mousemove's), so shrinking past a dot and growing back within one gesture
+// restores it and nothing drifts.
+export function rebasePortSpots(
+  startBox: Box,
+  newBox: Box,
+  startSpots: Readonly<Record<string, PortSpot>>,
+): Record<string, PortSpot> {
+  const out: Record<string, PortSpot> = {};
+  for (const [label, spot] of Object.entries(startSpots)) {
+    const startOffset = clampOffset(spot.offset);
+    if (spot.side === "left" || spot.side === "right") {
+      const worldY = startBox.y + startOffset * startBox.height;
+      out[label] = {
+        side: spot.side,
+        offset: clampOffset((worldY - newBox.y) / Math.max(1, newBox.height)),
+      };
+    } else {
+      const worldX = startBox.x + startOffset * startBox.width;
+      out[label] = {
+        side: spot.side,
+        offset: clampOffset((worldX - newBox.x) / Math.max(1, newBox.width)),
+      };
+    }
+  }
+  return out;
+}
+
 // Computes relative (x, y) coordinates for ports around a node's border.
 // Default (no spot override): consumers left, providers right, peers bottom.
 // A port with `spot` is placed exactly there — free placement, any side — so
