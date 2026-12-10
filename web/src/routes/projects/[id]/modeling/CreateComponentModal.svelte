@@ -1,6 +1,7 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
+  import SuggestionPopup from "../../../../components/SuggestionPopup.svelte";
 
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
@@ -61,6 +62,8 @@
   let selectedSourceLabel = $state("");
   let definitionSearch = $state("");
   let definitionDropdownOpen = $state(false);
+  let parentButton: HTMLButtonElement | null = $state(null);
+  let definitionButton: HTMLButtonElement | null = $state(null);
   let textAlign = $state<TextAlign>("center");
 
   function emptyComponentDetails(): ComponentData {
@@ -232,6 +235,7 @@
         <div class="relative">
           <button
             id="new-comp-parent"
+            bind:this={parentButton}
             type="button"
             class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
             onclick={() => (parentDropdownOpen = !parentDropdownOpen)}
@@ -242,48 +246,50 @@
             <span class="text-base-content/50 ml-2">▾</span>
           </button>
 
-          {#if parentDropdownOpen}
-            <div
-              class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
-            >
-              <input
-                type="text"
-                bind:value={parentSearch}
-                placeholder="Search system or container..."
-                class="input input-xs w-full"
-              />
-              <div class="overflow-y-auto flex-1 space-y-1">
-                {#if filteredParents.length === 0}
-                  <div class="text-xs text-base-content/50 p-2 italic">
-                    No matching containers found
-                  </div>
-                {:else}
-                  {#each filteredParents as parent (parent.key)}
-                    <button
-                      type="button"
-                      class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
-                      parent.key
-                        ? 'bg-primary/10 text-primary font-semibold'
-                        : ''}"
-                      onclick={() => {
-                        selectedParentKey = parent.key;
-                        parentDropdownOpen = false;
-                      }}
+          <SuggestionPopup
+            anchor={parentButton}
+            open={parentDropdownOpen}
+            tag="div"
+            class="bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 flex flex-col overflow-hidden"
+            data-testid="parent-picker-list"
+          >
+            <input
+              type="text"
+              bind:value={parentSearch}
+              placeholder="Search system or container..."
+              class="input input-xs w-full"
+            />
+            <div class="overflow-y-auto flex-1 space-y-1">
+              {#if filteredParents.length === 0}
+                <div class="text-xs text-base-content/50 p-2 italic">
+                  No matching containers found
+                </div>
+              {:else}
+                {#each filteredParents as parent (parent.key)}
+                  <button
+                    type="button"
+                    class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
+                    parent.key
+                      ? 'bg-primary/10 text-primary font-semibold'
+                      : ''}"
+                    onclick={() => {
+                      selectedParentKey = parent.key;
+                      parentDropdownOpen = false;
+                    }}
+                  >
+                    <span class="truncate font-mono">{parent.path}</span>
+                    <span
+                      class="badge badge-xs {parent.isSystem
+                        ? ''
+                        : 'badge-ghost'}"
                     >
-                      <span class="truncate font-mono">{parent.path}</span>
-                      <span
-                        class="badge badge-xs {parent.isSystem
-                          ? ''
-                          : 'badge-ghost'}"
-                      >
-                        {parent.isSystem ? "System" : "Component"}
-                      </span>
-                    </button>
-                  {/each}
-                {/if}
-              </div>
+                      {parent.isSystem ? "System" : "Component"}
+                    </span>
+                  </button>
+                {/each}
+              {/if}
             </div>
-          {/if}
+          </SuggestionPopup>
         </div>
       </div>
     {/if}
@@ -297,6 +303,7 @@
         <div class="relative">
           <button
             id="reuse-definition"
+            bind:this={definitionButton}
             type="button"
             class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
             onclick={() => (definitionDropdownOpen = !definitionDropdownOpen)}
@@ -308,41 +315,43 @@
             </span>
             <span class="text-base-content/50 ml-2">▾</span>
           </button>
-          {#if definitionDropdownOpen}
-            <div
-              class="absolute left-0 right-0 top-full mt-1 z-30 bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 max-h-48 flex flex-col"
-            >
-              <input
-                type="text"
-                bind:value={definitionSearch}
-                placeholder="Search definitions..."
-                class="input input-xs w-full"
-              />
-              <div class="overflow-y-auto flex-1 space-y-1">
-                {#if filteredDefinitions.length === 0}
-                  <div class="text-xs text-base-content/50 p-2 italic">
-                    No matching definitions found
-                  </div>
-                {:else}
-                  {#each filteredDefinitions as def (def.sourceLabel)}
-                    <button
-                      type="button"
-                      class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
-                      def.sourceLabel
-                        ? 'bg-primary/10 text-primary font-semibold'
-                        : ''}"
-                      onclick={() => {
-                        selectedSourceLabel = def.sourceLabel;
-                        definitionDropdownOpen = false;
-                      }}
-                    >
-                      <span class="truncate font-mono">{def.label}</span>
-                    </button>
-                  {/each}
-                {/if}
-              </div>
+          <SuggestionPopup
+            anchor={definitionButton}
+            open={definitionDropdownOpen}
+            tag="div"
+            class="bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 flex flex-col overflow-hidden"
+            data-testid="definition-picker-list"
+          >
+            <input
+              type="text"
+              bind:value={definitionSearch}
+              placeholder="Search definitions..."
+              class="input input-xs w-full"
+            />
+            <div class="overflow-y-auto flex-1 space-y-1">
+              {#if filteredDefinitions.length === 0}
+                <div class="text-xs text-base-content/50 p-2 italic">
+                  No matching definitions found
+                </div>
+              {:else}
+                {#each filteredDefinitions as def (def.sourceLabel)}
+                  <button
+                    type="button"
+                    class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
+                    def.sourceLabel
+                      ? 'bg-primary/10 text-primary font-semibold'
+                      : ''}"
+                    onclick={() => {
+                      selectedSourceLabel = def.sourceLabel;
+                      definitionDropdownOpen = false;
+                    }}
+                  >
+                    <span class="truncate font-mono">{def.label}</span>
+                  </button>
+                {/each}
+              {/if}
             </div>
-          {/if}
+          </SuggestionPopup>
         </div>
       </div>
 
