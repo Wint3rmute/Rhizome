@@ -18,8 +18,9 @@ use std::fmt::Write as _;
 
 use crate::model::{
     Annotation, BorderStyle, Component, ComponentKind, ComponentParent, Connection,
-    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, Message, Model, NodeLayout, Port,
-    PortLayout, Project, Protocol, SourceLine, System, ViewDefinition, ViewFilterDefinition,
+    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FontSize, Message, Model,
+    NodeLayout, Port, PortLayout, Project, Protocol, SourceLine, System, ViewDefinition,
+    ViewFilterDefinition,
 };
 use anyhow::Context;
 use hcl::edit::Span as _;
@@ -740,6 +741,9 @@ fn serialize_node_layout(out: &mut String, node: &NodeLayout) {
     if let Some(ref align) = node.text_align {
         let _ = writeln!(out, "    text_align = {}", escape_string(align));
     }
+    if let Some(size) = node.font_size {
+        let _ = writeln!(out, "    font_size  = {}", escape_string(size.as_str()));
+    }
     let mut sorted_ports: Vec<&PortLayout> = node.ports.iter().collect();
     sorted_ports.sort_by(|a, b| a.port.cmp(&b.port));
     for port in sorted_ports {
@@ -823,6 +827,7 @@ struct RawNodeAttrs {
     width: Option<f64>,
     height: Option<f64>,
     text_align: Option<String>,
+    font_size: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -856,6 +861,21 @@ fn parse_side(s: Option<&str>) -> Option<ConnectionSide> {
         Some("right") => Some(ConnectionSide::Right),
         _ => None,
     }
+}
+
+/// Parses a node's `font_size` attribute. Unlike port sides, an unknown size
+/// is an error: it is typed by hand, and silently drawing it at the default
+/// size would hide the typo.
+fn parse_font_size(s: Option<&str>) -> anyhow::Result<Option<FontSize>> {
+    s.map(|value| {
+        FontSize::parse(value).ok_or_else(|| {
+            anyhow::anyhow!(
+                "unknown font_size {value:?}: expected one of {}",
+                FontSize::ALL.map(|size| size.as_str()).join(", ")
+            )
+        })
+    })
+    .transpose()
 }
 
 /// Parses nested `port` blocks of a view `node` block into [`PortLayout`]s.
@@ -1008,6 +1028,7 @@ fn parse_view(
                     view_attrs(&child_body, "failed to deserialize node attributes")
                         .map_err(at(child_line))?;
                 let ports = parse_port_layouts(&child_body).map_err(at(child_line))?;
+                let font_size = parse_font_size(na.font_size.as_deref()).map_err(at(child_line))?;
                 nodes.push(NodeLayout {
                     component: node_label,
                     x: na.x.unwrap_or(0.0),
@@ -1015,6 +1036,7 @@ fn parse_view(
                     width: na.width,
                     height: na.height,
                     text_align: na.text_align,
+                    font_size,
                     ports,
                     line: child_line,
                 });
@@ -1900,6 +1922,70 @@ system "apollo" {
 
         let parsed2 = parse_views(&serialized1).expect("should parse serialized views");
         assert_eq!(parsed1, parsed2);
+    }
+
+    #[test]
+    fn node_font_size_round_trips_through_views_hcl() {
+        let hcl = r#"view "overview" {
+  system      = "s"
+
+  node "battery" {
+    x          = 100
+    y          = 250
+    text_align = "center"
+    font_size  = "xl"
+  }
+
+  node "esc" {
+    x          = 300
+    y          = 250
+    font_size  = "small"
+  }
+
+  node "fc" {
+    x          = 500
+    y          = 250
+  }
+}
+"#;
+
+        let parsed = parse_views(hcl).expect("should parse views HCL with font sizes");
+        let sizes: Vec<_> = parsed[0].nodes.iter().map(|n| n.font_size).collect();
+        assert_eq!(sizes, vec![Some(FontSize::Xl), Some(FontSize::Small), None]);
+        assert_eq!(serialize_views(&parsed), hcl);
+    }
+
+    #[test]
+    fn every_font_size_parses_from_its_hcl_name() {
+        for (name, size) in [
+            ("small", FontSize::Small),
+            ("medium", FontSize::Medium),
+            ("large", FontSize::Large),
+            ("xl", FontSize::Xl),
+        ] {
+            let hcl = format!(
+                "view \"v\" {{\n  system = \"s\"\n  node \"a\" {{\n    x = 0\n    y = 0\n    font_size = \"{name}\"\n  }}\n}}\n"
+            );
+            let parsed = parse_views(&hcl).expect("known font size should parse");
+            assert_eq!(parsed[0].nodes[0].font_size, Some(size));
+        }
+    }
+
+    #[test]
+    fn unknown_font_size_is_rejected() {
+        let hcl = r#"view "v" {
+  system = "s"
+  node "a" {
+    x         = 0
+    y         = 0
+    font_size = "huge"
+  }
+}
+"#;
+        let err = parse_views(hcl).expect_err("unknown font size should fail");
+        let message = format!("{err:#}");
+        assert!(message.contains("unknown font_size \"huge\""), "{message}");
+        assert!(message.contains("small, medium, large, xl"), "{message}");
     }
 
     #[test]

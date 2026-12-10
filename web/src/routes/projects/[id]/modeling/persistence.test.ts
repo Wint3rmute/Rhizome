@@ -126,6 +126,50 @@ describe("HCL View conversion and persistence", () => {
     });
   });
 
+  it("round-trips a node's font size through HCL", () => {
+    const layout = {
+      checked: {
+        "home/sensor": { x: 40, y: 60, fontSize: "xl" as const },
+        "home/controller": { x: 260, y: 40, fontSize: "small" as const },
+      },
+    };
+    const hcl = layoutToHcl(layout, "overview", "home");
+    expect(hcl).toContain('font_size  = "xl"');
+    expect(hcl).toContain('font_size  = "small"');
+    const back = viewsToLayout(parse_views(hcl));
+    expect(back.checked["home/sensor"]?.fontSize).toBe("xl");
+    expect(back.checked["home/controller"]?.fontSize).toBe("small");
+  });
+
+  it("writes no font_size for the default medium size", () => {
+    const hcl = layoutToHcl(
+      {
+        checked: {
+          "home/sensor": { x: 40, y: 60, fontSize: "medium" as const },
+          "home/controller": { x: 260, y: 40 },
+        },
+      },
+      "overview",
+      "home",
+    );
+    expect(hcl).not.toContain("font_size");
+  });
+
+  it("carries the font size into the rendered boxes", () => {
+    const boxes = mapLayoutToBoxes(
+      {
+        "home/sensor": { x: 0, y: 0, fontSize: "large" },
+        "home/controller": { x: 0, y: 0 },
+      },
+      new Map([
+        ["home/sensor", 0],
+        ["home/controller", 1],
+      ]),
+    );
+    expect(boxes[0]?.fontSize).toBe("large");
+    expect(boxes[1]?.fontSize).toBeUndefined();
+  });
+
   it("round-trips annotations through layoutToHcl and viewsToLayout", () => {
     const layout = {
       checked: {},

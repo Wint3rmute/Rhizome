@@ -11,6 +11,34 @@ import {
 // Where a node's label is positioned within its box.
 export type TextAlign = "center" | "top-center" | "top-left";
 
+// How large a node's label is drawn, per view. "medium" is the default.
+export type FontSize = "small" | "medium" | "large" | "xl";
+
+/** Every label font size, smallest first (the inspector's order). */
+export const FONT_SIZES: readonly FontSize[] = [
+  "small",
+  "medium",
+  "large",
+  "xl",
+];
+
+export const DEFAULT_FONT_SIZE: FontSize = "medium";
+
+// Rendered label font size in world units. "medium" is the size every label
+// was drawn at before font sizes existed, so files without `font_size` look
+// the same as they always did.
+const NODE_FONT_SIZE_PX: Record<FontSize, number> = {
+  small: 11,
+  medium: 13,
+  large: 16,
+  xl: 20,
+};
+
+/** The label's font size in world units; `undefined` means the default. */
+export function nodeFontSizePx(size: FontSize | undefined): number {
+  return NODE_FONT_SIZE_PX[size ?? DEFAULT_FONT_SIZE];
+}
+
 export interface Box {
   x: number;
   y: number;

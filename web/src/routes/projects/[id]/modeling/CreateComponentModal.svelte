@@ -5,7 +5,7 @@
 
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
-  import type { TextAlign } from "./geometry";
+  import type { FontSize, TextAlign } from "./geometry";
   import NodeInspector from "./NodeInspector.svelte";
 
   interface ParentOption {
@@ -35,6 +35,7 @@
       ports: PortData[];
       sourceLabel?: string;
       textAlign?: TextAlign;
+      fontSize?: FontSize;
       position?: { x: number; y: number };
     }) => void;
     onclose: () => void;
@@ -65,6 +66,7 @@
   let parentButton: HTMLButtonElement | null = $state(null);
   let definitionButton: HTMLButtonElement | null = $state(null);
   let textAlign = $state<TextAlign>("center");
+  let fontSize = $state<FontSize>("medium");
 
   function emptyComponentDetails(): ComponentData {
     return {
@@ -92,6 +94,7 @@
       definitionSearch = "";
       definitionDropdownOpen = false;
       textAlign = "center";
+      fontSize = "medium";
       compDetails = emptyComponentDetails();
     }
   });
@@ -132,6 +135,7 @@
       ports: PortData[];
       sourceLabel?: string;
       textAlign?: TextAlign;
+      fontSize?: FontSize;
       position?: { x: number; y: number };
     } = {
       label: trimmed,
@@ -143,6 +147,7 @@
     };
     if (mode === "reuse") data.sourceLabel = selectedSourceLabel;
     if (textAlign !== undefined) data.textAlign = textAlign;
+    if (fontSize !== "medium") data.fontSize = fontSize;
     if (initialPosition !== undefined) data.position = initialPosition;
     oncreate(data);
   }
@@ -373,6 +378,7 @@
             label: label || "untitled",
           }}
           {textAlign}
+          {fontSize}
           showName={false}
           onupdate={(patch) => {
             Object.assign(compDetails, patch);
@@ -382,6 +388,9 @@
           }}
           onsettextalign={(align) => {
             textAlign = align;
+          }}
+          onsetfontsize={(size) => {
+            fontSize = size;
           }}
         />
       </div>

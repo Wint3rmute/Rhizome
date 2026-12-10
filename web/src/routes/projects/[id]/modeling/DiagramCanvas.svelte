@@ -306,6 +306,7 @@
       slabOpacity={extrusionOpacity}
       slabSpinDeg={extrusionSpinDeg}
       textAlign={node.box.textAlign}
+      fontSize={node.box.fontSize}
       labelTween={node.labelTween}
       icon={resolveModelIcon(node.icon)?.icon ?? null}
       color={node.color}

@@ -401,6 +401,7 @@ export function blendScenes(
         const box = {
           ...lerpBox(node.box, match.box, t),
           textAlign: match.box.textAlign,
+          fontSize: match.box.fontSize,
         };
         // A retargeted tween starts from a blended frame: carry its opacity.
         const blended = restingNode(

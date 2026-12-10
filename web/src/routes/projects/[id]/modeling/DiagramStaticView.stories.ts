@@ -278,6 +278,37 @@ export const IconsAndTextAlignments: Story = {
   },
 };
 
+// The per-view `font_size` reaches the shared node body: the four sizes side
+// by side, each label drawn at its own size and centred in an equal box.
+export const NodeFontSizes: Story = {
+  args: {
+    components: [
+      { label: "small" },
+      { label: "medium" },
+      { label: "large" },
+      { label: "xl", icon: "server" },
+    ],
+    connections: [],
+    boxes: {
+      0: { x: 0, y: 0, width: 160, height: 90, fontSize: "small" },
+      1: { x: 200, y: 0, width: 160, height: 90 },
+      2: { x: 400, y: 0, width: 160, height: 90, fontSize: "large" },
+      3: { x: 600, y: 0, width: 160, height: 90, fontSize: "xl" },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const labels = Array.from(
+      canvasElement.querySelectorAll("a > g > g > text"),
+    );
+    await expect(labels.map((text) => text.getAttribute("font-size"))).toEqual([
+      "11",
+      "13",
+      "16",
+      "20",
+    ]);
+  },
+};
+
 // The model-level visual attributes (color / border / font) reach the shared
 // node body: a dashed red outline and a bold italic label.
 export const NodeVisualStyles: Story = {

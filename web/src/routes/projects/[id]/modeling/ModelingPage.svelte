@@ -142,7 +142,12 @@
     surroundingBox,
     unionBox,
   } from "./geometry";
-  import type { Box, TextAlign } from "./geometry";
+  import {
+    type Box,
+    DEFAULT_FONT_SIZE,
+    type FontSize,
+    type TextAlign,
+  } from "./geometry";
   import {
     type ConnectionEndInfo,
     type NewConnectionRequest,
@@ -1240,6 +1245,7 @@
       width: box.width ?? checkedPrev?.width,
       height: box.height ?? checkedPrev?.height,
       textAlign: box.textAlign ?? checkedPrev?.textAlign,
+      fontSize: box.fontSize ?? checkedPrev?.fontSize,
     };
     savedLayout[key] = {
       x: box.x ?? savedPrev?.x ?? 0,
@@ -1247,6 +1253,7 @@
       width: box.width ?? savedPrev?.width,
       height: box.height ?? savedPrev?.height,
       textAlign: box.textAlign ?? savedPrev?.textAlign,
+      fontSize: box.fontSize ?? savedPrev?.fontSize,
     };
   }
 
@@ -1260,6 +1267,7 @@
     width: number;
     height: number;
     textAlign: TextAlign;
+    fontSize: FontSize;
   } | null {
     const pos = checked[getComponentKey(index)];
     if (!pos) return null;
@@ -1269,6 +1277,7 @@
       width: pos.width ?? DEFAULT_NODE_WIDTH,
       height: pos.height ?? DEFAULT_NODE_HEIGHT,
       textAlign: pos.textAlign ?? DEFAULT_TEXT_ALIGN,
+      fontSize: pos.fontSize ?? DEFAULT_FONT_SIZE,
     };
   }
 
@@ -1281,6 +1290,17 @@
     if (box.textAlign === align) return; // no-op: skip a redundant undo point
     recordUndoPoint();
     setNodeBox(primarySelected, { textAlign: align });
+  }
+
+  // Sets the label font size of the currently selected node, in this view.
+  function setSelectedFontSize(size: FontSize) {
+    if (primarySelected === null || primarySelected === undefined) return;
+    const box = checked[getComponentKey(primarySelected)];
+    if (!box) return;
+    // no-op: skip a redundant undo point
+    if ((box.fontSize ?? DEFAULT_FONT_SIZE) === size) return;
+    recordUndoPoint();
+    setNodeBox(primarySelected, { fontSize: size });
   }
 
   // Places (checks) or unplaces (unchecks) a component on the canvas. This is
@@ -1337,6 +1357,9 @@
     setNodeBox(index, {
       ...box,
       textAlign: remembered?.textAlign ?? DEFAULT_TEXT_ALIGN,
+      ...(remembered?.fontSize !== undefined
+        ? { fontSize: remembered.fontSize }
+        : {}),
     });
     // In case this component is itself the parent of children that were
     // already placed on canvas before it was.
@@ -2139,6 +2162,7 @@
       width,
       height,
       textAlign: box?.textAlign ?? DEFAULT_TEXT_ALIGN,
+      fontSize: box?.fontSize ?? DEFAULT_FONT_SIZE,
     };
 
     try {
@@ -2584,6 +2608,7 @@
     ports: PortData[];
     sourceLabel?: string;
     textAlign?: TextAlign;
+    fontSize?: FontSize;
     position?: { x: number; y: number };
   }): Promise<void> {
     createModal.open = false;
@@ -2627,6 +2652,7 @@
           width: DEFAULT_NODE_WIDTH,
           height: DEFAULT_NODE_HEIGHT,
           textAlign: data.textAlign ?? DEFAULT_TEXT_ALIGN,
+          ...(data.fontSize !== undefined ? { fontSize: data.fontSize } : {}),
         };
         savedLayout[fullKey] = { ...checked[fullKey] };
         const newIndex = keyToIndex.get(fullKey);
@@ -4774,6 +4800,7 @@
           component={selectedComponentData}
           {projectId}
           textAlign={selectedBox?.textAlign ?? DEFAULT_TEXT_ALIGN}
+          fontSize={selectedBox?.fontSize ?? DEFAULT_FONT_SIZE}
           {readonly}
           {knownTags}
           onupdate={(patch) =>
@@ -4787,6 +4814,7 @@
               reportDiagramError,
             )}
           onsettextalign={(align) => setSelectedTextAlign(align)}
+          onsetfontsize={(size) => setSelectedFontSize(size)}
           ondelete={() =>
             void handleDeleteSelectedComponent().catch(reportDiagramError)}
         />

@@ -15,11 +15,19 @@ import {
   type ViewDefinition,
   type ViewFilterDefinition,
 } from "../../../../rhizome_wasm_wrapper";
-import type { Box, ConnectionSide, PortSpot, TextAlign } from "./geometry";
+import {
+  type Box,
+  type ConnectionSide,
+  DEFAULT_FONT_SIZE,
+  type FontSize,
+  FONT_SIZES,
+  type PortSpot,
+  type TextAlign,
+} from "./geometry";
 
 // Re-export the canvas's alignment/side unions so persistence consumers share
 // one definition (`geometry.ts` remains the source of truth).
-export type { TextAlign } from "./geometry";
+export type { FontSize, TextAlign } from "./geometry";
 
 export interface StoredConnection {
   hidden?: boolean | undefined;
@@ -32,6 +40,8 @@ export interface StoredBox {
   width?: number | undefined;
   height?: number | undefined;
   textAlign?: TextAlign | undefined;
+  /** Label size in this view; absent means "medium". */
+  fontSize?: FontSize | undefined;
 }
 
 const TEXT_ALIGNS: readonly TextAlign[] = ["center", "top-center", "top-left"];
@@ -46,6 +56,12 @@ const CONNECTION_SIDES: readonly ConnectionSide[] = [
 function asTextAlign(value: string | undefined): TextAlign | undefined {
   if (value === undefined) return undefined;
   return TEXT_ALIGNS.find((align) => align === value);
+}
+
+/** Narrows a raw HCL `font_size` string to the canvas's size union. */
+function asFontSize(value: string | undefined): FontSize | undefined {
+  if (value === undefined) return undefined;
+  return FONT_SIZES.find((size) => size === value);
 }
 
 /** Narrows a raw HCL connection-side string to the canvas's side union. */
@@ -152,8 +168,11 @@ export function mapLayoutToBoxes(
   keyToIndex: Map<string, number>,
   defaultWidth = 100,
   defaultHeight = 100,
-): Record<number, Box & { textAlign: TextAlign }> {
-  const result: Record<number, Box & { textAlign: TextAlign }> = {};
+): Record<number, Box & { textAlign: TextAlign; fontSize?: FontSize }> {
+  const result: Record<
+    number,
+    Box & { textAlign: TextAlign; fontSize?: FontSize }
+  > = {};
   for (const [key, box] of Object.entries(checked)) {
     const index = keyToIndex.get(key);
     if (index === undefined) continue;
@@ -163,6 +182,7 @@ export function mapLayoutToBoxes(
       width: box.width ?? defaultWidth,
       height: box.height ?? defaultHeight,
       textAlign: box.textAlign ?? "center",
+      ...(box.fontSize !== undefined ? { fontSize: box.fontSize } : {}),
     };
   }
   return result;
@@ -218,6 +238,11 @@ export function layoutToHcl(
     if (box.width !== undefined) node.width = box.width;
     if (box.height !== undefined) node.height = box.height;
     if (box.textAlign !== undefined) node.text_align = box.textAlign;
+    // The default size is never written, so a view keeps the shape it had
+    // before font sizes existed until a label is actually resized.
+    if (box.fontSize !== undefined && box.fontSize !== DEFAULT_FONT_SIZE) {
+      node.font_size = box.fontSize;
+    }
     // One `port` block per port with a pinned spot and/or shown in the view.
     const spots = layout.ports?.[component] ?? {};
     const shown = new Set(layout.visiblePorts?.[component] ?? []);
@@ -305,6 +330,8 @@ export function viewsToLayout(views: ViewDefinition[]): DiagramLayout {
       if (node.height !== undefined) box.height = node.height;
       const textAlign = asTextAlign(node.text_align);
       if (textAlign !== undefined) box.textAlign = textAlign;
+      const fontSize = asFontSize(node.font_size);
+      if (fontSize !== undefined) box.fontSize = fontSize;
       checked[node.component] = box;
       for (const port of node.ports ?? []) {
         if (port.visible === true) {

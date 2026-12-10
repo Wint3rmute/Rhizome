@@ -28,9 +28,11 @@ const meta = {
       ],
     },
     textAlign: "center",
+    fontSize: "medium",
     onupdate: () => {},
     onrename: () => {},
     onsettextalign: () => {},
+    onsetfontsize: () => {},
     ondelete: () => {},
   },
 } satisfies Meta<typeof NodeInspector>;

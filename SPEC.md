@@ -517,13 +517,20 @@ view "overview" {
 
 **`node` sub-block (one per placed component):**
 
-| Attribute    | Type   | Required | Default | Description                               |
-| ------------ | ------ | -------- | ------- | ----------------------------------------- |
-| `x`          | number | yes      | —       | X coordinate on canvas                    |
-| `y`          | number | yes      | —       | Y coordinate on canvas                    |
-| `width`      | number | no       | —       | Box width in world units                  |
-| `height`     | number | no       | —       | Box height in world units                 |
-| `text_align` | string | no       | —       | Label placement (`center`, `top-center`)  |
+| Attribute    | Type   | Required | Default  | Description                                          |
+| ------------ | ------ | -------- | -------- | ---------------------------------------------------- |
+| `x`          | number | yes      | —        | X coordinate on canvas                               |
+| `y`          | number | yes      | —        | Y coordinate on canvas                               |
+| `width`      | number | no       | —        | Box width in world units                             |
+| `height`     | number | no       | —        | Box height in world units                            |
+| `text_align` | string | no       | —        | Label placement (`center`, `top-center`, `top-left`) |
+| `font_size`  | string | no       | `medium` | Label size (`small`, `medium`, `large`, `xl`)        |
+
+`font_size` sets how large the node's label is drawn in this view only, so
+the same component can read as a heading in an overview and stay small in a
+detailed view. `medium` is the size labels have always had; it is never
+written out by the editor, so a view only gains `font_size` once a label is
+resized. Any other value is a parse error.
 
 A `node` may carry nested `port` blocks (zero or more) customizing how a port
 looks in this view: pinning its dot to an exact outline spot, and/or showing

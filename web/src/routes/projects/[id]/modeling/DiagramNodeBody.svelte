@@ -18,7 +18,9 @@
   import { ICON_STROKE_FINE, type ResolvedIcon } from "../../../../iconHelper";
   import {
     blendLabelLayout,
+    nodeFontSizePx,
     nodeLabelLayout,
+    type FontSize,
     type TextAlign,
   } from "./geometry";
   import { borderStyleToSvg, fontStyleToSvg } from "./visuals";
@@ -35,6 +37,7 @@
     width,
     height,
     textAlign = "center",
+    fontSize = undefined,
     labelTween,
     icon = null,
     color,
@@ -59,6 +62,8 @@
     width: number;
     height: number;
     textAlign?: TextAlign;
+    /** Per-view label size; undefined draws the default ("medium"). */
+    fontSize?: FontSize | undefined;
     /** Set only mid-transition when the alignment changes: the label slides
      * from the `from` layout to `textAlign`'s, `t` of the way there. */
     labelTween?: { from: TextAlign; t: number } | undefined;
@@ -100,6 +105,7 @@
 
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
+  let fontPx = $derived(nodeFontSizePx(fontSize));
   // CanvasNode: a model color is only ever the 1px outline and the icon; an
   // uncolored part has a line-strong outline and an ink icon. Selection
   // never recolours the part: the nested frames (and the editor's handles)
@@ -131,6 +137,7 @@
     void fontSvg.fontWeight;
     void fontSvg.fontStyle;
     void fontSvg.textDecoration;
+    void fontPx;
     if (!labelEl) return;
     const measured = labelEl.getComputedTextLength();
     measuredLabelWidth = measured > 0 ? measured : undefined;
@@ -148,9 +155,11 @@
   }
 
   // Fallbacks before the label has been measured: the glyph-count width
-  // estimate nodeLabelLayout uses, and a typical line height.
+  // estimate nodeLabelLayout uses, and a typical line height, both at the
+  // default 13px and scaled with the label's font size.
   const LABEL_GLYPH_WIDTH = 7.5;
   const LABEL_LINE_HEIGHT = 16;
+  let fontScale = $derived(fontPx / nodeFontSizePx(undefined));
 
   let layout = $derived.by(() => {
     const resting = nodeLabelLayout(
@@ -174,8 +183,9 @@
       leaving,
       resting,
       {
-        width: measuredLabelWidth ?? label.length * LABEL_GLYPH_WIDTH,
-        height: measuredLabelHeight ?? LABEL_LINE_HEIGHT,
+        width:
+          measuredLabelWidth ?? label.length * LABEL_GLYPH_WIDTH * fontScale,
+        height: measuredLabelHeight ?? LABEL_LINE_HEIGHT * fontScale,
       },
       labelTween.t,
     );
@@ -254,7 +264,7 @@
     y={layout.text.y}
     fill="var(--ink)"
     font-family="var(--font-mono)"
-    font-size="13"
+    font-size={fontPx}
     text-anchor={layout.text.anchor}
     dominant-baseline={layout.text.baseline}
     font-weight={fontSvg.fontWeight}

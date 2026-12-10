@@ -2,8 +2,8 @@ use std::fmt::Write as _;
 
 use proptest::prelude::*;
 use rhizome_core::{
-    ConnectionLayout, ConnectionSide, NodeLayout, PortLayout, Source, SourceLine, ViewDefinition,
-    ViewFilterDefinition, compile, parse_views, serialize_model, serialize_views,
+    ConnectionLayout, ConnectionSide, FontSize, NodeLayout, PortLayout, Source, SourceLine,
+    ViewDefinition, ViewFilterDefinition, compile, parse_views, serialize_model, serialize_views,
 };
 
 #[derive(Debug)]
@@ -325,6 +325,14 @@ fn side() -> impl Strategy<Value = ConnectionSide> {
     ]
 }
 
+fn text_align() -> impl Strategy<Value = String> {
+    prop_oneof![Just("center".to_owned()), Just("top-left".to_owned())]
+}
+
+fn font_size() -> impl Strategy<Value = FontSize> {
+    prop::sample::select(FontSize::ALL.to_vec())
+}
+
 fn view_definition() -> impl Strategy<Value = ViewDefinition> {
     (
         identifier_suffix(),
@@ -343,10 +351,8 @@ fn view_definition() -> impl Strategy<Value = ViewDefinition> {
                 -10_000.0_f64..10_000.0,
                 prop::option::of(1.0_f64..1_000.0),
                 prop::option::of(1.0_f64..1_000.0),
-                prop::option::of(prop_oneof![
-                    Just("center".to_owned()),
-                    Just("top-left".to_owned())
-                ]),
+                prop::option::of(text_align()),
+                prop::option::of(font_size()),
                 prop::collection::vec(
                     (
                         identifier_suffix(),
@@ -391,13 +397,17 @@ fn view_definition() -> impl Strategy<Value = ViewDefinition> {
                     .into_iter()
                     .enumerate()
                     .map(
-                        |(index, (component, x, y, width, height, text_align, ports))| NodeLayout {
+                        |(
+                            index,
+                            (component, x, y, width, height, text_align, font_size, ports),
+                        )| NodeLayout {
                             component: format!("component-{index}-{component}"),
                             x,
                             y,
                             width,
                             height,
                             text_align,
+                            font_size,
                             ports: ports
                                 .into_iter()
                                 .enumerate()

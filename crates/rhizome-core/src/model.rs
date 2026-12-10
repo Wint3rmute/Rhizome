@@ -603,6 +603,9 @@ pub struct NodeLayout {
     /// Optional text alignment ("center", "top-center", "top-left").
     #[serde(default)]
     pub text_align: Option<String>,
+    /// Optional label font size. `None` means [`FontSize::Medium`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<FontSize>,
     /// Per-view port outline spots. Empty means role defaults apply.
     #[serde(default)]
     pub ports: Vec<PortLayout>,
@@ -683,6 +686,49 @@ impl BorderStyle {
 }
 
 impl std::fmt::Display for BorderStyle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+/// Size of a node's label in one view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum FontSize {
+    /// Smaller than the default.
+    Small,
+    /// The default size.
+    #[default]
+    Medium,
+    /// Larger than the default.
+    Large,
+    /// The largest size.
+    Xl,
+}
+
+impl FontSize {
+    /// Every size, smallest first.
+    pub const ALL: [Self; 4] = [Self::Small, Self::Medium, Self::Large, Self::Xl];
+
+    /// Returns the HCL string representation of this size.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+            Self::Xl => "xl",
+        }
+    }
+
+    /// Parses the HCL string representation of a size.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|size| size.as_str() == s)
+    }
+}
+
+impl std::fmt::Display for FontSize {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.as_str())
     }
