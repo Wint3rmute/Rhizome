@@ -10,8 +10,8 @@
   //
   // Single-key shortcuts are printed from the shortcut registry, so a tip
   // never names a key the app no longer uses.
-  import { shortcutHint } from "../shortcuts/registry";
-  const key = (id: string): string => `\`${shortcutHint(id)}\``;
+  import { shortcutHint, type ShortcutId } from "../shortcuts/registry";
+  const key = (id: ShortcutId): string => `\`${shortcutHint(id)}\``;
 
   export const tips: string[] = [
     "Press **Ctrl-K** (**Cmd-K** on Mac) to jump to any workspace page, file, or command from a single search box.",
@@ -41,7 +41,18 @@
     `Snapping is on by default — press ${key("modeling.toggle-snap")} with nothing selected to toggle it; the grid reads faint every 10 units, medium every 100, bold every 1000.`,
     "In the **Modeling** page, you can pick a snap grid size (`10`/`20`/`50`/`100`) next to **Snap**; to place components more precisely.",
     "Hold `Shift` and click nodes to build a multi-selection, then drag to move the whole group at once.",
-    `With a component selected, press ${["modeling.cycle-alignment", "modeling.cycle-border", "modeling.cycle-color", "modeling.cycle-font"].map(key).join("/")} keys to cycle its text alignment, border style, color, and font (also settable as \`color\`/\`border\`/\`font\` in HCL).`,
+    `With a component selected, press ${(
+      [
+        "modeling.cycle-alignment",
+        "modeling.cycle-border",
+        "modeling.cycle-color",
+        "modeling.cycle-font",
+      ] as const
+    )
+      .map(key)
+      .join(
+        "/",
+      )} keys to cycle its text alignment, border style, color, and font (also settable as \`color\`/\`border\`/\`font\` in HCL).`,
     "Select a node to edit name, tags, leaf status, ports, messages, and fields in the **Node Inspector** while the completion score updates live.",
     "**Double-click** empty canvas to create a component at your cursor, and drag a node onto another to reparent it.",
     "Drag from a color-coded **port handle** to another port or component box to wire a connection with live preview and instant system verification feedback.",

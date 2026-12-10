@@ -13,7 +13,7 @@
   import Icon from "../../../../components/Icon.svelte";
   import {
     ariaKeyShortcuts,
-    matchShortcut,
+    handleShortcut,
     shortcutHint,
   } from "../../../../shortcuts/registry";
   import EmptyState from "../../../../components/EmptyState.svelte";
@@ -90,15 +90,20 @@
   // controls step through the views.
   function onkeydown(event: KeyboardEvent) {
     if (!many) return;
-    const match = matchShortcut(event, "gallery", {
-      typing: false,
-      dialogOpen: false,
-      readonly: false,
-      selection: { nodes: 0, notes: 0, primaryNode: false },
-    });
-    if (match === null) return;
-    event.preventDefault();
-    step(match.id === "gallery.previous" ? -1 : 1);
+    handleShortcut(
+      event,
+      "gallery",
+      {
+        typing: false,
+        dialogOpen: false,
+        readonly: false,
+        selection: { nodes: 0, notes: 0, primaryNode: false },
+      },
+      {
+        "gallery.previous": () => step(-1),
+        "gallery.next": () => step(1),
+      },
+    );
   }
 
   // The scene fits a view when it is shown, not when its frame changes size,

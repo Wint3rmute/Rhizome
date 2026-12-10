@@ -11,8 +11,9 @@
     ariaKeyShortcuts,
     isDialogOpen,
     isTypingTarget,
-    matchShortcut,
+    handleShortcut,
     shortcutHint,
+    type ShortcutId,
   } from "../../../../shortcuts/registry";
   import {
     filterSuggestions,
@@ -169,19 +170,21 @@
   // the page, so a reader can start typing a query straight away. The
   // registry keeps it off while typing elsewhere, with a modifier held
   // (Ctrl+S and friends stay the browser's), or while a dialog is open.
-  const FOCUS_SEARCH = "interfaces.focus-search";
+  const FOCUS_SEARCH = "interfaces.focus-search" satisfies ShortcutId;
 
   function onWindowKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.repeat) return;
-    const match = matchShortcut(event, "interfaces", {
-      typing: isTypingTarget(event.target),
-      dialogOpen: isDialogOpen(),
-      readonly: false,
-      selection: { nodes: 0, notes: 0, primaryNode: false },
-    });
-    if (match?.id !== FOCUS_SEARCH) return;
-    event.preventDefault();
-    input?.focus();
+    handleShortcut(
+      event,
+      "interfaces",
+      {
+        typing: isTypingTarget(event.target),
+        dialogOpen: isDialogOpen(),
+        readonly: false,
+        selection: { nodes: 0, notes: 0, primaryNode: false },
+      },
+      { [FOCUS_SEARCH]: () => input?.focus() },
+    );
   }
 
   let focused = $state(false);
