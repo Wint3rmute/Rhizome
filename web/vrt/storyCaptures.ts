@@ -149,6 +149,16 @@ export function captureFor(story: {
       }),
     };
   }
+  if (
+    story.id === "diagrams-createcomponentmodal--reuse-definition-list-open"
+  ) {
+    // The picker's list floats past the dialog's footer; keep all of it.
+    return {
+      themes,
+      target: dialog,
+      context: '[data-testid="definition-picker-list"]',
+    };
+  }
   const target = componentTargets.find(([id]) => id.test(story.id))?.[1];
   // In particular, Tour/Walk retains its original full-page comparisons.
   return target ? { themes, target } : { themes, fullPage: true };

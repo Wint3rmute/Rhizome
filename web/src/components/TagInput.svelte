@@ -3,6 +3,7 @@
   // leave the field) to add it; a chip's ✕, or Backspace in the empty field,
   // removes one. Every change reports the whole new list through `onchange`.
   // The caller renders the label and points it at `id`.
+  import SuggestionPopup from "./SuggestionPopup.svelte";
   import { addTags, removeTag } from "./tagInput";
 
   interface Props {
@@ -31,7 +32,7 @@
   // Index of the suggestion picked by Enter; -1 leaves Enter to add the
   // typed text, so arrowing into the list is what makes it pick a suggestion.
   let highlighted = $state(-1);
-  let listElement: HTMLUListElement | null = $state(null);
+  let listElement: HTMLElement | null = $state(null);
   let inputElement: HTMLInputElement | null = $state(null);
 
   let suggestions = $derived(
@@ -165,34 +166,34 @@
       }}
       {onblur}
     />
-    {#if showList}
-      <ul
-        id={listId}
-        role="listbox"
-        bind:this={listElement}
-        class="menu menu-sm absolute top-full left-0 right-0 w-full z-50 mt-1 max-h-48 flex-nowrap overflow-y-auto bg-base-100 border border-base-300 p-1 shadow-(--shadow-overlay)"
-        data-testid="tag-suggestions"
-      >
-        {#each suggestions as tag, i (tag)}
-          <li role="presentation">
-            <!-- mousedown keeps focus in the input; a blur that still
+    <SuggestionPopup
+      anchor={inputElement}
+      open={showList}
+      bind:element={listElement}
+      id={listId}
+      role="listbox"
+      class="menu menu-sm flex-nowrap overflow-y-auto bg-base-100 border border-base-300 p-1 shadow-(--shadow-overlay)"
+      data-testid="tag-suggestions"
+    >
+      {#each suggestions as tag, i (tag)}
+        <li role="presentation">
+          <!-- mousedown keeps focus in the input; a blur that still
                  happens is cancelled by `pick`. -->
-            <button
-              id="{listId}-{i}"
-              type="button"
-              role="option"
-              aria-selected={highlighted === i}
-              tabindex="-1"
-              class={highlighted === i ? "bg-base-content/10" : ""}
-              onmouseenter={() => (highlighted = i)}
-              onmousedown={(event) => event.preventDefault()}
-              onclick={() => pick(tag)}
-            >
-              {tag}
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+          <button
+            id="{listId}-{i}"
+            type="button"
+            role="option"
+            aria-selected={highlighted === i}
+            tabindex="-1"
+            class={highlighted === i ? "bg-base-content/10" : ""}
+            onmouseenter={() => (highlighted = i)}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => pick(tag)}
+          >
+            {tag}
+          </button>
+        </li>
+      {/each}
+    </SuggestionPopup>
   </div>
 </div>

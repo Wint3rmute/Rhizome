@@ -1,6 +1,7 @@
 <script lang="ts">
   const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
+  import SuggestionPopup from "./SuggestionPopup.svelte";
   import { resolveModelIcon, searchIcons, builtin } from "../iconHelper";
 
   interface Props {
@@ -21,7 +22,8 @@
 
   let isOpen = $state(false);
   let highlightedIndex = $state(-1);
-  let listElement: HTMLUListElement | null = $state(null);
+  let listElement: HTMLElement | null = $state(null);
+  let inputElement: HTMLInputElement | null = $state(null);
 
   let suggestions = $derived(isOpen ? searchIcons(value, 10) : []);
   // An unknown name draws the `package` placeholder on the diagram; the
@@ -170,6 +172,7 @@
           ? `${id}-option-${highlightedIndex}`
           : undefined}
         bind:value
+        bind:this={inputElement}
         oninput={handleInput}
         onkeydown={handleKeyDown}
         onfocus={() => {
@@ -196,37 +199,37 @@
         </button>
       {/if}
 
-      {#if isOpen && suggestions.length > 0}
-        <ul
-          id="{id}-listbox"
-          role="listbox"
-          bind:this={listElement}
-          class="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-base-200 p-1 shadow-(--shadow-overlay) border border-base-300 space-y-0.5 text-xs font-mono"
-          data-testid="icon-suggestions-list"
-        >
-          {#each suggestions as { name, icon }, i (name)}
-            <li
-              id="{id}-option-{i}"
-              role="option"
-              aria-selected={highlightedIndex === i}
+      <SuggestionPopup
+        anchor={inputElement}
+        open={isOpen && suggestions.length > 0}
+        bind:element={listElement}
+        id="{id}-listbox"
+        role="listbox"
+        class="overflow-y-auto bg-base-200 p-1 shadow-(--shadow-overlay) border border-base-300 space-y-0.5 text-xs font-mono"
+        data-testid="icon-suggestions-list"
+      >
+        {#each suggestions as { name, icon }, i (name)}
+          <li
+            id="{id}-option-{i}"
+            role="option"
+            aria-selected={highlightedIndex === i}
+          >
+            <button
+              type="button"
+              tabindex="-1"
+              class="flex items-center gap-2.5 w-full px-2.5 py-1.5 text-left transition-colors {highlightedIndex ===
+              i
+                ? 'bg-electric text-on-electric'
+                : 'hover:bg-sunken text-base-content'}"
+              onmouseenter={() => (highlightedIndex = i)}
+              onmousedown={() => handleSelect(name)}
             >
-              <button
-                type="button"
-                tabindex="-1"
-                class="flex items-center gap-2.5 w-full px-2.5 py-1.5 text-left transition-colors {highlightedIndex ===
-                i
-                  ? 'bg-electric text-on-electric'
-                  : 'hover:bg-sunken text-base-content'}"
-                onmouseenter={() => (highlightedIndex = i)}
-                onmousedown={() => handleSelect(name)}
-              >
-                <Icon {icon} class="w-3.5 h-3.5 shrink-0" />
-                <span class="flex-1 truncate">{name}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+              <Icon {icon} class="w-3.5 h-3.5 shrink-0" />
+              <span class="flex-1 truncate">{name}</span>
+            </button>
+          </li>
+        {/each}
+      </SuggestionPopup>
     </div>
   </div>
   {#if unknown}
