@@ -154,6 +154,14 @@ excercise the new/changed functionality.
 - When UI (the looks) is added/changed - first check if it's not already covered
   via a story (VRT test). Only add a new story if it's not covered anywhere!
 
+### Drawing on the diagram canvas
+
+Draw strokes with the primitives in
+`web/src/routes/projects/[id]/modeling/primitives/` (`Outline`, `Pin`,
+`Crosshair`, `GridPatterns`, weights in `stroke.ts`), not raw stroked
+`<rect>`/`<path>`s. They keep every stroke centred on its coordinate and off
+clip edges, so shapes line up exactly at any zoom and device pixel ratio.
+
 ### DaisyUI
 
 While the repository is configured with Tailwind CSS and DaisyUI, always prefer

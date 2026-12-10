@@ -5,23 +5,14 @@
 // single, unit-testable source of truth shared by the interactive canvas
 // and any static/embed renderer.
 //
-// How the nesting works: every tile draws its level's lines through its
-// *middle* (at `size / 2`), never on its edges. Every coarser pattern is a
-// tile of its own size *filled* with the next-finest pattern, with its
-// bolder lines drawn on top. A canvas <rect> fills with the coarsest
-// pattern, so lines at every level stay aligned to world coordinates and
-// pan/zoom for free with the SVG viewBox — no JS math needed.
-//
-// Why the middle: a pattern clips its content to the tile, so a stroke
-// centred on a tile edge loses the half that falls outside. Lines drawn on
-// the right/bottom edges came out half as wide as declared and shifted up
-// and left of their world coordinate (by a quarter of the stroke), and the
-// plus-marks lost half their thickness and read longer to the right and
-// bottom than to the left and top. Node outlines, which are not clipped,
-// then sat visibly below and to the right of the grid. Each tile is
-// instead shifted back by half its size (the pattern's `x`/`y`), so its
-// middle lines fall exactly on world multiples of its size and nothing a
-// tile draws is clipped.
+// How the nesting works: every coarser pattern is a tile of its own size
+// *filled* with the next-finest pattern, with its bolder lines drawn on top.
+// A canvas <rect> fills with the coarsest pattern, so lines at every level
+// stay aligned to world coordinates and pan/zoom for free with the SVG
+// viewBox — no JS math needed. Tiles are placed with `centredTile` from the
+// drawing primitives, which keeps every line off the tile's clipped edges.
+import { centredTile, HAIRLINE } from "./primitives/stroke";
+
 /** Spacing of the finest grid lines, in world (SVG) units. */
 export const GRID_BASE_SPACING = 10;
 
@@ -54,13 +45,13 @@ export const GRID_GRADUATIONS: readonly GridGraduation[] = [
   // 45% of `grid-line`, major lines in `grid-line`.
   {
     multiple: 10,
-    strokeWidth: 1,
+    strokeWidth: HAIRLINE,
     strokeOpacity: 0.45,
     stroke: "var(--grid-line)",
   },
   {
     multiple: 100,
-    strokeWidth: 1,
+    strokeWidth: HAIRLINE,
     strokeOpacity: 1,
     stroke: "var(--grid-line)",
   },
@@ -89,25 +80,12 @@ export interface GridPatternDescriptor {
   /** Id of the next-finest pattern filling this tile, or undefined for the finest level. */
   fill: string | undefined;
   /**
-   * SVG path of the plus-marks at this level's line crossings, for the
-   * coarsest level only (undefined otherwise). Renderers draw it with the
-   * `grid-plus` class, which every theme shows (app.css).
+   * Arm length of the crosshair drawn at the tile's line crossing, for the
+   * coarsest level only (undefined otherwise). Drawn with the `Crosshair`
+   * primitive at this level's stroke width, in the `grid-plus` class that
+   * every theme shows (app.css).
    */
-  plusMarks: string | undefined;
-  /**
-   * Stroke width of the plus-marks: the same as this level's lines, so a
-   * crosshair is only darker than the grid line it sits on, never thicker.
-   */
-  plusStrokeWidth: number;
-}
-
-function plusMarksPath(center: number, arm: number): string {
-  const c = String(center);
-  const from = String(center - arm);
-  const to = String(center + arm);
-  // The tile's one crossing sits in its middle, so the whole cross is drawn
-  // here, unclipped, with arms of equal length on every side.
-  return `M${from} ${c}H${to}M${c} ${from}V${to}`;
+  crosshairArm: number | undefined;
 }
 
 // Returns the graduation patterns ordered finest → coarsest. The coarsest
@@ -142,17 +120,14 @@ export function buildGraduatedGridPatterns(
   return sorted.map((g, i) => {
     const previous = sorted[i - 1];
     const next = sorted[i + 1];
-    // A tile's origin must sit half a tile before a world multiple of its
-    // size. The coarsest tile is placed on the canvas, in world units; a
-    // finer one is placed inside the next-coarser tile, whose own origin is
-    // already half of *its* size before a world multiple.
-    const half = g.multiple / 2;
-    const offset = (next === undefined ? 0 : next.multiple / 2) - half;
+    // The coarsest tile is placed on the canvas; a finer one inside the
+    // next-coarser tile.
+    const { offset, linePosition } = centredTile(g.multiple, next?.multiple);
     return {
       id: `${idPrefix}-g${String(g.multiple)}`,
       size: g.multiple,
       offset,
-      linePosition: half,
+      linePosition,
       stroke: g.stroke,
       strokeWidth: g.strokeWidth,
       strokeOpacity: g.strokeOpacity,
@@ -160,11 +135,7 @@ export function buildGraduatedGridPatterns(
         previous !== undefined
           ? `${idPrefix}-g${String(previous.multiple)}`
           : undefined,
-      plusStrokeWidth: g.strokeWidth,
-      plusMarks:
-        i === sorted.length - 1
-          ? plusMarksPath(half, GRID_PLUS_ARM)
-          : undefined,
+      crosshairArm: i === sorted.length - 1 ? GRID_PLUS_ARM : undefined,
     };
   });
 }

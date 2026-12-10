@@ -181,7 +181,7 @@
     GRID_BASE_SPACING,
     GRID_GRADUATIONS,
   } from "./grid";
-  import DiagramGridDefs from "./DiagramGridDefs.svelte";
+  import GridPatterns from "./primitives/GridPatterns.svelte";
   import { nodeTopLeftAt, pickSpawnAnchor } from "./spawnPlacement";
   import { translucentNodeIds } from "./translucentNodes";
   import {
@@ -4941,8 +4941,8 @@
           : ''}"
       >
         <defs>
-          <!-- World-space graduated grid (see grid.ts / DiagramGridDefs). -->
-          <DiagramGridDefs patterns={gridPatterns} />
+          <!-- World-space graduated grid (see grid.ts / primitives/GridPatterns). -->
+          <GridPatterns patterns={gridPatterns} />
         </defs>
         <rect
           fill={gridVisible ? `url(#${gridFillId})` : "transparent"}

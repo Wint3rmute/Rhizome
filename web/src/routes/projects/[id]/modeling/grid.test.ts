@@ -103,34 +103,14 @@ describe("buildGraduatedGridPatterns", () => {
   });
 });
 
-describe("plus-marks (the grid crosshairs at major crossings)", () => {
-  it("are drawn only by the coarsest level, at its line crossings", () => {
+describe("crosshairs (the plus-marks at major crossings)", () => {
+  it("are drawn only by the coarsest level", () => {
     const patterns = buildGraduatedGridPatterns();
     const coarsest = patterns[patterns.length - 1];
-    expect(coarsest?.plusMarks).toBeDefined();
+    expect(coarsest?.crosshairArm).toBe(GRID_PLUS_ARM);
     for (const finer of patterns.slice(0, -1)) {
-      expect(finer.plusMarks).toBeUndefined();
+      expect(finer.crosshairArm).toBeUndefined();
     }
-  });
-
-  it("are drawn as thick as the grid lines they sit on", () => {
-    for (const p of buildGraduatedGridPatterns()) {
-      expect(p.plusStrokeWidth).toBe(p.strokeWidth);
-    }
-  });
-
-  it("draw a whole cross with equal arms in the middle of the tile", () => {
-    const [pattern] = buildGraduatedGridPatterns([
-      { multiple: 100, strokeWidth: 1, strokeOpacity: 1 },
-    ]);
-    const a = GRID_PLUS_ARM;
-    // One crossing per tile, at its middle: nothing of the cross touches the
-    // tile's edges, so the pattern's clip never eats half of a stroke or an
-    // arm (which made the cross read longer to the right and bottom).
-    expect(pattern?.plusMarks).toBe(
-      `M${String(50 - a)} 50H${String(50 + a)}` +
-        `M50 ${String(50 - a)}V${String(50 + a)}`,
-    );
   });
 });
 
@@ -166,13 +146,13 @@ describe("line placement (pixel-exact grid)", () => {
     }
   });
 
-  it("keeps the plus-marks' arms and stroke inside the coarsest tile", () => {
+  it("keeps the crosshair's arms and stroke inside the coarsest tile", () => {
     const patterns = buildGraduatedGridPatterns();
     const coarsest = patterns[patterns.length - 1];
     expect(coarsest).toBeDefined();
     if (coarsest === undefined) return;
     expect(
-      coarsest.linePosition - GRID_PLUS_ARM - coarsest.plusStrokeWidth / 2,
+      coarsest.linePosition - GRID_PLUS_ARM - coarsest.strokeWidth / 2,
     ).toBeGreaterThan(0);
   });
 

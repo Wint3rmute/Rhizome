@@ -5,6 +5,7 @@
     SELECTION_FRAME_OPACITY,
   } from "./selectionTransition";
   import { fontLoads } from "../../../../FontLoadState.svelte";
+  import Outline from "./primitives/Outline.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
   // static/embed renderers have in common, so it lives here once — callers own
@@ -197,50 +198,42 @@
       transition:fade={{ duration: cinematicMs }}
     />
   {/if}
-  <rect
-    data-testid="diagram-node-box"
-    {width}
-    {height}
+  <Outline
+    testid="diagram-node-box"
+    box={{ x: 0, y: 0, width, height }}
     stroke={outlineStroke}
-    stroke-width="1"
-    stroke-dasharray={borderSvg.dasharray}
+    dasharray={borderSvg.dasharray}
     fill="var(--bg)"
-    fill-opacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
+    fillOpacity={translucent ? TRANSLUCENT_NODE_OPACITY : undefined}
     style="transition: fill-opacity {translucentMs}ms ease"
   />
 
   {#if selected}
-    <!-- Selection: two nested 1px frames around the outline, at 4px
-         (line-strong) and 9px (accent-tint), as in the CanvasNode preview.
-         The inner frame is drawn at SELECTION_FRAME_OPACITY so it reads
-         as a selection mark, not a second copy of the part's outline.
-         Written out, not an {#each}: a transition on an each item would not
-         play when this {#if} toggles. -->
-    <rect
+    <!-- Selection: two nested hairline frames around the outline, 4px
+         (line-strong) and 9px (accent-tint) clear of it, as in the
+         CanvasNode preview. The inner frame is drawn at
+         SELECTION_FRAME_OPACITY so it reads as a selection mark, not a
+         second copy of the part's outline. Each frame's group carries the
+         transition (a directive cannot pass into a component) and the
+         stroke its outline inherits. Written out, not an {#each}: a
+         transition on an each item would not play when this {#if} toggles. -->
+    <g
       data-testid="diagram-selection-frame"
       class="selection-frame"
-      x={-4.5}
-      y={-4.5}
-      width={width + 9}
-      height={height + 9}
-      fill="none"
       stroke="var(--line-strong)"
       stroke-opacity={SELECTION_FRAME_OPACITY}
-      stroke-width="1"
       transition:selectionMark
-    />
-    <rect
+    >
+      <Outline box={{ x: 0, y: 0, width, height }} offset={4.5} />
+    </g>
+    <g
       data-testid="diagram-selection-frame"
       class="selection-frame"
-      x={-9.5}
-      y={-9.5}
-      width={width + 19}
-      height={height + 19}
-      fill="none"
       stroke="var(--accent-tint)"
-      stroke-width="1"
       transition:selectionMark={{ delay: 40 }}
-    />
+    >
+      <Outline box={{ x: 0, y: 0, width, height }} offset={9.5} />
+    </g>
   {/if}
 
   {#if icon && iconBox}

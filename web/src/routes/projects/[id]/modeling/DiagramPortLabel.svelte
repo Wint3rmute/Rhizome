@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fontLoads } from "../../../../FontLoadState.svelte";
+  import Outline from "./primitives/Outline.svelte";
   // Tight rectangular tag behind a port label. Measures its own text so the
   // box hugs the glyphs instead of using a per-character estimate, and uses
   // the same square hairline language as DiagramNodeBody so it reads as part
@@ -61,14 +62,10 @@
   let stroke = $derived(colorToSvgStroke(color) ?? "var(--line-strong)");
 </script>
 
-<rect
-  x={boxX}
-  y={boxY}
-  width={boxW}
-  height={boxH}
+<Outline
+  box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
   fill="var(--surface)"
   {stroke}
-  stroke-width="1"
   style="pointer-events: none"
 />
 <text

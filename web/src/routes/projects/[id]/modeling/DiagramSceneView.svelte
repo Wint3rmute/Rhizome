@@ -21,7 +21,7 @@
     GRID_BASE_SPACING,
     GRID_GRADUATIONS,
   } from "./grid";
-  import DiagramGridDefs from "./DiagramGridDefs.svelte";
+  import GridPatterns from "./primitives/GridPatterns.svelte";
 
   let {
     scene,
@@ -129,7 +129,7 @@
       : ''}"
   >
     <defs>
-      <DiagramGridDefs patterns={gridPatterns} />
+      <GridPatterns patterns={gridPatterns} />
     </defs>
     {#if gridVisible}
       <rect
