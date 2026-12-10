@@ -120,7 +120,7 @@ design document.
 
 ## Evidence on Hand
 
-- Example projects in `examples/`: apollo-11, drone, social-media,
+- Example projects in `examples/`: apollo-11, drone, homelab,
   software-house, weather-service, web-app.
 - The Rhizome book (`book/src/`), specification (`SPEC.md`, `SPEC/`).
 - Brand renders in `media/renders/` (social preview, intro video, construction

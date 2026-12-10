@@ -2570,7 +2570,7 @@ mod tests {
             vec![
                 "apollo-11",
                 "drone",
-                "social-media",
+                "homelab",
                 "software-house",
                 "weather-service",
                 "web-app",

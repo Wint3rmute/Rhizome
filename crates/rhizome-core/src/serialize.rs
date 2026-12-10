@@ -1821,9 +1821,9 @@ system "apollo" {
 
         for example_name in [
             "drone",
-            "social-media",
             "software-house",
             "web-app",
+            "homelab",
             "apollo-11",
             "weather-service",
         ] {
@@ -2043,9 +2043,9 @@ system "apollo" {
 
         for example_name in [
             "drone",
-            "social-media",
             "software-house",
             "web-app",
+            "homelab",
             "weather-service",
         ] {
             let views_dir = examples_dir.join(example_name).join("views");
