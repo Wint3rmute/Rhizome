@@ -22,3 +22,8 @@ export function selectionMark(
       `opacity: ${String(t)}; transform: scale(${String(0.94 + 0.06 * t)});`,
   };
 }
+
+// Stroke opacity of the inner selection frame. It shares the part outline's
+// line-strong color, so at full opacity it read as a second identical
+// outline; drawn lighter it stays visible in every theme yet distinct.
+export const SELECTION_FRAME_OPACITY = 0.5;
