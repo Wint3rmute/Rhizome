@@ -4,6 +4,10 @@
 
 - **cli**: ship a static Linux binary with every release
 
+### Fix
+
+- **web**: draw proxy port connections with one bend when the inner port faces another axis
+
 ## 0.18.1 (2026-12-09)
 
 ### Perf
