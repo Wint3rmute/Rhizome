@@ -12,6 +12,10 @@
   import { page } from "$app/state";
   import { untrack } from "svelte";
   import {
+    isTypingTarget,
+    matchShortcut,
+  } from "../../../../shortcuts/registry";
+  import {
     applyModelMutation,
     type ModelMutationOp,
   } from "../../../../history/applyMutation";
@@ -123,14 +127,6 @@
   // Other Inventory edits stay single already-guarded ops with no history.
   const renameHistory = new TransactionManager(100);
 
-  function isRenameShortcutTarget(event: KeyboardEvent): boolean {
-    const el = event.target as HTMLElement | null;
-    if (!el || typeof el.closest !== "function") return false;
-    return (
-      el.closest('input, textarea, select, [contenteditable="true"]') !== null
-    );
-  }
-
   async function undoRename(): Promise<void> {
     if (!renameHistory.canUndo) return;
     try {
@@ -151,16 +147,20 @@
     }
   }
 
+  // Ctrl/Cmd+Z / Y (registry: inventory.undo / inventory.redo). Typing in
+  // a field keeps its own undo (text); history undo fires only from the
+  // canvas/chrome around it — the registry's typing guard, same as Modeling.
   function handleRenameKeydown(event: KeyboardEvent): void {
-    const mod = event.ctrlKey || event.metaKey;
-    if (!mod || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key !== "z" && key !== "y") return;
-    // Typing in a field keeps its own undo (text); history undo fires only
-    // from the canvas/chrome around it — same guard as Modeling.
-    if (isRenameShortcutTarget(event)) return;
+    const match = matchShortcut(event, "inventory", {
+      typing: isTypingTarget(event.target),
+      dialogOpen: false,
+      // A refused write is handled by undo/redo themselves (lock lost).
+      readonly: false,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    });
+    if (match === null) return;
     event.preventDefault();
-    if (key === "z" && !event.shiftKey) void undoRename();
+    if (match.id === "inventory.undo") void undoRename();
     else void redoRename();
   }
 

@@ -18,8 +18,16 @@
   import { requestPalette } from "../commands/paletteRequest.svelte";
   import { getSettingsRequest } from "../commands/settingsRequest.svelte";
   import { paletteShortcutHint } from "./palette/commandPalette";
+  import {
+    ariaKeyShortcuts,
+    isDialogOpen,
+    isTypingTarget,
+    matchShortcut,
+  } from "../shortcuts/registry";
+  import { getShortcutsHelpRequest } from "../commands/shortcutsHelpRequest.svelte";
   import LogoMark from "./LogoMark.svelte";
   import SettingsModal from "./SettingsModal.svelte";
+  import ShortcutsHelpModal from "./ShortcutsHelpModal.svelte";
 
   let settingsOpen = $state(false);
 
@@ -34,6 +42,31 @@
     lastHandledSettingsRequest = generation;
     settingsOpen = true;
   });
+
+  // The keyboard shortcuts help: opened by `?` anywhere (registry:
+  // help.open) or by the palette's "Keyboard shortcuts" row, through the
+  // same kind of shared request settings uses.
+  let shortcutsHelpOpen = $state(false);
+  let lastHandledShortcutsHelpRequest = 0;
+  $effect(() => {
+    const { generation } = getShortcutsHelpRequest();
+    if (generation === lastHandledShortcutsHelpRequest) return;
+    lastHandledShortcutsHelpRequest = generation;
+    shortcutsHelpOpen = true;
+  });
+
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    const match = matchShortcut(event, "global", {
+      typing: isTypingTarget(event.target),
+      dialogOpen: isDialogOpen(),
+      readonly: false,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    });
+    if (match?.id !== "help.open") return;
+    event.preventDefault();
+    shortcutsHelpOpen = true;
+  }
 
   // `isOpen` (the mobile menu) is bindable purely as a test seam: the real app
   // renders `<Navbar />` with no props and reads everything from the shared
@@ -119,6 +152,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onWindowKeydown} />
+
 <header
   class="app-navbar bg-chrome text-on-chrome border-b-(length:--chrome-edge-width) border-(--chrome-edge) w-full shrink-0 z-30"
   data-tour={TOUR_TARGETS.navbar}
@@ -184,7 +219,7 @@
             class="nav-cell-btn px-3"
             title="Go to file or command ({paletteHint})"
             aria-label="Open the go-to palette"
-            aria-keyshortcuts="Control+k Meta+k"
+            aria-keyshortcuts={ariaKeyShortcuts("palette.open")}
             type="button"
           >
             {#if searchIcon}
@@ -267,6 +302,10 @@
       </button>
     </nav>
   {/if}
+  <ShortcutsHelpModal
+    open={shortcutsHelpOpen}
+    onclose={() => (shortcutsHelpOpen = false)}
+  />
   <SettingsModal
     open={settingsOpen}
     onclose={() => (settingsOpen = false)}
