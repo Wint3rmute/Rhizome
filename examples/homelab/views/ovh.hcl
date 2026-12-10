@@ -1,6 +1,19 @@
 view "ovh" {
   system      = "homelab"
 
+  node "homelab/laptop" {
+    x          = 100
+    y          = 1100
+    width      = 100
+    height     = 100
+    text_align = "center"
+
+    port "wireguard" {
+      side   = "right"
+      offset = 0.1
+    }
+  }
+
   node "homelab/ovh" {
     x          = 200
     y          = 700
@@ -39,5 +52,33 @@ view "ovh" {
     width      = 100
     height     = 100
     text_align = "center"
+  }
+
+  node "homelab/ovh/prometheus" {
+    x          = 360
+    y          = 860
+    width      = 100
+    height     = 100
+    text_align = "center"
+  }
+
+  node "homelab/thinkcentre" {
+    x          = 500
+    y          = 1100
+    width      = 100
+    height     = 100
+    text_align = "center"
+
+    port "wireguard" {
+      side   = "left"
+      offset = 0.1
+    }
+  }
+
+  annotation {
+    x     = 600
+    y     = 800
+    text  = "# OVH VM\n\n- VPN Gateway\n- Proxies services from `thinkcentre`\n- Cheap and good"
+    scale = 1.5
   }
 }

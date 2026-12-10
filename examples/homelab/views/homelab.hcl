@@ -82,4 +82,11 @@ view "homelab" {
       visible = true
     }
   }
+
+  annotation {
+    x     = 600
+    y     = 900
+    text  = "# Homelab Overview\n\nCloud:\n- OVH Server VM\n\nHome\n- Default router from my ISP\n\nHome/Portable:\n- My Macbook"
+    scale = 1.5
+  }
 }

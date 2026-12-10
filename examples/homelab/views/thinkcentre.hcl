@@ -1,9 +1,17 @@
 view "thinkcentre" {
   system      = "homelab"
 
-  node "homelab/thinkcentre" {
-    x          = 400
+  node "homelab/ovh" {
+    x          = 300
     y          = 800
+    width      = 100
+    height     = 100
+    text_align = "center"
+  }
+
+  node "homelab/thinkcentre" {
+    x          = 500
+    y          = 900
     width      = 300
     height     = 300
     text_align = "top-center"
@@ -13,23 +21,48 @@ view "thinkcentre" {
     }
 
     port "wireguard" {
+      side    = "left"
+      offset  = 0.1
       visible = true
     }
   }
 
+  node "homelab/thinkcentre/immich" {
+    x          = 660
+    y          = 1060
+    width      = 100
+    height     = 100
+    text_align = "center"
+  }
+
+  node "homelab/thinkcentre/nextcloud" {
+    x          = 530
+    y          = 1060
+    width      = 100
+    height     = 100
+    text_align = "center"
+  }
+
   node "homelab/thinkcentre/samba" {
-    x          = 420
-    y          = 850
+    x          = 530
+    y          = 950
     width      = 100
     height     = 100
     text_align = "center"
   }
 
   node "homelab/thinkcentre/transmission" {
-    x          = 550
-    y          = 850
+    x          = 660
+    y          = 950
     width      = 100
     height     = 100
     text_align = "center"
+  }
+
+  annotation {
+    x     = 100
+    y     = 1000
+    text  = "# `M920Q` Lenovo Thinkcentre\n\n- Home server\n- Tiny form factor\n- NixOS"
+    scale = 1.5
   }
 }
