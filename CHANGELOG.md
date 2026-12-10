@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: scale node icons with the label font size and animate size changes
 - **web**: set a node's label font size per view
 - **web**: let diagrams zoom in up to 1600%
 - **examples**: offer a Homelab example in place of Social Media Platform
