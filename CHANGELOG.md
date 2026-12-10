@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: align the diagram grid and its crosshairs exactly with nodes
 - **web**: draw the inner selection frame lighter than the component outline
 
 ## 0.19.1 (2026-12-10)
