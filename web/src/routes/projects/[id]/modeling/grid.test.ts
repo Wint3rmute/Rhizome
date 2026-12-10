@@ -113,19 +113,84 @@ describe("plus-marks (the grid crosshairs at major crossings)", () => {
     }
   });
 
-  it("reach GRID_PLUS_ARM along each line from the crossing", () => {
+  it("draw a whole cross with equal arms in the middle of the tile", () => {
     const [pattern] = buildGraduatedGridPatterns([
       { multiple: 100, strokeWidth: 1, strokeOpacity: 1 },
     ]);
     const a = GRID_PLUS_ARM;
-    // The tile's own lines run along its right and bottom edges, so the
-    // crossing at (100, 100) gets its left and upper arms here; the arms
-    // pointing right and down come from the neighbouring tiles' (0, 100)
-    // and (100, 0) corners, so every crossing reads as a full cross.
+    // One crossing per tile, at its middle: nothing of the cross touches the
+    // tile's edges, so the pattern's clip never eats half of a stroke or an
+    // arm (which made the cross read longer to the right and bottom).
     expect(pattern?.plusMarks).toBe(
-      `M${String(100 - a)} 100H100V${String(100 - a)}` +
-        `M0 100H${String(a)}` +
-        `M100 0V${String(a)}`,
+      `M${String(50 - a)} 50H${String(50 + a)}` +
+        `M50 ${String(50 - a)}V${String(50 + a)}`,
     );
+  });
+});
+
+/**
+ * World positions of one level's lines, following the pattern chain the
+ * way SVG does: the coarsest tile is placed on the canvas at its `offset`,
+ * every finer one at its `offset` inside the next-coarser tile.
+ */
+function worldLinePositions(
+  patterns: ReturnType<typeof buildGraduatedGridPatterns>,
+  level: number,
+  upTo: number,
+): number[] {
+  let origin = 0;
+  for (let i = patterns.length - 1; i >= level; i--) {
+    origin += patterns[i]?.offset ?? 0;
+  }
+  const p = patterns[level];
+  if (p === undefined) return [];
+  const lines: number[] = [];
+  for (let x = origin + p.linePosition; x <= upTo; x += p.size) {
+    if (x >= 0) lines.push(x);
+  }
+  return lines;
+}
+
+describe("line placement (pixel-exact grid)", () => {
+  it("keeps every stroke inside its tile, never on an edge", () => {
+    for (const p of buildGraduatedGridPatterns()) {
+      const halfStroke = p.strokeWidth / 2;
+      expect(p.linePosition - halfStroke).toBeGreaterThan(0);
+      expect(p.linePosition + halfStroke).toBeLessThan(p.size);
+    }
+  });
+
+  it("keeps the plus-marks' arms and stroke inside the coarsest tile", () => {
+    const patterns = buildGraduatedGridPatterns();
+    const coarsest = patterns[patterns.length - 1];
+    const plusHalfStroke = 0.75; // stroke-width 1.5 in DiagramGridDefs
+    expect(coarsest).toBeDefined();
+    if (coarsest === undefined) return;
+    expect(
+      coarsest.linePosition - GRID_PLUS_ARM - plusHalfStroke,
+    ).toBeGreaterThan(0);
+  });
+
+  it("puts each level's lines on world multiples of its spacing", () => {
+    const patterns = buildGraduatedGridPatterns();
+    patterns.forEach((p, level) => {
+      const lines = worldLinePositions(patterns, level, 1000);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const x of lines) expect(x % p.size).toBe(0);
+    });
+  });
+
+  it("stays aligned when a coarser spacing is not an even multiple", () => {
+    // 30 / 2 = 15 is not a multiple of 10: the chain must still line up.
+    const patterns = buildGraduatedGridPatterns([
+      { multiple: 10, strokeWidth: 1, strokeOpacity: 0.1 },
+      { multiple: 30, strokeWidth: 1, strokeOpacity: 0.5 },
+      { multiple: 90, strokeWidth: 1, strokeOpacity: 1 },
+    ]);
+    patterns.forEach((p, level) => {
+      for (const x of worldLinePositions(patterns, level, 900)) {
+        expect(x % p.size).toBe(0);
+      }
+    });
   });
 });

@@ -5,13 +5,23 @@
 // single, unit-testable source of truth shared by the interactive canvas
 // and any static/embed renderer.
 //
-// How the nesting works: the finest pattern's tile draws faint lines on
-// its own right/bottom edges. Every coarser pattern is a tile of its own
-// size *filled* with the next-finest pattern (aligned to the same
-// user-space origin via patternUnits="userSpaceOnUse") with its bolder
-// edge lines drawn on top. A canvas <rect> fills with the coarsest
+// How the nesting works: every tile draws its level's lines through its
+// *middle* (at `size / 2`), never on its edges. Every coarser pattern is a
+// tile of its own size *filled* with the next-finest pattern, with its
+// bolder lines drawn on top. A canvas <rect> fills with the coarsest
 // pattern, so lines at every level stay aligned to world coordinates and
 // pan/zoom for free with the SVG viewBox — no JS math needed.
+//
+// Why the middle: a pattern clips its content to the tile, so a stroke
+// centred on a tile edge loses the half that falls outside. Lines drawn on
+// the right/bottom edges came out half as wide as declared and shifted up
+// and left of their world coordinate (by a quarter of the stroke), and the
+// plus-marks lost half their thickness and read longer to the right and
+// bottom than to the left and top. Node outlines, which are not clipped,
+// then sat visibly below and to the right of the grid. Each tile is
+// instead shifted back by half its size (the pattern's `x`/`y`), so its
+// middle lines fall exactly on world multiples of its size and nothing a
+// tile draws is clipped.
 /** Spacing of the finest grid lines, in world (SVG) units. */
 export const GRID_BASE_SPACING = 10;
 
@@ -64,6 +74,14 @@ export interface GridPatternDescriptor {
   id: string;
   /** Tile size in world units (= this level's multiple). */
   size: number;
+  /**
+   * The pattern's `x` and `y`, in the user space of whatever references it
+   * (the canvas for the coarsest level, the next-coarser tile otherwise),
+   * chosen so this level's lines land on world multiples of `size`.
+   */
+  offset: number;
+  /** Where this level's lines run inside the tile, on both axes (`size / 2`). */
+  linePosition: number;
   /** Stroke color for this level's edge lines, already converted to an SVG value. */
   stroke: string | undefined;
   strokeWidth: number;
@@ -78,13 +96,13 @@ export interface GridPatternDescriptor {
   plusMarks: string | undefined;
 }
 
-function plusMarksPath(size: number, arm: number): string {
-  const s = String(size);
-  const near = String(size - arm);
-  const a = String(arm);
-  // A tile only owns the crossing at its bottom-right corner; its left and
-  // upper arms are drawn here, and the neighbours' corners add the rest.
-  return `M${near} ${s}H${s}V${near}M0 ${s}H${a}M${s} 0V${a}`;
+function plusMarksPath(center: number, arm: number): string {
+  const c = String(center);
+  const from = String(center - arm);
+  const to = String(center + arm);
+  // The tile's one crossing sits in its middle, so the whole cross is drawn
+  // here, unclipped, with arms of equal length on every side.
+  return `M${from} ${c}H${to}M${c} ${from}V${to}`;
 }
 
 // Returns the graduation patterns ordered finest → coarsest. The coarsest
@@ -118,9 +136,18 @@ export function buildGraduatedGridPatterns(
 
   return sorted.map((g, i) => {
     const previous = sorted[i - 1];
+    const next = sorted[i + 1];
+    // A tile's origin must sit half a tile before a world multiple of its
+    // size. The coarsest tile is placed on the canvas, in world units; a
+    // finer one is placed inside the next-coarser tile, whose own origin is
+    // already half of *its* size before a world multiple.
+    const half = g.multiple / 2;
+    const offset = (next === undefined ? 0 : next.multiple / 2) - half;
     return {
       id: `${idPrefix}-g${String(g.multiple)}`,
       size: g.multiple,
+      offset,
+      linePosition: half,
       stroke: g.stroke,
       strokeWidth: g.strokeWidth,
       strokeOpacity: g.strokeOpacity,
@@ -130,7 +157,7 @@ export function buildGraduatedGridPatterns(
           : undefined,
       plusMarks:
         i === sorted.length - 1
-          ? plusMarksPath(g.multiple, GRID_PLUS_ARM)
+          ? plusMarksPath(half, GRID_PLUS_ARM)
           : undefined,
     };
   });
