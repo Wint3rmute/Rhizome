@@ -1,29 +1,41 @@
 project {
-  name        = "homelab"
+  name    = "homelab"
   full_name   = "Homelab"
   description = "Self-hosted servers, router and laptop linked over a WireGuard VPN"
-  version     = "0.1.0"
-  authors     = ["rhizome-examples"]
+  version = "0.1.0"
+  authors = ["rhizome-examples"]
+}
+
+protocol "wireguard" {
 }
 
 component "caddy" {
   icon        = "earth"
+  color       = "blue"
   leaf        = true
 }
 
 component "dns" {
   icon        = "tag"
+  color       = "blue"
   leaf        = true
 }
 
 component "grafana" {
   icon        = "chart-area"
+  color       = "blue"
+  leaf        = true
+}
+
+component "immich" {
+  icon        = "book-image"
+  color       = "red"
   leaf        = true
 }
 
 component "laptop" {
   icon        = "laptop"
-  leaf        = true
+  color       = "teal"
 
   port "wifi" {
     protocol    = "data"
@@ -31,13 +43,33 @@ component "laptop" {
   }
 
   port "wireguard" {
-    protocol    = "data"
-    role        = "peer"
+    external    = true
   }
+
+  instance "nix-darwin" { source = "nix-darwin" }
+
+  instance "wireguard-iface" { source = "wireguard-client" }
+
+  connection "wireguard" {
+    from         = "./wireguard"
+    to           = "wireguard-iface/wg0"
+  }
+}
+
+component "nextcloud" {
+  icon        = "cloud"
+  color       = "red"
+  leaf        = true
+}
+
+component "nix-darwin" {
+  icon        = "snowflake"
+  leaf        = true
 }
 
 component "ovh" {
   icon        = "globe"
+  color       = "blue"
 
   port "eth" {
     protocol    = "data"
@@ -54,6 +86,14 @@ component "ovh" {
   instance "dns" { source = "dns" }
 
   instance "grafana" { source = "grafana" }
+
+  instance "prometheus" { source = "prometheus" }
+}
+
+component "prometheus" {
+  icon        = "monitor-activity"
+  color       = "blue"
+  leaf        = true
 }
 
 component "router" {
@@ -69,11 +109,13 @@ component "router" {
 
 component "samba" {
   icon        = "folder-open"
+  color       = "red"
   leaf        = true
 }
 
 component "thinkcentre" {
   icon        = "server"
+  color       = "red"
 
   port "eth" {
     protocol    = "data"
@@ -85,6 +127,10 @@ component "thinkcentre" {
     role        = "peer"
   }
 
+  instance "immich" { source = "immich" }
+
+  instance "nextcloud" { source = "nextcloud" }
+
   instance "samba" { source = "samba" }
 
   instance "transmission" { source = "transmission" }
@@ -92,7 +138,18 @@ component "thinkcentre" {
 
 component "transmission" {
   icon        = "radio-tower"
+  color       = "red"
   leaf        = true
+}
+
+component "wireguard-client" {
+  icon        = "arrow-down-up"
+  leaf        = true
+
+  port "wg0" {
+    protocol    = "wireguard"
+    role        = "peer"
+  }
 }
 
 system "homelab" {
