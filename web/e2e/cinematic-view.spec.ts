@@ -167,3 +167,30 @@ test("explore/ re-uses the viewer panel to drive the cinematic tilt", async ({
     .getByTestId("diagram-node-slab");
   await expect(slabs.first()).toBeVisible();
 });
+
+test("every Viewer slider track has the same position and length", async ({
+  page,
+}) => {
+  await openCinematicView(page, "E2E cinematic slider alignment");
+  await enableCinematic(page);
+  // Widen a value label so text widths differ between rows.
+  await pressRange(page, "viewer-rotate-z", "Home");
+  await expect(page.getByTestId("viewer-rotate-z-value")).toHaveText("-90°");
+
+  const ids = [
+    "viewer-rotate-x",
+    "viewer-rotate-z",
+    "viewer-scale",
+    "viewer-depth",
+    "viewer-opacity",
+  ];
+  const boxes = await Promise.all(
+    ids.map((id) => page.getByTestId(id).boundingBox()),
+  );
+  const [first, ...rest] = boxes;
+  expect(first).not.toBeNull();
+  for (const box of rest) {
+    expect(box?.x).toBeCloseTo(first!.x, 0);
+    expect(box?.width).toBeCloseTo(first!.width, 0);
+  }
+});
