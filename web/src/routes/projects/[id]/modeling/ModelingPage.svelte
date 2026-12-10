@@ -181,6 +181,7 @@
     GRID_BASE_SPACING,
     GRID_GRADUATIONS,
   } from "./grid";
+  import DiagramGridDefs from "./DiagramGridDefs.svelte";
   import { nodeTopLeftAt, pickSpawnAnchor } from "./spawnPlacement";
   import { translucentNodeIds } from "./translucentNodes";
   import {
@@ -4940,66 +4941,8 @@
           : ''}"
       >
         <defs>
-          <!--
-            World-space graduated grid: patternUnits="userSpaceOnUse" ties
-            each tile to the same coordinate system as nodes/connections, so
-            it pans and zooms for free via the SVG's own viewBox transform —
-            no JS math needed. The patterns form a chain (finest → coarsest,
-            see grid.ts): each coarser tile is filled with the next-finest
-            pattern and draws its own bolder edge lines on top, so lines at
-            every graduation level (10/100/1000 units) stay aligned to world
-            coordinates and tile seamlessly.
-          -->
-          {#each gridPatterns as pattern (pattern.id)}
-            <pattern
-              id={pattern.id}
-              width={pattern.size}
-              height={pattern.size}
-              patternUnits="userSpaceOnUse"
-            >
-              {#if pattern.fill}
-                <!-- Tile filled with the next-finest level, aligned to the
-                     same world-space origin, so lines at every level line up. -->
-                <rect
-                  x="0"
-                  y="0"
-                  width={pattern.size}
-                  height={pattern.size}
-                  fill="url(#{pattern.fill})"
-                />
-              {/if}
-              <!-- This level's own edge lines (right + bottom of the tile),
-                   drawn on top of the finer fill; each tile's edges meet the
-                   next tile's edges seamlessly. -->
-              <line
-                x1={pattern.size}
-                y1="0"
-                x2={pattern.size}
-                y2={pattern.size}
-                stroke={pattern.stroke ?? "var(--color-base-content)"}
-                stroke-opacity={pattern.strokeOpacity}
-                stroke-width={pattern.strokeWidth}
-              />
-              <line
-                x1="0"
-                y1={pattern.size}
-                x2={pattern.size}
-                y2={pattern.size}
-                stroke={pattern.stroke ?? "var(--color-base-content)"}
-                stroke-opacity={pattern.strokeOpacity}
-                stroke-width={pattern.strokeWidth}
-              />
-              {#if pattern.plusMarks}
-                <path
-                  class="grid-plus"
-                  d={pattern.plusMarks}
-                  fill="none"
-                  stroke="var(--line-strong)"
-                  stroke-width="1.5"
-                />
-              {/if}
-            </pattern>
-          {/each}
+          <!-- World-space graduated grid (see grid.ts / DiagramGridDefs). -->
+          <DiagramGridDefs patterns={gridPatterns} />
         </defs>
         <rect
           fill={gridVisible ? `url(#${gridFillId})` : "transparent"}

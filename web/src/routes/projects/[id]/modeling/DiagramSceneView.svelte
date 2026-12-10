@@ -21,6 +21,7 @@
     GRID_BASE_SPACING,
     GRID_GRADUATIONS,
   } from "./grid";
+  import DiagramGridDefs from "./DiagramGridDefs.svelte";
 
   let {
     scene,
@@ -128,49 +129,7 @@
       : ''}"
   >
     <defs>
-      {#each gridPatterns as pattern (pattern.id)}
-        <pattern
-          id={pattern.id}
-          width={pattern.size}
-          height={pattern.size}
-          patternUnits="userSpaceOnUse"
-        >
-          {#if pattern.fill}
-            <rect
-              width={pattern.size}
-              height={pattern.size}
-              fill="url(#{pattern.fill})"
-            />
-          {/if}
-          <line
-            x1={pattern.size}
-            y1="0"
-            x2={pattern.size}
-            y2={pattern.size}
-            stroke={pattern.stroke ?? "var(--color-base-content)"}
-            stroke-opacity={pattern.strokeOpacity}
-            stroke-width={pattern.strokeWidth}
-          />
-          <line
-            x1="0"
-            y1={pattern.size}
-            x2={pattern.size}
-            y2={pattern.size}
-            stroke={pattern.stroke ?? "var(--color-base-content)"}
-            stroke-opacity={pattern.strokeOpacity}
-            stroke-width={pattern.strokeWidth}
-          />
-          {#if pattern.plusMarks}
-            <path
-              class="grid-plus"
-              d={pattern.plusMarks}
-              fill="none"
-              stroke="var(--line-strong)"
-              stroke-width="1.5"
-            />
-          {/if}
-        </pattern>
-      {/each}
+      <DiagramGridDefs patterns={gridPatterns} />
     </defs>
     {#if gridVisible}
       <rect
