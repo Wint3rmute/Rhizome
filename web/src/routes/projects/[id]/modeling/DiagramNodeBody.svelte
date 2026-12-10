@@ -1,6 +1,9 @@
 <script lang="ts">
   import { fade } from "svelte/transition";
-  import { selectionMark } from "./selectionTransition";
+  import {
+    selectionMark,
+    SELECTION_FRAME_OPACITY,
+  } from "./selectionTransition";
   import { fontLoads } from "../../../../FontLoadState.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
@@ -209,6 +212,8 @@
   {#if selected}
     <!-- Selection: two nested 1px frames around the outline, at 4px
          (line-strong) and 9px (accent-tint), as in the CanvasNode preview.
+         The inner frame is drawn at SELECTION_FRAME_OPACITY so it reads
+         as a selection mark, not a second copy of the part's outline.
          Written out, not an {#each}: a transition on an each item would not
          play when this {#if} toggles. -->
     <rect
@@ -220,6 +225,7 @@
       height={height + 9}
       fill="none"
       stroke="var(--line-strong)"
+      stroke-opacity={SELECTION_FRAME_OPACITY}
       stroke-width="1"
       transition:selectionMark
     />
