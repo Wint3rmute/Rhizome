@@ -28,7 +28,7 @@ import type {
   DiagramStaticPort,
 } from "./types";
 
-const BUDGET = 202_935;
+const BUDGET = 207_399;
 const TOLERANCE = 0.02;
 const FRAME_MS = 16;
 const DURATION_MS = 400;

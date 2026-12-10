@@ -7,6 +7,8 @@ import {
   computeResizeHandles,
   computeVisibleConnections,
   elbowPath,
+  nodeFontSizePx,
+  nodeLabelLayout,
 } from "./geometry";
 import { buildReadOnlyScene, type DiagramScene } from "./scene";
 
@@ -532,6 +534,58 @@ export const LabelSlidesBetweenAlignments: Story = {
     await expect(Number(text.getAttribute("y"))).toBeCloseTo(
       (centeredY + 8) / 2,
       1,
+    );
+  },
+};
+
+// A node whose font size changes between views grows its label and icon
+// instead of snapping. Frozen halfway from "small" to "xl".
+const labelGrowScene: DiagramScene = {
+  nodes: [
+    {
+      id: "sys/fc",
+      index: 0,
+      label: "Flight controller",
+      icon: "microchip",
+      box: {
+        x: 0,
+        y: 0,
+        width: 360,
+        height: 140,
+        textAlign: "center",
+        fontSize: "xl",
+      },
+      selected: false,
+      dimmed: false,
+      reparentTarget: false,
+      ports: [],
+      handles: "none",
+      labelTween: { from: "center", fromFontSize: "small", t: 0.5 },
+    },
+  ],
+  edges: [],
+  notes: [],
+  overlays: [],
+};
+
+export const LabelGrowsBetweenFontSizes: Story = {
+  args: { scene: labelGrowScene },
+  play: async ({ canvasElement }) => {
+    const text = canvasElement.querySelector<SVGTextElement>(
+      "[data-testid=diagram-node] text",
+    );
+    if (!text) throw new Error("node label not rendered");
+    await expect(Number(text.getAttribute("font-size"))).toBeCloseTo(
+      (nodeFontSizePx("small") + nodeFontSizePx("xl")) / 2,
+      5,
+    );
+    // The icon is halfway between its small and xl sizes too.
+    const glyph = canvasElement.querySelector("[data-testid=diagram-node] svg");
+    const small = nodeLabelLayout("center", "", 360, 140, true, 0, "small");
+    const xl = nodeLabelLayout("center", "", 360, 140, true, 0, "xl");
+    await expect(Number(glyph?.getAttribute("width"))).toBeCloseTo(
+      ((small.icon?.size ?? 0) + (xl.icon?.size ?? 0)) / 2,
+      5,
     );
   },
 };

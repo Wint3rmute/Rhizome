@@ -24,19 +24,30 @@ export const FONT_SIZES: readonly FontSize[] = [
 
 export const DEFAULT_FONT_SIZE: FontSize = "medium";
 
-// Rendered label font size in world units. "medium" is the size every label
-// was drawn at before font sizes existed, so files without `font_size` look
-// the same as they always did.
-const NODE_FONT_SIZE_PX: Record<FontSize, number> = {
-  small: 11,
-  medium: 13,
-  large: 16,
-  xl: 20,
+// ── Node label sizes ────────────────────────────────────────────────────────
+// Tuning knobs. Every size is a multiplier on the base, so "medium" (1) is the
+// size every label was drawn at before font sizes existed and files without
+// `font_size` look the same as they always did.
+
+/** Label font size at "medium", in world units. */
+export const NODE_FONT_BASE_PX = 13;
+
+/** Label font size per `font_size`, as a multiplier on NODE_FONT_BASE_PX. */
+export const NODE_FONT_SCALE: Record<FontSize, number> = {
+  small: 0.85,
+  medium: 1,
+  large: 1.6,
+  xl: 2.5,
 };
+
+/** Icon size (and the spacing around it) per `font_size`, as a multiplier on
+ * the medium icon. Kept apart from NODE_FONT_SCALE so the icon can grow
+ * slower or faster than the text; by default it follows the text. */
+export const NODE_ICON_SCALE: Record<FontSize, number> = { ...NODE_FONT_SCALE };
 
 /** The label's font size in world units; `undefined` means the default. */
 export function nodeFontSizePx(size: FontSize | undefined): number {
-  return NODE_FONT_SIZE_PX[size ?? DEFAULT_FONT_SIZE];
+  return NODE_FONT_BASE_PX * NODE_FONT_SCALE[size ?? DEFAULT_FONT_SIZE];
 }
 
 export interface Box {
@@ -470,17 +481,24 @@ export function nodeLabelLayout(
   height: number,
   hasIcon: boolean,
   measuredLabelWidth?: number,
+  fontSize?: FontSize,
 ): NodeLabelLayout {
   if (!hasIcon) {
     return { icon: null, text: textPosition(align, width, height) };
   }
+  const size = fontSize ?? DEFAULT_FONT_SIZE;
+  const textScale = NODE_FONT_SCALE[size];
+  const iconScale = NODE_ICON_SCALE[size];
+  const iconTop = ICON_SIZE_TOP * iconScale;
+  const iconCenter = ICON_SIZE_CENTER * iconScale;
+  const gap = ICON_LABEL_GAP * iconScale;
 
   switch (align) {
     case "top-left":
       return {
-        icon: { x: ICON_INSET, y: ICON_INSET, size: ICON_SIZE_TOP },
+        icon: { x: ICON_INSET, y: ICON_INSET, size: iconTop },
         text: {
-          x: ICON_INSET + ICON_SIZE_TOP + ICON_LABEL_GAP,
+          x: ICON_INSET + iconTop + gap,
           y: TEXT_ALIGN_PADDING,
           anchor: "start",
           baseline: "hanging",
@@ -490,16 +508,16 @@ export function nodeLabelLayout(
       const labelWidth =
         measuredLabelWidth !== undefined && measuredLabelWidth > 0
           ? measuredLabelWidth
-          : label.length * LABEL_GLYPH_WIDTH;
+          : label.length * LABEL_GLYPH_WIDTH * textScale;
       const estimatedWidth = Math.min(
         width - 2 * ICON_INSET,
-        labelWidth + ICON_SIZE_TOP + ICON_LABEL_GAP,
+        labelWidth + iconTop + gap,
       );
       const startX = Math.max(ICON_INSET, (width - estimatedWidth) / 2);
       return {
-        icon: { x: startX, y: ICON_INSET, size: ICON_SIZE_TOP },
+        icon: { x: startX, y: ICON_INSET, size: iconTop },
         text: {
-          x: startX + ICON_SIZE_TOP + ICON_LABEL_GAP,
+          x: startX + iconTop + gap,
           y: TEXT_ALIGN_PADDING,
           anchor: "start",
           baseline: "hanging",
@@ -509,13 +527,13 @@ export function nodeLabelLayout(
     case "center":
       return {
         icon: {
-          x: width / 2 - ICON_SIZE_CENTER / 2,
-          y: height / 2 - CENTER_ICON_LIFT,
-          size: ICON_SIZE_CENTER,
+          x: width / 2 - iconCenter / 2,
+          y: height / 2 - CENTER_ICON_LIFT * iconScale,
+          size: iconCenter,
         },
         text: {
           x: width / 2,
-          y: height / 2 + CENTER_LABEL_DROP,
+          y: height / 2 + CENTER_LABEL_DROP * textScale,
           anchor: "middle",
           baseline: "middle",
         },

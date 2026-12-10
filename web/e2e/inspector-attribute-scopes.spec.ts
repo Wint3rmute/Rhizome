@@ -113,7 +113,7 @@ test("a font size edit resizes the label and rewrites only the view", async ({
     .getByTestId("diagram-canvas")
     .locator("text", { hasText: "e2e-scopes" })
     .first();
-  await expect(label).toHaveAttribute("font-size", "20");
+  await expect(label).toHaveAttribute("font-size", "32.5");
 
   await expect
     .poll(
