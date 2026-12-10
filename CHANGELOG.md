@@ -15,6 +15,7 @@
 
 ### Refactor
 
+- **modeling**: drop the endpoint ports list from the connection inspector
 - **web**: draw the diagram canvas from shared pixel-exact primitives
 
 ## 0.19.1 (2026-12-10)
