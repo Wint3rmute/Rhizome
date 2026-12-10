@@ -11,6 +11,11 @@
   import { resolve } from "$app/paths";
   import { prefersReducedMotion } from "svelte/motion";
   import Icon from "../../../../components/Icon.svelte";
+  import {
+    ariaKeyShortcuts,
+    matchShortcut,
+    shortcutHint,
+  } from "../../../../shortcuts/registry";
   import EmptyState from "../../../../components/EmptyState.svelte";
   import { builtin, ICON_STROKE_EMPHASIS } from "../../../../iconHelper";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
@@ -81,15 +86,19 @@
     index = stepGallery(current, delta, views.length);
   }
 
+  // ←/→ (registry: gallery.previous / gallery.next) on the footer's
+  // controls step through the views.
   function onkeydown(event: KeyboardEvent) {
     if (!many) return;
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      step(-1);
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      step(1);
-    }
+    const match = matchShortcut(event, "gallery", {
+      typing: false,
+      dialogOpen: false,
+      readonly: false,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    });
+    if (match === null) return;
+    event.preventDefault();
+    step(match.id === "gallery.previous" ? -1 : 1);
   }
 
   // The scene fits a view when it is shown, not when its frame changes size,
@@ -220,8 +229,8 @@
           type="button"
           class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
           aria-label="Previous view"
-          title="Previous view (←)"
-          aria-keyshortcuts="ArrowLeft"
+          title="Previous view ({shortcutHint('gallery.previous')})"
+          aria-keyshortcuts={ariaKeyShortcuts("gallery.previous")}
           onclick={() => step(-1)}
           {onkeydown}
         >
@@ -250,8 +259,8 @@
           type="button"
           class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
           aria-label="Next view"
-          title="Next view (→)"
-          aria-keyshortcuts="ArrowRight"
+          title="Next view ({shortcutHint('gallery.next')})"
+          aria-keyshortcuts={ariaKeyShortcuts("gallery.next")}
           onclick={() => step(1)}
           {onkeydown}
         >

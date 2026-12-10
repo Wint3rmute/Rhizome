@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task - One keyboard shortcut registry and a help page
+
+- **Registry (`web/src/shortcuts/registry.ts`):** every shortcut in one typed list (`id`, `scope`, `chords` with aliases, `label`, `when` selection condition, `mutates`, `whileTyping`, `inDialog`, `widget` for help-only keys a focused widget handles). `matchShortcut(event, scope, context)` applies the shared guards (typing, open dialog, read-only, selection) and returns the one entry an event triggers. `shortcutHint` / `ariaKeyShortcuts` / `formatChord` print chords per platform (⌘ on Apple, Ctrl elsewhere); `isTypingTarget` / `isDialogOpen` replace four hand-rolled copies.
+- **Handlers:** Modeling (`onDiagramKeyDown` is now a `switch` on the matched id), Inventory rename undo/redo, the Interfaces scope bar's `S`, the overview gallery arrows and the Ctrl/Cmd-K palette chord all match through the registry. The C/F/S double meanings are declared as disjoint selection conditions. Small behaviour tidy-ups: Delete/Backspace no longer fire behind an open dialog or with Shift/Alt held; V/H only act with the node(s) they need.
+- **Hints:** context-menu rows, `DiagramToolbar` titles/kbd/aria, the scope bar, gallery, navbar ⌘K `aria-keyshortcuts` and the single-key tips read the registry.
+- **Help page:** `ShortcutsHelpModal` (mounted in the navbar) is generated from the registry, grouped by scope, aliases included (D, J). Opened by `?` anywhere (not while typing or in a dialog) and the palette's "Keyboard shortcuts" action (`shortcutsHelpRequest`).
+- **Tests:** `registry.test.ts` (no conflicting chords across overlapping scopes and selections, no browser-reserved chords, matcher and formatting cases), a getter-based-event regression for `isPaletteShortcut`, actionItems cases, `ShortcutsHelpModal` stories (VRT `Open`, plus every-entry/alias, Apple modifiers and Escape plays), e2e `shortcuts-help.spec.ts`.
+
+---
+
 ## Task - One rename engine, then protocol rename
 
 - **Engine (`crates/rhizome-core/src/mutation/rename.rs`):** every `rename_*` op (system, component, instance, port, connection, protocol) runs through one engine: locate the declaration (`Entity`), check the new label once (empty, `/`, taken → E000; unknown, unchanged → idle), rewrite path references, rewrite label references (`source`, port `protocol`, `encapsulates`), relabel, then report effects. The five per-kind modules are gone; `refuse_dropping_connected_ports` and `protocol_users` (for `delete_protocol`) live there too.

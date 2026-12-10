@@ -6,6 +6,7 @@
 // live in ../commands/.
 import type { ResolvedIcon } from "../../iconHelper";
 import Fuse from "fuse.js";
+import { matchShortcut, shortcutHint } from "../../shortcuts/registry";
 
 /** One selectable row. Everything the shell renders is declared here. */
 export interface PaletteItem {
@@ -325,21 +326,36 @@ export function wrapIndex(index: number, length: number): number {
 }
 
 /**
- * Whether a keydown opens the palette. One chord, Ctrl/Cmd-K — the file
- * switcher and the commands live in the same list now, so there is no
- * second chord to tell apart. Alt is excluded — it is how AltGr/Option
- * types special characters on several layouts, and a palette that
- * swallows typed characters is worse than one extra keystroke. Both Ctrl
- * and Cmd are accepted rather
- * than sniffing the platform: the two are never held at the same time in
- * normal use, so there's no ambiguity, and it avoids relying on
- * unreliable platform detection.
+ * Whether a keydown opens the palette: the registry's `palette.open`, one
+ * chord, Ctrl/Cmd-K — the file switcher and the commands live in the same
+ * list now, so there is no second chord to tell apart. Alt is excluded — it
+ * is how AltGr/Option types special characters on several layouts, and a
+ * palette that swallows typed characters is worse than one extra keystroke.
+ * Both Ctrl and Cmd are accepted rather than sniffing the platform: the two
+ * are never held at the same time in normal use, so there's no ambiguity.
  */
 export function isPaletteShortcut(event: PaletteKeyEvent): boolean {
-  if (event.key.toLowerCase() !== "k") return false;
-  if (event.altKey === true) return false;
-  if (event.shiftKey) return false;
-  return event.ctrlKey || event.metaKey;
+  const match = matchShortcut(
+    // Field by field: a KeyboardEvent's keys are prototype getters, which
+    // an object spread would drop.
+    {
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey ?? false,
+    },
+    "global",
+    {
+      // The palette chord works from a field (Monaco included) and over a
+      // dialog (it toggles the palette's own).
+      typing: true,
+      dialogOpen: true,
+      readonly: false,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    },
+  );
+  return match?.id === "palette.open";
 }
 
 /**
@@ -349,7 +365,5 @@ export function isPaletteShortcut(event: PaletteKeyEvent): boolean {
  * only decides how the chord is *written* down, never what actually fires.
  */
 export function paletteShortcutHint(userAgent: string): string {
-  return /mac os x|macintosh|iphone|ipad|ipod/i.test(userAgent)
-    ? "⌘K"
-    : "Ctrl+K";
+  return shortcutHint("palette.open", userAgent);
 }

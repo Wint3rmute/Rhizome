@@ -7,17 +7,23 @@
   //
   // If you stumble across this file when implementing a user-facing functionality,
   // consider adding a tip to this list explaining how to use the new feature.
+  //
+  // Single-key shortcuts are printed from the shortcut registry, so a tip
+  // never names a key the app no longer uses.
+  import { shortcutHint } from "../shortcuts/registry";
+  const key = (id: string): string => `\`${shortcutHint(id)}\``;
+
   export const tips: string[] = [
     "Press **Ctrl-K** (**Cmd-K** on Mac) to jump to any workspace page, file, or command from a single search box.",
     "The **Ctrl-K** palette uses *fuzzy search* — you can type incomplete words and still find correct matches",
-    "**Right-click** a component in **Modeling** and choose “Create a detailed view” (or press `V`) to open or generate its detail view with the node centered.",
+    `**Right-click** a component in **Modeling** and choose “Create a detailed view” (or press ${key("modeling.detail-view")}) to open or generate its detail view with the node centered.`,
     "Clicking a node in an **Inventory** diagram preview focuses that component, just like clicking its card — **Back/Forward** walk through your clicks.",
     "**Inventory** and **Modeling** put the open view or entity in the **URL**, so you can bookmark or share exactly what you see.",
     "Use **Embed Diagram** in **Modeling** to get a shareable read-only link with pan/zoom and an “Open in Rhizome” back-link.",
     "Modeling tools — the **Snap** on/off swap, **+ System**, **+ Component**, **+ Note**, **Auto Layout**, the **Grid** on/off swap, **Zoom to Fill** — live in the top-center toolbar.",
     "You can select nodes on the modeling canvas and nudge them with the **arrow keys** — one snap-grid step per press.",
-    "Aim at the canvas and press `C` to spawn a new component or `N` to spawn a new note.",
-    "**Right-click** anything in **Modeling** — components, connections, notes, or empty canvas — for actions like **Hide** (`H`), **New component** (`C`), **Zoom to fill** (`F`), or **Reset view** (`R`).",
+    `Aim at the canvas and press ${key("modeling.new-component")} to spawn a new component or ${key("modeling.new-note")} to spawn a new note.`,
+    `**Right-click** anything in **Modeling** — components, connections, notes, or empty canvas — for actions like **Hide** (${key("modeling.hide")}), **New component** (${key("modeling.new-component")}), **Zoom to fill** (${key("modeling.zoom-to-fill")}), or **Reset view** (${key("modeling.reset-view")}).`,
     "Open a component in **Inventory** to read its rendered docs, then **Edit** (or **Add documentation**) to write `docs/<label>.md` without leaving the page.",
     "Select a canvas note to edit its text in the inspector and tune its size with the **Scale** field.",
     "View annotations support **Markdown** — headings, lists, bold/italic, code, links, quotes, and fenced blocks all render on the canvas.",
@@ -32,10 +38,10 @@
     "Define a library part once as top-level `component “label”`, then reuse it with `instance “local-name” { source = “label” }` — `source` must be the only attribute.",
     "In **Modeling**, **+ Component** → **Use Existing Component** places an instance of a reusable definition instead of inventing a new one.",
     "Reporting a **Modeling** bug? Click “**Copy Debug Info**” in the toolbar to export your session as a replayable test for the issue.",
-    "Snapping is on by default — press `S` with nothing selected to toggle it; the grid reads faint every 10 units, medium every 100, bold every 1000.",
+    `Snapping is on by default — press ${key("modeling.toggle-snap")} with nothing selected to toggle it; the grid reads faint every 10 units, medium every 100, bold every 1000.`,
     "In the **Modeling** page, you can pick a snap grid size (`10`/`20`/`50`/`100`) next to **Snap**; to place components more precisely.",
     "Hold `Shift` and click nodes to build a multi-selection, then drag to move the whole group at once.",
-    "With a component selected, press `T`/`B`/`C`/`F` keys to cycle its text alignment, border style, color, and font (also settable as `color`/`border`/`font` in HCL).",
+    `With a component selected, press ${["modeling.cycle-alignment", "modeling.cycle-border", "modeling.cycle-color", "modeling.cycle-font"].map(key).join("/")} keys to cycle its text alignment, border style, color, and font (also settable as \`color\`/\`border\`/\`font\` in HCL).`,
     "Select a node to edit name, tags, leaf status, ports, messages, and fields in the **Node Inspector** while the completion score updates live.",
     "**Double-click** empty canvas to create a component at your cursor, and drag a node onto another to reparent it.",
     "Drag from a color-coded **port handle** to another port or component box to wire a connection with live preview and instant system verification feedback.",
@@ -47,6 +53,7 @@
     "The **Modeling** sidebar mirrors the component hierarchy — expand it, check nodes onto the canvas, or click a label to inspect it.",
     "In the **Modeling** page, you can glance at the bottom-right hint to see your live canvas activity — Calculating, Resizing, Panning, Selecting.",
     "Keep multiple named views per project (`views/*.hcl`) and switch between them as you model.",
+    `Press ${key("help.open")} anywhere to see every keyboard shortcut, or search the **Ctrl-K** palette for “Keyboard shortcuts”.`,
   ];
 </script>
 

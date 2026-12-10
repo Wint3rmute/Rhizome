@@ -12,19 +12,22 @@ import { actionItems, ACTIONS_GROUP } from "./actionItems";
 const rows = () =>
   actionItems({
     onOpenSettings: () => {},
+    onShowShortcuts: () => {},
     onCycleTheme: () => {},
     onToggleDiagnostics: () => {},
   });
 
 describe("actionItems", () => {
-  it("offers open-settings, cycle-theme and toggle-diagnostics", () => {
+  it("offers open-settings, show-shortcuts, cycle-theme and toggle-diagnostics", () => {
     expect(rows().map((i) => i.id)).toEqual([
       "command:open-settings",
+      "command:show-shortcuts",
       "command:cycle-theme",
       "command:toggle-diagnostics",
     ]);
     expect(rows().map((i) => i.label)).toEqual([
       "Open settings",
+      "Keyboard shortcuts",
       "Cycle theme",
       "Toggle diagnostics",
     ]);
@@ -53,6 +56,7 @@ describe("actionItems", () => {
     let toggled = 0;
     for (const item of actionItems({
       onOpenSettings: () => (opened += 1),
+      onShowShortcuts: () => {},
       onCycleTheme: () => (toggled += 1),
       onToggleDiagnostics: () => {},
     })) {
@@ -67,6 +71,7 @@ describe("actionItems", () => {
     let toggled = 0;
     const items = actionItems({
       onOpenSettings: () => (opened += 1),
+      onShowShortcuts: () => {},
       onCycleTheme: () => (toggled += 1),
       onToggleDiagnostics: () => {},
     });
@@ -97,6 +102,7 @@ describe("actionItems", () => {
     expect(rows().map((i) => i.id)).not.toContain("command:toggle-cinematic");
     const items = actionItems({
       onOpenSettings: () => {},
+      onShowShortcuts: () => {},
       onCycleTheme: () => {},
       onToggleDiagnostics: () => {},
       onToggleCinematic: () => {},
@@ -111,6 +117,7 @@ describe("actionItems", () => {
     let toggled = 0;
     const items = actionItems({
       onOpenSettings: () => {},
+      onShowShortcuts: () => {},
       onCycleTheme: () => {},
       onToggleDiagnostics: () => {},
       onToggleCinematic: () => (toggled += 1),
@@ -124,6 +131,7 @@ describe("actionItems", () => {
     let themed = 0;
     const items = actionItems({
       onOpenSettings: () => {},
+      onShowShortcuts: () => {},
       onCycleTheme: () => (themed += 1),
       onToggleDiagnostics: () => (toggled += 1),
     });
@@ -139,6 +147,31 @@ describe("actionItems", () => {
       );
       expect(found, `${query} must find toggle-diagnostics`).toContain(
         "command:toggle-diagnostics",
+      );
+    }
+  });
+
+  it("calls back on show-shortcuts, and only there", () => {
+    let shown = 0;
+    let opened = 0;
+    const items = actionItems({
+      onOpenSettings: () => (opened += 1),
+      onShowShortcuts: () => (shown += 1),
+      onCycleTheme: () => {},
+      onToggleDiagnostics: () => {},
+    });
+    items.find((i) => i.id === "command:show-shortcuts")?.action?.();
+    expect(shown).toBe(1);
+    expect(opened).toBe(0);
+  });
+
+  it("makes show-shortcuts searchable by its synonyms", () => {
+    for (const query of ["shortcuts", "keyboard", "hotkeys", "keybindings"]) {
+      const found = paletteRows(createPaletteIndex(rows()), query).map(
+        (r) => r.item.id,
+      );
+      expect(found, `${query} must find show-shortcuts`).toContain(
+        "command:show-shortcuts",
       );
     }
   });

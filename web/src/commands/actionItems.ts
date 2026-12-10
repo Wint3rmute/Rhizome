@@ -2,8 +2,8 @@
 // not files. Offered on every palette scope (modeling / explore / code /
 // inventory) — like the page commands, unlike the files.
 //
-// Opening the settings modal (owned by the navbar, reached via
-// ./settingsRequest), cycling the theme (via ThemeState) and expanding or
+// Opening the settings modal and the keyboard shortcuts help (both owned by
+// the navbar, reached via ./settingsRequest and ./shortcutsHelpRequest), cycling the theme (via ThemeState) and expanding or
 // collapsing the status bar's diagnostics panel (via
 // ./diagnosticsPanelRequest), plus the
 // modeling-only cinematic toggle. Rows are built here and *acted* by the
@@ -16,11 +16,14 @@ export const ACTIONS_GROUP = "Actions";
 
 export function actionItems({
   onOpenSettings,
+  onShowShortcuts,
   onCycleTheme,
   onToggleDiagnostics,
   onToggleCinematic,
 }: {
   onOpenSettings: () => void;
+  /** Opens the keyboard shortcuts help (owned by the navbar). */
+  onShowShortcuts: () => void;
   onCycleTheme: () => void;
   onToggleDiagnostics: () => void;
   /** Offered only on the modeling page, where the state lives. Omit
@@ -38,6 +41,16 @@ export function actionItems({
       hint: "settings preferences",
       action: () => {
         onOpenSettings();
+      },
+    },
+    {
+      id: "command:show-shortcuts",
+      label: "Keyboard shortcuts",
+      icon: resolveIcon("keyboard"),
+      group: ACTIONS_GROUP,
+      hint: "help hotkeys keybindings keys cheatsheet",
+      action: () => {
+        onShowShortcuts();
       },
     },
     {

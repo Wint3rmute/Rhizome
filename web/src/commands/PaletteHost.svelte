@@ -30,6 +30,7 @@
   import { getPaletteRequest } from "./paletteRequest.svelte";
   import { paletteScopeForPath } from "./paletteScope";
   import { requestSettings } from "./settingsRequest.svelte";
+  import { requestShortcutsHelp } from "./shortcutsHelpRequest.svelte";
   import { WORKSPACE_PAGES } from "./workspacePages";
 
   // `pathname` defaults to the live route and is never passed by the app. It
@@ -81,6 +82,7 @@
     }),
     ...actionItems({
       onOpenSettings: () => requestSettings(),
+      onShowShortcuts: () => requestShortcutsHelp(),
       onCycleTheme: () => cycleTheme(),
       onToggleDiagnostics: () => requestDiagnosticsPanelToggle(),
       onToggleCinematic: onModelingPage

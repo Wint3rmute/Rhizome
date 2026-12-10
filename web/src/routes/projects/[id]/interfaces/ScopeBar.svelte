@@ -8,6 +8,13 @@
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
   import {
+    ariaKeyShortcuts,
+    isDialogOpen,
+    isTypingTarget,
+    matchShortcut,
+    shortcutHint,
+  } from "../../../../shortcuts/registry";
+  import {
     filterSuggestions,
     formatFilter,
     parseFilter,
@@ -158,25 +165,21 @@
     }
   }
 
-  // S focuses the bar from anywhere on the page, so a reader can start typing
-  // a query straight away. Not while typing elsewhere, with a modifier held
+  // S (registry: interfaces.focus-search) focuses the bar from anywhere on
+  // the page, so a reader can start typing a query straight away. The
+  // registry keeps it off while typing elsewhere, with a modifier held
   // (Ctrl+S and friends stay the browser's), or while a dialog is open.
-  function isEditable(target: EventTarget | null): boolean {
-    return (
-      target instanceof HTMLElement &&
-      (target.isContentEditable ||
-        target.closest("input, textarea, select, [contenteditable]") !== null)
-    );
-  }
+  const FOCUS_SEARCH = "interfaces.focus-search";
 
   function onWindowKeydown(event: KeyboardEvent): void {
-    if (event.key !== "s" && event.key !== "S") return;
     if (event.defaultPrevented || event.repeat) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isEditable(event.target)) return;
-    if (document.querySelector('[role="dialog"], dialog[open]') !== null) {
-      return;
-    }
+    const match = matchShortcut(event, "interfaces", {
+      typing: isTypingTarget(event.target),
+      dialogOpen: isDialogOpen(),
+      readonly: false,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    });
+    if (match?.id !== FOCUS_SEARCH) return;
     event.preventDefault();
     input?.focus();
   }
@@ -268,7 +271,7 @@
           : undefined}
         autocomplete="off"
         spellcheck="false"
-        aria-keyshortcuts="s"
+        aria-keyshortcuts={ariaKeyShortcuts(FOCUS_SEARCH)}
         onfocus={() => {
           focused = true;
           clearTimeout(blurTimer);
@@ -287,10 +290,10 @@
       {#if !focused && draft === ""}
         <kbd
           class="kbd kbd-xs shrink-0 opacity-60"
-          title="Press S to search"
+          title="Press {shortcutHint(FOCUS_SEARCH)} to search"
           data-testid="scope-bar-shortcut"
         >
-          S
+          {shortcutHint(FOCUS_SEARCH)}
         </kbd>
       {/if}
     </div>

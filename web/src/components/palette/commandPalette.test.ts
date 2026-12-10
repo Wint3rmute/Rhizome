@@ -373,6 +373,30 @@ describe("paletteRows, when the index rejects the query outright", () => {
 });
 
 describe("isPaletteShortcut", () => {
+  // A real KeyboardEvent keeps its fields as prototype getters, not own
+  // properties, so the chord test must read them one by one.
+  it("reads a real event's getter fields", () => {
+    const fields = {
+      key: "k",
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+    };
+    const proto = Object.defineProperties(
+      {},
+      Object.fromEntries(
+        Object.entries(fields).map(([name, value]) => [
+          name,
+          { get: () => value },
+        ]),
+      ),
+    );
+    const event = Object.create(proto) as typeof fields;
+    expect(Object.keys(event)).toEqual([]);
+    expect(isPaletteShortcut(event)).toBe(true);
+  });
+
   const press = (
     key: string,
     mods: Partial<{

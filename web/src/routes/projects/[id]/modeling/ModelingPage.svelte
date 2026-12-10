@@ -12,6 +12,11 @@
   } from "../../../../ViewEditorState.svelte";
   import { clampZoom } from "../../../../zoom";
   import { isSpaceHeld } from "../../../../KeyboardState.svelte";
+  import {
+    isTypingTarget,
+    matchShortcut,
+    shortcutHint,
+  } from "../../../../shortcuts/registry";
   import { SvelteSet } from "svelte/reactivity";
   import { onDestroy, tick, untrack } from "svelte";
   import persisted from "../../../../Persisted.svelte";
@@ -1946,159 +1951,103 @@
   // together. A different page (e.g. the HCL text editor) wants its own,
   // unrelated undo behavior.
   //
-  // The t/b/c/f attribute-cycling shortcuts only fire when no modifier is
-  // held and the user is not typing, so they never trigger while typing in
-  // the inspector or the HCL editor.
-  // Typing guard: canvas shortcuts must not fire while the user is editing
-  // text (inspector inputs, modal fields, search boxes) — otherwise typing
-  // "h" in a component name would hide the node.
-  function isEditableTarget(event: KeyboardEvent): boolean {
-    const el = event.target as HTMLElement | null;
-    if (!el || typeof el.closest !== "function") return false;
-    return (
-      el.closest('input, textarea, select, [contenteditable="true"]') !== null
-    );
-  }
-
-  // Page-level guard for all canvas shortcuts. The old SVG DOM-focus
-  // requirement made shortcuts silently dead unless the SVG itself
-  // held focus — in practice they only worked right after opening the context
-  // menu, which focuses the canvas. Typing, open modals, and modifiers still
-  // opt out.
-  function shortcutsArmed(event: KeyboardEvent): boolean {
-    return (
-      !event.altKey &&
-      !event.shiftKey &&
-      !createModal.open &&
-      !newViewModal.open &&
-      newConnectionRequest === null &&
-      deleteConnectionRequest === null &&
-      !isEditableTarget(event)
-    );
-  }
-
+  // Which key means what lives in the shortcut registry
+  // (src/shortcuts/registry.ts): it owns the guards (not while typing, not
+  // with a dialog open, editing keys frozen while someone else holds the
+  // project) and the selection conditions that split the double meanings —
+  // C/F cycle color/font with a node selected and create/zoom without one,
+  // S makes a view from a selection and toggles snapping without one. This
+  // handler only maps the matched id to its action.
   function onDiagramKeyDown(event: KeyboardEvent) {
-    const primary = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
-
-    if (primary) {
-      // Frozen while someone else holds the project: with nothing editable
-      // there is nothing meaningful to undo or redo (stacks are reset on
-      // lock loss; this covers the no-refusal path that leaves them stale).
-      if (readonly) return;
-      if (key === "z" && !event.shiftKey) {
-        event.preventDefault();
+    const match = matchShortcut(event, "modeling", {
+      typing: isTypingTarget(event.target),
+      dialogOpen:
+        createModal.open ||
+        newViewModal.open ||
+        newConnectionRequest !== null ||
+        deleteConnectionRequest !== null,
+      readonly,
+      selection: {
+        nodes: selected.size,
+        notes: selectedAnnotations.size,
+        primaryNode: primarySelected !== null && primarySelected !== undefined,
+      },
+    });
+    if (match === null || match.id === "modeling.pan") return;
+    event.preventDefault();
+    switch (match.id) {
+      case "modeling.undo":
         void undoDiagramEdit();
-      } else if (key === "y" || (key === "z" && event.shiftKey)) {
-        event.preventDefault();
+        break;
+      case "modeling.redo":
         void redoDiagramEdit();
-      }
-      return;
-    }
-
-    // Attribute cycling: fires anywhere on this page except while typing,
-    // in a modal, or with a modifier held (see shortcutsArmed above). The
-    // arrow-key nudge shares that guard, so the arrows belong to the text
-    // caret (or an open autocomplete) whenever the focus is in a text field.
-    // All of these mutate, so the read-only freeze opts out wholesale —
-    // navigation keys (below) keep their own branch.
-    if (!readonly && shortcutsArmed(event)) {
-      const nudge = NUDGE_DIRECTIONS[key];
-      if (nudge) {
-        event.preventDefault();
-        nudgeSelection(nudge[0], nudge[1]);
-      } else if (key === "t" || key === "b" || key === "c" || key === "f") {
-        event.preventDefault();
-        cycleSelectedAttribute(key);
-      }
-    }
-
-    // Delete key: delete the selection — the selected notes and/or component,
-    // or the selected connection (never part of a mixed selection). Never
-    // fires while typing in the inspector or HCL editor. Frozen while
-    // someone else holds the project.
-    if (
-      !readonly &&
-      deleteConnectionRequest === null &&
-      !isEditableTarget(event) &&
-      (event.key === "Delete" || event.key === "Backspace")
-    ) {
-      event.preventDefault();
-      deleteSelection();
-    }
-
-    // Context-menu shortcuts (global on this page, same guard as above): H hides
-    // the node from this view, O opens docs, V opens (or creates) the node's
-    // detail view, N/C/F/R/G mirror the empty-space menu (note/component/zoom/
-    // reset/grid). The mutating rows (H, S, N, C-create) freeze while someone
-    // else holds the project; O/J/V-jump/F-zoom/R/G are navigation and stay
-    // live. V's create-half is guarded inside handleDetailView, which every
-    // V path (key, middle-click, menu row) funnels through.
-    // C/F double as color/font cycling with a selection — the cycling branch
-    // above already preventDefaulted, so only fire the menu meaning here when
-    // nothing is selected (below, `selected.size === 0`).
-    if (shortcutsArmed(event)) {
-      if (key === "h" || key === "d") {
-        if (readonly) return;
-        event.preventDefault();
+        break;
+      case "modeling.nudge-left":
+        nudgeSelection(-1, 0);
+        break;
+      case "modeling.nudge-right":
+        nudgeSelection(1, 0);
+        break;
+      case "modeling.nudge-up":
+        // The canvas' y axis points down.
+        nudgeSelection(0, -1);
+        break;
+      case "modeling.nudge-down":
+        nudgeSelection(0, 1);
+        break;
+      case "modeling.cycle-alignment":
+        cycleSelectedAttribute("t");
+        break;
+      case "modeling.cycle-border":
+        cycleSelectedAttribute("b");
+        break;
+      case "modeling.cycle-color":
+        cycleSelectedAttribute("c");
+        break;
+      case "modeling.cycle-font":
+        cycleSelectedAttribute("f");
+        break;
+      case "modeling.delete":
+        // The selected notes and/or component, or the selected connection
+        // (never part of a mixed selection).
+        deleteSelection();
+        break;
+      case "modeling.hide":
         void hideSelectedFromView();
-      } else if (key === "o" || key === "j") {
-        event.preventDefault();
+        break;
+      case "modeling.open-docs":
         void handleOpenDocumentation().catch(reportDiagramError);
-      } else if (
-        key === "v" &&
-        primarySelected !== null &&
-        primarySelected !== undefined
-      ) {
-        // The detail view is a per-node thing, so with an empty or multi-node
-        // selection there is nothing for the key to mean.
-        event.preventDefault();
-        void handleDetailView(primarySelected).catch(reportDiagramError);
-      } else if (key === "s") {
-        // `S` doubles as the snap toggle (mirroring how `C`/`F` double as
-        // color/font cycling with a selection): with a selection it means
-        // the context menu's "new view from selection" row; with none it
-        // flips the Snap on/off swap, so one keypress never fires both.
-        if (selected.size > 0 || selectedAnnotations.size > 0) {
-          // Guarded on there being a selection at all, since with none the
-          // key could only write an empty view — the prompt would still
-          // appear, so the guard is the difference between asking a
-          // pointless question and staying quiet.
-          if (readonly) return;
-          event.preventDefault();
-          void handleCreateViewFromSelection();
-        } else {
-          // Pure canvas UI state (like the `G` grid toggle below), not a
-          // model edit, so it stays live while frozen.
-          event.preventDefault();
-          snapEnabled = !snapEnabled;
+        break;
+      case "modeling.detail-view":
+        // Its create-half is guarded inside handleDetailView, which every
+        // V path (key, middle-click, menu row) funnels through.
+        if (primarySelected !== null && primarySelected !== undefined) {
+          void handleDetailView(primarySelected).catch(reportDiagramError);
         }
-      } else if (key === "n") {
-        if (readonly) return;
-        event.preventDefault();
+        break;
+      case "modeling.view-from-selection":
+        void handleCreateViewFromSelection();
+        break;
+      case "modeling.toggle-snap":
+        // Pure canvas UI state (like the grid), not a model edit, so it
+        // stays live while frozen.
+        snapEnabled = !snapEnabled;
+        break;
+      case "modeling.new-note":
         addAnnotationHandler();
-      } else if (key === "c") {
-        // C also cycles color when a node is selected (see above) — only
-        // create a component when nothing is selected, so one keypress never
-        // fires both actions.
-        if (selected.size === 0) {
-          if (readonly) return;
-          event.preventDefault();
-          openCreateComponentModal();
-        }
-      } else if (key === "f") {
-        // Same clash as C: F cycles font with a selection, zooms without one.
-        if (selected.size === 0) {
-          event.preventDefault();
-          zoomToFillExplicit();
-        }
-      } else if (key === "r") {
-        event.preventDefault();
+        break;
+      case "modeling.new-component":
+        openCreateComponentModal();
+        break;
+      case "modeling.zoom-to-fill":
+        zoomToFillExplicit();
+        break;
+      case "modeling.reset-view":
         reset_view(editor_state);
-      } else if (key === "g") {
-        event.preventDefault();
+        break;
+      case "modeling.toggle-grid":
         gridVisible = !gridVisible;
-      }
+        break;
     }
   }
 
@@ -2316,15 +2265,6 @@
   }
   // Tail of the queued t/b/c/f cycle presses (see cycleSelectedAttribute).
   let cycleQueue: Promise<void> = Promise.resolve();
-
-  // Which way each arrow key nudges the selection, as a unit direction in
-  // world coordinates. ArrowUp decreases y: the canvas' y axis points down.
-  const NUDGE_DIRECTIONS: Record<string, [number, number]> = {
-    arrowleft: [-1, 0],
-    arrowright: [1, 0],
-    arrowup: [0, -1],
-    arrowdown: [0, 1],
-  };
 
   // How far one arrow press moves the selection, in world units: the active
   // snap grid while snapping is on (so a keyboard move lands on the same grid
@@ -3066,13 +3006,13 @@
               },
               {
                 label: "Hide from this view",
-                shortcut: "H",
+                shortcut: shortcutHint("modeling.hide"),
                 action: () => void hideSelectedFromView(),
               },
             ]),
         {
           label: "Jump to documentation",
-          shortcut: "O",
+          shortcut: shortcutHint("modeling.open-docs"),
           action: () =>
             void handleOpenDocumentation().catch(reportDiagramError),
         },
@@ -3083,7 +3023,7 @@
                   target.kind === "create"
                     ? "Create a detailed view"
                     : "Jump to detailed view",
-                shortcut: "V",
+                shortcut: shortcutHint("modeling.detail-view"),
                 action: () =>
                   void handleDetailView(index).catch(reportDiagramError),
               },
@@ -3095,7 +3035,7 @@
               {
                 // About the whole selection, not the node under the pointer.
                 label: "Create new view from selection",
-                shortcut: "S",
+                shortcut: shortcutHint("modeling.view-from-selection"),
                 action: () => void handleCreateViewFromSelection(),
               },
             ]),
@@ -3118,7 +3058,7 @@
       items: [
         {
           label: "Delete",
-          shortcut: "Del",
+          shortcut: shortcutHint("modeling.delete"),
           dangerous: true,
           action: () => deleteSelectedAnnotations(),
         },
@@ -3141,7 +3081,7 @@
       items: [
         {
           label: "Hide",
-          shortcut: "Del",
+          shortcut: shortcutHint("modeling.delete"),
           action: () => hideConnection(label),
         },
       ],
@@ -3166,7 +3106,7 @@
           : [
               {
                 label: "New component",
-                shortcut: "C",
+                shortcut: shortcutHint("modeling.new-component"),
                 action: () =>
                   openCreateComponentModal(
                     nodeTopLeftAt(
@@ -3178,23 +3118,23 @@
               },
               {
                 label: "New annotation",
-                shortcut: "N",
+                shortcut: shortcutHint("modeling.new-note"),
                 action: () => addAnnotationHandler(world),
               },
             ]),
         {
           label: "Zoom to fill",
-          shortcut: "F",
+          shortcut: shortcutHint("modeling.zoom-to-fill"),
           action: () => zoomToFillExplicit(),
         },
         {
           label: "Reset view",
-          shortcut: "R",
+          shortcut: shortcutHint("modeling.reset-view"),
           action: () => reset_view(editor_state),
         },
         {
           label: "Toggle grid",
-          shortcut: "G",
+          shortcut: shortcutHint("modeling.toggle-grid"),
           action: () => {
             gridVisible = !gridVisible;
           },

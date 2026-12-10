@@ -6,6 +6,18 @@
   // a callback prop, so it can be rendered standalone (e.g. in a Storybook
   // story) without any of ModelingPage.svelte's canvas/persistence machinery.
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
+  import {
+    ariaKeyShortcuts,
+    shortcutHint,
+  } from "../../../../shortcuts/registry";
+
+  // Hints and aria-keyshortcuts come from the shortcut registry, the same
+  // entries the page's key handler matches on.
+  const SNAP = "modeling.toggle-snap";
+  const COMPONENT = "modeling.new-component";
+  const NOTE = "modeling.new-note";
+  const GRID = "modeling.toggle-grid";
+  const FILL = "modeling.zoom-to-fill";
   interface Props {
     /** Whether snapping is toggled on. Omit for the minimal toolbar (explore/inventory), which hides snap controls. */
     snapEnabled?: boolean;
@@ -59,16 +71,18 @@
       <button
         onclick={() => (snapEnabled = !snapEnabled)}
         class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
-        title="Snap dragging/resizing to a {snapGridSize}-unit grid (S)"
+        title="Snap dragging/resizing to a {snapGridSize}-unit grid ({shortcutHint(
+          SNAP,
+        )})"
         aria-label={snapActive ? "Snap ON" : "Snap OFF"}
         aria-pressed={snapActive}
-        aria-keyshortcuts="s"
+        aria-keyshortcuts={ariaKeyShortcuts(SNAP)}
       >
         <span class="swap swap-rotate {snapActive ? 'swap-active' : ''}">
           <span class="swap-on">Snap On</span>
           <span class="swap-off">Snap Off</span>
         </span>
-        <kbd class="kbd kbd-xs opacity-60">S</kbd>
+        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(SNAP)}</kbd>
       </button>
       <select
         bind:value={snapGridSize}
@@ -86,22 +100,22 @@
       <button
         onclick={onaddcomponent}
         class="btn btn-ghost btn-sm"
-        title="Add a new component to the model (C)"
-        aria-keyshortcuts="c"
+        title="Add a new component to the model ({shortcutHint(COMPONENT)})"
+        aria-keyshortcuts={ariaKeyShortcuts(COMPONENT)}
       >
         + Component
-        <kbd class="kbd kbd-xs opacity-60"> C </kbd>
+        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(COMPONENT)}</kbd>
       </button>
     {/if}
     {#if onaddannotation}
       <button
         onclick={onaddannotation}
         class="btn btn-ghost btn-sm"
-        title="Add a text annotation to the canvas (N)"
-        aria-keyshortcuts="n"
+        title="Add a text annotation to the canvas ({shortcutHint(NOTE)})"
+        aria-keyshortcuts={ariaKeyShortcuts(NOTE)}
       >
         + Note
-        <kbd class="kbd kbd-xs opacity-60"> N </kbd>
+        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(NOTE)}</kbd>
       </button>
     {/if}
   {/if}
@@ -119,24 +133,28 @@
   <button
     onclick={() => (gridVisible = !gridVisible)}
     class="btn btn-sm {gridVisible ? 'btn-primary' : 'btn-ghost'}"
-    title="Toggle background grid visibility - nice for screenshots (G)"
+    title="Toggle background grid visibility - nice for screenshots ({shortcutHint(
+      GRID,
+    )})"
     aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
     aria-pressed={gridVisible}
-    aria-keyshortcuts="g"
+    aria-keyshortcuts={ariaKeyShortcuts(GRID)}
   >
     <span class="swap swap-rotate {gridVisible ? 'swap-active' : ''}">
       <span class="swap-on">Grid On</span>
       <span class="swap-off">Grid Off</span>
     </span>
-    <kbd class="kbd kbd-xs opacity-60"> G </kbd>
+    <kbd class="kbd kbd-xs opacity-60">{shortcutHint(GRID)}</kbd>
   </button>
   <button
     onclick={onzoomtofill}
     class="btn btn-ghost btn-sm"
-    title="Zoom and pan to fit the whole diagram - useful for screenshots (F)"
-    aria-keyshortcuts="f"
+    title="Zoom and pan to fit the whole diagram - useful for screenshots ({shortcutHint(
+      FILL,
+    )})"
+    aria-keyshortcuts={ariaKeyShortcuts(FILL)}
   >
     Zoom to Fill
-    <kbd class="kbd kbd-xs opacity-60"> F </kbd>
+    <kbd class="kbd kbd-xs opacity-60">{shortcutHint(FILL)}</kbd>
   </button>
 </div>
