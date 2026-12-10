@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: let diagrams zoom in up to 1600%
 - **examples**: offer a Homelab example in place of Social Media Platform
 - **web**: keep hand-placed ports in place when resizing a component
 - **web**: reverse a connection's direction from the connection inspector
