@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fix
+
+- **release**: attach the Linux binary before publishing the release
+
 ## 0.19.0 (2026-12-10)
 
 ### Feat
