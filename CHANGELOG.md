@@ -10,6 +10,7 @@
 
 ### Fix
 
+- **web**: show the full definition list when placing an existing component
 - **web**: give all Viewer sliders the same length
 - **web**: draw the grid crosshairs as thin as the grid lines
 - **web**: align the diagram grid and its crosshairs exactly with nodes
