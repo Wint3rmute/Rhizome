@@ -200,7 +200,7 @@ export const EditEndpointPorts: Story = {
     await expect(from.getAllByLabelText("Port name")).toHaveLength(1);
     await expect(from.getByLabelText("Port name")).toHaveValue("pay");
 
-    await userEvent.selectOptions(to.getByLabelText("Port role"), "consumer");
+    await userEvent.selectOptions(to.getByLabelText("Role"), "consumer");
     await expect(args.onupdateport).toHaveBeenCalledWith("to", "pay", {
       role: "consumer",
     });
@@ -208,7 +208,7 @@ export const EditEndpointPorts: Story = {
     await expect(args.onupdateport).toHaveBeenCalledWith("from", "pay", {
       external: true,
     });
-    const protocol = to.getByLabelText("Port protocol");
+    const protocol = to.getByLabelText("Protocol");
     await userEvent.clear(protocol);
     await userEvent.type(protocol, "ach{Tab}");
     await expect(args.onupdateport).toHaveBeenCalledWith("to", "pay", {
@@ -268,7 +268,7 @@ export const Readonly: Story = {
     for (const name of canvas.getAllByLabelText("Port name")) {
       await expect(name).toBeDisabled();
     }
-    for (const protocol of canvas.getAllByLabelText("Port protocol")) {
+    for (const protocol of canvas.getAllByLabelText("Protocol")) {
       await expect(protocol).toBeDisabled();
     }
     // ...while jumping to a realization still works.

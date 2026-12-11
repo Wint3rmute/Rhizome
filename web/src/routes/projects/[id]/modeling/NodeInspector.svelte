@@ -334,7 +334,8 @@
         schemas.
       </p>
     {:else}
-      <div class="space-y-3">
+      <!-- Ports sit flat on the inspector, one hairline between each. -->
+      <div class="divide-y divide-base-300 [&>*]:py-3 [&>*:first-child]:pt-0">
         {#each component.ports as port, portIdx (portIdx)}
           <PortEditor
             {port}

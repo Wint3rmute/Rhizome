@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { builtin } from "../../../../iconHelper";
   import type { PortData } from "../../../../modelView";
@@ -38,6 +39,8 @@
   }: Props = $props();
 
   const closeIcon = builtin("x");
+  // Ties each field label to its control, unique per port on the page.
+  const uid = $props.id();
 
   // Why the name field's value cannot be the port's name. Shown under the
   // field; the value stays so the user can fix it (Escape puts the current
@@ -69,14 +72,15 @@
   }
 </script>
 
-<!-- A fieldset so `readonly` freezes every control at once, like the node
-     inspector's root. -->
+<!-- One flat group, no card: the inspector is the surface, and ports are
+     separated from each other by hairlines in the list around them. A
+     fieldset so `readonly` freezes every control at once. -->
 <fieldset
-  class="card bg-base-200 border border-base-300 p-3 space-y-2 min-w-0"
+  class="min-w-0 m-0 border-0 p-0 space-y-2"
   disabled={readonly}
   data-testid="port-editor"
 >
-  <div class="flex items-center justify-between gap-2">
+  <div class="flex items-center gap-2">
     <input
       type="text"
       value={port.label}
@@ -85,7 +89,7 @@
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") cancelName(e.currentTarget);
       }}
-      class="input input-xs font-semibold flex-1 min-w-0"
+      class="input input-sm font-mono font-semibold flex-1 min-w-0"
       class:input-error={nameError !== null}
       aria-label="Port name"
       aria-invalid={nameError !== null}
@@ -105,7 +109,7 @@
     <span class="shrink-0" title={deleteDisabledReason ?? "Delete port"}>
       <button
         onclick={() => ondelete()}
-        class="btn btn-xs btn-ghost btn-square text-error-ink"
+        class="btn btn-sm btn-ghost btn-square text-error-ink"
         aria-label="Delete port"
         disabled={deleteDisabledReason !== undefined}
       >
@@ -129,30 +133,28 @@
   {/if}
 
   <div class="grid grid-cols-2 gap-2">
-    <div class="form-control">
-      <span class="text-[10px] font-semibold text-base-content/60">
-        Protocol
-      </span>
+    <div class="form-control min-w-0">
+      <FieldLabel for="{uid}-protocol">Protocol</FieldLabel>
       <input
+        id="{uid}-protocol"
         type="text"
         value={port.protocol || ""}
         data-testid="node-inspector-port-protocol"
-        aria-label="Port protocol"
         disabled={port.inferred === true}
         title={port.inferred === true
           ? "Inherited from the delegation target — read-only here."
           : undefined}
         onchange={(e) => onupdate({ protocol: e.currentTarget.value.trim() })}
-        class="input input-xs"
+        class="input input-sm font-mono w-full"
         placeholder="e.g. spi, http"
       />
     </div>
-    <div class="form-control">
-      <span class="text-[10px] font-semibold text-base-content/60"> Role </span>
+    <div class="form-control min-w-0">
+      <FieldLabel for="{uid}-role">Role</FieldLabel>
       <select
+        id="{uid}-role"
         value={port.role || "peer"}
         data-testid="node-inspector-port-role"
-        aria-label="Port role"
         disabled={port.inferred === true}
         title={port.inferred === true
           ? "Inherited from the delegation target — read-only here."
@@ -161,7 +163,7 @@
           onupdate({
             role: e.currentTarget.value as "provider" | "consumer" | "peer",
           })}
-        class="select select-xs"
+        class="select select-sm w-full"
       >
         <option value="provider">Provider</option>
         <option value="consumer">Consumer</option>
@@ -170,13 +172,13 @@
     </div>
   </div>
 
-  <div class="flex items-center gap-4 pt-1">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
     <label class="label cursor-pointer justify-start gap-1.5 p-0">
       <input
         type="checkbox"
         checked={Boolean(port.external)}
         onchange={(e) => onupdate({ external: e.currentTarget.checked })}
-        class="checkbox checkbox-xs checkbox-primary"
+        class="checkbox checkbox-xs"
       />
       <span class="label-text text-xs">External (Boundary)</span>
     </label>

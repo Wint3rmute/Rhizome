@@ -318,27 +318,29 @@
     {/if}
   </div>
 
-  <div class="space-y-2 text-xs font-mono">
-    {#each ends as e (e.end)}
-      <div class="space-y-1" data-testid="connection-{e.end}">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-base-content/60">{e.heading}:</span>
-          {#if e.icon}
-            <Icon
-              icon={e.icon}
-              class="w-3.5 h-3.5 shrink-0 text-base-content/60"
-            />
-          {/if}
-          <span
-            class="font-semibold truncate"
-            data-testid="connection-{e.end}-component"
-          >
-            {e.label}
-          </span>
-        </div>
-        {#if e.port !== undefined}
-          {@const port = e.port}
-          <div class="font-sans">
+  <div class="space-y-3 text-xs">
+    <!-- Each end flat on the inspector, the two split by a hairline: the
+         component, then its port's fields. -->
+    <div class="divide-y divide-base-300 [&>*]:py-3 [&>*:first-child]:pt-0">
+      {#each ends as e (e.end)}
+        <div class="space-y-2" data-testid="connection-{e.end}">
+          <div class="flex items-center gap-1.5 min-w-0 font-mono">
+            <span class="text-base-content/60">{e.heading}:</span>
+            {#if e.icon}
+              <Icon
+                icon={e.icon}
+                class="w-3.5 h-3.5 shrink-0 text-base-content/60"
+              />
+            {/if}
+            <span
+              class="font-semibold truncate"
+              data-testid="connection-{e.end}-component"
+            >
+              {e.label}
+            </span>
+          </div>
+          {#if e.port !== undefined}
+            {@const port = e.port}
             <PortEditor
               {port}
               siblingLabels={e.siblingLabels}
@@ -349,19 +351,19 @@
               ondelete={() => {}}
               deleteDisabledReason="This connection ends on the port. Delete the connection first."
             />
-          </div>
-        {:else if e.portLabel !== undefined}
-          <p class="text-base-content/60">
-            Port <span class="font-semibold">{e.portLabel}</span> is not
-            declared on {e.label}.
-          </p>
-        {:else}
-          <p class="text-base-content/60">
-            Ends on the component itself, not on one of its ports.
-          </p>
-        {/if}
-      </div>
-    {/each}
+          {:else if e.portLabel !== undefined}
+            <p class="text-base-content/60">
+              Port <span class="font-mono font-semibold">{e.portLabel}</span> is
+              not declared on <span class="font-mono">{e.label}</span>.
+            </p>
+          {:else}
+            <p class="text-base-content/60">
+              Ends on the component itself, not on one of its ports.
+            </p>
+          {/if}
+        </div>
+      {/each}
+    </div>
     {#if onreverse !== undefined}
       <button
         class="btn btn-xs btn-outline w-full"
