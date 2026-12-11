@@ -13,7 +13,11 @@
   import { getTransitionMs } from "../../../../TransitionState.svelte";
   import { fitCamera, sceneBounds } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
-  import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
+  import {
+    cinematicCoverRect,
+    DEFAULT_CINEMATIC,
+    type CinematicOptions,
+  } from "./cinematic";
   import type { DiagramNode, DiagramScene } from "./scene";
   import { createDiagramTransition } from "./transition.svelte";
   import {
@@ -81,6 +85,19 @@
   const stage = createDiagramTransition();
   let viewportWidth = $state(0);
   let viewportHeight = $state(0);
+  // Under the cinematic tilt the grid must cover the inverse-projected
+  // viewport, not just the flat viewBox.
+  const gridRect = $derived(
+    cinematicCoverRect(
+      {
+        x: stage.camera.x,
+        y: stage.camera.y,
+        width: Math.max(viewportWidth, 1) / stage.camera.zoom,
+        height: Math.max(viewportHeight, 1) / stage.camera.zoom,
+      },
+      cinematic,
+    ),
+  );
   let presentedKey: string | null = null;
 
   $effect(() => {
@@ -135,10 +152,10 @@
       <rect
         data-testid="diagram-grid"
         fill="url(#{gridFillId})"
-        x={stage.camera.x}
-        y={stage.camera.y}
-        width={Math.max(viewportWidth, 1) / stage.camera.zoom}
-        height={Math.max(viewportHeight, 1) / stage.camera.zoom}
+        x={gridRect.x}
+        y={gridRect.y}
+        width={gridRect.width}
+        height={gridRect.height}
       />
     {/if}
     <DiagramCanvas
