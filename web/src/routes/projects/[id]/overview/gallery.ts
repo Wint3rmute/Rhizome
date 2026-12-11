@@ -16,7 +16,7 @@ export function stepGallery(
 
 /**
  * Whether the gallery advances on its own. It holds while the user has
- * stopped it, while the pointer or keyboard focus is inside it (so a view
+ * stopped it, while the pointer or keyboard focus is on its picture (so a view
  * being read never slides away), under reduced motion (nothing moves by
  * itself), and when there is only one view.
  */
