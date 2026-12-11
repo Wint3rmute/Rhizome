@@ -162,7 +162,11 @@
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import ViewerPanel from "./ViewerPanel.svelte";
-  import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
+  import {
+    cinematicCoverRect,
+    DEFAULT_CINEMATIC,
+    type CinematicOptions,
+  } from "./cinematic";
   import { fitCamera, sceneBounds } from "./blend";
   import {
     buildEditorScene,
@@ -402,6 +406,20 @@
   // Cinematic view state (Viewer section under Filters). One composite
   // object, transient, not persisted.
   let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
+
+  // Under the cinematic tilt the grid must cover the inverse-projected
+  // viewport, not just the flat viewBox.
+  const gridRect = $derived(
+    cinematicCoverRect(
+      {
+        x: editor_state.view.x,
+        y: editor_state.view.y,
+        width: canvas_width / editor_state.view.zoom,
+        height: canvas_height / editor_state.view.zoom,
+      },
+      cinematic,
+    ),
+  );
 
   // The palette's "Toggle cinematic mode" row (project layout) flips the
   // Viewer switch here. Stale requests from a previously open project are
@@ -4921,10 +4939,10 @@
         </defs>
         <rect
           fill={gridVisible ? `url(#${gridFillId})` : "transparent"}
-          x={editor_state.view.x}
-          y={editor_state.view.y}
-          width={canvas_width / editor_state.view.zoom}
-          height={canvas_height / editor_state.view.zoom}
+          x={gridRect.x}
+          y={gridRect.y}
+          width={gridRect.width}
+          height={gridRect.height}
           onmousedown={onCanvasMouseDown}
           ondblclick={onCanvasDblClick}
         />
