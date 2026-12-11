@@ -27,6 +27,17 @@ for (const path of ["/", "/projects"]) {
     await expect(option("Create new empty project")).toBeVisible();
     await expect(option("Create project from example")).toBeVisible();
 
+    // Cycling the theme works without a project and changes the page theme.
+    const theme = () =>
+      page.evaluate(() => document.documentElement.dataset.theme);
+    const before = await theme();
+    await option("Cycle theme").click();
+    await expect.poll(theme).not.toBe(before);
+    await expect(async () => {
+      await page.keyboard.press("Control+k");
+      await expect(palette).toBeVisible({ timeout: 500 });
+    }).toPass();
+
     // The example row opens the example picker.
     await option("Create project from example").click();
     await expect(

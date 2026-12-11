@@ -3,6 +3,7 @@
 // *acted* by the host (see ./ProjectListPaletteHost.svelte), like the
 // project palette's rows.
 import type { PaletteItem } from "../components/palette/commandPalette";
+import { cycleThemeItem } from "./actionItems";
 import { resolveIcon } from "../iconHelper";
 import type { Project } from "../vfs/types";
 
@@ -14,10 +15,12 @@ export function projectListItems(
     onOpen,
     onCreateEmpty,
     onCreateFromExample,
+    onCycleTheme,
   }: {
     onOpen: (project: Project) => void;
     onCreateEmpty: () => void;
     onCreateFromExample: () => void;
+    onCycleTheme: () => void;
   },
 ): PaletteItem[] {
   return [
@@ -47,5 +50,6 @@ export function projectListItems(
       hint: "new project example architecture",
       action: onCreateFromExample,
     },
+    cycleThemeItem(onCycleTheme),
   ];
 }
