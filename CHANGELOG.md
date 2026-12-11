@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: keep the gallery playing while the pointer is over its footer
 - **web**: switch the gallery's cinematic mode with a camera icon button
 - **web**: add a full-screen button to the Overview view gallery
 - **web**: add a cinematic mode switch to the Overview view gallery
