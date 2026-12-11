@@ -15,6 +15,7 @@
 
 ### Fix
 
+- **web**: tint only the inline code in a note on Safari, not the whole note
 - **web**: stop node labels jumping when a view transition starts
 - **web**: show the full definition list when placing an existing component
 - **web**: give all Viewer sliders the same length
