@@ -1,11 +1,10 @@
 import { expect, test } from "./fixtures";
 import { createFromExample, skipTourIfPresent } from "./helpers";
 
-// Snap is a plain toggle now: `S` flips it with nothing selected (with a
-// selection `S` still means "new view from selection", mirroring how `C`
-// and `F` double as cycling keys). Holding Ctrl/Cmd no longer disables
-// snapping temporarily.
-test("s toggles snap, ctrl no longer overrides it", async ({ page }) => {
+// Snap is a plain toggle on the toolbar's swap. `S` has one meaning, "new
+// view from selection", so with nothing selected it leaves snapping alone.
+// Holding Ctrl/Cmd does not disable snapping temporarily either.
+test("the swap toggles snap; S and ctrl leave it alone", async ({ page }) => {
   const id = await createFromExample(
     page,
     /Quadcopter Drone/,
@@ -24,7 +23,10 @@ test("s toggles snap, ctrl no longer overrides it", async ({ page }) => {
   await page.keyboard.up("Control");
 
   await page.keyboard.press("s");
+  await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
+
+  await toolbar.getByRole("button", { name: "Snap ON" }).click();
   await expect(toolbar.getByRole("button", { name: "Snap OFF" })).toBeVisible();
-  await page.keyboard.press("s");
+  await toolbar.getByRole("button", { name: "Snap OFF" }).click();
   await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
 });

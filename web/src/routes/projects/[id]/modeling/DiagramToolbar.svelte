@@ -13,7 +13,6 @@
 
   // Hints and aria-keyshortcuts come from the shortcut registry, the same
   // entries the page's key handler matches on.
-  const SNAP = "modeling.toggle-snap";
   const COMPONENT = "modeling.new-component";
   const NOTE = "modeling.new-note";
   const GRID = "modeling.toggle-grid";
@@ -71,18 +70,14 @@
       <button
         onclick={() => (snapEnabled = !snapEnabled)}
         class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
-        title="Snap dragging/resizing to a {snapGridSize}-unit grid ({shortcutHint(
-          SNAP,
-        )})"
+        title="Snap dragging/resizing to a {snapGridSize}-unit grid"
         aria-label={snapActive ? "Snap ON" : "Snap OFF"}
         aria-pressed={snapActive}
-        aria-keyshortcuts={ariaKeyShortcuts(SNAP)}
       >
         <span class="swap swap-rotate {snapActive ? 'swap-active' : ''}">
           <span class="swap-on">Snap On</span>
           <span class="swap-off">Snap Off</span>
         </span>
-        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(SNAP)}</kbd>
       </button>
       <select
         bind:value={snapGridSize}

@@ -1956,8 +1956,8 @@
   // (src/shortcuts/registry.ts): it owns the guards (not while typing, not
   // with a dialog open, editing keys frozen while someone else holds the
   // project) and the selection conditions that split the double meanings —
-  // C/F cycle color/font with a node selected and create/zoom without one,
-  // S makes a view from a selection and toggles snapping without one. This
+  // C/F cycle color/font with a node selected and create/zoom without one.
+  // This
   // page only supplies one action per Modeling shortcut; the map is typed
   // against the registry, so a missing or misspelt id does not compile.
   const diagramShortcuts: ShortcutHandlers<"modeling"> = {
@@ -1985,11 +1985,6 @@
       void handleDetailView(primarySelected).catch(reportDiagramError);
     },
     "modeling.view-from-selection": () => void handleCreateViewFromSelection(),
-    // Pure canvas UI state (like the grid), not a model edit, so it stays
-    // live while frozen.
-    "modeling.toggle-snap": () => {
-      snapEnabled = !snapEnabled;
-    },
     "modeling.new-note": () => addAnnotationHandler(),
     "modeling.new-component": () => openCreateComponentModal(),
     "modeling.zoom-to-fill": () => zoomToFillExplicit(),
