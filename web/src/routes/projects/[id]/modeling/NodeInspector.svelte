@@ -1,16 +1,12 @@
 <script lang="ts">
   import FieldLabel from "../../../../components/FieldLabel.svelte";
-  import Icon from "../../../../components/Icon.svelte";
-  import { builtin } from "../../../../iconHelper";
-
-  const closeIcon = builtin("x");
   import { resolve } from "$app/paths";
   import type { ComponentPatch } from "../../../../actionLog";
   import { FONT_SIZES, type FontSize, type TextAlign } from "./geometry";
   import type { ComponentData, PortData } from "../../../../modelView";
   import ComponentStyleFields from "../../../../components/ComponentStyleFields.svelte";
   import TagInput from "../../../../components/TagInput.svelte";
-  import { nameProblem } from "../../../../modelNames";
+  import PortEditor from "./PortEditor.svelte";
 
   interface Props {
     componentKey: string;
@@ -146,43 +142,13 @@
     onupdate({ ports: newPorts });
   }
 
-  // The port whose name field holds a value that cannot be its name, and why.
-  // Shown under that field; the value stays so the user can fix it (Escape
-  // puts the current name back).
-  let portNameError = $state<{ index: number; message: string } | null>(null);
-
-  function commitPortName(portIdx: number, input: HTMLInputElement) {
+  // Renames through the model when the component is in it (rewriting the
+  // connections that end on the port), else edits the draft's `ports` list.
+  function renamePort(portIdx: number, newLabel: string) {
     const port = component.ports[portIdx];
     if (port === undefined) return;
-    const name = input.value.trim();
-    if (name === port.label) {
-      input.value = port.label;
-      portNameError = null;
-      return;
-    }
-    const problem = nameProblem(
-      "port",
-      name,
-      component.ports.filter((_, i) => i !== portIdx).map((p) => p.label),
-    );
-    if (problem !== undefined) {
-      portNameError = { index: portIdx, message: problem };
-      return;
-    }
-    portNameError = null;
-    if (onrenameport) {
-      // Show the model's name until it reloads: a refused rename (reported
-      // as a toast) then leaves the field matching the model.
-      input.value = port.label;
-      onrenameport(port.label, name);
-    } else {
-      handleUpdatePort(portIdx, { label: name });
-    }
-  }
-
-  function cancelPortName(portIdx: number, input: HTMLInputElement) {
-    input.value = component.ports[portIdx]?.label ?? input.value;
-    portNameError = null;
+    if (onrenameport) onrenameport(port.label, newLabel);
+    else handleUpdatePort(portIdx, { label: newLabel });
   }
 
   function handleUpdatePort(portIdx: number, patch: Partial<PortData>) {
@@ -370,130 +336,15 @@
     {:else}
       <div class="space-y-3">
         {#each component.ports as port, portIdx (portIdx)}
-          <div class="card bg-base-200 border border-base-300 p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <input
-                type="text"
-                value={port.label}
-                onchange={(e) => commitPortName(portIdx, e.currentTarget)}
-                onkeydown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                  if (e.key === "Escape")
-                    cancelPortName(portIdx, e.currentTarget);
-                }}
-                class="input input-xs font-semibold flex-1"
-                class:input-error={portNameError?.index === portIdx}
-                aria-label="Port name"
-                aria-invalid={portNameError?.index === portIdx}
-                placeholder="Port name"
-              />
-              {#if port.inferred}
-                <span
-                  class="badge badge-ghost badge-xs shrink-0"
-                  title={port.inferredFrom !== undefined
-                    ? `Proxy port: inherits ${port.inferredFrom.owner}/${port.inferredFrom.port}. Edit the terminal port or remove the delegation edge to change it.`
-                    : "Proxy port: inherits its type from the delegation target."}
-                >
-                  proxy
-                </span>
-              {/if}
-              <button
-                onclick={() => handleDeletePort(portIdx)}
-                class="btn btn-xs btn-ghost btn-square text-error-ink"
-                title="Delete port"
-              >
-                <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {#if portNameError?.index === portIdx}
-              <p class="text-xs text-error-ink" data-testid="port-name-error">
-                {portNameError.message}
-              </p>
-            {/if}
-            {#if port.inferred}
-              <p class="text-xs text-base-content/60">
-                Inherits <span class="font-mono">
-                  {port.inferredFrom !== undefined
-                    ? `${port.inferredFrom.owner}/${port.inferredFrom.port}`
-                    : "its delegation target"}
-                </span> — protocol and role are read-only here.
-              </p>
-            {/if}
-
-            <div class="grid grid-cols-2 gap-2">
-              <div class="form-control">
-                <span class="text-[10px] font-semibold text-base-content/60">
-                  Protocol
-                </span>
-                <input
-                  type="text"
-                  value={port.protocol || ""}
-                  data-testid="node-inspector-port-protocol"
-                  disabled={port.inferred === true}
-                  title={port.inferred === true
-                    ? "Inherited from the delegation target — read-only here."
-                    : undefined}
-                  onchange={(e) =>
-                    handleUpdatePort(portIdx, {
-                      protocol: (e.target as HTMLInputElement).value.trim(),
-                    })}
-                  class="input input-xs"
-                  placeholder="e.g. spi, http"
-                />
-              </div>
-              <div class="form-control">
-                <span class="text-[10px] font-semibold text-base-content/60">
-                  Role
-                </span>
-                <select
-                  value={port.role || "peer"}
-                  data-testid="node-inspector-port-role"
-                  disabled={port.inferred === true}
-                  title={port.inferred === true
-                    ? "Inherited from the delegation target — read-only here."
-                    : undefined}
-                  onchange={(e) =>
-                    handleUpdatePort(portIdx, {
-                      role: (e.target as HTMLSelectElement).value as
-                        "provider" | "consumer" | "peer",
-                    })}
-                  class="select select-xs"
-                >
-                  <option value="provider">Provider</option>
-                  <option value="consumer">Consumer</option>
-                  <option value="peer">Peer</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-4 pt-1">
-              <label class="label cursor-pointer justify-start gap-1.5 p-0">
-                <input
-                  type="checkbox"
-                  checked={Boolean(port.external)}
-                  onchange={(e) =>
-                    handleUpdatePort(portIdx, {
-                      external: (e.target as HTMLInputElement).checked,
-                    })}
-                  class="checkbox checkbox-xs checkbox-primary"
-                />
-                <span class="label-text text-xs">External (Boundary)</span>
-              </label>
-
-              <label class="label cursor-pointer justify-start gap-1.5 p-0">
-                <input
-                  type="checkbox"
-                  checked={port.required !== false}
-                  onchange={(e) =>
-                    handleUpdatePort(portIdx, {
-                      required: (e.target as HTMLInputElement).checked,
-                    })}
-                  class="checkbox checkbox-xs"
-                />
-                <span class="label-text text-xs">Required</span>
-              </label>
-            </div>
-          </div>
+          <PortEditor
+            {port}
+            siblingLabels={component.ports
+              .filter((_, i) => i !== portIdx)
+              .map((p) => p.label)}
+            onupdate={(patch) => handleUpdatePort(portIdx, patch)}
+            onrename={(newLabel) => renamePort(portIdx, newLabel)}
+            ondelete={() => handleDeletePort(portIdx)}
+          />
         {/each}
       </div>
     {/if}

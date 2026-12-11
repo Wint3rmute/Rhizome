@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, within } from "storybook/test";
-import type { ConnectionData, ProtocolData } from "../../../../modelView";
+import type {
+  ConnectionData,
+  PortData,
+  ProtocolData,
+} from "../../../../modelView";
 import ConnectionInspector from "./ConnectionInspector.svelte";
 
 const httpRequest: ConnectionData = {
@@ -37,6 +41,18 @@ const payment: ProtocolData = {
   messages: [],
 };
 
+/** The `pay` port both banks declare, plus a second one to rename around. */
+const bankPorts: PortData[] = [
+  {
+    label: "pay",
+    protocol: "payment",
+    role: "peer",
+    external: false,
+    required: true,
+  },
+  { label: "web", protocol: "https", role: "provider", required: true },
+];
+
 const noop = () => {};
 
 const meta = {
@@ -49,6 +65,10 @@ const meta = {
     toLabel: "bank-b",
     fromIcon: "server",
     toIcon: "server",
+    fromPorts: bankPorts,
+    toPorts: bankPorts,
+    onupdateport: noop,
+    onrenameport: noop,
     sharedWithCopies: false,
     protocol: payment,
     protocolReason: undefined,
@@ -156,6 +176,68 @@ export const ReverseDirection: Story = {
 };
 
 /**
+ * Each end shows its component and the port the connection ends on, in the
+ * node inspector's port editor. Edits go to that end's component; the port
+ * cannot be deleted while this connection ends on it.
+ */
+export const EditEndpointPorts: Story = {
+  tags: ["no-vrt"],
+  args: {
+    onupdateport: fn(),
+    onrenameport: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const from = within(canvas.getByTestId("connection-from"));
+    const to = within(canvas.getByTestId("connection-to"));
+    await expect(
+      canvas.getByTestId("connection-from-component"),
+    ).toHaveTextContent("bank-a");
+    await expect(
+      canvas.getByTestId("connection-to-component"),
+    ).toHaveTextContent("bank-b");
+    // Only the port the connection ends on, not every port of the component.
+    await expect(from.getAllByLabelText("Port name")).toHaveLength(1);
+    await expect(from.getByLabelText("Port name")).toHaveValue("pay");
+
+    await userEvent.selectOptions(to.getByLabelText("Port role"), "consumer");
+    await expect(args.onupdateport).toHaveBeenCalledWith("to", "pay", {
+      role: "consumer",
+    });
+    await userEvent.click(from.getByLabelText("External (Boundary)"));
+    await expect(args.onupdateport).toHaveBeenCalledWith("from", "pay", {
+      external: true,
+    });
+    const protocol = to.getByLabelText("Port protocol");
+    await userEvent.clear(protocol);
+    await userEvent.type(protocol, "ach{Tab}");
+    await expect(args.onupdateport).toHaveBeenCalledWith("to", "pay", {
+      protocol: "ach",
+    });
+
+    // A name the component's other port has is refused inline.
+    const name = from.getByLabelText("Port name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "web{Enter}");
+    await expect(from.getByTestId("port-name-error")).toHaveTextContent(
+      "already exists",
+    );
+    await expect(args.onrenameport).not.toHaveBeenCalled();
+    await userEvent.clear(name);
+    await userEvent.type(name, "settle{Enter}");
+    await expect(args.onrenameport).toHaveBeenCalledWith(
+      "from",
+      "pay",
+      "settle",
+    );
+
+    await expect(
+      from.getByRole("button", { name: "Delete port" }),
+    ).toBeDisabled();
+  },
+};
+
+/**
  * Locked by someone else: every editing control is disabled, while
  * navigation (the "Show" row button, the protocol link) stays live.
  */
@@ -183,6 +265,12 @@ export const Readonly: Story = {
       canvas.getByRole("button", { name: "Reverse direction" }),
     ).toBeDisabled();
     await expect(canvas.getByLabelText(/add realization/i)).toBeDisabled();
+    for (const name of canvas.getAllByLabelText("Port name")) {
+      await expect(name).toBeDisabled();
+    }
+    for (const protocol of canvas.getAllByLabelText("Port protocol")) {
+      await expect(protocol).toBeDisabled();
+    }
     // ...while jumping to a realization still works.
     await expect(
       canvas.getByRole("button", { name: /select .* on canvas/i }),
