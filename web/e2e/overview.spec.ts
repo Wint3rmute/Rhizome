@@ -33,11 +33,16 @@ test("overview gallery steps through the views and opens one in Modeling", async
 
   // Autoplay holds while the pointer is on the picture, but keeps running
   // over the footer controls.
+  // (The e2e browser prefers reduced motion, where it never autoplays, so
+  // allow motion for this check and restore it after.)
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const progress = gallery.locator(".gallery-progress");
   await gallery.getByTestId("gallery-stage").hover();
   await expect(progress).toHaveCount(0);
   await gallery.getByTestId("gallery-cinematic-toggle").hover();
   await expect(progress).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(progress).toHaveCount(0);
 
   // Full screen covers the viewport; Escape restores it.
   await gallery.getByTestId("gallery-maximize").click();
