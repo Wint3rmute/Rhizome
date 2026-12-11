@@ -48,6 +48,7 @@
   const nextIcon = builtin("chevron-right");
   const playIcon = builtin("play");
   const pauseIcon = builtin("pause");
+  const cameraIcon = builtin("video");
   const maximizeIcon = builtin("maximize");
   const minimizeIcon = builtin("minimize");
   const openIcon = builtin("square-arrow-up-right");
@@ -296,18 +297,24 @@
           />
         </button>
       {/if}
-      <label
-        class="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs"
+      <button
+        type="button"
+        class="btn btn-sm btn-square ml-auto h-full rounded-none {cinematic.enabled
+          ? 'btn-primary'
+          : 'btn-ghost border-l border-base-300'}"
+        data-testid="gallery-cinematic-toggle"
+        aria-label="Cinematic mode"
+        title="Cinematic mode"
+        aria-pressed={cinematic.enabled}
+        onclick={() => (cinematic.enabled = !cinematic.enabled)}
+        {onkeydown}
       >
-        <span>Cinematic mode</span>
-        <input
-          type="checkbox"
-          class="toggle toggle-sm"
-          data-testid="gallery-cinematic-toggle"
-          bind:checked={cinematic.enabled}
-          {onkeydown}
+        <Icon
+          icon={cameraIcon}
+          strokeWidth={ICON_STROKE_EMPHASIS}
+          class="h-4 w-4"
         />
-      </label>
+      </button>
       <button
         type="button"
         class="btn btn-ghost btn-sm btn-square h-full rounded-none border-x border-base-300"

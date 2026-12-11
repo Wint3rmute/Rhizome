@@ -25,10 +25,10 @@ test("overview gallery steps through the views and opens one in Modeling", async
   await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
 
   // The footer switch tilts the picture into cinematic mode and back.
-  const cinematic = gallery.getByTestId("gallery-cinematic-toggle");
-  await cinematic.check();
+  const cinematic = gallery.getByRole("button", { name: "Cinematic mode" });
+  await cinematic.click();
   await expect(gallery.locator("svg.diagram-cinematic")).toBeVisible();
-  await cinematic.uncheck();
+  await cinematic.click();
   await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
 
   // Full screen covers the viewport; Escape restores it.
