@@ -520,6 +520,7 @@
     <DiagramConnectionLabel
       label={conn.label}
       selected={conn.selected}
+      interactive={edgeInteractive}
       x={labelPoint.x}
       y={labelPoint.y}
     />

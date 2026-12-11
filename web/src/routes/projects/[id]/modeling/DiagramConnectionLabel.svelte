@@ -5,14 +5,19 @@
   // solid fill (primary when selected, base-content otherwise) with
   // background-colored text on top, so the name stays readable over
   // busy canvas geometry. Measures its own text so the box hugs the glyphs.
+  // When `interactive`, the pill takes pointer events, so a click on the
+  // label reaches the edge's handlers like a click on its line does.
   let {
     label,
     selected = false,
+    interactive = false,
     x,
     y,
   }: {
     label: string;
     selected?: boolean;
+    /** Let clicks on the label select its connection. */
+    interactive?: boolean;
     /** Centre of the pill: the midpoint of the connection. */
     x: number;
     y: number;
@@ -53,21 +58,25 @@
   let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
 </script>
 
-<Outline
-  box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
-  fill="var(--surface)"
-  {stroke}
-  style="pointer-events: none"
-/>
-<text
-  bind:this={textEl}
-  {x}
-  y={baselineY}
-  text-anchor="middle"
-  font-size="9"
-  font-family="var(--font-mono)"
-  fill="var(--ink)"
-  style="pointer-events: none; user-select: none"
->
-  {label}
-</text>
+<g data-testid="diagram-connection-label">
+  <Outline
+    box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
+    fill="var(--surface)"
+    {stroke}
+    style={interactive ? undefined : "pointer-events: none"}
+  />
+  <text
+    bind:this={textEl}
+    {x}
+    y={baselineY}
+    text-anchor="middle"
+    font-size="9"
+    font-family="var(--font-mono)"
+    fill="var(--ink)"
+    style={interactive
+      ? "user-select: none"
+      : "pointer-events: none; user-select: none"}
+  >
+    {label}
+  </text>
+</g>
