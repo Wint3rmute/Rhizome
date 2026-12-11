@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: offer Cycle theme in the command palette outside a project
 - **web**: cycle a node's font size with S
 - **web**: lay ports flat in the inspectors instead of boxing each one
 - **web**: edit the ports at both ends of a connection from its inspector
