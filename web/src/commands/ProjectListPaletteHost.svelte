@@ -17,6 +17,7 @@
     listProjectsByRecency,
     openProject,
   } from "../components/projectActions";
+  import { cycleTheme } from "../ThemeState.svelte";
   import type { Project } from "../vfs/types";
   import { projectListItems } from "./projectListItems";
 
@@ -34,6 +35,7 @@
       onOpen: (project) => void openProject(project),
       onCreateEmpty: () => void createEmptyProject(),
       onCreateFromExample: () => (showExamples = true),
+      onCycleTheme: () => cycleTheme(),
     }),
   );
 

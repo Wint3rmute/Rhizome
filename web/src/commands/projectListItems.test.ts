@@ -15,6 +15,7 @@ const rows = (projects: Project[] = []) =>
     onOpen: noop,
     onCreateEmpty: noop,
     onCreateFromExample: noop,
+    onCycleTheme: noop,
   });
 
 describe("projectListItems", () => {
@@ -26,6 +27,7 @@ describe("projectListItems", () => {
       "Open Project: Beta",
       "Create new empty project",
       "Create project from example",
+      "Cycle theme",
     ]);
   });
 
@@ -33,28 +35,36 @@ describe("projectListItems", () => {
     expect(rows().map((i) => i.id)).toEqual([
       "command:project:new",
       "command:project:example",
+      "command:cycle-theme",
     ]);
   });
 
   it("gives every row a distinct id and a group", () => {
     const items = rows([project("a", "Alpha")]);
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
-    expect(items.every((i) => i.group === PROJECTS_GROUP)).toBe(true);
+    expect(
+      items
+        .filter((i) => i.id !== "command:cycle-theme")
+        .every((i) => i.group === PROJECTS_GROUP),
+    ).toBe(true);
   });
 
   it("runs the matching callback", () => {
     const onOpen = vi.fn();
     const onCreateEmpty = vi.fn();
     const onCreateFromExample = vi.fn();
+    const onCycleTheme = vi.fn();
     const alpha = project("a", "Alpha");
     const items = projectListItems([alpha], {
       onOpen,
       onCreateEmpty,
       onCreateFromExample,
+      onCycleTheme,
     });
     items.forEach((i) => i.action?.());
     expect(onOpen).toHaveBeenCalledWith(alpha);
     expect(onCreateEmpty).toHaveBeenCalledOnce();
     expect(onCreateFromExample).toHaveBeenCalledOnce();
+    expect(onCycleTheme).toHaveBeenCalledOnce();
   });
 });

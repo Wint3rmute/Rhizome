@@ -14,6 +14,21 @@ import { resolveIcon } from "../iconHelper";
 
 export const ACTIONS_GROUP = "Actions";
 
+/** The "Cycle theme" row, shared with the palette outside a project. */
+export function cycleThemeItem(onCycleTheme: () => void): PaletteItem {
+  return {
+    id: "command:cycle-theme",
+    label: "Cycle theme",
+    icon: resolveIcon("sun-moon"),
+    group: ACTIONS_GROUP,
+    // "theme" is on screen; the modes and synonyms are not.
+    hint: "dark light netrunner mode appearance theme",
+    action: () => {
+      onCycleTheme();
+    },
+  };
+}
+
 export function actionItems({
   onOpenSettings,
   onShowShortcuts,
@@ -53,17 +68,7 @@ export function actionItems({
         onShowShortcuts();
       },
     },
-    {
-      id: "command:cycle-theme",
-      label: "Cycle theme",
-      icon: resolveIcon("sun-moon"),
-      group: ACTIONS_GROUP,
-      // "theme" is on screen; the modes and synonyms are not.
-      hint: "dark light netrunner mode appearance theme",
-      action: () => {
-        onCycleTheme();
-      },
-    },
+    cycleThemeItem(onCycleTheme),
     {
       id: "command:toggle-diagnostics",
       label: "Toggle diagnostics",
