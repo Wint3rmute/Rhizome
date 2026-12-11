@@ -31,6 +31,17 @@ test("overview gallery steps through the views and opens one in Modeling", async
   await cinematic.uncheck();
   await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
 
+  // Full screen covers the viewport; Escape restores it.
+  await gallery.getByTestId("gallery-maximize").click();
+  const viewport = page.viewportSize();
+  const box = await gallery.boundingBox();
+  expect(box?.width).toBe(viewport?.width);
+  expect(box?.height).toBe(viewport?.height);
+  await page.keyboard.press("Escape");
+  await expect(
+    gallery.getByRole("button", { name: "Full screen" }),
+  ).toBeVisible();
+
   await gallery.getByRole("button", { name: "Next view" }).click();
   await expect(counter).toHaveText(`2 / ${String(total)}`);
   await expect(name).not.toHaveText(first);
