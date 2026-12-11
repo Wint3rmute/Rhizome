@@ -7,6 +7,7 @@
     ANNOTATION_MD_INDENT_PX,
     annotationSvgLines,
   } from "./annotationMarkdown";
+  import { textRunBox } from "./textRunBox";
 
   let {
     text,
@@ -27,7 +28,8 @@
   const lines = $derived(annotationSvgLines(text));
 
   // Inline-code markers, drawn as their own <rect>s because SVG text has no
-  // background box. Boxes are measured from the rendered tspans (getBBox), so
+  // background box. Boxes are measured from the rendered tspans' glyphs
+  // (textRunBox; not getBBox, which WebKit answers with the whole <text>), so
   // they hug whatever font/scale is active — the SVG half of `.inline-code`
   // (app.css). `fill` comes from the same custom property the HTML renderer
   // uses. Padding/radius scale with the annotation so the marker stays put.
@@ -46,15 +48,6 @@
   let codeBoxes = $state<Record<string, CodeBox>>({});
   let textEl = $state<SVGTextElement>();
 
-  // getBBox throws while the note is display:none; treat that as "measure later".
-  function measure(el: SVGGraphicsElement): DOMRect | null {
-    try {
-      return el.getBBox();
-    } catch {
-      return null;
-    }
-  }
-
   $effect(() => {
     const el = textEl;
     if (el === undefined) return;
@@ -65,11 +58,11 @@
       if (line.codeBlock === true) continue;
       for (const [si, span] of line.spans.entries()) {
         if (span.code !== true) continue;
-        const target = el.querySelector<SVGGraphicsElement>(
+        const target = el.querySelector<SVGTextContentElement>(
           `[data-code="${li}-${si}"]`,
         );
         if (target === null) continue;
-        const box = measure(target);
+        const box = textRunBox(target);
         if (box === null) continue;
         const padX = CODE_PAD_X * scale;
         const padY = CODE_PAD_Y * scale;

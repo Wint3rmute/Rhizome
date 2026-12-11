@@ -149,6 +149,12 @@ export const WithAnnotations: Story = {
     );
     await expect(markers.length).toBe(1);
     await expect(markers[0]?.nextElementSibling).toBe(code.closest("text"));
+    // The marker hugs `queue` alone, never the whole note (WebKit's getBBox
+    // on a <tspan> reports the enclosing <text>, which once tinted it all).
+    const marker = markers[0] as SVGRectElement;
+    const note = code.closest("text");
+    if (note === null) throw new Error("code run is outside a <text>");
+    await expect(marker.getBBox().width).toBeLessThan(note.getBBox().width / 2);
   },
 };
 
