@@ -226,3 +226,21 @@ test("a system icon edit rewrites the model, full name and icon only", async ({
   const view = files["views/main.hcl"] ?? "";
   expect(view).not.toContain("Main test system");
 });
+
+test("S cycles the node's font size small to xl and around", async ({
+  page,
+}) => {
+  await openInspector(page, "E2E inspector font size key");
+
+  const sizes = page.getByTestId("font-size");
+  const pressed = async (name: string) =>
+    expect(sizes.getByRole("button", { name, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  await pressed("Medium");
+  for (const next of ["Large", "XL", "Small", "Medium"]) {
+    await page.keyboard.press("s");
+    await pressed(next);
+  }
+});

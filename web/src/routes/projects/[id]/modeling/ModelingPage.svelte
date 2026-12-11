@@ -151,6 +151,7 @@
   import {
     type Box,
     DEFAULT_FONT_SIZE,
+    FONT_SIZES,
     type FontSize,
     type TextAlign,
   } from "./geometry";
@@ -1309,6 +1310,17 @@
     setNodeBox(primarySelected, { fontSize: size });
   }
 
+  // Steps the selected node's label font size small → medium → large → xl →
+  // small (the S shortcut). Starts from the node's current size, so a node
+  // left at the default goes to large.
+  function cycleSelectedFontSize() {
+    if (primarySelected === null || primarySelected === undefined) return;
+    const box = checked[getComponentKey(primarySelected)];
+    if (!box) return;
+    const at = FONT_SIZES.indexOf(box.fontSize ?? DEFAULT_FONT_SIZE);
+    setSelectedFontSize(FONT_SIZES[(at + 1) % FONT_SIZES.length] as FontSize);
+  }
+
   // Places (checks) or unplaces (unchecks) a component on the canvas. This is
   // the single source of truth for the sidebar's checkbox — both the old flat
   // list and the new ComponentHierarchyTree route through it.
@@ -1972,6 +1984,7 @@
     "modeling.cycle-border": () => cycleSelectedAttribute("b"),
     "modeling.cycle-color": () => cycleSelectedAttribute("c"),
     "modeling.cycle-font": () => cycleSelectedAttribute("f"),
+    "modeling.cycle-font-size": () => cycleSelectedFontSize(),
     // The selected notes and/or component, or the selected connection
     // (never part of a mixed selection).
     "modeling.delete": () => deleteSelection(),
@@ -1984,7 +1997,6 @@
       if (primarySelected === null || primarySelected === undefined) return;
       void handleDetailView(primarySelected).catch(reportDiagramError);
     },
-    "modeling.view-from-selection": () => void handleCreateViewFromSelection(),
     "modeling.new-note": () => addAnnotationHandler(),
     "modeling.new-component": () => openCreateComponentModal(),
     "modeling.zoom-to-fill": () => zoomToFillExplicit(),
@@ -3002,7 +3014,6 @@
               {
                 // About the whole selection, not the node under the pointer.
                 label: "Create new view from selection",
-                shortcut: shortcutHint("modeling.view-from-selection"),
                 action: () => void handleCreateViewFromSelection(),
               },
             ]),

@@ -174,10 +174,11 @@ describe("matchShortcut", () => {
     expect(idFor(key("f"), "modeling", { selection: ONE_NODE })).toBe(
       "modeling.cycle-font",
     );
-    // S has one meaning: with nothing selected it does nothing.
+    // S cycles the font size of a selected node; with no node it does nothing.
     expect(idFor(key("s"), "modeling")).toBe(null);
-    expect(idFor(key("s"), "modeling", { selection: ONE_NOTE })).toBe(
-      "modeling.view-from-selection",
+    expect(idFor(key("s"), "modeling", { selection: ONE_NOTE })).toBe(null);
+    expect(idFor(key("s"), "modeling", { selection: ONE_NODE })).toBe(
+      "modeling.cycle-font-size",
     );
   });
 

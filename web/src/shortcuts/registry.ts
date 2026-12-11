@@ -101,10 +101,6 @@ const NO_NODE_SELECTED: Condition = {
   label: "with no node selected",
   test: (s) => s.nodes === 0,
 };
-const ANYTHING_SELECTED: Condition = {
-  label: "with a selection",
-  test: (s) => s.nodes > 0 || s.notes > 0,
-};
 const ONE_NODE_SELECTED: Condition = {
   label: "with one node selected",
   test: (s) => s.primaryNode,
@@ -257,6 +253,15 @@ export const SHORTCUTS = [
     mutates: true,
   },
   {
+    id: "modeling.cycle-font-size",
+    scope: "modeling",
+    section: "Node style",
+    chords: [k("s")],
+    label: "Cycle font size",
+    when: NODE_SELECTED,
+    mutates: true,
+  },
+  {
     id: "modeling.new-component",
     scope: "modeling",
     section: "Create and navigate",
@@ -271,15 +276,6 @@ export const SHORTCUTS = [
     section: "Create and navigate",
     chords: [k("n")],
     label: "New note at the pointer",
-    mutates: true,
-  },
-  {
-    id: "modeling.view-from-selection",
-    scope: "modeling",
-    section: "Create and navigate",
-    chords: [k("s")],
-    label: "Create a new view from the selection",
-    when: ANYTHING_SELECTED,
     mutates: true,
   },
   {
