@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: select a connection by clicking its label on the canvas
 - **web**: drop the duplicate H and J keys and the S snap toggle in Modeling
 - **web**: list every keyboard shortcut on a help page opened with ?
 - **web**: scale node icons with the label font size and animate size changes
