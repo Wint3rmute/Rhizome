@@ -24,6 +24,13 @@ test("overview gallery steps through the views and opens one in Modeling", async
   // Flat 2D, not the cinematic tilt.
   await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
 
+  // The footer switch tilts the picture into cinematic mode and back.
+  const cinematic = gallery.getByTestId("gallery-cinematic-toggle");
+  await cinematic.check();
+  await expect(gallery.locator("svg.diagram-cinematic")).toBeVisible();
+  await cinematic.uncheck();
+  await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
+
   await gallery.getByRole("button", { name: "Next view" }).click();
   await expect(counter).toHaveText(`2 / ${String(total)}`);
   await expect(name).not.toHaveText(first);

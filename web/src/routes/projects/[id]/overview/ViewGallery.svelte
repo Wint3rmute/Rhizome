@@ -20,6 +20,10 @@
   import { builtin, ICON_STROKE_EMPHASIS } from "../../../../iconHelper";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import {
+    DEFAULT_CINEMATIC,
+    type CinematicOptions,
+  } from "../modeling/cinematic";
+  import {
     GALLERY_INTERVAL_MS,
     galleryAutoplays,
     stepGallery,
@@ -51,6 +55,9 @@
   let playing = $state(true);
   let hovered = $state(false);
   let focused = $state(false);
+  // Cinematic mode with the same default perspective as the modeling
+  // Viewer widget. Transient: it resets on reload, like everywhere else.
+  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
 
   // A view list that shrank (a view deleted elsewhere) must not leave the
   // index pointing past its end.
@@ -190,6 +197,7 @@
         {projectId}
         diagramPath={path}
         gridVisible
+        {cinematic}
       />
       {#if autoplaying}
         <!-- Time left on this view: refills for each view and each resume. -->
@@ -276,9 +284,21 @@
           />
         </button>
       {/if}
+      <label
+        class="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs"
+      >
+        <span>Cinematic mode</span>
+        <input
+          type="checkbox"
+          class="toggle toggle-sm"
+          data-testid="gallery-cinematic-toggle"
+          bind:checked={cinematic.enabled}
+          {onkeydown}
+        />
+      </label>
       {#if openHref}
         <a
-          class="btn btn-primary btn-sm ml-auto h-full"
+          class="btn btn-primary btn-sm h-full"
           href={openHref}
           data-testid="gallery-open-view"
           {onkeydown}
