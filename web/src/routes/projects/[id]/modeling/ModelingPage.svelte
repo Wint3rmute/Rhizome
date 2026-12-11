@@ -2634,11 +2634,12 @@
   async function handleRenameSelectedPort(
     label: string,
     newLabel: string,
+    targetKey: string | null = selectedKey,
   ): Promise<void> {
-    if (!selectedKey) return;
-    await runModelLayoutTransaction(`rename port ${selectedKey}/${label}`, {
+    if (!targetKey) return;
+    await runModelLayoutTransaction(`rename port ${targetKey}/${label}`, {
       kind: "rename_port",
-      component: selectedKey,
+      component: targetKey,
       label,
       newLabel,
     });
@@ -3842,6 +3843,10 @@
       toLabel: components[conn.to]?.label ?? toKey,
       fromIcon: fromComponent?.icon ?? undefined,
       toIcon: toComponent?.icon ?? undefined,
+      fromKey,
+      toKey,
+      fromPorts: fromComponent?.ports ?? [],
+      toPorts: toComponent?.ports ?? [],
       sharedWithCopies: !systemLabels.has(connection.ref.scopePath),
       protocol,
       protocolReason,
@@ -3872,6 +3877,28 @@
       label: ref.label,
       patch,
     });
+  }
+
+  // Edits the port at one end of the inspected connection, on the endpoint
+  // component's definition, exactly as the node inspector would. One undo
+  // step; the connection stays selected.
+  async function handleUpdateConnectionPort(
+    end: "from" | "to",
+    label: string,
+    patch: Partial<PortData>,
+  ): Promise<void> {
+    const inspected = selectedConnectionInspector;
+    if (!inspected) return;
+    const key = end === "from" ? inspected.fromKey : inspected.toKey;
+    const ports = end === "from" ? inspected.fromPorts : inspected.toPorts;
+    await handleUpdateSelectedComponent(
+      {
+        ports: ports.map((port) =>
+          port.label === label ? { ...port, ...patch } : port,
+        ),
+      },
+      key,
+    );
   }
 
   // Swaps the inspected connection's `from` and `to` ends (flips the data
@@ -4744,6 +4771,20 @@
           toLabel={selectedConnectionInspector.toLabel}
           fromIcon={selectedConnectionInspector.fromIcon}
           toIcon={selectedConnectionInspector.toIcon}
+          fromPorts={selectedConnectionInspector.fromPorts}
+          toPorts={selectedConnectionInspector.toPorts}
+          onupdateport={(end, label, patch) =>
+            void handleUpdateConnectionPort(end, label, patch).catch(
+              reportDiagramError,
+            )}
+          onrenameport={(end, label, newLabel) =>
+            void handleRenameSelectedPort(
+              label,
+              newLabel,
+              (end === "from"
+                ? selectedConnectionInspector?.fromKey
+                : selectedConnectionInspector?.toKey) ?? null,
+            ).catch(reportDiagramError)}
           sharedWithCopies={selectedConnectionInspector.sharedWithCopies}
           protocol={selectedConnectionInspector.protocol}
           protocolReason={selectedConnectionInspector.protocolReason}

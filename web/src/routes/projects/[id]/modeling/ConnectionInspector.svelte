@@ -6,12 +6,17 @@
     connectionByRef,
     connectionRefKey,
     type ConnectionData,
+    type PortData,
     type ProtocolData,
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { builtin, resolveModelIcon } from "../../../../iconHelper";
   import { nameProblem } from "../../../../modelNames";
   import TagInput from "../../../../components/TagInput.svelte";
+  import PortEditor from "./PortEditor.svelte";
+
+  /** Which end of the connection a port edit is for. */
+  type ConnectionEnd = "from" | "to";
 
   interface Props {
     /** The project the inspector belongs to, for the protocol deep link. */
@@ -26,6 +31,27 @@
     /** Lucide icon names of the endpoint components, drawn before the labels. */
     fromIcon?: string | undefined;
     toIcon?: string | undefined;
+    /**
+     * Every port of the component at each end. The connection's own port is
+     * edited in place; the others are the names it may not take.
+     */
+    fromPorts?: readonly PortData[];
+    toPorts?: readonly PortData[];
+    /**
+     * Writes protocol, role, External or Required of the port at one end.
+     * Absent, the endpoint ports are shown read-only.
+     */
+    onupdateport?: (
+      end: ConnectionEnd,
+      label: string,
+      patch: Partial<PortData>,
+    ) => void;
+    /** Renames the port at one end, rewriting every connection ending on it. */
+    onrenameport?: (
+      end: ConnectionEnd,
+      label: string,
+      newLabel: string,
+    ) => void;
     /**
      * True when the connection lives in a reusable component, so an edit also
      * reaches every copy of it in the instances.
@@ -70,6 +96,10 @@
     toLabel,
     fromIcon = undefined,
     toIcon = undefined,
+    fromPorts = [],
+    toPorts = [],
+    onupdateport = undefined,
+    onrenameport = undefined,
     sharedWithCopies,
     protocol,
     protocolReason,
@@ -199,6 +229,39 @@
 
   const reverseIcon = builtin("arrow-down-up");
 
+  // Each end as the inspector draws it: the component, and the port the
+  // connection ends on (`port` undefined when the component does not declare
+  // it, `portLabel` undefined when the connection ends on the component
+  // itself).
+  let ends = $derived(
+    (
+      [
+        [
+          "from",
+          "From",
+          fromLabel,
+          fromIconData,
+          connection.from_port,
+          fromPorts,
+        ],
+        ["to", "To", toLabel, toIconData, connection.to_port, toPorts],
+      ] as const
+    ).map(([end, heading, label, icon, portLabel, ports]) => ({
+      end,
+      heading,
+      label,
+      icon,
+      portLabel,
+      port:
+        portLabel === undefined
+          ? undefined
+          : ports.find((port) => port.label === portLabel),
+      siblingLabels: ports
+        .map((port) => port.label)
+        .filter((other) => other !== portLabel),
+    })),
+  );
+
   let roleSummary = $derived(
     protocol === undefined || protocol.roles.length === 0
       ? "any"
@@ -256,41 +319,49 @@
   </div>
 
   <div class="space-y-2 text-xs font-mono">
-    <div
-      class="flex items-center justify-between"
-      data-testid="connection-from"
-    >
-      <span class="text-base-content/60">From:</span>
-      <span
-        class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
-      >
-        {#if fromIconData}
-          <Icon
-            icon={fromIconData}
-            class="w-3.5 h-3.5 shrink-0 text-base-content/60"
-          />
+    {#each ends as e (e.end)}
+      <div class="space-y-1" data-testid="connection-{e.end}">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-base-content/60">{e.heading}:</span>
+          {#if e.icon}
+            <Icon
+              icon={e.icon}
+              class="w-3.5 h-3.5 shrink-0 text-base-content/60"
+            />
+          {/if}
+          <span
+            class="font-semibold truncate"
+            data-testid="connection-{e.end}-component"
+          >
+            {e.label}
+          </span>
+        </div>
+        {#if e.port !== undefined}
+          {@const port = e.port}
+          <div class="font-sans">
+            <PortEditor
+              {port}
+              siblingLabels={e.siblingLabels}
+              readonly={readonly || onupdateport === undefined}
+              onupdate={(patch) => onupdateport?.(e.end, port.label, patch)}
+              onrename={(newLabel) =>
+                onrenameport?.(e.end, port.label, newLabel)}
+              ondelete={() => {}}
+              deleteDisabledReason="This connection ends on the port. Delete the connection first."
+            />
+          </div>
+        {:else if e.portLabel !== undefined}
+          <p class="text-base-content/60">
+            Port <span class="font-semibold">{e.portLabel}</span> is not
+            declared on {e.label}.
+          </p>
+        {:else}
+          <p class="text-base-content/60">
+            Ends on the component itself, not on one of its ports.
+          </p>
         {/if}
-        <span class="truncate">
-          {fromLabel}{connection.from_port ? `.${connection.from_port}` : ""}
-        </span>
-      </span>
-    </div>
-    <div class="flex items-center justify-between" data-testid="connection-to">
-      <span class="text-base-content/60">To:</span>
-      <span
-        class="flex items-center gap-1.5 font-semibold truncate max-w-[150px]"
-      >
-        {#if toIconData}
-          <Icon
-            icon={toIconData}
-            class="w-3.5 h-3.5 shrink-0 text-base-content/60"
-          />
-        {/if}
-        <span class="truncate">
-          {toLabel}{connection.to_port ? `.${connection.to_port}` : ""}
-        </span>
-      </span>
-    </div>
+      </div>
+    {/each}
     {#if onreverse !== undefined}
       <button
         class="btn btn-xs btn-outline w-full"
