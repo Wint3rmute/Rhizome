@@ -5,8 +5,8 @@
   // Prev/next and play/pause move it by hand, and "Open view" takes the
   // shown view to Modeling.
   //
-  // It holds while the pointer or keyboard focus is inside, so a view being
-  // read never slides away, and never cycles on its own under reduced
+  // It holds while the pointer or keyboard focus is on the picture (not the
+  // footer controls), so a view being read never slides away, and never cycles on its own under reduced
   // motion (see `galleryAutoplays`).
   import { resolve } from "$app/paths";
   import { prefersReducedMotion } from "svelte/motion";
@@ -163,15 +163,6 @@
   aria-roledescription="carousel"
   aria-label="View gallery"
   data-testid="overview-gallery"
-  onpointerenter={() => (hovered = true)}
-  onpointerleave={() => (hovered = false)}
-  onfocusin={() => (focused = true)}
-  onfocusout={(event) => {
-    const next = event.relatedTarget;
-    if (!(next instanceof Node && event.currentTarget.contains(next))) {
-      focused = false;
-    }
-  }}
 >
   <header
     class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
@@ -198,6 +189,16 @@
 
   <div
     class="relative flex min-h-0 flex-1 overflow-hidden bg-base-200"
+    data-testid="gallery-stage"
+    onpointerenter={() => (hovered = true)}
+    onpointerleave={() => (hovered = false)}
+    onfocusin={() => (focused = true)}
+    onfocusout={(event) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node && event.currentTarget.contains(next))) {
+        focused = false;
+      }
+    }}
     bind:clientWidth={stageWidth}
     bind:clientHeight={stageHeight}
     role="group"
