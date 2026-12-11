@@ -1,7 +1,7 @@
 project {
   name    = "homelab"
   full_name   = "Homelab"
-  description = "Self-hosted servers, router and laptop linked over a WireGuard VPN"
+  description = "Model of my personal homelab"
   version = "0.1.0"
   authors = ["rhizome-examples"]
 }
