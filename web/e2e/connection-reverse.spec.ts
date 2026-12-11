@@ -133,7 +133,7 @@ test("the connection inspector edits the ports at both ends", async ({
   const inspector = page.getByTestId("connection-inspector");
   const to = inspector.getByTestId("connection-to");
 
-  await to.getByLabel("Port role").selectOption("consumer");
+  await to.getByLabel("Role", { exact: true }).selectOption("consumer");
   await expect
     .poll(() => modelFile(page))
     .toMatch(/port "in" \{\s*role\s*= "consumer"/);
