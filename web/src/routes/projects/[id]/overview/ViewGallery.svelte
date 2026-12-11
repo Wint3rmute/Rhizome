@@ -48,6 +48,8 @@
   const nextIcon = builtin("chevron-right");
   const playIcon = builtin("play");
   const pauseIcon = builtin("pause");
+  const maximizeIcon = builtin("maximize");
+  const minimizeIcon = builtin("minimize");
   const openIcon = builtin("square-arrow-up-right");
   const emptyIcon = builtin("layers");
 
@@ -55,6 +57,8 @@
   let playing = $state(true);
   let hovered = $state(false);
   let focused = $state(false);
+  // Fills the window over the page; Escape or the same button restores it.
+  let maximized = $state(false);
   // Cinematic mode with the same default perspective as the modeling
   // Viewer widget. Transient: it resets on reload, like everywhere else.
   let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
@@ -145,8 +149,16 @@
   );
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (maximized && event.key === "Escape") maximized = false;
+  }}
+/>
+
 <section
-  class="card flex min-h-[26rem] flex-1 flex-col overflow-hidden"
+  class="card flex flex-col overflow-hidden {maximized
+    ? 'fixed inset-0 z-50 rounded-none bg-base-100'
+    : 'min-h-[26rem] flex-1'}"
   aria-roledescription="carousel"
   aria-label="View gallery"
   data-testid="overview-gallery"
@@ -296,6 +308,22 @@
           {onkeydown}
         />
       </label>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-square h-full rounded-none border-x border-base-300"
+        data-testid="gallery-maximize"
+        aria-label={maximized ? "Exit full screen" : "Full screen"}
+        title={maximized ? "Exit full screen (Esc)" : "Full screen"}
+        aria-pressed={maximized}
+        onclick={() => (maximized = !maximized)}
+        {onkeydown}
+      >
+        <Icon
+          icon={maximized ? minimizeIcon : maximizeIcon}
+          strokeWidth={ICON_STROKE_EMPHASIS}
+          class="h-4 w-4"
+        />
+      </button>
       {#if openHref}
         <a
           class="btn btn-primary btn-sm h-full"
