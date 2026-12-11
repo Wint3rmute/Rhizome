@@ -59,7 +59,7 @@ test("component right-click shows menu; Hide removes from view, keeps model", as
   await expect(
     menu.getByRole("menuitem", { name: /create a detailed view/i }),
   ).toBeVisible();
-  await expect(menu.locator("kbd", { hasText: "H" })).toBeVisible();
+  await expect(menu.locator("kbd", { hasText: "D" })).toBeVisible();
 
   await expect(
     menu.getByRole("menuitem", { name: /new child component/i }),

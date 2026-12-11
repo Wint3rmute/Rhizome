@@ -174,17 +174,20 @@ describe("matchShortcut", () => {
     expect(idFor(key("f"), "modeling", { selection: ONE_NODE })).toBe(
       "modeling.cycle-font",
     );
-    expect(idFor(key("s"), "modeling")).toBe("modeling.toggle-snap");
+    // S has one meaning: with nothing selected it does nothing.
+    expect(idFor(key("s"), "modeling")).toBe(null);
     expect(idFor(key("s"), "modeling", { selection: ONE_NOTE })).toBe(
       "modeling.view-from-selection",
     );
   });
 
-  it("keeps the hidden aliases D and J", () => {
+  it("hides with D and opens docs with O, with no H or J duplicates", () => {
     expect(idFor(key("d"), "modeling", { selection: ONE_NODE })).toBe(
       "modeling.hide",
     );
-    expect(idFor(key("j"), "modeling")).toBe("modeling.open-docs");
+    expect(idFor(key("h"), "modeling", { selection: ONE_NODE })).toBe(null);
+    expect(idFor(key("o"), "modeling")).toBe("modeling.open-docs");
+    expect(idFor(key("j"), "modeling")).toBe(null);
   });
 
   it("opens the detail view only with one node selected", () => {
@@ -202,18 +205,18 @@ describe("matchShortcut", () => {
     expect(idFor(key("z", { ctrlKey: true }), "modeling", frozen)).toBe(null);
     expect(idFor(key("r"), "modeling", frozen)).toBe("modeling.reset-view");
     expect(idFor(key("o"), "modeling", frozen)).toBe("modeling.open-docs");
-    expect(idFor(key("s"), "modeling", { readonly: true })).toBe(
-      "modeling.toggle-snap",
+    expect(idFor(key("g"), "modeling", { readonly: true })).toBe(
+      "modeling.toggle-grid",
     );
   });
 
   it("ignores canvas keys while typing or with a dialog open", () => {
-    expect(idFor(key("h"), "modeling", { typing: true })).toBe(null);
+    expect(idFor(key("g"), "modeling", { typing: true })).toBe(null);
     expect(idFor(key("Backspace"), "modeling", { dialogOpen: true })).toBe(
       null,
     );
-    expect(idFor(key("h", { shiftKey: true }), "modeling")).toBe(null);
-    expect(idFor(key("h", { altKey: true }), "modeling")).toBe(null);
+    expect(idFor(key("g", { shiftKey: true }), "modeling")).toBe(null);
+    expect(idFor(key("g", { altKey: true }), "modeling")).toBe(null);
   });
 
   it("routes Modeling undo and redo even from a field", () => {
@@ -261,7 +264,7 @@ describe("formatChord", () => {
   });
 
   it("gives the primary chord as the hint", () => {
-    expect(shortcutHint("modeling.hide")).toBe("H");
+    expect(shortcutHint("modeling.hide")).toBe("D");
     expect(shortcutHint("modeling.delete")).toBe("Del");
     expect(shortcutHint("palette.open", "Macintosh")).toBe("⌘K");
   });

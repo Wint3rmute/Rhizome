@@ -105,10 +105,6 @@ const ANYTHING_SELECTED: Condition = {
   label: "with a selection",
   test: (s) => s.nodes > 0 || s.notes > 0,
 };
-const NOTHING_SELECTED: Condition = {
-  label: "with nothing selected",
-  test: (s) => s.nodes === 0 && s.notes === 0,
-};
 const ONE_NODE_SELECTED: Condition = {
   label: "with one node selected",
   test: (s) => s.primaryNode,
@@ -202,7 +198,7 @@ export const SHORTCUTS = [
     id: "modeling.hide",
     scope: "modeling",
     section: "Editing",
-    chords: [k("h"), k("d")],
+    chords: [k("d")],
     label: "Hide the node from this view",
     when: NODE_SELECTED,
     mutates: true,
@@ -211,7 +207,7 @@ export const SHORTCUTS = [
     id: "modeling.open-docs",
     scope: "modeling",
     section: "Create and navigate",
-    chords: [k("o"), k("j")],
+    chords: [k("o")],
     label: "Jump to documentation",
   },
   {
@@ -285,14 +281,6 @@ export const SHORTCUTS = [
     label: "Create a new view from the selection",
     when: ANYTHING_SELECTED,
     mutates: true,
-  },
-  {
-    id: "modeling.toggle-snap",
-    scope: "modeling",
-    section: "Canvas",
-    chords: [k("s")],
-    label: "Toggle snapping",
-    when: NOTHING_SELECTED,
   },
   {
     id: "modeling.zoom-to-fill",

@@ -38,8 +38,8 @@ export const Open: Story = {
   },
 };
 
-// The page is generated from the registry: every shortcut gets a row, hidden
-// aliases (D for hide, J for docs) included.
+// The page is generated from the registry: every shortcut gets a row, its
+// aliases included.
 export const ListsEveryShortcut: Story = {
   tags: ["no-vrt"],
   args: {
@@ -55,8 +55,12 @@ export const ListsEveryShortcut: Story = {
         shortcut.id,
       ).not.toBeNull();
     }
-    await expect(keysOf(modal, "modeling.hide")).toEqual(["H", "D"]);
-    await expect(keysOf(modal, "modeling.open-docs")).toEqual(["O", "J"]);
+    await expect(keysOf(modal, "modeling.delete")).toEqual([
+      "Del",
+      "Backspace",
+    ]);
+    await expect(keysOf(modal, "modeling.hide")).toEqual(["D"]);
+    await expect(keysOf(modal, "modeling.open-docs")).toEqual(["O"]);
     await expect(keysOf(modal, "palette.open")).toEqual(["Ctrl+K"]);
   },
 };

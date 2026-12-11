@@ -38,7 +38,7 @@
     "Define a library part once as top-level `component “label”`, then reuse it with `instance “local-name” { source = “label” }` — `source` must be the only attribute.",
     "In **Modeling**, **+ Component** → **Use Existing Component** places an instance of a reusable definition instead of inventing a new one.",
     "Reporting a **Modeling** bug? Click “**Copy Debug Info**” in the toolbar to export your session as a replayable test for the issue.",
-    `Snapping is on by default — press ${key("modeling.toggle-snap")} with nothing selected to toggle it; the grid reads faint every 10 units, medium every 100, bold every 1000.`,
+    "Snapping is on by default — turn it off with the **Snap** on/off swap in the toolbar; the grid reads faint every 10 units, medium every 100, bold every 1000.",
     "In the **Modeling** page, you can pick a snap grid size (`10`/`20`/`50`/`100`) next to **Snap**; to place components more precisely.",
     "Hold `Shift` and click nodes to build a multi-selection, then drag to move the whole group at once.",
     `With a component selected, press ${(
