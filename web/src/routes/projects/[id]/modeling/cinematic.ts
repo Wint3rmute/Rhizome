@@ -65,3 +65,71 @@ export function slabOffset(
   const rad = (spinDeg * Math.PI) / 180;
   return { x: depthPx * Math.sin(rad), y: depthPx * Math.cos(rad) };
 }
+
+/** Axis-aligned rectangle in diagram (world) coordinates. */
+export interface WorldRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Smallest foreshorten factor we invert, so a near edge-on tilt stays finite. */
+const MIN_FORESHORTEN = 0.05;
+
+/**
+ * The world rectangle the background grid must fill so it still covers the
+ * whole viewport under the cinematic transform.
+ *
+ * The tilt rotates the whole <svg> about its centre (`rotateX · rotateZ ·
+ * scale`, no perspective), so on screen the flat viewBox becomes a rotated,
+ * foreshortened parallelogram and a grid sized to the viewBox leaves the
+ * corners of the viewport empty. The screen is the viewBox through an
+ * affine map, so we push the four viewport corners back through its inverse
+ * onto the diagram plane and return their bounding box. With the mode off
+ * (or an identity tilt) this is exactly the viewBox rect.
+ */
+export function cinematicCoverRect(
+  view: WorldRect,
+  options: Pick<CinematicOptions, "enabled" | "rotateX" | "rotateZ" | "scale">,
+): WorldRect {
+  if (!options.enabled) return view;
+  const rx = (options.rotateX * Math.PI) / 180;
+  const rz = (options.rotateZ * Math.PI) / 180;
+  const foreshorten = Math.max(Math.abs(Math.cos(rx)), MIN_FORESHORTEN);
+  const scale = Math.max(Math.abs(options.scale), 0.01);
+  const cos = Math.cos(rz);
+  const sin = Math.sin(rz);
+  const cx = view.x + view.width / 2;
+  const cy = view.y + view.height / 2;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const hw = view.width / 2;
+  const hh = view.height / 2;
+  const corners: { sx: number; sy: number }[] = [
+    { sx: -hw, sy: -hh },
+    { sx: hw, sy: -hh },
+    { sx: hw, sy: hh },
+    { sx: -hw, sy: hh },
+  ];
+  for (const { sx, sy } of corners) {
+    // Forward map is screen = scale · diag(1, foreshorten) · Rz(world).
+    const ux = sx / scale;
+    const uy = sy / scale / foreshorten;
+    // Rz⁻¹
+    const wx = ux * cos + uy * sin;
+    const wy = -ux * sin + uy * cos;
+    minX = Math.min(minX, wx);
+    maxX = Math.max(maxX, wx);
+    minY = Math.min(minY, wy);
+    maxY = Math.max(maxY, wy);
+  }
+  // Never shrink below the flat viewBox (large scale / odd angles).
+  const x0 = Math.min(cx + minX, view.x);
+  const y0 = Math.min(cy + minY, view.y);
+  const x1 = Math.max(cx + maxX, view.x + view.width);
+  const y1 = Math.max(cy + maxY, view.y + view.height);
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
