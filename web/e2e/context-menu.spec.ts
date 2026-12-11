@@ -275,33 +275,30 @@ test("the new-view row copies the selection into a new view and moves there", as
   await expect(canvas.getByText("e2e-leave-out")).toHaveCount(0);
 });
 
-test("S does the same from the keyboard", async ({ page }) => {
-  const id = await openDiagram(page, "E2E view from selection by keyboard");
+test("S no longer creates a view: the menu row has no shortcut", async ({
+  page,
+}) => {
+  const id = await openDiagram(page, "E2E view from selection no key");
   const canvas = page.getByTestId("diagram-canvas");
+  const menu = page.getByTestId("context-menu");
   await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
   page.removeAllListeners("dialog");
-
-  // With nothing selected there is no view to cut, so the key must not ask
-  // for a name — asserting no prompt at all, since a dismissed one would
-  // leave the URL looking exactly as it should.
   let prompted = false;
   page.on("dialog", (dialog) => {
     prompted = true;
     void dialog.dismiss();
   });
+  await selectTwoComponents(page, canvas);
   await page.keyboard.press("s");
   expect(prompted).toBe(false);
+  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
 
-  await selectTwoComponents(page, canvas);
-  page.removeAllListeners("dialog");
-
-  page.once("dialog", (dialog) => void dialog.accept("by-key"));
-  await page.keyboard.press("s");
-
-  await expect(page).toHaveURL(`/projects/${id}/modeling/by-key.hcl`);
-  await expect(canvas.getByText("e2e-pick-a").first()).toBeVisible();
-  await expect(canvas.getByText("e2e-pick-b").first()).toBeVisible();
-  await expect(canvas.getByText("e2e-leave-out")).toHaveCount(0);
+  await rightClickAt(page, canvas.getByText("e2e-pick-a").first());
+  const row = menu.getByRole("menuitem", {
+    name: /create new view from selection/i,
+  });
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/\bS$/);
 });
 
 test("an annotation in the selection comes across into the new view", async ({
