@@ -26,6 +26,9 @@ pub mod mcp;
 /// The generated `/llms.txt` index for LLM clients.
 pub mod llms;
 
+/// The generated `/.well-known/ard.json` agentic resource discovery manifest.
+pub mod ard;
+
 /// Filesystem persistence for the VFS API: one directory per project.
 pub mod storage;
 
