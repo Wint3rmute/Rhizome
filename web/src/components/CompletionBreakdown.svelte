@@ -71,7 +71,7 @@
   <header
     class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
   >
-    <h2 id="completion-title" class="font-mono text-xs font-medium">
+    <h2 id="completion-title" class="text-[15px] leading-[22px] font-semibold">
       Completion breakdown
     </h2>
   </header>
