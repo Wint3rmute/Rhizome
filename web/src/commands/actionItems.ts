@@ -5,7 +5,7 @@
 // Opening the settings modal and the keyboard shortcuts help (both owned by
 // the navbar, reached via ./settingsRequest and ./shortcutsHelpRequest), cycling the theme (via ThemeState) and expanding or
 // collapsing the status bar's diagnostics panel (via
-// ./diagnosticsPanelRequest), plus the
+// ./diagnosticsPanelRequest), exporting the project as a zip, plus the
 // modeling-only cinematic toggle. Rows are built here and *acted* by the
 // host — `actionItems` takes the callbacks, because each of them needs a
 // live component graph.
@@ -35,6 +35,7 @@ export function actionItems({
   onCycleTheme,
   onToggleDiagnostics,
   onToggleCinematic,
+  onExportProject,
 }: {
   onOpenSettings: () => void;
   /** Opens the keyboard shortcuts help (owned by the navbar). */
@@ -44,6 +45,8 @@ export function actionItems({
   /** Offered only on the modeling page, where the state lives. Omit
    * everywhere else and the row stays out of the palette. */
   onToggleCinematic?: (() => void) | undefined;
+  /** Downloads the open project's files as a zip. */
+  onExportProject?: (() => void) | undefined;
 }): PaletteItem[] {
   return [
     {
@@ -81,6 +84,20 @@ export function actionItems({
         onToggleDiagnostics();
       },
     },
+    ...(onExportProject !== undefined
+      ? [
+          {
+            id: "command:export-project",
+            label: "Export project as zip",
+            icon: resolveIcon("download"),
+            group: ACTIONS_GROUP,
+            hint: "download save files archive backup",
+            action: () => {
+              onExportProject();
+            },
+          },
+        ]
+      : []),
     ...(onToggleCinematic !== undefined
       ? [
           {

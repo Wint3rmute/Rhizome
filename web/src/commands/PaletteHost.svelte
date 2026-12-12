@@ -21,6 +21,7 @@
   import { getProjectModel } from "../ProjectModel.svelte";
   import { cycleTheme } from "../ThemeState.svelte";
   import type { Dirent } from "../vfs/fs";
+  import { exportProject } from "../components/projectActions";
   import { actionItems } from "./actionItems";
   import { requestCinematicToggle } from "./cinematicRequest.svelte";
   import { commandItems, projectsListItem } from "./commandItems";
@@ -85,6 +86,7 @@
       onShowShortcuts: () => requestShortcutsHelp(),
       onCycleTheme: () => cycleTheme(),
       onToggleDiagnostics: () => requestDiagnosticsPanelToggle(),
+      onExportProject: () => void exportProject(projectId),
       onToggleCinematic: onModelingPage
         ? () => requestCinematicToggle(projectId)
         : undefined,
