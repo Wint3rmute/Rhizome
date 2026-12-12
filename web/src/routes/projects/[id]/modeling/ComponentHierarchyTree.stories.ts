@@ -216,7 +216,8 @@ export const ColoredIcons: Story = {
   play: async ({ canvasElement }) => {
     const icons = within(canvasElement).getAllByTestId("modeling-tree-icon");
     await expect(icons).toHaveLength(3);
-    await expect(icons[0]).toHaveStyle({ color: "var(--red)" });
+    // Inline style, not computed: the colour is a CSS variable reference.
+    await expect(icons[0]?.getAttribute("style")).toContain("var(--red)");
     await expect(icons[2]).not.toHaveAttribute("style");
   },
 };
