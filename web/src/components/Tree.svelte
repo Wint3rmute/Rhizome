@@ -129,7 +129,7 @@
       </button>
 
       {#if rowTail}
-        <span class="hidden shrink-0 gap-1 group-hover/row:flex">
+        <span class="flex shrink-0 gap-0.5">
           {@render rowTail(entry)}
         </span>
       {/if}

@@ -2,6 +2,7 @@
   // The ICD table: one row per outward-facing interface of the scope. A row
   // expands in place to its wiring, its warnings and the messages of its
   // protocol, so nothing here sends the reader to another page.
+  import Tag from "../../../../components/Tag.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { ResolvedPathname } from "$app/types";
   import {
@@ -204,7 +205,7 @@
             <td>
               <div class="flex flex-wrap gap-1">
                 {#each row.tags as tag (tag)}
-                  <span class="badge badge-sm">{tag}</span>
+                  <Tag>{tag}</Tag>
                 {/each}
               </div>
             </td>

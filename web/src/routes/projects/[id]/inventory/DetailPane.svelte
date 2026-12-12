@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tag from "../../../../components/Tag.svelte";
   import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
   import TabBar from "../../../../components/TabBar.svelte";
 
@@ -496,14 +497,16 @@
                   <td class="font-medium">
                     {port.label}
                     {#if port.inferred}
-                      <span
-                        class="badge badge-ghost badge-xs ml-1"
+                      <Tag
+                        size="xs"
+                        tone="quiet"
+                        class="ml-1"
                         title={port.inferredFrom !== undefined
                           ? `Proxy port: inherits ${port.inferredFrom.owner}/${port.inferredFrom.port}.`
                           : "Proxy port: inherits its type from the delegation target."}
                       >
                         proxy
-                      </span>
+                      </Tag>
                     {/if}
                   </td>
                   <td>{port.protocol || "—"}</td>
@@ -537,9 +540,7 @@
             {:else}
               <div class="flex flex-wrap gap-1">
                 {#each flattenTags(definition) as tag (tag)}
-                  <span class="badge badge-ghost badge-sm">
-                    {tag}
-                  </span>
+                  <Tag>{tag}</Tag>
                 {/each}
               </div>
             {/if}

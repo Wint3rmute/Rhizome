@@ -4,6 +4,7 @@
   // removes one. Every change reports the whole new list through `onchange`.
   // The caller renders the label and points it at `id`.
   import SuggestionPopup from "./SuggestionPopup.svelte";
+  import Tag from "./Tag.svelte";
   import { addTags, removeTag } from "./tagInput";
 
   interface Props {
@@ -127,18 +128,14 @@
   {#if tags.length > 0}
     <div class="flex flex-wrap gap-1 items-center">
       {#each tags as tag (tag)}
-        <span class="badge badge-sm gap-1" data-testid="tag-chip">
+        <Tag
+          data-testid="tag-chip"
+          removeLabel={`Remove tag ${tag}`}
+          {disabled}
+          onremove={() => onchange(removeTag(tags, tag))}
+        >
           {tag}
-          <button
-            type="button"
-            class="cursor-pointer"
-            aria-label={`Remove tag ${tag}`}
-            {disabled}
-            onclick={() => onchange(removeTag(tags, tag))}
-          >
-            ✕
-          </button>
-        </span>
+        </Tag>
       {/each}
     </div>
   {/if}

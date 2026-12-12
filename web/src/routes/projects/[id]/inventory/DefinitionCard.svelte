@@ -3,6 +3,8 @@
   // + level badges, and a short full name. Purely presentational. A
   // component without an icon shows the `package` placeholder, as an unknown
   // icon name does.
+  import Tag from "../../../../components/Tag.svelte";
+  import StatusBadge from "../../../../components/StatusBadge.svelte";
   import {
     builtin,
     resolveModelIcon,
@@ -34,12 +36,12 @@
   let depth = $derived(definitionDepth(definition));
   let badge = $derived(completionBadge(definition));
 
-  let badgeClass = $derived(
+  let badgeStatus = $derived(
     badge.kind === "specified"
-      ? "badge-success"
+      ? ("success" as const)
       : badge.kind === "partial"
-        ? "badge-warning"
-        : "badge-ghost",
+        ? ("warning" as const)
+        : ("neutral" as const),
   );
   let badgeText = $derived(
     badge.kind === "draft" ? "Draft" : `${badge.percent}% Specified`,
@@ -55,11 +57,9 @@
   onclick={() => onselect?.(definition.label)}
 >
   {#snippet badges()}
-    <span class="badge {badgeClass} badge-sm badge-soft font-medium">
-      {badgeText}
-    </span>
+    <StatusBadge status={badgeStatus} quiet>{badgeText}</StatusBadge>
     {#if showLevel}
-      <span class="badge badge-ghost badge-sm">L{depth}</span>
+      <Tag tone="quiet">L{depth}</Tag>
     {/if}
   {/snippet}
 </InventoryCard>

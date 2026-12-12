@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
   import TabBar from "../../../../components/TabBar.svelte";
   import { builtin } from "../../../../iconHelper";
@@ -358,15 +358,12 @@
                   class="flex items-center justify-between gap-2 border border-base-300 bg-base-200 px-2 py-1"
                 >
                   <span class="font-mono text-sm">{label}</span>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-ghost btn-square text-error-ink"
-                    aria-label="Remove {label}"
-                    title="Remove {label}"
+                  <IconButton
+                    icon={closeIcon}
+                    label="Remove {label}"
+                    tone="danger"
                     onclick={() => void removeCarried(label)}
-                  >
-                    <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-                  </button>
+                  />
                 </li>
               {/each}
             </ul>

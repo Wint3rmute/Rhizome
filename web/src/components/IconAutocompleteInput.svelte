@@ -1,6 +1,7 @@
 <script lang="ts">
   const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
+  import IconButton from "./IconButton.svelte";
   import SuggestionPopup from "./SuggestionPopup.svelte";
   import { resolveModelIcon, searchIcons, builtin } from "../iconHelper";
 
@@ -189,14 +190,12 @@
       />
 
       {#if value}
-        <button
-          type="button"
-          class="btn btn-xs btn-ghost btn-circle absolute right-1 text-base-content/40 hover:text-base-content"
+        <IconButton
+          icon={closeIcon}
+          label="Clear icon"
+          class="absolute right-1"
           onclick={() => handleSelect("")}
-          title="Clear icon"
-        >
-          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-        </button>
+        />
       {/if}
 
       <SuggestionPopup

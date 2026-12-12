@@ -5,6 +5,7 @@
   // filter terms (`tag:rf`, `protocol:uart`). Typing offers both kinds of
   // completion in one list: choosing a component adds it to the scope,
   // choosing a value adds a term.
+  import Tag from "../../../../components/Tag.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
   import {
@@ -217,45 +218,26 @@
         strokeWidth={ICON_STROKE_EMPHASIS}
       />
       {#each scopes as scope (scope)}
-        <span class="chip chip-scope" data-testid="scope-chip">
+        <Tag
+          size="md"
+          tone="strong"
+          data-testid="scope-chip"
+          removeLabel={`Remove ${scope} from the scope`}
+          onremove={() => onscopes(scopes.filter((s) => s !== scope))}
+        >
           <span class="chip-key">scope</span>
-          <span class="font-mono">{scope}</span>
-          <button
-            type="button"
-            class="chip-remove"
-            aria-label={`Remove ${scope} from the scope`}
-            onclick={(event) => {
-              event.stopPropagation();
-              onscopes(scopes.filter((s) => s !== scope));
-            }}
-          >
-            <Icon
-              icon={builtin("x")}
-              class="h-3 w-3"
-              strokeWidth={ICON_STROKE_EMPHASIS}
-            />
-          </button>
-        </span>
+          {scope}
+        </Tag>
       {/each}
       {#each filters as filter (formatFilter(filter))}
-        <span class="chip" data-testid="filter-chip">
-          <span class="font-mono">{formatFilter(filter)}</span>
-          <button
-            type="button"
-            class="chip-remove"
-            aria-label={`Remove filter ${formatFilter(filter)}`}
-            onclick={(event) => {
-              event.stopPropagation();
-              removeFilter(filter);
-            }}
-          >
-            <Icon
-              icon={builtin("x")}
-              class="h-3 w-3"
-              strokeWidth={ICON_STROKE_EMPHASIS}
-            />
-          </button>
-        </span>
+        <Tag
+          size="md"
+          data-testid="filter-chip"
+          removeLabel={`Remove filter ${formatFilter(filter)}`}
+          onremove={() => removeFilter(filter)}
+        >
+          {formatFilter(filter)}
+        </Tag>
       {/each}
       <input
         bind:this={input}
@@ -402,19 +384,6 @@
     border-color: var(--color-accent-fill, var(--color-primary));
     box-shadow: var(--focus-ring);
   }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 6px;
-    background: var(--color-base-100);
-    border: 1px solid var(--color-line-strong, var(--color-base-300));
-    font-size: 12px;
-  }
-  .chip-scope {
-    border-color: var(--color-base-content);
-  }
   .chip-key,
   .label-mono,
   .section-title,
@@ -426,17 +395,6 @@
       --color-muted,
       color-mix(in oklab, var(--color-base-content) 60%, transparent)
     );
-  }
-  .chip-remove {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-    color: var(--color-muted);
-  }
-  .chip-remove:hover {
-    color: var(--color-base-content);
   }
   .suggestions {
     background: var(--color-base-100);

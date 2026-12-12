@@ -1,6 +1,7 @@
 <script lang="ts">
   import ComponentIcon from "../../../../components/ComponentIcon.svelte";
   import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   // The component-hierarchy sidebar for Modeling. Reuses the shared
   // `Tree` shell to render the nested component tree with expand/collapse,
   // mirroring how FileTree renders file/diagram hierarchies.
@@ -132,15 +133,14 @@
 {#snippet compTail(entry: TreeNode)}
   {@const index = nodeIndex(entry)}
   {#if index !== null && onDeleteComponent}
-    <button
-      type="button"
-      class="text-xs text-base-content/60 hover:text-error-ink"
+    <IconButton
+      icon={trashIcon}
+      label={`Delete component ${components[index]?.label ?? ""}`}
       title="Delete from the model"
-      aria-label={`Delete component ${components[index]?.label ?? ""}`}
+      tone="danger"
+      reveal="row"
       onclick={() => onDeleteComponent?.(index)}
-    >
-      <Icon icon={trashIcon} class="h-3.5 w-3.5" />
-    </button>
+    />
   {/if}
 {/snippet}
 

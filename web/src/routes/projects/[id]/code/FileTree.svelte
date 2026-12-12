@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   // The editor's file-tree sidebar — now a thin adapter over the reusable
   // `Tree` shell. Talks to the page only through paths (a Dirent[] listing in,
   // a selected path bound out, and callback props for the CRUD actions) — it
@@ -78,45 +79,38 @@
   {#if oncreatefile || oncreatedirectory || onrename || ondelete}
     {#if entry.isExpandable}
       {#if oncreatefile}
-        <button
-          class="text-xs text-base-content/60 hover:text-base-content"
-          title="New file"
-          aria-label="New file"
+        <IconButton
+          icon={newFileIcon}
+          label="New file"
+          reveal="row"
           onclick={() => oncreatefile(entry.id)}
-        >
-          <Icon icon={newFileIcon} class="h-3.5 w-3.5" />
-        </button>
+        />
       {/if}
       {#if oncreatedirectory}
-        <button
-          class="text-xs text-base-content/60 hover:text-base-content"
-          title="New folder"
-          aria-label="New folder"
+        <IconButton
+          icon={newFolderIcon}
+          label="New folder"
+          reveal="row"
           onclick={() => oncreatedirectory(entry.id)}
-        >
-          <Icon icon={newFolderIcon} class="h-3.5 w-3.5" />
-        </button>
+        />
       {/if}
     {/if}
     {#if onrename}
-      <button
-        class="text-xs text-base-content/60 hover:text-base-content"
-        title="Rename"
-        aria-label="Rename"
+      <IconButton
+        icon={renameIcon}
+        label="Rename"
+        reveal="row"
         onclick={() => onrename(entry.id)}
-      >
-        <Icon icon={renameIcon} class="h-3.5 w-3.5" />
-      </button>
+      />
     {/if}
     {#if ondelete}
-      <button
-        class="text-xs text-base-content/60 hover:text-error-ink"
-        title="Delete"
-        aria-label="Delete"
+      <IconButton
+        icon={deleteIcon}
+        label="Delete"
+        tone="danger"
+        reveal="row"
         onclick={() => ondelete(entry.id)}
-      >
-        <Icon icon={deleteIcon} class="h-3.5 w-3.5" />
-      </button>
+      />
     {/if}
   {/if}
 {/snippet}
