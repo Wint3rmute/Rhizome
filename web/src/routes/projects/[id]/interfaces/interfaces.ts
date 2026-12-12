@@ -64,6 +64,14 @@ export interface IfaceProtocol {
   }[];
 }
 
+/** A compiler diagnostic (`DiagnosticJS` or a plain fixture). */
+export interface CompilerDiagnostic {
+  code: string;
+  message: string;
+  file?: string | null | undefined;
+  line?: number | null | undefined;
+}
+
 /** The component on the other end of an interface. */
 export interface Peer {
   key: string;
@@ -181,10 +189,9 @@ export function relativeKey(scope: string, key: string): string {
  * delegated to (inside it). */
 export function interfaceRows(
   scope: IfaceComponent,
-  components: readonly IfaceComponent[],
   connections: readonly IfaceConnection[],
+  diagnostics: readonly CompilerDiagnostic[] = [],
 ): InterfaceRow[] {
-  const byKey = new Map(components.map((c) => [c.key, c]));
   return scope.ports
     .filter((port) => port.external)
     .map((port) => {
@@ -243,21 +250,24 @@ export function interfaceRows(
           location: port.location,
         });
       }
+      // W008 is the compiler's: show its message for the connection to each
+      // peer, so this page and the diagnostics bar word it the same.
       for (const peer of peers) {
-        const peerProtocol = byKey
-          .get(peer.key)
-          ?.ports.find((p) => p.label === peer.port)?.protocol;
-        if (
-          port.protocol !== "" &&
-          peerProtocol !== undefined &&
-          peerProtocol !== "" &&
-          peerProtocol !== port.protocol
-        ) {
+        const { location } = peer;
+        if (location === undefined) continue;
+        for (const d of diagnostics) {
+          if (
+            d.code !== "W008" ||
+            d.file !== location.file ||
+            d.line !== location.line
+          ) {
+            continue;
+          }
           warnings.push({
             code: "W008",
-            text: `Speaks ${port.protocol}, but ${relativeKey(scope.key, peer.key)}/${peer.port} speaks ${peerProtocol}.`,
+            text: d.message,
             hint: "Wire it to a port with the same protocol, or change the protocol on one of the two ends.",
-            location: peer.location,
+            location,
           });
         }
       }

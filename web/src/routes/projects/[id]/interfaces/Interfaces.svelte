@@ -87,8 +87,8 @@
       if (component === undefined) return [];
       const allRows = interfaceRows(
         component,
-        input.components,
         input.connections,
+        projectModel.diagnostics,
       );
       const rows = applyFilters(allRows, view.filters);
       return [
