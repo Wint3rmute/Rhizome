@@ -31,6 +31,16 @@ test("overview gallery steps through the views and opens one in Modeling", async
   await cinematic.click();
   await expect(gallery.locator("svg.diagram-cinematic")).toHaveCount(0);
 
+  // The grid switch next to it hides the background grid and brings it back.
+  const grid = gallery.getByRole("button", { name: "Grid" });
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await expect(gallery.getByTestId("diagram-grid")).toBeVisible();
+  await grid.click();
+  await expect(grid).toHaveAttribute("aria-pressed", "false");
+  await expect(gallery.getByTestId("diagram-grid")).toHaveCount(0);
+  await grid.click();
+  await expect(gallery.getByTestId("diagram-grid")).toBeVisible();
+
   // Autoplay holds while the pointer is on the picture, but keeps running
   // over the footer controls.
   // (The e2e browser prefers reduced motion, where it never autoplays, so

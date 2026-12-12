@@ -49,6 +49,7 @@
   const playIcon = builtin("play");
   const pauseIcon = builtin("pause");
   const cameraIcon = builtin("video");
+  const gridIcon = builtin("grid-3x3");
   const maximizeIcon = builtin("maximize");
   const minimizeIcon = builtin("minimize");
   const openIcon = builtin("square-arrow-up-right");
@@ -63,6 +64,9 @@
   // Cinematic mode with the same default perspective as the modeling
   // Viewer widget. Transient: it resets on reload, like everywhere else.
   let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
+  // The background grid, on by default like the modeling canvas. Transient
+  // too: it resets on reload.
+  let gridVisible = $state(true);
 
   // A view list that shrank (a view deleted elsewhere) must not leave the
   // index pointing past its end.
@@ -210,7 +214,7 @@
         bind:this={viewer}
         {projectId}
         diagramPath={path}
-        gridVisible
+        {gridVisible}
         {cinematic}
       />
       {#if autoplaying}
@@ -312,6 +316,24 @@
       >
         <Icon
           icon={cameraIcon}
+          strokeWidth={ICON_STROKE_EMPHASIS}
+          class="h-4 w-4"
+        />
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-square h-full rounded-none {gridVisible
+          ? 'btn-primary'
+          : 'btn-ghost border-l border-base-300'}"
+        data-testid="gallery-grid-toggle"
+        aria-label="Grid"
+        title="Grid"
+        aria-pressed={gridVisible}
+        onclick={() => (gridVisible = !gridVisible)}
+        {onkeydown}
+      >
+        <Icon
+          icon={gridIcon}
           strokeWidth={ICON_STROKE_EMPHASIS}
           class="h-4 w-4"
         />
