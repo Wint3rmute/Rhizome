@@ -55,7 +55,11 @@ test("overview gallery steps through the views and opens one in Modeling", async
   await expect(progress).toHaveCount(0);
 
   // Full screen covers the viewport; Escape restores it.
-  await gallery.getByTestId("gallery-maximize").click();
+  const maximize = gallery.getByTestId("gallery-maximize");
+  await expect(maximize).not.toHaveClass(/btn-primary/);
+  await maximize.click();
+  // Marked active while maximised, like the cinematic and grid switches.
+  await expect(maximize).toHaveClass(/btn-primary/);
   const viewport = page.viewportSize();
   const box = await gallery.boundingBox();
   expect(box?.width).toBe(viewport?.width);

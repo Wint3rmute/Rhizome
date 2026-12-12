@@ -340,7 +340,9 @@
       </button>
       <button
         type="button"
-        class="btn btn-ghost btn-sm btn-square h-full rounded-none border-x border-base-300"
+        class="btn btn-sm btn-square h-full rounded-none {maximized
+          ? 'btn-primary'
+          : 'btn-ghost border-x border-base-300'}"
         data-testid="gallery-maximize"
         aria-label={maximized ? "Exit full screen" : "Full screen"}
         title={maximized ? "Exit full screen (Esc)" : "Full screen"}
