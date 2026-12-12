@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: export a project's files as a zip from the Overview page
 - **web**: highlight the Overview gallery's Full screen button while maximised
 - **web**: add a grid on/off switch to the Overview view gallery
 - **web**: capitalize System in the Modeling components panel header
