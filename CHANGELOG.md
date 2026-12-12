@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: reach file and component row actions from the keyboard and show status with an icon
 - **web**: give search engines a valid robots.txt and a page description
 - **web**: fade newly shown ports in at their final spot during view transitions
 - **examples**: ship the homelab example without a W008 warning
