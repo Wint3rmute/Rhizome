@@ -10,6 +10,8 @@ export interface DiagramStaticPort {
   spot?: PortSpot;
   /** Shown in this view even when no drawn connection names it. */
   visible?: boolean;
+  /** Fade of a shown port mid-transition (absent: fully shown). */
+  opacity?: number;
 }
 
 export interface DiagramStaticComponent {

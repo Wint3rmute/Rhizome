@@ -230,6 +230,7 @@ export function boxesByIndex(
 }
 
 const NO_LABELS: ReadonlySet<string> = new Set();
+const NO_FADES: ReadonlyMap<string, number> = new Map();
 
 /** A node with its ports placed on its outline (node-local). */
 export interface NodePortLayout {
@@ -237,6 +238,8 @@ export interface NodePortLayout {
   ports: PortGeometry[];
   /** Labels the view marks as shown (`port.visible`). */
   shown: ReadonlySet<string>;
+  /** Mid-transition fade of shown ports that carry one (`port.opacity`). */
+  fades: ReadonlyMap<string, number>;
 }
 
 /**
@@ -252,7 +255,9 @@ export function layoutScenePorts(nodes: readonly DiagramNode[]): {
 } {
   const anchors = new Map<number, Map<string, PortAnchor>>();
   const perNode = nodes.map((node) => {
-    if (node.ports.length === 0) return { node, ports: [], shown: NO_LABELS };
+    if (node.ports.length === 0) {
+      return { node, ports: [], shown: NO_LABELS, fades: NO_FADES };
+    }
     const ports = computePortPositions(
       node.box.width,
       node.box.height,
@@ -270,7 +275,14 @@ export function layoutScenePorts(nodes: readonly DiagramNode[]): {
     const shown = new Set(
       node.ports.filter((port) => port.visible === true).map((p) => p.label),
     );
-    return { node, ports, shown };
+    const fades = node.ports.some((port) => port.opacity !== undefined)
+      ? new Map(
+          node.ports.flatMap((port) =>
+            port.opacity !== undefined ? [[port.label, port.opacity]] : [],
+          ),
+        )
+      : NO_FADES;
+    return { node, ports, shown, fades };
   });
   return { perNode, anchors };
 }

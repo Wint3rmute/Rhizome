@@ -456,4 +456,14 @@ describe("layoutScenePorts", () => {
     expect(perNode[1]?.ports).toEqual([]);
     expect(anchors.get(0)?.has("p")).toBe(true);
   });
+
+  it("collects the mid-transition fade of shown ports", () => {
+    const { perNode } = layoutScenePorts([
+      node("a", 0, 0, [
+        { label: "eth", role: "peer", visible: true, opacity: 0.25 },
+        { label: "wg", role: "peer", visible: true },
+      ]),
+    ]);
+    expect(perNode[0]?.fades).toEqual(new Map([["eth", 0.25]]));
+  });
 });

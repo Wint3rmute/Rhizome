@@ -546,9 +546,10 @@
   multiplied by the node's own fade — so during view transitions added
   ports fade in with their arriving edge and removed ones fade out with
   their leaving edge, instead of blinking at a transition boundary. A shown
-  port stays regardless of its edges, so it only rides the node's fade.
+  port stays regardless of its edges, so it rides the node's fade and its
+  own (a port shown in only one of the two views fades in or out).
 -->
-{#each portLayout.perNode as { node, ports: allPortPositions, shown: shownPortLabels } (node.id)}
+{#each portLayout.perNode as { node, ports: allPortPositions, shown: shownPortLabels, fades: shownPortFades } (node.id)}
   {@const edgeInfo = portEdges.get(node.index) ?? NO_PORT_EDGES}
   {@const usedPortLabels = edgeInfo.used}
   {@const portFades = edgeInfo.fades}
@@ -565,7 +566,10 @@
       (revealAllPorts ||
         (labelled && (node.selected || selectedPortLabels.has(port.label))))}
     {@const portOpacity =
-      (node.opacity ?? 1) * (shown ? 1 : (portFades.get(port.label) ?? 1))}
+      (node.opacity ?? 1) *
+      (shown
+        ? (shownPortFades.get(port.label) ?? 1)
+        : (portFades.get(port.label) ?? 1))}
     {#if labelVisible || dotVisible}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <g
