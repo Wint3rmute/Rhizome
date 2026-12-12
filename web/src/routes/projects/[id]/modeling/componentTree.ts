@@ -28,6 +28,8 @@ export interface ComponentTreeComponent {
   parent_system_index?: number | undefined;
   /** Optional icon name for rendering. */
   icon?: string | undefined;
+  /** Optional model colour name (see `colorToSvgStroke`). */
+  color?: string | undefined;
 }
 
 /**
