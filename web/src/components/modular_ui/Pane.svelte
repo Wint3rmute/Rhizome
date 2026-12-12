@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from "../PanelHeader.svelte";
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
 
@@ -102,30 +103,25 @@
 >
   <!-- Pane README: a 36px header, the title in Inter 15/22 semibold ink (Title Small), icon-only
        ghost actions on the right, a line bottom edge. -->
-  <header
-    class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5 border-b border-line"
-  >
-    <h2
-      class="title flex-1 min-w-0 truncate text-[15px] leading-[22px] font-semibold text-base-content"
-    >
-      {title}
-    </h2>
-    <button
-      type="button"
-      class="btn btn-ghost btn-xs btn-square"
-      onclick={onhide}
-      aria-label={hideLabel}
-      title={hideLabel}
-      aria-expanded="true"
-      aria-controls={panelId}
-      data-testid="{scope}-pane-hide-{side}"
-    >
-      <Icon
-        icon={side === "left" ? panelLeftClose : panelRightClose}
-        class="h-4 w-4"
-      />
-    </button>
-  </header>
+  <PanelHeader {title} inset="pane">
+    {#snippet actions()}
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs btn-square"
+        onclick={onhide}
+        aria-label={hideLabel}
+        title={hideLabel}
+        aria-expanded="true"
+        aria-controls={panelId}
+        data-testid="{scope}-pane-hide-{side}"
+      >
+        <Icon
+          icon={side === "left" ? panelLeftClose : panelRightClose}
+          class="h-4 w-4"
+        />
+      </button>
+    {/snippet}
+  </PanelHeader>
   <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
     {@render children()}
   </div>

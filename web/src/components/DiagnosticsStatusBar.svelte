@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from "./PanelHeader.svelte";
   import type { DiagnosticJS } from "rhizome";
   import type { ResolvedPathname } from "$app/types";
   import DiagnosticRow from "./DiagnosticRow.svelte";
@@ -206,25 +207,24 @@
            chevron points down — the direction this panel collapses —
            mirroring how side-pane chevrons point at their rail. The strip
            toggle below stays the primary control. -->
-      <header class="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5">
-        <h2 class="flex-1 min-w-0 truncate text-[13px] leading-5 font-semibold">
-          Diagnostics
-        </h2>
-        <button
-          type="button"
-          class="btn btn-ghost btn-xs btn-square"
-          onclick={() => (barLayout = collapseDiagnosticsPanel(barLayout))}
-          aria-label="Hide Diagnostics"
-          title="Hide Diagnostics"
-          aria-expanded="true"
-          aria-controls="diagnostics-panel"
-        >
-          <Icon icon={hideIcon} class="h-4 w-4" />
-        </button>
-      </header>
+      <PanelHeader title="Diagnostics" inset="pane" bordered={false}>
+        {#snippet actions()}
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs btn-square"
+            onclick={() => (barLayout = collapseDiagnosticsPanel(barLayout))}
+            aria-label="Hide Diagnostics"
+            title="Hide Diagnostics"
+            aria-expanded="true"
+            aria-controls="diagnostics-panel"
+          >
+            <Icon icon={hideIcon} class="h-4 w-4" />
+          </button>
+        {/snippet}
+      </PanelHeader>
       <ul class="text-sm">
         {#if diagnostics.length === 0}
-          <li class="px-3 py-1.5 text-base-content/60">
+          <li class="px-3 py-1.5 text-muted">
             No problems detected in this project — Well Done!
           </li>
         {/if}
@@ -272,7 +272,7 @@
             clean
           </span>
           <span
-            class="diag-text-cell text-base-content/60 truncate min-w-0 hidden sm:inline-flex"
+            class="diag-text-cell text-muted truncate min-w-0 hidden sm:inline-flex"
           >
             No errors, no warnings
           </span>
@@ -327,7 +327,7 @@
             role="status"
             data-testid="net-activity"
             data-state="saved"
-            class="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-xs text-base-content/60 pointer-events-none"
+            class="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-xs text-muted pointer-events-none"
           >
             <span aria-hidden="true" class="text-success-ink">✓</span>
             <span>Project Saved</span>

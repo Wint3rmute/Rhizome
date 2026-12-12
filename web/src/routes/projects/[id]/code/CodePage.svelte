@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from "../../../../components/PanelHeader.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -515,22 +516,26 @@
   />
 
   <main class="flex flex-col flex-1 min-w-0 min-h-0 bg-base-100">
-    <header
-      class="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-base-300 text-base-content"
+    <PanelHeader
+      title="Editor"
+      level={1}
+      inset="pane"
       data-tour={TOUR_TARGETS.editor}
     >
-      <h1 class="flex items-baseline gap-2 min-w-0 font-semibold text-lg">
-        <span>Editor</span>
+      {#snippet meta()}
         {#if selectedPath}
-          <span class="text-base-content/50 font-mono text-sm truncate">
+          <span
+            class="min-w-0 truncate font-mono text-[13px] text-muted"
+            data-testid="editor-path"
+          >
             {selectedPath}
           </span>
         {/if}
-      </h1>
-    </header>
+      {/snippet}
+    </PanelHeader>
     {#if selectedPath === null}
       <div
-        class="flex-1 min-h-0 flex items-center justify-center text-base-content/50 text-sm"
+        class="flex-1 min-h-0 flex items-center justify-center text-muted text-sm"
       >
         No file selected — create or pick one from the sidebar.
       </div>

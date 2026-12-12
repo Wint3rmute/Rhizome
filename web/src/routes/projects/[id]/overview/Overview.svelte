@@ -2,6 +2,7 @@
   // The project at a glance, in columns: what the model looks like (a
   // cycling gallery of its views), what it is made of (the component tree),
   // and how far along it is (the figures and the completion breakdown).
+  import PanelHeader from "../../../../components/PanelHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import ModelStatsRow from "../../../../components/ModelStatsRow.svelte";
   import CompletionBreakdown from "../../../../components/CompletionBreakdown.svelte";
@@ -199,19 +200,13 @@
             class="card flex h-[34rem] flex-col overflow-hidden lg:col-span-4"
             aria-labelledby="overview-components-title"
           >
-            <header
-              class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
-            >
-              <h2
-                id="overview-components-title"
-                class="text-[15px] leading-[22px] font-semibold"
-              >
-                Components
-              </h2>
-              <span class="ml-auto font-mono text-xs text-muted tabular-nums">
-                {components.length}
-              </span>
-            </header>
+            <PanelHeader title="Components" id="overview-components-title">
+              {#snippet actions()}
+                <span class="font-mono text-xs text-muted tabular-nums">
+                  {components.length}
+                </span>
+              {/snippet}
+            </PanelHeader>
             <div class="min-h-0 flex-1 overflow-y-auto p-3">
               <OverviewComponentTree
                 {projectId}

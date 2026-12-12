@@ -8,6 +8,7 @@
   // It holds while the pointer or keyboard focus is on the picture (not the
   // footer controls), so a view being read never slides away, and never cycles on its own under reduced
   // motion (see `galleryAutoplays`).
+  import PanelHeader from "../../../../components/PanelHeader.svelte";
   import { resolve } from "$app/paths";
   import { prefersReducedMotion } from "svelte/motion";
   import Icon from "../../../../components/Icon.svelte";
@@ -168,28 +169,27 @@
   aria-label="View gallery"
   data-testid="overview-gallery"
 >
-  <header
-    class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
-  >
-    <span class="text-[15px] leading-[22px] font-semibold"> Views </span>
-    {#if path}
-      <span
-        class="min-w-0 truncate font-mono text-[13px] text-base-content"
-        data-testid="gallery-view-name"
-        aria-live={autoplaying ? "off" : "polite"}
-      >
-        {name}
-      </span>
-      {#if many}
+  <PanelHeader title="Views">
+    {#snippet meta()}
+      {#if path}
         <span
-          class="ml-auto shrink-0 font-mono text-xs text-muted tabular-nums"
-          data-testid="gallery-counter"
+          class="min-w-0 truncate font-mono text-[13px] text-base-content"
+          data-testid="gallery-view-name"
+          aria-live={autoplaying ? "off" : "polite"}
         >
-          {current + 1} / {views.length}
+          {name}
         </span>
+        {#if many}
+          <span
+            class="ml-auto shrink-0 font-mono text-xs text-muted tabular-nums"
+            data-testid="gallery-counter"
+          >
+            {current + 1} / {views.length}
+          </span>
+        {/if}
       {/if}
-    {/if}
-  </header>
+    {/snippet}
+  </PanelHeader>
 
   <div
     class="relative flex min-h-0 flex-1 overflow-hidden bg-base-200"
