@@ -108,7 +108,7 @@ test("the detail-view row creates a view once, then jumps to it", async ({
   await expect(page).toHaveURL(`/projects/${id}/modeling/e2e-detail.hcl`);
   await expect(canvas.getByText("e2e-detail").first()).toBeVisible();
   await expect(page.getByTestId("diagram-system-label")).toContainText(
-    "system: main",
+    "System: main",
   );
   const tree = page.getByTestId("modeling-pane-left");
   await expect(
@@ -250,7 +250,7 @@ test("the new-view row copies the selection into a new view and moves there", as
   // The Modeling page is now *in* the new view, which the URL names.
   await expect(page).toHaveURL(`/projects/${id}/modeling/from-selection.hcl`);
   await expect(page.getByTestId("diagram-system-label")).toContainText(
-    "system: main",
+    "System: main",
   );
   await expect(
     page.getByTestId("modeling-pane-left").getByRole("button", {

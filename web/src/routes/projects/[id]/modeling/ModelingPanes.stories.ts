@@ -218,7 +218,7 @@ export const ComponentsPaneHideAndRestore: Story = {
     await userEvent.click(rail);
     await expect(canvas.getByTestId("modeling-pane-right")).toBeVisible();
     await expect(canvas.getByTestId("diagram-system-label")).toHaveTextContent(
-      "system: demo",
+      "System: demo",
     );
   },
 };

@@ -18,7 +18,7 @@ test("view stays bound to its system when the model holds several", async ({
   await page.goto(`/projects/${id}/modeling/main.hcl`);
 
   const header = page.getByTestId("diagram-system-label");
-  await expect(header).toContainText("system: quadcopter");
+  await expect(header).toContainText("System: quadcopter");
 
   // The tree panel shows the bound system's own instances, and the other
   // system's root never shows up (the bound system's root row is hidden).
