@@ -141,13 +141,108 @@ describe("blendScenes", () => {
     expect(mid.nodes[0]?.ports).toEqual([port(0.85)]);
   });
 
-  it("drops the shown flag mid-tween when the target view hides the port", () => {
-    const shown = { label: "p", role: "peer" as const, visible: true };
+  it("fades a hidden-then-shown port in at its final spot", () => {
+    // thinkcentre → homelab: ovh stays, its `eth` port is listed but hidden
+    // in thinkcentre (default peer spot on the bottom edge) and shown at
+    // left/0.2 in homelab. It must not slide from the hidden spot.
+    const from = scene({
+      nodes: [node("ovh", 0, 0, { ports: [{ label: "eth", role: "peer" }] })],
+    });
+    const shown = {
+      label: "eth",
+      role: "peer" as const,
+      spot: { side: "left" as const, offset: 0.2 },
+      visible: true,
+    };
+    const to = scene({ nodes: [node("ovh", 0, 0, { ports: [shown] })] });
+    const early = blendScenes(from, to, 0.3, 0.3);
+    expect(early.nodes[0]?.ports).toEqual([{ ...shown, opacity: 0 }]);
+    const late = blendScenes(from, to, 0.8, 0.8);
+    expect(late.nodes[0]?.ports[0]?.spot).toEqual(shown.spot);
+    expect(late.nodes[0]?.ports[0]?.opacity).toBeCloseTo(0.5, 5);
+  });
+
+  it("keeps an arriving default-placed port where the target puts it", () => {
+    // No explicit spot: the target's role default is pinned, so the dot
+    // does not drift as sibling ports get blended spots.
+    const from = scene({
+      nodes: [node("a", 0, 0, { ports: [{ label: "p", role: "provider" }] })],
+    });
+    const to = scene({
+      nodes: [
+        node("a", 0, 0, {
+          ports: [{ label: "p", role: "provider", visible: true }],
+        }),
+      ],
+    });
+    const mid = blendScenes(from, to, 0.5, 0.5);
+    expect(mid.nodes[0]?.ports[0]?.spot).toEqual({
+      side: "right",
+      offset: 0.5,
+    });
+  });
+
+  it("slides a port an edge drew in the old view", () => {
+    // Not marked shown, but a drawn edge named it: it was on screen.
+    const edge = {
+      id: "e:0:1",
+      label: "e",
+      from: 0,
+      to: 1,
+      fromPort: "p",
+      selected: false,
+    };
+    const b = node("b", 200, 0, { index: 1 });
+    const from = scene({
+      nodes: [
+        node("a", 0, 0, {
+          ports: [
+            { label: "p", role: "peer", spot: { side: "right", offset: 0.2 } },
+          ],
+        }),
+        b,
+      ],
+      edges: [edge],
+    });
+    const to = scene({
+      nodes: [
+        node("a", 0, 0, {
+          ports: [
+            {
+              label: "p",
+              role: "peer",
+              spot: { side: "right", offset: 0.8 },
+              visible: true,
+            },
+          ],
+        }),
+        b,
+      ],
+    });
+    const mid = blendScenes(from, to, 0.5);
+    expect(mid.nodes[0]?.ports[0]?.spot).toEqual({
+      side: "right",
+      offset: 0.5,
+    });
+    expect(mid.nodes[0]?.ports[0]?.opacity).toBeUndefined();
+  });
+
+  it("fades a shown-then-hidden port out where it was", () => {
+    const shown = {
+      label: "p",
+      role: "peer" as const,
+      spot: { side: "top" as const, offset: 0.3 },
+      visible: true,
+    };
     const hidden = { label: "p", role: "peer" as const };
     const from = scene({ nodes: [node("a", 0, 0, { ports: [shown] })] });
     const to = scene({ nodes: [node("a", 0, 0, { ports: [hidden] })] });
-    const mid = blendScenes(from, to, 0.5);
-    expect(mid.nodes[0]?.ports[0]?.visible).toBeUndefined();
+    const mid = blendScenes(from, to, 0.2, 0.2);
+    expect(mid.nodes[0]?.ports[0]?.visible).toBe(true);
+    expect(mid.nodes[0]?.ports[0]?.spot).toEqual(shown.spot);
+    expect(mid.nodes[0]?.ports[0]?.opacity).toBeCloseTo(0.5, 5);
+    const end = blendScenes(from, to, 0.5, 0.5);
+    expect(end.nodes[0]?.ports[0]?.opacity).toBe(0);
   });
 
   it("slides a port back to its role default on undo", () => {
