@@ -167,7 +167,7 @@
   <header
     class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
   >
-    <span class="font-mono text-xs font-medium"> Views </span>
+    <span class="text-[15px] leading-[22px] font-semibold"> Views </span>
     {#if path}
       <span
         class="min-w-0 truncate font-mono text-[13px] text-base-content"
