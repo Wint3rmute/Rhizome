@@ -9,6 +9,7 @@
   // model, it does not edit a view.
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import ComponentIcon from "../../../../components/ComponentIcon.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import Tree from "../../../../components/Tree.svelte";
   import type { TreeNode } from "../../../../components/treeTypes";
@@ -18,7 +19,6 @@
     buildComponentTree,
     type ComponentTreeComponent,
   } from "../modeling/componentTree";
-  import { colorToSvgStroke } from "../modeling/visuals";
 
   interface TreeSystem {
     label: string;
@@ -46,7 +46,6 @@
   } = $props();
 
   const systemIcon = builtin("boxes");
-  const componentIcon = builtin("box");
 
   const DEFINITIONS_ID = "defs";
   const definitionsIcon = builtin("library");
@@ -120,11 +119,10 @@
     />
   {:else if index !== null}
     {@const component = components[index]}
-    {@const stroke = colorToSvgStroke(component?.color)}
-    <Icon
-      icon={resolveModelIcon(component?.icon)?.icon ?? componentIcon}
-      class="h-3.5 w-3.5 shrink-0 {stroke ? '' : 'text-base-content'}"
-      style={stroke ? `color: ${stroke}` : undefined}
+    <ComponentIcon
+      icon={component?.icon}
+      color={component?.color}
+      fallback
       data-testid="overview-tree-icon"
     />
   {/if}

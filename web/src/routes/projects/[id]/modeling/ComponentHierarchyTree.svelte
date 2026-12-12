@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComponentIcon from "../../../../components/ComponentIcon.svelte";
   import Icon from "../../../../components/Icon.svelte";
   // The component-hierarchy sidebar for Modeling. Reuses the shared
   // `Tree` shell to render the nested component tree with expand/collapse,
@@ -18,11 +19,7 @@
   // readProjectSources/compile/write logic stays in ModelingPage.svelte.
   import Tree from "../../../../components/Tree.svelte";
   import type { TreeNode } from "../../../../components/treeTypes";
-  import {
-    builtin,
-    resolveIcon,
-    resolveModelIcon,
-  } from "../../../../iconHelper";
+  import { builtin, resolveIcon } from "../../../../iconHelper";
   import {
     buildComponentTree,
     buildSystemSubtree,
@@ -200,10 +197,6 @@
 {/snippet}
 
 {#snippet componentLeading(index: number | null)}
-  {@const icon =
-    index !== null
-      ? (resolveModelIcon(components[index]?.icon)?.icon ?? null)
-      : null}
   {#if index !== null}
     <input
       type="checkbox"
@@ -215,8 +208,13 @@
   {:else}
     <span class="w-4 shrink-0"></span>
   {/if}
-  {#if icon}
-    <Icon {icon} class="w-3.5 h-3.5 shrink-0 text-base-content/60" />
+  {#if index !== null}
+    <ComponentIcon
+      icon={components[index]?.icon}
+      color={components[index]?.color}
+      defaultClass="text-base-content/60"
+      data-testid="modeling-tree-icon"
+    />
   {/if}
 {/snippet}
 
