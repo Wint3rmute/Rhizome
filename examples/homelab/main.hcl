@@ -77,7 +77,7 @@ component "ovh" {
   }
 
   port "wireguard" {
-    protocol    = "data"
+    protocol    = "wireguard"
     role        = "peer"
   }
 
@@ -123,7 +123,7 @@ component "thinkcentre" {
   }
 
   port "wireguard" {
-    protocol    = "data"
+    protocol    = "wireguard"
     role        = "peer"
   }
 
