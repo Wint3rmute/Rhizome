@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: publish an agent discovery manifest at /.well-known/ard.json
 - **web**: export a project's files as a zip from the Overview page
 - **web**: highlight the Overview gallery's Full screen button while maximised
 - **web**: add a grid on/off switch to the Overview view gallery
@@ -28,6 +29,7 @@
 
 ### Fix
 
+- **web**: give search engines a valid robots.txt and a page description
 - **web**: fade newly shown ports in at their final spot during view transitions
 - **examples**: ship the homelab example without a W008 warning
 - word protocol mismatch warnings (W008) the same in every view
