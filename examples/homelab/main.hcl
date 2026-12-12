@@ -13,6 +13,13 @@ component "caddy" {
   icon        = "earth"
   color       = "blue"
   leaf        = true
+
+  port "https" {
+    external    = true
+  }
+
+  port "proxy" {
+  }
 }
 
 component "dns" {
@@ -25,12 +32,19 @@ component "grafana" {
   icon        = "chart-area"
   color       = "blue"
   leaf        = true
+
+  port "http" {
+  }
 }
 
 component "immich" {
   icon        = "book-image"
   color       = "red"
   leaf        = true
+
+  port "http" {
+    external    = true
+  }
 }
 
 component "laptop" {
@@ -60,6 +74,10 @@ component "nextcloud" {
   icon        = "cloud"
   color       = "red"
   leaf        = true
+
+  port "http" {
+    external    = true
+  }
 }
 
 component "nix-darwin" {
@@ -94,6 +112,9 @@ component "prometheus" {
   icon        = "monitor-activity"
   color       = "blue"
   leaf        = true
+
+  port "http" {
+  }
 }
 
 component "router" {
@@ -168,9 +189,24 @@ system "homelab" {
     to           = "/homelab/router/eth"
   }
 
+  connection "https" {
+    from         = "/homelab/laptop/wifi"
+    to           = "/homelab/ovh/caddy/https"
+  }
+
+  connection "immich-http" {
+    from         = "/homelab/ovh/caddy/proxy"
+    to           = "/homelab/thinkcentre/immich/http"
+  }
+
   connection "laptop-vpn" {
     from         = "/homelab/laptop/wireguard"
     to           = "/homelab/ovh/wireguard"
+  }
+
+  connection "nextcloud-http" {
+    from         = "/homelab/ovh/caddy/proxy"
+    to           = "/homelab/thinkcentre/nextcloud/http"
   }
 
   connection "thinkcentre-vpn" {

@@ -83,6 +83,22 @@ view "homelab" {
     }
   }
 
+  connection "https" {
+    hidden = true
+  }
+
+  connection "immich-http" {
+    hidden = true
+  }
+
+  connection "nextcloud-http" {
+    hidden = true
+  }
+
+  connection "thinkcentre-vpn" {
+    hidden = true
+  }
+
   annotation {
     x     = 600
     y     = 900
