@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 import { createNewProject, replaceModel, storedFiles } from "./helpers";
 
 // The Node Inspector edits a component's tags as chips, like the view
-// filter: Space or Comma adds one, the chip's ✕ removes it, and each change is
+// filter: Space or Comma adds one, the chip's remove button removes it, and each change is
 // written to the model at once. Tags used elsewhere in the model are
 // suggested, and picking one adds it straight away.
 const MODEL = `component "sensor" {
@@ -43,7 +43,7 @@ test("component tags are edited as chips in the Node Inspector", async ({
 
   const input = page.locator("#comp-tags-input");
   const field = page.getByTestId("tag-input").filter({ has: input });
-  await expect(field.getByTestId("tag-chip")).toHaveText(["power ✕"]);
+  await expect(field.getByTestId("tag-chip")).toHaveText(["power"]);
 
   await input.fill("video");
   await input.press("Space");
@@ -51,19 +51,16 @@ test("component tags are edited as chips in the Node Inspector", async ({
   await input.press(",");
   await expect(input).toHaveValue("");
   await expect(field.getByTestId("tag-chip")).toHaveText([
-    "power ✕",
-    "video ✕",
-    "motor ✕",
+    "power",
+    "video",
+    "motor",
   ]);
   await expect
     .poll(() => modelText(page))
     .toMatch(/tags\s*=\s*\["power", "video", "motor"\]/);
 
   await field.getByRole("button", { name: "Remove tag power" }).click();
-  await expect(field.getByTestId("tag-chip")).toHaveText([
-    "video ✕",
-    "motor ✕",
-  ]);
+  await expect(field.getByTestId("tag-chip")).toHaveText(["video", "motor"]);
   await expect
     .poll(() => modelText(page))
     .toMatch(/tags\s*=\s*\["video", "motor"\]/);
@@ -72,9 +69,9 @@ test("component tags are edited as chips in the Node Inspector", async ({
   await input.fill("ra");
   await field.getByRole("option", { name: "radio" }).click();
   await expect(field.getByTestId("tag-chip")).toHaveText([
-    "video ✕",
-    "motor ✕",
-    "radio ✕",
+    "video",
+    "motor",
+    "radio",
   ]);
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
@@ -87,10 +84,10 @@ test("component tags are edited as chips in the Node Inspector", async ({
   );
   await input.press("Enter");
   await expect(field.getByTestId("tag-chip")).toHaveText([
-    "video ✕",
-    "motor ✕",
-    "radio ✕",
-    "power ✕",
+    "video",
+    "motor",
+    "radio",
+    "power",
   ]);
   await expect
     .poll(() => modelText(page))

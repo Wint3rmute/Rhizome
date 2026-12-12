@@ -45,7 +45,9 @@ export const KeyboardAndRemove: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(args.onaction).toHaveBeenCalledWith("delete-row");
 
-    await userEvent.click(canvas.getByRole("button", { name: "Remove tag rf" }));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove tag rf" }),
+    );
     await expect(canvas.queryByText("rf")).toBeNull();
     await expect(canvas.getByText("power")).toBeInTheDocument();
   },
