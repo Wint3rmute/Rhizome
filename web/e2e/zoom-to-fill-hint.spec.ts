@@ -20,7 +20,7 @@ test("zoom to fill flashes a hint via toolbar click and via F", async ({
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
   const hint = page.getByTestId("activity-hint");
 
-  await toolbar.getByRole("button", { name: "Zoom to Fill" }).click();
+  await toolbar.getByRole("button", { name: "Zoom to fill" }).click();
   await expect(hint).toHaveText("Zoomed to fill");
 
   await page.keyboard.press("f");

@@ -1272,6 +1272,13 @@ body.pane-dragging * {
       font: 500 11px/1 var(--font-mono);
       box-shadow: none;
     }
+    /* On a solid (pressed or primary) button the key takes the button's
+       ink, outlined, so it stays readable on the accent fill. */
+    :is(.btn-primary, .btn-neutral, .btn-error) .kbd {
+      border-color: currentColor;
+      background-color: transparent;
+      color: inherit;
+    }
 
     .divider {
       --divider-color: var(--line);
@@ -1306,6 +1313,16 @@ body.pane-dragging * {
     .toolbar {
       padding: 0;
       gap: 0;
+    }
+    /* The floating frame of a canvas toolbar (Toolbar.svelte): a 40px
+       surface strip with a line border and the overlay shadow. */
+    .toolbar-floating {
+      display: flex;
+      align-items: stretch;
+      height: 40px;
+      background-color: var(--surface);
+      border: var(--hairline) solid var(--line);
+      box-shadow: var(--shadow-overlay);
     }
     .toolbar .btn {
       font: 500 13px/1 var(--font-sans);
@@ -1374,6 +1391,11 @@ body.pane-dragging * {
       font: 500 13px/1 var(--font-sans);
       padding: 0 8px;
       border-radius: 0;
+    }
+    /* A square, icon-only toolbar cell. */
+    .toolbar .btn.toolbar-icon-cell {
+      width: 36px;
+      padding: 0;
     }
     .toolbar-text {
       display: inline-flex;

@@ -72,7 +72,7 @@ export const AutoLayoutRunning: Story = {
 };
 
 // The minimal toolbar re-used on explore/ and inventory/: only the "Grid"
-// on/off swap and "Zoom to Fill". Omitting the snap/auto-layout/add
+// on/off swap and "Zoom to fill". Omitting the snap/auto-layout/add
 // callbacks hides those buttons — this story locks that subset in (VRT).
 export const Minimal: Story = {
   tags: ["no-vrt"],

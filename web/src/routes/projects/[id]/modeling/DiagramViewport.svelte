@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Toolbar from "../../../../components/Toolbar.svelte";
   import type { Snippet } from "svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { builtin } from "../../../../iconHelper";
@@ -208,9 +209,7 @@
   </svg>
 
   <!-- Floating minimal toolbar -->
-  <div
-    class="toolbar absolute bottom-4 left-1/2 -translate-x-1/2 flex items-stretch h-10 bg-base-100 border border-base-300 shadow-(--shadow-overlay) text-xs"
-  >
+  <Toolbar label="View" class="absolute bottom-4 left-1/2 -translate-x-1/2">
     <button
       type="button"
       class="btn btn-ghost btn-sm"
@@ -229,10 +228,10 @@
       <Icon icon={resetIcon} />
       Reset
     </button>
-    <span class="toolbar-text text-base-content/60 font-mono">
+    <span class="toolbar-text text-muted" aria-label="Zoom">
       {Math.round(editor_state.view.zoom * 100)}%
     </span>
 
     {@render toolbarExtra?.()}
-  </div>
+  </Toolbar>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Kbd from "./Kbd.svelte";
   import Icon from "./Icon.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -229,7 +230,7 @@
                 strokeWidth={ICON_STROKE_EMPHASIS}
               />
             {/if}
-            <kbd class="kbd kbd-xs opacity-60">{paletteHint}</kbd>
+            <Kbd keys={paletteHint} />
           </button>
         {/if}
         <button
