@@ -22,7 +22,7 @@ use serde_json::Value;
 use crate::assets::StaticAssets;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, LockManager};
 use crate::mcp::RhizomeMcp;
-use crate::{llms, sentry, storage};
+use crate::{ard, llms, sentry, storage};
 
 /// Shared axum state: the data dir plus the in-memory project locks.
 #[derive(Clone)]
@@ -67,6 +67,7 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
         .route("/llms.txt", get(llms_txt))
+        .route("/.well-known/ard.json", get(ard_json))
         .route("/api/vfs", get(get_vfs).put(put_vfs_gone))
         .route("/api/projects/{id}/state", get(project_state))
         .route("/api/projects/{id}/lock", post(acquire_lock))
@@ -96,6 +97,19 @@ async fn llms_txt() -> Response {
             (header::CACHE_CONTROL, "no-cache"),
         ],
         llms::render(),
+    )
+        .into_response()
+}
+
+/// Handles `GET /.well-known/ard.json`: the generated agentic resource
+/// discovery manifest.
+async fn ard_json() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        ard::render(),
     )
         .into_response()
 }
@@ -741,6 +755,26 @@ mod tests {
         let text = String::from_utf8(body.to_vec()).unwrap();
         assert!(text.starts_with("# Rhizome"));
         assert!(text.contains("`fetch_projects`"));
+    }
+
+    #[tokio::test]
+    async fn ard_manifest_is_served_as_json() {
+        let tmp = tempfile::tempdir().unwrap();
+        let response = app_at(&tmp)
+            .oneshot(
+                Request::get("/.well-known/ard.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let manifest: Value = serde_json::from_slice(&body).unwrap();
+        assert!(manifest["entries"].is_array());
     }
 
     #[tokio::test]
