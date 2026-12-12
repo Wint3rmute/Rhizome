@@ -8,6 +8,8 @@
   // It holds while the pointer or keyboard focus is on the picture (not the
   // footer controls), so a view being read never slides away, and never cycles on its own under reduced
   // motion (see `galleryAutoplays`).
+  import Toolbar from "../../../../components/Toolbar.svelte";
+  import ToolbarToggle from "../../../../components/ToolbarToggle.svelte";
   import PanelHeader from "../../../../components/PanelHeader.svelte";
   import { resolve } from "$app/paths";
   import { prefersReducedMotion } from "svelte/motion";
@@ -252,13 +254,15 @@
   </div>
 
   {#if path}
-    <footer
-      class="relative z-10 flex h-9 shrink-0 items-stretch border-t border-base-300 bg-base-100"
+    <Toolbar
+      label="Gallery controls"
+      floating={false}
+      class="relative z-10 flex h-9 shrink-0 items-stretch border-t border-line bg-base-100"
     >
       {#if many}
         <button
           type="button"
-          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          class="btn btn-ghost btn-sm toolbar-icon-cell"
           aria-label="Previous view"
           title="Previous view ({shortcutHint('gallery.previous')})"
           aria-keyshortcuts={ariaKeyShortcuts("gallery.previous")}
@@ -273,10 +277,9 @@
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          class="btn btn-ghost btn-sm toolbar-icon-cell"
           aria-label={playing ? "Pause gallery" : "Play gallery"}
           title={playing ? "Pause gallery" : "Play gallery"}
-          aria-pressed={!playing}
           onclick={() => (playing = !playing)}
           {onkeydown}
         >
@@ -288,7 +291,7 @@
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-sm btn-square h-full rounded-none border-r border-base-300"
+          class="btn btn-ghost btn-sm toolbar-icon-cell"
           aria-label="Next view"
           title="Next view ({shortcutHint('gallery.next')})"
           aria-keyshortcuts={ariaKeyShortcuts("gallery.next")}
@@ -302,63 +305,61 @@
           />
         </button>
       {/if}
-      <button
-        type="button"
-        class="btn btn-sm btn-square ml-auto h-full rounded-none {cinematic.enabled
-          ? 'btn-primary'
-          : 'btn-ghost border-l border-base-300'}"
-        data-testid="gallery-cinematic-toggle"
-        aria-label="Cinematic mode"
+      <ToolbarToggle
+        iconOnly
+        label="Cinematic mode"
         title="Cinematic mode"
-        aria-pressed={cinematic.enabled}
-        onclick={() => (cinematic.enabled = !cinematic.enabled)}
+        pressed={cinematic.enabled}
+        ontoggle={() => (cinematic.enabled = !cinematic.enabled)}
+        data-testid="gallery-cinematic-toggle"
+        class="ml-auto"
         {onkeydown}
       >
-        <Icon
-          icon={cameraIcon}
-          strokeWidth={ICON_STROKE_EMPHASIS}
-          class="h-4 w-4"
-        />
-      </button>
-      <button
-        type="button"
-        class="btn btn-sm btn-square h-full rounded-none {gridVisible
-          ? 'btn-primary'
-          : 'btn-ghost border-l border-base-300'}"
-        data-testid="gallery-grid-toggle"
-        aria-label="Grid"
+        {#snippet icon()}
+          <Icon
+            icon={cameraIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        {/snippet}
+      </ToolbarToggle>
+      <ToolbarToggle
+        iconOnly
+        label="Grid"
         title="Grid"
-        aria-pressed={gridVisible}
-        onclick={() => (gridVisible = !gridVisible)}
+        pressed={gridVisible}
+        ontoggle={() => (gridVisible = !gridVisible)}
+        data-testid="gallery-grid-toggle"
         {onkeydown}
       >
-        <Icon
-          icon={gridIcon}
-          strokeWidth={ICON_STROKE_EMPHASIS}
-          class="h-4 w-4"
-        />
-      </button>
-      <button
-        type="button"
-        class="btn btn-sm btn-square h-full rounded-none {maximized
-          ? 'btn-primary'
-          : 'btn-ghost border-x border-base-300'}"
-        data-testid="gallery-maximize"
-        aria-label={maximized ? "Exit full screen" : "Full screen"}
+        {#snippet icon()}
+          <Icon
+            icon={gridIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        {/snippet}
+      </ToolbarToggle>
+      <ToolbarToggle
+        iconOnly
+        label={maximized ? "Exit full screen" : "Full screen"}
         title={maximized ? "Exit full screen (Esc)" : "Full screen"}
-        aria-pressed={maximized}
-        onclick={() => (maximized = !maximized)}
+        pressed={maximized}
+        ontoggle={() => (maximized = !maximized)}
+        data-testid="gallery-maximize"
         {onkeydown}
       >
-        <Icon
-          icon={maximized ? minimizeIcon : maximizeIcon}
-          strokeWidth={ICON_STROKE_EMPHASIS}
-          class="h-4 w-4"
-        />
-      </button>
+        {#snippet icon()}
+          <Icon
+            icon={maximized ? minimizeIcon : maximizeIcon}
+            strokeWidth={ICON_STROKE_EMPHASIS}
+            class="h-4 w-4"
+          />
+        {/snippet}
+      </ToolbarToggle>
       {#if openHref}
         <a
-          class="btn btn-primary btn-sm h-full"
+          class="btn btn-primary btn-sm"
           href={openHref}
           data-testid="gallery-open-view"
           {onkeydown}
@@ -371,7 +372,7 @@
           Open view
         </a>
       {/if}
-    </footer>
+    </Toolbar>
   {/if}
 </section>
 

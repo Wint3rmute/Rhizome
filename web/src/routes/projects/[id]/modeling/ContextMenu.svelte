@@ -3,6 +3,7 @@
   // row is a label (left) plus an optional keyboard shortcut hint (right,
   // greyed). All behavior lives in ModelingPage.svelte — this component only reports
   // which item was picked (or that the menu should close).
+  import Kbd from "../../../../components/Kbd.svelte";
   export interface ContextMenuItem {
     label: string;
     /** Hint shown right-aligned, e.g. "H" or "Del". Not wired here. */
@@ -78,9 +79,7 @@
     >
       <span class="truncate">{item.label}</span>
       {#if item.shortcut}
-        <kbd class="kbd kbd-sm shrink-0">
-          {item.shortcut}
-        </kbd>
+        <Kbd keys={item.shortcut} />
       {/if}
     </button>
   {/each}

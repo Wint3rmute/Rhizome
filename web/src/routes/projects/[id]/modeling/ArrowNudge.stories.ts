@@ -181,7 +181,7 @@ export const SelectedNote: Story = {
     // and with snapping on the first press would also pull it onto the grid.
     // Off, the step is a plain 10 units — the documented default interval.
     await userEvent.click(
-      await scoped.findByRole("button", { name: "Snap ON" }),
+      await scoped.findByRole("button", { name: "Snap", pressed: true }),
     );
     await userEvent.keyboard("n");
 

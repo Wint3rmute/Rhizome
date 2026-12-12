@@ -15,18 +15,32 @@ test("the swap toggles snap; S and ctrl leave it alone", async ({ page }) => {
 
   const toolbar = page.getByTestId("diagram-toolbar");
   await expect(toolbar).toBeVisible();
-  await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Snap", exact: true, pressed: true }),
+  ).toBeVisible();
 
   // The old hold-to-disable override is gone: Ctrl changes nothing.
   await page.keyboard.down("Control");
-  await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Snap", exact: true, pressed: true }),
+  ).toBeVisible();
   await page.keyboard.up("Control");
 
   await page.keyboard.press("s");
-  await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Snap", exact: true, pressed: true }),
+  ).toBeVisible();
 
-  await toolbar.getByRole("button", { name: "Snap ON" }).click();
-  await expect(toolbar.getByRole("button", { name: "Snap OFF" })).toBeVisible();
-  await toolbar.getByRole("button", { name: "Snap OFF" }).click();
-  await expect(toolbar.getByRole("button", { name: "Snap ON" })).toBeVisible();
+  await toolbar
+    .getByRole("button", { name: "Snap", exact: true, pressed: true })
+    .click();
+  await expect(
+    toolbar.getByRole("button", { name: "Snap", exact: true, pressed: false }),
+  ).toBeVisible();
+  await toolbar
+    .getByRole("button", { name: "Snap", exact: true, pressed: false })
+    .click();
+  await expect(
+    toolbar.getByRole("button", { name: "Snap", exact: true, pressed: true }),
+  ).toBeVisible();
 });

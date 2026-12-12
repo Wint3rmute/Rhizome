@@ -5,6 +5,7 @@
   // filter terms (`tag:rf`, `protocol:uart`). Typing offers both kinds of
   // completion in one list: choosing a component adds it to the scope,
   // choosing a value adds a term.
+  import Kbd from "../../../../components/Kbd.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
@@ -273,13 +274,11 @@
         {onblur}
       />
       {#if !focused && draft === ""}
-        <kbd
-          class="kbd kbd-xs shrink-0 opacity-60"
+        <Kbd
+          shortcut={FOCUS_SEARCH}
           title="Press {shortcutHint(FOCUS_SEARCH)} to search"
           data-testid="scope-bar-shortcut"
-        >
-          {shortcutHint(FOCUS_SEARCH)}
-        </kbd>
+        />
       {/if}
     </div>
 

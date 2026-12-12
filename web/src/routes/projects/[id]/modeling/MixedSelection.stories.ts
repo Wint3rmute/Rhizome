@@ -168,7 +168,10 @@ export const DraggingTheNoteMovesBoth: Story = {
     // not, so with snapping on the two would land a few units apart and the
     // "same delta" assertion below would be measuring the grid, not the drag.
     await user.click(
-      await within(canvasElement).findByRole("button", { name: "Snap ON" }),
+      await within(canvasElement).findByRole("button", {
+        name: "Snap",
+        pressed: true,
+      }),
     );
     const canvas = canvasOf(canvasElement);
     const node = placedNode(canvasElement, "alpha");

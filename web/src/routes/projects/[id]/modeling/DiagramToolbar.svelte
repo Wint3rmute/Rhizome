@@ -5,6 +5,9 @@
   // (bindable where the toolbar itself can change it) and every action is
   // a callback prop, so it can be rendered standalone (e.g. in a Storybook
   // story) without any of ModelingPage.svelte's canvas/persistence machinery.
+  import Kbd from "../../../../components/Kbd.svelte";
+  import ToolbarToggle from "../../../../components/ToolbarToggle.svelte";
+  import Toolbar from "../../../../components/Toolbar.svelte";
   import { TOUR_TARGETS } from "../../../../tour/tourTargets";
   import {
     ariaKeyShortcuts,
@@ -60,29 +63,25 @@
   );
 </script>
 
-<div
+<Toolbar
+  label="Diagram tools"
   data-testid="diagram-toolbar"
   data-tour={TOUR_TARGETS.diagramToolbar}
-  class="toolbar absolute top-2 left-1/2 w-max -translate-x-1/2 z-10 flex items-stretch h-10 bg-base-100 border border-base-300 shadow-(--shadow-overlay)"
+  class="absolute top-2 left-1/2 w-max -translate-x-1/2 z-10"
 >
   {#if showSnap}
     <div class="join">
-      <button
-        onclick={() => (snapEnabled = !snapEnabled)}
-        class="btn btn-sm {snapActive ? 'btn-primary' : 'btn-ghost'}"
+      <ToolbarToggle
+        label="Snap"
+        pressed={snapActive}
         title="Snap dragging/resizing to a {snapGridSize}-unit grid"
-        aria-label={snapActive ? "Snap ON" : "Snap OFF"}
-        aria-pressed={snapActive}
-      >
-        <span class="swap swap-rotate {snapActive ? 'swap-active' : ''}">
-          <span class="swap-on">Snap On</span>
-          <span class="swap-off">Snap Off</span>
-        </span>
-      </button>
+        ontoggle={() => (snapEnabled = !snapEnabled)}
+      />
       <select
         bind:value={snapGridSize}
         class="select select-sm w-20"
         title="Snap grid size, in world units"
+        aria-label="Snap grid size"
       >
         {#each snapGridSizeOptions as option (option)}
           <option value={option}>{option}</option>
@@ -90,29 +89,27 @@
       </select>
     </div>
   {/if}
-  {#if onaddcomponent || onaddannotation}
-    {#if onaddcomponent}
-      <button
-        onclick={onaddcomponent}
-        class="btn btn-ghost btn-sm"
-        title="Add a new component to the model ({shortcutHint(COMPONENT)})"
-        aria-keyshortcuts={ariaKeyShortcuts(COMPONENT)}
-      >
-        + Component
-        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(COMPONENT)}</kbd>
-      </button>
-    {/if}
-    {#if onaddannotation}
-      <button
-        onclick={onaddannotation}
-        class="btn btn-ghost btn-sm"
-        title="Add a text annotation to the canvas ({shortcutHint(NOTE)})"
-        aria-keyshortcuts={ariaKeyShortcuts(NOTE)}
-      >
-        + Note
-        <kbd class="kbd kbd-xs opacity-60">{shortcutHint(NOTE)}</kbd>
-      </button>
-    {/if}
+  {#if onaddcomponent}
+    <button
+      onclick={onaddcomponent}
+      class="btn btn-ghost btn-sm"
+      title="Add a new component to the model ({shortcutHint(COMPONENT)})"
+      aria-keyshortcuts={ariaKeyShortcuts(COMPONENT)}
+    >
+      + Component
+      <Kbd shortcut={COMPONENT} />
+    </button>
+  {/if}
+  {#if onaddannotation}
+    <button
+      onclick={onaddannotation}
+      class="btn btn-ghost btn-sm"
+      title="Add a text annotation to the canvas ({shortcutHint(NOTE)})"
+      aria-keyshortcuts={ariaKeyShortcuts(NOTE)}
+    >
+      + Note
+      <Kbd shortcut={NOTE} />
+    </button>
   {/if}
   {#if onautolayout}
     <button
@@ -122,25 +119,16 @@
       style="cursor: {autoLayoutRunning ? 'wait' : 'pointer'}"
       title="Auto-arrange the selection (or all top-level nodes, if nothing is selected) using force-directed layout"
     >
-      Auto Layout
+      Auto layout
     </button>
   {/if}
-  <button
-    onclick={() => (gridVisible = !gridVisible)}
-    class="btn btn-sm {gridVisible ? 'btn-primary' : 'btn-ghost'}"
-    title="Toggle background grid visibility - nice for screenshots ({shortcutHint(
-      GRID,
-    )})"
-    aria-label={gridVisible ? "Grid ON" : "Grid OFF"}
-    aria-pressed={gridVisible}
-    aria-keyshortcuts={ariaKeyShortcuts(GRID)}
-  >
-    <span class="swap swap-rotate {gridVisible ? 'swap-active' : ''}">
-      <span class="swap-on">Grid On</span>
-      <span class="swap-off">Grid Off</span>
-    </span>
-    <kbd class="kbd kbd-xs opacity-60">{shortcutHint(GRID)}</kbd>
-  </button>
+  <ToolbarToggle
+    label="Grid"
+    pressed={gridVisible}
+    title="Toggle background grid visibility - nice for screenshots"
+    shortcut={GRID}
+    ontoggle={() => (gridVisible = !gridVisible)}
+  />
   <button
     onclick={onzoomtofill}
     class="btn btn-ghost btn-sm"
@@ -149,7 +137,7 @@
     )})"
     aria-keyshortcuts={ariaKeyShortcuts(FILL)}
   >
-    Zoom to Fill
-    <kbd class="kbd kbd-xs opacity-60">{shortcutHint(FILL)}</kbd>
+    Zoom to fill
+    <Kbd shortcut={FILL} />
   </button>
-</div>
+</Toolbar>
