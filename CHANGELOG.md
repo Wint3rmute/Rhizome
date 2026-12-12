@@ -25,6 +25,8 @@
 
 ### Fix
 
+- **examples**: ship the homelab example without a W008 warning
+- word protocol mismatch warnings (W008) the same in every view
 - **web**: size every pane title at 15px
 - **web**: set the overview Views heading in Inter
 - **web**: set overview panel headings in Inter instead of mono
