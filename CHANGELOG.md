@@ -23,6 +23,7 @@
 
 ### Fix
 
+- **web**: set overview panel headings in Inter instead of mono
 - **web**: fill the whole viewport with the grid in cinematic mode
 - **web**: tint only the inline code in a note on Safari, not the whole note
 - **web**: stop node labels jumping when a view transition starts
