@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusBadge from "./StatusBadge.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
 
@@ -152,19 +153,17 @@
           </progress>
           <div class="flex gap-2 text-xs flex-wrap">
             {#if total === 0}
-              <span class="badge badge-sm badge-ghost text-muted">
-                none defined
-              </span>
+              <StatusBadge status="neutral">none defined</StatusBadge>
             {:else}
-              <span class="badge badge-sm badge-soft badge-success">
+              <StatusBadge status="success" quiet>
                 {row.cat.complete} complete
-              </span>
-              <span class="badge badge-sm badge-soft badge-warning">
+              </StatusBadge>
+              <StatusBadge status="warning" quiet>
                 {row.cat.partial} partial
-              </span>
-              <span class="badge badge-sm badge-ghost text-muted">
+              </StatusBadge>
+              <StatusBadge status="neutral">
                 {row.cat.incomplete} incomplete
-              </span>
+              </StatusBadge>
             {/if}
           </div>
         </div>

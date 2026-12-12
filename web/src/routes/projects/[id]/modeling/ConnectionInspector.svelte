@@ -1,6 +1,9 @@
 <script lang="ts">
+  import Tag from "../../../../components/Tag.svelte";
+  import StatusBadge from "../../../../components/StatusBadge.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   import type { ConnectionPatch, ConnectionRef } from "../../../../actionLog";
   import {
     connectionByRef,
@@ -11,6 +14,7 @@
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { builtin, resolveModelIcon } from "../../../../iconHelper";
+  const removeIcon = builtin("x");
   import { nameProblem } from "../../../../modelNames";
   import TagInput from "../../../../components/TagInput.svelte";
   import PortEditor from "./PortEditor.svelte";
@@ -292,12 +296,13 @@
         />
       {/key}
       {#if connection.isDelegation}
-        <span
-          class="badge badge-ghost badge-sm align-middle shrink-0"
+        <Tag
+          tone="quiet"
+          class="align-middle shrink-0"
           title="Delegation edge: forwards the boundary dot inward to a child port. Draws with an arrowhead showing flow direction and only when both ends are placed."
         >
           Delegation
-        </span>
+        </Tag>
       {/if}
     </h4>
     {#if nameError !== null}
@@ -407,7 +412,7 @@
         </a>
 
         {#if protocol.leaf}
-          <span class="badge badge-ghost badge-xs">leaf</span>
+          <Tag size="xs" tone="quiet">leaf</Tag>
         {/if}
       </div>
       {#if protocol.full_name !== ""}
@@ -493,14 +498,13 @@
         <span class="text-xs font-semibold text-base-content/70">
           Realization
         </span>
-        <span
-          class="badge badge-xs {connection.complete
-            ? 'badge-success'
-            : 'badge-warning'}"
+        <StatusBadge
+          size="xs"
+          status={connection.complete ? "success" : "warning"}
           data-testid="realization-status"
         >
           {connection.complete ? "complete" : "incomplete"}
-        </span>
+        </StatusBadge>
       </div>
       {#if !connection.complete && connection.blocking !== undefined}
         <p class="text-xs text-base-content/70">
@@ -526,20 +530,17 @@
             >
               <span class="font-mono truncate">{refLabel(row.ref)}</span>
               {#if row.protocol}
-                <span class="badge badge-ghost badge-xs">
-                  {row.protocol}
-                </span>
+                <Tag size="xs" tone="quiet">{row.protocol}</Tag>
               {/if}
               {#if row.found}
-                <span
-                  class="badge badge-xs {row.complete
-                    ? 'badge-success'
-                    : 'badge-warning'}"
+                <StatusBadge
+                  size="xs"
+                  status={row.complete ? "success" : "warning"}
                 >
                   {row.complete ? "complete" : "incomplete"}
-                </span>
+                </StatusBadge>
               {:else}
-                <span class="badge badge-error badge-xs">unresolved</span>
+                <StatusBadge size="xs" status="error">unresolved</StatusBadge>
               {/if}
               <button
                 class="btn btn-xs btn-ghost ml-auto"
@@ -552,15 +553,14 @@
               >
                 Show
               </button>
-              <button
-                class="btn btn-xs btn-ghost text-error-ink"
-                aria-label="Remove realization {row.ref.label}"
+              <IconButton
+                icon={removeIcon}
+                label="Remove realization {row.ref.label}"
                 title="Remove realization"
+                tone="danger"
                 disabled={readonly}
                 onclick={() => removeRealization(connectionRefKey(row.ref))}
-              >
-                ×
-              </button>
+              />
             </li>
           {/each}
         </ul>

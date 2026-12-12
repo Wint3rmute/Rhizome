@@ -1,5 +1,7 @@
 <script lang="ts">
+  import Tag from "../../../../components/Tag.svelte";
   import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   import { ICON_STROKE_FINE, builtin } from "../../../../iconHelper";
 
   const compileErrorIcon = builtin("triangle-exclamation-point");
@@ -5196,23 +5198,25 @@
                 />
                 <span class="truncate">{connection.label}</span>
                 {#if connection.projected}
-                  <span
-                    class="badge badge-ghost badge-xs shrink-0"
+                  <Tag
+                    size="xs"
+                    tone="quiet"
+                    class="shrink-0"
                     data-testid={`projected-badge-${connection.label}`}
                     title="Projected connection — its real endpoints are hidden inside the shown components. Place them to see the actual connection."
                   >
                     Projected
-                  </span>
+                  </Tag>
                 {/if}
-                <button
-                  type="button"
-                  class="ml-auto shrink-0 invisible group-hover:visible text-xs text-base-content/60 hover:text-error-ink"
+                <IconButton
+                  icon={builtin("trash")}
+                  label={`Delete connection ${connection.label}`}
                   title="Delete connection from the model"
-                  aria-label={`Delete connection ${connection.label}`}
+                  tone="danger"
+                  reveal="row"
+                  class="ml-auto"
                   onclick={() => deleteConnectionFromModel(connection.label)}
-                >
-                  🗑
-                </button>
+                />
               </li>
             {/each}
           </ul>

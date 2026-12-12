@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from "../../../../components/Icon.svelte";
+  import IconButton from "../../../../components/IconButton.svelte";
   import { builtin } from "../../../../iconHelper";
 
   const closeIcon = builtin("x");
@@ -87,13 +87,12 @@
             {normalizeDiagramName(diagramPath)}
           </span>
         </h3>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm btn-circle"
+        <IconButton
+          icon={closeIcon}
+          label="Close"
+          size="md"
           onclick={() => (isModalOpen = false)}
-        >
-          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-        </button>
+        />
       </div>
 
       <div class="flex flex-col gap-4 text-sm">

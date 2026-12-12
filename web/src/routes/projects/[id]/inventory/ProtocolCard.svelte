@@ -2,6 +2,7 @@
   // One protocol card in the Inventory Browser sidebar: label, a `leaf` badge,
   // the number of ports that use it, and its full name. Purely presentational,
   // the same shape as DefinitionCard.
+  import Tag from "../../../../components/Tag.svelte";
   import type { ProtocolData } from "../../../../modelView";
   import InventoryCard from "./InventoryCard.svelte";
 
@@ -29,11 +30,11 @@
 >
   {#snippet badges()}
     {#if protocol.leaf}
-      <span class="badge badge-ghost badge-sm">leaf</span>
+      <Tag tone="quiet">leaf</Tag>
     {/if}
-    <span class="badge badge-ghost badge-sm">
+    <Tag tone="quiet">
       {portCount}
       {portCount === 1 ? "port" : "ports"}
-    </span>
+    </Tag>
   {/snippet}
 </InventoryCard>

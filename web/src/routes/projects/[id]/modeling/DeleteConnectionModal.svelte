@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusBadge from "../../../../components/StatusBadge.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import Modal from "../../../../components/Modal.svelte";
   import { builtin } from "../../../../iconHelper";
@@ -213,13 +214,12 @@
                 />
                 <code class="inline-code">{port.port}</code>
                 <span class="text-base-content/70">on {port.definition}</span>
-                <span
-                  class="badge badge-sm {checked
-                    ? 'badge-error'
-                    : 'badge-ghost'} ml-auto"
+                <StatusBadge
+                  status={checked ? "error" : "neutral"}
+                  class="ml-auto"
                 >
                   {checked ? "Will be removed" : "Keep"}
-                </span>
+                </StatusBadge>
               </li>
             {/each}
             {#each request.keptPorts as port (port.definition + "/" + port.port)}
@@ -236,9 +236,9 @@
                 />
                 <code class="inline-code">{port.port}</code>
                 <span class="text-base-content/70">on {port.definition}</span>
-                <span class="badge badge-sm badge-warning ml-auto">
+                <StatusBadge status="warning" class="ml-auto">
                   Used by {port.usedBy.join(", ")}
-                </span>
+                </StatusBadge>
               </li>
             {/each}
           </ul>

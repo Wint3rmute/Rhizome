@@ -2,6 +2,7 @@
   // The project at a glance, in columns: what the model looks like (a
   // cycling gallery of its views), what it is made of (the component tree),
   // and how far along it is (the figures and the completion breakdown).
+  import Tag from "../../../../components/Tag.svelte";
   import ModelStatsRow from "../../../../components/ModelStatsRow.svelte";
   import CompletionBreakdown from "../../../../components/CompletionBreakdown.svelte";
   import type { CategoryScore } from "../../../../components/CompletionBreakdown.svelte";
@@ -173,9 +174,7 @@
             {#if project?.authors && project.authors.length > 0}
               <div class="flex flex-wrap gap-2">
                 {#each project.authors as author, i (i)}
-                  <span class="badge badge-sm badge-outline">
-                    {author}
-                  </span>
+                  <Tag>{author}</Tag>
                 {/each}
               </div>
             {/if}
