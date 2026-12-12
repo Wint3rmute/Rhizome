@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: capitalize System in the Modeling components panel header
 - **web**: show component icons in their colors in the Modeling components panel
 - **web**: keep the gallery playing while the pointer is over its footer
 - **web**: switch the gallery's cinematic mode with a camera icon button
