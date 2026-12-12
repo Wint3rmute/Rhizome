@@ -1,0 +1,6 @@
+# Rhizome welcomes crawlers. The JSON API is not content worth indexing.
+# LLM-oriented index: /llms.txt
+# Agentic resource discovery manifest: /.well-known/ard.json
+User-agent: *
+Allow: /
+Disallow: /api/
