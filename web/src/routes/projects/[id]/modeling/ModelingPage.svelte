@@ -5102,10 +5102,10 @@
           >
             {#if isSystemDangling}
               <span class="text-warning-ink">
-                system: {selectedSystem} (missing)
+                System: {selectedSystem} (missing)
               </span>
             {:else if effectiveSystem !== ""}
-              system: {effectiveSystem}
+              System: {effectiveSystem}
             {/if}
           </div>
         {/if}
