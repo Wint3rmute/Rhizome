@@ -4,6 +4,7 @@
   // object is still in use, the list of what blocks it. The form is always
   // shown and the blockers only disable it: a tab that hides its own action
   // reads as broken, and the list right below says why the button is grey.
+  import FieldLabel from "./FieldLabel.svelte";
   import type { ResolvedPathname } from "$app/types";
   import { builtin } from "../iconHelper";
   import Icon from "./Icon.svelte";
@@ -54,11 +55,7 @@
     be undone.
   </p>
   <div class="form-control">
-    <label class="label py-1" for={inputId}>
-      <span class="label-text text-xs font-semibold text-base-content/70">
-        Type "{label}" to confirm
-      </span>
-    </label>
+    <FieldLabel for={inputId}>Type "{label}" to confirm</FieldLabel>
     <input
       id={inputId}
       type="text"

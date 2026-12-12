@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
+  import FieldError from "../../../../components/FieldError.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { builtin } from "../../../../iconHelper";
@@ -118,9 +120,7 @@
     </span>
   </div>
   {#if nameError !== null}
-    <p class="text-xs text-error-ink" data-testid="port-name-error">
-      {nameError}
-    </p>
+    <FieldError data-testid="port-name-error">{nameError}</FieldError>
   {/if}
   {#if port.inferred}
     <p class="text-xs text-base-content/60">
@@ -173,24 +173,18 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-    <label class="label cursor-pointer justify-start gap-1.5 p-0">
-      <input
-        type="checkbox"
-        checked={Boolean(port.external)}
-        onchange={(e) => onupdate({ external: e.currentTarget.checked })}
-        class="checkbox checkbox-xs"
-      />
-      <span class="label-text text-xs">External (Boundary)</span>
-    </label>
+    <CheckboxField
+      label="External (Boundary)"
+      size="xs"
+      checked={Boolean(port.external)}
+      onchange={(e) => onupdate({ external: e.currentTarget.checked })}
+    />
 
-    <label class="label cursor-pointer justify-start gap-1.5 p-0">
-      <input
-        type="checkbox"
-        checked={port.required !== false}
-        onchange={(e) => onupdate({ required: e.currentTarget.checked })}
-        class="checkbox checkbox-xs"
-      />
-      <span class="label-text text-xs">Required</span>
-    </label>
+    <CheckboxField
+      label="Required"
+      size="xs"
+      checked={port.required !== false}
+      onchange={(e) => onupdate({ required: e.currentTarget.checked })}
+    />
   </div>
 </fieldset>

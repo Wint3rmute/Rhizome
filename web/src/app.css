@@ -904,6 +904,41 @@ body.pane-dragging * {
       color: var(--muted);
     }
 
+    /* Form helpers: the error under a field (FieldError.svelte), a
+       checkbox with its label (CheckboxField.svelte), and the kind eyebrow
+       and name field atop an inspector (EntityHeader.svelte). */
+    .field-error {
+      margin-top: 4px;
+      font: 400 12px/16px var(--font-sans);
+      color: var(--error);
+    }
+    .checkbox-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      cursor: pointer;
+      font: 400 14px/20px var(--font-sans);
+      color: var(--ink);
+    }
+    .checkbox-field-xs {
+      gap: 6px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+    .checkbox-field:has(input:disabled) {
+      cursor: not-allowed;
+      color: var(--muted);
+    }
+    .entity-header-kind {
+      font: 500 11px/14px var(--font-mono);
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .entity-header-name {
+      font: 600 15px/22px var(--font-mono);
+    }
+
     /* List and tree rows: `sunken` on hover, `accent-tint` when selected
        (DESIGN.md: one selection treatment everywhere). */
     .row-select {

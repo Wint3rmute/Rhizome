@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldError from "../../../../components/FieldError.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
 
@@ -79,7 +80,7 @@
         }}
       />
       {#if nameError}
-        <span class="text-error-ink text-xs mt-1">{nameError}</span>
+        <FieldError>{nameError}</FieldError>
       {/if}
     </div>
 

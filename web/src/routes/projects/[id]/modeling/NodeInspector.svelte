@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import { resolve } from "$app/paths";
   import type { ComponentPatch } from "../../../../actionLog";
@@ -239,15 +240,12 @@
       </div>
 
       <div class="form-control">
-        <label class="label cursor-pointer justify-start gap-2 py-1">
-          <input
-            type="checkbox"
-            checked={editLeaf}
-            onchange={handleLeafChange}
-            class="checkbox checkbox-xs checkbox-primary"
-          />
-          <span class="label-text font-medium">Atomic (no sub-components)</span>
-        </label>
+        <CheckboxField
+          label="Atomic (no sub-components)"
+          size="xs"
+          checked={editLeaf}
+          onchange={handleLeafChange}
+        />
       </div>
     </div>
 

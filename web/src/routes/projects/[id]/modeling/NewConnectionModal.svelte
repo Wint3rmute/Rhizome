@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
+  import FieldError from "../../../../components/FieldError.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
 
@@ -510,12 +512,9 @@
           onfocus={(e) => e.currentTarget.select()}
         />
         {#if validation?.problems.label !== undefined}
-          <p
-            class="text-xs text-error-ink mt-1"
-            data-testid="new-connection-problem"
-          >
+          <FieldError data-testid="new-connection-problem">
             {validation.problems.label}
-          </p>
+          </FieldError>
         {/if}
       </div>
 
@@ -597,9 +596,9 @@
           </ul>
         {/if}
         {#if validation?.problems.protocol !== undefined}
-          <p class="text-xs text-error-ink mt-1">
+          <FieldError>
             {validation.problems.protocol}
-          </p>
+          </FieldError>
         {:else if isNewProtocol}
           <p
             class="text-xs text-base-content/60 mt-1"
@@ -650,12 +649,9 @@
                   onfocus={(e) => e.currentTarget.select()}
                 />
                 {#if column.nameProblem !== undefined}
-                  <p
-                    class="text-xs text-error-ink mt-1"
-                    data-testid="new-connection-problem"
-                  >
+                  <FieldError data-testid="new-connection-problem">
                     {column.nameProblem}
-                  </p>
+                  </FieldError>
                 {/if}
               </div>
 
@@ -701,36 +697,28 @@
                     />
                   {/if}
                   {#if column.roleProblem !== undefined}
-                    <p class="text-xs text-error-ink mt-1">
+                    <FieldError>
                       {column.roleProblem}
-                    </p>
+                    </FieldError>
                   {/if}
                 </div>
               {/if}
 
               <div class="flex flex-col">
-                <label class="label cursor-pointer justify-start gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-sm"
-                    bind:checked={column.port.external}
-                    disabled={column.isOuter}
-                    title={column.isOuter
-                      ? "The boundary port must stay external to delegate."
-                      : undefined}
-                    data-testid="new-connection-{column.side}-external"
-                  />
-                  <span class="label-text text-sm">External port</span>
-                </label>
-                <label class="label cursor-pointer justify-start gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-sm"
-                    bind:checked={column.port.required}
-                    data-testid="new-connection-{column.side}-required"
-                  />
-                  <span class="label-text text-sm">Required</span>
-                </label>
+                <CheckboxField
+                  label="External port"
+                  bind:checked={column.port.external}
+                  disabled={column.isOuter}
+                  title={column.isOuter
+                    ? "The boundary port must stay external to delegate."
+                    : undefined}
+                  data-testid="new-connection-{column.side}-external"
+                />
+                <CheckboxField
+                  label="Required"
+                  bind:checked={column.port.required}
+                  data-testid="new-connection-{column.side}-required"
+                />
               </div>
             {/if}
           </fieldset>
@@ -739,9 +727,9 @@
     </div>
 
     {#if validation?.problems.form !== undefined}
-      <p class="text-xs text-error-ink" data-testid="new-connection-problem">
+      <FieldError data-testid="new-connection-problem">
         {validation.problems.form}
-      </p>
+      </FieldError>
     {/if}
     {#snippet actions()}
       <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
