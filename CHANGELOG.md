@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show component icons in their colors in the Modeling components panel
 - **web**: keep the gallery playing while the pointer is over its footer
 - **web**: switch the gallery's cinematic mode with a camera icon button
 - **web**: add a full-screen button to the Overview view gallery
