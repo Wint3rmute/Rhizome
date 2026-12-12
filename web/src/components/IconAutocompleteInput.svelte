@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FieldLabel from "./FieldLabel.svelte";
+  import FieldError from "./FieldError.svelte";
   const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
@@ -133,11 +135,7 @@
   data-testid="icon-autocomplete-wrapper"
 >
   {#if label}
-    <label class="label py-1" for={id}>
-      <span class="label-text text-xs font-semibold text-base-content/70">
-        {label}
-      </span>
-    </label>
+    <FieldLabel for={id}>{label}</FieldLabel>
   {/if}
 
   <div class="flex items-center gap-2">
@@ -232,14 +230,10 @@
     </div>
   </div>
   {#if unknown}
-    <p
-      id="{id}-unknown"
-      class="mt-1 text-xs text-error-ink"
-      data-testid="icon-unknown-hint"
-    >
+    <FieldError id="{id}-unknown" role="status" data-testid="icon-unknown-hint">
       Unknown Lucide icon: the diagram draws it as <code class="inline-code">
         package
       </code>.
-    </p>
+    </FieldError>
   {/if}
 </div>

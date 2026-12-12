@@ -5,6 +5,7 @@
   // style added here appears on both pages at once.
   //
   // Deliberately not tags, `leaf` or ports: attributes, but not presentation.
+  import FieldLabel from "./FieldLabel.svelte";
   import IconAutocompleteInput from "./IconAutocompleteInput.svelte";
   import type { ComponentPatch } from "../actionLog";
   import {
@@ -59,11 +60,7 @@
 <!-- One field caption. Four controls repeat it verbatim, and the `for` has to
      track the control's id by hand in each. -->
 {#snippet fieldLabel(id: string, text: string)}
-  <label class="label py-1" for={id}>
-    <span class="label-text text-xs font-semibold text-base-content/70">
-      {text}
-    </span>
-  </label>
+  <FieldLabel for={id}>{text}</FieldLabel>
 {/snippet}
 
 <div class="space-y-2" data-testid="component-style-fields">

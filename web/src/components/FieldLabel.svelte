@@ -15,7 +15,7 @@
 </script>
 
 <label class="label py-1" for={htmlFor}>
-  <span class="label-text text-xs font-semibold text-base-content/70">
+  <span class="label-text text-xs font-semibold text-muted">
     {@render children()}{#if required}<span class="text-error-ink">
         {ASTERISK}
       </span>{/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
+  import FieldError from "../../../../components/FieldError.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
   import { nameProblem } from "../../../../modelNames";
@@ -73,12 +75,9 @@
         }}
       />
       {#if problem !== null}
-        <p
-          class="text-xs text-error-ink mt-1"
-          data-testid="create-protocol-problem"
-        >
+        <FieldError data-testid="create-protocol-problem">
           {problem}
-        </p>
+        </FieldError>
       {/if}
     </div>
 
@@ -93,17 +92,11 @@
       />
     </div>
 
-    <label class="label cursor-pointer justify-start gap-2 py-0">
-      <input
-        id="new-proto-leaf"
-        type="checkbox"
-        class="checkbox checkbox-sm"
-        bind:checked={leaf}
-      />
-      <span class="label-text text-sm">
-        Leaf: concrete enough to need no further realization
-      </span>
-    </label>
+    <CheckboxField
+      label="Leaf: concrete enough to need no further realization"
+      id="new-proto-leaf"
+      bind:checked={leaf}
+    />
   </div>
 
   {#snippet actions()}

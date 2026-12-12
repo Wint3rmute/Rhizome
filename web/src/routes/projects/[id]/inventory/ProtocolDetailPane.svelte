@@ -1,4 +1,7 @@
 <script lang="ts">
+  import FieldLabel from "../../../../components/FieldLabel.svelte";
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
+  import EntityHeader from "../../../../components/EntityHeader.svelte";
   import IconButton from "../../../../components/IconButton.svelte";
   import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
   import TabBar from "../../../../components/TabBar.svelte";
@@ -228,38 +231,19 @@
     commits, Escape reverts, the problem shows under the field.
   -->
   <div class="px-4 pt-3">
-    <h2 class="flex items-center gap-2 font-mono font-semibold text-base">
-      {#key protocol.label}
-        <input
-          type="text"
-          value={protocol.label}
-          onchange={(e) => commitName(e.currentTarget)}
-          onkeydown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-            if (e.key === "Escape") cancelName(e.currentTarget);
-          }}
-          disabled={readonly || onrename === undefined}
-          class="input input-sm font-mono font-semibold text-base min-w-0 flex-1"
-          class:input-error={nameError !== null}
-          aria-label="Protocol name"
-          title="Rename the protocol (Enter to save, Escape to cancel)"
-          aria-invalid={nameError !== null}
-          data-testid="protocol-name-input"
-        />
-      {/key}
-    </h2>
-    {#if nameError !== null}
-      <p
-        class="text-xs text-error-ink mt-1"
-        role="alert"
-        data-testid="protocol-name-error"
-      >
-        {nameError}
-      </p>
-    {/if}
+    <EntityHeader
+      kind="Protocol"
+      name={protocol.label}
+      label="Protocol name"
+      title="Rename the protocol (Enter to save, Escape to cancel)"
+      level={2}
+      disabled={readonly || onrename === undefined}
+      error={nameError}
+      inputTestid="protocol-name-input"
+      errorTestid="protocol-name-error"
+      oncommit={commitName}
+      oncancel={cancelName}
+    />
     {#if protocol.full_name}
       <p class="text-xs text-muted">{protocol.full_name}</p>
     {/if}
@@ -314,17 +298,11 @@
           />
         </label>
 
-        <label class="label cursor-pointer justify-start gap-2 py-0">
-          <input
-            type="checkbox"
-            class="checkbox checkbox-sm"
-            checked={protocol.leaf}
-            onchange={(e) => void commitLeaf(e)}
-          />
-          <span class="label-text text-sm">
-            Leaf: concrete enough to need no further realization
-          </span>
-        </label>
+        <CheckboxField
+          label="Leaf: concrete enough to need no further realization"
+          checked={protocol.leaf}
+          onchange={(e) => void commitLeaf(e)}
+        />
 
         <fieldset
           class="flex flex-col gap-2"
@@ -366,11 +344,9 @@
           {/if}
 
           <div class="form-control relative">
-            <label class="label py-1" for="protocol-encapsulates-search">
-              <span class="label-text text-xs font-semibold text-muted">
-                Add a protocol
-              </span>
-            </label>
+            <FieldLabel for="protocol-encapsulates-search">
+              Add a protocol
+            </FieldLabel>
             <input
               id="protocol-encapsulates-search"
               type="text"

@@ -6,6 +6,7 @@
   // Data is taken from the compiled model's raw payload (`model.to_js()`),
   // which — unlike the typed wasm wrappers — exposes children/ports/parent
   // indices needed to reconstruct definition trees and hierarchy paths.
+  import CheckboxField from "../../../../components/CheckboxField.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -1282,14 +1283,10 @@
         </div>
 
         {#if activeTab !== InventoryTab.Protocols}
-          <label class="label cursor-pointer justify-start gap-2 py-0">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-sm"
-              bind:checked={onlyWithViews}
-            />
-            <span class="label-text text-sm">Only with defined views</span>
-          </label>
+          <CheckboxField
+            label="Only with defined views"
+            bind:checked={onlyWithViews}
+          />
         {/if}
 
         <!-- Entity list -->

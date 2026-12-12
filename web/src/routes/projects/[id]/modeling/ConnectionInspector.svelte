@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EntityHeader from "../../../../components/EntityHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import StatusBadge from "../../../../components/StatusBadge.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
@@ -275,45 +276,31 @@
 
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
-    <div class="text-[11px] text-muted font-mono">Connection</div>
-    <h4 class="flex items-center gap-2 text-base font-bold text-base-content">
-      {#key connection.ref.label}
-        <input
-          type="text"
-          value={connection.ref.label}
-          onchange={(e) => commitName(e.currentTarget)}
-          onkeydown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") cancelName(e.currentTarget);
-          }}
-          disabled={readonly || onrename === undefined}
-          class="input input-sm font-bold text-base min-w-0 flex-1"
-          class:input-error={nameError !== null}
-          aria-label="Connection name"
-          title="Rename the connection (Enter to save, Escape to cancel)"
-          aria-invalid={nameError !== null}
-          data-testid="connection-name-input"
-        />
-      {/key}
-      {#if connection.isDelegation}
-        <Tag
-          tone="quiet"
-          class="align-middle shrink-0"
-          title="Delegation edge: forwards the boundary dot inward to a child port. Draws with an arrowhead showing flow direction and only when both ends are placed."
-        >
-          Delegation
-        </Tag>
-      {/if}
-    </h4>
-    {#if nameError !== null}
-      <p
-        class="text-xs text-error-ink mt-1"
-        role="alert"
-        data-testid="connection-name-error"
-      >
-        {nameError}
-      </p>
-    {/if}
+    <EntityHeader
+      kind="Connection"
+      name={connection.ref.label}
+      label="Connection name"
+      title="Rename the connection (Enter to save, Escape to cancel)"
+      level={4}
+      disabled={readonly || onrename === undefined}
+      error={nameError}
+      inputTestid="connection-name-input"
+      errorTestid="connection-name-error"
+      oncommit={commitName}
+      oncancel={cancelName}
+    >
+      {#snippet badges()}
+        {#if connection.isDelegation}
+          <Tag
+            tone="quiet"
+            class="shrink-0"
+            title="Delegation edge: forwards the boundary dot inward to a child port. Draws with an arrowhead showing flow direction and only when both ends are placed."
+          >
+            Delegation
+          </Tag>
+        {/if}
+      {/snippet}
+    </EntityHeader>
     {#if connection.isDelegation}
       <p class="text-xs text-muted mt-1">
         Forwards a boundary dot inward — arrow shows flow (provider outward,

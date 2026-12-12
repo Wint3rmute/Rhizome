@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EntityHeader from "../../../../components/EntityHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
   import TabBar from "../../../../components/TabBar.svelte";
@@ -315,49 +316,21 @@
       pattern. Systems use the same header; their rename is confirmed first.
     -->
     <div class="px-4 pt-3 pb-1">
-      <div
-        class="text-[11px] text-muted font-mono"
-        data-testid="inventory-detail-kind"
-      >
-        {isSystem ? "System" : "Definition"}
-      </div>
-      <h3 class="flex items-center gap-2 text-base font-bold text-base-content">
-        {#key definition.label}
-          <input
-            type="text"
-            value={definition.label}
-            onchange={(e) => commitName(e.currentTarget)}
-            onkeydown={(e) => {
-              if (e.key === "Enter") {
-                // No keypress follows: a system rename opens a dialog whose
-                // focused Rename button would take this Enter's keypress
-                // and confirm at once.
-                e.preventDefault();
-                e.currentTarget.blur();
-              }
-              if (e.key === "Escape") cancelName(e.currentTarget);
-            }}
-            disabled={readonly || onrename === undefined}
-            class="input input-sm font-bold text-base min-w-0 flex-1"
-            class:input-error={nameError !== null}
-            aria-label={isSystem ? "System name" : "Definition name"}
-            title={isSystem
-              ? "Rename the system (Enter to review, Escape to cancel)"
-              : "Rename the definition (Enter to review, Escape to cancel)"}
-            aria-invalid={nameError !== null}
-            data-testid="inventory-definition-name-input"
-          />
-        {/key}
-      </h3>
-      {#if nameError !== null}
-        <p
-          class="text-xs text-error-ink mt-1"
-          role="alert"
-          data-testid="inventory-definition-name-error"
-        >
-          {nameError}
-        </p>
-      {/if}
+      <EntityHeader
+        kind={isSystem ? "System" : "Definition"}
+        kindTestid="inventory-detail-kind"
+        name={definition.label}
+        label={isSystem ? "System name" : "Definition name"}
+        title={isSystem
+          ? "Rename the system (Enter to review, Escape to cancel)"
+          : "Rename the definition (Enter to review, Escape to cancel)"}
+        disabled={readonly || onrename === undefined}
+        error={nameError}
+        inputTestid="inventory-definition-name-input"
+        errorTestid="inventory-definition-name-error"
+        oncommit={commitName}
+        oncancel={cancelName}
+      />
     </div>
     <!--
         `text-xs` and scrollable for the same reason: the tabs do not fit
