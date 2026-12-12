@@ -75,6 +75,18 @@ view "ovh" {
     }
   }
 
+  connection "https" {
+    hidden = true
+  }
+
+  connection "immich-http" {
+    hidden = true
+  }
+
+  connection "nextcloud-http" {
+    hidden = true
+  }
+
   annotation {
     x     = 600
     y     = 800

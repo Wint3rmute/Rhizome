@@ -61,6 +61,10 @@ view "laptop" {
     }
   }
 
+  connection "https" {
+    hidden = true
+  }
+
   annotation {
     x     = 300
     y     = 1000

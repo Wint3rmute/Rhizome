@@ -59,6 +59,14 @@ view "thinkcentre" {
     text_align = "center"
   }
 
+  connection "immich-http" {
+    hidden = true
+  }
+
+  connection "nextcloud-http" {
+    hidden = true
+  }
+
   annotation {
     x     = 100
     y     = 1000
