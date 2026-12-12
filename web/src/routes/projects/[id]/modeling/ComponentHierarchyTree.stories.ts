@@ -202,3 +202,21 @@ export const Readonly: Story = {
     await expect(args.onSelectComponent).toHaveBeenLastCalledWith(2);
   },
 };
+
+// Components carry their model colour onto the row icon, the same as the
+// Overview's component tree. Uncoloured rows keep the muted default.
+export const ColoredIcons: Story = {
+  args: {
+    components: [
+      { label: "fc", parent_system_index: 0, icon: "microchip", color: "red" },
+      { label: "mcu", parent_component_index: 0, icon: "cpu", color: "red" },
+      { label: "imu", parent_system_index: 0, icon: "box" },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const icons = within(canvasElement).getAllByTestId("modeling-tree-icon");
+    await expect(icons).toHaveLength(3);
+    await expect(icons[0]).toHaveStyle({ color: "var(--red)" });
+    await expect(icons[2]).not.toHaveAttribute("style");
+  },
+};
