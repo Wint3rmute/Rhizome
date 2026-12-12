@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: highlight the Overview gallery's Full screen button while maximised
+- **web**: add a grid on/off switch to the Overview view gallery
 - **web**: capitalize System in the Modeling components panel header
 - **web**: show component icons in their colors in the Modeling components panel
 - **web**: keep the gallery playing while the pointer is over its footer
