@@ -97,7 +97,8 @@ async function linkTwoComponents(
   }
 
   const tree = page.getByTestId("modeling-pane-right");
-  const treeRow = (name: string) => tree.getByRole("button", { name });
+  const treeRow = (name: string) =>
+    tree.getByRole("button", { name, exact: true });
 
   async function nodeCenter(name: string): Promise<{ x: number; y: number }> {
     const box = await canvas
