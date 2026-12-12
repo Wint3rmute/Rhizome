@@ -200,7 +200,7 @@
             >
               <h2
                 id="overview-components-title"
-                class="font-mono text-xs font-medium"
+                class="text-[15px] leading-[22px] font-semibold"
               >
                 Components
               </h2>
