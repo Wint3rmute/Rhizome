@@ -261,7 +261,7 @@
       </p>
     {/if}
     {#if protocol.full_name}
-      <p class="text-xs text-base-content/60">{protocol.full_name}</p>
+      <p class="text-xs text-muted">{protocol.full_name}</p>
     {/if}
   </div>
 
@@ -276,9 +276,7 @@
     {#if activeTab === "Overview"}
       <div class="flex flex-col gap-3" data-testid="protocol-overview">
         <label class="form-control">
-          <span
-            class="label-text text-xs font-semibold text-base-content/70 py-1"
-          >
+          <span class="label-text text-xs font-semibold text-muted py-1">
             Full name
           </span>
           <input
@@ -291,7 +289,7 @@
 
         <div class="form-control">
           <label
-            class="label-text text-xs font-semibold text-base-content/70 py-1"
+            class="label-text text-xs font-semibold text-muted py-1"
             for="protocol-tags-input"
           >
             Tags
@@ -305,9 +303,7 @@
         </div>
 
         <label class="form-control">
-          <span
-            class="label-text text-xs font-semibold text-base-content/70 py-1"
-          >
+          <span class="label-text text-xs font-semibold text-muted py-1">
             Roles <span class="font-normal">(empty allows any role)</span>
           </span>
           <input
@@ -334,16 +330,16 @@
           class="flex flex-col gap-2"
           data-testid="protocol-encapsulates"
         >
-          <legend class="text-xs font-semibold text-base-content/70 py-1">
+          <legend class="panel-section-title py-1">
             Can carry (encapsulates)
           </legend>
-          <p class="text-xs text-base-content/50">
+          <p class="text-xs text-muted">
             Protocols this one can carry as payload.
           </p>
 
           {#if carriedLabels.length === 0}
             <p
-              class="text-base-content/50 italic"
+              class="text-muted italic"
               data-testid="protocol-encapsulates-empty"
             >
               Carries no other protocols
@@ -371,9 +367,7 @@
 
           <div class="form-control relative">
             <label class="label py-1" for="protocol-encapsulates-search">
-              <span
-                class="label-text text-xs font-semibold text-base-content/70"
-              >
+              <span class="label-text text-xs font-semibold text-muted">
                 Add a protocol
               </span>
             </label>
@@ -432,7 +426,7 @@
                     >
                       <span class="font-medium font-mono">{option.label}</span>
                       {#if option.full_name}
-                        <span class="text-xs text-base-content/60">
+                        <span class="text-xs text-muted">
                           {option.full_name}
                         </span>
                       {/if}
@@ -442,7 +436,7 @@
               </ul>
             {:else if carriesListOpen && carriesQuery.trim() !== "" && addableProtocols.length > 0}
               <p
-                class="text-xs text-base-content/50 mt-1"
+                class="text-xs text-muted mt-1"
                 data-testid="protocol-encapsulates-no-match"
               >
                 No matching protocol.
@@ -454,15 +448,13 @@
     {:else if activeTab === "Messages"}
       <div data-testid="protocol-messages">
         {#if messages.length === 0}
-          <p class="text-base-content/50 italic">
-            This protocol declares no messages.
-          </p>
+          <p class="text-muted italic">This protocol declares no messages.</p>
         {:else}
           {#each messages as message (message.label)}
             <div class="mb-3">
               <p class="font-semibold font-mono">{message.label}</p>
               {#if message.fields.length === 0}
-                <p class="text-xs text-base-content/50 italic">No fields.</p>
+                <p class="text-xs text-muted italic">No fields.</p>
               {:else}
                 <table class="table table-xs">
                   <thead>
@@ -490,13 +482,9 @@
     {:else if activeTab === "Usage"}
       <div class="flex flex-col gap-4" data-testid="protocol-usage">
         <section>
-          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
-            Ports using it
-          </h3>
+          <h3 class="panel-section-title mb-1.5">Ports using it</h3>
           {#if usage.ports.length === 0}
-            <p class="text-base-content/50 italic">
-              No port uses this protocol.
-            </p>
+            <p class="text-muted italic">No port uses this protocol.</p>
           {:else}
             <ul class="flex flex-col gap-1">
               {#each usage.ports as port (`${port.componentKey}/${port.portLabel}`)}
@@ -514,11 +502,11 @@
         </section>
 
         <section>
-          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
+          <h3 class="panel-section-title mb-1.5">
             Protocols that can carry it
           </h3>
           {#if usage.listedBy.length === 0}
-            <p class="text-base-content/50 italic">
+            <p class="text-muted italic">
               No protocol lists it in encapsulates.
             </p>
           {:else}
@@ -538,13 +526,9 @@
         </section>
 
         <section>
-          <h3 class="text-xs font-semibold text-base-content/70 mb-1">
-            Connections it types
-          </h3>
+          <h3 class="panel-section-title mb-1.5">Connections it types</h3>
           {#if usage.connections.length === 0}
-            <p class="text-base-content/50 italic">
-              No connection is typed by it.
-            </p>
+            <p class="text-muted italic">No connection is typed by it.</p>
           {:else}
             <ul class="flex flex-col gap-1 font-mono">
               {#each usage.connections as ref (`${ref.scopePath}/${ref.label}`)}

@@ -4751,10 +4751,10 @@
   >
     <div class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
       {#if selected.size > 1}
-        <p class="text-sm text-base-content/70">
+        <p class="text-sm text-muted">
           {selected.size} components selected.
         </p>
-        <p class="text-sm text-base-content/50 mt-1">
+        <p class="text-sm text-muted mt-1">
           Drag any of them to move the whole selection, or drag a handle to
           resize the whole selection proportionally.
         </p>
@@ -4836,14 +4836,14 @@
           ondelete={() => deleteConnectionFromModel(selectedConnection ?? "")}
         />
       {:else}
-        <p class="text-base-content/50 text-sm">
+        <p class="text-muted text-sm">
           Select a component or connection on the canvas to edit its properties.
         </p>
       {/if}
 
       <div class="divider"></div>
 
-      <h3 class="font-semibold text-sm mb-3 text-base-content/70">Diagrams</h3>
+      <h3 class="panel-section-title mb-1.5">Diagrams</h3>
       <FileTree
         entries={diagramEntries}
         bind:selectedPath={
@@ -5010,7 +5010,7 @@
             <h3 class="font-bold text-lg text-error-ink mb-1">
               Model failed to compile
             </h3>
-            <p class="text-sm text-base-content/70 mb-3">
+            <p class="text-sm text-muted mb-3">
               {errorCount} error{errorCount > 1 ? "s" : ""} detected in the system
               model. Check the code in the editor!
             </p>
@@ -5113,11 +5113,11 @@
         {/if}
 
         {#if selectedDiagramPath === null}
-          <p class="text-base-content/50 text-sm">
+          <p class="text-muted text-sm">
             No diagram selected.<br />Create one from the Diagrams sidebar.
           </p>
         {:else if components.length === 0}
-          <p class="text-base-content/50 text-sm">
+          <p class="text-muted text-sm">
             No components found.<br />Open the editor and define some systems.
           </p>
         {:else if isSystemDangling}
@@ -5164,12 +5164,10 @@
 
         <div class="divider"></div>
 
-        <h3 class="font-semibold text-sm mb-3 text-base-content/70">
-          Connections
-        </h3>
+        <h3 class="panel-section-title mb-1.5">Connections</h3>
 
         {#if systemConnections.length === 0}
-          <p class="text-xs text-base-content/50 italic">
+          <p class="text-xs text-muted italic">
             No connections defined in this system yet.
           </p>
         {:else}

@@ -3,6 +3,7 @@
   // sliders write straight into ModelingPage state (transient, not
   // persisted). These are view-only controls, so they stay available in
   // read-only projects.
+  import PanelSection from "../../../../components/PanelSection.svelte";
   let {
     enabled = $bindable(false),
     rotateX = $bindable(45),
@@ -20,8 +21,7 @@
   } = $props();
 </script>
 
-<section data-testid="viewer-panel" aria-label="Viewer">
-  <h3 class="font-semibold text-sm mb-1 text-base-content/70">Viewer</h3>
+<PanelSection title="Viewer" data-testid="viewer-panel" aria-label="Viewer">
   <fieldset class="fieldset p-0 flex flex-col gap-3">
     <label class="flex items-center justify-between gap-2 text-xs">
       <span class="fieldset-label">Cinematic mode</span>
@@ -138,4 +138,4 @@
       </span>
     </div>
   </fieldset>
-</section>
+</PanelSection>

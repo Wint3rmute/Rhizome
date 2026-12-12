@@ -170,10 +170,7 @@
 >
   <!-- Component Info -->
   <div class="space-y-2">
-    <div
-      class="text-[11px] text-base-content/50 font-mono truncate"
-      title={componentKey}
-    >
+    <div class="text-[11px] text-muted font-mono truncate" title={componentKey}>
       {componentKey}
     </div>
 
@@ -187,7 +184,7 @@
     -->
     <div class="space-y-2" data-testid="component-attributes">
       <span
-        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
+        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-muted"
         data-testid="component-attributes-heading"
         data-tip="Written to {SCOPE_FILE.component} — these travel with the component wherever it is used"
       >
@@ -218,7 +215,7 @@
           class="text-[11px] font-mono truncate"
           data-testid="component-source"
         >
-          <span class="text-base-content/50">Source:</span>
+          <span class="text-muted">Source:</span>
           <a
             href={sourceHref}
             class="link link-primary"
@@ -258,16 +255,14 @@
 
     <div class="space-y-1 pt-1" data-testid="view-attributes">
       <span
-        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
+        class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-muted"
         data-testid="view-attributes-heading"
         data-tip="Written to {SCOPE_FILE.view} — these apply to this diagram only"
       >
         This view
       </span>
       <div class="space-y-1 pt-1">
-        <span class="text-xs font-semibold text-base-content/70">
-          Text alignment
-        </span>
+        <span class="text-xs font-semibold text-muted"> Text alignment </span>
         <div class="seg w-full">
           <button
             class="seg-item flex-1"
@@ -293,9 +288,7 @@
         </div>
       </div>
       <div class="space-y-1 pt-1">
-        <span class="text-xs font-semibold text-base-content/70">
-          Font size
-        </span>
+        <span class="text-xs font-semibold text-muted"> Font size </span>
         <div class="seg w-full" data-testid="font-size">
           {#each FONT_SIZES as size (size)}
             <button
@@ -316,7 +309,7 @@
   <!-- Ports Section -->
   <div class="space-y-3">
     <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-base-content/70">
+      <span class="panel-section-title">
         Ports ({component.ports.length})
       </span>
       <button
@@ -329,7 +322,7 @@
     </div>
 
     {#if component.ports.length === 0}
-      <p class="text-xs text-base-content/50 italic">
+      <p class="text-xs text-muted italic">
         No ports declared yet. Add a port to specify protocols and message
         schemas.
       </p>

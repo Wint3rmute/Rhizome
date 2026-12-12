@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHeader from "./PanelHeader.svelte";
   import StatusBadge from "./StatusBadge.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
@@ -69,13 +70,7 @@
 </script>
 
 <section class="card overflow-hidden" aria-labelledby="completion-title">
-  <header
-    class="flex h-9 shrink-0 items-center gap-3 border-b border-base-300 px-4"
-  >
-    <h2 id="completion-title" class="text-[15px] leading-[22px] font-semibold">
-      Completion breakdown
-    </h2>
-  </header>
+  <PanelHeader title="Completion breakdown" id="completion-title" />
   <div class="p-4">
     <!-- Radial summary -->
     <div

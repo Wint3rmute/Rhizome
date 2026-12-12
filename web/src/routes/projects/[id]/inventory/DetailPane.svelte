@@ -304,9 +304,7 @@
   data-testid="inventory-detail-pane"
 >
   {#if !definition}
-    <div
-      class="flex-1 flex items-center justify-center text-sm text-base-content/50 p-4"
-    >
+    <div class="flex-1 flex items-center justify-center text-sm text-muted p-4">
       Select an entity in the Inventory Browser to inspect it.
     </div>
   {:else}
@@ -318,7 +316,7 @@
     -->
     <div class="px-4 pt-3 pb-1">
       <div
-        class="text-[11px] text-base-content/50 font-mono"
+        class="text-[11px] text-muted font-mono"
         data-testid="inventory-detail-kind"
       >
         {isSystem ? "System" : "Definition"}
@@ -394,7 +392,7 @@
             </div>
             <div class="flex gap-2 items-center">
               <span
-                class="text-xs text-base-content/50"
+                class="text-xs text-muted"
                 data-testid="inventory-doc-save-status"
               >
                 {docDirty ? "Saving…" : "Saved"}
@@ -415,9 +413,9 @@
         {:else}
           <div data-testid="inventory-doc-viewer">
             {#if docContent === undefined}
-              <p class="text-base-content/50 italic">Loading documentation…</p>
+              <p class="text-muted italic">Loading documentation…</p>
             {:else if docContent === null}
-              <p class="text-base-content/50 italic">
+              <p class="text-muted italic">
                 No documentation yet — write it here; it is stored as
                 <code class="inline-code">docs/{definition.label}.md</code>.
               </p>
@@ -431,9 +429,7 @@
               </button>
             {:else}
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-semibold text-base-content/70">
-                  Documentation
-                </span>
+                <span class="panel-section-title"> Documentation </span>
                 <button
                   type="button"
                   class="btn btn-ghost btn-sm"
@@ -477,9 +473,7 @@
         </div>
       {:else if activeTab === "Ports"}
         {#if definition.ports.length === 0}
-          <p class="text-base-content/50 italic">
-            This definition has no ports.
-          </p>
+          <p class="text-muted italic">This definition has no ports.</p>
         {:else}
           <table class="table table-sm">
             <thead>
@@ -519,24 +513,24 @@
           </table>
         {/if}
       {:else if activeTab === "Requirements"}
-        <p class="text-base-content/50 italic">
+        <p class="text-muted italic">
           Requirements tracing is not available yet — this tab is a placeholder
           for future requirement links.
         </p>
       {:else if activeTab === "Metadata"}
         <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5">
-          <dt class="text-base-content/60">Label</dt>
+          <dt class="text-muted">Label</dt>
           <dd class="font-medium">{definition.label}</dd>
-          <dt class="text-base-content/60">Kind</dt>
+          <dt class="text-muted">Kind</dt>
           <dd>definition</dd>
-          <dt class="text-base-content/60">Hierarchy level</dt>
+          <dt class="text-muted">Hierarchy level</dt>
           <dd>L{depth}</dd>
-          <dt class="text-base-content/60">Leaf</dt>
+          <dt class="text-muted">Leaf</dt>
           <dd>{definition.leaf ? "yes" : "no"}</dd>
-          <dt class="text-base-content/60">Tags</dt>
+          <dt class="text-muted">Tags</dt>
           <dd>
             {#if flattenTags(definition).length === 0}
-              <span class="text-base-content/50">none</span>
+              <span class="text-muted">none</span>
             {:else}
               <div class="flex flex-wrap gap-1">
                 {#each flattenTags(definition) as tag (tag)}
@@ -545,7 +539,7 @@
               </div>
             {/if}
           </dd>
-          <dt class="text-base-content/60">Child components</dt>
+          <dt class="text-muted">Child components</dt>
           <dd>{definition.children.length}</dd>
         </dl>
       {:else if activeTab === "Delete"}

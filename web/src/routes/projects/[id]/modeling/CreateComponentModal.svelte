@@ -193,12 +193,12 @@
         </span>
       </div>
     {:else}
-      <p class="text-xs text-base-content/50">
+      <p class="text-xs text-muted">
         Creates a new reusable component definition.
       </p>
     {/if}
     {#if allowReuse}
-      <p class="text-xs text-base-content/50 mt-2">
+      <p class="text-xs text-muted mt-2">
         {mode === "new"
           ? "Creates a new reusable component definition and places it in the current system."
           : "Places an instance of an existing definition inside the chosen system/container."}
@@ -248,7 +248,7 @@
             <span class="truncate">
               {selectedParentDisplay || "Select parent container..."}
             </span>
-            <span class="text-base-content/50 ml-2">▾</span>
+            <span class="text-muted ml-2">▾</span>
           </button>
 
           <SuggestionPopup
@@ -266,7 +266,7 @@
             />
             <div class="overflow-y-auto flex-1 space-y-1">
               {#if filteredParents.length === 0}
-                <div class="text-xs text-base-content/50 p-2 italic">
+                <div class="text-xs text-muted p-2 italic">
                   No matching containers found
                 </div>
               {:else}
@@ -318,7 +318,7 @@
                 (d) => d.sourceLabel === selectedSourceLabel,
               )?.label ?? "Select a definition..."}
             </span>
-            <span class="text-base-content/50 ml-2">▾</span>
+            <span class="text-muted ml-2">▾</span>
           </button>
           <SuggestionPopup
             anchor={definitionButton}
@@ -335,7 +335,7 @@
             />
             <div class="overflow-y-auto flex-1 space-y-1">
               {#if filteredDefinitions.length === 0}
-                <div class="text-xs text-base-content/50 p-2 italic">
+                <div class="text-xs text-muted p-2 italic">
                   No matching definitions found
                 </div>
               {:else}
@@ -366,9 +366,7 @@
     <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
     {#if mode === "new"}
       <div class="bg-base-200/50 p-4 border border-base-300">
-        <h4 class="text-xs font-semibold text-base-content/70 mb-3">
-          Component Properties & Ports
-        </h4>
+        <h4 class="panel-section-title mb-3">Component Properties & Ports</h4>
         <NodeInspector
           componentKey={selectedParentKey
             ? `${selectedParentKey}/${label || "untitled"}`
@@ -395,7 +393,7 @@
         />
       </div>
     {:else}
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         The selected definition's body (including any children, ports, and
         internal connections) is reused as-is. This instance references it via
         <code class="inline-code">source</code>.

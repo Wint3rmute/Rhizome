@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelSection from "../../../../components/PanelSection.svelte";
   import TagInput from "../../../../components/TagInput.svelte";
   import type { MissingComponent } from "./viewFilter";
 
@@ -22,8 +23,7 @@
   }: Props = $props();
 </script>
 
-<section data-testid="view-filters" aria-label="Filters">
-  <h3 class="font-semibold text-sm mb-1 text-base-content/70">Filters</h3>
+<PanelSection title="Filters" data-testid="view-filters" aria-label="Filters">
   <fieldset disabled={readonly} class="fieldset p-0">
     <div class="flex items-center gap-1">
       <label class="fieldset-label text-xs" for="view-filter-tag-input">
@@ -79,7 +79,7 @@
             {#each missing as item (item.key)}
               <li title={item.key}>
                 {item.label}
-                <span class="text-base-content/60">
+                <span class="text-muted">
                   ({item.matchedTags.join(", ")})
                 </span>
               </li>
@@ -89,4 +89,4 @@
       </div>
     {/if}
   {/if}
-</section>
+</PanelSection>

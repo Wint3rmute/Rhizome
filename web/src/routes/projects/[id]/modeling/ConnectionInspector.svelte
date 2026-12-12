@@ -275,7 +275,7 @@
 
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
-    <div class="text-[11px] text-base-content/50 font-mono">Connection</div>
+    <div class="text-[11px] text-muted font-mono">Connection</div>
     <h4 class="flex items-center gap-2 text-base font-bold text-base-content">
       {#key connection.ref.label}
         <input
@@ -315,7 +315,7 @@
       </p>
     {/if}
     {#if connection.isDelegation}
-      <p class="text-xs text-base-content/60 mt-1">
+      <p class="text-xs text-muted mt-1">
         Forwards a boundary dot inward — arrow shows flow (provider outward,
         consumer inward). Delegation edges never take
         <span class="font-mono">realized_by</span> (E019).
@@ -330,12 +330,9 @@
       {#each ends as e (e.end)}
         <div class="space-y-2" data-testid="connection-{e.end}">
           <div class="flex items-center gap-1.5 min-w-0 font-mono">
-            <span class="text-base-content/60">{e.heading}:</span>
+            <span class="text-muted">{e.heading}:</span>
             {#if e.icon}
-              <Icon
-                icon={e.icon}
-                class="w-3.5 h-3.5 shrink-0 text-base-content/60"
-              />
+              <Icon icon={e.icon} class="w-3.5 h-3.5 shrink-0 text-muted" />
             {/if}
             <span
               class="font-semibold truncate"
@@ -357,12 +354,12 @@
               deleteDisabledReason="This connection ends on the port. Delete the connection first."
             />
           {:else if e.portLabel !== undefined}
-            <p class="text-base-content/60">
+            <p class="text-muted">
               Port <span class="font-mono font-semibold">{e.portLabel}</span> is
               not declared on <span class="font-mono">{e.label}</span>.
             </p>
           {:else}
-            <p class="text-base-content/60">
+            <p class="text-muted">
               Ends on the component itself, not on one of its ports.
             </p>
           {/if}
@@ -391,7 +388,7 @@
   -->
   <div class="space-y-2" data-testid="protocol-attributes">
     <span
-      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
+      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-muted"
       data-testid="protocol-attributes-heading"
       data-tip={protocol === undefined
         ? `Defined by the protocol in ${SCOPE_FILE.model} — shared by every connection and port that uses it`
@@ -418,10 +415,10 @@
       {#if protocol.full_name !== ""}
         <div>{protocol.full_name}</div>
       {/if}
-      <div class="text-xs text-base-content/70">
+      <div class="text-xs text-muted">
         Roles: <span class="font-mono">{roleSummary}</span>
       </div>
-      <div class="text-xs text-base-content/70">
+      <div class="text-xs text-muted">
         Can carry:
         <span class="font-mono">
           {protocol.encapsulates.length === 0
@@ -430,7 +427,7 @@
         </span>
       </div>
       {#if protocolUsage !== undefined}
-        <div class="text-xs text-base-content/70">
+        <div class="text-xs text-muted">
           Used by {protocolUsage.connections} other
           {protocolUsage.connections === 1 ? "connection" : "connections"} and
           {protocolUsage.ports}
@@ -438,7 +435,7 @@
         </div>
       {/if}
     {:else}
-      <p class="text-xs text-base-content/60" data-testid="protocol-reason">
+      <p class="text-xs text-muted" data-testid="protocol-reason">
         {protocolReason ?? "No protocol is shared by the endpoints."}
       </p>
     {/if}
@@ -448,7 +445,7 @@
 
   <div class="space-y-2" data-testid="connection-attributes">
     <span
-      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-base-content/50"
+      class="tooltip tooltip-right block w-fit text-[10px] font-semibold text-muted"
       data-testid="connection-attributes-heading"
       data-tip={sharedWithCopies
         ? `Written to ${SCOPE_FILE.model} — applies to this connection and to its copies in every instance`
@@ -495,9 +492,7 @@
 
     <div class="space-y-2 pt-1" data-testid="realization">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-semibold text-base-content/70">
-          Realization
-        </span>
+        <span class="panel-section-title"> Realization </span>
         <StatusBadge
           size="xs"
           status={connection.complete ? "success" : "warning"}
@@ -507,7 +502,7 @@
         </StatusBadge>
       </div>
       {#if !connection.complete && connection.blocking !== undefined}
-        <p class="text-xs text-base-content/70">
+        <p class="text-xs text-muted">
           Blocked by <span class="font-mono">
             {refLabel(connection.blocking)}
           </span>
@@ -515,7 +510,7 @@
       {/if}
 
       {#if connection.isDelegation}
-        <p class="text-xs text-base-content/60" data-testid="delegation-note">
+        <p class="text-xs text-muted" data-testid="delegation-note">
           A delegation edge relates a port to a port within one component, not a
           connection to a connection — there is nothing to realize here.
         </p>
