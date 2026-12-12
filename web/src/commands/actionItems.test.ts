@@ -126,6 +126,31 @@ describe("actionItems", () => {
     expect(toggled).toBe(1);
   });
 
+  it("offers export-project when asked, found by zip and download", () => {
+    expect(rows().map((i) => i.id)).not.toContain("command:export-project");
+    let exported = 0;
+    const items = actionItems({
+      onOpenSettings: () => {},
+      onShowShortcuts: () => {},
+      onCycleTheme: () => {},
+      onToggleDiagnostics: () => {},
+      onExportProject: () => (exported += 1),
+    });
+    const row = items.find((i) => i.id === "command:export-project");
+    expect(row?.label).toBe("Export project as zip");
+    expect(row?.group).toBe(ACTIONS_GROUP);
+    for (const query of ["export", "zip", "download"]) {
+      const found = paletteRows(createPaletteIndex(items), query).map(
+        (r) => r.item.id,
+      );
+      expect(found, `${query} must find export-project`).toContain(
+        "command:export-project",
+      );
+    }
+    row?.action?.();
+    expect(exported).toBe(1);
+  });
+
   it("calls back on toggle-diagnostics, and only there", () => {
     let toggled = 0;
     let themed = 0;

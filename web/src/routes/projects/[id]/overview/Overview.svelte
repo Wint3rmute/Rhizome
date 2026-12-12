@@ -12,6 +12,11 @@
   import { listRenderableViews } from "../explore/renderableViews";
   import OverviewComponentTree from "./OverviewComponentTree.svelte";
   import ViewGallery from "./ViewGallery.svelte";
+  import Icon from "../../../../components/Icon.svelte";
+  import { exportProject } from "../../../../components/projectActions";
+  import { builtin } from "../../../../iconHelper";
+
+  const downloadIcon = builtin("download");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -247,6 +252,20 @@
           </div>
         </div>
       {/if}
+
+      <!-- ── Take it with you ── -->
+      <!-- Outside the model check: a project that does not compile is
+           exactly the one whose files you may want out. -->
+      <footer class="flex justify-end">
+        <button
+          class="btn btn-outline btn-sm"
+          title="Download all project files as a zip"
+          onclick={() => exportProject(projectId)}
+        >
+          <Icon icon={downloadIcon} class="h-4 w-4" />
+          Export project as zip
+        </button>
+      </footer>
     </div>
   </div>
 </div>

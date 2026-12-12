@@ -12,6 +12,10 @@ import {
   get_empty_project,
 } from "../rhizome_wasm_wrapper";
 import type { Project } from "../vfs/types";
+import { openProjectFs } from "../vfs/fs";
+import { projectArchiveEntries } from "../vfs/export";
+import { createZip } from "../vfs/zip";
+import { downloadBytes } from "../download";
 
 // Project creation shared by the landing page and the projects list: both
 // offer "New project" and an example picker, and both must arm the first-run
@@ -76,4 +80,20 @@ export async function createExampleProject(
   await createAndOpen(prompt("Project name?", example.name), (name) =>
     createProjectWithFiles(name, example.files),
   );
+}
+
+// Downloads every file of the project as `<id>.zip`, holding one `<id>/`
+// folder: unpacked into the repository's `examples/`, it lands as
+// `examples/<id>/` (the id is the project's slug).
+export async function exportProject(projectId: string): Promise<void> {
+  try {
+    const fs = openProjectFs(projectStore, projectId);
+    const zip = createZip(await projectArchiveEntries(fs, projectId));
+    downloadBytes(zip, `${projectId}.zip`, "application/zip");
+  } catch (error) {
+    toastState.show(
+      `Export failed: ${error instanceof Error ? error.message : String(error)}`,
+      "error",
+    );
+  }
 }
