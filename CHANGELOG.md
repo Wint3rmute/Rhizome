@@ -28,6 +28,7 @@
 
 ### Fix
 
+- **web**: fade newly shown ports in at their final spot during view transitions
 - **examples**: ship the homelab example without a W008 warning
 - word protocol mismatch warnings (W008) the same in every view
 - **web**: size every pane title at 15px
