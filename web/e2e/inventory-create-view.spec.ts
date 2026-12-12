@@ -59,7 +59,7 @@ test("inventory creates and opens a component-specific view", async ({
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
   await expect(page.getByTestId("diagram-system-label")).toContainText(
-    "system: main",
+    "System: main",
   );
 
   // Back in Inventory the empty state is gone: the view loads as a preview.

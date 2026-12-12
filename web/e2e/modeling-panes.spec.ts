@@ -140,7 +140,7 @@ test("modeling hides and restores the components panel", async ({ page }) => {
   await expect(panel).toBeVisible();
   // The tree is back, still bound to the open view's system.
   await expect(page.getByTestId("diagram-system-label")).toContainText(
-    "system: main",
+    "System: main",
   );
 });
 
