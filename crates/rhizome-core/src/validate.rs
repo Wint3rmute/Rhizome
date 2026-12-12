@@ -2,7 +2,7 @@
 
 use crate::model::{
     ComponentId, ComponentKind, ComponentParent, ConnectionId, Diagnostic, DiagnosticCode, Model,
-    ProtocolId, SourceLine, ViewDefinition,
+    PortId, ProtocolId, SourceLine, ViewDefinition,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -218,12 +218,23 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                 .map(|p| p.protocol.as_str())
                 .unwrap_or_default();
             if !from_proto.is_empty() && !to_proto.is_empty() && from_proto != to_proto {
+                let end = |comp: ComponentId, port: PortId| {
+                    format!(
+                        "{}/{}",
+                        model.component(comp).map_or("", |c| c.label.as_str()),
+                        model.port(port).map_or("", |p| p.label.as_str()),
+                    )
+                };
                 warnings.push(
                     Diagnostic::warning(
                         DiagnosticCode::W008,
                         format!(
-                            "connection `{}`: protocol mismatch (`{}` vs `{}`)",
-                            conn.label, from_proto, to_proto
+                            "connection `{}`: `{}` uses protocol `{}`, but `{}` uses protocol `{}`",
+                            conn.label,
+                            end(conn.from.component, from_pid),
+                            from_proto,
+                            end(conn.to.component, to_pid),
+                            to_proto
                         ),
                     )
                     .at(conn.location.as_ref()),
@@ -1062,12 +1073,14 @@ mod tests {
         let raw = crate::parse::parse_file(src, std::path::Path::new("test.hcl")).unwrap();
         let (model, _) = resolve(raw).unwrap();
         let warnings = validate(&model);
-        assert!(
-            warnings
-                .iter()
-                .any(|d| d.code == DiagnosticCode::W008 && d.message.contains("mismatch")),
-            "expected W008 for mismatch, got: {:?}",
-            warning_codes(&warnings)
+        let w008: Vec<&str> = warnings
+            .iter()
+            .filter(|d| d.code == DiagnosticCode::W008)
+            .map(|d| d.message.as_str())
+            .collect();
+        assert_eq!(
+            w008,
+            ["connection `mismatch`: `a/p1` uses protocol `spi`, but `b/p2` uses protocol `i2c`"],
         );
     }
 

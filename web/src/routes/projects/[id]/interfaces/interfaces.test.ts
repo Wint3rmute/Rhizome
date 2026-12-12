@@ -90,7 +90,7 @@ const connections = [
 
 describe("interfaceRows", () => {
   const scope = must(components[0]);
-  const rows = interfaceRows(scope, components, connections);
+  const rows = interfaceRows(scope, connections);
 
   it("lists only external ports", () => {
     expect(rows.map((r) => r.port)).toEqual(["gps", "rc-in", "spare"]);
@@ -105,7 +105,7 @@ describe("interfaceRows", () => {
 
   it("flags a required port that nothing is wired to as W010", () => {
     expect(rows[0]?.status).toBe("connected");
-    const unwired = interfaceRows(scope, components, connections.slice(1));
+    const unwired = interfaceRows(scope, connections.slice(1));
     expect(unwired[0]?.status).toBe("unconnected");
     expect(unwired[0]?.warnings.map((w) => w.code)).toEqual(["W010"]);
   });
@@ -114,19 +114,20 @@ describe("interfaceRows", () => {
     const placed = component(FC, [
       port("gps", { location: { file: "main.hcl", line: 12 } }),
     ]);
-    const [unwired] = interfaceRows(placed, [placed], []);
+    const [unwired] = interfaceRows(placed, []);
     expect(unwired?.warnings[0]?.location).toEqual({
       file: "main.hcl",
       line: 12,
     });
 
-    const peerComp = component("quad/drone/gps", [
-      port("serial", { protocol: "spi", external: false }),
-    ]);
     const wired = wire("gps-link", [FC, "gps"], ["quad/drone/gps", "serial"], {
       location: { file: "main.hcl", line: 40 },
     });
-    const [mismatch] = interfaceRows(placed, [placed, peerComp], [wired]);
+    const [mismatch] = interfaceRows(
+      placed,
+      [wired],
+      [{ code: "W008", message: "mismatch", file: "main.hcl", line: 40 }],
+    );
     expect(mismatch?.warnings[0]?.location).toEqual({
       file: "main.hcl",
       line: 40,
@@ -135,7 +136,7 @@ describe("interfaceRows", () => {
 
   it("warns once, as no-protocol, about a port that names no protocol", () => {
     const bare = component(FC, [port("io", { protocol: "", required: false })]);
-    const [row] = interfaceRows(bare, [bare], []);
+    const [row] = interfaceRows(bare, []);
     expect(row?.warnings.map((w) => w.code)).toEqual(["no-protocol"]);
     expect(row === undefined ? false : isUnspecified(row)).toBe(true);
   });
@@ -148,7 +149,7 @@ describe("interfaceRows", () => {
         inferredFrom: { port: "uart", owner: "mcu" },
       }),
     ]);
-    const [row] = interfaceRows(proxy, [proxy], []);
+    const [row] = interfaceRows(proxy, []);
     expect(row?.warnings).toEqual([]);
   });
 
@@ -159,26 +160,42 @@ describe("interfaceRows", () => {
 
   it("treats a delegation edge as the inside of the interface, not a peer", () => {
     const outer = component("sys/box", [port("bus")]);
-    const inner = component("sys/box/mcu", [port("uart", { external: false })]);
     const delegation = wire("d", ["sys/box", "bus"], ["sys/box/mcu", "uart"], {
       isDelegation: true,
     });
-    const [row] = interfaceRows(outer, [outer, inner], [delegation]);
+    const [row] = interfaceRows(outer, [delegation]);
     expect(row?.peers).toEqual([]);
     expect(row?.delegatedTo).toEqual({ key: "sys/box/mcu", port: "uart" });
   });
 
-  it("reports a protocol mismatch with the peer as W008", () => {
-    const other = component("quad/drone/gps", [
-      port("serial", { protocol: "spi", external: false }),
+  it("shows the compiler's W008 for a peer's connection, word for word", () => {
+    const link = wire("gps-link", [FC, "gps"], ["quad/drone/gps", "serial"], {
+      location: { file: "main.hcl", line: 12 },
+    });
+    const message =
+      "connection `gps-link`: `fc/gps` uses protocol `uart`, but `gps/serial` uses protocol `spi`";
+    const [row] = interfaceRows(
+      scope,
+      [link],
+      [
+        { code: "W008", message, file: "main.hcl", line: 12 },
+        // Another connection's W008 stays off this row.
+        { code: "W008", message: "elsewhere", file: "main.hcl", line: 40 },
+      ],
+    );
+    expect(row?.warnings).toEqual([
+      {
+        code: "W008",
+        text: message,
+        hint: "Wire it to a port with the same protocol, or change the protocol on one of the two ends.",
+        location: { file: "main.hcl", line: 12 },
+      },
     ]);
-    const [row] = interfaceRows(scope, [scope, other], [must(connections[0])]);
-    expect(row?.warnings.map((w) => w.code)).toEqual(["W008"]);
   });
 
   it("shows a definition's ports as a contract with no warnings", () => {
     const def = must(components[3]);
-    const [row] = interfaceRows(def, components, connections);
+    const [row] = interfaceRows(def, connections);
     expect(row?.status).toBe("contract");
     expect(row?.warnings).toEqual([]);
   });
@@ -208,7 +225,7 @@ describe("scope", () => {
 });
 
 describe("filters", () => {
-  const rows = interfaceRows(must(components[0]), components, connections);
+  const rows = interfaceRows(must(components[0]), connections);
 
   it("parses field expressions and bare text", () => {
     expect(parseFilter("tag:rf")).toEqual({ field: "tag", value: "rf" });
@@ -219,7 +236,7 @@ describe("filters", () => {
 
   it("lists the interfaces without a protocol under protocol:none", () => {
     const bare = component(FC, [port("io", { protocol: "" }), port("gps")]);
-    const all = interfaceRows(bare, [bare], []);
+    const all = interfaceRows(bare, []);
     const none = applyFilters(all, [{ field: "protocol", value: "none" }]);
     expect(none.map((r) => r.port)).toEqual(["io"]);
     expect(
@@ -256,7 +273,7 @@ describe("filters", () => {
 });
 
 describe("groupRows", () => {
-  const rows = interfaceRows(must(components[0]), components, connections);
+  const rows = interfaceRows(must(components[0]), connections);
 
   it("returns one untitled block when ungrouped", () => {
     expect(groupRows(rows, "none")).toHaveLength(1);
