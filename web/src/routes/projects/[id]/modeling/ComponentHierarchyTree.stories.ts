@@ -112,10 +112,12 @@ export const PortRows: Story = {
     await expect(toggle("debug")).toHaveAttribute("aria-pressed", "false");
     await expect(toggle("i2c")).toBeDisabled();
 
-    // Hovering a port's role dot says it is a port.
+    // The eye toggle carries the port's role (its colour) and says so on hover.
     await expect(
-      canvas.getByTitle("Port uart (provider, serial)"),
-    ).toHaveAttribute("data-testid", "port-role-dot");
+      canvas.getByTitle(
+        "Port uart (provider, serial). Cannot hide a port which is used by a connection in this view",
+      ),
+    ).toHaveAttribute("data-port-role", "provider");
 
     await userEvent.click(toggle("debug"));
     await expect(args.onTogglePort).toHaveBeenLastCalledWith(0, "debug");
