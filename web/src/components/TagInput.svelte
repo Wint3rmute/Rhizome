@@ -28,6 +28,9 @@
     onchange,
   }: Props = $props();
 
+  // The list as last reported, until the caller's `tags` catch up: two tags
+  // typed in quick succession must not both start from the same stale list.
+  let current = $derived(tags);
   let draft = $state("");
   let open = $state(false);
   // Index of the suggestion picked by Enter; -1 leaves Enter to add the
@@ -39,7 +42,7 @@
   let suggestions = $derived(
     knownTags.filter(
       (t) =>
-        !tags.includes(t) &&
+        !current.includes(t) &&
         t.toLowerCase().includes(draft.trim().toLowerCase()),
     ),
   );
@@ -50,18 +53,23 @@
     if (highlighted >= suggestions.length) highlighted = -1;
   });
 
+  function change(next: string[]): void {
+    current = next;
+    onchange(next);
+  }
+
   function commit(): void {
-    const next = addTags(tags, draft);
+    const next = addTags(current, draft);
     draft = "";
     highlighted = -1;
-    if (next.length !== tags.length) onchange(next);
+    if (next.length !== current.length) change(next);
   }
 
   function pick(tag: string): void {
     clearTimeout(blurTimer);
     draft = "";
     highlighted = -1;
-    onchange(addTags(tags, tag));
+    change(addTags(current, tag));
     // Keep typing (or picking) the next tag without clicking back in.
     inputElement?.focus();
   }
@@ -100,8 +108,8 @@
       event.preventDefault();
       commit();
     } else if (event.key === "Backspace" && draft === "") {
-      const last = tags[tags.length - 1];
-      if (last !== undefined) onchange(removeTag(tags, last));
+      const last = current[current.length - 1];
+      if (last !== undefined) change(removeTag(current, last));
     }
   }
 
@@ -125,14 +133,14 @@
 </script>
 
 <div class="flex flex-col gap-1" data-testid="tag-input">
-  {#if tags.length > 0}
+  {#if current.length > 0}
     <div class="flex flex-wrap gap-1 items-center">
-      {#each tags as tag (tag)}
+      {#each current as tag (tag)}
         <Tag
           data-testid="tag-chip"
           removeLabel={`Remove tag ${tag}`}
           {disabled}
-          onremove={() => onchange(removeTag(tags, tag))}
+          onremove={() => change(removeTag(current, tag))}
         >
           {tag}
         </Tag>
