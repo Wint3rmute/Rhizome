@@ -8,6 +8,7 @@
 # `wasm` / `web-build` use `nix build` (the same derivations CI uses).
 
 alias c := lint-commit
+alias e := serve-examples
 alias b := build
 alias w := wasm
 alias t := test
@@ -177,6 +178,9 @@ media: wasm
 # Starts a dev server. If you're an AI, never use this. It will just hang forever.
 dev: wasm
     nix run .#dev
+
+serve-examples:
+    nix run .#rhizome-server web -- --data-dir examples
 
 # Starts a storybook server. If you're an AI, never use this. It will just hang forever.
 # Syncs first for the same reason `build` does.
