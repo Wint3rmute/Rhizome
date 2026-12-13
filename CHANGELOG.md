@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: draw every component icon in its model colour, with the package placeholder when it has none
 - **web**: show empty and failed pages in one style, without italics or exclamation marks
 - **web**: keep toolbar toggles the same width and name them by what they toggle
 - **web**: show names in inspectors as identifiers and field errors the same way everywhere
