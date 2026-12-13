@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: ask for names and confirmations in the app's own dialog instead of the browser's
 - **web**: draw every component icon in its model colour, with the package placeholder when it has none
 - **web**: show empty and failed pages in one style, without italics or exclamation marks
 - **web**: keep toolbar toggles the same width and name them by what they toggle
