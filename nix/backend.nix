@@ -19,6 +19,9 @@ let
     strictDeps = true;
     cargoExtraArgs = "--locked -p rhizome-cli";
     doCheck = false;
+    # `sqlx::query!` checks against the committed .sqlx/ cache: no database in
+    # the sandbox.
+    SQLX_OFFLINE = "true";
   };
 
   cargoArtifacts = craneLib.buildDepsOnly (

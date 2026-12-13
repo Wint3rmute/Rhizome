@@ -227,7 +227,7 @@ fn tab_id(headers: &HeaderMap) -> Option<String> {
 }
 
 /// `bytes` random bytes from the system generator, as lowercase hex.
-fn random_hex(bytes: usize) -> Result<String, getrandom::Error> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, getrandom::Error> {
     const HEX: [u8; 16] = *b"0123456789abcdef";
     let mut buffer = vec![0u8; bytes];
     getrandom::fill(&mut buffer)?;

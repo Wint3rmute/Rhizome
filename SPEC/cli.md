@@ -35,7 +35,7 @@ everything. Early abort on errors: if `check` finds errors, `score` is skipped.
 ## `web` — Web Server
 
 ```
-rhizome web [--addr ADDR] [--folder DIR | --data-dir DIR]
+rhizome web [--addr ADDR] [--data-dir DIR | --folder DIR]
 ```
 
 Starts an HTTP server (axum) that serves the compiled web frontend and stores
@@ -46,16 +46,28 @@ self-contained.
 | Flag         | Env var            | Default          | Description                                                                 |
 | ------------ | ------------------ | ---------------- | --------------------------------------------------------------------------- |
 | `--addr`     | `RHIZOME_ADDR`     | `127.0.0.1:3000` | Address to bind the HTTP server to                                          |
-| `--folder`   |                    |                  | Serve this directory in folder mode. Takes precedence over `--data-dir`     |
-| `--data-dir` | `RHIZOME_DATA_DIR` | `rhizome-data`   | Directory holding one sub-directory per project, served in folder mode too |
+| `--data-dir` | `RHIZOME_DATA_DIR` | `rhizome-data`   | Directory holding the database (`rhizome.db`), created on first start       |
+| `--folder`   |                    |                  | Serve this directory in folder mode instead; no database is used            |
+
+**Database mode** is the default: every project and its whole history live in
+one SQLite database, `<data-dir>/rhizome.db`, created (and migrated) on start.
+A new data dir starts empty. Every save is a revision: the project's
+`version` is the number of its newest revision (`"1"` after the first save),
+and a save based on an older revision is refused. Deleting a project moves it
+to the trash, where it can be restored or deleted for good; until then its
+address stays taken. Until accounts exist, projects live in the `local`
+namespace and a project's name is its slug.
 
 **Folder mode** serves a directory that holds one plain sub-directory per
 project (`main.hcl`, `views/`, `docs/`), so the same files can be edited on
 disk and in the browser at the same time. Its projects all live in the `local`
 namespace: a project's id is `local/<slug>`, where the slug is the name of its
-directory. Other namespaces answer 404.
+directory. Its `version` is a hash of the project's content, and deleting a
+project removes its directory.
 
-**Sessions.** Folder mode has no accounts. The first request that changes
+In both modes other namespaces answer 404.
+
+**Sessions.** There are no accounts yet. The first request that changes
 something gets a session cookie (`rhizome_session`, `HttpOnly`,
 `SameSite=Lax`, 30 days); reads never create one. Each request of the web app
 also sends `x-rhizome-tab` (an id the tab keeps for its lifetime) and
@@ -69,35 +81,42 @@ The server exposes the routes below. The project routes that take a body
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/instance` — `{ mode, features, loginProviders }`. `mode` is
-  `folder`; the lists are empty until accounts exist. The web app reads it at
+  `database` or `folder`; the lists are empty until accounts exist. The web app reads it at
   start-up and treats no answer as browser-only mode.
-- `GET /api/me` — `{ user, displayName }`. `user` is `null` in folder mode and
+- `GET /api/me` — `{ user, displayName }`. `user` is `null` until accounts exist and
   `displayName` is the last name the session sent, if any.
 - `GET /api/projects` — every project, as `{ projects: [...] }`. Each entry
   is `{ id, namespace, slug, name, createdAt, updatedAt }` (`id` is
   `namespace/slug`) plus its lock state: `lockedBy` (the holder's display name
   or `null`), `lockExpiresAt` while held, and `lockedByYou`. No file contents.
 - `GET /api/projects/{namespace}/{slug}` — one project's entry with its
-  content-hash `version` and lock state, 404 when there is none.
+  `version` and lock state, 404 when there is none and 410 `{ inTrash }` when
+  it is in the trash.
 - `PATCH /api/projects/{namespace}/{slug}` — rename the project (`{ name }`).
-  The server derives the new slug from the name and moves the project's
-  directory as a whole, so hidden files such as `.git` go along, and answers
-  the new entry. A taken address is refused with 409 `{ exists }`, a lock held
+  The server derives the new slug from the name and moves the project as a
+  whole (in folder mode its directory, so hidden files such as `.git` go
+  along; in database mode its history too), and answers the new entry. A taken
+  address is refused with 409 `{ exists }` (plus `inTrash: true` when a
+  project in the trash holds it), a lock held
   elsewhere (on either address) with 409 naming the holder, and a name with no
   letters or digits with 400.
-- `DELETE /api/projects/{namespace}/{slug}` — remove the project's directory
-  (lock taken first, then freed), so one client can never delete another's
-  projects.
+- `DELETE /api/projects/{namespace}/{slug}` — delete the project (lock
+  taken first, then freed), so one client can never delete another's
+  projects. Database mode moves it to the trash; folder mode removes its
+  directory.
 - `GET /api/projects/{namespace}/{slug}/files` — the project's tree:
   `{ project, version, files: [{ path, content?, updatedAt? }] }`, paths
   project-relative, directories without `content`.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
-  (`{ base_version?, files: [{ path, content? }] }`), creating the project when
-  needed. The lock is taken first (free projects auto-acquire); a stale
-  `base_version` is refused with 409 and the current version; only this
-  project's directory is ever touched.
-- `GET /api/projects/{namespace}/{slug}/state` — the project's content-hash
-  version plus who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
+  (`{ base_revision?, files: [{ path, content? }] }`), creating the project
+  when needed. `base_revision` is the `version` the save started from. The
+  lock is taken first (free projects auto-acquire); a stale `base_revision` is
+  refused with 409 and the current version, and an address a project in the
+  trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
+  revision, unless it changes nothing; in folder mode only this project's
+  directory is ever touched.
+- `GET /api/projects/{namespace}/{slug}/state` — the project's `version` plus
+  who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
   that is the calling tab (`lockedByYou`). Watchers poll this to follow the
   editor.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
@@ -109,6 +128,15 @@ The server exposes the routes below. The project routes that take a body
 - `POST /api/projects/{namespace}/{slug}/release` — free the project when the
   calling tab holds it (a closing tab's goodbye). Anyone else's live lock is
   left alone (409); releasing a free project is a no-op (204).
+- `GET /api/trash` — the projects in the trash, most recently deleted first,
+  as `{ projects: [...] }` with each entry's `deletedAt`. Always empty in
+  folder mode.
+- `POST /api/trash/{namespace}/{slug}/restore` — take the project out of the
+  trash as it was, and answer its entry; 404 when the trash holds no such
+  project.
+- `DELETE /api/trash/{namespace}/{slug}` — delete the project in the trash for
+  good, with its history, which frees its address (204); 404 when the trash
+  holds no such project.
 - `/mcp` — the MCP server. Its project ids are the same `local/<slug>`, and each
   MCP session holds locks on its own, shown as `AI`.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side

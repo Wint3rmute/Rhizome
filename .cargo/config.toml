@@ -3,3 +3,9 @@ rustflags = ["-C", "target-cpu=x86-64-v2"]
 
 [target.aarch64-apple-darwin]
 rustflags = ["-C", "target-cpu=apple-m4"]
+
+# rhizome-server's `sqlx::query!` macros check their SQL against the committed
+# query cache (crates/rhizome-server/.sqlx/), never a live database, so a
+# build needs no DATABASE_URL. `just sqlx-prepare` refreshes the cache.
+[env]
+SQLX_OFFLINE = "true"

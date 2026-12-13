@@ -32,6 +32,12 @@ pub mod ard;
 /// Filesystem persistence for the VFS API: one directory per project.
 pub mod storage;
 
+/// The SQLite database behind database mode (proposal 0007).
+pub mod db;
+
+/// Database mode's store: projects and their history in SQLite.
+pub mod database;
+
 /// The storage boundary every server mode implements (proposal 0007).
 pub mod store;
 

@@ -60,3 +60,18 @@ export class DuplicateProjectError extends Error {
     this.name = "DuplicateProjectError";
   }
 }
+
+/**
+ * A slug held by a project in the trash (database mode). The trash keeps a
+ * deleted project's address until it is restored or deleted for good, so a
+ * new project cannot take it in the meantime.
+ */
+export class TrashedProjectError extends Error {
+  constructor(slug: string) {
+    super(
+      `A project in the trash still uses the address "${slug}": restore it ` +
+        `or delete it for good first, or pick another name`,
+    );
+    this.name = "TrashedProjectError";
+  }
+}

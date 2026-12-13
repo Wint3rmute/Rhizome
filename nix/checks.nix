@@ -19,6 +19,9 @@ let
     # Nix's default `_FORTIFY_SOURCE` makes its probes fail with "cannot
     # determine return type of strerror_r".
     hardeningDisable = [ "fortify" ];
+    # `sqlx::query!` checks against the committed .sqlx/ cache: no database in
+    # the sandbox.
+    SQLX_OFFLINE = "true";
   };
 
   cargoArtifacts = craneLib.buildDepsOnly (

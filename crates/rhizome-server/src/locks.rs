@@ -43,11 +43,25 @@ pub struct Holder {
     pub name: String,
 }
 
+impl Holder {
+    /// Whether the holder is an MCP session, i.e. an AI agent, rather than a
+    /// browser tab: its id is `mcp` or starts with `mcp#`. Browser ids start
+    /// with a hex session id, so they never match.
+    #[must_use]
+    pub fn is_mcp(&self) -> bool {
+        self.id == "mcp" || self.id.starts_with("mcp#")
+    }
+}
+
 /// One held project lock.
 #[derive(Debug, Clone)]
 struct Lock {
     /// Who holds the project.
     holder: Holder,
+    /// Names this hold: from the moment the project was taken until it was
+    /// let go. Saves record it, so one editing session reads as one entry in
+    /// the project's history.
+    hold: String,
     /// When the lease runs out without a heartbeat.
     lease_expires: Instant,
     /// When the holder last edited (acquiring counts as an edit).
@@ -68,11 +82,28 @@ fn lease_expiry(now: Instant) -> Instant {
     now.checked_add(LEASE_DURATION).unwrap_or(now)
 }
 
+/// A new hold id: random hex, or the current time if the system has no
+/// randomness to give (ids only need to tell one project's holds apart).
+fn new_hold() -> String {
+    crate::sessions::random_hex(HOLD_BYTES).unwrap_or_else(|_| {
+        let nanos = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos());
+        format!("t{nanos:x}")
+    })
+}
+
+/// Random bytes in a hold id (16 hex characters).
+const HOLD_BYTES: usize = 8;
+
 /// What is reported to watchers polling a project's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockInfo {
     /// Who holds the project.
     pub holder: Holder,
+    /// Names this hold (see [`LockManager::acquire`]); the same for every
+    /// renewal of it.
+    pub hold: String,
     /// When the lease runs out without another heartbeat.
     pub expires_at: SystemTime,
 }
@@ -139,6 +170,7 @@ impl LockManager {
                     project.to_owned(),
                     Lock {
                         holder: holder.clone(),
+                        hold: lock.hold,
                         lease_expires: lease_expiry(now),
                         last_edit: lock.last_edit,
                     },
@@ -147,11 +179,13 @@ impl LockManager {
             }
             _ => {}
         }
-        // Free, expired, or idle: acquiring counts as the first edit.
+        // Free, expired, or idle: a new hold, and acquiring counts as the
+        // first edit.
         locks.insert(
             project.to_owned(),
             Lock {
                 holder: holder.clone(),
+                hold: new_hold(),
                 lease_expires: lease_expiry(now),
                 last_edit: now,
             },
@@ -176,6 +210,7 @@ impl LockManager {
                     project.to_owned(),
                     Lock {
                         holder: holder.clone(),
+                        hold: lock.hold,
                         lease_expires: lease_expiry(now),
                         last_edit: lock.last_edit,
                     },
@@ -218,6 +253,7 @@ impl LockManager {
             .unwrap_or_else(SystemTime::now);
         Some(LockInfo {
             holder: lock.holder,
+            hold: lock.hold,
             expires_at,
         })
     }
@@ -249,6 +285,7 @@ impl LockManager {
                     project.to_owned(),
                     Lock {
                         holder: lock.holder,
+                        hold: lock.hold,
                         lease_expires: lock.lease_expires,
                         last_edit: now,
                     },
@@ -314,6 +351,31 @@ mod tests {
             AcquireOutcome::Acquired
         ));
         manager
+    }
+
+    #[test]
+    fn a_hold_keeps_its_id_until_the_project_is_let_go() {
+        let manager = LockManager::new();
+        let _ = manager.acquire("drone", &h("alice"));
+        let first = manager.get("drone").unwrap().hold;
+        assert_eq!(first.len(), 2 * HOLD_BYTES);
+
+        let _ = manager.acquire("drone", &h("alice"));
+        let _ = manager.heartbeat("drone", &h("alice"));
+        let _ = manager.note_edit("drone", &h("alice"));
+        assert_eq!(manager.get("drone").unwrap().hold, first);
+
+        assert!(manager.release_if_held_by("drone", &h("alice")));
+        let _ = manager.acquire("drone", &h("alice"));
+        assert_ne!(manager.get("drone").unwrap().hold, first);
+    }
+
+    #[test]
+    fn mcp_holders_are_told_from_browser_tabs() {
+        assert!(h("mcp").is_mcp());
+        assert!(h("mcp#0123abcd").is_mcp());
+        assert!(!h("4f2a9c#tab-1").is_mcp());
+        assert!(!h("mcpx").is_mcp());
     }
 
     #[test]

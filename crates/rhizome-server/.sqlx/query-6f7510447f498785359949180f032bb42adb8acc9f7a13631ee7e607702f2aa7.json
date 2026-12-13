@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM blobs WHERE NOT EXISTS\n             (SELECT 1 FROM revision_files rf WHERE rf.blob = blobs.sha256)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "6f7510447f498785359949180f032bb42adb8acc9f7a13631ee7e607702f2aa7"
+}

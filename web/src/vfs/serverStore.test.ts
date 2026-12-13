@@ -3,7 +3,11 @@
 // rules are store.contract.test.ts's job.
 import { describe, expect, it } from "vitest";
 import { ServerProjectStore } from "./serverStore";
-import { DuplicateProjectError, InvalidProjectNameError } from "./slug";
+import {
+  DuplicateProjectError,
+  InvalidProjectNameError,
+  TrashedProjectError,
+} from "./slug";
 import { openProjectFs } from "./fs";
 import {
   type FakeFolderServer,
@@ -130,8 +134,8 @@ describe("ServerProjectStore", () => {
     expect(
       puts.map(
         (put) =>
-          (JSON.parse(put.body ?? "{}") as { base_version?: string })
-            .base_version,
+          (JSON.parse(put.body ?? "{}") as { base_revision?: string })
+            .base_revision,
       ),
     ).toEqual(["v1", "v2"]);
     expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("c");
@@ -149,6 +153,38 @@ describe("ServerProjectStore", () => {
     );
     await expect(store.createProject("???")).rejects.toThrow(
       InvalidProjectNameError,
+    );
+  });
+
+  it("refuses an address a project in the trash holds", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "" });
+    // Database mode answers 410 for a project in the trash, and 409
+    // `{ exists, inTrash }` when a rename lands on one.
+    const store = tab(server, "tab-a", "alice", (input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (
+        url.endsWith("/api/projects/local/old") &&
+        init?.method === undefined
+      ) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ inTrash: true }), { status: 410 }),
+        );
+      }
+      if (init?.method === "PATCH") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ exists: "local/old", inTrash: true }), {
+            status: 409,
+          }),
+        );
+      }
+      return server.fetch(input, init);
+    });
+    await expect(store.createProject("Old")).rejects.toThrow(
+      TrashedProjectError,
+    );
+    await expect(store.renameProject("local/drone", "Old")).rejects.toThrow(
+      /in the trash/,
     );
   });
 
