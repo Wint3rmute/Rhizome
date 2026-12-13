@@ -49,7 +49,9 @@ test("projects list has its own empty state", async ({ page }) => {
   await projectsCard(page).click();
   await expect(page).toHaveURL(/\/projects$/);
 
-  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Projects", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("No projects yet")).toBeVisible();
   // The landing hero stays on the landing page.
   await expect(page.getByText(HERO)).toHaveCount(0);
