@@ -688,6 +688,7 @@
       y={note.y}
       scale={note.scale}
       fill={note.selected ? "var(--accent)" : "var(--ink)"}
+      linksNeedModifier={notesInteractive}
     />
   </g>
 {/each}

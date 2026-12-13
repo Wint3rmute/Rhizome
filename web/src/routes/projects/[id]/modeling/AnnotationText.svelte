@@ -16,6 +16,7 @@
     scale = 1,
     fill = "var(--color-base-content)",
     pointerEventsNone = true,
+    linksNeedModifier = false,
   }: {
     text: string;
     x: number;
@@ -23,7 +24,30 @@
     scale?: number;
     fill?: string;
     pointerEventsNone?: boolean;
+    /**
+     * Where a plain click on the note already means "select / drag / edit"
+     * (the modeling canvas), a link opens only on Ctrl/Cmd+click. Read-only
+     * views open it on a plain click.
+     */
+    linksNeedModifier?: boolean;
   } = $props();
+
+  // Links open in a new tab. The anchor is a real SVG <a>, so middle-click
+  // and the browser's context menu work too; this only gates the click where
+  // the canvas owns it, and keeps the click from reaching the diagram (node
+  // navigation, deselection) underneath.
+  function onLinkClick(event: MouseEvent, href: string): void {
+    event.stopPropagation();
+    if (!linksNeedModifier) return;
+    event.preventDefault();
+    // Opened by hand rather than left to the browser's own Ctrl/Cmd+click,
+    // which some browsers (headless ones among them) skip, and which would
+    // open a background tab where a plain click elsewhere opens a foreground
+    // one.
+    if (event.ctrlKey || event.metaKey) {
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+  }
 
   const lines = $derived(annotationSvgLines(text));
 
@@ -116,22 +140,46 @@
         &nbsp;
       {:else}
         {#each line.spans as span, si (si)}
-          <tspan
-            data-code={span.code && line.codeBlock !== true
-              ? `${li}-${si}`
-              : undefined}
-            font-weight={span.bold || line.bold ? "bold" : undefined}
-            font-style={span.italic || line.quote ? "italic" : undefined}
-            text-decoration={span.strike
-              ? "line-through"
-              : span.link
-                ? "underline"
+          {#snippet run()}
+            <tspan
+              data-code={span.code && line.codeBlock !== true
+                ? `${li}-${si}`
                 : undefined}
-            font-family={span.code || line.codeBlock ? "monospace" : undefined}
-            fill={span.link ? "var(--color-primary)" : undefined}
-          >
-            {span.text}
-          </tspan>
+              font-weight={span.bold || line.bold ? "bold" : undefined}
+              font-style={span.italic || line.quote ? "italic" : undefined}
+              text-decoration={span.strike
+                ? "line-through"
+                : span.link
+                  ? "underline"
+                  : undefined}
+              font-family={span.code || line.codeBlock
+                ? "monospace"
+                : undefined}
+              fill={span.link ? "var(--color-primary)" : undefined}
+            >
+              {span.text}
+            </tspan>
+          {/snippet}
+          {#if span.href !== undefined}
+            <a
+              data-testid="annotation-link"
+              href={span.href}
+              target="_blank"
+              rel="external noopener noreferrer"
+              style:pointer-events="auto"
+              style:cursor={linksNeedModifier ? undefined : "pointer"}
+              onclick={(event) => {
+                onLinkClick(event, span.href ?? "");
+              }}
+            >
+              {#if linksNeedModifier}
+                <title>{`${span.href} — Ctrl/Cmd+click to open`}</title>
+              {/if}
+              {@render run()}
+            </a>
+          {:else}
+            {@render run()}
+          {/if}
         {/each}
       {/if}
     </tspan>
