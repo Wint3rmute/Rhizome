@@ -59,9 +59,10 @@ already share the lock manager.
 
 `GET /api/instance` tells the web app which mode it is talking to, which
 features are on and which login providers exist. The app hides whatever the
-mode lacks. If nothing answers, the app is in browser-only mode.
+mode lacks. If the request fails or gets a non-200 answer (a static host's
+404), the app runs in browser-only mode.
 
-Backups of the database file are the operator's job.
+Backups of the database file are the admin's job.
 
 ### Storage
 
@@ -75,9 +76,6 @@ build has none. The checked query metadata is therefore committed as the
 task (a script in `nix/tasks.nix`) creates a scratch database from the
 migrations and refreshes the cache, and CI fails when the cache is stale
 (`cargo sqlx prepare --check`).
-
-sqlx compiles SQLite from its C source. The static musl build of the server
-must keep working, so that gets checked before anything else lands.
 
 SQLite runs with a WAL journal, `foreign_keys = ON`, a busy timeout and one
 writer. The server already serializes every write through global mutexes, so
@@ -249,8 +247,7 @@ Content is stored the way git stores it. Each distinct file content is one row
 in `blobs`, keyed by its SHA-256, and each revision lists its files in
 `revision_files`, so a save adds blobs only for the files that changed. Models
 are small (the largest example, `apollo-11`, is 53 KB in total), so whole-file
-copies are fine. Every revision is kept for now; compression, or thinning old
-autosaves, can come later if size ever matters.
+copies are fine. Every revision is kept.
 
 A project's `version` becomes its head revision number. Saves send
 `base_revision`, and a save based on an older revision is refused with 409,
@@ -445,8 +442,6 @@ Embed links let anyone with the link view one view:
 
 The browser compiles the model itself, so anyone with the link can read all of
 `main.hcl` in the browser's developer tools, not only what the view draws.
-Rendering views to SVG on the server would close that gap, and Rhizome cannot
-do that today (see [Open questions](#open-questions)).
 
 Signed-in embeds, which only people with access can view, come later. The
 iframe shows a "View in Rhizome" button that calls the browser's Storage
@@ -564,12 +559,6 @@ are stored in the database, not in `.hcl` files.
 
 ## Open questions
 
-- Once database size matters, should old autosaves be thinned to one revision
-  per edit hold, and should blobs be compressed?
-- Should the server render views to SVG, so an embed link can show a view
-  without sending the whole model to the browser?
-- Is a separate Commenter role (read and comment, but not edit) needed next
-  to Viewer?
 - When does full MCP authorization replace access tokens for MCP clients?
 - Live editing by several people at once stays out of scope. One editor works
   on a project at a time, as in 0004.
