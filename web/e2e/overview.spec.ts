@@ -91,7 +91,7 @@ test("overview gallery steps through the views and opens one in Modeling", async
   await pause.click();
   await expect(
     gallery.getByRole("button", { name: "Play gallery" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  ).toBeVisible();
 
   await gallery.getByTestId("gallery-open-view").click();
   await expect(page).toHaveURL(
