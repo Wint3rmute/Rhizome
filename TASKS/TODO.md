@@ -98,31 +98,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.2 Database mode with SQLite and revisions
-
-Proposal 0007, sections "Deployment modes", "Storage" and "History".
-
-1. Check first that `sqlx` with its SQLite driver builds into the static musl
-   binary in the Nix build.
-2. Add `sqlx`, migrations in `crates/rhizome-server/migrations/` embedded
-   with `sqlx::migrate!`, the committed `.sqlx/` query cache with
-   `SQLX_OFFLINE=true`, a `just sqlx-prepare` task (script in
-   `nix/tasks.nix`) and a CI check that fails on a stale cache.
-3. Implement the storage trait on SQLite: projects, blobs keyed by SHA-256,
-   revisions and their file lists. Every save is a revision; the project
-   version becomes the head revision number and saves send `base_revision`.
-   The lock manager gives each hold an id that revisions record.
-4. `rhizome web` defaults to database mode at `<data-dir>/rhizome.db`
-   (WAL, foreign keys, busy timeout); `--folder` selects folder mode. Until
-   0007.3, database mode uses the `local` namespace.
-5. Deleting a project becomes a soft delete with restore.
-
-**Done when:** `rhizome web` stores projects in SQLite, every web and MCP save
-adds a revision, stale saves get 409, folder mode still works, and
-`just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.3 Accounts, sessions, guests and access tokens
 
 Proposal 0007, section "Accounts and sessions".
