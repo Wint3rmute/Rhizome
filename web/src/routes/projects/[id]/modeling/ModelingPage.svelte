@@ -72,6 +72,7 @@
   import NodeInspector from "./NodeInspector.svelte";
   import ConnectionInspector from "./ConnectionInspector.svelte";
   import CreateComponentModal from "./CreateComponentModal.svelte";
+  import type { CreateComponentRequest } from "./createComponent";
   import NewConnectionModal from "./NewConnectionModal.svelte";
   import DeleteConnectionModal from "./DeleteConnectionModal.svelte";
   import {
@@ -2566,18 +2567,9 @@
     );
   }
 
-  async function handleModalCreateComponent(data: {
-    label: string;
-    parentKey: string;
-    full_name: string;
-    tags: string[];
-    leaf: boolean;
-    ports: PortData[];
-    sourceLabel?: string;
-    textAlign?: TextAlign;
-    fontSize?: FontSize;
-    position?: { x: number; y: number };
-  }): Promise<void> {
+  async function handleModalCreateComponent(
+    data: CreateComponentRequest,
+  ): Promise<void> {
     createModal.open = false;
 
     // Container fallback (first system / fresh "main"), definition +
@@ -2594,10 +2586,7 @@
         ...(data.sourceLabel === undefined
           ? {}
           : { sourceLabel: data.sourceLabel }),
-        leaf: data.leaf,
-        full_name: data.full_name,
-        tags: data.tags,
-        ports: data.ports,
+        ...data.definition,
       },
       (createdPath) => {
         const fullKey = createdPath ?? data.label;

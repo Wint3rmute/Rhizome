@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import type { ComponentDefinitionOptions } from "../../../../history/applyMutation";
 import CreateComponentModal from "./CreateComponentModal.svelte";
 
 const meta = {
@@ -51,6 +52,46 @@ type Story = StoryObj<typeof meta>;
 
 export const Open: Story = {
   args: {},
+};
+
+/** Everything set for the new definition goes to the caller with the name
+ * (regression: the icon, color, border, font and full name were dropped on
+ * create). */
+export const CreatesWithEveryAttribute: Story = {
+  tags: ["no-vrt"],
+  args: {},
+  play: async ({ args, canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(
+      body.getByLabelText(/Definition Name/),
+      "inertial-sensor",
+    );
+    await userEvent.type(body.getByLabelText("Full name"), "Inertial sensor");
+    await userEvent.type(body.getByLabelText("Icon (Lucide)"), "badge-minus");
+    await userEvent.selectOptions(body.getByLabelText("Color"), "teal");
+    await userEvent.selectOptions(body.getByLabelText("Border"), "dashed");
+    await userEvent.selectOptions(body.getByLabelText("Font"), "bold");
+    await userEvent.click(
+      body.getByRole("button", { name: "Create definition" }),
+    );
+    const definition: ComponentDefinitionOptions = {
+      full_name: "Inertial sensor",
+      icon: "badge-minus",
+      color: "teal",
+      border: "dashed",
+      font: "bold",
+      tags: [],
+      leaf: true,
+      ports: [],
+    };
+    await expect(args.oncreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        label: "inertial-sensor",
+        parentKey: "quadcopter",
+        definition,
+      }),
+    );
+  },
 };
 
 export const NoReusableDefinitions: Story = {

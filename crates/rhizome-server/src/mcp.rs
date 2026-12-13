@@ -4815,10 +4815,7 @@ system "demo" {
                 label: "c".to_owned(),
                 parent_key: String::new(),
                 source_label: String::new(),
-                leaf: None,
-                full_name: None,
-                tags: None,
-                ports: None,
+                definition: DefinitionOptions::default(),
             },
             ModelOp::ReparentInstance {
                 source_path: "s/i".to_owned(),

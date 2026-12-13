@@ -6,8 +6,9 @@
   import SegmentedControl from "../../../../components/SegmentedControl.svelte";
   import Combobox from "../../../../components/Combobox.svelte";
 
-  import type { ComponentData, PortData } from "../../../../modelView";
+  import type { ComponentData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
+  import type { CreateComponentRequest } from "./createComponent";
   import type { FontSize, TextAlign } from "./geometry";
   import NodeInspector from "./NodeInspector.svelte";
 
@@ -29,18 +30,7 @@
     allowReuse?: boolean;
     defaultParentKey?: string | undefined;
     initialPosition?: { x: number; y: number } | undefined;
-    oncreate: (data: {
-      label: string;
-      parentKey: string;
-      full_name: string;
-      tags: string[];
-      leaf: boolean;
-      ports: PortData[];
-      sourceLabel?: string;
-      textAlign?: TextAlign;
-      fontSize?: FontSize;
-      position?: { x: number; y: number };
-    }) => void;
+    oncreate: (request: CreateComponentRequest) => void;
     onclose: () => void;
   }
 
@@ -67,9 +57,12 @@
   let textAlign = $state<TextAlign>("center");
   let fontSize = $state<FontSize>("medium");
 
-  function emptyComponentDetails(): ComponentData {
+  /** The new definition's attributes as the inspector edits them: a
+   * component minus its name (the field above) and provenance. */
+  type DefinitionDraft = Omit<ComponentData, "label" | "source">;
+
+  function emptyDraft(): DefinitionDraft {
     return {
-      label: "",
       full_name: "",
       color: "default",
       border: "solid",
@@ -80,7 +73,7 @@
     };
   }
 
-  let compDetails = $state<ComponentData>(emptyComponentDetails());
+  let draft = $state<DefinitionDraft>(emptyDraft());
 
   $effect(() => {
     if (isOpen) {
@@ -94,7 +87,7 @@
       });
       textAlign = "center";
       fontSize = "medium";
-      compDetails = emptyComponentDetails();
+      draft = emptyDraft();
     }
   });
 
@@ -140,30 +133,18 @@
   function handleCreate() {
     const trimmed = label.trim();
     if (!trimmed) return;
-    const data: {
-      label: string;
-      parentKey: string;
-      full_name: string;
-      tags: string[];
-      leaf: boolean;
-      ports: PortData[];
-      sourceLabel?: string;
-      textAlign?: TextAlign;
-      fontSize?: FontSize;
-      position?: { x: number; y: number };
-    } = {
+    const request: CreateComponentRequest = {
       label: trimmed,
       parentKey: selectedParentKey,
-      full_name: compDetails.full_name ?? "",
-      tags: compDetails.tags ?? [],
-      leaf: compDetails.leaf,
-      ports: compDetails.ports,
+      // The whole draft, not a list of its fields: a hand-kept list is how
+      // the icon, color, border, font and full name were dropped on create.
+      definition: mode === "new" ? $state.snapshot(draft) : {},
     };
-    if (mode === "reuse") data.sourceLabel = selectedSourceLabel;
-    if (textAlign !== undefined) data.textAlign = textAlign;
-    if (fontSize !== "medium") data.fontSize = fontSize;
-    if (initialPosition !== undefined) data.position = initialPosition;
-    oncreate(data);
+    if (mode === "reuse") request.sourceLabel = selectedSourceLabel;
+    request.textAlign = textAlign;
+    if (fontSize !== "medium") request.fontSize = fontSize;
+    if (initialPosition !== undefined) request.position = initialPosition;
+    oncreate(request);
   }
 </script>
 
@@ -314,14 +295,14 @@
             ? `${selectedParentKey}/${label || "untitled"}`
             : label || "untitled"}
           component={{
-            ...compDetails,
+            ...draft,
             label: label || "untitled",
           }}
           {textAlign}
           {fontSize}
           showName={false}
           onupdate={(patch) => {
-            Object.assign(compDetails, patch);
+            Object.assign(draft, patch);
           }}
           onrename={(newLabel) => {
             label = newLabel;

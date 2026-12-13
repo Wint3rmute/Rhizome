@@ -32,7 +32,6 @@
   import {
     componentDataByKey,
     connectionDataList,
-    type PortData,
     type ProtocolData,
     protocolDataList,
     protocolMessages,
@@ -53,6 +52,7 @@
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
   import CreateComponentModal from "../modeling/CreateComponentModal.svelte";
+  import type { CreateComponentRequest } from "../modeling/createComponent";
   import CreateSystemModal from "../modeling/CreateSystemModal.svelte";
   import {
     emptyDiagramLayout,
@@ -694,13 +694,9 @@
     }
   }
 
-  async function handleModalCreate(data: {
-    label: string;
-    full_name: string;
-    tags: string[];
-    leaf: boolean;
-    ports: PortData[];
-  }): Promise<void> {
+  async function handleModalCreate(
+    data: CreateComponentRequest,
+  ): Promise<void> {
     openCreator = null;
     const id = projectId;
     if (!id || creatingEntity) return;
@@ -719,12 +715,7 @@
       const result = await applyModelMutation(fs, targetPath, content, {
         kind: "add_component_definition",
         label,
-        options: {
-          leaf: data.leaf,
-          full_name: data.full_name,
-          tags: data.tags,
-          ports: data.ports,
-        },
+        options: data.definition,
       });
       if (result.locked) {
         await handleInventoryLockLost();
