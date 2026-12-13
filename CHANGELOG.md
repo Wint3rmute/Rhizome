@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: keep toolbar toggles the same width and name them by what they toggle
 - **web**: show names in inspectors as identifiers and field errors the same way everywhere
 - **web**: keep every tag typed in quick succession instead of only the last one
 - **web**: give every panel the same header and section headings
