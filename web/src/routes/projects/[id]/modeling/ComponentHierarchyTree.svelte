@@ -92,10 +92,14 @@
       : buildComponentTree(systems, components, portLabelsOf),
   );
 
-  const PORT_STATUS: Record<TreePort["role"], string> = {
-    provider: "status-success",
-    consumer: "status-warning",
-    peer: "status-info",
+  // The eye toggle is tinted by the port's role (provider supplies, consumer
+  // sinks, peer is bidirectional), faded while the port is hidden. Literal
+  // class names so Tailwind picks them up. A connected port's toggle is
+  // disabled but keeps full opacity: its colour still has to read.
+  const PORT_COLOR: Record<TreePort["role"], { on: string; off: string }> = {
+    provider: { on: "text-success", off: "text-success/40" },
+    consumer: { on: "text-warning", off: "text-warning/40" },
+    peer: { on: "text-info", off: "text-info/40" },
   };
 
   const PORT_TITLE: Record<PortRowState, string> = {
@@ -149,6 +153,7 @@
   {@const port = portsOf?.(index).find((entry) => entry.label === label)}
   {@const on = state === "connected" || state === "shown"}
   {@const icon = resolveIcon(on ? "eye" : "eye-off")}
+  {@const role = port?.role ?? "peer"}
   <!-- An eye toggle, not a checkbox: sets port rows apart from subcomponent
        rows, whose checkbox places them on the canvas. -->
   <!-- A disabled button swallows pointer events (no cursor, no title), so the
@@ -158,13 +163,14 @@
       ? 'cursor-not-allowed'
       : ''}"
     data-testid="port-visibility-wrapper"
-    title={PORT_TITLE[state]}
+    data-port-role={role}
+    title={`Port ${label} (${role}, ${port?.protocol || "untyped"}). ${PORT_TITLE[state]}`}
   >
     <button
       type="button"
       class="btn btn-ghost btn-xs btn-square h-4 min-h-0 w-4 {on
-        ? 'text-base-content/80'
-        : 'text-base-content/30'}"
+        ? PORT_COLOR[role].on
+        : PORT_COLOR[role].off} {state === 'connected' ? 'opacity-100' : ''}"
       data-testid="port-visibility"
       aria-label={`Show port ${label}`}
       aria-pressed={on}
@@ -178,12 +184,6 @@
       {/if}
     </button>
   </span>
-  <span
-    class="status shrink-0 {PORT_STATUS[port?.role ?? 'peer']}"
-    title={`Port ${label} (${port?.role ?? "peer"}, ${port?.protocol || "untyped"})`}
-    data-testid="port-role-dot"
-    aria-hidden="true"
-  ></span>
 {/snippet}
 
 {#snippet compLeading(entry: TreeNode)}
