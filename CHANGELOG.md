@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show component and system icons in the Ctrl-K palette in their model colors
 - **web**: publish an agent discovery manifest at /.well-known/ard.json
 - **web**: export a project's files as a zip from the Overview page
 - **web**: highlight the Overview gallery's Full screen button while maximised
