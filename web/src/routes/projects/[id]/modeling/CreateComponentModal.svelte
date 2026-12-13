@@ -5,6 +5,8 @@
   import Modal from "../../../../components/Modal.svelte";
   import SegmentedControl from "../../../../components/SegmentedControl.svelte";
   import Combobox from "../../../../components/Combobox.svelte";
+  import Icon from "../../../../components/Icon.svelte";
+  import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
 
   import type { ComponentData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
@@ -56,6 +58,10 @@
   let definitionSearch = $state("");
   let textAlign = $state<TextAlign>("center");
   let fontSize = $state<FontSize>("medium");
+  // Everything but the name starts folded away: a component needs only a
+  // name, and the rest can be set later in the inspector. Folding hides the
+  // fields; what was set in them is still created.
+  let advancedOpen = $state(false);
 
   /** The new definition's attributes as the inspector edits them: a
    * component minus its name (the field above) and provenance. */
@@ -87,6 +93,7 @@
       });
       textAlign = "center";
       fontSize = "medium";
+      advancedOpen = false;
       draft = emptyDraft();
     }
   });
@@ -286,34 +293,60 @@
       <div class="divider my-1"></div>
     {/if}
 
-    <!-- 3. Component Details & Ports / Messages / Fields (Reusing NodeInspector) -->
+    <!-- 3. Component properties and ports (NodeInspector), folded away
+         under "Advanced" -->
     {#if mode === "new"}
-      <div class="bg-base-200/50 p-4 border border-base-300">
-        <h4 class="panel-section-title mb-3">Component Properties & Ports</h4>
-        <NodeInspector
-          componentKey={selectedParentKey
-            ? `${selectedParentKey}/${label || "untitled"}`
-            : label || "untitled"}
-          component={{
-            ...draft,
-            label: label || "untitled",
-          }}
-          {textAlign}
-          {fontSize}
-          showName={false}
-          onupdate={(patch) => {
-            Object.assign(draft, patch);
-          }}
-          onrename={(newLabel) => {
-            label = newLabel;
-          }}
-          onsettextalign={(align) => {
-            textAlign = align;
-          }}
-          onsetfontsize={(size) => {
-            fontSize = size;
-          }}
-        />
+      <div
+        class="border border-base-300"
+        data-testid="create-component-advanced"
+      >
+        <button
+          type="button"
+          class="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent)"
+          aria-expanded={advancedOpen}
+          aria-controls="new-comp-advanced"
+          onclick={() => (advancedOpen = !advancedOpen)}
+        >
+          <Icon
+            icon={builtin(advancedOpen ? "chevron-down" : "chevron-right")}
+            class="h-4 w-4 shrink-0 text-muted"
+            strokeWidth={ICON_STROKE_EMPHASIS}
+          />
+          <span class="text-xs font-semibold">Advanced</span>
+          <span class="truncate text-xs text-muted">
+            Component properties & ports
+          </span>
+        </button>
+        <div
+          id="new-comp-advanced"
+          class="border-t border-base-300 bg-base-200/50 p-4"
+          hidden={!advancedOpen}
+        >
+          <NodeInspector
+            componentKey={selectedParentKey
+              ? `${selectedParentKey}/${label || "untitled"}`
+              : label || "untitled"}
+            component={{
+              ...draft,
+              label: label || "untitled",
+            }}
+            {textAlign}
+            {fontSize}
+            showName={false}
+            onupdate={(patch) => {
+              Object.assign(draft, patch);
+            }}
+            onrename={(newLabel) => {
+              label = newLabel;
+            }}
+            onsettextalign={(align) => {
+              textAlign = align;
+            }}
+            onsetfontsize={(size) => {
+              fontSize = size;
+            }}
+          />
+        </div>
       </div>
     {:else}
       <p class="text-xs text-muted">
