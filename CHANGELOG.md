@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: keep every tag typed in quick succession instead of only the last one
 - **web**: give every panel the same header and section headings
 - **web**: reach file and component row actions from the keyboard and show status with an icon
 - **web**: give search engines a valid robots.txt and a page description
