@@ -65,10 +65,12 @@ export const AddAndRemoveTags: Story = {
     await expect(args.onchange).toHaveBeenLastCalledWith(["power", "video"]);
     await expect(input).toHaveValue("");
 
+    // The story never feeds `onchange` back into `includeTags`; the field
+    // keeps the list it reported, so each edit builds on the last one.
     await userEvent.click(
       canvas.getByRole("button", { name: "Remove tag power" }),
     );
-    await expect(args.onchange).toHaveBeenLastCalledWith([]);
+    await expect(args.onchange).toHaveBeenLastCalledWith(["video"]);
 
     await userEvent.type(input, "{Backspace}");
     await expect(args.onchange).toHaveBeenLastCalledWith([]);
