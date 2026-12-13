@@ -758,7 +758,7 @@ let
       text = ''
         set -euo pipefail
         ${pkgs.cargo}/bin/cargo build --release -p rhizome-cli
-        RHIZOME_DATA_DIR=examples exec ${pkgs.cargo}/bin/cargo run --release -p rhizome-cli -- web
+        exec ${pkgs.cargo}/bin/cargo run --release -p rhizome-cli -- web --folder examples
       '';
     };
   };

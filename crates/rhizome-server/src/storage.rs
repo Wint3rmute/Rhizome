@@ -104,6 +104,30 @@ fn is_address(name: &str) -> bool {
         })
 }
 
+/// The address for a project called `name`, or `None` when nothing usable
+/// is left.
+///
+/// Lowercase ASCII letters and digits, every run of anything else folded to
+/// one hyphen, no hyphen at either end: the frontend's `projectSlug`, so the
+/// web app and the server derive the same address.
+#[must_use]
+pub fn project_slug(name: &str) -> Option<String> {
+    let mut slug = String::new();
+    let mut pending_hyphen = false;
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            if pending_hyphen && !slug.is_empty() {
+                slug.push('-');
+            }
+            pending_hyphen = false;
+            slug.push(c);
+        } else {
+            pending_hyphen = true;
+        }
+    }
+    (!slug.is_empty()).then_some(slug)
+}
+
 /// Whether `name` is usable as one path segment of a node's name — no
 /// separators, no `.`/`..`, no root, no empty.
 fn is_path_segment(name: &str) -> bool {
@@ -817,6 +841,224 @@ pub fn project_sources(
     Ok(Some(sources))
 }
 
+/// One project as the project list shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectMeta {
+    /// The project's directory name, which is its slug.
+    pub slug: String,
+    /// The display name. A folder project has no name of its own (a sidecar
+    /// file would show up in the user's repository), so it is the slug.
+    pub name: String,
+    /// The oldest file's modification time, RFC 3339.
+    pub created_at: String,
+    /// The newest file's modification time, RFC 3339.
+    pub updated_at: String,
+}
+
+/// Collects the oldest and newest modification time of the files under
+/// `dir`, by the walker's rules (hidden entries and symlinks skipped), from
+/// metadata alone: listing projects never reads their contents.
+fn walk_stats(dir: &Path, stats: &mut (i64, i64)) -> Result<(), std::io::Error> {
+    for (name, entry) in sorted_entries(dir)? {
+        if is_hidden(&name) {
+            continue;
+        }
+        let Ok(metadata) = entry.path().symlink_metadata() else {
+            continue;
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_dir() {
+            walk_stats(&entry.path(), stats)?;
+        } else if metadata.is_file() {
+            let millis = millis_since_epoch(metadata.modified().unwrap_or(UNIX_EPOCH));
+            *stats = (stats.0.min(millis), stats.1.max(millis));
+        }
+    }
+    Ok(())
+}
+
+/// Lists the projects in `data_dir`, sorted by slug.
+///
+/// The discovery rules are those of [`load_vfs`]: a directory whose name is
+/// an address and that holds `main.hcl`. Only metadata is read, so the list
+/// stays cheap however large the projects are; unlike [`load_vfs`], an
+/// unreadable (non-UTF-8) file still counts towards the timestamps.
+///
+/// # Errors
+///
+/// Returns an error if the data dir itself cannot be listed. A project that
+/// cannot be read is logged and skipped.
+pub fn list_projects(data_dir: &Path) -> Result<Vec<ProjectMeta>> {
+    if !data_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut projects = Vec::new();
+    for (name, entry) in sorted_entries(data_dir)
+        .with_context(|| format!("cannot read data dir {}", data_dir.display()))?
+    {
+        if is_hidden(&name) || !is_address(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(metadata) = path.symlink_metadata() else {
+            continue;
+        };
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            continue;
+        }
+        let mut stats = (i64::MAX, i64::MIN);
+        let listed = has_model_source_on_disk(&path)
+            .and_then(|is_project| walk_stats(&path, &mut stats).map(|()| is_project));
+        match listed {
+            Ok(true) => projects.push(ProjectMeta {
+                slug: name.clone(),
+                name,
+                created_at: format_rfc3339_millis(stats.0),
+                updated_at: format_rfc3339_millis(stats.1),
+            }),
+            Ok(false) => {}
+            Err(err) => tracing::warn!(
+                path = %path.display(),
+                ?err,
+                "skipping unreadable project directory"
+            ),
+        }
+    }
+    Ok(projects)
+}
+
+/// One entry of a project's tree, as `GET /api/projects/{p}/files` sends it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFile {
+    /// The project-relative path, `/`-separated.
+    pub path: String,
+    /// The file's content, or `None` for a directory.
+    pub content: Option<String>,
+    /// The file's modification time, RFC 3339 (`None` for a directory).
+    pub updated_at: Option<String>,
+}
+
+/// A whole project as read from disk: what it is, its version and its tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFiles {
+    /// The project's slug, name and timestamps.
+    pub meta: ProjectMeta,
+    /// The content-hash version (see [`project_version`]).
+    pub version: String,
+    /// Every directory and file, depth-first in sorted order, parents first.
+    pub files: Vec<ProjectFile>,
+}
+
+/// Reads one project's tree with contents, its version and its metadata, in
+/// one walk. `None` when `project_id` is not a project.
+///
+/// # Errors
+///
+/// Returns an [`std::io::Error`] when the project directory cannot be
+/// walked.
+pub fn read_project_files(
+    data_dir: &Path,
+    project_id: &str,
+) -> Result<Option<ProjectFiles>, std::io::Error> {
+    let Some(found) = collect_project_entries(data_dir, project_id)? else {
+        return Ok(None);
+    };
+    let mut stats = (i64::MAX, i64::MIN);
+    let mut files = Vec::with_capacity(found.len());
+    for entry in &found {
+        match entry {
+            Found::Dir { id, .. } => files.push(ProjectFile {
+                path: relative_of(project_id, id).to_owned(),
+                content: None,
+                updated_at: None,
+            }),
+            Found::File {
+                id,
+                content,
+                revision,
+                updated_at,
+                ..
+            } => {
+                let millis = i64::try_from(*revision).unwrap_or(i64::MAX);
+                stats = (stats.0.min(millis), stats.1.max(millis));
+                files.push(ProjectFile {
+                    path: relative_of(project_id, id).to_owned(),
+                    content: Some(content.clone()),
+                    updated_at: Some(updated_at.clone()),
+                });
+            }
+        }
+    }
+    Ok(Some(ProjectFiles {
+        meta: ProjectMeta {
+            slug: project_id.to_owned(),
+            name: project_id.to_owned(),
+            created_at: format_rfc3339_millis(stats.0),
+            updated_at: format_rfc3339_millis(stats.1),
+        },
+        version: hash_found_entries(project_id, &found),
+        files,
+    }))
+}
+
+/// Why a project file could not be read.
+#[derive(Debug, Error)]
+pub enum ReadFileError {
+    /// No project with this id.
+    #[error("unknown project `{0}`")]
+    Unknown(String),
+    /// The path is not a readable file of the project; carries the reason.
+    #[error("{0}")]
+    Refused(String),
+    /// The filesystem refused to inspect the project.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Reads one file of a project whole.
+///
+/// `path` is project-relative and confined like every other path
+/// ([`resolve_confined_path`]). Directories, special files and files over
+/// `max_bytes` are refused; a FIFO or device is never opened, since reading
+/// it would block.
+///
+/// # Errors
+///
+/// Returns [`ReadFileError::Unknown`] for unknown projects,
+/// [`ReadFileError::Refused`] with the reason for anything that is not a
+/// readable file within the limit, and [`ReadFileError::Io`] when the
+/// project cannot be inspected.
+pub fn read_file(
+    data_dir: &Path,
+    project_id: &str,
+    path: &str,
+    max_bytes: u64,
+) -> Result<String, ReadFileError> {
+    let root = resolve_project(data_dir, project_id).map_err(|err| match err {
+        ProjectError::Unknown(id) => ReadFileError::Unknown(id),
+        ProjectError::Io(err) => ReadFileError::Io(err),
+    })?;
+    let absolute = resolve_confined_path(&root, Path::new(path))
+        .map_err(|err| ReadFileError::Refused(err.to_string()))?;
+    let Ok(metadata) = fs::symlink_metadata(&absolute) else {
+        return Err(ReadFileError::Refused("cannot read path".to_owned()));
+    };
+    if !metadata.is_file() {
+        return Err(ReadFileError::Refused(
+            "path is not a regular file".to_owned(),
+        ));
+    }
+    if metadata.len() > max_bytes {
+        return Err(ReadFileError::Refused(format!(
+            "file is {} bytes, over the {max_bytes}-byte read limit",
+            metadata.len()
+        )));
+    }
+    fs::read_to_string(&absolute).map_err(|_| ReadFileError::Refused("cannot read path".to_owned()))
+}
+
 /// Error type for [`save_vfs`], letting the caller distinguish a malformed
 /// payload (mapped to HTTP 400) from a filesystem failure (mapped to 500)
 /// without downcasting through the `anyhow` context chain.
@@ -1188,10 +1430,10 @@ pub enum MutateProjectError {
     /// No project with this id.
     #[error("unknown project `{0}`")]
     Unknown(String),
-    /// Someone else holds the project lock; carries their username.
+    /// Someone else holds the project lock; carries their display name.
     #[error("project is locked by `{holder}`")]
     Locked {
-        /// The username holding the project.
+        /// The display name of whoever holds the project.
         holder: String,
     },
     /// The filesystem refused to read or write.
@@ -1234,17 +1476,19 @@ pub fn mutate_project(
     data_dir: &Path,
     locks: &crate::locks::LockManager,
     project_id: &str,
-    user: &str,
+    holder: &crate::locks::Holder,
     op: &rhizome_core::mutation::ModelOp,
 ) -> Result<rhizome_core::mutation::MutationResult, MutateProjectError> {
     let root = resolve_project(data_dir, project_id).map_err(|e| match e {
         ProjectError::Unknown(id) => MutateProjectError::Unknown(id),
         ProjectError::Io(err) => MutateProjectError::Io(err),
     })?;
-    match locks.acquire(project_id, user) {
+    match locks.acquire(project_id, holder) {
         crate::locks::AcquireOutcome::Acquired | crate::locks::AcquireOutcome::Renewed => {}
         crate::locks::AcquireOutcome::Refused { holder } => {
-            return Err(MutateProjectError::Locked { holder });
+            return Err(MutateProjectError::Locked {
+                holder: holder.name,
+            });
         }
     }
 
@@ -1284,7 +1528,7 @@ pub fn mutate_project(
             follow_renames(data_dir, project_id, &root, &result.renames)?;
             // The model changed: the idle timer restarts. (Always held here —
             // the acquire above succeeded.)
-            let _ = locks.note_edit(project_id, user);
+            let _ = locks.note_edit(project_id, holder);
             Ok(result)
         }
         Ok(_) => Err(MutateProjectError::NotApplied),
@@ -1395,12 +1639,12 @@ pub enum WriteProjectError {
     /// payload): unknown, not a valid address, or not a directory.
     #[error("unknown project `{0}`")]
     Unknown(String),
-    /// Someone else holds the project lock; carries their username.
+    /// Someone else holds the project lock; carries their display name.
     #[error("project `{project}` is locked by `{holder}`")]
     Locked {
         /// The project that was written.
         project: String,
-        /// The username holding the project.
+        /// The display name of whoever holds the project.
         holder: String,
     },
     /// `base_version` did not match the version on disk; carries the current
@@ -1462,7 +1706,7 @@ pub fn write_project(
     data_dir: &Path,
     locks: &crate::locks::LockManager,
     project_id: &str,
-    user: &str,
+    holder: &crate::locks::Holder,
     base_version: Option<&str>,
     files: &[ProjectFileJson],
 ) -> Result<String, WriteProjectError> {
@@ -1475,12 +1719,12 @@ pub fn write_project(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    match locks.acquire(project_id, user) {
+    match locks.acquire(project_id, holder) {
         AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
         AcquireOutcome::Refused { holder } => {
             return Err(WriteProjectError::Locked {
                 project: project_id.to_owned(),
-                holder,
+                holder: holder.name,
             });
         }
     }
@@ -1525,7 +1769,7 @@ pub fn write_project(
 
     // The tree changed: the idle timer restarts. (Always held here — the
     // acquire above succeeded.)
-    let _ = locks.note_edit(project_id, user);
+    let _ = locks.note_edit(project_id, holder);
     hash_dir_version(data_dir, project_id)
 }
 
@@ -1542,12 +1786,12 @@ pub enum CreateProjectError {
     /// A project directory with this id already exists.
     #[error("project `{0}` already exists")]
     Exists(String),
-    /// Someone else holds the lock on this id; carries their username.
+    /// Someone else holds the lock on this id; carries their display name.
     #[error("project `{project}` is locked by `{holder}`")]
     Locked {
         /// The project that was to be created.
         project: String,
-        /// The username holding the lock.
+        /// The display name of whoever holds the lock.
         holder: String,
     },
     /// The filesystem refused to create or write the project.
@@ -1575,7 +1819,7 @@ pub fn create_project(
     data_dir: &Path,
     locks: &crate::locks::LockManager,
     project_id: &str,
-    user: &str,
+    holder: &crate::locks::Holder,
 ) -> Result<String, CreateProjectError> {
     use rhizome_core::empty_project::{
         EMPTY_PROJECT_DIRS, EMPTY_PROJECT_HCL, EMPTY_PROJECT_MAIN_FILE,
@@ -1603,7 +1847,7 @@ pub fn create_project(
         content: None,
     }));
 
-    write_project(data_dir, locks, project_id, user, None, &files).map_err(|err| {
+    write_project(data_dir, locks, project_id, holder, None, &files).map_err(|err| {
         // Do not leave an empty shell behind: it would block a retry as
         // `Exists`. Only an empty directory is removed, never a partial one.
         let _ = fs::remove_dir(&root);
@@ -1620,6 +1864,155 @@ pub fn create_project(
             ),
         }
     })
+}
+
+/// Why a project was not renamed. Every variant leaves the project where it
+/// was.
+#[derive(Debug, Error)]
+pub enum RenameProjectError {
+    /// No project with this id.
+    #[error("unknown project `{0}`")]
+    Unknown(String),
+    /// The new name has no characters usable in an address.
+    #[error(
+        "`{0}` has no characters usable in a project address (letters, digits and hyphens only)"
+    )]
+    InvalidName(String),
+    /// Another project already has the new address.
+    #[error("project `{0}` already exists")]
+    Exists(String),
+    /// Someone else holds the project lock; carries their display name.
+    #[error("project is locked by `{holder}`")]
+    Locked {
+        /// The display name of whoever holds the project.
+        holder: String,
+    },
+    /// The filesystem refused the rename.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Renames project `project_id` to the address `new_id` by renaming its
+/// directory, so everything in it (hidden files and a `.git` included) moves
+/// along. Renaming to the address it already has changes nothing.
+///
+/// The lock is taken first, as for any write (free projects auto-acquire;
+/// held-by-other is refused), and freed once the project has moved: the new
+/// address starts out free. A lock someone else holds on the new address
+/// refuses the rename too.
+///
+/// # Errors
+///
+/// Returns [`RenameProjectError::Unknown`] for unknown projects,
+/// [`RenameProjectError::InvalidName`] when `new_id` is not an address,
+/// [`RenameProjectError::Exists`] when it is taken,
+/// [`RenameProjectError::Locked`] when someone else holds either address, and
+/// [`RenameProjectError::Io`] when the filesystem fails.
+pub fn rename_project(
+    data_dir: &Path,
+    locks: &crate::locks::LockManager,
+    project_id: &str,
+    holder: &crate::locks::Holder,
+    new_id: &str,
+) -> Result<(), RenameProjectError> {
+    use crate::locks::AcquireOutcome;
+
+    let root = resolve_project(data_dir, project_id).map_err(|err| match err {
+        ProjectError::Unknown(id) => RenameProjectError::Unknown(id),
+        ProjectError::Io(err) => RenameProjectError::Io(err),
+    })?;
+    if !is_address(new_id) {
+        return Err(RenameProjectError::InvalidName(new_id.to_owned()));
+    }
+    let _project_guard = PROJECT_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let held_elsewhere = |id: &str| {
+        locks
+            .get(id)
+            .filter(|info| info.holder.id != holder.id)
+            .map(|info| info.holder.name)
+    };
+    if new_id == project_id {
+        return held_elsewhere(project_id).map_or(Ok(()), |name| {
+            Err(RenameProjectError::Locked { holder: name })
+        });
+    }
+    if let Some(name) = held_elsewhere(new_id) {
+        return Err(RenameProjectError::Locked { holder: name });
+    }
+    let target = data_dir.join(new_id);
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(RenameProjectError::Exists(new_id.to_owned()));
+    }
+    match locks.acquire(project_id, holder) {
+        AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
+        AcquireOutcome::Refused { holder } => {
+            return Err(RenameProjectError::Locked {
+                holder: holder.name,
+            });
+        }
+    }
+    let renamed = fs::rename(&root, &target);
+    locks.release(project_id);
+    renamed.map_err(RenameProjectError::Io)
+}
+
+/// Why a project was not deleted.
+#[derive(Debug, Error)]
+pub enum DeleteProjectError {
+    /// No project with this id.
+    #[error("unknown project `{0}`")]
+    Unknown(String),
+    /// Someone else holds the project lock; carries their display name.
+    #[error("project is locked by `{holder}`")]
+    Locked {
+        /// The display name of whoever holds the project.
+        holder: String,
+    },
+    /// The filesystem refused to remove the directory.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Removes project `project_id`'s directory.
+///
+/// The lock is taken first (free projects auto-acquire; held-by-other is
+/// refused), then the directory is removed and the lock freed, so the
+/// address is immediately reusable. A directory without a model source is
+/// deleted too, as writes can leave one.
+///
+/// # Errors
+///
+/// Returns [`DeleteProjectError::Unknown`] for unknown projects,
+/// [`DeleteProjectError::Locked`] when someone else holds the lock, and
+/// [`DeleteProjectError::Io`] when the filesystem fails.
+pub fn delete_project(
+    data_dir: &Path,
+    locks: &crate::locks::LockManager,
+    project_id: &str,
+    holder: &crate::locks::Holder,
+) -> Result<(), DeleteProjectError> {
+    use crate::locks::AcquireOutcome;
+
+    let root = resolve_project_dir(data_dir, project_id).map_err(|err| match err {
+        ProjectError::Unknown(id) => DeleteProjectError::Unknown(id),
+        ProjectError::Io(err) => DeleteProjectError::Io(err),
+    })?;
+    let _project_guard = PROJECT_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match locks.acquire(project_id, holder) {
+        AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
+        AcquireOutcome::Refused { holder } => {
+            return Err(DeleteProjectError::Locked {
+                holder: holder.name,
+            });
+        }
+    }
+    let removed = fs::remove_dir_all(&root);
+    locks.release(project_id);
+    removed.map_err(DeleteProjectError::Io)
 }
 
 /// Validates per-project write entries into the tree the project directory
@@ -1759,10 +2152,10 @@ pub enum FileWriteError {
     /// No project with this id.
     #[error("unknown project `{0}`")]
     Unknown(String),
-    /// Someone else holds the project lock; carries their username.
+    /// Someone else holds the project lock; carries their display name.
     #[error("project is locked by `{holder}`")]
     Locked {
-        /// The username holding the project.
+        /// The display name of whoever holds the project.
         holder: String,
     },
     /// The filesystem refused to read or write.
@@ -1972,7 +2365,7 @@ pub fn create_file(
     data_dir: &Path,
     locks: &crate::locks::LockManager,
     project_id: &str,
-    user: &str,
+    holder: &crate::locks::Holder,
     file_path: &str,
     content: &str,
     version: Option<&str>,
@@ -1983,10 +2376,12 @@ pub fn create_file(
         ProjectError::Unknown(id) => FileWriteError::Unknown(id),
         ProjectError::Io(err) => FileWriteError::Io(err),
     })?;
-    match locks.acquire(project_id, user) {
+    match locks.acquire(project_id, holder) {
         AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
         AcquireOutcome::Refused { holder } => {
-            return Err(FileWriteError::Locked { holder });
+            return Err(FileWriteError::Locked {
+                holder: holder.name,
+            });
         }
     }
 
@@ -2053,7 +2448,7 @@ pub fn create_file(
     })?;
     // The file changed: the idle timer restarts. (Always held here — the
     // acquire above succeeded.)
-    let _ = locks.note_edit(project_id, user);
+    let _ = locks.note_edit(project_id, holder);
     Ok(FileWriteResult {
         version: file_version(content),
         total_lines: content.lines().count(),
@@ -2092,7 +2487,7 @@ pub fn edit_file(
     data_dir: &Path,
     locks: &crate::locks::LockManager,
     project_id: &str,
-    user: &str,
+    holder: &crate::locks::Holder,
     file_path: &str,
     edits: &[FileEdit],
     version: &str,
@@ -2103,10 +2498,12 @@ pub fn edit_file(
         ProjectError::Unknown(id) => FileWriteError::Unknown(id),
         ProjectError::Io(err) => FileWriteError::Io(err),
     })?;
-    match locks.acquire(project_id, user) {
+    match locks.acquire(project_id, holder) {
         AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
         AcquireOutcome::Refused { holder } => {
-            return Err(FileWriteError::Locked { holder });
+            return Err(FileWriteError::Locked {
+                holder: holder.name,
+            });
         }
     }
 
@@ -2189,7 +2586,7 @@ pub fn edit_file(
     })?;
     // The file changed: the idle timer restarts. (Always held here — the
     // acquire above succeeded.)
-    let _ = locks.note_edit(project_id, user);
+    let _ = locks.note_edit(project_id, holder);
     Ok(FileWriteResult {
         version: file_version(&updated),
         total_lines: updated.lines().count(),
@@ -2201,6 +2598,14 @@ pub fn edit_file(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A lock holder whose id and display name are both `name`.
+    fn who(name: &str) -> crate::locks::Holder {
+        crate::locks::Holder {
+            id: name.to_owned(),
+            name: name.to_owned(),
+        }
+    }
 
     // ── Fixtures ───────────────────────────────────────────────────────
 
@@ -3142,7 +3547,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/collide.md",
             "v3\n",
             Some(&first_version),
@@ -3258,7 +3663,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             None,
             &[
                 project_file("main.hcl", Some("system \"drone\" {}\n")),
@@ -3281,7 +3686,7 @@ mod tests {
         // The write acquired the lock for the writer.
         assert_eq!(
             locks.get("drone").expect("lock must be held").holder,
-            "alice"
+            who("alice")
         );
     }
 
@@ -3293,7 +3698,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let locks = crate::locks::LockManager::new();
 
-        let version = write_project(dir.path(), &locks, "drone", "alice", None, &[]).unwrap();
+        let version = write_project(dir.path(), &locks, "drone", &who("alice"), None, &[]).unwrap();
 
         assert!(dir.path().join("drone").is_dir());
         assert_eq!(version, project_version(dir.path(), "drone").unwrap());
@@ -3311,14 +3716,14 @@ mod tests {
         let before = fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
 
         assert!(matches!(
-            locks.acquire("drone", "alice"),
+            locks.acquire("drone", &who("alice")),
             crate::locks::AcquireOutcome::Acquired
         ));
         let refused = write_project(
             dir.path(),
             &locks,
             "drone",
-            "bob",
+            &who("bob"),
             None,
             &[project_file("main.hcl", Some("system \"hijacked\" {}\n"))],
         );
@@ -3348,7 +3753,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             Some(&stale),
             &[project_file("main.hcl", Some("system \"mine\" {}\n"))],
         );
@@ -3367,7 +3772,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             Some(&current),
             &[project_file("main.hcl", Some("system \"mine\" {}\n"))],
         )
@@ -3395,7 +3800,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             None,
             &[project_file("main.hcl", Some("system \"quadcopter\" {}\n"))],
         )
@@ -3441,7 +3846,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    write_project(dir.path(), &locks, "drone", "alice", None, &files),
+                    write_project(dir.path(), &locks, "drone", &who("alice"), None, &files),
                     Err(WriteProjectError::Malformed(_))
                 ),
                 "must be refused: {files:?}"
@@ -3463,7 +3868,7 @@ mod tests {
                 dir.path(),
                 &locks,
                 "../escape",
-                "alice",
+                &who("alice"),
                 None,
                 &[project_file("main.hcl", Some("x"))]
             ),
@@ -3484,18 +3889,30 @@ mod tests {
         };
 
         // Alice's edit acquires the project lock and applies …
-        let applied = mutate_project(dir.path(), &locks, "drone", "alice", &new_system("extra"))
-            .expect("a free project takes the edit");
+        let applied = mutate_project(
+            dir.path(),
+            &locks,
+            "drone",
+            &who("alice"),
+            &new_system("extra"),
+        )
+        .expect("a free project takes the edit");
         assert!(applied.applied);
         assert_eq!(
             locks.get("drone").expect("lock must be held").holder,
-            "alice"
+            who("alice")
         );
 
         // … so Bob is refused with Alice named, and the file is untouched
         // since Alice's write.
         let since_alice = fs::read_to_string(dir.path().join("drone/main.hcl")).unwrap();
-        let refused = mutate_project(dir.path(), &locks, "drone", "bob", &new_system("another"));
+        let refused = mutate_project(
+            dir.path(),
+            &locks,
+            "drone",
+            &who("bob"),
+            &new_system("another"),
+        );
         assert!(matches!(
             refused,
             Err(MutateProjectError::Locked { ref holder }) if holder == "alice"
@@ -3616,7 +4033,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let locks = crate::locks::LockManager::new();
 
-        let version = create_project(dir.path(), &locks, "rocket-engine", "AI").unwrap();
+        let version = create_project(dir.path(), &locks, "rocket-engine", &who("AI")).unwrap();
 
         assert_eq!(
             fs::read_to_string(dir.path().join("rocket-engine/main.hcl")).unwrap(),
@@ -3648,7 +4065,7 @@ mod tests {
         let data_dir = dir.path().join("not-yet");
         let locks = crate::locks::LockManager::new();
 
-        create_project(&data_dir, &locks, "first", "AI").unwrap();
+        create_project(&data_dir, &locks, "first", &who("AI")).unwrap();
 
         assert!(data_dir.join("first/main.hcl").is_file());
     }
@@ -3659,7 +4076,7 @@ mod tests {
         let before = fs::read(dir.path().join("drone/main.hcl")).unwrap();
         let locks = crate::locks::LockManager::new();
 
-        let err = create_project(dir.path(), &locks, "drone", "AI").unwrap_err();
+        let err = create_project(dir.path(), &locks, "drone", &who("AI")).unwrap_err();
 
         assert!(matches!(err, CreateProjectError::Exists(id) if id == "drone"));
         assert_eq!(fs::read(dir.path().join("drone/main.hcl")).unwrap(), before);
@@ -3682,7 +4099,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    create_project(dir.path(), &locks, id, "AI"),
+                    create_project(dir.path(), &locks, id, &who("AI")),
                     Err(CreateProjectError::InvalidId(_))
                 ),
                 "`{id}` must be refused"
@@ -3696,11 +4113,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let locks = crate::locks::LockManager::new();
         assert_eq!(
-            locks.acquire("reserved", "alice"),
+            locks.acquire("reserved", &who("alice")),
             crate::locks::AcquireOutcome::Acquired
         );
 
-        let err = create_project(dir.path(), &locks, "reserved", "AI").unwrap_err();
+        let err = create_project(dir.path(), &locks, "reserved", &who("AI")).unwrap_err();
 
         assert!(
             matches!(&err, CreateProjectError::Locked { holder, .. } if holder == "alice"),
@@ -3826,7 +4243,7 @@ mod tests {
         };
 
         // `system.hcl` alone is not a project, so the project is unknown.
-        let err = mutate_project(dir.path(), &locks, "drone", "AI", &op).unwrap_err();
+        let err = mutate_project(dir.path(), &locks, "drone", &who("AI"), &op).unwrap_err();
         assert!(matches!(err, MutateProjectError::Unknown(id) if id == "drone"));
         assert_eq!(
             fs::read_to_string(dir.path().join("drone/system.hcl")).unwrap(),
@@ -3850,7 +4267,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "main.hcl",
             fixed,
             Some(&version),
@@ -3877,7 +4294,7 @@ mod tests {
         let version = file_version(&before);
         let locks = crate::locks::LockManager::new();
         assert!(matches!(
-            locks.acquire("drone", "alice"),
+            locks.acquire("drone", &who("alice")),
             crate::locks::AcquireOutcome::Acquired
         ));
 
@@ -3885,7 +4302,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "bob",
+            &who("bob"),
             "docs/guide.md",
             &[FileEdit {
                 old_text: "Old text.".to_owned(),
@@ -3904,7 +4321,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "bob",
+            &who("bob"),
             "docs/guide.md",
             "# Replaced\n",
             Some(&version),
@@ -3927,7 +4344,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/guide.md",
             &[FileEdit {
                 old_text: "Old text.".to_owned(),
@@ -3939,7 +4356,7 @@ mod tests {
         assert_eq!(applied.version.len(), VERSION_LEN);
         assert_eq!(
             locks.get("drone").expect("lock must be held").holder,
-            "alice"
+            who("alice")
         );
     }
 
@@ -3952,7 +4369,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/guides/getting-started.md",
             "# Getting started\n\nintro\n",
             None,
@@ -3965,7 +4382,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/guides/getting-started.md",
             &[FileEdit {
                 old_text: "intro".to_owned(),
@@ -3995,7 +4412,7 @@ mod tests {
                 dir.path(),
                 &locks,
                 "drone",
-                "alice",
+                &who("alice"),
                 "docs/plan.md",
                 "v2\n",
                 None
@@ -4007,7 +4424,7 @@ mod tests {
                 dir.path(),
                 &locks,
                 "drone",
-                "alice",
+                &who("alice"),
                 "docs/plan.md",
                 "v2\n",
                 Some("0".repeat(VERSION_LEN).as_str())
@@ -4019,7 +4436,7 @@ mod tests {
                 dir.path(),
                 &locks,
                 "drone",
-                "alice",
+                &who("alice"),
                 "docs/plan.md",
                 &[FileEdit {
                     old_text: "v1".to_owned(),
@@ -4039,7 +4456,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/plan.md",
             "v2\n",
             Some(&version),
@@ -4061,7 +4478,7 @@ mod tests {
                 dir.path(),
                 &locks,
                 "drone",
-                "alice",
+                &who("alice"),
                 "docs/note.md",
                 &[FileEdit {
                     old_text: old.to_owned(),
@@ -4079,7 +4496,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "docs/note.md",
             &[],
             &version,
@@ -4112,7 +4529,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "main.hcl",
             broken,
             Some(&version),
@@ -4140,7 +4557,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "views/overview.hcl",
             bad_view,
             Some(&view_version),
@@ -4166,7 +4583,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "views/overview.hcl",
             valid_view,
             Some(&view_version),
@@ -4179,7 +4596,7 @@ mod tests {
             dir.path(),
             &locks,
             "drone",
-            "alice",
+            &who("alice"),
             "README.md",
             "# Drone\n",
             None,
@@ -4220,7 +4637,14 @@ mod tests {
             let base_a = base_project.clone();
             let save = s.spawn(move || {
                 barrier_a.wait();
-                write_project(&data_a, &locks_a, "drone", "alice", Some(&base_a), &files_a)
+                write_project(
+                    &data_a,
+                    &locks_a,
+                    "drone",
+                    &who("alice"),
+                    Some(&base_a),
+                    &files_a,
+                )
             });
 
             let barrier_b = Arc::clone(&barrier);
@@ -4233,7 +4657,7 @@ mod tests {
                     &data_b,
                     &locks_b,
                     "drone",
-                    "alice",
+                    &who("alice"),
                     "docs/race.md",
                     "winner-b\n",
                     Some(&base_b),
@@ -4301,7 +4725,14 @@ mod tests {
             let base_a = base_project.clone();
             let save = s.spawn(move || {
                 barrier_a.wait();
-                write_project(&data_a, &locks_a, "drone", "alice", Some(&base_a), &files_a)
+                write_project(
+                    &data_a,
+                    &locks_a,
+                    "drone",
+                    &who("alice"),
+                    Some(&base_a),
+                    &files_a,
+                )
             });
 
             let barrier_b = Arc::clone(&barrier);
@@ -4314,7 +4745,7 @@ mod tests {
                     &data_b,
                     &locks_b,
                     "drone",
-                    "alice",
+                    &who("alice"),
                     "main.hcl",
                     winner_b,
                     Some(&base_b),
@@ -4337,5 +4768,203 @@ mod tests {
                 "loser must leave the winner byte-identical, got: {stored:?}"
             );
         });
+    }
+
+    // ── Folder store: listing, reading, renaming, deleting (0007.1) ─────
+
+    #[test]
+    fn project_slug_folds_names_like_the_web_app() {
+        for (name, slug) in [
+            ("drone", Some("drone")),
+            ("Drone System", Some("drone-system")),
+            ("  --Rocket__Engine!!  ", Some("rocket-engine")),
+            ("Übung 2", Some("bung-2")),
+            ("a--b", Some("a-b")),
+            ("", None),
+            ("!!!", None),
+            ("ÄÖÜ", None),
+        ] {
+            assert_eq!(project_slug(name).as_deref(), slug, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn list_projects_lists_real_projects_sorted_without_reading_them() {
+        let dir = data_dir_with_drone();
+        write_file(&dir.path().join("apollo/main.hcl"), "system \"a\" {}\n");
+        // Not projects: no marker, a hidden directory, a non-address name,
+        // a stray file.
+        write_file(&dir.path().join("notes/readme.md"), "# notes\n");
+        write_file(&dir.path().join(".hidden/main.hcl"), "system \"h\" {}\n");
+        write_file(&dir.path().join("Bad_Name/main.hcl"), "system \"b\" {}\n");
+        write_file(&dir.path().join("README.md"), "readme\n");
+
+        let projects = list_projects(dir.path()).unwrap();
+        let slugs: Vec<&str> = projects.iter().map(|p| p.slug.as_str()).collect();
+        assert_eq!(slugs, ["apollo", "drone"]);
+        let drone = &projects[1];
+        assert_eq!(drone.name, "drone");
+        let newest = mtime_millis(&dir.path().join("drone/main.hcl"))
+            .max(mtime_millis(&dir.path().join("drone/views/main.hcl")));
+        assert_eq!(drone.updated_at, format_rfc3339_millis(newest));
+        assert!(drone.created_at <= drone.updated_at);
+
+        assert_eq!(
+            list_projects(&dir.path().join("missing")).unwrap(),
+            Vec::<ProjectMeta>::new()
+        );
+    }
+
+    #[test]
+    fn read_project_files_returns_the_tree_and_its_version() {
+        let dir = data_dir_with_drone();
+        write_file(&dir.path().join("drone/.git/HEAD"), "ref\n");
+
+        let read = read_project_files(dir.path(), "drone").unwrap().unwrap();
+        assert_eq!(read.meta.slug, "drone");
+        assert_eq!(read.version, project_version(dir.path(), "drone").unwrap());
+        let paths: Vec<(&str, bool)> = read
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.content.is_some()))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                ("main.hcl", true),
+                ("views", false),
+                ("views/main.hcl", true)
+            ]
+        );
+        assert_eq!(
+            read.files[0].content.as_deref(),
+            Some("system \"quadcopter\" {}\n")
+        );
+        assert!(read.files[0].updated_at.is_some());
+        assert_eq!(read.files[1].updated_at, None);
+
+        for missing in ["ghost", "../drone", "Drone"] {
+            assert!(read_project_files(dir.path(), missing).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn read_file_reads_files_and_refuses_everything_else() {
+        let dir = data_dir_with_drone();
+        assert_eq!(
+            read_file(dir.path(), "drone", "views/main.hcl", 1024).unwrap(),
+            "view \"main\" {}\n"
+        );
+        for (path, reason) in [
+            ("views", "path is not a regular file"),
+            ("missing.hcl", "cannot read path"),
+            (
+                "../escape",
+                "path must be relative and stay inside the project",
+            ),
+        ] {
+            assert!(
+                matches!(
+                    read_file(dir.path(), "drone", path, 1024),
+                    Err(ReadFileError::Refused(ref message)) if message == reason
+                ),
+                "{path}"
+            );
+        }
+        assert!(matches!(
+            read_file(dir.path(), "drone", "main.hcl", 4),
+            Err(ReadFileError::Refused(ref message)) if message.contains("over the 4-byte read limit")
+        ));
+        assert!(matches!(
+            read_file(dir.path(), "ghost", "main.hcl", 1024),
+            Err(ReadFileError::Unknown(_))
+        ));
+    }
+
+    #[test]
+    fn rename_project_moves_the_whole_directory_and_frees_the_lock() {
+        let dir = data_dir_with_drone();
+        write_file(&dir.path().join("drone/.git/HEAD"), "ref\n");
+        let locks = crate::locks::LockManager::new();
+        let version = project_version(dir.path(), "drone").unwrap();
+
+        rename_project(dir.path(), &locks, "drone", &who("alice"), "quadcopter").unwrap();
+
+        assert!(!dir.path().join("drone").exists());
+        // Hidden entries, invisible to the web app, move along too.
+        assert_eq!(
+            fs::read_to_string(dir.path().join("quadcopter/.git/HEAD")).unwrap(),
+            "ref\n"
+        );
+        assert_eq!(project_version(dir.path(), "quadcopter").unwrap(), version);
+        assert!(locks.get("drone").is_none());
+        assert!(locks.get("quadcopter").is_none());
+    }
+
+    #[test]
+    fn rename_project_refuses_taken_invalid_unknown_and_locked() {
+        let dir = data_dir_with_drone();
+        write_file(&dir.path().join("apollo/main.hcl"), "system \"a\" {}\n");
+        let locks = crate::locks::LockManager::new();
+
+        assert!(matches!(
+            rename_project(dir.path(), &locks, "drone", &who("alice"), "apollo"),
+            Err(RenameProjectError::Exists(ref id)) if id == "apollo"
+        ));
+        assert!(matches!(
+            rename_project(dir.path(), &locks, "drone", &who("alice"), "Not An Address"),
+            Err(RenameProjectError::InvalidName(_))
+        ));
+        assert!(matches!(
+            rename_project(dir.path(), &locks, "ghost", &who("alice"), "spirit"),
+            Err(RenameProjectError::Unknown(_))
+        ));
+
+        // Bob holds the project: Alice can neither rename it nor rename it
+        // to the address it already has.
+        assert!(matches!(
+            locks.acquire("drone", &who("bob")),
+            crate::locks::AcquireOutcome::Acquired
+        ));
+        for target in ["quadcopter", "drone"] {
+            assert!(matches!(
+                rename_project(dir.path(), &locks, "drone", &who("alice"), target),
+                Err(RenameProjectError::Locked { ref holder }) if holder == "bob"
+            ));
+        }
+        // Bob holding the target address refuses a rename onto it as well.
+        assert!(matches!(
+            rename_project(dir.path(), &locks, "apollo", &who("alice"), "drone"),
+            Err(RenameProjectError::Locked { ref holder }) if holder == "bob"
+        ));
+        assert!(dir.path().join("drone/main.hcl").is_file());
+        assert!(dir.path().join("apollo/main.hcl").is_file());
+
+        // Renaming to the same address is a no-op for the holder.
+        rename_project(dir.path(), &locks, "drone", &who("bob"), "drone").unwrap();
+        assert!(dir.path().join("drone/main.hcl").is_file());
+    }
+
+    #[test]
+    fn delete_project_removes_the_directory_unless_someone_else_holds_it() {
+        let dir = data_dir_with_drone();
+        let locks = crate::locks::LockManager::new();
+        assert!(matches!(
+            locks.acquire("drone", &who("bob")),
+            crate::locks::AcquireOutcome::Acquired
+        ));
+        assert!(matches!(
+            delete_project(dir.path(), &locks, "drone", &who("alice")),
+            Err(DeleteProjectError::Locked { ref holder }) if holder == "bob"
+        ));
+        assert!(dir.path().join("drone").is_dir());
+
+        delete_project(dir.path(), &locks, "drone", &who("bob")).unwrap();
+        assert!(!dir.path().join("drone").exists());
+        assert!(locks.get("drone").is_none());
+        assert!(matches!(
+            delete_project(dir.path(), &locks, "drone", &who("bob")),
+            Err(DeleteProjectError::Unknown(_))
+        ));
     }
 }

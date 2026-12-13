@@ -14,8 +14,15 @@ workspace = true
 
 [dependencies]
 anyhow = "1"
+# Already in the graph through rmcp. The storage trait (`store::Store`) is
+# async for the database mode to come and object-safe for `Arc<dyn Store>`.
+async-trait = "0.1"
 axum = "0.8"
+# Already in the graph through rand/uuid: session tokens (`sessions`).
+getrandom = "0.4"
 mime_guess = "2"
+# Already in the graph through url: decodes the `x-rhizome-name` header.
+percent-encoding = "2"
 # reqwest 0.13 defaults its `rustls` feature to the aws-lc-rs provider, whose C
 # build does not work in the Nix sandbox. `rustls-no-provider` plus the `ring`
 # feature on the direct `rustls` dependency below keeps `ring` as the only

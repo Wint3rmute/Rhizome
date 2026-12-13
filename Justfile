@@ -180,7 +180,7 @@ dev: wasm
     nix run .#dev
 
 serve-examples:
-    nix run .#rhizome-server web -- --data-dir examples
+    nix run .#rhizome-server web -- --folder examples
 
 # Starts a storybook server. If you're an AI, never use this. It will just hang forever.
 # Syncs first for the same reason `build` does.
@@ -191,16 +191,14 @@ storybook:
 remotion:
     nix run .#remotion
 
-# Serves the UI with examples/ as the server's data dir: each example is a
-# directory of plain HCL, which is exactly what the server persists, so the
-# examples come up as editable projects — and edits land in the working tree.
+# Serves the UI with examples/ in folder mode: each example is a directory of
+# plain HCL, which is exactly what the server persists, so the examples come up
+# as editable projects — and edits land in the working tree.
 #
-# The frontend is built with VITE_RHIZOME_SERVER_URL=/ first, and that is not
-# optional: the rhizome binary embeds web/build at compile time (rhizome-server's
-# build.rs), and a frontend built without that variable talks to localStorage
-# instead of /api/vfs — the API would serve the examples to nobody. `/` means
-# "my own origin", which is the server itself. `web-build` bakes exactly that
-# value in, so the recipe just depends on it.
+# The frontend is built first: the rhizome binary embeds web/build at compile
+# time (rhizome-server's build.rs). The app asks its own origin which mode it
+# runs in (`GET /api/instance`), so the same build works with and without a
+# server.
 #
 # If you're an AI, never use this. It will just hang forever.
 serve: web-build

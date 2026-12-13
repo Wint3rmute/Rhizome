@@ -86,14 +86,20 @@ pub enum Command {
         #[arg(default_value = ".")]
         path: PathBuf,
     },
-    /// Serve the web editor over HTTP (frontend + VFS persistence API).
+    /// Serve the web editor over HTTP (frontend + project API).
     Web {
         /// Address to bind the HTTP server to.
         #[arg(long, env = "RHIZOME_ADDR", default_value = "127.0.0.1:3000")]
         addr: String,
-        /// Directory holding one sub-directory per project.
+        /// Directory holding one sub-directory per project. Until database
+        /// mode lands, it is served in folder mode, like `--folder`.
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
         data_dir: PathBuf,
+        /// Serve this directory in folder mode: one plain sub-directory per
+        /// project, which you can edit on disk and in the browser at the same
+        /// time. Takes precedence over `--data-dir`.
+        #[arg(long)]
+        folder: Option<PathBuf>,
         /// Sentry envelope URL (`https://<host>/api/<project>/envelope/`) that
         /// browser events are forwarded to. Unset: events are only logged, at
         /// debug level.
@@ -548,10 +554,15 @@ pub fn run(cli: &Cli) -> i32 {
     if let Some(Command::Web {
         addr,
         data_dir,
+        folder,
         sentry_endpoint,
     }) = &cli.command
     {
-        return run_web(addr, data_dir, sentry_endpoint.clone());
+        return run_web(
+            addr,
+            folder.as_deref().unwrap_or(data_dir),
+            sentry_endpoint.clone(),
+        );
     }
     if matches!(cli.command, Some(Command::Lsp)) {
         return run_lsp(cli);
@@ -589,7 +600,7 @@ fn run_lsp(cli: &Cli) -> i32 {
 /// Run the HTTP server (the `rhizome web` subcommand).
 fn run_web(
     addr: &str,
-    data_dir: &Path,
+    folder: &Path,
     sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
 ) -> i32 {
     let runtime = match tokio::runtime::Runtime::new() {
@@ -602,7 +613,7 @@ fn run_web(
 
     match runtime.block_on(rhizome_server::server::run(
         addr,
-        data_dir.to_path_buf(),
+        folder.to_path_buf(),
         sentry_endpoint,
     )) {
         Ok(()) => 0,
@@ -842,6 +853,21 @@ mod tests {
         };
         assert_eq!(addr, "0.0.0.0:8080");
         assert_eq!(data_dir, &PathBuf::from("/data"));
+    }
+
+    #[test]
+    fn web_folder_selects_the_directory_to_serve() {
+        let cli = parse_args(&["web"]);
+        let Some(Command::Web { folder, .. }) = &cli.command else {
+            panic!("expected Web subcommand");
+        };
+        assert_eq!(folder, &None);
+
+        let cli = parse_args(&["web", "--folder", "examples"]);
+        let Some(Command::Web { folder, .. }) = &cli.command else {
+            panic!("expected Web subcommand");
+        };
+        assert_eq!(folder.as_deref(), Some(Path::new("examples")));
     }
 
     #[test]
