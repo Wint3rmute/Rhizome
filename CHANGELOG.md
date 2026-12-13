@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show port roles as eye icon colours in the component tree
 - **web**: ask only for a name when creating a component, with the rest under Advanced
 - **web**: show component and system icons in the Ctrl-K palette in their model colors
 - **web**: publish an agent discovery manifest at /.well-known/ard.json
