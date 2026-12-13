@@ -8,6 +8,60 @@ export async function skipTourIfPresent(page: Page): Promise<void> {
   }
 }
 
+// The app asks for names and confirmations in its own dialog (DialogHost),
+// not the browser's prompt()/confirm(). `answerAppDialog` answers the open
+// one: a string fills the field and confirms, `undefined` just confirms, and
+// `null` cancels (Escape).
+export function appDialog(page: Page): Locator {
+  return page.getByTestId("app-dialog");
+}
+
+export async function answerAppDialog(
+  page: Page,
+  answer?: string | null,
+): Promise<void> {
+  const dialog = appDialog(page);
+  await expect(dialog).toBeVisible();
+  if (answer === null) {
+    await page.keyboard.press("Escape");
+  } else {
+    if (answer !== undefined) {
+      await dialog.getByTestId("app-dialog-input").fill(answer);
+    }
+    await dialog.getByTestId("app-dialog-confirm").click();
+  }
+  await expect(dialog).toBeHidden();
+}
+
+// Answers app dialogs whenever one shows up before a later action or
+// assertion (Playwright's locator handler): the stand-in for
+// `page.on("dialog", ...)`. `times: 1` answers only the next one.
+export async function onAppDialog(
+  page: Page,
+  answer?: string | null,
+  options: { times?: number } = {},
+): Promise<void> {
+  await page.addLocatorHandler(
+    appDialog(page),
+    async (dialog) => {
+      if (answer === null) {
+        await page.keyboard.press("Escape");
+        return;
+      }
+      const input = dialog.getByTestId("app-dialog-input");
+      if (answer !== undefined && (await input.count()) > 0) {
+        await input.fill(answer);
+      }
+      await dialog.getByTestId("app-dialog-confirm").click();
+    },
+    options.times !== undefined ? { times: options.times } : {},
+  );
+}
+
+export async function offAppDialog(page: Page): Promise<void> {
+  await page.removeLocatorHandler(appDialog(page));
+}
+
 function projectIdFromUrl(page: Page): string {
   const id = new URL(page.url()).pathname.split("/")[2];
   if (!id) throw new Error("project id missing from URL");
@@ -21,8 +75,8 @@ export async function createNewProject(
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept(projectName));
   await create.click();
+  await answerAppDialog(page, projectName);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   return projectIdFromUrl(page);
@@ -35,8 +89,8 @@ export async function createFromExample(
 ): Promise<string> {
   await page.goto("/");
   await page.getByRole("button", { name: "Learn by example" }).click();
-  page.once("dialog", (dialog) => void dialog.accept(projectName));
   await page.getByRole("button", { name: exampleName }).click();
+  await answerAppDialog(page, projectName);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   return projectIdFromUrl(page);

@@ -25,7 +25,7 @@ async function createComponent(
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(name);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   // The server build saves asynchronously; the next step reloads the page.
   await waitForStored(page, (files) =>
@@ -44,7 +44,7 @@ async function createSystem(
   const modal = page.getByTestId("create-system-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-sys-name").fill(name);
-  await modal.getByRole("button", { name: "Create System" }).click();
+  await modal.getByRole("button", { name: "Create system" }).click();
   await expect(modal).toBeHidden();
   await waitForStored(page, (files) =>
     (files["main.hcl"] ?? "").includes(`system "${name}"`),
@@ -191,7 +191,7 @@ test("the add button sits on its own row under the tabs and still creates an ent
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill("row-comp");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   await expect(page).toHaveURL(`/projects/${id}/inventory/row-comp`);
 });

@@ -1,3 +1,4 @@
+import { onAppDialog, answerAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inventory's modular workspace: a browser panel on the left, the diagram
@@ -12,8 +13,8 @@ async function openInventory(page, name: string) {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept(name));
   await create.click();
+  await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
   await expect(tourDialog).toBeVisible();

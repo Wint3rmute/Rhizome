@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Entities spawned by a keyboard shortcut land under the pointer, so a
@@ -8,7 +9,7 @@ async function openDiagram(page: Page) {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept("E2E spawn cursor"));
+  await onAppDialog(page, "E2E spawn cursor");
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
@@ -67,7 +68,7 @@ test("C spawns a component centered under the pointer", async ({ page }) => {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill("e2e-spawned");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
 
   // The node box is centered on the pointer, and snaps to the 10-unit grid

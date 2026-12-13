@@ -114,6 +114,13 @@
     testid="delete-connection-modal"
     danger
     onwindowkeydown={onWindowKeydown}
+    confirm={{
+      label: "Delete connection",
+      onclick: () => void submit(),
+      disabled: submitting,
+      tone: "danger",
+      testid: "delete-connection-confirm",
+    }}
   >
     {#snippet heading()}
       <Icon icon={trashIcon} class="h-4 w-4 text-error-ink" /> Delete connection
@@ -261,17 +268,5 @@
         </div>
       {/if}
     </div>
-
-    {#snippet actions()}
-      <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-      <button
-        onclick={() => void submit()}
-        disabled={submitting}
-        class="btn btn-sm btn-error"
-        data-testid="delete-connection-confirm"
-      >
-        Delete connection
-      </button>
-    {/snippet}
   </Modal>
 {/if}

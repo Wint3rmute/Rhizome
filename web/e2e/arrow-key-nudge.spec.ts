@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Arrow keys nudge the selection on the Modeling canvas: one step per press,
@@ -8,7 +9,7 @@ async function openDiagram(page: Page) {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept("E2E arrow nudge"));
+  await onAppDialog(page, "E2E arrow nudge");
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
@@ -29,7 +30,7 @@ async function createComponent(page: Page, label: string) {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas.getByText(label).first()).toBeVisible();

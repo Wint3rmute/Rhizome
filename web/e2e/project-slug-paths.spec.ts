@@ -1,3 +1,4 @@
+import { answerAppDialog, onAppDialog } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // A project lives at the slug of its name: "Drone System" is created at
@@ -8,7 +9,7 @@ test("a new project is addressed by the slug of its name", async ({ page }) => {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept("Drone System"));
+  await onAppDialog(page, "Drone System");
   await create.click();
 
   // The address is the slug: no id, no uuid.
@@ -20,20 +21,16 @@ test("creating a second project with the same slug is refused", async ({
   page,
 }) => {
   await page.goto("/");
-  // One handler for both creations, driven by this variable — two
-  // `page.on("dialog")` registrations would fight over the same dialog.
-  let name = "Drone System";
-  page.on("dialog", (dialog) => void dialog.accept(name));
-
   await page.getByRole("button", { name: "New project" }).first().click();
+  await answerAppDialog(page, "Drone System");
   await expect(page).toHaveURL(/\/projects\/drone-system\//);
   await skipTour(page);
 
   // Same slug, different name — refused, with the contested address spelled
   // out so the user knows which name to change.
-  name = "drone system!";
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
+  await answerAppDialog(page, "drone system!");
   await expect(page.getByRole("alert")).toContainText("drone-system");
 
   // …and nothing was created: still on the landing page, and the projects
@@ -49,18 +46,15 @@ test("creating a second project with the same slug is refused", async ({
 });
 
 test("renaming a project re-addresses it", async ({ page }) => {
-  // One handler for both dialogs (see the note above).
-  let name = "Old Name";
-  page.on("dialog", (dialog) => void dialog.accept(name));
-
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
+  await answerAppDialog(page, "Old Name");
   await expect(page).toHaveURL(/\/projects\/old-name\//);
   await skipTour(page);
 
   await page.goto("/projects");
-  name = "Drone System";
   await page.getByRole("button", { name: "Rename" }).click();
+  await answerAppDialog(page, "Drone System");
   await expect(
     page.getByRole("button", { name: /drone[ -]system/i }),
   ).toBeVisible();

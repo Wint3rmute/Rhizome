@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { createNewProject, replaceModel } from "./helpers";
+import { createNewProject, replaceModel, answerAppDialog } from "./helpers";
 
 // Unconnected ports can be shown per view from the Components tree, e.g. to
 // outline a component's public interface without naming its consumers.
@@ -98,8 +98,8 @@ test("a port added in the Inspector is shown in the open view", async ({
     .check();
   await tree.getByRole("button", { name: "alpha", exact: true }).click();
 
-  page.once("dialog", (dialog) => void dialog.accept("extra"));
   await page.getByRole("button", { name: "+ Add Port" }).click();
+  await answerAppDialog(page, "extra");
   await expect(canvas.getByText("extra", { exact: true })).toBeVisible();
   // A new port assumes no protocol: its field starts empty.
   await expect(

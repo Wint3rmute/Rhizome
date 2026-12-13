@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { skipTourIfPresent } from "./helpers";
+import { skipTourIfPresent, answerAppDialog } from "./helpers";
 
 // The diagram toolbar is a floating bar over the canvas, anchored to the
 // top edge — it used to be anchored to the bottom, where it sat a screen
@@ -12,8 +12,8 @@ test("the diagram toolbar is pinned to the top of the canvas", async ({
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept("E2E toolbar placement"));
   await create.click();
+  await answerAppDialog(page, "E2E toolbar placement");
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   const id = new URL(page.url()).pathname.split("/")[2];
@@ -50,8 +50,8 @@ test("the diagram toolbar never covers the sidebars on a narrow window", async (
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept("E2E toolbar overflow"));
   await create.click();
+  await answerAppDialog(page, "E2E toolbar overflow");
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   const id = new URL(page.url()).pathname.split("/")[2];

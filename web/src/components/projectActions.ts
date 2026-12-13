@@ -7,6 +7,7 @@ import {
 } from "../ProjectState.svelte";
 import { pendTourStart } from "../tour/tourRequest.svelte";
 import { toastState } from "../ToastState.svelte";
+import { dialogState } from "../DialogState.svelte";
 import {
   type ExampleProject,
   get_empty_project,
@@ -69,7 +70,13 @@ async function createAndOpen(
 }
 
 export async function createEmptyProject(): Promise<void> {
-  await createAndOpen(prompt("Project name?", "Untitled project"), (name) =>
+  const name = await dialogState.prompt({
+    title: "New project",
+    label: "Project name",
+    initial: "Untitled project",
+    confirmLabel: "Create project",
+  });
+  await createAndOpen(name, (name) =>
     createProjectWithMainFile(name, get_empty_project().main_content),
   );
 }
@@ -77,7 +84,13 @@ export async function createEmptyProject(): Promise<void> {
 export async function createExampleProject(
   example: ExampleProject,
 ): Promise<void> {
-  await createAndOpen(prompt("Project name?", example.name), (name) =>
+  const name = await dialogState.prompt({
+    title: "New project from example",
+    label: "Project name",
+    initial: example.name,
+    confirmLabel: "Create project",
+  });
+  await createAndOpen(name, (name) =>
     createProjectWithFiles(name, example.files),
   );
 }

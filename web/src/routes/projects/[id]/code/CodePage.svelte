@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { dialogState } from "../../../../DialogState.svelte";
+  import { toastState } from "../../../../ToastState.svelte";
   import PanelHeader from "../../../../components/PanelHeader.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -369,7 +371,10 @@
   });
 
   function reportError(error: unknown): void {
-    alert(error instanceof Error ? error.message : String(error));
+    toastState.show(
+      error instanceof Error ? error.message : String(error),
+      "error",
+    );
   }
 
   // Strips leading/trailing slashes and rejects anything containing "/" or
@@ -388,7 +393,12 @@
 
   async function handleCreateFile(parentPath: string): Promise<void> {
     const name = sanitizeSegmentName(
-      prompt("New file name?", "untitled.hcl") ?? "",
+      (await dialogState.prompt({
+        title: "New file",
+        label: "File name",
+        initial: "untitled.hcl",
+        confirmLabel: "Create file",
+      })) ?? "",
     );
     if (name === null) return;
     const path = joinPath(parentPath, name);
@@ -407,7 +417,12 @@
 
   async function handleCreateDirectory(parentPath: string): Promise<void> {
     const name = sanitizeSegmentName(
-      prompt("New folder name?", "untitled") ?? "",
+      (await dialogState.prompt({
+        title: "New folder",
+        label: "Folder name",
+        initial: "untitled",
+        confirmLabel: "Create folder",
+      })) ?? "",
     );
     if (name === null) return;
     try {
@@ -426,7 +441,14 @@
     const segments = path.split("/");
     const oldName = segments[segments.length - 1];
     const parentPath = segments.slice(0, -1).join("/");
-    const name = sanitizeSegmentName(prompt("Rename to?", oldName) ?? "");
+    const name = sanitizeSegmentName(
+      (await dialogState.prompt({
+        title: "Rename",
+        label: "New name",
+        initial: oldName ?? "",
+        confirmLabel: "Rename",
+      })) ?? "",
+    );
     if (name === null || name === oldName) return;
     const newPath = joinPath(parentPath, name);
     // Land a pending write for this file *before* the rename, not after: a write
@@ -447,7 +469,16 @@
   }
 
   async function handleDelete(path: string): Promise<void> {
-    if (!confirm(`Delete "${path}"? This can't be undone.`)) return;
+    if (
+      !(await dialogState.confirm({
+        title: "Delete",
+        message: `Delete "${path}"? This can't be undone.`,
+        confirmLabel: "Delete",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     // Same reasoning as the rename: a write queued behind the delete would
     // resurrect the file the user just threw away.
     scheduleFileWrite.flush();

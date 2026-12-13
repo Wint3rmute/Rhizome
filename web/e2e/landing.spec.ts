@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, onAppDialog } from "./helpers";
 
 // `/` is always the landing page and `/projects` is always the projects list:
 // what an address shows no longer depends on whether projects exist. The
@@ -57,7 +57,7 @@ test("projects list has its own empty state", async ({ page }) => {
   await expect(page.getByText(HERO)).toHaveCount(0);
 
   // The empty state starts a project right there.
-  page.on("dialog", (dialog) => void dialog.accept("From the list"));
+  await onAppDialog(page, "From the list");
   await page
     .getByTestId("projects-empty")
     .getByRole("button", { name: "New project" })

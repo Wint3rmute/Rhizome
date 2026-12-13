@@ -3,6 +3,7 @@
   import Navbar from "../components/Navbar.svelte";
   import ProjectListPaletteHost from "../commands/ProjectListPaletteHost.svelte";
   import ToastContainer from "../components/ToastContainer.svelte";
+  import DialogHost from "../components/DialogHost.svelte";
 
   let { children } = $props();
 </script>
@@ -12,4 +13,5 @@
   {@render children()}
   <ProjectListPaletteHost />
   <ToastContainer />
+  <DialogHost />
 </div>

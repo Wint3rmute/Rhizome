@@ -1,3 +1,4 @@
+import { onAppDialog, answerAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inventory → documentation tab: the "Description" tab shows the component's
@@ -11,8 +12,8 @@ async function openInventory(page, name = "E2E inventory docs") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept(name));
   await create.click();
+  await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
   await expect(tourDialog).toBeVisible();
@@ -28,7 +29,7 @@ async function openInventory(page, name = "E2E inventory docs") {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill("e2e-docs");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
 
   await page.goto(`/projects/${id}/inventory`);

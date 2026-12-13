@@ -1,3 +1,4 @@
+import { onAppDialog, answerAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // localStorage key holding the JSON-encoded warning level (see
@@ -8,8 +9,8 @@ async function openProject(page, name = "E2E strictness") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept(name));
   await create.click();
+  await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   // The tour only opens for the very first project; later tests in this
   // file reuse the same browser context, so dismiss conditionally.

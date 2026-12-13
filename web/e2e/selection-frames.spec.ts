@@ -9,7 +9,7 @@ async function addComponent(page: Page, label: string): Promise<void> {
   await page.getByRole("button", { name: "+ Component" }).click();
   const modal = page.getByTestId("create-component-modal");
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
 }
 

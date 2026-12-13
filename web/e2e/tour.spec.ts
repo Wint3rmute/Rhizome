@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { expectInViewport } from "./helpers";
+import { expectInViewport, onAppDialog } from "./helpers";
 
 // Full walkthrough e2e: creating the first project auto-opens the guided
 // tour, and Next walks all fourteen stops across the six workspace pages to
@@ -21,12 +21,12 @@ async function createFirstProject(
     await page.getByRole("button", { name: "Learn by example" }).click();
     // The example card prompts for the project name — arm the handler
     // before clicking it (same pattern as smoke.spec.ts).
-    page.on("dialog", (dialog) => void dialog.accept("E2E tour"));
+    await onAppDialog(page, "E2E tour");
     await page.getByRole("button", { name: /Quadcopter Drone/ }).click();
   } else {
     const create = page.getByRole("button", { name: "New project" }).first();
     await expect(create).toBeVisible();
-    page.on("dialog", (dialog) => void dialog.accept("E2E empty tour"));
+    await onAppDialog(page, "E2E empty tour");
     await create.click();
   }
   // Creation lands in code; the armed first-run tour may already

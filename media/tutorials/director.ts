@@ -66,7 +66,7 @@ type Manifest = {
 };
 
 type StepOptions = {
-  /** Answer for a native prompt the action opens (e.g. a project name). */
+  /** Answer for the name dialog the action opens (e.g. a project name). */
   prompt?: string;
 };
 
@@ -187,12 +187,14 @@ export class Director {
       await settle(this.page);
       const preBox = await boxOf(target);
       const pre = await this.#shot(`${n}-pre.png`);
-      if (options.prompt !== undefined) {
-        const answer = options.prompt;
-        this.page.once("dialog", (dialog) => void dialog.accept(answer));
-      }
       const actionStart = Date.now();
       await act();
+      if (options.prompt !== undefined) {
+        const dialog = this.page.getByTestId("app-dialog");
+        await dialog.getByTestId("app-dialog-input").fill(options.prompt);
+        await dialog.getByTestId("app-dialog-confirm").click();
+        await expect(dialog).toBeHidden();
+      }
       await settle(this.page);
       const settled = Date.now();
       // The target may be gone (a closed dialog); keep the last known box.

@@ -6,6 +6,7 @@
      the holder as a prop so stories stay deterministic; the app passes the
      shared lock state. -->
 <script lang="ts">
+  import { dialogState } from "../DialogState.svelte";
   import { projectLock } from "../collab/projectLock.svelte";
   import { setUsername } from "../collab/identity";
   import { toastState } from "../ToastState.svelte";
@@ -43,8 +44,13 @@
     }
   }
 
-  function handleRename(): void {
-    const next = prompt("Your display name?", me ?? "");
+  async function handleRename(): Promise<void> {
+    const next = await dialogState.prompt({
+      title: "Display name",
+      label: "Your display name",
+      initial: me ?? "",
+      confirmLabel: "Save",
+    });
     if (next === null) return;
     const wasHolding = projectLock.holding;
     const stored = setUsername(next);

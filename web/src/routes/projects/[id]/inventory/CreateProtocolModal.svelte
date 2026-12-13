@@ -56,6 +56,11 @@
   {onclose}
   title="Create New Protocol"
   testid="create-protocol-modal"
+  confirm={{
+    label: "Create protocol",
+    onclick: handleCreate,
+    disabled: !canCreate,
+  }}
 >
   {#snippet heading()}<span class="text-primary">+</span> Create New Protocol{/snippet}
 
@@ -98,15 +103,4 @@
       bind:checked={leaf}
     />
   </div>
-
-  {#snippet actions()}
-    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-    <button
-      onclick={handleCreate}
-      disabled={!canCreate}
-      class="btn btn-sm btn-primary"
-    >
-      Create Protocol
-    </button>
-  {/snippet}
 </Modal>

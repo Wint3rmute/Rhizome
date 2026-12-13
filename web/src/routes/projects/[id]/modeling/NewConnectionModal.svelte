@@ -342,6 +342,12 @@
     testid="new-connection-modal"
     width="2xl"
     onkeydown={onFormKeydown}
+    confirm={{
+      label: "Create connection",
+      onclick: submit,
+      disabled: validation?.valid !== true,
+      testid: "new-connection-create",
+    }}
   >
     {#snippet heading()}<span class="text-primary">+</span> New connection{/snippet}
 
@@ -731,17 +737,6 @@
         {validation.problems.form}
       </FieldError>
     {/if}
-    {#snippet actions()}
-      <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-      <button
-        onclick={submit}
-        disabled={validation?.valid !== true}
-        class="btn btn-sm btn-primary"
-        data-testid="new-connection-create"
-      >
-        Create connection
-      </button>
-    {/snippet}
   </Modal>
 {/if}
 

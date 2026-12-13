@@ -63,7 +63,7 @@ test("inventory add buttons create systems and components", async ({
     modal.getByRole("button", { name: "Use Existing Component" }),
   ).toHaveCount(0);
   await modal.locator("#new-comp-name").fill("e2e-comp");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   await expect(page).toHaveURL(`/projects/${id}/inventory/e2e-comp`);
   await page.getByText("e2e-comp").first().click();
@@ -77,7 +77,7 @@ test("inventory add buttons create systems and components", async ({
   const sysModal = page.getByTestId("create-system-modal");
   await expect(sysModal).toBeVisible();
   await sysModal.locator("#new-sys-name").fill("e2e-sys");
-  await sysModal.getByRole("button", { name: "Create System" }).click();
+  await sysModal.getByRole("button", { name: "Create system" }).click();
   await expect(sysModal).toBeHidden();
   await expect(page).toHaveURL(`/projects/${id}/inventory/e2e-sys`);
 
@@ -112,7 +112,7 @@ test("inventory detail pane keeps the active tab when switching entities", async
     const modal = page.getByTestId("create-component-modal");
     await expect(modal).toBeVisible();
     await modal.locator("#new-comp-name").fill(name);
-    await modal.getByRole("button", { name: "Create Definition" }).click();
+    await modal.getByRole("button", { name: "Create definition" }).click();
     await expect(modal).toBeHidden();
   }
 
@@ -145,7 +145,7 @@ test("inventory Delete tab removes systems and components from the model", async
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill("doomed-comp");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   await expect(page).toHaveURL(`/projects/${id}/inventory/doomed-comp`);
 
