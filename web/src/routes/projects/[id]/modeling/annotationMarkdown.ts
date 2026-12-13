@@ -27,6 +27,12 @@ export interface AnnotationSpan {
   strike?: boolean;
   code?: boolean;
   link?: boolean;
+  /**
+   * Target of a link run, present only when it is safe to open (see
+   * `safeLinkHref`). A link without one still draws as a link, but is not
+   * clickable.
+   */
+  href?: string;
 }
 
 /** One SVG-renderable line: spans + block-level presentation hints. */
@@ -73,6 +79,28 @@ interface LexToken {
 }
 
 type SpanStyle = Omit<AnnotationSpan, "text">;
+
+/** Link schemes a note may open. Anything else (`javascript:`, `data:`, …) is
+ * drawn as a link but never becomes clickable. */
+const SAFE_LINK_SCHEMES = new Set(["http:", "https:", "mailto:"]);
+
+/**
+ * The href a note link may open, or `undefined` when it must stay inert.
+ * Only absolute http(s)/mailto URLs pass: a note is opened in a new tab from
+ * a diagram that may be embedded elsewhere, so relative targets would
+ * resolve against whatever page happens to host it.
+ */
+export function safeLinkHref(href: string | undefined): string | undefined {
+  if (href === undefined) return undefined;
+  const trimmed = href.trim();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+  return SAFE_LINK_SCHEMES.has(url.protocol) ? trimmed : undefined;
+}
 
 function styled(text: string, style: SpanStyle = {}): AnnotationSpan[] {
   return text === "" ? [] : [{ text, ...style }];
@@ -132,11 +160,17 @@ function inlineSpans(
         out.push(...styled(t.text ?? "", { ...style, code: true }));
         break;
       case "link": {
-        const inner = inlineSpans(t.tokens, { ...style, link: true });
+        const href = safeLinkHref(t.href);
+        const linkStyle: SpanStyle = {
+          ...style,
+          link: true,
+          ...(href === undefined ? {} : { href }),
+        };
+        const inner = inlineSpans(t.tokens, linkStyle);
         out.push(
           ...(inner.length > 0
             ? inner
-            : styled(t.text ?? t.href ?? "", { ...style, link: true })),
+            : styled(t.text ?? t.href ?? "", linkStyle)),
         );
         break;
       }

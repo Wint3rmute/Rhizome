@@ -3,6 +3,7 @@ import {
   type AnnotationSvgLine,
   annotationSvgLines,
   annotationSvgLineText,
+  safeLinkHref,
 } from "./annotationMarkdown";
 
 function texts(lines: AnnotationSvgLine[]): string[] {
@@ -32,6 +33,42 @@ describe("annotationSvgLines", () => {
     expect(flat.find((s) => s.text === "code")?.code).toBe(true);
     expect(flat.find((s) => s.text === "label")?.link).toBe(true);
     expect(texts(lines)).toEqual(["gone code label"]);
+  });
+
+  it("carries a link's target on each of its runs", () => {
+    const lines = annotationSvgLines(
+      "see [issue **#42**](https://example.com/issues/42)",
+    );
+    const linked = (lines[0]?.spans ?? []).filter((s) => s.link === true);
+    expect(linked.map((s) => s.text)).toEqual(["issue ", "#42"]);
+    for (const span of linked) {
+      expect(span.href).toBe("https://example.com/issues/42");
+    }
+    expect(lines[0]?.spans[0]?.href).toBeUndefined();
+  });
+
+  it("links bare URLs", () => {
+    const spans = annotationSvgLines("docs at https://example.com/a")[0]?.spans;
+    const link = spans?.find((s) => s.link === true);
+    expect(link?.href).toBe("https://example.com/a");
+  });
+
+  it("keeps unsafe link targets inert", () => {
+    const spans = annotationSvgLines("[click](javascript:alert(1))")[0]?.spans;
+    const link = spans?.find((s) => s.text === "click");
+    expect(link?.link).toBe(true);
+    expect(link?.href).toBeUndefined();
+  });
+
+  it("only lets absolute http(s) and mailto targets through", () => {
+    expect(safeLinkHref("https://x.dev/p?q=1")).toBe("https://x.dev/p?q=1");
+    expect(safeLinkHref("http://x.dev")).toBe("http://x.dev");
+    expect(safeLinkHref("mailto:ops@x.dev")).toBe("mailto:ops@x.dev");
+    expect(safeLinkHref(" JavaScript:alert(1)")).toBeUndefined();
+    expect(safeLinkHref("data:text/html,hi")).toBeUndefined();
+    expect(safeLinkHref("/relative/path")).toBeUndefined();
+    expect(safeLinkHref("#anchor")).toBeUndefined();
+    expect(safeLinkHref(undefined)).toBeUndefined();
   });
 
   it("renders headings with size + bold", () => {
