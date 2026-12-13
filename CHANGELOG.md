@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: ask only for a name when creating a component, with the rest under Advanced
 - **web**: show component and system icons in the Ctrl-K palette in their model colors
 - **web**: publish an agent discovery manifest at /.well-known/ard.json
 - **web**: export a project's files as a zip from the Overview page
@@ -30,6 +31,7 @@
 
 ### Fix
 
+- **web**: keep the full name, icon, color, border and font set when creating a component
 - **server**: warn once instead of logging every unforwarded Sentry envelope
 - **web**: ask for names and confirmations in the app's own dialog instead of the browser's
 - **web**: draw every component icon in its model colour, with the package placeholder when it has none
