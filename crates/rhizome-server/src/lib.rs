@@ -3,9 +3,9 @@
 //! The server serves the compiled [`web`](https://github.com/Wint3rmute/Rhizome/tree/main/web)
 //! frontend over HTTP and gives the browser-based virtual filesystem (VFS) a
 //! place to keep its projects on disk: one directory of ordinary files per
-//! project, so a data dir is a plain directory tree. No authentication or
-//! authorization is implemented — the server assumes a trusted, public
-//! environment.
+//! project, so a data dir is a plain directory tree (folder mode, proposal
+//! 0007). No authentication or authorization is implemented yet — the server
+//! assumes a trusted, public environment.
 #![deny(clippy::all)]
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
@@ -31,6 +31,12 @@ pub mod ard;
 
 /// Filesystem persistence for the VFS API: one directory per project.
 pub mod storage;
+
+/// The storage boundary every server mode implements (proposal 0007).
+pub mod store;
+
+/// In-memory browser sessions for folder mode (proposal 0007).
+pub mod sessions;
 
 /// Per-project edit locks: one in-memory holder per project (proposal 0004).
 pub mod locks;

@@ -54,12 +54,13 @@ examples.
 ## Web server
 
 `rhizome web` is an HTTP server (axum) that serves the compiled web editor and
-persists the frontend's virtual filesystem:
+stores its projects. In folder mode every project is a plain directory of HCL
+files, which you can edit on disk and in the browser at the same time:
 
 ```
 rhizome web                         # serves UI on 127.0.0.1:3000
 rhizome web --addr 0.0.0.0:8080     # custom bind address
-rhizome web --data-dir /data        # custom data directory
+rhizome web --folder examples       # serve a directory of projects
 ```
 
 ## Development commands

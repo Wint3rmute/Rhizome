@@ -1,44 +1,52 @@
 //! HTTP server layer built on axum.
 //!
 //! This module owns the axum router: every route the `rhizome web` subcommand
-//! exposes — liveness, the VFS persistence API, and the embedded frontend —
-//! is assembled here, so handlers can be exercised in-process with
+//! exposes — liveness, the instance and project API, MCP, and the embedded
+//! frontend — is assembled here, so handlers can be exercised in-process with
 //! `tower::ServiceExt::oneshot` without binding a socket.
+//!
+//! Projects are addressed as `/api/projects/{namespace}/{slug}` (proposal
+//! 0007). Folder mode serves the `local` namespace only; any other namespace
+//! is an unknown project.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing::delete, routing::get, routing::post, routing::put};
+use axum::{Extension, Json, Router, middleware, routing::get, routing::post};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
 use rust_embed::EmbeddedFile;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::assets::StaticAssets;
-use crate::locks::{AcquireOutcome, HeartbeatOutcome, LockManager};
+use crate::locks::LockInfo;
 use crate::mcp::RhizomeMcp;
+use crate::sessions::{self, Caller, Sessions};
+use crate::store::{
+    FolderStore, LockOutcome, ProjectAddress, ProjectSummary, ReleaseOutcome, Store,
+};
 use crate::{ard, llms, sentry, storage};
 
-/// Shared axum state: the data dir plus the in-memory project locks.
+/// Shared axum state: where projects live and where browser errors go.
 #[derive(Clone)]
 struct AppState {
-    /// Data dir holding one directory per project.
-    data_dir: PathBuf,
-    /// Who holds which project (proposal 0004).
-    locks: LockManager,
+    /// The projects, behind the storage boundary HTTP and MCP share.
+    store: Arc<dyn Store>,
     /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
     sentry: Option<sentry::Endpoint>,
 }
 
-/// Builds the complete axum router for the server.
+/// Builds the complete axum router for a folder-mode server over `data_dir`.
 ///
-/// Keep this as the single place that registers routes; the binary only
-/// binds a listener and hands it to [`axum::serve()`].
+/// Keep the router in this module as the single place that registers
+/// routes; the binary only binds a listener and hands it to
+/// [`axum::serve()`].
 pub fn app(data_dir: PathBuf) -> Router {
     app_with_sentry(data_dir, None)
 }
@@ -48,13 +56,16 @@ pub fn app(data_dir: PathBuf) -> Router {
 /// Browser envelopes are forwarded to it (`RHIZOME_SENTRY_ENDPOINT`). With `None` they are only logged, so the same
 /// binary can be tested and shipped without tests reporting to Sentry.
 pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> Router {
-    // One lock manager for the whole server: HTTP writes and MCP mutations
-    // contend on the same per-project locks (proposal 0004).
-    let locks = LockManager::new();
-    let mcp_data_dir = data_dir.clone();
-    let mcp_locks = locks.clone();
+    app_with_store(Arc::new(FolderStore::new(data_dir)), sentry)
+}
+
+/// Builds the router over any [`Store`]. HTTP handlers and MCP tools share
+/// it, so an edit through MCP and an edit through the web contend on the
+/// same per-project locks (proposal 0004).
+pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> Router {
+    let mcp_store = Arc::clone(&store);
     let mcp = StreamableHttpService::new(
-        move || Ok(RhizomeMcp::new(mcp_data_dir.clone(), mcp_locks.clone())),
+        move || Ok(RhizomeMcp::new(Arc::clone(&mcp_store))),
         Arc::new(LocalSessionManager::default()),
         StreamableHttpServerConfig::default().with_allowed_hosts([
             "localhost",
@@ -63,18 +74,42 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
             rhizome_core::PUBLIC_HOST,
         ]),
     );
+    // The routes that know who is calling: reads look the session up,
+    // writes get one created on first use (see `sessions::layer`).
+    let projects = Router::new()
+        .route("/api/me", get(me))
+        .route("/api/projects", get(list_projects))
+        .route(
+            "/api/projects/{namespace}/{slug}",
+            get(project_metadata)
+                .patch(rename_project)
+                .delete(delete_project),
+        )
+        .route(
+            "/api/projects/{namespace}/{slug}/files",
+            get(read_project_files).put(write_project_files),
+        )
+        .route("/api/projects/{namespace}/{slug}/state", get(project_state))
+        .route("/api/projects/{namespace}/{slug}/lock", post(acquire_lock))
+        .route(
+            "/api/projects/{namespace}/{slug}/heartbeat",
+            post(heartbeat_lock),
+        )
+        .route(
+            "/api/projects/{namespace}/{slug}/release",
+            post(release_lock),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            Sessions::new(),
+            sessions::layer,
+        ));
     Router::new()
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
+        .route("/api/instance", get(instance))
         .route("/llms.txt", get(llms_txt))
         .route("/.well-known/ard.json", get(ard_json))
-        .route("/api/vfs", get(get_vfs).put(put_vfs_gone))
-        .route("/api/projects/{id}/state", get(project_state))
-        .route("/api/projects/{id}/lock", post(acquire_lock))
-        .route("/api/projects/{id}/heartbeat", post(heartbeat_lock))
-        .route("/api/projects/{id}/release", post(release_lock))
-        .route("/api/projects/{id}/files", put(write_project_files))
-        .route("/api/projects/{id}", delete(delete_project))
+        .merge(projects)
         .route(
             "/api/sentry",
             post(sentry_tunnel).layer(DefaultBodyLimit::max(SENTRY_ENVELOPE_LIMIT)),
@@ -82,11 +117,7 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
         // TODO: auth (bearer token / OAuth 2.1) before exposing beyond localhost
         .nest_service("/mcp", mcp)
         .fallback(get(spa_fallback))
-        .with_state(AppState {
-            data_dir,
-            locks,
-            sentry,
-        })
+        .with_state(AppState { store, sentry })
 }
 
 /// Handles `GET /llms.txt`: the generated index for LLM clients.
@@ -168,32 +199,199 @@ async fn version() -> Json<Value> {
     Json(version_payload(GIT_SHA, GIT_TAG))
 }
 
-/// Fetches the entire VFS state (all projects + nodes), expanded from the
-/// project directories under the data dir.
-async fn get_vfs(State(state): State<AppState>) -> Response {
-    match storage::load_vfs(&state.data_dir) {
-        Ok(vfs) => (StatusCode::OK, Json(vfs)).into_response(),
-        Err(err) => {
-            tracing::error!(?err, "failed to load VFS");
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to load VFS")
+/// Handles `GET /api/instance`: which mode the server runs in, which
+/// features are on and which login providers exist, so the web app can hide
+/// what the mode lacks. Folder mode has no accounts, history or threads.
+async fn instance(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "mode": state.store.mode(),
+        "features": [],
+        "loginProviders": [],
+    }))
+}
+
+/// Handles `GET /api/me`: the signed-in account (always `null` in folder
+/// mode) and the display name of the caller's session, if it has one.
+async fn me(caller: Option<Extension<Caller>>) -> Json<Value> {
+    Json(json!({
+        "user": null,
+        "displayName": caller.map(|Extension(caller)| caller.name),
+    }))
+}
+
+/// A project's address as its route names it.
+fn address_of((namespace, slug): (String, String)) -> ProjectAddress {
+    ProjectAddress::new(namespace, slug)
+}
+
+/// A project as the API describes it: its address (`id`, also split into
+/// `namespace` and `slug`), display name and timestamps.
+fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
+    let mut project = Map::new();
+    project.insert("id".to_owned(), json!(summary.address.to_string()));
+    project.insert("namespace".to_owned(), json!(summary.address.namespace));
+    project.insert("slug".to_owned(), json!(summary.address.slug));
+    project.insert("name".to_owned(), json!(summary.name));
+    project.insert("createdAt".to_owned(), json!(summary.created_at));
+    project.insert("updatedAt".to_owned(), json!(summary.updated_at));
+    project
+}
+
+/// Who holds a project, as every lock-aware answer reports it: `lockedBy`
+/// (the holder's display name, or `null`), `lockExpiresAt` while held, and
+/// `lockedByYou`, whether the calling tab is the holder.
+fn lock_fields(lock: Option<&LockInfo>, caller: Option<&Caller>) -> Map<String, Value> {
+    let mut fields = Map::new();
+    if let Some(info) = lock {
+        let yours = caller.is_some_and(|caller| caller.holder().id == info.holder.id);
+        fields.insert("lockedBy".to_owned(), json!(info.holder.name));
+        fields.insert(
+            "lockExpiresAt".to_owned(),
+            lock_expiry_response(info.expires_at),
+        );
+        fields.insert("lockedByYou".to_owned(), json!(yours));
+    } else {
+        fields.insert("lockedBy".to_owned(), Value::Null);
+        fields.insert("lockedByYou".to_owned(), json!(false));
+    }
+    fields
+}
+
+/// A 409 refusal naming whoever holds `address`.
+fn locked_response(address: &ProjectAddress, holder: &str) -> Response {
+    (
+        StatusCode::CONFLICT,
+        Json(json!({
+            "lockedBy": holder,
+            "lockedByYou": false,
+            "message": format!("project `{address}` is locked by `{holder}`"),
+        })),
+    )
+        .into_response()
+}
+
+/// The answer for a project that could not be read: 404 when it does not
+/// exist, 500 (logged) when the storage failed.
+fn project_error_response(err: &storage::ProjectError) -> Response {
+    match err {
+        storage::ProjectError::Unknown(_) => {
+            error_response(StatusCode::NOT_FOUND, "unknown project")
+        }
+        storage::ProjectError::Io(err) => {
+            tracing::error!(?err, "failed to read project");
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project")
         }
     }
 }
 
-/// The whole-VFS `PUT /api/vfs` is gone: per-project writes
-/// (`PUT /api/projects/{id}/files`) replaced it, so one client can no
-/// longer overwrite or delete another client's projects. `GET /api/vfs`
-/// stays for bootstrapping the project list.
-async fn put_vfs_gone() -> Response {
-    error_response(
-        StatusCode::GONE,
-        "PUT /api/vfs is gone; write per project with PUT /api/projects/{id}/files",
-    )
+/// Handles `GET /api/projects`: every project the caller can see, with its
+/// lock state. Only metadata: files load one project at a time.
+async fn list_projects(
+    State(state): State<AppState>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let caller = caller.map(|Extension(caller)| caller);
+    match state.store.list_projects().await {
+        Ok(projects) => {
+            let projects: Vec<Value> = projects
+                .iter()
+                .map(|summary| {
+                    let mut project = project_json(summary);
+                    project.extend(lock_fields(
+                        state.store.lock_info(&summary.address).as_ref(),
+                        caller.as_ref(),
+                    ));
+                    Value::Object(project)
+                })
+                .collect();
+            Json(json!({ "projects": projects })).into_response()
+        }
+        Err(err) => {
+            tracing::error!(?err, "failed to list projects");
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to list projects")
+        }
+    }
 }
 
-/// Body of `PUT /api/projects/{id}/files`: the whole tree of one project.
-/// `content` set means a file, absent means a directory; paths are
-/// project-relative.
+/// Handles `GET /api/projects/{namespace}/{slug}`: the project's metadata,
+/// version and lock state.
+async fn project_metadata(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let address = address_of(path);
+    let caller = caller.map(|Extension(caller)| caller);
+    match state.store.read_project(&address).await {
+        Ok(snapshot) => {
+            let mut project = project_json(&snapshot.summary);
+            project.insert("version".to_owned(), json!(snapshot.version));
+            project.extend(lock_fields(
+                state.store.lock_info(&address).as_ref(),
+                caller.as_ref(),
+            ));
+            Json(Value::Object(project)).into_response()
+        }
+        Err(err) => project_error_response(&err),
+    }
+}
+
+/// Handles `GET /api/projects/{namespace}/{slug}/files`: the project's whole
+/// tree with contents, in the shape `PUT` takes back (`path`, plus `content`
+/// for files), and the version a save names as its base.
+async fn read_project_files(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+) -> Response {
+    let address = address_of(path);
+    match state.store.read_project(&address).await {
+        Ok(snapshot) => {
+            let files: Vec<Value> = snapshot
+                .files
+                .iter()
+                .map(|file| {
+                    let mut entry = Map::new();
+                    entry.insert("path".to_owned(), json!(file.path));
+                    if let Some(content) = &file.content {
+                        entry.insert("content".to_owned(), json!(content));
+                    }
+                    if let Some(updated_at) = &file.updated_at {
+                        entry.insert("updatedAt".to_owned(), json!(updated_at));
+                    }
+                    Value::Object(entry)
+                })
+                .collect();
+            Json(json!({
+                "project": project_json(&snapshot.summary),
+                "version": snapshot.version,
+                "files": files,
+            }))
+            .into_response()
+        }
+        Err(err) => project_error_response(&err),
+    }
+}
+
+/// The JSON body of a request, or why it is refused: 415 when the request
+/// does not say `Content-Type: application/json`, 400 when the body is not
+/// the JSON the route expects.
+fn json_body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, (StatusCode, &'static str)> {
+    match payload {
+        Ok(Json(body)) => Ok(body),
+        Err(JsonRejection::MissingJsonContentType(_)) => Err((
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "expected Content-Type: application/json",
+        )),
+        Err(err) => {
+            tracing::debug!(?err, "rejected JSON payload");
+            Err((StatusCode::BAD_REQUEST, "invalid JSON"))
+        }
+    }
+}
+
+/// Body of `PUT /api/projects/{namespace}/{slug}/files`: the whole tree of
+/// one project. `content` set means a file, absent means a directory; paths
+/// are project-relative.
 #[derive(Debug, serde::Deserialize)]
 struct WriteFilesRequest {
     /// The version the writer based its edit on, from `GET .../state` or a
@@ -204,66 +402,48 @@ struct WriteFilesRequest {
     files: Vec<storage::ProjectFileJson>,
 }
 
-/// Handles `PUT /api/projects/{id}/files`: replaces one project's tree
-/// with the payload, creating the project when it does not exist yet.
-/// The lock is taken first (free projects are auto-acquired; held-by-other
-/// is 409 naming the holder), then an optional base-version check, then the
-/// write — only this project's directory is ever touched.
+/// Handles `PUT /api/projects/{namespace}/{slug}/files`: replaces one
+/// project's tree with the payload, creating the project when it does not
+/// exist yet. The lock is taken first (free projects are auto-acquired;
+/// held-by-other is 409 naming the holder), then an optional base-version
+/// check, then the write — only this project's directory is ever touched.
 async fn write_project_files(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    body: Bytes,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
+    payload: Result<Json<WriteFilesRequest>, JsonRejection>,
 ) -> Response {
-    let Some(user) = request_user(&headers) else {
-        return error_response(StatusCode::BAD_REQUEST, "missing x-rhizome-user");
-    };
-    let request: WriteFilesRequest = match serde_json::from_slice(&body) {
+    let address = address_of(path);
+    let request = match json_body(payload) {
         Ok(request) => request,
-        Err(err) => {
-            tracing::debug!(?err, "rejected non-JSON project files payload");
-            return error_response(StatusCode::BAD_REQUEST, "invalid JSON");
-        }
+        Err((status, message)) => return error_response(status, message),
     };
-    match storage::write_project(
-        &state.data_dir,
-        &state.locks,
-        &id,
-        &user,
-        request.base_version.as_deref(),
-        &request.files,
-    ) {
+    let written = state
+        .store
+        .write_project(
+            &address,
+            &caller.holder(),
+            request.base_version,
+            request.files,
+        )
+        .await;
+    match written {
         Ok(version) => {
-            let Some(info) = state.locks.get(&id) else {
-                tracing::error!("lock vanished right after writing the project");
-                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-            };
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({
-                    "lockedBy": info.holder,
-                    "lockExpiresAt": lock_expiry_response(info.expires_at),
-                    "version": version,
-                })),
-            )
-                .into_response()
+            let mut body = lock_fields(state.store.lock_info(&address).as_ref(), Some(&caller));
+            body.insert("version".to_owned(), json!(version));
+            (StatusCode::OK, Json(Value::Object(body))).into_response()
         }
         Err(storage::WriteProjectError::Unknown(_)) => {
             error_response(StatusCode::NOT_FOUND, "unknown project")
         }
-        Err(storage::WriteProjectError::Locked { holder, .. }) => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({
-                "lockedBy": holder,
-                "message": format!("project `{id}` is locked by `{holder}`"),
-            })),
-        )
-            .into_response(),
+        Err(storage::WriteProjectError::Locked { holder, .. }) => {
+            locked_response(&address, &holder)
+        }
         Err(storage::WriteProjectError::StaleVersion { current }) => (
             StatusCode::CONFLICT,
-            Json(serde_json::json!({
+            Json(json!({
                 "version": current,
-                "message": format!("project `{id}` changed since it was read; re-read and retry"),
+                "message": format!("project `{address}` changed since it was read; re-read and retry"),
             })),
         )
             .into_response(),
@@ -277,103 +457,81 @@ async fn write_project_files(
     }
 }
 
-/// Handles `POST /api/projects/{id}/release`: frees the project when the
-/// `x-rhizome-user` caller holds it — a closing tab's goodbye, so the address
-/// is immediately reusable instead of waiting out the lease. Anyone else's
-/// live lock is left alone (409 naming the holder): there is no
-/// force-unlock. Releasing a free project is a no-op.
-async fn release_lock(
+/// Body of `PATCH /api/projects/{namespace}/{slug}`.
+#[derive(Debug, serde::Deserialize)]
+struct RenameRequest {
+    /// The project's new display name; its address follows from it.
+    name: String,
+}
+
+/// Handles `PATCH /api/projects/{namespace}/{slug}`: renames the project in
+/// place, which moves it to the address derived from the new name. Unlike a
+/// delete plus a create, everything the server keeps for the project moves
+/// along (in folder mode: the whole directory, hidden files included). The
+/// answer is the project under its new address.
+async fn rename_project(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
+    payload: Result<Json<RenameRequest>, JsonRejection>,
 ) -> Response {
-    let Some(user) = request_user(&headers) else {
-        return error_response(StatusCode::BAD_REQUEST, "missing x-rhizome-user");
+    let address = address_of(path);
+    let request = match json_body(payload) {
+        Ok(request) => request,
+        Err((status, message)) => return error_response(status, message),
     };
-    match storage::resolve_project_dir(&state.data_dir, &id) {
-        Ok(_) => {}
-        Err(storage::ProjectError::Unknown(_)) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown project");
+    match state
+        .store
+        .rename_project(&address, &caller.holder(), &request.name)
+        .await
+    {
+        Ok(summary) => Json(Value::Object(project_json(&summary))).into_response(),
+        Err(storage::RenameProjectError::Unknown(_)) => {
+            error_response(StatusCode::NOT_FOUND, "unknown project")
         }
-        Err(storage::ProjectError::Io(err)) => {
-            tracing::error!(?err, "failed to read project");
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
+        Err(err @ storage::RenameProjectError::InvalidName(_)) => {
+            (StatusCode::BAD_REQUEST, err.to_string()).into_response()
         }
-    }
-    if state.locks.release_if_held_by(&id, &user) {
-        return StatusCode::NO_CONTENT.into_response();
-    }
-    match state.locks.get(&id) {
-        Some(info) => {
-            let message = format!("project `{id}` is locked by `{}`", info.holder);
-            (
-                StatusCode::CONFLICT,
-                Json(serde_json::json!({
-                    "lockedBy": info.holder,
-                    "message": message,
-                })),
-            )
-                .into_response()
+        Err(storage::RenameProjectError::Exists(slug)) => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "exists": format!("{}/{slug}", address.namespace),
+                "message": format!("a project already uses the address `{}/{slug}`", address.namespace),
+            })),
+        )
+            .into_response(),
+        Err(storage::RenameProjectError::Locked { holder }) => locked_response(&address, &holder),
+        Err(storage::RenameProjectError::Io(err)) => {
+            tracing::error!(?err, "failed to rename project");
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to rename project")
         }
-        None => StatusCode::NO_CONTENT.into_response(),
     }
 }
 
-/// Handles `DELETE /api/projects/{id}`: removes one project's directory.
-/// The lock is taken first (free projects are auto-acquired; held-by-other
-/// is 409 naming the holder), then the directory is removed and the lock
-/// freed, so the address is immediately reusable.
+/// Handles `DELETE /api/projects/{namespace}/{slug}`: removes the project.
+/// The lock is taken first (free projects are auto-acquired; held-by-other is
+/// 409 naming the holder), and freed after, so the address is immediately
+/// reusable.
 async fn delete_project(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
 ) -> Response {
-    let Some(user) = request_user(&headers) else {
-        return error_response(StatusCode::BAD_REQUEST, "missing x-rhizome-user");
-    };
-    let root = match storage::resolve_project_dir(&state.data_dir, &id) {
-        Ok(root) => root,
-        Err(storage::ProjectError::Unknown(_)) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown project");
+    let address = address_of(path);
+    match state.store.delete_project(&address, &caller.holder()).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(storage::DeleteProjectError::Unknown(_)) => {
+            error_response(StatusCode::NOT_FOUND, "unknown project")
         }
-        Err(storage::ProjectError::Io(err)) => {
-            tracing::error!(?err, "failed to read project");
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-        }
-    };
-    match state.locks.acquire(&id, &user) {
-        AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
-        AcquireOutcome::Refused { holder } => {
-            return (
-                StatusCode::CONFLICT,
-                Json(serde_json::json!({
-                    "lockedBy": holder,
-                    "message": format!("project `{id}` is locked by `{holder}`"),
-                })),
+        Err(storage::DeleteProjectError::Locked { holder }) => locked_response(&address, &holder),
+        Err(storage::DeleteProjectError::Io(err)) => {
+            tracing::error!(?err, "failed to delete project");
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to delete project",
             )
-                .into_response();
         }
     }
-    if let Err(err) = std::fs::remove_dir_all(&root) {
-        tracing::error!(?err, "failed to delete project");
-        return error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "failed to delete project",
-        );
-    }
-    state.locks.release(&id);
-    StatusCode::NO_CONTENT.into_response()
-}
-
-/// Reads the `PoC` identity: the trimmed, non-empty [`crate::locks::USER_HEADER`].
-fn request_user(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get(crate::locks::USER_HEADER)?
-        .to_str()
-        .ok()
-        .map(str::trim)
-        .filter(|user| !user.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 /// Formats a lock expiry for API responses.
@@ -383,149 +541,106 @@ fn lock_expiry_response(expires_at: std::time::SystemTime) -> Value {
     )))
 }
 
-/// Handles `GET /api/projects/{id}/state`: the project's short content-hash
-/// version plus who holds its lock, if anyone. Watchers poll this to follow
-/// the editor; edits made outside the web app (git, a text editor on the
-/// data dir) show up as a version change.
-async fn project_state(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let version = match storage::project_version(&state.data_dir, &id) {
+/// Handles `GET /api/projects/{namespace}/{slug}/state`: the project's short
+/// content-hash version plus who holds its lock, if anyone, and whether that
+/// is the calling tab. Watchers poll this to follow the editor; edits made
+/// outside the web app (git, a text editor on the data dir) show up as a
+/// version change.
+async fn project_state(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let address = address_of(path);
+    let caller = caller.map(|Extension(caller)| caller);
+    let version = match state.store.project_version(&address).await {
         Ok(version) => version,
-        Err(storage::ProjectError::Unknown(_)) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown project");
-        }
-        Err(storage::ProjectError::Io(err)) => {
-            tracing::error!(?err, "failed to read project");
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-        }
+        Err(err) => return project_error_response(&err),
     };
-    let mut state_body = serde_json::Map::new();
-    state_body.insert("version".to_owned(), Value::String(version));
-    state_body.insert("lockedBy".to_owned(), Value::Null);
-    if let Some(info) = state.locks.get(&id) {
-        state_body.insert("lockedBy".to_owned(), Value::String(info.holder));
-        state_body.insert(
-            "lockExpiresAt".to_owned(),
-            lock_expiry_response(info.expires_at),
-        );
-    }
-    (StatusCode::OK, Json(Value::Object(state_body))).into_response()
+    let mut body = Map::new();
+    body.insert("version".to_owned(), Value::String(version));
+    body.extend(lock_fields(
+        state.store.lock_info(&address).as_ref(),
+        caller.as_ref(),
+    ));
+    (StatusCode::OK, Json(Value::Object(body))).into_response()
 }
 
-/// Handles `POST /api/projects/{id}/lock`: takes (or renews) the project's
-/// lock for the `x-rhizome-user` caller. Held by someone else, the edit is
+/// The answer to a lock or heartbeat request: the lock and the version when
+/// the caller holds the project, 409 naming the holder otherwise.
+fn lock_outcome_response(
+    address: &ProjectAddress,
+    caller: &Caller,
+    outcome: LockOutcome,
+) -> Response {
+    match outcome {
+        LockOutcome::Held { lock, version } => {
+            let mut body = lock_fields(Some(&lock), Some(caller));
+            body.insert("version".to_owned(), json!(version));
+            (StatusCode::OK, Json(Value::Object(body))).into_response()
+        }
+        LockOutcome::Refused {
+            holder: Some(holder),
+        } => locked_response(address, &holder.name),
+        LockOutcome::Refused { holder: None } => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "lockedBy": null,
+                "lockedByYou": false,
+                "message": format!("project `{address}` is not held by you; take the lock again"),
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// Handles `POST /api/projects/{namespace}/{slug}/lock`: takes (or renews)
+/// the project's lock for the calling tab. Held by someone else, the edit is
 /// refused with 409 naming the holder. Successes also carry the project's
 /// current version, so the new holder can chain its first write without
 /// another round trip (0004.2).
 async fn acquire_lock(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
 ) -> Response {
-    let Some(user) = request_user(&headers) else {
-        return error_response(StatusCode::BAD_REQUEST, "missing x-rhizome-user");
-    };
-    match storage::resolve_project_dir(&state.data_dir, &id) {
-        Ok(_) => {}
-        Err(storage::ProjectError::Unknown(_)) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown project");
-        }
-        Err(storage::ProjectError::Io(err)) => {
-            tracing::error!(?err, "failed to read project");
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-        }
-    }
-    match state.locks.acquire(&id, &user) {
-        AcquireOutcome::Acquired | AcquireOutcome::Renewed => {
-            let Some(info) = state.locks.get(&id) else {
-                tracing::error!("lock vanished right after acquiring it");
-                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-            };
-            let version = match storage::project_version(&state.data_dir, &id) {
-                Ok(version) => version,
-                Err(err) => {
-                    tracing::error!(?err, "failed to read project");
-                    return error_response(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "failed to read project",
-                    );
-                }
-            };
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({
-                    "lockedBy": info.holder,
-                    "lockExpiresAt": lock_expiry_response(info.expires_at),
-                    "version": version,
-                })),
-            )
-                .into_response()
-        }
-        AcquireOutcome::Refused { holder } => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({
-                "lockedBy": holder,
-                "message": format!("project `{id}` is locked by `{holder}`"),
-            })),
-        )
-            .into_response(),
+    let address = address_of(path);
+    match state.store.acquire_lock(&address, &caller.holder()).await {
+        Ok(outcome) => lock_outcome_response(&address, &caller, outcome),
+        Err(err) => project_error_response(&err),
     }
 }
 
-/// Handles `POST /api/projects/{id}/heartbeat`: renews the lease for the
-/// `x-rhizome-user` holder without touching the idle timer. Not held by this
-/// user, the client must re-acquire through the lock endpoint (409).
+/// Handles `POST /api/projects/{namespace}/{slug}/heartbeat`: renews the
+/// lease for the holding tab without touching the idle timer. Not held by
+/// this tab, the client must re-acquire through the lock endpoint (409).
 async fn heartbeat_lock(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
 ) -> Response {
-    let Some(user) = request_user(&headers) else {
-        return error_response(StatusCode::BAD_REQUEST, "missing x-rhizome-user");
-    };
-    match storage::resolve_project_dir(&state.data_dir, &id) {
-        Ok(_) => {}
-        Err(storage::ProjectError::Unknown(_)) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown project");
-        }
-        Err(storage::ProjectError::Io(err)) => {
-            tracing::error!(?err, "failed to read project");
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-        }
+    let address = address_of(path);
+    match state.store.heartbeat(&address, &caller.holder()).await {
+        Ok(outcome) => lock_outcome_response(&address, &caller, outcome),
+        Err(err) => project_error_response(&err),
     }
-    match state.locks.heartbeat(&id, &user) {
-        HeartbeatOutcome::Renewed => {
-            let Some(info) = state.locks.get(&id) else {
-                tracing::error!("lock vanished right after renewing it");
-                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to read project");
-            };
-            let version = match storage::project_version(&state.data_dir, &id) {
-                Ok(version) => version,
-                Err(err) => {
-                    tracing::error!(?err, "failed to read project");
-                    return error_response(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "failed to read project",
-                    );
-                }
-            };
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({
-                    "lockedBy": info.holder,
-                    "lockExpiresAt": lock_expiry_response(info.expires_at),
-                    "version": version,
-                })),
-            )
-                .into_response()
-        }
-        HeartbeatOutcome::NotHeld { holder } => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({
-                "lockedBy": holder,
-                "message": format!("project `{id}` is not held by `{user}`"),
-            })),
-        )
-            .into_response(),
+}
+
+/// Handles `POST /api/projects/{namespace}/{slug}/release`: frees the
+/// project when the calling tab holds it — a closing tab's goodbye, so the
+/// address is immediately reusable instead of waiting out the lease. Anyone
+/// else's live lock is left alone (409 naming the holder): there is no
+/// force-unlock. Releasing a free project is a no-op.
+async fn release_lock(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
+) -> Response {
+    let address = address_of(path);
+    match state.store.release_lock(&address, &caller.holder()).await {
+        Ok(ReleaseOutcome::Released) => StatusCode::NO_CONTENT.into_response(),
+        Ok(ReleaseOutcome::HeldByOther { holder }) => locked_response(&address, &holder.name),
+        Err(err) => project_error_response(&err),
     }
 }
 
@@ -610,7 +725,8 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
 }
 
 /// Binds a [`TcpListener`](tokio::net::TcpListener) to `addr` and serves
-/// the [`app`] router until the listener is closed.
+/// the [`app`] router, in folder mode over `folder`, until the listener is
+/// closed.
 ///
 /// # Errors
 ///
@@ -618,11 +734,11 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
 /// fails after bind.
 pub async fn run(
     addr: &str,
-    data_dir: PathBuf,
+    folder: PathBuf,
     sentry: Option<sentry::Endpoint>,
 ) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, data_dir = %data_dir.display(), "rhizome web listening");
+    tracing::info!(%addr, folder = %folder.display(), mode = "folder", "rhizome web listening");
     if sentry.is_none() {
         sentry::warn_not_forwarded();
     }
@@ -633,7 +749,7 @@ pub async fn run(
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
     let shutdown = crate::signal::shutdown_signal();
-    axum::serve(listener, app_with_sentry(data_dir, sentry))
+    axum::serve(listener, app_with_sentry(folder, sentry))
         .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
@@ -925,64 +1041,197 @@ mod tests {
         );
     }
 
-    // ── VFS persistence API ─────────────────────────────────────────
+    // ── Instance, sessions and the project API (proposal 0007) ──────────
 
-    #[tokio::test]
-    async fn get_vfs_on_fresh_data_dir_returns_empty_vfs() {
+    /// A data dir holding one `drone` project with a model source and a view.
+    fn data_dir_with_drone() -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
-        let response = app_at(&tmp)
-            .oneshot(
-                Request::builder()
-                    .uri("/api/vfs")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .unwrap();
-        let vfs: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(vfs.get("version").unwrap(), &json!(1));
-        assert!(
-            vfs.get("projects").unwrap().as_array().unwrap().is_empty(),
-            "{:?}",
-            vfs.get("projects").unwrap().as_array().unwrap()
-        );
-        assert!(
-            vfs.get("nodes").unwrap().as_array().unwrap().is_empty(),
-            "{:?}",
-            vfs.get("nodes").unwrap().as_array().unwrap()
-        );
+        std::fs::create_dir_all(tmp.path().join("drone/views")).unwrap();
+        std::fs::write(
+            tmp.path().join("drone/main.hcl"),
+            "system \"quadcopter\" {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            tmp.path().join("drone/views/main.hcl"),
+            "view \"main\" {}\n",
+        )
+        .unwrap();
+        tmp
     }
 
-    #[tokio::test]
-    async fn put_vfs_is_gone() {
-        // The whole-VFS PUT is replaced by per-project writes: one client
-        // can no longer overwrite or delete another's projects. GET stays
-        // for bootstrapping the project list.
-        let tmp = tempfile::tempdir().unwrap();
-        let response = app_at(&tmp)
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/vfs")
+    /// One browser tab talking to the app: the session cookie (once the
+    /// server set one), the tab id and the display name it sends.
+    struct Tab {
+        /// The app under test; every request goes through a clone of it.
+        app: Router,
+        /// `rhizome_session=<token>`, once the server set it.
+        cookie: Option<String>,
+        /// The `x-rhizome-tab` value.
+        id: String,
+        /// The `x-rhizome-name` value (sent raw: tests use ASCII names).
+        name: String,
+    }
+
+    impl Tab {
+        /// A tab of a new browser, named `name`.
+        fn new(app: &Router, name: &str) -> Self {
+            Self {
+                app: app.clone(),
+                cookie: None,
+                id: format!("{name}-tab"),
+                name: name.to_owned(),
+            }
+        }
+
+        /// Another tab of the same browser: same session, its own tab id.
+        fn sibling(&self, tab: &str) -> Self {
+            Self {
+                app: self.app.clone(),
+                cookie: self.cookie.clone(),
+                id: tab.to_owned(),
+                name: self.name.clone(),
+            }
+        }
+
+        /// Sends `method uri` (with a JSON `body`, if any) as this tab and
+        /// keeps the session cookie the server sets.
+        async fn send(&mut self, method: &str, uri: &str, body: Option<&Value>) -> Response {
+            let mut builder = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header(sessions::TAB_HEADER, &self.id)
+                .header(sessions::NAME_HEADER, &self.name);
+            if let Some(cookie) = &self.cookie {
+                builder = builder.header(header::COOKIE, cookie);
+            }
+            let request = match body {
+                Some(body) => builder
                     .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({ "version": 1, "projects": [], "nodes": [] }).to_string(),
-                    ))
+                    .body(Body::from(body.to_string()))
                     .unwrap(),
-            )
+                None => builder.body(Body::empty()).unwrap(),
+            };
+            let response = self.app.clone().oneshot(request).await.unwrap();
+            if let Some(set) = response.headers().get(header::SET_COOKIE) {
+                let pair = set.to_str().unwrap().split(';').next().unwrap();
+                self.cookie = Some(pair.to_owned());
+            }
+            response
+        }
+    }
+
+    /// A plain `GET` without any session.
+    async fn anonymous_get(app: &Router, uri: &str) -> Response {
+        app.clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    /// Reads a whole response body as JSON.
+    async fn body_json(response: Response) -> Value {
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::GONE);
+        serde_json::from_slice(&bytes).unwrap()
     }
 
     #[tokio::test]
-    async fn put_files_creates_a_project_and_round_trips_through_get_vfs() {
+    async fn instance_reports_folder_mode_without_accounts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let response = anonymous_get(&app_at(&tmp), "/api/instance").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            body_json(response).await,
+            json!({ "mode": "folder", "features": [], "loginProviders": [] })
+        );
+    }
+
+    #[tokio::test]
+    async fn me_reports_the_display_name_of_the_session() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+
+        // No session yet: anonymous, and a read creates none.
+        let mut alice = Tab::new(&app, "alice");
+        let response = alice.send("GET", "/api/me", None).await;
+        assert!(response.headers().get(header::SET_COOKIE).is_none());
+        assert_eq!(
+            body_json(response).await,
+            json!({ "user": null, "displayName": null })
+        );
+
+        // The first write creates the session, with an HttpOnly cookie …
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookie = response.headers().get(header::SET_COOKIE).unwrap();
+        assert!(cookie.to_str().unwrap().contains("HttpOnly"));
+
+        // … which later requests send back, without getting a new one.
+        let response = alice.send("GET", "/api/me", None).await;
+        assert!(response.headers().get(header::SET_COOKIE).is_none());
+        assert_eq!(
+            body_json(response).await,
+            json!({ "user": null, "displayName": "alice" })
+        );
+        let response = alice
+            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers().get(header::SET_COOKIE).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_whole_vfs_endpoint_is_gone() {
+        let tmp = data_dir_with_drone();
+        let response = anonymous_get(&app_at(&tmp), "/api/vfs").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn list_projects_lists_metadata_and_locks_without_files() {
         let tmp = tempfile::tempdir().unwrap();
         let app = app_at(&tmp);
+        let response = anonymous_get(&app, "/api/projects").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await, json!({ "projects": [] }));
+
+        let tmp = data_dir_with_drone();
+        // A stray file at the data-dir root is not a project.
+        std::fs::write(tmp.path().join("README.md"), "readme\n").unwrap();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
+        alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+
+        let listed = body_json(alice.send("GET", "/api/projects", None).await).await;
+        let projects = listed["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 1);
+        let drone = &projects[0];
+        assert_eq!(drone["id"], json!("local/drone"));
+        assert_eq!(drone["namespace"], json!("local"));
+        assert_eq!(drone["slug"], json!("drone"));
+        assert_eq!(drone["name"], json!("drone"));
+        assert!(drone["createdAt"].as_str().is_some());
+        assert!(drone["updatedAt"].as_str().is_some());
+        assert_eq!(drone["lockedBy"], json!("alice"));
+        assert_eq!(drone["lockedByYou"], json!(true));
+        assert!(drone.get("files").is_none() && drone.get("nodes").is_none());
+
+        // Someone else sees the lock as not theirs.
+        let anonymous = body_json(anonymous_get(&app, "/api/projects").await).await;
+        assert_eq!(anonymous["projects"][0]["lockedByYou"], json!(false));
+    }
+
+    #[tokio::test]
+    async fn files_load_per_project_in_the_shape_a_save_takes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
         let payload = json!({
             "files": [
                 { "path": "main.hcl", "content": "system \"drone\" {}\n" },
@@ -991,52 +1240,87 @@ mod tests {
             ]
         });
 
-        let response = app
-            .clone()
-            .oneshot(put_files_request(
-                "/api/projects/p1/files",
-                Some("alice"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("PUT", "/api/projects/local/p1/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
-        let body = body_json(response).await;
-        assert_eq!(body["lockedBy"], json!("alice"));
-        assert!(
-            body["lockExpiresAt"].as_str().is_some(),
-            "expiry must be present: {body}"
-        );
+        let saved = body_json(response).await;
+        assert_eq!(saved["lockedBy"], json!("alice"));
+        assert_eq!(saved["lockedByYou"], json!(true));
+        assert!(saved["lockExpiresAt"].as_str().is_some(), "{saved}");
         assert_eq!(
-            body["version"],
+            saved["version"],
             json!(storage::project_version(tmp.path(), "p1").unwrap())
         );
-
         // The payload landed as real files, addressed by path.
-        assert_eq!(
-            std::fs::read_to_string(tmp.path().join("p1/main.hcl")).unwrap(),
-            "system \"drone\" {}\n"
-        );
         assert_eq!(
             std::fs::read_to_string(tmp.path().join("p1/views/main.hcl")).unwrap(),
             "view \"main\" {}\n"
         );
 
-        // And GET /api/vfs now lists the new project.
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/vfs")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .unwrap();
-        let loaded: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(loaded["projects"][0]["id"], json!("p1"));
+        let response = anonymous_get(&app, "/api/projects/local/p1/files").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let loaded = body_json(response).await;
+        assert_eq!(loaded["version"], saved["version"]);
+        assert_eq!(loaded["project"]["id"], json!("local/p1"));
+        let files = loaded["files"].as_array().unwrap();
+        let round_trip: Vec<Value> = files
+            .iter()
+            .map(|file| {
+                let mut file = file.clone();
+                file.as_object_mut().unwrap().remove("updatedAt");
+                file
+            })
+            .collect();
+        assert_eq!(Value::Array(round_trip), payload["files"]);
+        assert!(files[0]["updatedAt"].as_str().is_some());
+
+        let response = anonymous_get(&app, "/api/projects/local/ghost/files").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn project_metadata_reports_the_version_and_the_lock() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let response = anonymous_get(&app, "/api/projects/local/drone").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let project = body_json(response).await;
+        assert_eq!(project["id"], json!("local/drone"));
+        assert_eq!(
+            project["version"],
+            json!(storage::project_version(tmp.path(), "drone").unwrap())
+        );
+        assert_eq!(project["lockedBy"], json!(null));
+        assert!(project.get("files").is_none());
+
+        let response = anonymous_get(&app, "/api/projects/local/ghost").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn other_namespaces_are_unknown_in_folder_mode() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        for uri in [
+            "/api/projects/mateusz/drone",
+            "/api/projects/mateusz/drone/files",
+            "/api/projects/mateusz/drone/state",
+        ] {
+            let response = anonymous_get(&app, uri).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+        let mut alice = Tab::new(&app, "alice");
+        let payload = json!({ "files": [{ "path": "main.hcl", "content": "x" }] });
+        let response = alice
+            .send("PUT", "/api/projects/mateusz/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let response = alice
+            .send("POST", "/api/projects/mateusz/drone/lock", None)
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(!tmp.path().join("mateusz").exists());
     }
 
     #[tokio::test]
@@ -1046,31 +1330,24 @@ mod tests {
         let before = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
 
         // Alice takes the lock …
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let mut alice = Tab::new(&app, "alice");
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
         // … so Bob's write is refused with Alice named, byte-identical.
+        let mut bob = Tab::new(&app, "bob");
         let payload = json!({
             "files": [{ "path": "main.hcl", "content": "system \"hijacked\" {}\n" }]
         });
-        let response = app
-            .oneshot(put_files_request(
-                "/api/projects/drone/files",
-                Some("bob"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let response = bob
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
+        let refused = body_json(response).await;
+        assert_eq!(refused["lockedBy"], json!("alice"));
+        assert_eq!(refused["lockedByYou"], json!(false));
         assert_eq!(
             std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             before,
@@ -1079,9 +1356,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_tabs_of_one_session_hold_the_lock_separately() {
+        // The holder is the session plus the tab (proposal 0007): Alice's
+        // second tab follows her first like anyone else would.
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let mut first = Tab::new(&app, "alice");
+        let response = first
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let mut second = first.sibling("second-tab");
+        let payload = json!({ "files": [{ "path": "main.hcl", "content": "x" }] });
+        let response = second
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
+
+        let state = body_json(
+            second
+                .send("GET", "/api/projects/local/drone/state", None)
+                .await,
+        )
+        .await;
+        assert_eq!(state["lockedBy"], json!("alice"));
+        assert_eq!(state["lockedByYou"], json!(false));
+        let state = body_json(
+            first
+                .send("GET", "/api/projects/local/drone/state", None)
+                .await,
+        )
+        .await;
+        assert_eq!(state["lockedByYou"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn renaming_yourself_keeps_your_lock() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let mut tab = Tab::new(&app, "alice");
+        tab.send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+
+        tab.name = "Alice Liddell".to_owned();
+        let response = tab
+            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let renewed = body_json(response).await;
+        assert_eq!(renewed["lockedBy"], json!("Alice Liddell"));
+        assert_eq!(renewed["lockedByYou"], json!(true));
+    }
+
+    #[tokio::test]
     async fn put_files_refuses_a_stale_base_version() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
         let stale = storage::project_version(tmp.path(), "drone").unwrap();
         // An outside edit moves the version …
         std::fs::write(
@@ -1095,15 +1428,9 @@ mod tests {
             "base_version": stale,
             "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
-        let response = app
-            .clone()
-            .oneshot(put_files_request(
-                "/api/projects/drone/files",
-                Some("alice"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let body = body_json(response).await;
         assert_eq!(body["version"], json!(current));
@@ -1118,14 +1445,9 @@ mod tests {
             "base_version": body["version"].as_str().unwrap(),
             "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
-        let response = app
-            .oneshot(put_files_request(
-                "/api/projects/drone/files",
-                Some("alice"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
@@ -1136,8 +1458,9 @@ mod tests {
     #[tokio::test]
     async fn put_files_rejects_unwritable_paths_and_bad_payloads() {
         let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
         let before = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
-
         for files in [
             json!([{ "path": "../escape.hcl", "content": "x" }]),
             json!([{ "path": "/etc/passwd", "content": "x" }]),
@@ -1155,37 +1478,77 @@ mod tests {
                 { "path": "dup.hcl", "content": "y" },
             ]),
         ] {
-            let response = app_at(&tmp)
-                .oneshot(put_files_request(
-                    "/api/projects/drone/files",
-                    Some("alice"),
-                    &json!({ "files": files }),
-                ))
-                .await
-                .unwrap();
+            let response = alice
+                .send(
+                    "PUT",
+                    "/api/projects/local/drone/files",
+                    Some(&json!({ "files": files })),
+                )
+                .await;
             assert_eq!(response.status(), StatusCode::BAD_REQUEST, "files: {files}");
         }
 
-        // Invalid JSON, a missing user, and a bad address are refused too.
-        let bad_json = Request::builder()
-            .method("PUT")
-            .uri("/api/projects/drone/files")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(crate::locks::USER_HEADER, "alice")
-            .body(Body::from("not json at all"))
-            .unwrap();
-        let response = app_at(&tmp).oneshot(bad_json).await.unwrap();
+        // Invalid JSON and a bad address are refused too.
+        let response = alice
+            .send(
+                "PUT",
+                "/api/projects/local/drone/files",
+                Some(&json!("not an object")),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-        let no_user = put_files_request("/api/projects/drone/files", None, &json!({ "files": [] }));
-        let response = app_at(&tmp).oneshot(no_user).await.unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = alice
+            .send(
+                "PUT",
+                "/api/projects/local/Not_An_Address/files",
+                Some(&json!({ "files": [] })),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
         assert_eq!(
             std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             before,
             "refused writes must leave the tree untouched"
         );
+    }
+
+    #[tokio::test]
+    async fn json_bodies_need_a_json_content_type() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let before = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
+        for (method, uri, body) in [
+            (
+                "PUT",
+                "/api/projects/local/drone/files",
+                json!({ "files": [{ "path": "main.hcl", "content": "changed" }] }),
+            ),
+            (
+                "PATCH",
+                "/api/projects/local/drone",
+                json!({ "name": "Apollo" }),
+            ),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header(sessions::TAB_HEADER, "tab-1")
+                .header(sessions::NAME_HEADER, "alice")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "{method} {uri}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
+            before,
+        );
+        assert!(tmp.path().join("drone").is_dir(), "the rename was refused");
     }
 
     #[tokio::test]
@@ -1199,14 +1562,10 @@ mod tests {
         let payload = json!({
             "files": [{ "path": "main.hcl", "content": "system \"q\" {}\n" }]
         });
-        let response = app_at(&tmp)
-            .oneshot(put_files_request(
-                "/api/projects/drone/files",
-                Some("alice"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let mut alice = Tab::new(&app_at(&tmp), "alice");
+        let response = alice
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
         assert!(!tmp.path().join("drone/views").exists());
@@ -1217,42 +1576,112 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rename_moves_the_project_with_everything_in_it() {
+        let tmp = data_dir_with_drone();
+        std::fs::create_dir_all(tmp.path().join("drone/.git")).unwrap();
+        std::fs::write(tmp.path().join("drone/.git/HEAD"), "ref\n").unwrap();
+        let app = app_at(&tmp);
+        let version = storage::project_version(tmp.path(), "drone").unwrap();
+
+        let mut alice = Tab::new(&app, "alice");
+        let response = alice
+            .send(
+                "PATCH",
+                "/api/projects/local/drone",
+                Some(&json!({ "name": "Quad Copter" })),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let renamed = body_json(response).await;
+        assert_eq!(renamed["id"], json!("local/quad-copter"));
+        assert_eq!(renamed["slug"], json!("quad-copter"));
+
+        // One move, not a delete plus a create: the content and the files
+        // the web app never sees are all still there.
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("quad-copter/.git/HEAD")).unwrap(),
+            "ref\n"
+        );
+        let state =
+            body_json(anonymous_get(&app, "/api/projects/local/quad-copter/state").await).await;
+        assert_eq!(state["version"], json!(version));
+        assert_eq!(state["lockedBy"], json!(null));
+        let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn rename_refuses_taken_unusable_unknown_and_locked() {
+        let tmp = data_dir_with_drone();
+        std::fs::create_dir_all(tmp.path().join("apollo")).unwrap();
+        std::fs::write(tmp.path().join("apollo/main.hcl"), "system \"a\" {}\n").unwrap();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
+        let rename = |name: &str| json!({ "name": name });
+
+        let response = alice
+            .send(
+                "PATCH",
+                "/api/projects/local/drone",
+                Some(&rename("Apollo")),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(response).await["exists"], json!("local/apollo"));
+
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone", Some(&rename("!!!")))
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let response = alice
+            .send(
+                "PATCH",
+                "/api/projects/local/ghost",
+                Some(&rename("Spirit")),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone", Some(&json!({})))
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut bob = Tab::new(&app, "bob");
+        bob.send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone", Some(&rename("Quad")))
+            .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(response).await["lockedBy"], json!("bob"));
+        assert!(tmp.path().join("drone/main.hcl").is_file());
+    }
+
+    #[tokio::test]
     async fn delete_project_removes_the_directory_and_frees_the_lock() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
 
-        let response = app
-            .clone()
-            .oneshot(lock_request("DELETE", "/api/projects/drone", Some("alice")))
-            .await
-            .unwrap();
+        let response = alice
+            .send("DELETE", "/api/projects/local/drone", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert!(!tmp.path().join("drone").exists());
 
         // State is gone too, and the address is immediately reusable.
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/projects/drone/state")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
         let payload = json!({
             "files": [{ "path": "main.hcl", "content": "system \"again\" {}\n" }]
         });
-        let response = app
-            .oneshot(put_files_request(
-                "/api/projects/drone/files",
-                Some("alice"),
-                &payload,
-            ))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob
+            .send("PUT", "/api/projects/local/drone/files", Some(&payload))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
     }
 
@@ -1260,138 +1689,28 @@ mod tests {
     async fn delete_project_refuses_strangers_and_unknown_projects() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
-
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let mut alice = Tab::new(&app, "alice");
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
-        let response = app
-            .clone()
-            .oneshot(lock_request("DELETE", "/api/projects/drone", Some("bob")))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob.send("DELETE", "/api/projects/local/drone", None).await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
         assert!(tmp.path().join("drone").is_dir());
 
-        let response = app
-            .clone()
-            .oneshot(lock_request("DELETE", "/api/projects/drone", None))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-        let response = app
-            .oneshot(lock_request("DELETE", "/api/projects/ghost", Some("alice")))
-            .await
-            .unwrap();
+        let response = alice
+            .send("DELETE", "/api/projects/local/ghost", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn get_vfs_serves_a_data_dir_of_project_directories() {
-        // The layout rhizome-server is meant to serve: a directory per project,
-        // named by its address, holding ordinary HCL.
-        let tmp = tempfile::tempdir().unwrap();
-        let drone = tmp.path().join("drone");
-        std::fs::create_dir_all(drone.join("views")).unwrap();
-        std::fs::write(drone.join("main.hcl"), "system \"quadcopter\" {}\n").unwrap();
-        std::fs::write(drone.join("views/main.hcl"), "view \"main\" {}\n").unwrap();
-        // A stray file at the data-dir root is not a project.
-        std::fs::write(tmp.path().join("README.md"), "readme\n").unwrap();
-
-        let response = app_at(&tmp)
-            .oneshot(
-                Request::builder()
-                    .uri("/api/vfs")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .unwrap();
-        let loaded: Value = serde_json::from_slice(&body).unwrap();
-
-        assert_eq!(loaded["version"], json!(1));
-        let projects = loaded["projects"].as_array().unwrap();
-        assert_eq!(projects.len(), 1);
-        assert_eq!(projects[0]["id"], json!("drone"));
-        assert_eq!(projects[0]["name"], json!("drone"));
-        assert_eq!(loaded["nodes"].as_array().unwrap().len(), 3);
-    }
-
-    // ── Project locks (proposal 0004) ───────────────────────────────────
-
-    /// A data dir holding one `drone` project with a model source.
-    fn data_dir_with_drone() -> tempfile::TempDir {
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(tmp.path().join("drone/views")).unwrap();
-        std::fs::write(
-            tmp.path().join("drone/main.hcl"),
-            "system \"quadcopter\" {}\n",
-        )
-        .unwrap();
-        std::fs::write(
-            tmp.path().join("drone/views/main.hcl"),
-            "view \"main\" {}\n",
-        )
-        .unwrap();
-        tmp
-    }
-
-    /// Builds a lock/heartbeat/state request carrying the `PoC` identity
-    /// header, when `user` is set.
-    fn lock_request(method: &str, uri: &str, user: Option<&str>) -> Request<Body> {
-        let mut builder = Request::builder().method(method).uri(uri);
-        if let Some(user) = user {
-            builder = builder.header(crate::locks::USER_HEADER, user);
-        }
-        builder.body(Body::empty()).unwrap()
-    }
-
-    /// Builds a `PUT .../files` request with a JSON body and the `PoC`
-    /// identity header, when `user` is set.
-    fn put_files_request(uri: &str, user: Option<&str>, payload: &Value) -> Request<Body> {
-        let mut builder = Request::builder()
-            .method("PUT")
-            .uri(uri)
-            .header(header::CONTENT_TYPE, "application/json");
-        if let Some(user) = user {
-            builder = builder.header(crate::locks::USER_HEADER, user);
-        }
-        builder.body(Body::from(payload.to_string())).unwrap()
-    }
-
-    /// Reads a whole response body as JSON.
-    async fn body_json(response: Response) -> Value {
-        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .unwrap();
-        serde_json::from_slice(&bytes).unwrap()
     }
 
     #[tokio::test]
     async fn project_state_returns_version_and_no_lock_for_a_free_project() {
         let tmp = data_dir_with_drone();
-        let response = app_at(&tmp)
-            .oneshot(
-                Request::builder()
-                    .uri("/api/projects/drone/state")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone/state").await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
         assert_eq!(
@@ -1399,21 +1718,14 @@ mod tests {
             json!(storage::project_version(tmp.path(), "drone").unwrap())
         );
         assert_eq!(body["lockedBy"], json!(null));
+        assert_eq!(body["lockedByYou"], json!(false));
         assert!(body.get("lockExpiresAt").is_none());
     }
 
     #[tokio::test]
     async fn project_state_is_404_for_an_unknown_project() {
         let tmp = data_dir_with_drone();
-        let response = app_at(&tmp)
-            .oneshot(
-                Request::builder()
-                    .uri("/api/projects/ghost/state")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/ghost/state").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1421,19 +1733,15 @@ mod tests {
     async fn lock_acquire_reports_the_holder_and_refuses_strangers() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
         assert_eq!(body["lockedBy"], json!("alice"));
+        assert_eq!(body["lockedByYou"], json!(true));
         assert!(
             body["lockExpiresAt"]
                 .as_str()
@@ -1445,67 +1753,31 @@ mod tests {
             json!(storage::project_version(tmp.path(), "drone").unwrap())
         );
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("bob"),
-            ))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
 
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/projects/drone/state")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let body = body_json(response).await;
+        let body = body_json(anonymous_get(&app, "/api/projects/local/drone/state").await).await;
         assert_eq!(body["lockedBy"], json!("alice"));
         assert!(body["lockExpiresAt"].as_str().is_some());
 
         // The holder renews instead of refusing itself.
-        let response = app
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn lock_requires_a_username() {
-        let tmp = data_dir_with_drone();
-        for user in [None, Some(""), Some("   ")] {
-            let response = app_at(&tmp)
-                .oneshot(lock_request("POST", "/api/projects/drone/lock", user))
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "user: {user:?}");
-        }
     }
 
     #[tokio::test]
     async fn lock_is_404_for_an_unknown_project() {
         let tmp = data_dir_with_drone();
-        let response = app_at(&tmp)
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/ghost/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let mut alice = Tab::new(&app_at(&tmp), "alice");
+        let response = alice
+            .send("POST", "/api/projects/local/ghost/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1513,100 +1785,57 @@ mod tests {
     async fn heartbeat_renews_for_the_holder_and_refuses_strangers() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
 
         // Nobody holds it yet: the heartbeat has nothing to renew.
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/heartbeat",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!(null));
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/heartbeat",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/heartbeat",
-                Some("bob"),
-            ))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob
+            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
-
-        let response = app
-            .oneshot(lock_request("POST", "/api/projects/drone/heartbeat", None))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
     async fn release_lock_frees_the_holders_project_immediately() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
 
         // Alice holds it …
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
         // … and her goodbye frees it at once: no waiting out the lease.
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/release",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/release", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
         // Bob takes it right away.
-        let response = app
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("bob"),
-            ))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(body_json(response).await["lockedBy"], json!("bob"));
     }
@@ -1615,60 +1844,32 @@ mod tests {
     async fn release_lock_leaves_other_holders_and_free_projects_alone() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
 
         // Releasing a free project is a no-op …
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/release",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/release", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
         // … while someone else's live lock refuses with their name: there is
         // no force-unlock.
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/lock",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        let response = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
-        let response = app
-            .clone()
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/drone/release",
-                Some("bob"),
-            ))
-            .await
-            .unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let response = bob
+            .send("POST", "/api/projects/local/drone/release", None)
+            .await;
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
 
-        // Missing users and unknown projects are refused as usual.
-        let response = app
-            .clone()
-            .oneshot(lock_request("POST", "/api/projects/drone/release", None))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-        let response = app
-            .oneshot(lock_request(
-                "POST",
-                "/api/projects/ghost/release",
-                Some("alice"),
-            ))
-            .await
-            .unwrap();
+        // Unknown projects are refused as usual.
+        let response = alice
+            .send("POST", "/api/projects/local/ghost/release", None)
+            .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1679,16 +1880,7 @@ mod tests {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
         let state = || async {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri("/api/projects/drone/state")
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+            let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
             assert_eq!(response.status(), StatusCode::OK);
             body_json(response).await
         };

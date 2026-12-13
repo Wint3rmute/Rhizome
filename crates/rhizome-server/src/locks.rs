@@ -15,14 +15,12 @@
 //!   renew the lease but never touch the idle timer — only real edits do
 //!   (0004.2), which is what makes an abandoned-yet-open tab let go.
 //!
-//! Identity is a proof of concept: the web client keeps its username in
-//! `localStorage` and sends it as `USER_HEADER`; the server trusts it.
-//! There is no authentication and no override — a stuck lock clears itself.
-//!
-//! Same-user tabs share one holder string, so a second tab under the same
-//! username renews rather than refuses: the PoC cannot tell tabs apart, and
-//! self-lockout would be worse than sharing. A `user#tabId` suffix can be
-//! adopted later without changing this protocol.
+//! The holder is a session, not a username (proposal 0007): a
+//! [`Holder`](crate::locks::Holder) pairs the id that tells holders apart — a
+//! browser session plus its tab, or one MCP session — with the display name
+//! everyone else is shown. Two tabs of one person, or a person and their agent,
+//! therefore hold locks separately, and renaming yourself no longer strands a
+//! lock you hold. There is no override — a stuck lock clears itself.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -34,16 +32,22 @@ pub const LEASE_DURATION: Duration = Duration::from_secs(15);
 /// No edits for this long frees a project, even while heartbeats arrive.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Trusted `PoC` identity header: the username the web client keeps in
-/// `localStorage`. MCP clients never send it — they are hardcoded to `AI`
-/// server-side (0004.4).
-pub const USER_HEADER: &str = "x-rhizome-user";
+/// Who holds (or asks for) a lock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holder {
+    /// Tells holders apart: `<session>#<tab>` for a browser tab, `mcp#…` for
+    /// an MCP session. Never shown to other clients.
+    pub id: String,
+    /// The name shown to everyone else: the display name chosen in the
+    /// browser, or `AI` for MCP clients.
+    pub name: String,
+}
 
 /// One held project lock.
 #[derive(Debug, Clone)]
 struct Lock {
-    /// The username that holds the project.
-    holder: String,
+    /// Who holds the project.
+    holder: Holder,
     /// When the lease runs out without a heartbeat.
     lease_expires: Instant,
     /// When the holder last edited (acquiring counts as an edit).
@@ -67,8 +71,8 @@ fn lease_expiry(now: Instant) -> Instant {
 /// What is reported to watchers polling a project's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockInfo {
-    /// The username holding the project.
-    pub holder: String,
+    /// Who holds the project.
+    pub holder: Holder,
     /// When the lease runs out without another heartbeat.
     pub expires_at: SystemTime,
 }
@@ -78,12 +82,12 @@ pub struct LockInfo {
 pub enum AcquireOutcome {
     /// The project was free (or its lock had lapsed) and is now held.
     Acquired,
-    /// The same user already held it; the lease was renewed.
+    /// The same holder already held it; the lease was renewed.
     Renewed,
-    /// Someone else holds it; carries their username.
+    /// Someone else holds it.
     Refused {
-        /// The username holding the project.
-        holder: String,
+        /// Who holds the project.
+        holder: Holder,
     },
 }
 
@@ -92,11 +96,11 @@ pub enum AcquireOutcome {
 pub enum HeartbeatOutcome {
     /// The lease was renewed.
     Renewed,
-    /// The project is not held by this user; carries the current holder, if
-    /// any. The client must re-acquire through the lock endpoint.
+    /// The project is not held by this holder; carries the current holder,
+    /// if any. The client must re-acquire through the lock endpoint.
     NotHeld {
-        /// The username holding the project, or `None` when it is free.
-        holder: Option<String>,
+        /// Who holds the project, or `None` when it is free.
+        holder: Option<Holder>,
     },
 }
 
@@ -114,17 +118,18 @@ impl LockManager {
         Self::default()
     }
 
-    /// Takes (or renews) the lock on `project` for `user` at this instant.
+    /// Takes (or renews) the lock on `project` for `holder` at this
+    /// instant. A renewal also picks up the holder's current display name.
     #[must_use]
-    pub fn acquire(&self, project: &str, user: &str) -> AcquireOutcome {
-        self.acquire_at(project, user, Instant::now())
+    pub fn acquire(&self, project: &str, holder: &Holder) -> AcquireOutcome {
+        self.acquire_at(project, holder, Instant::now())
     }
 
-    /// Takes (or renews) the lock on `project` for `user` at `now`.
-    fn acquire_at(&self, project: &str, user: &str, now: Instant) -> AcquireOutcome {
+    /// Takes (or renews) the lock on `project` for `holder` at `now`.
+    fn acquire_at(&self, project: &str, holder: &Holder, now: Instant) -> AcquireOutcome {
         let mut locks = self.lock_or_poisoned();
         match locks.get(project).cloned() {
-            Some(lock) if lock.live(now) && lock.holder != user => {
+            Some(lock) if lock.live(now) && lock.holder.id != holder.id => {
                 return AcquireOutcome::Refused {
                     holder: lock.holder,
                 };
@@ -133,7 +138,7 @@ impl LockManager {
                 locks.insert(
                     project.to_owned(),
                     Lock {
-                        holder: user.to_owned(),
+                        holder: holder.clone(),
                         lease_expires: lease_expiry(now),
                         last_edit: lock.last_edit,
                     },
@@ -146,7 +151,7 @@ impl LockManager {
         locks.insert(
             project.to_owned(),
             Lock {
-                holder: user.to_owned(),
+                holder: holder.clone(),
                 lease_expires: lease_expiry(now),
                 last_edit: now,
             },
@@ -154,23 +159,23 @@ impl LockManager {
         AcquireOutcome::Acquired
     }
 
-    /// Renews the lease on `project` for `user` without touching the idle
+    /// Renews the lease on `project` for `holder` without touching the idle
     /// timer: heartbeats keep a live tab's lock, but never rescue an idle
-    /// one.
+    /// one. Like a renewal, it picks up the holder's current display name.
     #[must_use]
-    pub fn heartbeat(&self, project: &str, user: &str) -> HeartbeatOutcome {
-        self.heartbeat_at(project, user, Instant::now())
+    pub fn heartbeat(&self, project: &str, holder: &Holder) -> HeartbeatOutcome {
+        self.heartbeat_at(project, holder, Instant::now())
     }
 
-    /// Renews the lease on `project` for `user` at `now`.
-    fn heartbeat_at(&self, project: &str, user: &str, now: Instant) -> HeartbeatOutcome {
+    /// Renews the lease on `project` for `holder` at `now`.
+    fn heartbeat_at(&self, project: &str, holder: &Holder, now: Instant) -> HeartbeatOutcome {
         let mut locks = self.lock_or_poisoned();
         let outcome = match locks.get(project).cloned() {
-            Some(lock) if lock.live(now) && lock.holder == user => {
+            Some(lock) if lock.live(now) && lock.holder.id == holder.id => {
                 locks.insert(
                     project.to_owned(),
                     Lock {
-                        holder: user.to_owned(),
+                        holder: holder.clone(),
                         lease_expires: lease_expiry(now),
                         last_edit: lock.last_edit,
                     },
@@ -228,22 +233,22 @@ impl LockManager {
     /// Records an edit by the holder: resets the idle timer so an actively
     /// edited project never frees itself. Heartbeats deliberately do not do
     /// this (see [`LockManager::heartbeat`]). Returns whether the project
-    /// was held by `user` — edits from anyone else, or on a free project,
+    /// was held by `holder` — edits from anyone else, or on a free project,
     /// change nothing.
     #[must_use]
-    pub fn note_edit(&self, project: &str, user: &str) -> bool {
-        self.note_edit_at(project, user, Instant::now())
+    pub fn note_edit(&self, project: &str, holder: &Holder) -> bool {
+        self.note_edit_at(project, holder, Instant::now())
     }
 
     /// Records an edit by the holder at `now`.
-    fn note_edit_at(&self, project: &str, user: &str, now: Instant) -> bool {
+    fn note_edit_at(&self, project: &str, holder: &Holder, now: Instant) -> bool {
         let mut locks = self.lock_or_poisoned();
         let outcome = match locks.get(project).cloned() {
-            Some(lock) if lock.live(now) && lock.holder == user => {
+            Some(lock) if lock.live(now) && lock.holder.id == holder.id => {
                 locks.insert(
                     project.to_owned(),
                     Lock {
-                        holder: user.to_owned(),
+                        holder: lock.holder,
                         lease_expires: lock.lease_expires,
                         last_edit: now,
                     },
@@ -265,16 +270,16 @@ impl LockManager {
         drop(locks);
     }
 
-    /// Frees `project` when `user` holds it (for example on tab close), so
+    /// Frees `project` when `holder` holds it (for example on tab close), so
     /// the address is immediately reusable instead of waiting out the lease.
     /// Anyone else's live lock is left alone — there is no force-unlock.
     /// Lapsed entries are pruned like everywhere else.
     #[must_use]
-    pub fn release_if_held_by(&self, project: &str, user: &str) -> bool {
+    pub fn release_if_held_by(&self, project: &str, holder: &Holder) -> bool {
         let now = Instant::now();
         let mut locks = self.lock_or_poisoned();
         let outcome = match locks.get(project).cloned() {
-            Some(lock) if lock.live(now) && lock.holder == user => {
+            Some(lock) if lock.live(now) && lock.holder.id == holder.id => {
                 locks.remove(project);
                 true
             }
@@ -293,11 +298,19 @@ impl LockManager {
 mod tests {
     use super::*;
 
+    /// A holder whose id and display name are both `name`.
+    fn h(name: &str) -> Holder {
+        Holder {
+            id: name.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
     /// One manager with `project` held by `user` at `start`.
     fn held_at(project: &str, user: &str, start: Instant) -> LockManager {
         let manager = LockManager::new();
         assert!(matches!(
-            manager.acquire_at(project, user, start),
+            manager.acquire_at(project, &h(user), start),
             AcquireOutcome::Acquired
         ));
         manager
@@ -309,12 +322,12 @@ mod tests {
         assert!(manager.get("drone").is_none());
 
         assert!(matches!(
-            manager.acquire("drone", "alice"),
+            manager.acquire("drone", &h("alice")),
             AcquireOutcome::Acquired
         ));
 
         let info = manager.get("drone").expect("project must be locked");
-        assert_eq!(info.holder, "alice");
+        assert_eq!(info.holder, h("alice"));
         assert!(info.expires_at > SystemTime::now());
     }
 
@@ -324,11 +337,11 @@ mod tests {
         let manager = held_at("drone", "alice", start);
 
         assert!(matches!(
-            manager.acquire_at("drone", "bob", start),
-            AcquireOutcome::Refused { ref holder } if holder == "alice"
+            manager.acquire_at("drone", &h("bob"), start),
+            AcquireOutcome::Refused { ref holder } if holder.name == "alice"
         ));
         // The refusal changes nothing.
-        assert_eq!(manager.get_at("drone", start).unwrap().holder, "alice");
+        assert_eq!(manager.get_at("drone", start).unwrap().holder.name, "alice");
     }
 
     #[test]
@@ -337,7 +350,7 @@ mod tests {
         let manager = held_at("drone", "alice", start);
 
         assert!(matches!(
-            manager.acquire_at("drone", "alice", start + Duration::from_secs(5)),
+            manager.acquire_at("drone", &h("alice"), start + Duration::from_secs(5)),
             AcquireOutcome::Renewed
         ));
 
@@ -363,7 +376,7 @@ mod tests {
         assert!(matches!(
             manager.acquire_at(
                 "drone",
-                "bob",
+                &h("bob"),
                 start + LEASE_DURATION + Duration::from_secs(1)
             ),
             AcquireOutcome::Acquired
@@ -372,7 +385,8 @@ mod tests {
             manager
                 .get_at("drone", start + LEASE_DURATION + Duration::from_secs(1))
                 .unwrap()
-                .holder,
+                .holder
+                .name,
             "bob"
         );
     }
@@ -384,11 +398,11 @@ mod tests {
 
         // Heartbeats keep renewing the lease (each within the previous one) …
         assert!(matches!(
-            manager.heartbeat_at("drone", "alice", start + Duration::from_secs(10)),
+            manager.heartbeat_at("drone", &h("alice"), start + Duration::from_secs(10)),
             HeartbeatOutcome::Renewed
         ));
         assert!(matches!(
-            manager.heartbeat_at("drone", "alice", start + Duration::from_secs(20)),
+            manager.heartbeat_at("drone", &h("alice"), start + Duration::from_secs(20)),
             HeartbeatOutcome::Renewed
         ));
 
@@ -396,7 +410,7 @@ mod tests {
         let idle = start + IDLE_TIMEOUT + Duration::from_secs(1);
         assert!(manager.get_at("drone", idle).is_none());
         assert!(matches!(
-            manager.acquire_at("drone", "bob", idle),
+            manager.acquire_at("drone", &h("bob"), idle),
             AcquireOutcome::Acquired
         ));
     }
@@ -409,7 +423,7 @@ mod tests {
         // Keep the lease alive with steady heartbeats.
         for secs in [10, 20, 30, 40, 50] {
             assert!(matches!(
-                manager.heartbeat_at("drone", "alice", start + Duration::from_secs(secs)),
+                manager.heartbeat_at("drone", &h("alice"), start + Duration::from_secs(secs)),
                 HeartbeatOutcome::Renewed
             ));
         }
@@ -434,8 +448,8 @@ mod tests {
         let manager = held_at("drone", "alice", start);
 
         assert!(matches!(
-            manager.heartbeat_at("drone", "bob", start),
-            HeartbeatOutcome::NotHeld { ref holder } if holder.as_deref() == Some("alice")
+            manager.heartbeat_at("drone", &h("bob"), start),
+            HeartbeatOutcome::NotHeld { ref holder } if holder.as_ref().map(|h| h.name.as_str()) == Some("alice")
         ));
     }
 
@@ -443,7 +457,7 @@ mod tests {
     fn heartbeat_on_a_free_project_is_not_held() {
         let manager = LockManager::new();
         assert!(matches!(
-            manager.heartbeat("drone", "alice"),
+            manager.heartbeat("drone", &h("alice")),
             HeartbeatOutcome::NotHeld { holder: None }
         ));
     }
@@ -455,7 +469,7 @@ mod tests {
 
         let after = start + LEASE_DURATION + Duration::from_secs(1);
         assert!(matches!(
-            manager.heartbeat_at("drone", "alice", after),
+            manager.heartbeat_at("drone", &h("alice"), after),
             HeartbeatOutcome::NotHeld { holder: None }
         ));
         assert!(manager.get_at("drone", after).is_none());
@@ -469,13 +483,13 @@ mod tests {
         // Keep the lease alive with steady heartbeats, as a live tab would.
         for secs in [10, 20, 30, 40, 50] {
             assert!(matches!(
-                manager.heartbeat_at("drone", "alice", start + Duration::from_secs(secs)),
+                manager.heartbeat_at("drone", &h("alice"), start + Duration::from_secs(secs)),
                 HeartbeatOutcome::Renewed
             ));
         }
         // An edit at 55s keeps the project alive past the original
         // start + 60s idle cutoff …
-        assert!(manager.note_edit_at("drone", "alice", start + Duration::from_secs(55)));
+        assert!(manager.note_edit_at("drone", &h("alice"), start + Duration::from_secs(55)));
         assert!(
             manager
                 .get_at("drone", start + Duration::from_secs(61))
@@ -494,8 +508,8 @@ mod tests {
         let start = Instant::now();
         let manager = held_at("drone", "alice", start);
 
-        assert!(!manager.note_edit_at("drone", "bob", start + Duration::from_secs(55)));
-        assert!(!manager.note_edit_at("web-app", "alice", start + Duration::from_secs(55)));
+        assert!(!manager.note_edit_at("drone", &h("bob"), start + Duration::from_secs(55)));
+        assert!(!manager.note_edit_at("web-app", &h("alice"), start + Duration::from_secs(55)));
         // The stranger's edit changed nothing: still idle at 61s.
         assert!(
             manager
@@ -512,7 +526,7 @@ mod tests {
         // Past the lease: the lock is gone, so there is nothing to stamp —
         // the writer must re-acquire first (which every write path does).
         let after = start + LEASE_DURATION + Duration::from_secs(1);
-        assert!(!manager.note_edit_at("drone", "alice", after));
+        assert!(!manager.note_edit_at("drone", &h("alice"), after));
         assert!(manager.get_at("drone", after).is_none());
     }
 
@@ -524,7 +538,7 @@ mod tests {
         manager.release("drone");
         assert!(manager.get_at("drone", start).is_none());
         assert!(matches!(
-            manager.acquire_at("drone", "bob", start),
+            manager.acquire_at("drone", &h("bob"), start),
             AcquireOutcome::Acquired
         ));
         // Releasing a free project is a no-op.
@@ -537,21 +551,21 @@ mod tests {
         let manager = held_at("drone", "alice", start);
 
         // A stranger cannot release someone else's live lock.
-        assert!(!manager.release_if_held_by("drone", "bob"));
-        assert_eq!(manager.get_at("drone", start).unwrap().holder, "alice");
+        assert!(!manager.release_if_held_by("drone", &h("bob")));
+        assert_eq!(manager.get_at("drone", start).unwrap().holder.name, "alice");
 
         // The holder frees it immediately — no waiting out the lease.
-        assert!(manager.release_if_held_by("drone", "alice"));
+        assert!(manager.release_if_held_by("drone", &h("alice")));
         assert!(manager.get_at("drone", start).is_none());
         assert!(matches!(
-            manager.acquire_at("drone", "bob", start),
+            manager.acquire_at("drone", &h("bob"), start),
             AcquireOutcome::Acquired
         ));
 
         // … and so does the next holder. Releasing a free project reports
         // nothing to free.
-        assert!(manager.release_if_held_by("drone", "bob"));
-        assert!(!manager.release_if_held_by("drone", "bob"));
+        assert!(manager.release_if_held_by("drone", &h("bob")));
+        assert!(!manager.release_if_held_by("drone", &h("bob")));
     }
 
     #[test]
@@ -560,24 +574,60 @@ mod tests {
         let manager = held_at("drone", "alice", start);
 
         assert!(matches!(
-            manager.acquire_at("web-app", "bob", start),
+            manager.acquire_at("web-app", &h("bob"), start),
             AcquireOutcome::Acquired
         ));
-        assert_eq!(manager.get_at("drone", start).unwrap().holder, "alice");
-        assert_eq!(manager.get_at("web-app", start).unwrap().holder, "bob");
+        assert_eq!(manager.get_at("drone", start).unwrap().holder.name, "alice");
+        assert_eq!(manager.get_at("web-app", start).unwrap().holder.name, "bob");
     }
 
     #[test]
-    fn same_username_shares_the_holder_across_tabs() {
-        // Documented PoC decision: two tabs under one username cannot tell
-        // themselves apart, so the second tab renews instead of refusing —
-        // self-lockout would be worse than sharing.
+    fn two_tabs_of_one_session_hold_separately() {
+        // The holder is the session plus its tab (proposal 0007): a second
+        // tab of the same person is refused like anyone else, naming the
+        // same display name …
         let start = Instant::now();
-        let manager = held_at("drone", "alice", start);
-
+        let manager = LockManager::new();
+        let first = Holder {
+            id: "session-1#tab-a".to_owned(),
+            name: "alice".to_owned(),
+        };
+        let second = Holder {
+            id: "session-1#tab-b".to_owned(),
+            name: "alice".to_owned(),
+        };
         assert!(matches!(
-            manager.acquire_at("drone", "alice", start + Duration::from_secs(1)),
+            manager.acquire_at("drone", &first, start),
+            AcquireOutcome::Acquired
+        ));
+        assert!(matches!(
+            manager.acquire_at("drone", &second, start),
+            AcquireOutcome::Refused { ref holder } if holder.id == first.id
+        ));
+        // … while the holding tab renews its own lock.
+        assert!(matches!(
+            manager.acquire_at("drone", &first, start + Duration::from_secs(1)),
             AcquireOutcome::Renewed
         ));
+    }
+
+    #[test]
+    fn a_renamed_holder_keeps_its_lock_and_shows_the_new_name() {
+        let start = Instant::now();
+        let manager = held_at("drone", "alice", start);
+        let renamed = Holder {
+            id: "alice".to_owned(),
+            name: "Alice Liddell".to_owned(),
+        };
+
+        assert!(matches!(
+            manager.heartbeat_at("drone", &renamed, start + Duration::from_secs(1)),
+            HeartbeatOutcome::Renewed
+        ));
+        assert_eq!(
+            manager.get_at("drone", start).unwrap().holder.name,
+            "Alice Liddell"
+        );
+        assert!(manager.note_edit_at("drone", &renamed, start + Duration::from_secs(2)));
     }
 }
