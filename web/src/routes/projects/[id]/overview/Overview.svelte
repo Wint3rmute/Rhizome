@@ -2,6 +2,7 @@
   // The project at a glance, in columns: what the model looks like (a
   // cycling gallery of its views), what it is made of (the component tree),
   // and how far along it is (the figures and the completion breakdown).
+  import EmptyState from "../../../../components/EmptyState.svelte";
   import PanelHeader from "../../../../components/PanelHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import ModelStatsRow from "../../../../components/ModelStatsRow.svelte";
@@ -139,19 +140,19 @@
       class="mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8"
     >
       {#if !model}
-        <div class="card" data-tour={TOUR_TARGETS.overview}>
-          <div class="card-body items-center py-16 text-center">
-            <h2 class="card-title text-base-content">No model loaded</h2>
-            <p class="text-sm text-muted">
-              Open the editor and write some HCL to see your system overview
-              here.
-            </p>
+        <div class="flex justify-center py-16">
+          <EmptyState
+            icon={builtin("file-code")}
+            title="No model loaded"
+            description="Open the editor and write some HCL to see your system overview here."
+            tour={TOUR_TARGETS.overview}
+          >
             {#if output && output.error_count() > 0}
-              <div class="alert alert-error alert-soft mt-4 text-left">
+              <div class="alert alert-error mt-2 text-left">
                 {output.error_count()} compilation error(s). See the status bar below.
               </div>
             {/if}
-          </div>
+          </EmptyState>
         </div>
       {:else}
         <!-- ── Project header ── -->

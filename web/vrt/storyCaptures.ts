@@ -33,7 +33,7 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-diagrams-detail-view-menu--offers-to-create": false,
   "pages-diagrams-compilation-error--duplicate-project-block": {
     themes: BOTH,
-    target: '.card:has(h3:text-is("Model failed to compile"))',
+    target: '.empty-state:has(h3:text-is("Model failed to compile"))',
     padding: 24,
   },
   "pages-diagrams-grid-graduations--grid-graduations-enabled": {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import { resolve } from "$app/paths";
@@ -320,10 +321,10 @@
     </div>
 
     {#if component.ports.length === 0}
-      <p class="text-xs text-muted italic">
+      <EmptyHint>
         No ports declared yet. Add a port to specify protocols and message
         schemas.
-      </p>
+      </EmptyHint>
     {:else}
       <!-- Ports sit flat on the inspector, one hairline between each. -->
       <div class="divide-y divide-base-300 [&>*]:py-3 [&>*:first-child]:pt-0">

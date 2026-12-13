@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from "../../../components/EmptyState.svelte";
+  import { builtin } from "../../../iconHelper";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -113,17 +115,17 @@
   </div>
 {:else if project === null}
   <div class="flex-1 flex items-center justify-center">
-    <div class="card">
-      <div class="card-body items-center text-center">
-        <h2 class="card-title">Project not found</h2>
-        <p class="text-base-content/60 text-sm">
-          No project exists with id "{data.projectId}".
-        </p>
-        <a href={resolve("/projects")} class="btn btn-primary mt-2">
+    <EmptyState
+      icon={builtin("folder-x")}
+      title="Project not found"
+      description={`No project exists with id "${data.projectId}".`}
+    >
+      {#snippet actions()}
+        <a href={resolve("/projects")} class="btn btn-primary">
           Back to projects
         </a>
-      </div>
-    </div>
+      {/snippet}
+    </EmptyState>
   </div>
 {:else}
   <!-- One compiled model per open project, shared by every page and by the

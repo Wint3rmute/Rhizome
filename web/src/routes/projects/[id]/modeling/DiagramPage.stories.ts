@@ -129,11 +129,11 @@ export const DuplicateProjectBlock: Story = {
       await canvas.findByRole("heading", { name: "Model failed to compile" }),
     ).toBeInTheDocument();
     await expect(
-      canvas.getByText(/1 error detected in the system model/),
+      canvas.getByText(/1 error in the system model/),
     ).toBeInTheDocument();
     await expect(canvas.getByText("[E010]")).toBeInTheDocument();
 
-    const editorLink = canvas.getByRole("link", { name: "Open Code to Fix" });
+    const editorLink = canvas.getByRole("link", { name: "Open code to fix" });
     await expect(editorLink).toHaveAttribute(
       "href",
       expect.stringContaining(`/projects/${BROKEN_PROJECT_ID}/code`),

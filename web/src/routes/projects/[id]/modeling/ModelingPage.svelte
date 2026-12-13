@@ -1,8 +1,9 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
+  import EmptyState from "../../../../components/EmptyState.svelte";
   import Tag from "../../../../components/Tag.svelte";
-  import Icon from "../../../../components/Icon.svelte";
   import IconButton from "../../../../components/IconButton.svelte";
-  import { ICON_STROKE_FINE, builtin } from "../../../../iconHelper";
+  import { builtin } from "../../../../iconHelper";
 
   const compileErrorIcon = builtin("triangle-exclamation-point");
   import { resolve } from "$app/paths";
@@ -4995,28 +4996,19 @@
         <div
           class="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
         >
-          <div
-            class="card shadow-(--shadow-overlay) p-6 text-center max-w-xl pointer-events-auto"
+          <EmptyState
+            icon={compileErrorIcon}
+            tone="error"
+            card
+            level={3}
+            title="Model failed to compile"
+            description={errorCount > 1
+              ? `${errorCount} errors in the system model. Fix them in the code editor.`
+              : "1 error in the system model. Fix it in the code editor."}
           >
-            <div
-              class="mx-auto mb-3 grid h-12 w-12 place-items-center border border-line-strong text-error-ink"
-            >
-              <Icon
-                icon={compileErrorIcon}
-                strokeWidth={ICON_STROKE_FINE}
-                class="h-6 w-6"
-              />
-            </div>
-            <h3 class="font-bold text-lg text-error-ink mb-1">
-              Model failed to compile
-            </h3>
-            <p class="text-sm text-muted mb-3">
-              {errorCount} error{errorCount > 1 ? "s" : ""} detected in the system
-              model. Check the code in the editor!
-            </p>
             {#if firstError}
               <div
-                class="bg-base-200 p-2.5 text-xs font-mono text-left text-error-ink/90 mb-4 border border-error/20 break-words whitespace-normal"
+                class="bg-base-200 p-2.5 text-xs font-mono text-left text-error-ink border border-error/20 break-words whitespace-normal"
                 title={firstError.message}
               >
                 <span class="font-bold">[{firstError.code}]</span>
@@ -5024,13 +5016,15 @@
                 {@html renderMarkdownInline(firstError.message)}
               </div>
             {/if}
-            <a
-              href={resolve("/projects/[id]/code", { id: projectId })}
-              class="btn btn-sm btn-error"
-            >
-              Open Code to Fix
-            </a>
-          </div>
+            {#snippet actions()}
+              <a
+                href={resolve("/projects/[id]/code", { id: projectId })}
+                class="btn btn-sm btn-error"
+              >
+                Open code to fix
+              </a>
+            {/snippet}
+          </EmptyState>
         </div>
       {/if}
 
@@ -5167,9 +5161,7 @@
         <h3 class="panel-section-title mb-1.5">Connections</h3>
 
         {#if systemConnections.length === 0}
-          <p class="text-xs text-muted italic">
-            No connections defined in this system yet.
-          </p>
+          <EmptyHint>No connections defined in this system yet.</EmptyHint>
         {:else}
           <ul class="space-y-1">
             {#each systemConnections as connection (connection.label)}

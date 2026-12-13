@@ -1,4 +1,7 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
+  import EmptyState from "../../../../components/EmptyState.svelte";
+  import { builtin } from "../../../../iconHelper";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -123,18 +126,17 @@
 <div class="flex flex-col md:flex-row flex-1 w-full h-full overflow-hidden">
   {#if !effectiveProjectId}
     <div class="flex-1 flex items-center justify-center p-4">
-      <div class="card">
-        <div class="card-body items-center text-center">
-          <h2 class="card-title">No project selected</h2>
-          <p class="text-base-content/60 text-sm">
-            Select or create a project from the Projects page to explore its
-            diagrams.
-          </p>
-          <a href={resolve("/projects")} class="btn btn-primary mt-2">
+      <EmptyState
+        icon={builtin("folder-open")}
+        title="No project selected"
+        description="Select or create a project from the Projects page to explore its diagrams."
+      >
+        {#snippet actions()}
+          <a href={resolve("/projects")} class="btn btn-primary">
             Back to projects
           </a>
-        </div>
-      </div>
+        {/snippet}
+      </EmptyState>
     </div>
   {:else}
     <!--
@@ -186,9 +188,7 @@
         <!-- Desktop: vertical FileTree sidebar -->
         <div class="hidden md:flex flex-col flex-1 min-h-0 overflow-y-auto">
           {#if diagramEntries.length === 0}
-            <p class="text-base-content/50 text-sm">
-              No diagrams in this project.
-            </p>
+            <EmptyHint>No diagrams in this project.</EmptyHint>
           {:else}
             <FileTree
               entries={diagramEntries}
@@ -268,11 +268,7 @@
           onzoomtofill={() => viewer?.zoomToFill()}
         />
       {:else}
-        <div
-          class="flex h-full w-full items-center justify-center text-xs sm:text-sm text-base-content/60 p-4 text-center"
-        >
-          Select a diagram to explore it.
-        </div>
+        <EmptyHint centered>Select a diagram to explore it.</EmptyHint>
       {/if}
     </div>
   {/if}

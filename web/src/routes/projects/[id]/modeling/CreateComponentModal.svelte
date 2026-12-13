@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
   import SuggestionPopup from "../../../../components/SuggestionPopup.svelte";
@@ -266,9 +267,7 @@
             />
             <div class="overflow-y-auto flex-1 space-y-1">
               {#if filteredParents.length === 0}
-                <div class="text-xs text-muted p-2 italic">
-                  No matching containers found
-                </div>
+                <EmptyHint>No matching containers found</EmptyHint>
               {:else}
                 {#each filteredParents as parent (parent.key)}
                   <button
@@ -335,9 +334,7 @@
             />
             <div class="overflow-y-auto flex-1 space-y-1">
               {#if filteredDefinitions.length === 0}
-                <div class="text-xs text-muted p-2 italic">
-                  No matching definitions found
-                </div>
+                <EmptyHint>No matching definitions found</EmptyHint>
               {:else}
                 {#each filteredDefinitions as def (def.sourceLabel)}
                   <button
