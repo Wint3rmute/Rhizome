@@ -1,9 +1,9 @@
 // The compiled state of one open project, shared by every surface inside the
-// projects/[id] layout: the pages (Overview, Code, Inventory, Modeling,
-// DiagramViewer) and the bottom DiagnosticsStatusBar. A single instance is
-// created per project scope and handed down with `getProjectModel()` /
-// `setProjectModel()` (see ProjectModelProvider.svelte), so the bar and the
-// page always describe the same compile.
+// projects/[namespace]/[project] layout: the pages (Overview, Code, Inventory,
+// Modeling, DiagramViewer) and the bottom DiagnosticsStatusBar. A single
+// instance is created per project scope and handed down with
+// `getProjectModel()` / `setProjectModel()` (see ProjectModelProvider.svelte),
+// so the bar and the page always describe the same compile.
 //
 // Before this, every surface opened the project's filesystem, read the
 // sources, and called `compile_system` itself (and re-read after each

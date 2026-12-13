@@ -39,7 +39,7 @@ export async function captureShots({ url, outdir }) {
     await page.getByRole('button', { name: 'Learn by example' }).click();
     // The example list scrolls under the modal's footer, so click via the DOM.
     await page.getByRole('button', { name: /Quadcopter Drone/ }).dispatchEvent('click');
-    await page.waitForURL(/\/projects\/[^/]+\/(code|overview)/);
+    await page.waitForURL(/\/projects\/[^/]+\/[^/]+\/(code|overview)/);
     const base = page.url().replace(/\/(code|overview).*$/, '');
     for (const [route, out, theme = 'light'] of SHOTS) {
       // Fresh profile = "auto" selection, so the resolved theme follows the

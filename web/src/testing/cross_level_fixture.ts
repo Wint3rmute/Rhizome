@@ -1,4 +1,4 @@
-import type { DiagramLayout } from "../routes/projects/[id]/modeling/persistence";
+import type { DiagramLayout } from "../routes/projects/[namespace]/[project]/modeling/persistence";
 
 // Shared story fixture: a small system with sibling and non-sibling
 // cross-level connections, plus per-diagram layouts. Used by the

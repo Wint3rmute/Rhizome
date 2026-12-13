@@ -9,9 +9,9 @@ import { createNewProject } from "./helpers";
 test("the brand link leaves an open project for the projects list", async ({
   page,
 }) => {
-  // Leaving a project used to throw route_param_value_invalid: the
-  // workspace links resolved `/projects/[id]/…` once more with the project
-  // id already gone, and the page hung.
+  // Leaving a project used to throw route_param_value_invalid: the workspace
+  // links resolved `/projects/[namespace]/[project]/…` once more with the
+  // project id already gone, and the page hung.
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await createNewProject(page, "Brand link");

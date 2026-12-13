@@ -35,12 +35,12 @@ buildNpmPackage {
   };
   npmConfigHook = importNpmLock.npmConfigHook;
 
-  # Baked in at build time: the embedded frontend talks to its own origin
-  # (`/api/vfs`) rather than a hardcoded host. "prod" makes the frontend send
-  # errors to Sentry through the server tunnel (see web/src/hooks.client.ts).
-  # Sentry's source-map upload is not configured here, so the vite config takes
-  # its tokenless "no source maps" path.
-  VITE_RHIZOME_SERVER_URL = "/";
+  # Baked in at build time: "prod" makes the frontend send errors to Sentry
+  # through the server tunnel (see web/src/hooks.client.ts). Sentry's
+  # source-map upload is not configured here, so the vite config takes its
+  # tokenless "no source maps" path. Whether there is a server at all the app
+  # asks at run time (`GET /api/instance`), so the same build also runs
+  # without one.
   VITE_RHIZOME_DEPLOYMENT = "prod";
 
   # npmConfigHook installs with `--ignore-scripts`, so the `prepare` script

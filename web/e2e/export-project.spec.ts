@@ -24,19 +24,21 @@ test("Export on the Overview page downloads the project as a zip", async ({
   page,
 }) => {
   const id = await createFromExample(page, /homelab/i, "e2e-export");
+  expect(id).toBe("local/e2e-export");
   await page.goto(`/projects/${id}/overview`);
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export project as zip" }).click();
   const download = await downloading;
 
-  expect(download.suggestedFilename()).toBe(`${id}.zip`);
+  // Named by the slug alone: the namespace is not part of the folder.
+  expect(download.suggestedFilename()).toBe("e2e-export.zip");
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
   const names = zipEntryNames(Buffer.concat(chunks));
 
-  expect(names).toContain(`${id}/main.hcl`);
-  expect(names).toContain(`${id}/views/homelab.hcl`);
-  expect(names.every((name) => name.startsWith(`${id}/`))).toBe(true);
+  expect(names).toContain("e2e-export/main.hcl");
+  expect(names).toContain("e2e-export/views/homelab.hcl");
+  expect(names.every((name) => name.startsWith("e2e-export/"))).toBe(true);
 });

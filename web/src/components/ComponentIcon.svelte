@@ -13,7 +13,7 @@
     builtin,
     resolveModelIcon,
   } from "../iconHelper";
-  import { colorToSvgStroke } from "../routes/projects/[id]/modeling/visuals";
+  import { colorToSvgStroke } from "../routes/projects/[namespace]/[project]/modeling/visuals";
   import Icon from "./Icon.svelte";
 
   let {

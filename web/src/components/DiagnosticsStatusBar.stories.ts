@@ -30,7 +30,7 @@ const sampleDiagnostics = [
   { code: "W004", message: "component `esc` is missing a full_name" },
 ] satisfies StoryDiagnostic[];
 
-const CODE_HREF = "/projects/demo/code" as ResolvedPathname;
+const CODE_HREF = "/projects/local/demo/code" as ResolvedPathname;
 
 const meta = {
   title: "Overview/DiagnosticsStatusBar",
@@ -248,7 +248,7 @@ export const LiveNetActivity: Story = {
       await expect(pill).toHaveAttribute("data-state", "saved");
 
       void netActivity.track(
-        "http://test/api/projects/x/files",
+        "http://test/api/projects/local/x/files",
         "PUT",
         () => new Promise<never>(() => {}),
       );
@@ -276,12 +276,12 @@ export const LiveNetActivity: Story = {
 
       // Keeps the error on screen: with nothing in flight it fades out.
       void netActivity.track(
-        "http://test/api/projects/x/files",
+        "http://test/api/projects/local/x/files",
         "PUT",
         () => new Promise<never>(() => {}),
       );
       await netActivity
-        .track("http://test/api/vfs", "GET", () =>
+        .track("http://test/api/projects/local/x/files", "GET", () =>
           Promise.reject(new TypeError("network down")),
         )
         .catch(() => undefined);
@@ -525,6 +525,7 @@ export const LockedByMe: Story = {
   play: async ({ canvasElement }) => {
     projectLock.me = "alice";
     projectLock.lockedBy = "alice";
+    projectLock.lockedByYou = true;
     try {
       const canvas = within(canvasElement);
       const badge = await canvas.findByTestId("lock-badge");

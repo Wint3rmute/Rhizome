@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryProjectStore } from "./vfsStore";
 import { LocalStorageProjectStore, type StorageLike } from "./vfsStore";
-import { ServerProjectStore } from "./vfsStore";
+import { ServerProjectStore } from "./serverStore";
+import { makeFakeFolderServer } from "../testing/fakeFolderServer";
 import type { ProjectStore } from "./store";
 import { DuplicateProjectError, InvalidProjectNameError } from "./slug";
 
@@ -31,10 +32,11 @@ export function runProjectStoreContractTests(
 
       it("addresses a project by the slug of its name", async () => {
         const store = makeStore();
-        // The id *is* the address: /projects/drone-system, drone-system.json
-        // server-side. The human name is kept verbatim for display.
+        // The id *is* the address: /projects/local/drone-system, the
+        // directory drone-system/ in folder mode. The human name is kept
+        // verbatim for display.
         const project = await store.createProject("Drone System");
-        expect(project.id).toBe("drone-system");
+        expect(project.id).toBe("local/drone-system");
         expect(project.name).toBe("Drone System");
         expect(await store.listProjects()).toEqual([project]);
       });
@@ -86,11 +88,12 @@ export function runProjectStoreContractTests(
         // The address is derived from the name, so a rename changes it — the
         // project's files move with it rather than being orphaned.
         const renamed = await store.renameProject(project.id, "New Name");
-        expect(renamed.id).toBe("new-name");
+        expect(renamed.id).toBe("local/new-name");
+        expect(renamed.name).toBe("New Name");
         expect(await store.listNodes(project.id)).toEqual([]);
         const moved = await store.listNodes(renamed.id);
         expect(moved.map((n) => n.name)).toEqual(["main.hcl"]);
-        expect(moved.every((n) => n.projectId === "new-name")).toBe(true);
+        expect(moved.every((n) => n.projectId === "local/new-name")).toBe(true);
       });
 
       it("rejects a rename that would take another project's address", async () => {
@@ -559,144 +562,6 @@ function makeTestClock(): () => string {
   return () => new Date(2024, 0, 1, 0, 0, 0, counter++).toISOString();
 }
 
-// A fake rhizome-server over fetch: keeps one in-memory data dir behind the
-// per-project protocol (`GET /api/vfs`, `PUT .../files`, `DELETE ...`),
-// so the ServerProjectStore contract run below never touches a real
-// network. Locks are permissive here — contention is the Rust side's job
-// (and vfsStore.test.ts's).
-function makeFakeServerFetch(): (
-  input: RequestInfo | URL,
-  init?: RequestInit,
-) => Promise<Response> {
-  const projects = new Map<string, Map<string, string | null>>();
-  const versions = new Map<string, number>();
-  const versionOf = (id: string): string => `v${String(versions.get(id) ?? 0)}`;
-  return (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    if (url.endsWith("/api/vfs")) {
-      if ((init?.method ?? "GET") !== "GET") {
-        return Promise.resolve(new Response("gone", { status: 410 }));
-      }
-      const projectsJson = [...projects.keys()].map((id) => ({
-        id,
-        name: id,
-        createdAt: "t0",
-        updatedAt: "t0",
-      }));
-      const nodes: unknown[] = [];
-      for (const [id, files] of projects) {
-        for (const [path, content] of files) {
-          const segments = path.split("/");
-          const name = segments[segments.length - 1] ?? path;
-          const parent =
-            segments.length > 1
-              ? `${id}/${segments.slice(0, -1).join("/")}`
-              : null;
-          nodes.push(
-            content === null
-              ? {
-                  id: `${id}/${path}`,
-                  projectId: id,
-                  parentId: parent,
-                  name,
-                  kind: "directory",
-                }
-              : {
-                  id: `${id}/${path}`,
-                  projectId: id,
-                  parentId: parent,
-                  name,
-                  kind: "file",
-                  content,
-                  revision: 0,
-                  updatedAt: "t0",
-                },
-          );
-        }
-      }
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ version: 1, projects: projectsJson, nodes }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-    }
-    const match = /\/api\/projects\/([^/]+)(\/(files|state))?$/.exec(url);
-    if (match !== null) {
-      const [, projectId, endpoint] = match;
-      if (projectId === undefined) {
-        return Promise.resolve(new Response("not found", { status: 404 }));
-      }
-      if (init?.method === "GET" && endpoint === "/state") {
-        // Project state: only the version matters to the contract run.
-        if (!projects.has(projectId)) {
-          return Promise.resolve(
-            new Response("unknown project", { status: 404 }),
-          );
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ version: versionOf(projectId) }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      if (init?.method === "PUT" && endpoint === "/files") {
-        const parsed = JSON.parse(
-          (typeof init.body === "string" ? init.body : null) ?? "{}",
-        ) as {
-          base_version?: string;
-          files?: { path: string; content?: string }[];
-        };
-        if (
-          parsed.base_version !== undefined &&
-          parsed.base_version !== versionOf(projectId)
-        ) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ version: versionOf(projectId) }), {
-              status: 409,
-              headers: { "content-type": "application/json" },
-            }),
-          );
-        }
-        const entry =
-          projects.get(projectId) ?? new Map<string, string | null>();
-        entry.clear();
-        for (const file of parsed.files ?? []) {
-          entry.set(file.path, file.content ?? null);
-        }
-        projects.set(projectId, entry);
-        versions.set(projectId, (versions.get(projectId) ?? 0) + 1);
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              lockedBy: "fake",
-              version: versionOf(projectId),
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        );
-      }
-      if (init?.method === "DELETE" && endpoint !== "/files") {
-        if (!projects.has(projectId)) {
-          return Promise.resolve(
-            new Response("unknown project", { status: 404 }),
-          );
-        }
-        projects.delete(projectId);
-        versions.delete(projectId);
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-    }
-    return Promise.resolve(new Response("not found", { status: 404 }));
-  };
-}
-
 // A minimal Map-backed StorageLike, so the LocalStorageProjectStore run
 // below never touches a real `localStorage` (this project's Vitest setup
 // has no DOM environment configured).
@@ -729,7 +594,8 @@ runProjectStoreContractTests(
   "ServerProjectStore",
   () =>
     new ServerProjectStore("http://rhizome-server", {
-      fetch: makeFakeServerFetch(),
+      fetch: makeFakeFolderServer().fetch,
       now: makeTestClock(),
+      headers: () => ({ "x-rhizome-tab": "contract", "x-rhizome-name": "me" }),
     }),
 );

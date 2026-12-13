@@ -16,13 +16,13 @@
   import {
     mapLayoutToBoxes,
     viewsToLayout,
-  } from "../projects/[id]/modeling/persistence";
-  import { buildReadOnlyScene } from "../projects/[id]/modeling/scene";
-  import DiagramSceneView from "../projects/[id]/modeling/DiagramSceneView.svelte";
+  } from "../projects/[namespace]/[project]/modeling/persistence";
+  import { buildReadOnlyScene } from "../projects/[namespace]/[project]/modeling/scene";
+  import DiagramSceneView from "../projects/[namespace]/[project]/modeling/DiagramSceneView.svelte";
   import type {
     DiagramStaticAnnotation,
     DiagramStaticPort,
-  } from "../projects/[id]/modeling/types";
+  } from "../projects/[namespace]/[project]/modeling/types";
   import { postExampleHeight } from "./autosize";
   import { copyToClipboard } from "../../clipboard";
   import { highlightHcl } from "./hclHighlight";

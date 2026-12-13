@@ -62,7 +62,7 @@ test("projects list has its own empty state", async ({ page }) => {
     .getByTestId("projects-empty")
     .getByRole("button", { name: "New project" })
     .click();
-  await expect(page).toHaveURL(/\/projects\/from-the-list\//);
+  await expect(page).toHaveURL(/\/projects\/local\/from-the-list\//);
 });
 
 test("landing stays the landing page once projects exist", async ({ page }) => {

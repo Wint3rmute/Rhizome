@@ -3,14 +3,21 @@
 // One module singleton (`projectLock`), readable from any component —
 // including the navbar, which lives outside the project layout and cannot
 // use page-level context. Started by the project layout with the open
-// project's id and server URL; localStorage/memory backends pass a null
-// URL and stay lock-free (always editable).
+// project's id and server URL; browser-only mode passes a null URL and
+// stays lock-free (always editable).
 //
 // Polling keeps the badge and the read-only flag fresh: every few seconds
 // the holder re-reads `GET .../state`, and while it holds the lock it
 // renews the lease with heartbeats (the server frees abandoned locks on
 // its own, so a closed tab needs no goodbye).
-import { getOrCreateUsername } from "./identity";
+//
+// The holder is this browser's session plus this tab (proposal 0007), not
+// a name: every request carries the tab id and the display name
+// (./identity), and the server answers `lockedByYou` for the asking tab.
+// Two tabs of one person therefore hold the project separately, and a
+// rename keeps the lock.
+import { getOrCreateUsername, identityHeaders } from "./identity";
+import { projectParams } from "../vfs/projectId";
 import { toastState } from "../ToastState.svelte";
 
 /** How often the lock state is re-read while a project is open. */
@@ -32,48 +39,50 @@ export type LockFetch = (
 export class ProjectLock {
   /** The open project, or null when no project layout is mounted. */
   projectId: string | null = $state(null);
-  /** The rhizome-server origin, or null for local/memory backends. */
+  /** The rhizome-server origin, or null in browser-only mode. */
   serverUrl: string | null = $state(null);
-  /** Our username, resolved once per session. */
+  /** Our display name, for the badge's "You are …" row. */
   me: string | null = $state(null);
   /** The polled content-hash version, or null when unknown. */
   version: string | null = $state(null);
-  /** Who holds the project, or null when it is free. */
+  /** Who holds the project (their display name), or null when it is free. */
   lockedBy: string | null = $state(null);
+  /** Whether the holder is this tab, as the server reports it. */
+  lockedByYou: boolean = $state(false);
   /** When the current lease runs out (RFC 3339), if held. */
   lockExpiresAt: string | null = $state(null);
   /** Bumped after every completed poll so followers can retry. */
   pollSeq: number = $state(0);
 
   /** True when someone else holds the project: editors go read-only. */
-  readonly = $derived(
-    this.lockedBy !== null && this.me !== null && this.lockedBy !== this.me,
-  );
-  /** True when this client holds the project. */
-  holding = $derived(
-    this.lockedBy !== null && this.me !== null && this.lockedBy === this.me,
-  );
+  readonly = $derived(this.lockedBy !== null && !this.lockedByYou);
+  /** True when this tab holds the project. */
+  holding = $derived(this.lockedBy !== null && this.lockedByYou);
   /** True while polling a server backend for a mounted project. */
   active = $derived(this.projectId !== null && this.serverUrl !== null);
 
   private fetchImpl: LockFetch = globalThis.fetch;
+  private identity: () => Record<string, string> = identityHeaders;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private pollFailures = 0;
 
   /**
-   * Starts tracking `projectId` against `serverUrl` (null for local/memory
-   * backends, which stay lock-free). Stops any previous project first.
+   * Starts tracking `projectId` against `serverUrl` (null in browser-only
+   * mode, which stays lock-free). Stops any previous project first.
+   * `identity` names this tab to the server (tests pass their own).
    */
   start(
     projectId: string,
     serverUrl: string | null,
     fetchImpl: LockFetch = globalThis.fetch,
+    identity: () => Record<string, string> = identityHeaders,
   ): void {
     this.stop();
     this.projectId = projectId;
     this.serverUrl = serverUrl;
     this.fetchImpl = fetchImpl;
+    this.identity = identity;
     this.me ??= getOrCreateUsername();
     if (serverUrl === null) return;
     this.pollFailures = 0;
@@ -95,7 +104,14 @@ export class ProjectLock {
     this.serverUrl = null;
     this.version = null;
     this.lockedBy = null;
+    this.lockedByYou = false;
     this.lockExpiresAt = null;
+  }
+
+  /** `<server>/api/projects/<namespace>/<slug>/<action>`. */
+  private url(serverUrl: string, projectId: string, action: string): string {
+    const { namespace, project } = projectParams(projectId);
+    return `${serverUrl.replace(/\/+$/, "")}/api/projects/${encodeURIComponent(namespace)}/${encodeURIComponent(project)}/${action}`;
   }
 
   /** Schedules the next poll, backing off while the server is unreachable. */
@@ -132,9 +148,9 @@ export class ProjectLock {
     if (projectId === null || serverUrl === null) return;
     let response: Response;
     try {
-      response = await this.fetchImpl(
-        `${serverUrl.replace(/\/+$/, "")}/api/projects/${projectId}/state`,
-      );
+      response = await this.fetchImpl(this.url(serverUrl, projectId, "state"), {
+        headers: this.identity(),
+      });
     } catch {
       this.notePollFailure(projectId);
       return;
@@ -144,6 +160,7 @@ export class ProjectLock {
     if (response.status === 404) {
       this.version = null;
       this.lockedBy = null;
+      this.lockedByYou = false;
       this.lockExpiresAt = null;
       this.pollFailures = 0;
       return;
@@ -163,11 +180,13 @@ export class ProjectLock {
     const state = body as {
       version?: unknown;
       lockedBy?: unknown;
+      lockedByYou?: unknown;
       lockExpiresAt?: unknown;
     };
     this.version =
       typeof state.version === "string" ? state.version : this.version;
     this.lockedBy = typeof state.lockedBy === "string" ? state.lockedBy : null;
+    this.lockedByYou = this.lockedBy !== null && state.lockedByYou === true;
     this.lockExpiresAt =
       typeof state.lockExpiresAt === "string" ? state.lockExpiresAt : null;
     this.pollFailures = 0;
@@ -180,23 +199,20 @@ export class ProjectLock {
   }
 
   /**
-   * Best-effort goodbye for tab close: frees the project when this client
+   * Best-effort goodbye for tab close: frees the project when this tab
    * holds it, so the address is reusable at once instead of waiting out the
    * lease. Fire-and-forget with `keepalive` — the lease lapses on its own if
    * the request never lands.
    */
   async release(): Promise<void> {
-    const { projectId, serverUrl, me } = this;
-    if (projectId === null || serverUrl === null || me === null) return;
+    const { projectId, serverUrl } = this;
+    if (projectId === null || serverUrl === null) return;
     try {
-      await this.fetchImpl(
-        `${serverUrl.replace(/\/+$/, "")}/api/projects/${projectId}/release`,
-        {
-          method: "POST",
-          headers: { "x-rhizome-user": me },
-          keepalive: true,
-        },
-      );
+      await this.fetchImpl(this.url(serverUrl, projectId, "release"), {
+        method: "POST",
+        headers: this.identity(),
+        keepalive: true,
+      });
     } catch {
       // Best effort: the lease lapses without it.
     }
@@ -213,16 +229,16 @@ export class ProjectLock {
     await this.refresh();
   }
 
-  /** Renews the lease while this client holds it. Never throws. */
+  /** Renews the lease while this tab holds it. Never throws. */
   private async maybeHeartbeat(): Promise<void> {
-    const { projectId, serverUrl, me } = this;
-    if (projectId === null || serverUrl === null || me === null) return;
+    const { projectId, serverUrl } = this;
+    if (projectId === null || serverUrl === null) return;
     if (!this.holding) return;
     let response: Response;
     try {
       response = await this.fetchImpl(
-        `${serverUrl.replace(/\/+$/, "")}/api/projects/${projectId}/heartbeat`,
-        { method: "POST", headers: { "x-rhizome-user": me } },
+        this.url(serverUrl, projectId, "heartbeat"),
+        { method: "POST", headers: this.identity() },
       );
     } catch {
       return;

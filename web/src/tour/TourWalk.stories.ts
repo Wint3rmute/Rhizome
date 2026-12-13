@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 import init from "rhizome";
 import type { Project } from "../vfs/types";
 import { projectSlug } from "../vfs/slug";
+import { localProjectId } from "../vfs/projectId";
 import {
   clearCurrentProject,
   createProjectWithMainFile,
@@ -14,11 +15,11 @@ import {
   type DiagramLayout,
   VIEW_LAYOUT_DIR,
   writeDiagramLayoutFile,
-} from "../routes/projects/[id]/modeling/persistence";
+} from "../routes/projects/[namespace]/[project]/modeling/persistence";
 import { tourSteps } from "./Tour";
 import TourWalk, { type TourWalkPage } from "./TourWalk.svelte";
-import { modelingPanes } from "../routes/projects/[id]/modeling/panes";
-import { inventoryPanes } from "../routes/projects/[id]/inventory/panes";
+import { modelingPanes } from "../routes/projects/[namespace]/[project]/modeling/panes";
+import { inventoryPanes } from "../routes/projects/[namespace]/[project]/inventory/panes";
 
 // One story per guided-tour stop, each mounting the real workspace page
 // the stop spotlights (Navbar, Overview, Modeling, Inventory, Explore,
@@ -32,7 +33,7 @@ import { inventoryPanes } from "../routes/projects/[id]/inventory/panes";
 // the Navbar renders its workspace links (its `data-tour` anchors) —
 /// `beforeEach`/`afterEach` drive the same singleton the app does.
 const WALK_PROJECT_NAME = "Tour walk story";
-const WALK_PROJECT_ID = projectSlug(WALK_PROJECT_NAME);
+const WALK_PROJECT_ID = localProjectId(projectSlug(WALK_PROJECT_NAME));
 
 // Small but complete: a named project (so the overview header renders),
 // two leaf components with ports, one system wiring them, and one view

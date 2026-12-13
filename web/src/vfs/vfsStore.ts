@@ -1,18 +1,18 @@
-// The one `ProjectStore` implementation. Every backend differs *only* in how
-// it loads and persists the single `VfsData` blob, so that difference is
+// The browser-side `ProjectStore`. Every browser backend differs *only* in
+// how it loads and persists the single `VfsData` blob, so that difference is
 // isolated in a two-method `VfsBackend` and the read → ops.* → write cycle
 // around it is written once here. All business rules (validation, cascading
 // deletes, "touch the owning project" bookkeeping) live in ./operations.ts.
 //
 // Adding a backend (IndexedDB, a sync queue, …) is now a ~10-line function,
-// not another ~150-line class.
+// not another ~150-line class. A server holds its projects one by one
+// instead, behind its own store (./serverStore).
 import * as ops from "./operations";
 import { emptyVfsData, sanitizeVfsData, type VfsData } from "./operations";
 import type { ProjectStore } from "./store";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 import { generateId } from "./ids";
-import { projectFiles } from "./tree";
-import { getOrCreateUsername } from "../collab/identity";
+import { isUnloading } from "./unloading";
 
 /** An HTTP failure carrying its status, so callers can tell a lock refusal (409) from other failures. */
 export function statusError(message: string, status: number): Error {
@@ -46,7 +46,7 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-// The subset of fetch the HTTP backend needs (declared locally so tests can
+// The subset of fetch the server store needs (declared locally so tests can
 // inject a plain function without matching every fetch overload).
 export type FetchLike = (
   input: RequestInfo | URL,
@@ -54,7 +54,6 @@ export type FetchLike = (
 ) => Promise<Response>;
 
 export const DEFAULT_STORAGE_KEY = "rhizome:vfs:v1";
-const VFS_ENDPOINT = "/api/vfs";
 
 /** A backend holding the blob in memory: no storage, no serialization. */
 export function memoryBackend(initial: VfsData = emptyVfsData()): VfsBackend {
@@ -102,201 +101,6 @@ export function localStorageBackend(
     write: (data) => {
       storage.setItem(key, JSON.stringify(data));
       return Promise.resolve();
-    },
-  };
-}
-
-// True from `pagehide` until the page is shown again (bfcache restore). A
-// write started in that window is the document's last act: the browser
-// cancels ordinary fetches when it unloads, and a follow-up request chained
-// on a response can never run. See `putProject`.
-let unloading = false;
-if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", () => {
-    unloading = true;
-  });
-  window.addEventListener("pageshow", () => {
-    unloading = false;
-  });
-}
-
-// Bodies above this cannot ride a `keepalive` fetch (the browser caps the
-// in-flight keepalive payload at 64 KiB).
-const KEEPALIVE_LIMIT_BYTES = 60_000;
-
-/**
- * A backend over the rhizome-server HTTP API. Reads bootstrap from the
- * whole-VFS `GET /api/vfs`; writes go per project, so one client can never
- * overwrite or delete another's projects the way the old whole-blob PUT
- * could — and a project you never touched is never written at all.
- *
- * Each mutation PUTs only the projects whose file set changed since the
- * last read or write (new projects, changed files, removed ones — renames
- * move the id, so they read as a removal plus a creation), and removes
- * projects the blob no longer names through
- * `DELETE /api/projects/{id}`. Every PUT is compare-and-swapped against a
- * version read just before it (`GET .../state`), so the token can never go
- * stale between the poll and the write; a 409 names the holder and rejects
- * the whole mutation, like any other failed write.
- *
- * With the server unavailable every operation rejects, so callers see the
- * same rejected-promise surface as elsewhere.
- */
-export function httpBackend(
-  baseUrl: string,
-  fetchImpl: FetchLike = globalThis.fetch,
-  getUser: () => string = getOrCreateUsername,
-): VfsBackend {
-  const origin = baseUrl.replace(/\/+$/, "");
-  // Resolved once: without persistence every `getUser()` call mints a fresh
-  // guest name, and the second write would lock itself out. (A renamed user
-  // needs a fresh backend — see 0004.3.)
-  let me: string | null = null;
-  const userHeaders = (): Record<string, string> => {
-    me ??= getUser();
-    return { "x-rhizome-user": me };
-  };
-  // Last-written file set per project, as canonical JSON. Seeded on read;
-  // a backend that never read writes everything once.
-  let knownFiles: Map<string, string> | null = null;
-  // Server error bodies carry the reason (e.g. a malformed path), while the
-  // status alone does not — so every failed write/read surfaces the body in
-  // both the toast message and the Sentry log. Truncated: error pages can
-  // be HTML and long, server messages are short plain text.
-  const responseDetail = async (response: Response): Promise<string> => {
-    try {
-      const text = (await response.text()).trim();
-      return text.length > 300 ? `${text.slice(0, 300)}\u2026` : text;
-    } catch {
-      return "";
-    }
-  };
-  const snapshotFiles = (data: VfsData): Map<string, string> => {
-    const snapshot = new Map<string, string>();
-    for (const project of data.projects) {
-      snapshot.set(
-        project.id,
-        JSON.stringify(projectFiles(project.id, data.nodes)),
-      );
-    }
-    return snapshot;
-  };
-
-  const projectVersion = async (projectId: string): Promise<string | null> => {
-    // Null when the server does not know the project yet (creation skips
-    // the version check); anything else failing rejects the write rather
-    // than writing blind.
-    const response = await fetchImpl(
-      `${origin}/api/projects/${projectId}/state`,
-    );
-    if (response.status === 404) return null;
-    if (!response.ok) {
-      const detail = await responseDetail(response);
-      throw new Error(
-        detail
-          ? `Project version fetch failed: HTTP ${String(response.status)} \u2013 ${detail}`
-          : `Project version fetch failed: HTTP ${String(response.status)}`,
-      );
-    }
-    const state = (await response.json()) as { version?: unknown };
-    return typeof state.version === "string" ? state.version : null;
-  };
-
-  const putProject = async (
-    projectId: string,
-    files: { path: string; content?: string }[],
-  ): Promise<void> => {
-    // While the page is unloading there is no time for the version fetch:
-    // its answer would arrive in a document that no longer runs. The write
-    // goes out as one `keepalive` request instead, which the browser
-    // finishes after the page is gone. It carries no base version, only the
-    // project lock guards it: a version read earlier may already be stale
-    // because of a write of ours still in flight.
-    const leaving = unloading;
-    const baseVersion = leaving ? null : await projectVersion(projectId);
-    const body = JSON.stringify(
-      baseVersion === null ? { files } : { files, base_version: baseVersion },
-    );
-    const response = await fetchImpl(
-      `${origin}/api/projects/${projectId}/files`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json", ...userHeaders() },
-        body,
-        ...(leaving && body.length < KEEPALIVE_LIMIT_BYTES
-          ? { keepalive: true }
-          : {}),
-      },
-    );
-    if (!response.ok) {
-      const detail = await responseDetail(response);
-      const message = detail
-        ? `Project save failed: HTTP ${String(response.status)} \u2013 ${detail}`
-        : `Project save failed: HTTP ${String(response.status)}`;
-      // Forwarded to Sentry Logs in prod (see hooks.client.ts): lock and
-      // version refusals are otherwise only visible as toasts.
-      console.error(`${message} for project "${projectId}"`, {
-        projectId,
-        status: response.status,
-        detail,
-      });
-      throw statusError(message, response.status);
-    }
-  };
-
-  const deleteProjectOnServer = async (projectId: string): Promise<void> => {
-    const response = await fetchImpl(`${origin}/api/projects/${projectId}`, {
-      method: "DELETE",
-      headers: { ...userHeaders() },
-    });
-    if (!response.ok) {
-      const detail = await responseDetail(response);
-      const message = detail
-        ? `Project delete failed: HTTP ${String(response.status)} \u2013 ${detail}`
-        : `Project delete failed: HTTP ${String(response.status)}`;
-      // Same Sentry treatment as rejected saves (see putProject above).
-      console.error(`${message} for project "${projectId}"`, {
-        projectId,
-        status: response.status,
-        detail,
-      });
-      throw statusError(message, response.status);
-    }
-  };
-
-  return {
-    read: async () => {
-      const response = await fetchImpl(`${origin}${VFS_ENDPOINT}`);
-      if (!response.ok) {
-        const detail = await responseDetail(response);
-        throw new Error(
-          detail
-            ? `VFS fetch failed: HTTP ${String(response.status)} \u2013 ${detail}`
-            : `VFS fetch failed: HTTP ${String(response.status)}`,
-        );
-      }
-      const data = sanitizeVfsData(await response.json());
-      knownFiles = snapshotFiles(data);
-      return data;
-    },
-    write: async (data) => {
-      const current = snapshotFiles(data);
-      for (const [id, filesJson] of current) {
-        if (knownFiles?.get(id) === filesJson) continue;
-        await putProject(
-          id,
-          JSON.parse(filesJson) as {
-            path: string;
-            content?: string;
-          }[],
-        );
-      }
-      if (knownFiles !== null) {
-        for (const id of knownFiles.keys()) {
-          if (!current.has(id)) await deleteProjectOnServer(id);
-        }
-      }
-      knownFiles = current;
     },
   };
 }
@@ -421,7 +225,7 @@ export class VfsProjectStore implements ProjectStore {
     // two-step fetch the unload cancels, and everything queued behind it
     // would be lost with it. The cached blob already holds its change, so
     // the last mutation derives from it directly.
-    const after = unloading ? Promise.resolve() : this.writeChain;
+    const after = isUnloading() ? Promise.resolve() : this.writeChain;
     const result = after.then(async () => {
       const { data, value } = op(await this.load());
       this.cached = data;
@@ -591,25 +395,5 @@ export class LocalStorageProjectStore extends VfsProjectStore {
     onPersisted?: (bytes: number) => void,
   ) {
     super(localStorageBackend(storage, key), now, undefined, onPersisted);
-  }
-}
-
-/** Used when `VITE_RHIZOME_SERVER_URL` is set: persistence via rhizome-server. */
-export class ServerProjectStore extends VfsProjectStore {
-  constructor(
-    baseUrl: string,
-    opts: {
-      now?: () => string;
-      fetch?: FetchLike;
-      getUser?: () => string;
-      onPersisted?: (bytes: number) => void;
-    } = {},
-  ) {
-    super(
-      httpBackend(baseUrl, opts.fetch, opts.getUser),
-      opts.now,
-      undefined,
-      opts.onPersisted,
-    );
   }
 }

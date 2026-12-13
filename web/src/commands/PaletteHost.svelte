@@ -8,6 +8,7 @@
   // listing, turns it into rows with ../commands, and turns a chosen row back
   // into a URL. The shell it renders (../components/palette/CommandPalette)
   // knows none of that.
+  import { projectParams, projectSubpage } from "../vfs/projectId";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -59,10 +60,10 @@
   let scope = $derived(paletteScopeForPath(pathname));
   // Whether the page is Code. A file row's destination depends on it (see
   // handleSelect), so it is read off the pathname the same way scope is.
-  let onCodePage = $derived(pathname.split("/")[3] === "code");
+  let onCodePage = $derived(projectSubpage(pathname) === "code");
   // The cinematic toggle only exists where its state lives (ModelingPage).
   // Everywhere else the row stays out of the palette.
-  let onModelingPage = $derived(pathname.split("/")[3] === "modeling");
+  let onModelingPage = $derived(projectSubpage(pathname) === "modeling");
 
   const FILES_GROUP = "Files";
   const VIEWS_GROUP = "Views";
@@ -101,8 +102,8 @@
     ...(scope.inventory && projectModel.raw !== undefined
       ? inventoryItems(inventoryEntities(projectModel.raw), (label) => {
           void goto(
-            resolve("/projects/[id]/inventory/[...label]", {
-              id: projectId,
+            resolve("/projects/[namespace]/[project]/inventory/[...label]", {
+              ...projectParams(projectId),
               label,
             }),
           );
@@ -174,8 +175,8 @@
       : fileTargetFor(item.label);
     if (target.kind === "view") {
       void goto(
-        resolve("/projects/[id]/modeling/[...view]", {
-          id: projectId,
+        resolve("/projects/[namespace]/[project]/modeling/[...view]", {
+          ...projectParams(projectId),
           view: target.view,
         }),
       );
@@ -184,7 +185,7 @@
     // The code page reads the file to open off `?file=` and falls back to the
     // first .hcl when the param names nothing it has.
     void goto(
-      `${resolve("/projects/[id]/code", { id: projectId })}?file=${encodeURIComponent(
+      `${resolve("/projects/[namespace]/[project]/code", projectParams(projectId))}?file=${encodeURIComponent(
         target.path,
       )}` as ResolvedPathname,
     );

@@ -12,11 +12,13 @@
 // page, so a palette that only showed what the current page was about would
 // have no way out of it.
 //
-// Read off the pathname's third segment (`/projects/<id>/<subpage>/…`),
-// the same idiom the e2e helpers use. A project's id is the slug of its
-// name, so `/projects/explore` is a *project* named explore and has no
-// subpage at all — which is why the segment is positional rather than a
-// search for a name anywhere in the path.
+// Read off the segment after the project's address
+// (`/projects/<namespace>/<slug>/<subpage>/…`). A project's slug is the slug
+// of its name, so `/projects/local/explore` is a *project* named explore and
+// has no subpage at all — which is why the segment is positional rather than
+// a search for a name anywhere in the path.
+
+import { projectSubpage } from "../vfs/projectId";
 
 /**
  * What the Files section lists: every file, only the diagrams, or none of
@@ -38,7 +40,7 @@ export interface PaletteScope {
 const VIEWS_PAGES = new Set(["modeling", "explore"]);
 
 export function paletteScopeForPath(pathname: string): PaletteScope {
-  const subpage = pathname.split("/")[3] ?? "";
+  const subpage = projectSubpage(pathname) ?? "";
   if (VIEWS_PAGES.has(subpage)) return { files: "views", inventory: false };
   if (subpage === "inventory") return { files: "none", inventory: true };
   return { files: "all", inventory: false };

@@ -1,4 +1,4 @@
-import { onAppDialog, answerAppDialog } from "./helpers";
+import { onAppDialog, answerAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inventory's modular workspace: a browser panel on the left, the diagram
@@ -20,8 +20,7 @@ async function openInventory(page, name: string) {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/inventory`);
 }
 

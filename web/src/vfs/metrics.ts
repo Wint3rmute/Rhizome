@@ -1,9 +1,10 @@
 // Client-side VFS telemetry, reported to Sentry as custom metrics.
 //
-// The store (see ./vfsStore.ts) calls `reportVfsSizeBytes` after every
-// persisted mutation with the byte size of the whole VFS blob, so Sentry's
-// Metrics explorer shows how the blob grows over time — the early warning
-// for when the "one JSON document" storage design stops scaling.
+// The store calls `reportVfsSizeBytes` after every persisted mutation with
+// the byte size of what it saved: the whole VFS blob in browser-only mode
+// (./vfsStore.ts), or the saved project's files on a server
+// (./serverStore.ts). Sentry's Metrics explorer then shows how saves grow
+// over time: the early warning for when one save gets too big.
 //
 // Browser only: this module is imported solely by the browser composition
 // root (ProjectState.svelte). Without a DSN the SDK is never initialized
@@ -14,9 +15,9 @@ import * as Sentry from "@sentry/sveltekit";
 export const VFS_SIZE_METRIC = "vfs.size";
 
 /**
- * Reports the current size of the whole persisted VFS blob, in bytes. A
- * gauge (not a distribution): each report replaces the previous value, so
- * the chart reads as "how big is the VFS right now".
+ * Reports the size of the latest save, in bytes. A gauge (not a
+ * distribution): each report replaces the previous value, so the chart reads
+ * as "how big is a save right now".
  */
 export function reportVfsSizeBytes(bytes: number): void {
   Sentry.metrics.gauge(VFS_SIZE_METRIC, bytes, { unit: "byte" });

@@ -1,5 +1,6 @@
 // Every test gets its own `rhizome web` (the shipped binary, RHIZOME_BIN)
-// over a fresh data dir, so tests never see each other's projects.
+// in folder mode over a fresh directory, so tests never see each other's
+// projects.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -35,7 +36,7 @@ export const test = base.extend({
     const dataDir = await mkdtemp(join(tmpdir(), "rhizome-e2e-"));
     const server = spawn(
       BIN,
-      ["web", "--addr", `127.0.0.1:${port}`, "--data-dir", dataDir],
+      ["web", "--addr", `127.0.0.1:${port}`, "--folder", dataDir],
       { stdio: "ignore" },
     );
     try {

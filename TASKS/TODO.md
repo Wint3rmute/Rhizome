@@ -98,36 +98,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.1 Server modes and the per-project API, in folder mode
-
-First step of proposal 0007 (`book/src/proposals/0007-database-backend.md`).
-Reshape the API and the web app against the folder store before any database
-exists.
-
-1. Put the current data dir storage behind a Rust storage trait that HTTP
-   handlers and MCP tools both call. Add `rhizome web --folder <dir>`; until
-   0007.2 lands it is the only server mode.
-2. Add `GET /api/instance` (mode, features, login providers) and
-   `GET /api/me`. Folder mode issues in-memory sessions in a cookie and keeps
-   the display name chosen in the browser.
-3. Make the lock holder the session instead of the username (0004's
-   `user#tabId`), for HTTP and MCP.
-4. Replace `GET /api/vfs` with `GET /api/projects` and
-   `GET /api/projects/{namespace}/{slug}/files`; move save, rename (`PATCH`,
-   no longer delete plus create), delete, state and lock routes under
-   `/api/projects/{namespace}/{slug}`. Folder mode serves the `local`
-   namespace only. MCP project ids become `local/<slug>`.
-5. Web: routes move to `/projects/[namespace]/[project]/…` in every mode
-   (`local` in browser-only and folder modes); a new server `ProjectStore`
-   loads one project at a time instead of the whole-blob `VfsBackend`; the app
-   reads `GET /api/instance` and treats no answer as browser-only mode.
-
-**Done when:** browser-only and folder modes work end to end under the new
-URLs, `GET /api/vfs` and `x-rhizome-user` are gone, a project rename keeps
-its id on the server, and `just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.2 Database mode with SQLite and revisions
 
 Proposal 0007, sections "Deployment modes", "Storage" and "History".

@@ -12,16 +12,16 @@
 import type { ModelJS } from "rhizome";
 import type { ConnectionRef } from "./actionLog";
 import { componentKeyAt } from "./modelKeys";
-import type { PortSpot } from "./routes/projects/[id]/modeling/geometry";
-import type { DiagramStaticPort } from "./routes/projects/[id]/modeling/types";
-import type { BorderStyle } from "./routes/projects/[id]/modeling/visuals";
+import type { PortSpot } from "./routes/projects/[namespace]/[project]/modeling/geometry";
+import type { DiagramStaticPort } from "./routes/projects/[namespace]/[project]/modeling/types";
+import type { BorderStyle } from "./routes/projects/[namespace]/[project]/modeling/visuals";
 import {
   type ComponentColor,
   type ComponentFont,
   DEFAULT_COLOR,
   DEFAULT_FONT,
   toBorderStyle,
-} from "./routes/projects/[id]/modeling/visuals";
+} from "./routes/projects/[namespace]/[project]/modeling/visuals";
 
 export interface PortData {
   label: string;

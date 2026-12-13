@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { createFromExample, skipTourIfPresent } from "./helpers";
+import {
+  createFromExample,
+  skipTourIfPresent,
+  projectIdFromUrl,
+} from "./helpers";
 
 // Undo history belongs to the diagram it was recorded on. Switching views
 // must not leave the previous view's snapshots reachable from Ctrl+Z, or
@@ -8,7 +12,7 @@ test("ctrl+z after switching views does not restore the previous view", async ({
   page,
 }) => {
   await createFromExample(page, /Quadcopter Drone/, "E2E undo view switch");
-  const projectId = new URL(page.url()).pathname.split("/")[2];
+  const projectId = projectIdFromUrl(page);
   await page.goto(`/projects/${projectId}/modeling`);
   await skipTourIfPresent(page);
 

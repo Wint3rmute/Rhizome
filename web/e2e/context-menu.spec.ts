@@ -3,6 +3,7 @@ import {
   onAppDialog,
   offAppDialog,
   answerAppDialog,
+  projectIdFromUrl,
 } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
@@ -19,8 +20,7 @@ async function openDiagram(page, name = "E2E context menu") {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();

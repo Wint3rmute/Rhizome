@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { VIEW_LAYOUT_DIR } from "../routes/projects/[id]/modeling/persistence";
+import { VIEW_LAYOUT_DIR } from "../routes/projects/[namespace]/[project]/modeling/persistence";
 import { InMemoryProjectStore } from "../vfs/vfsStore";
 import { openProjectFs, type ProjectFs } from "../vfs/fs";
 import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";

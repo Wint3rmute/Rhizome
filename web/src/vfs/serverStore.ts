@@ -1,0 +1,694 @@
+// The `ProjectStore` over rhizome-server's per-project API (folder mode,
+// proposal 0007). Nothing is loaded up front: `GET /api/projects` lists the
+// projects without their files, and a project's tree is fetched from
+// `GET /api/projects/{namespace}/{slug}/files` the first time something reads
+// it, then kept for the page's lifetime like the browser store keeps its blob.
+//
+// Inside a project everything works as in the browser store: the same pure
+// operations (./operations) run on a snapshot holding just that project, and
+// a mutation that changes the project's file set saves it with one
+// `PUT .../files`, compare-and-swapped against a version read just before
+// (`GET .../state`). A refused write (409: someone else holds the lock, or the
+// project moved on) rejects the mutation and drops the snapshot, so the next
+// read starts from the server's truth.
+//
+// Renaming and deleting are one request each (`PATCH` and `DELETE` on the
+// project): the server moves a renamed project's directory as a whole, so its
+// files keep their history and nothing is written twice.
+//
+// Every request names the tab and the display name (../collab/identity); the
+// server's session cookie rides along on its own.
+import * as ops from "./operations";
+import { emptyVfsData, type VfsData } from "./operations";
+import type { ProjectStore } from "./store";
+import {
+  type FsDirectory,
+  type FsFile,
+  type FsNode,
+  type Project,
+  ProjectSchema,
+} from "./types";
+import { generateId } from "./ids";
+import { projectFiles } from "./tree";
+import {
+  DuplicateProjectError,
+  InvalidProjectNameError,
+  projectSlug,
+} from "./slug";
+import { localProjectId, projectParams } from "./projectId";
+import { isUnloading, KEEPALIVE_LIMIT_BYTES } from "./unloading";
+import { type FetchLike, statusError } from "./vfsStore";
+import { identityHeaders } from "../collab/identity";
+
+/** One file or directory as the server lists it (`content` absent: a directory). */
+interface ServerFile {
+  path: string;
+  content?: string;
+  updatedAt?: string;
+}
+
+/** A project's snapshot, and its file set as the server last stored it. */
+interface LoadedProject {
+  data: VfsData;
+  /** `projectFiles` of the stored tree, as canonical JSON. */
+  stored: string;
+}
+
+/** Options for `ServerProjectStore`; every one has a browser default. */
+export interface ServerProjectStoreOptions {
+  now?: () => string;
+  fetch?: FetchLike;
+  newId?: () => string;
+  /** The identity headers sent with every request (tab and display name). */
+  headers?: () => Record<string, string>;
+  /** Called with the byte size of every project tree the store saves. */
+  onPersisted?: (bytes: number) => void;
+}
+
+/**
+ * The body of a failed response, trimmed: server messages are short plain
+ * text or JSON, error pages can be long HTML.
+ */
+async function responseDetail(response: Response): Promise<string> {
+  try {
+    const text = (await response.text()).trim();
+    return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+  } catch {
+    return "";
+  }
+}
+
+/** Reads a JSON body, or null when it is not JSON. */
+async function responseJson(response: Response): Promise<unknown> {
+  try {
+    return (await response.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** A project as the API describes it, or null for anything else. */
+function parseProject(raw: unknown): Project | null {
+  const result = ProjectSchema.safeParse(raw);
+  return result.success ? result.data : null;
+}
+
+/** The files of a `GET .../files` answer, dropping malformed entries. */
+function parseFiles(raw: unknown): ServerFile[] {
+  if (!Array.isArray(raw)) return [];
+  const files: ServerFile[] = [];
+  for (const entry of raw as unknown[]) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { path, content, updatedAt } = entry as Record<string, unknown>;
+    if (typeof path !== "string" || path === "") continue;
+    files.push({
+      path,
+      ...(typeof content === "string" ? { content } : {}),
+      ...(typeof updatedAt === "string" ? { updatedAt } : {}),
+    });
+  }
+  return files;
+}
+
+/**
+ * The nodes of a project tree. A node's id is the project id plus its path,
+ * unique across the store like every node id (see ./types); parents the
+ * listing leaves out are added as directories.
+ */
+function nodesOf(project: Project, files: ServerFile[]): FsNode[] {
+  const nodes: FsNode[] = [];
+  const seen = new Set<string>();
+  const idOf = (path: string): string => `${project.id}/${path}`;
+  const add = (path: string, file: ServerFile | null): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const slash = path.lastIndexOf("/");
+    const parentPath = slash === -1 ? null : path.slice(0, slash);
+    if (parentPath !== null) add(parentPath, null);
+    const base = {
+      id: idOf(path),
+      projectId: project.id,
+      parentId: parentPath === null ? null : idOf(parentPath),
+      name: slash === -1 ? path : path.slice(slash + 1),
+    };
+    if (file?.content === undefined) {
+      nodes.push({ ...base, kind: "directory" });
+    } else {
+      nodes.push({
+        ...base,
+        kind: "file",
+        content: file.content,
+        revision: 0,
+        updatedAt: file.updatedAt ?? project.updatedAt,
+      });
+    }
+  };
+  // Files first: a path listed as a file must not be shadowed by the
+  // directory a deeper entry would otherwise add for it.
+  for (const file of files)
+    if (file.content !== undefined) add(file.path, file);
+  for (const file of files) add(file.path, file);
+  return nodes;
+}
+
+/** The canonical file set of `projectId` in `data`. */
+function filesJson(projectId: string, data: VfsData): string {
+  return JSON.stringify(projectFiles(projectId, data.nodes));
+}
+
+/** The `ProjectStore` of folder mode. See the top of this file. */
+export class ServerProjectStore implements ProjectStore {
+  private readonly origin: string;
+  private readonly fetchImpl: FetchLike;
+  private readonly now: () => string;
+  private readonly newId: () => string;
+  private readonly headers: () => Record<string, string>;
+  private readonly onPersisted: ((bytes: number) => void) | undefined;
+
+  // The project list, fetched on first use and kept up to date by this
+  // store's own creates, renames, deletes and saves.
+  private list: Map<string, Project> | null = null;
+  private pendingList: Promise<Map<string, Project>> | null = null;
+  // Loaded projects, and the loads in flight (so concurrent first reads of
+  // one project share one request).
+  private readonly loaded = new Map<string, LoadedProject>();
+  private readonly pendingLoads = new Map<
+    string,
+    Promise<LoadedProject | null>
+  >();
+  // Projects created here that the server does not know yet: nothing has
+  // been saved for them, so there is nothing to read back.
+  private readonly unsaved = new Map<string, Project>();
+  // Projects created or renamed in this page, as this page knows them. They
+  // are listed even while the server does not list them (it lists a project
+  // once it holds `main.hcl`), and under the name typed here: folder mode
+  // names a project after its directory, so a fresh one would otherwise show
+  // its slug until the page reloads.
+  private readonly local = new Map<string, Project>();
+  // Mutations run one at a time, each starting from the state the previous
+  // one left (see VfsProjectStore).
+  private writeChain: Promise<unknown> = Promise.resolve();
+  // Bumped by invalidate(): a read that started before it must not refill
+  // the caches with what the invalidation just discarded.
+  private epoch = 0;
+
+  constructor(baseUrl: string, opts: ServerProjectStoreOptions = {}) {
+    this.origin = baseUrl.replace(/\/+$/, "");
+    this.fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
+    this.now = opts.now ?? (() => new Date().toISOString());
+    this.newId = opts.newId ?? generateId;
+    this.headers = opts.headers ?? identityHeaders;
+    this.onPersisted = opts.onPersisted;
+  }
+
+  /** `/api/projects/<namespace>/<slug>`, each part encoded. */
+  private projectUrl(projectId: string): string {
+    const { namespace, project } = projectParams(projectId);
+    return `${this.origin}/api/projects/${encodeURIComponent(namespace)}/${encodeURIComponent(project)}`;
+  }
+
+  /** A failed request as an Error carrying its status and the server's reason. */
+  private async httpError(
+    what: string,
+    response: Response,
+    projectId: string | null,
+  ): Promise<Error> {
+    const detail = await responseDetail(response);
+    const message = detail
+      ? `${what}: HTTP ${String(response.status)} – ${detail}`
+      : `${what}: HTTP ${String(response.status)}`;
+    // Forwarded to Sentry Logs in prod (see hooks.client.ts): lock and
+    // version refusals are otherwise only visible as toasts.
+    console.error(
+      projectId === null ? message : `${message} for project "${projectId}"`,
+      { projectId, status: response.status, detail },
+    );
+    return statusError(message, response.status);
+  }
+
+  /** Queues `task` behind every mutation still running. */
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    // An unloading page cannot wait for the write in flight: that one is a
+    // two-step fetch the unload cancels, and everything queued behind it
+    // would be lost with it. The cache already holds its change, so the
+    // last mutation derives from it directly.
+    const after = isUnloading() ? Promise.resolve() : this.writeChain;
+    const result = after.then(task);
+    // Keep the queue alive when this one rejects.
+    this.writeChain = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  // ── Reads ────────────────────────────────────────────────────────────────
+
+  private async loadList(): Promise<Map<string, Project>> {
+    if (this.list !== null) return this.list;
+    const epoch = this.epoch;
+    this.pendingList ??= this.fetchList();
+    const pending = this.pendingList;
+    try {
+      const list = await pending;
+      if (this.epoch !== epoch) return list;
+      this.list ??= list;
+      return this.list;
+    } finally {
+      if (this.pendingList === pending) this.pendingList = null;
+    }
+  }
+
+  private async fetchList(): Promise<Map<string, Project>> {
+    const response = await this.fetchImpl(`${this.origin}/api/projects`, {
+      headers: this.headers(),
+    });
+    if (!response.ok) {
+      throw await this.httpError("Project list fetch failed", response, null);
+    }
+    const body = (await responseJson(response)) as {
+      projects?: unknown;
+    } | null;
+    const list = new Map<string, Project>();
+    const projects: unknown[] = Array.isArray(body?.projects)
+      ? (body.projects as unknown[])
+      : [];
+    for (const raw of projects) {
+      const project = parseProject(raw);
+      if (project !== null) list.set(project.id, project);
+    }
+    return list;
+  }
+
+  /** The project's snapshot, loaded on first use; null when it does not exist. */
+  private async load(projectId: string): Promise<LoadedProject | null> {
+    const cached = this.loaded.get(projectId);
+    if (cached !== undefined) return cached;
+    const unsaved = this.unsaved.get(projectId);
+    if (unsaved !== undefined) {
+      const fresh: LoadedProject = {
+        data: { version: 1, projects: [unsaved], nodes: [] },
+        stored: "[]",
+      };
+      this.loaded.set(projectId, fresh);
+      return fresh;
+    }
+    const epoch = this.epoch;
+    let pending = this.pendingLoads.get(projectId);
+    if (pending === undefined) {
+      pending = this.fetchProject(projectId);
+      this.pendingLoads.set(projectId, pending);
+    }
+    try {
+      const loaded = await pending;
+      if (loaded === null || this.epoch !== epoch) return loaded;
+      // Whoever settles first caches it; the rest share that one.
+      const existing = this.loaded.get(projectId);
+      if (existing !== undefined) return existing;
+      this.loaded.set(projectId, loaded);
+      return loaded;
+    } finally {
+      if (this.pendingLoads.get(projectId) === pending) {
+        this.pendingLoads.delete(projectId);
+      }
+    }
+  }
+
+  private async fetchProject(projectId: string): Promise<LoadedProject | null> {
+    const response = await this.fetchImpl(
+      `${this.projectUrl(projectId)}/files`,
+      { headers: this.headers() },
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw await this.httpError("Project fetch failed", response, projectId);
+    }
+    const body = (await responseJson(response)) as {
+      project?: unknown;
+      files?: unknown;
+    } | null;
+    const listed = parseProject(body?.project);
+    const now = this.now();
+    const project =
+      this.local.get(projectId) ??
+      (listed?.id === projectId
+        ? listed
+        : { id: projectId, name: projectId, createdAt: now, updatedAt: now });
+    const data: VfsData = {
+      version: 1,
+      projects: [project],
+      nodes: nodesOf(project, parseFiles(body?.files)),
+    };
+    return { data, stored: filesJson(projectId, data) };
+  }
+
+  async listProjects(): Promise<Project[]> {
+    const projects = new Map(await this.loadList());
+    for (const project of this.local.values())
+      projects.set(project.id, project);
+    return [...projects.values()];
+  }
+
+  async listNodes(projectId: string): Promise<FsNode[]> {
+    const loaded = await this.load(projectId);
+    return loaded === null ? [] : ops.listNodes(loaded.data, projectId);
+  }
+
+  /**
+   * Drops everything read from the server, so the next read starts from its
+   * truth again (a collaborator's edit observed by polling). Projects
+   * created here and not saved yet stay: the server has nothing to re-read.
+   */
+  invalidate(): void {
+    this.list = null;
+    this.pendingList = null;
+    for (const id of [...this.loaded.keys()]) {
+      if (!this.unsaved.has(id)) this.loaded.delete(id);
+    }
+    this.pendingLoads.clear();
+    this.epoch += 1;
+  }
+
+  // ── Saving ───────────────────────────────────────────────────────────────
+
+  /** The project's current version, or null when the server has none yet. */
+  private async projectVersion(projectId: string): Promise<string | null> {
+    // Null when the server does not know the project yet (creation skips
+    // the version check); anything else failing rejects the write rather
+    // than writing blind.
+    const response = await this.fetchImpl(
+      `${this.projectUrl(projectId)}/state`,
+      { headers: this.headers() },
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw await this.httpError(
+        "Project version fetch failed",
+        response,
+        projectId,
+      );
+    }
+    const state = (await responseJson(response)) as {
+      version?: unknown;
+    } | null;
+    return typeof state?.version === "string" ? state.version : null;
+  }
+
+  private async putProject(projectId: string, files: string): Promise<void> {
+    // While the page is unloading there is no time for the version fetch:
+    // its answer would arrive in a document that no longer runs. The write
+    // goes out as one `keepalive` request instead, which the browser
+    // finishes after the page is gone. It carries no base version, only the
+    // project lock guards it: a version read earlier may already be stale
+    // because of a write of ours still in flight.
+    const leaving = isUnloading();
+    const baseVersion = leaving ? null : await this.projectVersion(projectId);
+    const parsed = JSON.parse(files) as unknown;
+    const body = JSON.stringify(
+      baseVersion === null
+        ? { files: parsed }
+        : { files: parsed, base_version: baseVersion },
+    );
+    const response = await this.fetchImpl(
+      `${this.projectUrl(projectId)}/files`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...this.headers() },
+        body,
+        ...(leaving && body.length < KEEPALIVE_LIMIT_BYTES
+          ? { keepalive: true }
+          : {}),
+      },
+    );
+    if (!response.ok) {
+      throw await this.httpError("Project save failed", response, projectId);
+    }
+    this.onPersisted?.(new TextEncoder().encode(files).length);
+  }
+
+  /**
+   * Runs `op` on the project's snapshot and saves the project when its file
+   * set changed. A refused save drops the snapshot: the server never took
+   * that state, so the next read starts from the truth. A save that never
+   * got an answer (`fetch` rejects with a TypeError: offline, or the page is
+   * unloading) keeps it, since nothing says it is wrong, and the next
+   * mutation saves it again.
+   */
+  private mutateProject<T>(
+    projectId: string,
+    op: (data: VfsData) => { data: VfsData; value: T },
+  ): Promise<T> {
+    return this.enqueue(async () => {
+      const loaded = (await this.load(projectId)) ?? {
+        data: emptyVfsData(),
+        stored: "[]",
+      };
+      const { data, value } = op(loaded.data); // throws for unknown projects
+      const next: LoadedProject = { data, stored: loaded.stored };
+      this.loaded.set(projectId, next);
+      const files = filesJson(projectId, data);
+      if (files !== loaded.stored) {
+        try {
+          await this.putProject(projectId, files);
+        } catch (error) {
+          if (!(error instanceof TypeError)) this.loaded.delete(projectId);
+          throw error;
+        }
+        next.stored = files;
+        this.unsaved.delete(projectId);
+      }
+      const project = data.projects.find((p) => p.id === projectId);
+      if (project !== undefined) {
+        if (this.local.has(projectId)) this.local.set(projectId, project);
+        if (this.list?.has(projectId) === true) {
+          this.list.set(projectId, project);
+        }
+      }
+      return value;
+    });
+  }
+
+  // ── Projects ─────────────────────────────────────────────────────────────
+
+  /** Whether the server holds a project at `projectId`. */
+  private async existsOnServer(projectId: string): Promise<boolean> {
+    const response = await this.fetchImpl(this.projectUrl(projectId), {
+      headers: this.headers(),
+    });
+    if (response.status === 404) return false;
+    if (!response.ok) {
+      throw await this.httpError("Project lookup failed", response, projectId);
+    }
+    return true;
+  }
+
+  // Creating and deleting a project announce themselves on the console, as
+  // in VfsProjectStore: those are the moments where the user's data changes
+  // shape.
+  async createProject(name: string): Promise<Project> {
+    const project = await this.enqueue(async () => {
+      const slug = projectSlug(name); // throws InvalidProjectNameError
+      const id = localProjectId(slug);
+      if (this.local.has(id) || (await this.existsOnServer(id))) {
+        throw new DuplicateProjectError(slug, name);
+      }
+      const now = this.now();
+      const created: Project = { id, name, createdAt: now, updatedAt: now };
+      this.unsaved.set(id, created);
+      this.local.set(id, created);
+      this.loaded.set(id, {
+        data: { version: 1, projects: [created], nodes: [] },
+        stored: "[]",
+      });
+      return created;
+    });
+    console.log(
+      `ServerProjectStore: created project "${project.name}" (${project.id})`,
+    );
+    return project;
+  }
+
+  renameProject(id: string, name: string): Promise<Project> {
+    return this.enqueue(async () => {
+      const slug = projectSlug(name); // throws InvalidProjectNameError
+      const unsaved = this.unsaved.get(id);
+      const renamed =
+        unsaved === undefined
+          ? await this.renameOnServer(id, name, slug)
+          : await this.renameUnsaved(unsaved, name, slug);
+      this.moveCaches(id, renamed);
+      return renamed;
+    });
+  }
+
+  /** `PATCH`es the project: the server moves its directory to the new slug. */
+  private async renameOnServer(
+    id: string,
+    name: string,
+    slug: string,
+  ): Promise<Project> {
+    const response = await this.fetchImpl(this.projectUrl(id), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...this.headers() },
+      body: JSON.stringify({ name }),
+    });
+    if (response.status === 409) {
+      const body = (await responseJson(response.clone())) as {
+        exists?: unknown;
+      } | null;
+      if (typeof body?.exists === "string") {
+        throw new DuplicateProjectError(slug, name);
+      }
+    }
+    if (response.status === 400) throw new InvalidProjectNameError(name);
+    if (response.status === 404) throw new Error(`No project with id "${id}"`);
+    if (!response.ok) {
+      throw await this.httpError("Project rename failed", response, id);
+    }
+    const project = parseProject(await responseJson(response));
+    if (project === null) throw new Error("Project rename: malformed answer");
+    return { ...project, name };
+  }
+
+  /** Renames a project the server has not seen yet, here only. */
+  private async renameUnsaved(
+    project: Project,
+    name: string,
+    slug: string,
+  ): Promise<Project> {
+    const id = `${projectParams(project.id).namespace}/${slug}`;
+    const taken =
+      id !== project.id &&
+      (this.local.has(id) || (await this.existsOnServer(id)));
+    if (taken) throw new DuplicateProjectError(slug, name);
+    this.unsaved.delete(project.id);
+    const renamed: Project = { ...project, id, name, updatedAt: this.now() };
+    this.unsaved.set(id, renamed);
+    return renamed;
+  }
+
+  /** Re-keys everything held for `oldId` to `renamed`. */
+  private moveCaches(oldId: string, renamed: Project): void {
+    const loaded = this.loaded.get(oldId);
+    this.loaded.delete(oldId);
+    if (loaded !== undefined) {
+      this.loaded.set(renamed.id, {
+        data: {
+          ...loaded.data,
+          projects: [renamed],
+          nodes: loaded.data.nodes.map((node) => ({
+            ...node,
+            projectId: renamed.id,
+          })),
+        },
+        stored: loaded.stored,
+      });
+    }
+    this.local.delete(oldId);
+    this.local.set(renamed.id, renamed);
+    this.list?.delete(oldId);
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    const name = await this.enqueue(async () => {
+      const known =
+        this.local.get(id) ??
+        this.loaded.get(id)?.data.projects[0] ??
+        this.list?.get(id);
+      if (!this.unsaved.has(id)) {
+        const response = await this.fetchImpl(this.projectUrl(id), {
+          method: "DELETE",
+          headers: this.headers(),
+        });
+        if (response.status === 404) {
+          throw new Error(`No project with id "${id}"`);
+        }
+        if (!response.ok) {
+          throw await this.httpError("Project delete failed", response, id);
+        }
+      }
+      this.unsaved.delete(id);
+      this.loaded.delete(id);
+      this.local.delete(id);
+      this.list?.delete(id);
+      return known?.name ?? id;
+    });
+    console.log(`ServerProjectStore: deleted project "${name}" (${id})`);
+  }
+
+  // ── Files ────────────────────────────────────────────────────────────────
+
+  createFile(
+    projectId: string,
+    parentId: string | null,
+    name: string,
+    content: string,
+  ): Promise<FsFile> {
+    return this.mutateProject(projectId, (data) => {
+      const result = ops.createFile(
+        data,
+        this.newId(),
+        projectId,
+        parentId,
+        name,
+        content,
+        this.now(),
+      );
+      return { data: result.data, value: result.file };
+    });
+  }
+
+  createDirectory(
+    projectId: string,
+    parentId: string | null,
+    name: string,
+  ): Promise<FsDirectory> {
+    return this.mutateProject(projectId, (data) => {
+      const result = ops.createDirectory(
+        data,
+        this.newId(),
+        projectId,
+        parentId,
+        name,
+        this.now(),
+      );
+      return { data: result.data, value: result.directory };
+    });
+  }
+
+  updateFileContent(
+    projectId: string,
+    fileId: string,
+    content: string,
+  ): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.updateFileContent(data, projectId, fileId, content, this.now()),
+      value: undefined,
+    }));
+  }
+
+  renameNode(projectId: string, nodeId: string, name: string): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.renameNode(data, projectId, nodeId, name, this.now()),
+      value: undefined,
+    }));
+  }
+
+  moveNode(
+    projectId: string,
+    nodeId: string,
+    newParentId: string | null,
+  ): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.moveNode(data, projectId, nodeId, newParentId, this.now()),
+      value: undefined,
+    }));
+  }
+
+  deleteNode(projectId: string, nodeId: string): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.deleteNode(data, projectId, nodeId, this.now()),
+      value: undefined,
+    }));
+  }
+}

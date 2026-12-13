@@ -62,10 +62,11 @@ export async function offAppDialog(page: Page): Promise<void> {
   await page.removeLocatorHandler(appDialog(page));
 }
 
-function projectIdFromUrl(page: Page): string {
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
-  return id;
+/** The id of the project the page shows: `<namespace>/<slug>` from its URL. */
+export function projectIdFromUrl(page: Page): string {
+  const [namespace, slug] = new URL(page.url()).pathname.split("/").slice(2, 4);
+  if (!namespace || !slug) throw new Error("project id missing from URL");
+  return `${namespace}/${slug}`;
 }
 
 export async function createNewProject(
@@ -122,43 +123,58 @@ export async function expectInViewport(target: Locator): Promise<void> {
     .toEqual({ left: true, top: true, right: true, bottom: true });
 }
 
-interface VfsNode {
-  id: string;
-  projectId: string;
-  parentId: string | null;
-  name: string;
-  kind: string;
+/** One entry of a project tree as the server lists it (no content: a directory). */
+interface StoredEntry {
+  path: string;
   content?: string;
 }
 
-/** The server's whole VFS: every project and node. */
-async function loadVfs(page: Page): Promise<VfsNode[]> {
-  const response = await page.request.get("/api/vfs");
+/** The ids of every project the server lists. */
+async function storedProjectIds(page: Page): Promise<string[]> {
+  const response = await page.request.get("/api/projects");
   expect(response.ok()).toBe(true);
-  return ((await response.json()) as { nodes: VfsNode[] }).nodes;
+  const body = (await response.json()) as { projects: { id: string }[] };
+  return body.projects.map((project) => project.id);
 }
 
-function pathOf(nodes: VfsNode[], node: VfsNode): string {
-  const parts = [node.name];
-  let parent = node.parentId;
-  while (parent !== null) {
-    const found = nodes.find((n) => n.id === parent);
-    if (found === undefined) break;
-    parts.unshift(found.name);
-    parent = found.parentId;
-  }
-  return parts.join("/");
+/** One project's tree on the server. */
+async function storedTree(page: Page, id: string): Promise<StoredEntry[]> {
+  const response = await page.request.get(`/api/projects/${id}/files`);
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { files: StoredEntry[] }).files;
 }
 
 /** Every file on the server, keyed by its project-relative path. */
 export async function storedFiles(page: Page): Promise<Record<string, string>> {
-  const nodes = await loadVfs(page);
   const files: Record<string, string> = {};
-  for (const node of nodes) {
-    if (node.kind !== "file") continue;
-    files[pathOf(nodes, node)] = node.content ?? "";
+  for (const id of await storedProjectIds(page)) {
+    for (const entry of await storedTree(page, id)) {
+      if (entry.content !== undefined) files[entry.path] = entry.content;
+    }
   }
   return files;
+}
+
+/**
+ * The headers the page's own tab sends (its tab id and display name). With
+ * the page's session cookie, which `page.request` shares, a request with
+ * them acts as the page itself — the holder of the lock it took.
+ */
+async function pageIdentity(page: Page): Promise<Record<string, string>> {
+  const { tab, name } = await page.evaluate(() => {
+    try {
+      return {
+        tab: window.sessionStorage.getItem("rhizome-tab"),
+        name: window.localStorage.getItem("rhizome-username"),
+      };
+    } catch {
+      return { tab: null, name: null };
+    }
+  });
+  return {
+    "x-rhizome-tab": tab ?? "e2e",
+    "x-rhizome-name": encodeURIComponent(name ?? "e2e"),
+  };
 }
 
 /**
@@ -181,7 +197,7 @@ export async function waitForStored(
 }
 
 /**
- * Rewrites one project's files on the server, as the page's own user (who
+ * Rewrites one project's files on the server, as the page's own tab (which
  * holds its lock), before the page reloads them. `projectId` null picks the
  * only project. `edit` gets path -> content (null for a directory).
  */
@@ -190,23 +206,15 @@ export async function editProjectFiles(
   projectId: string | null,
   edit: (files: Map<string, string | null>) => void,
 ): Promise<void> {
-  const nodes = await loadVfs(page);
-  const id = projectId ?? nodes[0]?.projectId;
+  const id = projectId ?? (await storedProjectIds(page))[0];
   if (id === undefined) throw new Error("no project on the server");
   const files = new Map<string, string | null>();
-  for (const node of nodes) {
-    if (node.projectId !== id) continue;
-    files.set(
-      pathOf(nodes, node),
-      node.kind === "file" ? (node.content ?? "") : null,
-    );
+  for (const entry of await storedTree(page, id)) {
+    files.set(entry.path, entry.content ?? null);
   }
   edit(files);
-  const user = await page.evaluate(() =>
-    window.localStorage.getItem("rhizome-username"),
-  );
   const response = await page.request.put(`/api/projects/${id}/files`, {
-    headers: { "x-rhizome-user": user ?? "e2e" },
+    headers: await pageIdentity(page),
     data: {
       files: [...files].map(([path, content]) =>
         content === null ? { path } : { path, content },
