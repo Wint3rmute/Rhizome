@@ -112,6 +112,11 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     fullPage: true,
     hide: scrollingBackdrop,
   },
+  // Only the opened trash panel: the rest of the page is the list above.
+  "pages-projects--with-trash": {
+    themes: BOTH,
+    target: '[data-testid="trash"]',
+  },
 };
 
 const componentTargets: readonly [RegExp, string][] = [

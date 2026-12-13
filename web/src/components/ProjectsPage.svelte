@@ -14,7 +14,11 @@
     openProject,
     tryProjectChange,
   } from "./projectActions";
+  import TrashPanel from "./TrashPanel.svelte";
   import { projectStore } from "../ProjectState.svelte";
+  import { currentInstance } from "../instance";
+  import { toastState } from "../ToastState.svelte";
+  import { TrashClient, type TrashedProject } from "../vfs/trash";
   import type { Project } from "../vfs/types";
   import type { BuildInfo as BuildInfoData } from "../buildInfo";
 
@@ -37,6 +41,9 @@
     // Build info for the footer. Absent means "uncontrolled": the BuildInfo
     // component fetches it from the server itself. Stories inject a fixture.
     buildInfo?: BuildInfoData | null;
+    // The trash (database mode). `null` (or absent) means "uncontrolled":
+    // read from the server when it keeps one. Stories inject a fixture.
+    trash?: TrashedProject[] | null;
   }
 
   let {
@@ -44,7 +51,15 @@
     loading = null,
     tipIndex = null,
     buildInfo,
+    trash = null,
   }: Props = $props();
+
+  // Only database mode keeps deleted projects: folder mode removes the
+  // directory and browser-only mode the stored project.
+  const hasTrash = currentInstance()?.mode === "database";
+  const trashClient = new TrashClient();
+  let localTrash = $state<TrashedProject[]>([]);
+  let effectiveTrash = $derived(trash ?? localTrash);
 
   let localProjects = $state<Project[]>([]);
   let localLoading = $state(true);
@@ -55,7 +70,38 @@
 
   async function refresh() {
     localProjects = await listProjectsByRecency();
+    if (hasTrash) localTrash = await trashClient.list();
     localLoading = false;
+  }
+
+  /** Runs one trash request, reporting a failure as a toast, then reloads. */
+  async function changeTrash(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (error) {
+      toastState.show(
+        error instanceof Error ? error.message : String(error),
+        "error",
+      );
+    }
+    // The restored project is back in the list: drop the cached one.
+    projectStore.invalidate();
+    await refresh();
+  }
+
+  async function restoreProject(project: TrashedProject) {
+    await changeTrash(() => trashClient.restore(project.id));
+  }
+
+  async function deleteForGood(project: TrashedProject) {
+    const confirmed = await dialogState.confirm({
+      title: "Delete for good",
+      message: `Delete "${project.name}" and its whole history for good? This can't be undone.`,
+      confirmLabel: "Delete for good",
+      danger: true,
+    });
+    if (!confirmed) return;
+    await changeTrash(() => trashClient.deleteForGood(project.id));
   }
 
   $effect(() => {
@@ -82,7 +128,9 @@
   async function deleteProject(project: Project) {
     const confirmed = await dialogState.confirm({
       title: "Delete project",
-      message: `Delete "${project.name}"? This can't be undone.`,
+      message: hasTrash
+        ? `Move "${project.name}" to the trash? You can restore it from there.`
+        : `Delete "${project.name}"? This can't be undone.`,
       confirmLabel: "Delete project",
       danger: true,
     });
@@ -189,6 +237,14 @@
                 </li>
               {/each}
             </ul>
+
+            {#if effectiveTrash.length > 0}
+              <TrashPanel
+                projects={effectiveTrash}
+                onRestore={restoreProject}
+                onDeleteForGood={deleteForGood}
+              />
+            {/if}
 
             <!-- mt-auto pushes the divider + tips to the bottom of the
                    full-height card, so on short lists the panel rests at the

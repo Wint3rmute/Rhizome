@@ -430,8 +430,8 @@ after `node:fs/promises`) is the only thing pages use; the id-based
 `ProjectStore` beneath it is an implementation detail.
 
 A project's id is its address, `<namespace>/<slug>` (`vfs/projectId`), and
-every project page lives under `/projects/<namespace>/<slug>/…`. Browser-only
-and folder modes have no owners, so all their projects are in `local`
+every project page lives under `/projects/<namespace>/<slug>/…`. There are no
+owners yet, so every project is in `local`
 (`/projects/local/drone/modeling`). Ids saved before namespaces existed are
 read as `local/<slug>`.
 
@@ -440,13 +440,17 @@ At start-up the app asks `GET /api/instance` which mode it runs in. No answer
 
 - **Browser-only**: one JSON document in `localStorage` under
   `rhizome:vfs:v1`.
-- **Server** (`rhizome web --folder <dir>`): nothing is loaded up front.
-  `GET /api/projects` lists the projects, and a project's files are fetched
-  when it is opened (`GET /api/projects/{namespace}/{slug}/files`). Each change
-  saves that one project through `PUT .../files`
-  (`{ base_version?, files: [{ path, content? }] }`, paths project-relative).
+- **Server** (`rhizome web`, database mode, or `rhizome web --folder <dir>`):
+  nothing is loaded up front. `GET /api/projects` lists the projects, and a
+  project's files are fetched when it is opened
+  (`GET /api/projects/{namespace}/{slug}/files`). Each change saves that one
+  project through `PUT .../files`
+  (`{ base_revision?, files: [{ path, content? }] }`, paths project-relative).
   A rename is one `PATCH` of the project (`{ name }`), which moves it to the
-  new slug, and `DELETE` removes it. Every write takes the project's lock first
+  new slug, and `DELETE` removes it: to the trash in database mode, where the
+  projects page lists it (`vfs/trash.ts`, `TrashPanel`) with Restore and
+  Delete for good, and for good in folder mode. A trashed project keeps its
+  address, so creating or renaming onto it is refused. Every write takes the project's lock first
   (free projects auto-acquire; held elsewhere the write is refused), so one
   tab cannot overwrite or delete another tab's projects. A project created in
   the page reaches the server with its first save. The server's API is in

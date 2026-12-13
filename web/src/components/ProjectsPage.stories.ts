@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import type { Project } from "../vfs/types";
 import AppContentShell from "./AppContentShell.svelte";
 import ProjectsPage from "./ProjectsPage.svelte";
@@ -135,5 +135,32 @@ export const MobileHeaderStacks: Story = {
     await expect(newProject.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       heading.getBoundingClientRect().bottom,
     );
+  },
+};
+
+// Database mode keeps deleted projects in a trash under the list, where they
+// can be restored or deleted for good. Opened, so the entries show.
+export const WithTrash: Story = {
+  args: {
+    projects: projects.slice(0, 1),
+    buildInfo: { git_sha: "07265fb" },
+    trash: [
+      {
+        ...sampleProject("local/rover", "rover", "2026-03-01T08:00:00.000Z"),
+        deletedAt: "2026-03-09T16:45:00.000Z",
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trash = within(canvas.getByTestId("trash"));
+    await userEvent.click(trash.getByText("Trash (1)"));
+    await expect(trash.getByText("rover")).toBeVisible();
+    await expect(
+      trash.getByRole("button", { name: "Restore" }),
+    ).toBeInTheDocument();
+    await expect(
+      trash.getByRole("button", { name: "Delete for good" }),
+    ).toBeInTheDocument();
   },
 };
