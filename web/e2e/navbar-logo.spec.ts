@@ -18,7 +18,9 @@ test("the brand link leaves an open project for the projects list", async ({
 
   await page.getByRole("link", { name: "Rhizome", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/?$/);
-  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Projects", exact: true }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
