@@ -66,7 +66,7 @@ test("Ctrl-K offers the commands and the files in one list", async ({
     palette.getByRole("option", { name: /go to inventory/i }),
   ).toBeVisible();
   await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
-  await expect(options(page, "views/main.hcl")).toHaveCount(1);
+  await expect(options(page, "views/quadcopter.hcl")).toHaveCount(1);
   // Both groups are drawn, so the list reads as "both of these" rather
   // than as one list that happens to contain some files.
   await expect(section(page, "Navigate")).toBeVisible();
@@ -129,7 +129,7 @@ test("Inventory offers Go to system rows, and one opens the system", async ({
 
   await openPalette(page);
   const palette = page.getByTestId(PALETTE);
-  // The drone example declares two systems alongside its definitions.
+  // The drone example declares several systems alongside its definitions.
   const row = palette.getByRole("option", {
     name: /^go to system quadcopter\b/i,
   });

@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
 // in the dark theme for contrast while the front stays a light diagram.
 export const SHOTS = [
   ['inventory/flight-controller', 'drone-inventory.png', 'dark'],
-  ['modeling/main.hcl', 'drone-main.png', 'light'],
+  ['modeling/quadcopter.hcl', 'drone-main.png', 'light'],
 ];
 
 export async function captureShots({ url, outdir }) {

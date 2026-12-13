@@ -213,11 +213,11 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "light" });
   await settleThemeEarly(page);
   const id = await createDrone(page, "VRT backgrounds drone 4");
-  await page.goto(`${APP_URL}/projects/${id}/explore?diagram=main.hcl`);
+  await page.goto(`${APP_URL}/projects/${id}/explore?diagram=quadcopter.hcl`);
   const sidebar = page.getByTestId("explore-pane-left");
   await expect(sidebar).toBeVisible();
   await expect(
-    sidebar.getByRole("button", { name: "main.hcl" }),
+    sidebar.getByRole("button", { name: "quadcopter.hcl" }),
   ).toHaveAttribute("aria-current", "true");
   // Cinematic tilt is Explore's whole point over Modeling/Overview: enable
   // it so the capture reads as 3D extruded slabs, not a fourth flat diagram.

@@ -7,15 +7,15 @@ import { createFromExample } from "./helpers";
 test("view stays bound to its system when the model holds several", async ({
   page,
 }) => {
-  // The drone example ships two systems ("quadcopter" and "ground-control")
-  // with views/main.hcl bound to "quadcopter", so the multi-system case
-  // comes from a fixture rather than from a UI action.
+  // The drone example ships several systems ("quadcopter", "ground-control"
+  // and "mission") with views/quadcopter.hcl bound to "quadcopter", so the
+  // multi-system case comes from a fixture rather than from a UI action.
   const id = await createFromExample(
     page,
     /Quadcopter Drone/,
     "E2E system view",
   );
-  await page.goto(`/projects/${id}/modeling/main.hcl`);
+  await page.goto(`/projects/${id}/modeling/quadcopter.hcl`);
 
   const header = page.getByTestId("diagram-system-label");
   await expect(header).toContainText("System: quadcopter");

@@ -310,10 +310,12 @@ mod tests {
         let (model, _) = resolve(raw).expect("drone should resolve");
         let report = score(&model);
 
-        // Components: ground-station-pc is incomplete (non-leaf, no children)
+        // Components: ground-station-pc is incomplete (non-leaf, no children):
+        // its definition plus every placed instance of it, which now include
+        // the ground station in the mission system.
         // All others should be complete (leaf with full_name or non-leaf with complete children)
         assert_eq!(
-            report.components.incomplete, 2,
+            report.components.incomplete, 4,
             "drone components incomplete"
         );
         assert!(report.components.total() >= 13, "drone components total");
