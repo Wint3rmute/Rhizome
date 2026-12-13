@@ -539,6 +539,88 @@ system "home" {
     expect(content).toContain('instance "sensor"');
   });
 
+  it("create_component gives the new definition every attribute it is sent", async () => {
+    // Regression: only leaf, tags and ports arrived; the full name, icon,
+    // color, border and font set in the creation modal were dropped.
+    const fs = memoryFs();
+    const recorded: ModelAction[] = [];
+    const unsubscribe = subscribeToMutations((action) => {
+      recorded.push(action);
+    });
+    try {
+      const result = await applyModelMutation(fs, "main.hcl", "", {
+        kind: "create_component",
+        label: "sensor",
+        leaf: true,
+        full_name: "Inertial sensor",
+        icon: "badge-minus",
+        color: "teal",
+        border: "dashed",
+        font: "bold",
+        tags: ["imu"],
+        ports: [{ label: "bus", role: "provider", protocol: "spi" }],
+      });
+      expect(result.applied).toBe(true);
+    } finally {
+      unsubscribe();
+    }
+    const content = fs.store.get("main.hcl") ?? "";
+    for (const line of [
+      'full_name = "Inertial sensor"',
+      'icon        = "badge-minus"',
+      'color       = "teal"',
+      'border      = "dashed"',
+      'font        = "bold"',
+      'tags        = ["imu"]',
+      'port "bus"',
+    ]) {
+      expect(content).toContain(line);
+    }
+    // Logged as written, so replaying the action log recreates it.
+    expect(recorded).toContainEqual(
+      expect.objectContaining({
+        op: "add_component_definition",
+        label: "sensor",
+        full_name: "Inertial sensor",
+        icon: "badge-minus",
+        color: "teal",
+        border: "dashed",
+        font: "bold",
+      }),
+    );
+  });
+
+  it("create_component writes no style for the inspector's explicit defaults", async () => {
+    const fs = memoryFs();
+    const recorded: ModelAction[] = [];
+    const unsubscribe = subscribeToMutations((action) => {
+      recorded.push(action);
+    });
+    try {
+      const result = await applyModelMutation(fs, "main.hcl", "", {
+        kind: "create_component",
+        label: "sensor",
+        full_name: "",
+        icon: undefined,
+        color: "default",
+        border: "solid",
+        font: "unstyled",
+      });
+      expect(result.applied).toBe(true);
+    } finally {
+      unsubscribe();
+    }
+    const content = fs.store.get("main.hcl") ?? "";
+    expect(content).not.toMatch(/icon|color|border|font/);
+    const definition = recorded.find(
+      (action) => action.op === "add_component_definition",
+    );
+    expect(definition).toBeDefined();
+    expect(definition).not.toHaveProperty("color");
+    expect(definition).not.toHaveProperty("border");
+    expect(definition).not.toHaveProperty("font");
+  });
+
   it("create_component under an instance persists in the definition body", async () => {
     const fs = memoryFs();
     let baseline = "";

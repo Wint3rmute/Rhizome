@@ -30,15 +30,19 @@ export interface ModelFileSystem {
   writeFile(path: string, content: string): Promise<void>;
 }
 
+// The attributes a definition is created with: `add_component_definition`'s
+// `options`, and the flat tail of `create_component` (Rust's
+// `DefinitionOptions`). The style values take the inspector's explicit
+// defaults (`"default"`, `"solid"`, `"unstyled"`) and write nothing for them.
 export interface ComponentDefinitionOptions {
-  leaf?: boolean;
-  full_name?: string;
-  tags?: string[];
-  icon?: string;
-  color?: string;
-  border?: "solid" | "dashed" | "dotted";
-  font?: string;
-  ports?: PortData[];
+  leaf?: boolean | undefined;
+  full_name?: string | undefined;
+  tags?: string[] | undefined;
+  icon?: string | undefined;
+  color?: string | undefined;
+  border?: "solid" | "dashed" | "dotted" | undefined;
+  font?: string | undefined;
+  ports?: PortData[] | undefined;
 }
 
 // Declarative model mutations, one per capability the diagram canvas offers. `create_component` / `delete_connection_by_label` are the
@@ -52,16 +56,15 @@ export type ModelMutationOp =
       options?: ComponentDefinitionOptions;
     }
   | { kind: "add_instance"; parentPath: string; label: string; source: string }
-  | {
+  | ({
+      // Without `sourceLabel`, creates a definition with the given
+      // attributes and places an instance of it; with one, places an
+      // instance of that definition and ignores the attributes.
       kind: "create_component";
       label: string;
       parentKey?: string;
       sourceLabel?: string;
-      leaf?: boolean;
-      full_name?: string;
-      tags?: string[];
-      ports?: PortData[];
-    }
+    } & ComponentDefinitionOptions)
   | {
       kind: "reparent_instance";
       sourcePath: string;

@@ -68,6 +68,13 @@ pub enum ModelOp {
     },
     /// UI-level create: definition mode (empty `source_label`) or instance
     /// mode with container fallback (first system, else a fresh system).
+    ///
+    /// In definition mode the new definition takes every attribute of
+    /// [`DefinitionOptions`], sent flat beside the label and spelled as in
+    /// `add_component_definition` options (`full_name`, `icon`, ...). One
+    /// shared struct, so an attribute a definition can be created with
+    /// cannot be missing here. Instance mode ignores them: the body is the
+    /// sourced definition's.
     #[serde(rename = "create_component")]
     #[serde(rename_all = "camelCase")]
     CreateComponent {
@@ -76,14 +83,8 @@ pub enum ModelOp {
         parent_key: String,
         #[serde(default)]
         source_label: String,
-        #[serde(default)]
-        leaf: Option<bool>,
-        #[serde(default)]
-        full_name: Option<String>,
-        #[serde(default)]
-        tags: Option<Vec<String>>,
-        #[serde(default)]
-        ports: Option<Vec<PortJson>>,
+        #[serde(flatten)]
+        definition: DefinitionOptions,
     },
     /// Move a placed instance between containers.
     #[serde(rename = "reparent_instance")]
@@ -403,9 +404,9 @@ pub enum LoggedAction {
     /// A system block was added.
     #[serde(rename = "add_system")]
     AddSystem { label: String, full_name: String },
-    /// A component definition was added.
+    /// A component definition was added. Its fields are spelled as in the
+    /// op's `options` (`full_name`, like `add_system`), not camelCase.
     #[serde(rename = "add_component_definition")]
-    #[serde(rename_all = "camelCase")]
     AddDefinition {
         label: String,
         leaf: bool,
@@ -797,6 +798,16 @@ fn color_from_wire(value: &str) -> Option<String> {
     }
 }
 
+/// A component font from the wire: empty or [`DEFAULT_FONT`] clears it,
+/// anything else is written as given.
+fn font_from_wire(value: &str) -> Option<String> {
+    if value == DEFAULT_FONT {
+        None
+    } else {
+        non_empty(value)
+    }
+}
+
 fn parse_border(value: &str) -> Result<Option<BorderStyle>, MutationError> {
     match value {
         "" | "solid" => Ok(None),
@@ -860,20 +871,14 @@ fn apply_to_raw(raw: &mut RawFile, op: &ModelOp) -> Result<ApplyOutcome, Mutatio
             label,
             parent_key,
             source_label,
-            leaf,
-            full_name,
-            tags,
-            ports,
+            definition,
         } => create_component(
             raw,
             &CreateParams {
                 label,
                 parent_key,
                 source_label,
-                leaf: *leaf,
-                full_name: full_name.clone(),
-                tags: tags.clone(),
-                ports: ports.clone(),
+                definition,
             },
         ),
         ModelOp::ReparentInstance {
@@ -1052,17 +1057,24 @@ fn add_definition(
             ports.push(port_from_json(port)?);
         }
     }
+    // The style sentinels (`"default"`, `"solid"`, `"unstyled"`) mean "none"
+    // here as in `update_component`. The log records what was written, so a
+    // replay does not depend on how the caller spelled "none".
+    let icon = options.icon.as_deref().and_then(non_empty);
+    let color = options.color.as_deref().and_then(color_from_wire);
+    let border = match &options.border {
+        None => None,
+        Some(border) => parse_border(border)?,
+    };
+    let font = options.font.as_deref().and_then(font_from_wire);
     raw.components.push(Labeled {
         label: label.to_owned(),
         inner: RawComponent {
-            full_name: options.full_name.clone().and_then(|d| non_empty(&d)),
-            icon: options.icon.clone().and_then(|i| non_empty(&i)),
-            color: options.color.as_deref().and_then(color_from_wire),
-            border: match &options.border {
-                None => None,
-                Some(border) => parse_border(border)?,
-            },
-            font: options.font.clone().and_then(|f| non_empty(&f)),
+            full_name: options.full_name.as_deref().and_then(non_empty),
+            icon: icon.clone(),
+            color: color.clone(),
+            border,
+            font: font.clone(),
             tags: options.tags.clone().unwrap_or_default(),
             level: None,
             leaf: options.leaf,
@@ -1076,10 +1088,10 @@ fn add_definition(
         leaf: options.leaf.unwrap_or(false),
         full_name: options.full_name.clone().unwrap_or_default(),
         tags: options.tags.clone().unwrap_or_default(),
-        icon: options.icon.clone().and_then(|i| non_empty(&i)),
-        color: options.color.clone().and_then(|c| non_empty(&c)),
-        border: options.border.clone().and_then(|b| non_empty(&b)),
-        font: options.font.clone().and_then(|f| non_empty(&f)),
+        icon,
+        color,
+        border: border.map(|b| b.as_str().to_owned()),
+        font,
         ports: options.ports.clone().unwrap_or_default(),
     }))
 }
@@ -1133,10 +1145,8 @@ struct CreateParams<'a> {
     label: &'a str,
     parent_key: &'a str,
     source_label: &'a str,
-    leaf: Option<bool>,
-    full_name: Option<String>,
-    tags: Option<Vec<String>>,
-    ports: Option<Vec<PortJson>>,
+    /// Attributes of the new definition (definition mode only).
+    definition: &'a DefinitionOptions,
 }
 
 /// Fallback system created when a create has nowhere to place; the same
@@ -1179,17 +1189,7 @@ fn create_component(
     // New-definition mode also places an instance — otherwise creation
     // closes with nothing visibly changing on the canvas.
     let source = if params.source_label.is_empty() {
-        actions.extend(add_definition(
-            raw,
-            params.label,
-            &DefinitionOptions {
-                leaf: params.leaf,
-                full_name: params.full_name.clone(),
-                tags: params.tags.clone(),
-                ports: params.ports.clone(),
-                ..Default::default()
-            },
-        )?);
+        actions.extend(add_definition(raw, params.label, params.definition)?);
         params.label
     } else {
         params.source_label
@@ -1344,11 +1344,7 @@ fn apply_patch(body: &mut RawComponent, patch: &PatchJson) -> Result<(), Mutatio
         body.border = parse_border(border)?;
     }
     if let Some(font) = &patch.font {
-        body.font = if font == DEFAULT_FONT {
-            None
-        } else {
-            non_empty(font)
-        };
+        body.font = font_from_wire(font);
     }
     if let Some(tags) = &patch.tags {
         body.tags.clone_from(tags);
@@ -2348,6 +2344,61 @@ component "svc" {
     }
 
     #[test]
+    fn create_component_keeps_every_definition_attribute() {
+        // The creation modal sends the whole draft definition beside the
+        // label, in the same `full_name` spelling as `add_component_definition`
+        // options. None of it may be dropped on the way into the model.
+        let created = mutate(
+            "",
+            r#"{"kind":"create_component","label":"sensor","parentKey":"","leaf":true,"full_name":"Inertial sensor","icon":"badge-minus","color":"teal","border":"dashed","font":"bold","tags":["imu"],"ports":[{"label":"bus","protocol":"spi","role":"provider"}]}"#,
+        )
+        .expect("ok");
+        assert!(created.applied);
+        let hcl = created.hcl.expect("hcl");
+        for expected in [
+            r#"full_name = "Inertial sensor""#,
+            r#"icon        = "badge-minus""#,
+            r#"color       = "teal""#,
+            r#"border      = "dashed""#,
+            r#"font        = "bold""#,
+            r#"tags        = ["imu"]"#,
+            r#"port "bus""#,
+        ] {
+            assert!(hcl.contains(expected), "missing {expected} in:\n{hcl}");
+        }
+    }
+
+    #[test]
+    fn create_component_with_default_style_writes_no_style() {
+        // The modal's untouched style pickers send their explicit defaults;
+        // they mean "none", exactly as in `update_component`.
+        let created = mutate(
+            "",
+            r#"{"kind":"create_component","label":"sensor","color":"default","border":"solid","font":"unstyled"}"#,
+        )
+        .expect("ok");
+        let hcl = created.hcl.expect("hcl");
+        for absent in ["color", "border", "font"] {
+            assert!(
+                !hcl.contains(&format!("{absent} ")),
+                "unexpected {absent} in:\n{hcl}"
+            );
+        }
+    }
+
+    #[test]
+    fn add_definition_with_unstyled_font_writes_no_font() {
+        let hcl = mutate(
+            "",
+            r#"{"kind":"add_component_definition","label":"sensor","options":{"font":"unstyled"}}"#,
+        )
+        .expect("ok")
+        .hcl
+        .expect("hcl");
+        assert!(!hcl.contains("font"), "unexpected font in:\n{hcl}");
+    }
+
+    #[test]
     fn create_component_under_instance_persists_in_definition_body() {
         let hcl = mutate(
             "",
@@ -2772,7 +2823,7 @@ system "demo" {
         let action = LoggedAction::AddDefinition {
             label: "cpu".to_owned(),
             leaf: true,
-            full_name: String::new(),
+            full_name: "Central processing unit".to_owned(),
             tags: Vec::new(),
             icon: None,
             color: None,
@@ -2791,6 +2842,8 @@ system "demo" {
         let json = serde_json::to_value(&action).expect("json");
         assert_eq!(json["op"], "add_component_definition");
         assert_eq!(json["leaf"], true);
+        // `full_name`, as the TS replay reads it (and as `add_system` logs it).
+        assert_eq!(json["full_name"], "Central processing unit");
         assert_eq!(json["ports"][0]["protocol"], "spi");
         // Absent optionals are skipped, matching the TS `ModelAction` shape.
         assert!(json.get("icon").is_none());
