@@ -63,7 +63,7 @@ view "ovh" {
   }
 
   node "homelab/thinkcentre" {
-    x          = 500
+    x          = 600
     y          = 1100
     width      = 100
     height     = 100
