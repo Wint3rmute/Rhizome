@@ -5,11 +5,6 @@
   // icon name does.
   import Tag from "../../../../components/Tag.svelte";
   import StatusBadge from "../../../../components/StatusBadge.svelte";
-  import {
-    builtin,
-    resolveModelIcon,
-    UNKNOWN_ICON_NAME,
-  } from "../../../../iconHelper";
   import InventoryCard from "./InventoryCard.svelte";
   import {
     completionBadge,
@@ -30,9 +25,6 @@
     onselect?: (label: string) => void;
   } = $props();
 
-  let icon = $derived(
-    resolveModelIcon(definition.icon)?.icon ?? builtin(UNKNOWN_ICON_NAME),
-  );
   let depth = $derived(definitionDepth(definition));
   let badge = $derived(completionBadge(definition));
 
@@ -51,7 +43,8 @@
 <InventoryCard
   title={definition.label}
   subtitle={definition.full_name}
-  {icon}
+  icon={definition.icon ?? null}
+  color={definition.color}
   {selected}
   testid="inventory-card"
   onclick={() => onselect?.(definition.label)}

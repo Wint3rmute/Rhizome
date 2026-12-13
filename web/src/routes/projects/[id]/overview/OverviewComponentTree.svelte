@@ -122,7 +122,6 @@
     <ComponentIcon
       icon={component?.icon}
       color={component?.color}
-      fallback
       data-testid="overview-tree-icon"
     />
   {/if}
