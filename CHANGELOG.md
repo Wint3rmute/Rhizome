@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: restore deleted projects from the trash on the projects page
+- **cli**: keep projects and their whole history in a SQLite database by default
 - **web**: open projects at /projects/local/<project> and load them one at a time
 - **cli**: serve a folder of projects with rhizome web --folder
 
