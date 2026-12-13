@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { answerAppDialog } from "../e2e/helpers";
 
 // Live-app screenshots for the landing/projects scrolling background
 // (`src/components/ScrollingBackground.svelte`, consumed by
@@ -133,8 +134,8 @@ async function createExample(
 ): Promise<string> {
   await page.goto(`${APP_URL}/`);
   await page.getByRole("button", { name: "Learn by example" }).click();
-  page.once("dialog", (dialog) => void dialog.accept(name));
   await page.getByRole("button", { name: example }).click();
+  await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
   const id = new URL(page.url()).pathname.split("/")[2];
