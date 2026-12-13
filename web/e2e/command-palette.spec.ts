@@ -195,7 +195,7 @@ test("choosing a file from the code page switches the open editor", async ({
     "E2E palette code switch",
   );
   await gotoProject(page, id, "code");
-  const heading = page.locator("main h1");
+  const heading = page.getByTestId("editor-path");
 
   await openPalette(page);
   await page.keyboard.type("platform-team.md");
@@ -226,7 +226,9 @@ test("choosing a view from the code page opens it in the editor", async ({
   await expect(page).toHaveURL(
     `/projects/${id}/code?file=views%2Fpower-paths.hcl`,
   );
-  await expect(page.locator("main h1")).toContainText("views/power-paths.hcl");
+  await expect(page.getByTestId("editor-path")).toContainText(
+    "views/power-paths.hcl",
+  );
   await expect(page.getByTestId("diagram-canvas")).toHaveCount(0);
 });
 
