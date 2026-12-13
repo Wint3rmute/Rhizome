@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { resolveIcon } from "../../iconHelper";
+import { builtin } from "../../iconHelper";
 import CommandPalette from "./CommandPalette.svelte";
 import type { PaletteItem } from "./commandPalette";
 
@@ -55,18 +55,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// `null` — slot drawn, nothing in it — for a row with no icon; see the three
-// states on `PaletteItem.icon`. Never `undefined`: `exactOptionalPropertyTypes`
-// will not let a caller write that by accident.
-function glyph(name?: string): Pick<PaletteItem, "icon"> {
-  return { icon: resolveIcon(name ?? "") };
+// A model entity's glyph, the way the Inventory rows hand it over: the model's
+// icon name and colour, each `""` when unset.
+function model(name: string, color: string): Pick<PaletteItem, "icon"> {
+  return { icon: { kind: "model", name, color } };
 }
 
-// One slot, two kinds of glyph: a page command's emoji and a model's resolved
-// icon, plus a row with neither. This is the only place the two are drawn side
-// by side, which is the only way to see whether they read as one list — a
-// 14px SVG path and a colour-emoji in the same 1.25rem column either line up
-// or they do not, and no assertion on the markup would say which.
+// One slot, every kind of glyph: an emoji, a page command's UI icon, model
+// icons in their model colours, the `package` placeholder a model row with no
+// icon draws, and a row with no glyph at all. This is the only place they are
+// drawn side by side, which is the only way to see whether they read as one
+// list — a colour emoji, stroked paths and an empty slot in the same 1.25rem
+// column either line up or they do not, and no assertion on the markup would
+// say which. The play walks the highlight onto a coloured model row, so the
+// picture also pins what the highlight does to a model colour.
 const GLYPH_ITEMS: PaletteItem[] = [
   {
     id: "cmd:modeling",
@@ -75,21 +77,41 @@ const GLYPH_ITEMS: PaletteItem[] = [
     icon: "📐",
   },
   {
+    id: "cmd:inventory",
+    label: "Go to Inventory",
+    group: "Navigate",
+    icon: builtin("boxes"),
+  },
+  {
+    id: "cmd:explore",
+    label: "Go to Explore",
+    group: "Navigate",
+    // No glyph (`null`). The slot is still drawn, so this row's label starts
+    // where the others' do — included here rather than left out because a
+    // ragged left edge is invisible in the markup and glaring in a screenshot.
+    icon: null,
+  },
+  {
     id: "inventory:battery",
     label: "Go to component battery",
     detail: "Stores power",
     group: "Inventory",
-    ...glyph("battery-medium"),
+    ...model("battery-medium", "green"),
+  },
+  {
+    id: "inventory:motor",
+    label: "Go to component motor",
+    detail: "Turns the propeller",
+    group: "Inventory",
+    ...model("fan", "amber"),
   },
   {
     id: "inventory:rotor",
     label: "Go to component rotor",
     detail: "Spins the blades",
     group: "Inventory",
-    // No icon in the model. The slot is still drawn, so this row's label starts
-    // where the others' do — included here rather than left out because a
-    // ragged left edge is invisible in the markup and glaring in a screenshot.
-    ...glyph(),
+    // Neither an icon nor a colour in the model.
+    ...model("", ""),
   },
 ];
 
@@ -97,29 +119,61 @@ export const TextAndSvgGlyphsShareOneSlot: Story = {
   args: { items: GLYPH_ITEMS },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const command = await canvas.findByRole("option", {
-      name: /go to modeling/i,
-    });
-    const battery = await canvas.findByRole("option", { name: /battery/i });
-    const rotor = await canvas.findByRole("option", { name: /rotor/i });
+    const option = (name: RegExp) => canvas.findByRole("option", { name });
+    const modeling = await option(/^go to modeling\b/i);
+    const inventory = await option(/^go to inventory\b/i);
+    const explore = await option(/^go to explore\b/i);
+    const battery = await option(/^go to component battery\b/i);
+    const motor = await option(/^go to component motor\b/i);
+    const rotor = await option(/^go to component rotor\b/i);
+    // Every glyph is drawn inside the same slot, the `aria-hidden` span, so it
+    // never joins the row's accessible name and cannot change what a search or
+    // a screen reader calls the row.
+    const slot = (row: HTMLElement) =>
+      row.querySelector('span[aria-hidden="true"]');
+    const icon = (row: HTMLElement): SVGSVGElement => {
+      const svg = row.querySelector<SVGSVGElement>(
+        'span[aria-hidden="true"] > svg',
+      );
+      if (svg === null) throw new Error(`no icon on "${row.textContent}"`);
+      return svg;
+    };
+    const drawnIn = (element: Element) => getComputedStyle(element).color;
+
     // The emoji is still text, drawn as text.
-    await expect(command).toHaveTextContent("📐");
-    await expect(command.querySelector("svg")).toBeNull();
-    // The resolved icon is drawn, and drawn inside the same slot — the glyph
-    // wrapper is the `aria-hidden` span, so the icon never joins the row's
-    // accessible name and cannot change what a search or a screen reader
-    // calls the row.
-    await expect(
-      battery.querySelector('span[aria-hidden="true"] > svg'),
-    ).toBeInTheDocument();
+    await expect(modeling).toHaveTextContent("📐");
+    await expect(modeling.querySelector("svg")).toBeNull();
+    // A UI icon takes the row's own colour.
+    await expect(icon(inventory)).toHaveAttribute("data-icon", "boxes");
+    await expect(drawnIn(icon(inventory))).toBe(drawnIn(inventory));
+    // A model's icon is drawn in its model colour, which is not the row's.
+    await expect(icon(battery)).toHaveAttribute("data-icon", "battery-medium");
+    await expect(icon(battery).style.color).toBe("var(--green)");
+    await expect(drawnIn(icon(battery))).not.toBe(drawnIn(battery));
     await expect(battery).toHaveTextContent("Go to component battery");
-    // And the row with no icon keeps the slot and draws nothing in it, rather
+    // One with no icon draws the placeholder, and with no colour either it
+    // takes the row's.
+    await expect(icon(rotor)).toHaveAttribute("data-icon", "package");
+    await expect(drawnIn(icon(rotor))).toBe(drawnIn(rotor));
+    // The row with no glyph keeps the slot and draws nothing in it, rather
     // than losing the slot (ragged edge) or being given a stand-in glyph.
-    const rotorSlot = rotor.querySelector('span[aria-hidden="true"]');
-    await expect(rotorSlot).toBeInTheDocument();
-    await expect(rotorSlot?.children).toHaveLength(0);
-    // Same slot width on both, which is the claim the picture is making.
-    await expect(rotorSlot).toHaveClass("w-5");
+    await expect(slot(explore)?.children).toHaveLength(0);
+    // Same slot width on every row, which is the claim the picture is making.
+    for (const row of [modeling, inventory, explore, battery, motor, rotor]) {
+      await expect(slot(row)).toHaveClass("w-5");
+    }
+
+    // Highlighted, a model's icon gives up its colour for the highlight's ink,
+    // as the label beside it does: on the highlight bar several model colours
+    // all but vanish.
+    await expect(icon(motor).style.color).toBe("var(--amber)");
+    await userEvent.type(
+      canvas.getByTestId("command-palette-input"),
+      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}",
+    );
+    await expect(motor).toHaveAttribute("aria-selected", "true");
+    await expect(icon(motor).style.color).toBe("");
+    await expect(drawnIn(icon(motor))).toBe(drawnIn(motor));
   },
 };
 

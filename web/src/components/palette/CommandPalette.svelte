@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComponentIcon from "../ComponentIcon.svelte";
   import Icon from "../Icon.svelte";
   import { resolveIcon } from "../../iconHelper";
   const searchIcon = resolveIcon("search");
@@ -15,6 +16,7 @@
   import { tick } from "svelte";
   import {
     createPaletteIndex,
+    isModelIcon,
     type PaletteItem,
     paletteRows,
     paletteShortcutHint,
@@ -277,23 +279,39 @@
             }}
           >
             {#if row.item.icon !== undefined}
-              <!-- One slot, three states: a literal character, inline SVG, or
-                   empty-but-present (a `null` icon, which is how a row in a
-                   list of glyphs keeps its left edge straight without being
-                   given a glyph it does not have). Absent means no slot at
-                   all, so a list that has no glyphs is not indented by one.
+              <!-- One slot, three states: a glyph (a literal character, a UI
+                   icon or a model's icon), empty-but-present (a `null` icon,
+                   which is how a row in a list of glyphs keeps its left edge
+                   straight without being given a glyph it does not have), or
+                   absent: no slot at all, so a list that has no glyphs is not
+                   indented by one.
 
-                   `fill-current` so a drawn glyph takes the row's own colour —
-                   the row turns its text colour when highlighted, and a
-                   hard-coded one would leave the icon behind on exactly the
-                   row the user is looking at. `w-3.5` is the same box the
-                   component tree and the Inventory card draw a resolved icon
-                   in, and `align-text-bottom` sits it on the text rather than
-                   the baseline an inline SVG would use, so an emoji row and
-                   an icon row read as one list. -->
+                   A UI icon is stroked in `currentColor`, so it takes the
+                   row's own colour: the row turns its text colour when
+                   highlighted, and a hard-coded one would leave the icon
+                   behind on exactly the row the user is looking at. A model's
+                   icon is drawn in its model colour by ComponentIcon, except
+                   on that row, where it takes the highlight's ink like the
+                   text beside it: the model palette is tuned for the page, and
+                   on the highlight bar several of its colours all but vanish
+                   (blue on light's blue bar and Netrunner's ultramarine one,
+                   the pale dark-theme set on dark's near-white bar). A model
+                   icon with no colour follows the row's colour everywhere, as
+                   a UI icon does.
+
+                   Both kinds of icon are the same 16px box (ComponentIcon's
+                   `md`), so the rows read as one list. -->
               <span class="shrink-0 w-5 text-center" aria-hidden="true">
                 {#if typeof row.item.icon === "string"}{row.item
-                    .icon}{:else if row.item.icon}<Icon
+                    .icon}{:else if isModelIcon(row.item.icon)}<ComponentIcon
+                    icon={row.item.icon.name}
+                    color={highlightedIndex === i
+                      ? undefined
+                      : row.item.icon.color}
+                    size="md"
+                    defaultClass=""
+                    class="align-text-bottom"
+                  />{:else if row.item.icon}<Icon
                     icon={row.item.icon}
                     class="w-4 h-4 align-text-bottom"
                   />{/if}

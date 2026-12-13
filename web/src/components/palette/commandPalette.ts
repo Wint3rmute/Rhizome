@@ -26,34 +26,33 @@ export interface PaletteItem {
   /** Section heading, drawn above the first row of each group. */
   group?: string;
   /**
-   * The leading glyph, drawn before the label: either a literal character
-   * (an emoji, which is what the page commands use) or resolved SVG
-   * geometry, which is what a model that names its own icons produces. The
-   * two are one field rather than two so a row cannot claim both a glyph and
-   * an icon, and so there is a single slot to align.
+   * The leading glyph, drawn before the label. One of:
    *
-   * Geometry rather than an icon *name* because the shell has no icon set and
-   * no business having one — the caller resolves a name to a path (see
-   * `resolveIcon`) and hands over something drawable. `ResolvedIcon` is
-   * imported as a type only, so nothing here pulls in an icon library; it is
-   * the same struct the canvas and the tree already draw, which is what keeps
-   * a component's icon the same shape everywhere it appears.
+   * - a literal character (an emoji);
+   * - resolved SVG geometry, a UI icon drawn in the row's own colour — what
+   *   the page commands and actions use. `ResolvedIcon` is imported as a type
+   *   only, so nothing here pulls in an icon library;
+   * - a model entity's icon (see {@link PaletteModelIcon}) — what the
+   *   Inventory rows use, drawn in the entity's model colour.
+   *
+   * They are one field rather than several so a row cannot claim two glyphs,
+   * and so there is a single slot to align.
    *
    * Three states, and the difference between the last two is the whole reason
    * this is not a plain optional:
    *
-   * - a character or geometry — draw the slot, with this in it.
+   * - a glyph — draw the slot, with this in it.
    * - `null` — draw the slot and leave it empty.
    * - absent — draw no slot at all, and the label starts at the row's edge.
    *
    * A row with `null` is a row in a list whose other rows have glyphs, and it
-   * is what keeps that list's left edge straight: without it, one component
-   * without an icon would start half a word earlier than its neighbours and
-   * read as a mistake rather than as an absent icon. So callers whose list
-   * draws glyphs pass `null` for the rows that have none, and callers whose
-   * list has no glyphs at all (the files) leave the field off.
+   * is what keeps that list's left edge straight: without it, one row without
+   * a glyph would start half a word earlier than its neighbours and read as a
+   * mistake rather than as an absent glyph. So callers whose list draws glyphs
+   * pass `null` for the rows that have none, and callers whose list has no
+   * glyphs at all (the files) leave the field off.
    */
-  icon?: string | ResolvedIcon | null;
+  icon?: string | ResolvedIcon | PaletteModelIcon | null;
   /**
    * What picking this row does. Optional, so a palette may also be a
    * read-only list (and so a story can drive the shell without navigating
@@ -61,6 +60,33 @@ export interface PaletteItem {
    * because the shell must not know what any particular row means.
    */
   action?: () => void;
+}
+
+/**
+ * A model entity's icon, as the model states it: its `icon` name and its
+ * `color`, each `""` when unset. The shell draws it with ComponentIcon, as the
+ * trees, the Inventory cards and the inspector draw a component, so a row
+ * shows the same icon in the same colour — and the same `package` placeholder
+ * for an entity with no icon or a name Lucide does not know.
+ *
+ * The model's two fields rather than resolved geometry because turning them
+ * into a glyph is ComponentIcon's job: a row that resolved the name itself
+ * would carry a second copy of those rules, free to drift from the first.
+ */
+export interface PaletteModelIcon {
+  /** Tells it apart from a `ResolvedIcon` sharing the slot. */
+  kind: "model";
+  /** The model's `icon`: a Lucide name. */
+  name: string;
+  /** The model's `color`: a palette name such as `"blue"`. */
+  color: string;
+}
+
+/** Whether a row's glyph is a model entity's icon (for ComponentIcon). */
+export function isModelIcon(
+  icon: PaletteItem["icon"],
+): icon is PaletteModelIcon {
+  return typeof icon === "object" && icon !== null && "kind" in icon;
 }
 
 /** One run of a label: either inside a fuzzy match or outside it. */

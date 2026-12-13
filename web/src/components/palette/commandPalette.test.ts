@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { builtin } from "../../iconHelper";
 import {
   createPaletteIndex,
+  isModelIcon,
   isPaletteShortcut,
   labelSegments,
   type PaletteItem,
@@ -118,6 +120,22 @@ describe("wrapIndex", () => {
 
   it("reports no highlight at all for an empty list", () => {
     expect(wrapIndex(0, 0)).toBe(-1);
+  });
+});
+
+describe("isModelIcon", () => {
+  it("tells a model's icon apart from every other glyph in the slot", () => {
+    // The shell draws a model icon with ComponentIcon, in the model colour,
+    // and a UI icon in the row's own colour: the two must never be confused.
+    expect(isModelIcon({ kind: "model", name: "gauge", color: "teal" })).toBe(
+      true,
+    );
+    // Even one with nothing to draw, which ComponentIcon draws as `package`.
+    expect(isModelIcon({ kind: "model", name: "", color: "" })).toBe(true);
+    expect(isModelIcon(builtin("gauge"))).toBe(false);
+    expect(isModelIcon("📐")).toBe(false);
+    expect(isModelIcon(null)).toBe(false);
+    expect(isModelIcon(undefined)).toBe(false);
   });
 });
 
