@@ -328,6 +328,14 @@ component "gps-rcvr" {
   }
 }
 
+component "ground-station" {
+  icon        = "birdhouse"
+
+  instance "pc" { source = "ground-station-pc" }
+
+  instance "transmitter" { source = "transmitter" }
+}
+
 component "ground-station-pc" {
   icon        = "laptop"
   color       = "violet"
@@ -457,7 +465,16 @@ system "ground-control" {
 
 
 system "mission" {
-    full_name ="Drone + operator deployment during a mission"
+  full_name = "Drone + operator deployment during a mission"
+
+  instance "drone" { source = "drone" }
+
+  instance "ground-station" { source = "ground-station" }
+
+  connection "drone-control" {
+    from         = "/mission/ground-station/transmitter/control-out"
+    to           = "/mission/drone/radio-rx/crsf"
+  }
 }
 
 

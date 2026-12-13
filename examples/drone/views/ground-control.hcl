@@ -7,53 +7,54 @@ view "ground-control" {
   }
 
   node "ground-control/goggles" {
-    x          = 500
-    y          = 1200
+    x          = 600
+    y          = 1000
     width      = 100
     height     = 100
     text_align = "center"
 
     port "video-in" {
-      side   = "top"
-      offset = 0.5
+      side   = "left"
+      offset = 0.8
     }
   }
 
   node "ground-control/ground-station-pc" {
-    x          = 450
+    x          = 300
     y          = 1000
     width      = 200
     height     = 100
     text_align = "center"
 
     port "control-in" {
-      side   = "top"
-      offset = 0.5
+      side   = "left"
+      offset = 0.8
     }
 
     port "video-out" {
-      side   = "bottom"
-      offset = 0.5
+      side   = "right"
+      offset = 0.8
     }
   }
 
   node "ground-control/transmitter" {
-    x          = 500
-    y          = 800
+    x          = 100
+    y          = 1000
     width      = 100
     height     = 100
     text_align = "center"
+    font_size  = "small"
 
     port "control-out" {
-      side   = "bottom"
-      offset = 0.5
+      side   = "right"
+      offset = 0.8
     }
   }
 
   annotation {
-    x     = 130
-    y     = 960
-    text  = "Ground station shown with optional goggles"
+    x     = 200
+    y     = 900
+    text  = "# Ground station\n- Drone control transmitter\n- PC for fine-grained monitoring\n- Optional FPV goggles"
     scale = 1.5
   }
 }

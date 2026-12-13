@@ -64,4 +64,11 @@ view "caddy" {
       offset = 0.9
     }
   }
+
+  annotation {
+    x     = 200
+    y     = 900
+    text  = "# Caddy reverse proxy\n\n- Lives on OVH\n- Routes requests from WAN\n- Forwards through Wireguard\n- Exposes services on Thinkcentre"
+    scale = 1.2
+  }
 }
