@@ -2,15 +2,14 @@
   // One component's chapter of the page: a sticky header (icon in its model
   // colour, key, name, counts) over the component's interface table. Every
   // chapter starts open, so one with nothing to list shows its note at once.
+  import ComponentIcon from "../../../../components/ComponentIcon.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import {
     ICON_STROKE_EMPHASIS,
     ICON_STROKE_FINE,
     builtin,
-    resolveModelIcon,
   } from "../../../../iconHelper";
   import type { ResolvedPathname } from "$app/types";
-  import { colorToSvgStroke } from "../modeling/visuals";
   import InterfaceTable from "./InterfaceTable.svelte";
   import {
     isUnspecified,
@@ -53,7 +52,6 @@
     ),
   );
   let unspecified = $derived(allRows.filter(isUnspecified).length);
-  let stroke = $derived(colorToSvgStroke(component.color));
 
   // Open until the reader closes it.
   let closed = $state(false);
@@ -79,10 +77,10 @@
           strokeWidth={ICON_STROKE_EMPHASIS}
         />
       </span>
-      <Icon
-        icon={resolveModelIcon(component.icon)?.icon ?? builtin("box")}
-        class="h-5 w-5 shrink-0 {stroke ? '' : 'text-base-content'}"
-        style={stroke ? `color: ${stroke}` : undefined}
+      <ComponentIcon
+        icon={component.icon}
+        color={component.color}
+        size="lg"
         strokeWidth={ICON_STROKE_FINE}
         data-testid="interfaces-scope-icon"
       />

@@ -1,15 +1,16 @@
 <script lang="ts">
   // The card frame of the Inventory Browser's lists (components, systems,
-  // protocols): an optional icon, the name with its badges, and the full
-  // name below. Purely presentational: the card wrappers decide the badges.
+  // protocols): an optional component icon (ComponentIcon, in its model
+  // colour), the name with its badges, and the full name below. Purely
+  // presentational: the card wrappers decide the badges.
   import type { Snippet } from "svelte";
-  import Icon from "../../../../components/Icon.svelte";
-  import type { ResolvedIcon } from "../../../../iconHelper";
+  import ComponentIcon from "../../../../components/ComponentIcon.svelte";
 
   let {
     title,
     subtitle,
     icon,
+    color,
     mono = false,
     selected = false,
     testid,
@@ -18,7 +19,9 @@
   }: {
     title: string;
     subtitle?: string | null | undefined;
-    icon?: ResolvedIcon | undefined;
+    /** The model's icon name; omit for no icon (protocols). */
+    icon?: string | null | undefined;
+    color?: string | undefined;
     /** Identifiers set in mono (protocol names). */
     mono?: boolean;
     selected?: boolean;
@@ -38,10 +41,8 @@
   data-testid={testid}
 >
   <div class="flex items-start gap-2">
-    {#if icon}
-      <span class="mt-0.5 shrink-0 text-base-content/80">
-        <Icon {icon} width="16" height="16" />
-      </span>
+    {#if icon !== undefined}
+      <ComponentIcon {icon} {color} size="md" class="mt-0.5" />
     {/if}
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-1.5">

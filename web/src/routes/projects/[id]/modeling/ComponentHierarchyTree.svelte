@@ -212,7 +212,7 @@
     <ComponentIcon
       icon={components[index]?.icon}
       color={components[index]?.color}
-      defaultClass="text-base-content/60"
+      defaultClass="text-muted"
       data-testid="modeling-tree-icon"
     />
   {/if}

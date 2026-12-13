@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComponentIcon from "../../../../components/ComponentIcon.svelte";
   import EntityHeader from "../../../../components/EntityHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import StatusBadge from "../../../../components/StatusBadge.svelte";
@@ -14,7 +15,7 @@
     type ProtocolData,
   } from "../../../../modelView";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
-  import { builtin, resolveModelIcon } from "../../../../iconHelper";
+  import { builtin } from "../../../../iconHelper";
   const removeIcon = builtin("x");
   import { nameProblem } from "../../../../modelNames";
   import TagInput from "../../../../components/TagInput.svelte";
@@ -229,8 +230,6 @@
   // Endpoint component icons, resolved the same way as the component tree
   // (`ComponentHierarchyTree`): a Lucide name to its drawable SVG elements.
   // Missing/unknown names draw nothing, keeping the label's left edge straight.
-  let fromIconData = $derived(resolveModelIcon(fromIcon)?.icon ?? null);
-  let toIconData = $derived(resolveModelIcon(toIcon)?.icon ?? null);
 
   const reverseIcon = builtin("arrow-down-up");
 
@@ -241,15 +240,8 @@
   let ends = $derived(
     (
       [
-        [
-          "from",
-          "From",
-          fromLabel,
-          fromIconData,
-          connection.from_port,
-          fromPorts,
-        ],
-        ["to", "To", toLabel, toIconData, connection.to_port, toPorts],
+        ["from", "From", fromLabel, fromIcon, connection.from_port, fromPorts],
+        ["to", "To", toLabel, toIcon, connection.to_port, toPorts],
       ] as const
     ).map(([end, heading, label, icon, portLabel, ports]) => ({
       end,
@@ -318,9 +310,7 @@
         <div class="space-y-2" data-testid="connection-{e.end}">
           <div class="flex items-center gap-1.5 min-w-0 font-mono">
             <span class="text-muted">{e.heading}:</span>
-            {#if e.icon}
-              <Icon icon={e.icon} class="w-3.5 h-3.5 shrink-0 text-muted" />
-            {/if}
+            <ComponentIcon icon={e.icon} defaultClass="text-muted" />
             <span
               class="font-semibold truncate"
               data-testid="connection-{e.end}-component"
