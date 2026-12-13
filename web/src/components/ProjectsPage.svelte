@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogState } from "../DialogState.svelte";
   import EmptyState from "./EmptyState.svelte";
   import { builtin } from "../iconHelper";
 
@@ -65,7 +66,12 @@
   });
 
   async function renameProject(project: Project) {
-    const name = prompt("New name?", project.name);
+    const name = await dialogState.prompt({
+      title: "Rename project",
+      label: "New name",
+      initial: project.name,
+      confirmLabel: "Rename",
+    });
     if (!name || name === project.name) return;
     // Renaming re-derives the address, so it can collide exactly like a
     // create does — and the project keeps its old address when it does.
@@ -74,9 +80,12 @@
   }
 
   async function deleteProject(project: Project) {
-    const confirmed = confirm(
-      `Delete "${project.name}"? This can't be undone.`,
-    );
+    const confirmed = await dialogState.confirm({
+      title: "Delete project",
+      message: `Delete "${project.name}"? This can't be undone.`,
+      confirmLabel: "Delete project",
+      danger: true,
+    });
     if (!confirmed) return;
     await projectStore.deleteProject(project.id);
     await refresh();

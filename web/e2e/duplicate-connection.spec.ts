@@ -32,7 +32,7 @@ test("a duplicate connection name is refused in the dialog", async ({
     const modal = page.getByTestId("create-component-modal");
     await expect(modal).toBeVisible();
     await modal.locator("#new-comp-name").fill(name);
-    await modal.getByRole("button", { name: "Create Definition" }).click();
+    await modal.getByRole("button", { name: "Create definition" }).click();
     await expect(modal).toBeHidden();
     // The server build creates asynchronously and selects the new node when
     // it lands. Wait for it: one landing during the nudges below steals the

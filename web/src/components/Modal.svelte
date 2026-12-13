@@ -1,8 +1,13 @@
 <script lang="ts">
   // The dialog frame every modal shares (Modal README): a scrim that closes
   // on a click outside the box, Escape to close, the box with its title row
-  // and ✕ button, the body, and an optional footer of actions. Presentation
-  // only: the caller owns the open state, the body and what the actions do.
+  // and ✕ button, the body, and a footer. Presentation only: the caller owns
+  // the open state, the body and what the actions do.
+  //
+  // The footer is usually `confirm`: an outlined Cancel (closes) and the
+  // primary action, both 44px (DESIGN.md "Modals"), the action solid accent
+  // or, with `tone: "danger"`, solid error. Pass `actions` instead for a
+  // footer of another shape.
   //
   // Escape is a window listener, not the backdrop's own onkeydown, so it
   // dismisses even when focus never entered the dialog (the button that
@@ -29,6 +34,16 @@
     onkeydown?: (event: KeyboardEvent) => void;
     /** Keys anywhere while open, after Escape (e.g. Enter/Delete to confirm). */
     onwindowkeydown?: (event: KeyboardEvent) => void;
+    /** The standard footer: Cancel plus this action. */
+    confirm?: {
+      label: string;
+      onclick: () => void;
+      disabled?: boolean;
+      tone?: "primary" | "danger";
+      testid?: string;
+      /** Focus the action on open, so Enter confirms. */
+      autofocus?: boolean;
+    };
     children: Snippet;
     actions?: Snippet;
   }
@@ -44,6 +59,7 @@
     closeLabel,
     onkeydown,
     onwindowkeydown,
+    confirm,
     children,
     actions,
   }: Props = $props();
@@ -104,9 +120,28 @@
 
       {@render children()}
 
-      {#if actions}
+      {#if actions || confirm}
         <div class="modal-action border-t border-base-300 pt-3 mt-0">
-          {@render actions()}
+          {#if actions}
+            {@render actions()}
+          {:else if confirm}
+            <button type="button" onclick={onclose} class="btn btn-lg">
+              Cancel
+            </button>
+            <!-- svelte-ignore a11y_autofocus -->
+            <button
+              type="button"
+              autofocus={confirm.autofocus}
+              onclick={confirm.onclick}
+              disabled={confirm.disabled}
+              class="btn btn-lg {confirm.tone === 'danger'
+                ? 'btn-error'
+                : 'btn-primary'}"
+              data-testid={confirm.testid}
+            >
+              {confirm.label}
+            </button>
+          {/if}
         </div>
       {/if}
     </div>

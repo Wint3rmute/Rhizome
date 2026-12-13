@@ -268,7 +268,7 @@ export const AddComponentOpensDefinitionModal: Story = {
       modal.queryByRole("button", { name: "Use Existing Component" }),
     ).not.toBeInTheDocument();
     await expect(
-      modal.getByRole("button", { name: "Create Definition" }),
+      modal.getByRole("button", { name: "Create definition" }),
     ).toBeTruthy();
   },
 };
@@ -282,7 +282,7 @@ export const AddSystemOpensCreationModal: Story = {
     const modal = within(await canvas.findByTestId("create-system-modal"));
     await expect(modal.getByText("Create New System")).toBeTruthy();
     await expect(
-      modal.getByRole("button", { name: "Create System" }),
+      modal.getByRole("button", { name: "Create system" }),
     ).toBeTruthy();
   },
 };
@@ -972,7 +972,7 @@ export const AddProtocolOpensCreationModal: Story = {
       modal.getByTestId("create-protocol-problem"),
     ).toHaveTextContent("already exists");
     await expect(
-      modal.getByRole("button", { name: "Create Protocol" }),
+      modal.getByRole("button", { name: "Create protocol" }),
     ).toBeDisabled();
   },
 };

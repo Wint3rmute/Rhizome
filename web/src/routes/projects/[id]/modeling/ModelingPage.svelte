@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogState } from "../../../../DialogState.svelte";
   import EmptyHint from "../../../../components/EmptyHint.svelte";
   import EmptyState from "../../../../components/EmptyState.svelte";
   import Tag from "../../../../components/Tag.svelte";
@@ -1126,7 +1127,10 @@
   });
 
   function reportDiagramError(error: unknown): void {
-    alert(error instanceof Error ? error.message : String(error));
+    toastState.show(
+      error instanceof Error ? error.message : String(error),
+      "error",
+    );
   }
 
   // Strips leading/trailing slashes and rejects anything containing "/" or
@@ -1192,7 +1196,12 @@
 
   async function handleCreateDiagramFolder(parentPath: string): Promise<void> {
     const name = sanitizeDiagramSegmentName(
-      prompt("New folder name?", "untitled") ?? "",
+      (await dialogState.prompt({
+        title: "New folder",
+        label: "Folder name",
+        initial: "untitled",
+        confirmLabel: "Create folder",
+      })) ?? "",
     );
     if (name === null) return;
     try {
@@ -1210,7 +1219,12 @@
     const oldName = segments[segments.length - 1];
     const parentPath = segments.slice(0, -1).join("/");
     const name = sanitizeDiagramSegmentName(
-      prompt("Rename to?", oldName) ?? "",
+      (await dialogState.prompt({
+        title: "Rename",
+        label: "New name",
+        initial: oldName ?? "",
+        confirmLabel: "Rename",
+      })) ?? "",
     );
     if (name === null || name === oldName) return;
     const newPath = joinViewPath(parentPath, name);
@@ -1234,7 +1248,16 @@
   }
 
   async function handleDeleteDiagram(path: string): Promise<void> {
-    if (!confirm(`Delete "${path}"? This can't be undone.`)) return;
+    if (
+      !(await dialogState.confirm({
+        title: "Delete",
+        message: `Delete "${path}"? This can't be undone.`,
+        confirmLabel: "Delete",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     // Same reasoning as the rename: a write queued behind the delete would
     // resurrect the view the user just threw away.
     scheduleLayoutWrite.flush();
@@ -2131,12 +2154,17 @@
   // A new view holding just the selected components, at the positions they have
   // here, and the canvas moves into it.
   //
-  // The name is asked for with a native prompt rather than NewViewModal, which is
+  // The name is asked for with a plain prompt dialog rather than NewViewModal, which is
   // the one modal choice this action does not need: the system is not the user's
   // to pick here (see below), and the modal is the Diagrams tree's, where the
   // view is created *before* anything is placed on it.
   async function handleCreateViewFromSelection(): Promise<void> {
-    const name = prompt("New view name?", "selection");
+    const name = await dialogState.prompt({
+      title: "New view from selection",
+      label: "View name",
+      initial: "selection",
+      confirmLabel: "Create view",
+    });
     // A name that cannot be one (blank, or a nested path — prompt() has no way
     // to express nesting, which is the Diagrams tree's `+ Folder`) is a no-op,
     // the same as the folder prompt next to it.
@@ -2932,7 +2960,10 @@
     const scope = computeLcaScope(srcKey, targetKey);
 
     if (!scope) {
-      alert("Cannot connect components across different systems.");
+      toastState.show(
+        "Can't connect components in different systems.",
+        "warning",
+      );
       return;
     }
 
@@ -4053,9 +4084,12 @@
       return;
     }
     if (
-      !confirm(
-        `Delete component "${key}"? This will remove it from the system model.`,
-      )
+      !(await dialogState.confirm({
+        title: "Delete component",
+        message: `Delete component "${key}"? This will remove it from the system model.`,
+        confirmLabel: "Delete component",
+        danger: true,
+      }))
     ) {
       return;
     }

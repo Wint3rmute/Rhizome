@@ -13,7 +13,7 @@ async function createPlacedComponent(
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(name);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   // The server build creates asynchronously and selects the new node when
   // it lands. Wait for it, or the next click on empty canvas deselects

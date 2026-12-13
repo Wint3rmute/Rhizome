@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogState } from "../../../../DialogState.svelte";
   import EmptyHint from "../../../../components/EmptyHint.svelte";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
@@ -116,10 +117,14 @@
 
   // ── Port Operations ───────────────────────────────────────────────────────────
 
-  function handleAddPort() {
-    const portName = prompt(
-      "Port name?",
-      `port-${component.ports.length + 1}`,
+  async function handleAddPort() {
+    const portName = (
+      await dialogState.prompt({
+        title: "New port",
+        label: "Port name",
+        initial: `port-${component.ports.length + 1}`,
+        confirmLabel: "Add port",
+      })
     )?.trim();
     if (!portName) return;
     const newPorts = [

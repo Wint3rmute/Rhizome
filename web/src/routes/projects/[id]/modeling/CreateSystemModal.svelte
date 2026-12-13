@@ -32,6 +32,11 @@
   {onclose}
   title="Create New System"
   testid="create-system-modal"
+  confirm={{
+    label: "Create system",
+    onclick: handleCreate,
+    disabled: !label.trim(),
+  }}
 >
   {#snippet heading()}<span class="text-primary">+</span> Create New System{/snippet}
   <div class="overflow-y-auto flex-1 py-4 pr-1">
@@ -53,15 +58,4 @@
       />
     </div>
   </div>
-
-  {#snippet actions()}
-    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-    <button
-      onclick={handleCreate}
-      disabled={!label.trim()}
-      class="btn btn-sm btn-primary"
-    >
-      Create System
-    </button>
-  {/snippet}
 </Modal>

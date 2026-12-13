@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, answerAppDialog } from "./helpers";
 
 // Every VFS mutation uploads the project, so the two high-frequency write
 // sources (the code editor's keystrokes, the canvas's drag ticks) are
@@ -67,7 +67,7 @@ async function createComponent(page: Page, label: string): Promise<void> {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   await expect(
     page.getByTestId("diagram-canvas").getByText(label).first(),
@@ -144,8 +144,8 @@ test("switching files mid-burst persists the edit instead of losing it", async (
   await expect(page.locator(".monaco-editor")).toBeVisible();
 
   // A second file, so switching away is a real switch.
-  page.once("dialog", (dialog) => void dialog.accept("second.hcl"));
   await page.getByRole("button", { name: "+ File" }).click();
+  await answerAppDialog(page, "second.hcl");
   await expect(page.getByRole("button", { name: "second.hcl" })).toBeVisible();
 
   await page.getByRole("button", { name: MAIN }).click();

@@ -58,6 +58,13 @@
   title="Rename {noun}"
   testid="rename-confirm-modal"
   width="lg"
+  confirm={{
+    label: `Rename ${noun}`,
+    onclick: () => void confirm(),
+    disabled: submitting,
+    testid: "rename-confirm",
+    autofocus: true,
+  }}
 >
   {#if request !== null}
     <div
@@ -199,24 +206,4 @@
       </p>
     </div>
   {/if}
-
-  {#snippet actions()}
-    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-    <!--
-      Focused on open, so Enter confirms and Escape cancels. Not a window
-      Enter handler: the Enter that committed the name field opens this
-      dialog, and would confirm it in the same keystroke (the field cancels
-      that Enter's keypress for the same reason).
-    -->
-    <!-- svelte-ignore a11y_autofocus -->
-    <button
-      autofocus
-      onclick={() => void confirm()}
-      disabled={submitting}
-      class="btn btn-sm btn-primary"
-      data-testid="rename-confirm"
-    >
-      Rename {noun}
-    </button>
-  {/snippet}
 </Modal>

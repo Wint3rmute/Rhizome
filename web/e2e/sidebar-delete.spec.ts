@@ -4,6 +4,8 @@ import {
   createNewProject,
   replaceModel,
   storedFiles,
+  answerAppDialog,
+  appDialog,
 } from "./helpers";
 
 // The Components and Connections sidebars of Modeling each carry a trash
@@ -28,7 +30,7 @@ async function createComponent(page: Page, label: string): Promise<void> {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   // The server build creates asynchronously and selects the new node when
   // it lands. Wait for it, or the next click on empty canvas deselects
@@ -57,16 +59,16 @@ test("trash on a component row removes the instance from the model after confirm
     .toBe(true);
 
   // Cancel: nothing is removed.
-  page.once("dialog", (dialog) => void dialog.dismiss());
   await row.hover();
   await row.getByRole("button", { name: "Delete component trash-a" }).click();
+  await answerAppDialog(page, null);
   await expect(row).toBeVisible();
   expect(await modelText(page)).toContain('instance "trash-a"');
 
   // Confirm: the instance leaves the model and the row disappears.
-  page.once("dialog", (dialog) => void dialog.accept());
   await row.hover();
   await row.getByRole("button", { name: "Delete component trash-a" }).click();
+  await answerAppDialog(page);
   await expect(row).toBeHidden();
   await expect
     .poll(async () => (await modelText(page)).includes('instance "trash-a"'), {
@@ -195,9 +197,9 @@ test("deleting a component that has a connection removes both, without a refusal
   const row = tree
     .getByRole("button", { name: "trash-d", exact: true })
     .locator("xpath=parent::*");
-  page.once("dialog", (dialog) => void dialog.accept());
   await row.hover();
   await row.getByRole("button", { name: "Delete component trash-d" }).click();
+  await answerAppDialog(page);
 
   // The instance and its connection both leave the model, and the model
   // accepts the change: no refusal toast appears.
@@ -255,12 +257,6 @@ test("a component that cannot be deleted is refused without a confirm prompt", a
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const prompts: string[] = [];
-  page.on("dialog", (dialog) => {
-    prompts.push(dialog.message());
-    void dialog.dismiss();
-  });
-
   const tree = page.getByTestId("modeling-pane-right");
   // The component's own row (not its whole <li>, which also holds its
   // "Ports (n)" group): hover reveals the trash button per row.
@@ -272,6 +268,6 @@ test("a component that cannot be deleted is refused without a confirm prompt", a
   await row.getByRole("button", { name: "Delete component mcu" }).click();
 
   await expect(page.getByText("Change refused")).toBeVisible();
-  expect(prompts).toEqual([]);
+  await expect(appDialog(page)).toHaveCount(0);
   expect(await modelText(page)).toContain('instance "mcu"');
 });

@@ -1,3 +1,4 @@
+import { onAppDialog, answerAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inventory → "Create a view for this component": a definition without a
@@ -7,8 +8,8 @@ async function openModeling(page, name = "E2E inventory view") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept(name));
   await create.click();
+  await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
   await expect(tourDialog).toBeVisible();
@@ -32,7 +33,7 @@ test("inventory creates and opens a component-specific view", async ({
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill("e2e-widget");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   // The server build creates asynchronously and selects the new node when
   // it lands. Wait for it, or the following goto can overtake the save

@@ -67,7 +67,7 @@ test("adding a protocol writes it to the model and opens it", async ({
   await modal.locator("#new-proto-name").fill("uart");
   await modal.locator("#new-proto-full-name").fill("Universal async");
   await modal.locator("#new-proto-leaf").check();
-  await modal.getByRole("button", { name: "Create Protocol" }).click();
+  await modal.getByRole("button", { name: "Create protocol" }).click();
   await expect(modal).toBeHidden();
 
   await expect(page).toHaveURL(

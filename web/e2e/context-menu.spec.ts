@@ -1,3 +1,9 @@
+import {
+  appDialog,
+  onAppDialog,
+  offAppDialog,
+  answerAppDialog,
+} from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Right-click context menu on the Modeling canvas: per-target rows with
@@ -6,7 +12,7 @@ async function openDiagram(page, name = "E2E context menu") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept(name));
+  await onAppDialog(page, name);
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
@@ -26,7 +32,7 @@ async function createComponent(page, label: string) {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas.getByText(label).first()).toBeVisible();
@@ -179,7 +185,7 @@ async function spawnComponentAt(
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   await expect(canvas.getByText(label).first()).toBeVisible();
 }
@@ -229,8 +235,7 @@ test("the new-view row copies the selection into a new view and moves there", as
   // The prompt is the one dialog this test answers itself, so the fixture's
   // project-name handler (which would accept it with the wrong text) stands
   // down first.
-  page.removeAllListeners("dialog");
-  page.once("dialog", (dialog) => void dialog.dismiss());
+  await offAppDialog(page);
 
   // Right-clicking a node that is part of the selection keeps the selection,
   // so the row sees both components — not just the one under the pointer.
@@ -238,14 +243,15 @@ test("the new-view row copies the selection into a new view and moves there", as
   await expect(newViewRow).toBeVisible();
   await newViewRow.click();
   await expect(menu).toBeHidden();
+  await answerAppDialog(page, null);
 
   // A dismissed prompt is a cancel: still on this view, canvas unchanged.
   await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
   await expect(canvas.getByText("e2e-leave-out").first()).toBeVisible();
 
-  page.once("dialog", (dialog) => void dialog.accept("from-selection"));
   await rightClickAt(page, canvas.getByText("e2e-pick-a").first());
   await newViewRow.click();
+  await answerAppDialog(page, "from-selection");
 
   // The Modeling page is now *in* the new view, which the URL names.
   await expect(page).toHaveURL(`/projects/${id}/modeling/from-selection.hcl`);
@@ -282,15 +288,10 @@ test("S no longer creates a view: the menu row has no shortcut", async ({
   const canvas = page.getByTestId("diagram-canvas");
   const menu = page.getByTestId("context-menu");
   await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-  page.removeAllListeners("dialog");
-  let prompted = false;
-  page.on("dialog", (dialog) => {
-    prompted = true;
-    void dialog.dismiss();
-  });
+  await offAppDialog(page);
   await selectTwoComponents(page, canvas);
   await page.keyboard.press("s");
-  expect(prompted).toBe(false);
+  await expect(appDialog(page)).toHaveCount(0);
   await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
 
   await rightClickAt(page, canvas.getByText("e2e-pick-a").first());
@@ -331,14 +332,14 @@ test("an annotation in the selection comes across into the new view", async ({
   await page.keyboard.press("ArrowRight");
   expect((await boxOf(note)).x).not.toBeCloseTo(noteBefore.x, 0);
 
-  page.removeAllListeners("dialog");
-  page.once("dialog", (dialog) => void dialog.accept("with-note"));
+  await offAppDialog(page);
   await rightClickAt(page, canvas.getByText("e2e-note-a").first());
   await menu
     .getByRole("menuitem", {
       name: /create new view from selection/i,
     })
     .click();
+  await answerAppDialog(page, "with-note");
 
   await expect(page).toHaveURL(`/projects/${id}/modeling/with-note.hcl`);
   // The components came across...

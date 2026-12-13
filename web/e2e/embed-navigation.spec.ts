@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Embed mode drill-down: nodes with a matching detail view navigate within
@@ -8,7 +9,7 @@ async function openDiagram(page, name = "E2E embed navigation") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept(name));
+  await onAppDialog(page, name);
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
@@ -28,7 +29,7 @@ async function createComponent(page, label: string) {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas.getByText(label).first()).toBeVisible();

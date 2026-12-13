@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // Modeling's left panel (Inspector + diagram picker) is a modular Pane:
@@ -9,7 +10,7 @@ async function openModeling(page: Page, name: string) {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept(name));
+  await onAppDialog(page, name);
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");

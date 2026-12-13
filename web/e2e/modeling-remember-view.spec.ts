@@ -27,7 +27,7 @@ test("modeling remembers the last opened view across pages", async ({
   const createModal = page.getByTestId("create-component-modal");
   await expect(createModal).toBeVisible();
   await createModal.locator("#new-comp-name").fill("e2e-second-view");
-  await createModal.getByRole("button", { name: "Create Definition" }).click();
+  await createModal.getByRole("button", { name: "Create definition" }).click();
   await expect(createModal).toBeHidden();
   await page.goto(`/projects/${id}/inventory/e2e-second-view`);
   await expect(card(page, "e2e-second-view")).toHaveAttribute(

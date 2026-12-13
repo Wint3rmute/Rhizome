@@ -61,6 +61,11 @@
   title="Create New View"
   testid="new-view-modal"
   width="md"
+  confirm={{
+    label: "Create view",
+    onclick: handleCreate,
+    disabled: !name.trim() || !selectedSystem,
+  }}
 >
   {#snippet heading()}<span class="text-primary">+</span> Create New View{/snippet}
 
@@ -113,15 +118,4 @@
       {/if}
     </div>
   </div>
-
-  {#snippet actions()}
-    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-    <button
-      onclick={handleCreate}
-      disabled={!name.trim() || !selectedSystem}
-      class="btn btn-sm btn-primary"
-    >
-      Create View
-    </button>
-  {/snippet}
 </Modal>

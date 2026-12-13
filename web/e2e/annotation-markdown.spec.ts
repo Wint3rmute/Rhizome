@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Markdown annotations render as styled SVG (pure <text>/<tspan>, no
@@ -8,7 +9,7 @@ async function openModeling(page, name = "E2E markdown notes") {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept(name));
+  await onAppDialog(page, name);
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");

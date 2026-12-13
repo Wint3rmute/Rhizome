@@ -1,3 +1,4 @@
+import { onAppDialog } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // A component and a note can be selected together (shift-click each), and
@@ -8,7 +9,7 @@ async function openDiagram(page: Page) {
   await page.goto("/");
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
-  page.on("dialog", (dialog) => void dialog.accept("E2E mixed selection"));
+  await onAppDialog(page, "E2E mixed selection");
   await create.click();
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   const tourDialog = page.locator(".tour-root").getByRole("dialog");
@@ -64,7 +65,7 @@ async function selectMixed(page: Page) {
   await page.getByRole("button", { name: "+ Component" }).click();
   const modal = page.getByTestId("create-component-modal");
   await modal.locator("#new-comp-name").fill("e2e-mixed");
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
   const node = canvas.getByText("e2e-mixed").first();
   await expect(node).toBeVisible();

@@ -160,6 +160,11 @@
   title="Create New Component"
   testid="create-component-modal"
   width="2xl"
+  confirm={{
+    label: mode === "new" ? "Create definition" : "Create instance",
+    onclick: handleCreate,
+    disabled: !label.trim() || (mode === "reuse" && !selectedParentKey),
+  }}
 >
   {#snippet heading()}<span class="text-primary">+</span> Create New Component{/snippet}
 
@@ -397,15 +402,4 @@
       </p>
     {/if}
   </div>
-
-  {#snippet actions()}
-    <button onclick={onclose} class="btn btn-sm btn-ghost">Cancel</button>
-    <button
-      onclick={handleCreate}
-      disabled={!label.trim() || (mode === "reuse" && !selectedParentKey)}
-      class="btn btn-sm btn-primary"
-    >
-      Create {mode === "new" ? "Definition" : "Instance"}
-    </button>
-  {/snippet}
 </Modal>

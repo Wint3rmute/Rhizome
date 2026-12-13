@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, answerAppDialog } from "./helpers";
 
 // The open view (Modeling) and the inspected entity (Inventory) are part of
 // the URL path, so either can be shared as a link and the browser's back /
@@ -15,7 +15,7 @@ async function createDefinition(page: Page, label: string): Promise<void> {
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);
-  await modal.getByRole("button", { name: "Create Definition" }).click();
+  await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
 }
 
@@ -85,8 +85,8 @@ test("a view nested in a folder keeps its whole path in the URL", async ({
   await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
 
   const tree = diagramsTree(page);
-  page.once("dialog", (dialog) => void dialog.accept("sub"));
   await tree.getByRole("button", { name: "+ Folder" }).click();
+  await answerAppDialog(page, "sub");
   const folder = tree.getByRole("button", { name: "sub", exact: true });
   await expect(folder).toBeVisible();
 
@@ -97,7 +97,7 @@ test("a view nested in a folder keeps its whole path in the URL", async ({
   const modal = page.getByTestId("new-view-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-view-name").fill("nested");
-  await modal.getByRole("button", { name: "Create View" }).click();
+  await modal.getByRole("button", { name: "Create view" }).click();
   await expect(modal).toBeHidden();
 
   // One rest param, not a single segment: the folder is part of the address.
@@ -125,15 +125,15 @@ test("deleting another view leaves the open one alone", async ({ page }) => {
 
   // A second view to delete: a folder, so the delete covers the whole subtree.
   const tree = diagramsTree(page);
-  page.once("dialog", (dialog) => void dialog.accept("spare"));
   await tree.getByRole("button", { name: "+ Folder" }).click();
+  await answerAppDialog(page, "spare");
   const folder = tree.getByRole("button", { name: "spare", exact: true });
   const row = folder.locator("xpath=..");
   await row.hover();
   await row.getByTitle("New file").click();
   const modal = page.getByTestId("new-view-modal");
   await modal.locator("#new-view-name").fill("unused");
-  await modal.getByRole("button", { name: "Create View" }).click();
+  await modal.getByRole("button", { name: "Create view" }).click();
   await expect(page).toHaveURL(`/projects/${id}/modeling/spare/unused.hcl`);
 
   // Back on main.hcl, deleting the folder is a no-op for the open view: the
@@ -150,8 +150,8 @@ test("deleting another view leaves the open one alone", async ({ page }) => {
     .getByRole("button", { name: "spare", exact: true })
     .locator("xpath=..");
   await spareRow.hover();
-  page.once("dialog", (dialog) => void dialog.accept());
   await spareRow.getByRole("button", { name: "Delete", exact: true }).click();
+  await answerAppDialog(page);
 
   await expect(
     tree.getByRole("button", { name: "spare", exact: true }),
