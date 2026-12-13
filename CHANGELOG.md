@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: open links in diagram notes in a new tab
 - **web**: show port roles as eye icon colours in the component tree
 - **web**: ask only for a name when creating a component, with the rest under Advanced
 - **web**: show component and system icons in the Ctrl-K palette in their model colors
