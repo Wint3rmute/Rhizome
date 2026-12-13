@@ -1,15 +1,17 @@
 <script lang="ts">
   // Storybook host for the small shared controls (IconButton, Tag,
-  // StatusBadge): every size and tone side by side, so a change to their
+  // StatusBadge, SegmentedControl): every size and tone side by side, so a change to their
   // app.css rules shows up in one screenshot.
   import IconButton from "./IconButton.svelte";
   import Tag from "./Tag.svelte";
   import StatusBadge from "./StatusBadge.svelte";
+  import SegmentedControl from "./SegmentedControl.svelte";
   import { builtin } from "../iconHelper";
 
   let { onaction }: { onaction?: (name: string) => void } = $props();
 
   let tags = $state(["rf", "power", "telemetry"]);
+  let mode = $state<"none" | "protocol" | "peer">("protocol");
 </script>
 
 <div class="flex flex-col gap-4 p-4 text-sm">
@@ -81,5 +83,29 @@
     <StatusBadge status="success" quiet>3 complete</StatusBadge>
     <StatusBadge status="warning" quiet>1 partial</StatusBadge>
     <StatusBadge status="error" size="xs">unresolved</StatusBadge>
+  </section>
+
+  <section class="flex flex-wrap items-center gap-2" aria-label="Segmented">
+    <SegmentedControl
+      aria-label="Group by"
+      options={[
+        { value: "none", label: "Flat" },
+        { value: "protocol", label: "Protocol" },
+        { value: "peer", label: "Peer", disabled: true },
+      ]}
+      value={mode}
+      onchange={(next) => (mode = next)}
+    />
+    <SegmentedControl
+      size="md"
+      aria-label="Group by (md)"
+      options={[
+        { value: "none", label: "Flat" },
+        { value: "protocol", label: "Protocol" },
+        { value: "peer", label: "Peer" },
+      ]}
+      value={mode}
+      onchange={(next) => (mode = next)}
+    />
   </section>
 </div>

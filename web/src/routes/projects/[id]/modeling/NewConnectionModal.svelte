@@ -1,5 +1,6 @@
 <script lang="ts">
   import CheckboxField from "../../../../components/CheckboxField.svelte";
+  import Combobox from "../../../../components/Combobox.svelte";
   import FieldError from "../../../../components/FieldError.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
@@ -57,8 +58,6 @@
 
   let draft = $state<ConnectionDraft | null>(null);
   let nameInput = $state<HTMLInputElement | undefined>(undefined);
-  let listOpen = $state(false);
-  let activeIndex = $state(-1);
 
   // Roles are reset whenever the protocol changes between "none", "a protocol
   // that will be created" and "an existing protocol" (or to another existing
@@ -124,8 +123,6 @@
       }
     }
     draft = fresh;
-    listOpen = false;
-    activeIndex = -1;
     presetKey = "";
   });
 
@@ -256,33 +253,6 @@
     setProtocol(
       option.kind === "existing" ? option.protocol.label : option.label,
     );
-    listOpen = false;
-    activeIndex = -1;
-  }
-
-  function onProtocolKeydown(event: KeyboardEvent) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (options.length === 0) return;
-      listOpen = true;
-      const step = event.key === "ArrowDown" ? 1 : options.length - 1;
-      activeIndex = (activeIndex + step) % options.length;
-      return;
-    }
-    if (event.key === "Enter" && listOpen && activeIndex >= 0) {
-      const option = options[activeIndex];
-      if (option !== undefined) {
-        event.preventDefault();
-        pick(option);
-      }
-      return;
-    }
-    if (event.key === "Escape" && listOpen) {
-      event.preventDefault();
-      event.stopPropagation();
-      listOpen = false;
-      activeIndex = -1;
-    }
   }
 
   function submit() {
@@ -526,81 +496,43 @@
 
       <div class="form-control relative">
         <FieldLabel for="new-conn-protocol">Protocol</FieldLabel>
-        <input
+        <Combobox
           id="new-conn-protocol"
-          type="text"
-          role="combobox"
-          aria-expanded={listOpen}
-          aria-controls="new-conn-protocol-list"
-          aria-autocomplete="list"
-          aria-activedescendant={activeIndex >= 0
-            ? `new-conn-protocol-option-${String(activeIndex)}`
-            : undefined}
+          items={options}
+          key={(option) =>
+            option.kind === "existing"
+              ? `p:${option.protocol.label}`
+              : "create"}
           value={draft.protocol}
           placeholder={protocolLocked
             ? "Follows the inner port — no protocol to pick"
             : "No protocol (optional) — type to search or create"}
-          class="input input-sm w-full"
           data-testid="new-connection-protocol"
-          autocomplete="off"
+          listTestid="new-connection-protocol-list"
+          optionTestid="new-connection-protocol-option"
           disabled={protocolLocked}
           title={protocolLocked
             ? "The inner port already exists: the protocol follows it."
             : undefined}
-          oninput={(e) => {
-            setProtocol(e.currentTarget.value);
-            listOpen = true;
-            activeIndex = -1;
-          }}
-          onfocus={() => (listOpen = true)}
-          onblur={() => {
-            listOpen = false;
-            activeIndex = -1;
-          }}
-          onkeydown={onProtocolKeydown}
-        />
-        {#if listOpen && options.length > 0}
-          <ul
-            id="new-conn-protocol-list"
-            role="listbox"
-            class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
-            data-testid="new-connection-protocol-list"
-          >
-            {#each options as option, index (option.kind === "existing" ? `p:${option.protocol.label}` : "create")}
-              <li
-                id="new-conn-protocol-option-{index}"
-                role="option"
-                aria-selected={index === activeIndex}
-              >
-                <!-- mousedown, not click: the input must not blur first. -->
-                <button
-                  type="button"
-                  tabindex="-1"
-                  class:menu-active={index === activeIndex}
-                  data-testid="new-connection-protocol-option"
-                  onmousedown={(e) => {
-                    e.preventDefault();
-                    pick(option);
-                  }}
-                >
-                  {#if option.kind === "existing"}
-                    <span class="font-medium">{option.protocol.label}</span>
-                    {#if option.protocol.roles.length > 0}
-                      <span class="text-xs text-base-content/60">
-                        {option.protocol.roles.join(" / ")}
-                      </span>
-                    {/if}
-                  {:else}
-                    <span>
-                      Create protocol
-                      <span class="font-medium">“{option.label}”</span>
-                    </span>
-                  {/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+          oninput={(e) => setProtocol(e.currentTarget.value)}
+          onpick={pick}
+        >
+          {#snippet option(option)}
+            {#if option.kind === "existing"}
+              <span class="font-medium">{option.protocol.label}</span>
+              {#if option.protocol.roles.length > 0}
+                <span class="text-xs text-muted">
+                  {option.protocol.roles.join(" / ")}
+                </span>
+              {/if}
+            {:else}
+              <span>
+                Create protocol
+                <span class="font-medium">“{option.label}”</span>
+              </span>
+            {/if}
+          {/snippet}
+        </Combobox>
         {#if validation?.problems.protocol !== undefined}
           <FieldError>
             {validation.problems.protocol}

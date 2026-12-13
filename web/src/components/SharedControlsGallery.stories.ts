@@ -52,3 +52,18 @@ export const KeyboardAndRemove: Story = {
     await expect(canvas.getByText("power")).toBeInTheDocument();
   },
 };
+
+/** A segment is a pressed toggle; a disabled one cannot be chosen. */
+export const SegmentedChoice: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const group = within(
+      within(canvasElement).getByRole("group", { name: "Group by" }),
+    );
+    const flat = group.getByRole("button", { name: "Flat" });
+    await expect(flat).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(flat);
+    await expect(flat).toHaveAttribute("aria-pressed", "true");
+    await expect(group.getByRole("button", { name: "Peer" })).toBeDisabled();
+  },
+};

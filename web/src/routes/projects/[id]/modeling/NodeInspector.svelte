@@ -1,6 +1,7 @@
 <script lang="ts">
   import { dialogState } from "../../../../DialogState.svelte";
   import EmptyHint from "../../../../components/EmptyHint.svelte";
+  import SegmentedControl from "../../../../components/SegmentedControl.svelte";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import { resolve } from "$app/paths";
@@ -57,6 +58,11 @@
   // placeholder -- the inspector does not know which view is open.
   const SCOPE_FILE = { component: "main.hcl", view: "views/<view>.hcl" };
 
+  const TEXT_ALIGNS: { value: TextAlign; label: string }[] = [
+    { value: "center", label: "Center" },
+    { value: "top-center", label: "Top" },
+    { value: "top-left", label: "Top-left" },
+  ];
   const FONT_SIZE_LABELS: Record<FontSize, string> = {
     small: "Small",
     medium: "Medium",
@@ -267,43 +273,27 @@
       </span>
       <div class="space-y-1 pt-1">
         <span class="text-xs font-semibold text-muted"> Text alignment </span>
-        <div class="seg w-full">
-          <button
-            class="seg-item flex-1"
-            aria-pressed={textAlign === "center"}
-            onclick={() => onsettextalign("center")}
-          >
-            Center
-          </button>
-          <button
-            class="seg-item flex-1"
-            aria-pressed={textAlign === "top-center"}
-            onclick={() => onsettextalign("top-center")}
-          >
-            Top
-          </button>
-          <button
-            class="seg-item flex-1"
-            aria-pressed={textAlign === "top-left"}
-            onclick={() => onsettextalign("top-left")}
-          >
-            Top-left
-          </button>
-        </div>
+        <SegmentedControl
+          fill
+          aria-label="Text alignment"
+          options={TEXT_ALIGNS}
+          value={textAlign}
+          onchange={onsettextalign}
+        />
       </div>
       <div class="space-y-1 pt-1">
         <span class="text-xs font-semibold text-muted"> Font size </span>
-        <div class="seg w-full" data-testid="font-size">
-          {#each FONT_SIZES as size (size)}
-            <button
-              class="seg-item flex-1"
-              aria-pressed={fontSize === size}
-              onclick={() => onsetfontsize(size)}
-            >
-              {FONT_SIZE_LABELS[size]}
-            </button>
-          {/each}
-        </div>
+        <SegmentedControl
+          fill
+          data-testid="font-size"
+          aria-label="Font size"
+          options={FONT_SIZES.map((size) => ({
+            value: size,
+            label: FONT_SIZE_LABELS[size],
+          }))}
+          value={fontSize}
+          onchange={onsetfontsize}
+        />
       </div>
     </div>
   </div>

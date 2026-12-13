@@ -6,6 +6,7 @@
   // completion in one list: choosing a component adds it to the scope,
   // choosing a value adds a term.
   import Kbd from "../../../../components/Kbd.svelte";
+  import SegmentedControl from "../../../../components/SegmentedControl.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import Icon from "../../../../components/Icon.svelte";
   import { ICON_STROKE_EMPHASIS, builtin } from "../../../../iconHelper";
@@ -287,7 +288,7 @@
         id={LIST_ID}
         role="listbox"
         aria-label="Scopes and filters"
-        class="suggestions absolute top-full left-0 z-50 mt-1 max-h-[360px] w-full max-w-[560px] overflow-y-auto"
+        class="combobox-list absolute top-full left-0 z-50 mt-1 max-h-[360px] w-full max-w-[560px]"
         data-testid="scope-suggestions"
       >
         {#if scopeItems.length > 0}
@@ -300,8 +301,7 @@
                 role="option"
                 tabindex="-1"
                 aria-selected={highlighted === indexOf(item)}
-                class="option"
-                class:active={highlighted === indexOf(item)}
+                class="combobox-option justify-between"
                 onmouseenter={() => (highlighted = indexOf(item))}
                 onmousedown={(event) => event.preventDefault()}
                 onclick={() => choose(item)}
@@ -330,8 +330,7 @@
                 role="option"
                 tabindex="-1"
                 aria-selected={highlighted === indexOf(item)}
-                class="option"
-                class:active={highlighted === indexOf(item)}
+                class="combobox-option justify-between"
                 onmouseenter={() => (highlighted = indexOf(item))}
                 onmousedown={(event) => event.preventDefault()}
                 onclick={() => choose(item)}
@@ -350,22 +349,13 @@
 
   <div class="flex items-center gap-2">
     <span class="label-mono" id="interfaces-group-label">Group by</span>
-    <div
-      class="segmented"
-      role="group"
+    <SegmentedControl
+      size="md"
       aria-labelledby="interfaces-group-label"
-    >
-      {#each GROUPS as option (option.value)}
-        <button
-          type="button"
-          class="segment"
-          aria-pressed={group === option.value}
-          onclick={() => ongroup(option.value)}
-        >
-          {option.label}
-        </button>
-      {/each}
-    </div>
+      options={GROUPS}
+      value={group}
+      onchange={ongroup}
+    />
   </div>
 </div>
 
@@ -395,50 +385,11 @@
       color-mix(in oklab, var(--color-base-content) 60%, transparent)
     );
   }
-  .suggestions {
-    background: var(--color-base-100);
-    border: 1px solid var(--color-line-strong, var(--color-base-300));
-    box-shadow: var(--shadow-overlay);
-  }
   .section-title {
-    padding: 8px 12px 4px;
+    padding: 4px 8px;
   }
-  .option {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    min-height: 28px;
-    padding: 4px 12px;
-    cursor: pointer;
-  }
-  .option.active {
-    background: var(--color-inverse, var(--color-base-content));
-    color: var(--color-inverse-ink, var(--color-base-100));
-  }
-  .option.active .meta {
+  [aria-selected="true"] .meta {
     color: inherit;
     opacity: 0.7;
-  }
-  .segmented {
-    display: inline-flex;
-    border: 1px solid var(--color-line-strong, var(--color-base-300));
-  }
-  .segment {
-    /* 34px inside the 1px frame: the same 36px as the query field beside it. */
-    height: 34px;
-    padding: 0 12px;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .segment + .segment {
-    border-left: 1px solid var(--color-line-strong, var(--color-base-300));
-  }
-  .segment:hover {
-    background: var(--color-sunken, var(--color-base-200));
-  }
-  .segment[aria-pressed="true"] {
-    background: var(--color-inverse, var(--color-base-content));
-    color: var(--color-inverse-ink, var(--color-base-100));
   }
 </style>
