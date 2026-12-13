@@ -8,8 +8,9 @@
 //!
 //! - set: the envelope must name that project in its DSN, and is then
 //!   re-posted untouched to the endpoint;
-//! - unset (tests, local runs): the payload is only written to the server
-//!   log, and nothing leaves the machine.
+//! - unset (tests, local runs): the envelope is only written to the server
+//!   log, at debug level, and nothing leaves the machine. The server warns
+//!   about this once, at startup.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -155,7 +156,7 @@ pub(crate) async fn forward(
     send(&client()?, &endpoint.url, envelope).await
 }
 
-/// Longest payload written to the log at debug level; the rest is cut off.
+/// Longest payload written to the log at trace level; the rest is cut off.
 const LOG_LIMIT: usize = 8 * 1024;
 
 /// Lists the items of an envelope as `type(payload bytes)`, for example
@@ -201,19 +202,30 @@ fn summarize_items(envelope: &[u8]) -> Vec<String> {
     items
 }
 
+/// Warns that envelopes stay on this machine. Logged once, when the server
+/// starts without an endpoint: each envelope is then only logged at debug
+/// level, so at the default level this line is the only sign of them.
+pub(crate) fn warn_not_forwarded() {
+    tracing::warn!(
+        "RHIZOME_SENTRY_ENDPOINT not set, logging Sentry envelopes at debug level instead of forwarding them"
+    );
+}
+
 /// No endpoint is configured: log what arrived instead of sending it.
 ///
+/// The browser sends envelopes constantly, so they are logged at debug level,
+/// below the server's default; [`warn_not_forwarded`] says so once at startup.
 /// Envelopes can hold binary items (session replay recordings are compressed),
-/// so the info line only names the items and their sizes. The raw payload is
-/// available at debug level.
+/// so the debug line only names the items and their sizes. The raw payload is
+/// available at trace level.
 pub(crate) fn log_payload(envelope: &[u8]) -> StatusCode {
-    tracing::info!(
+    tracing::debug!(
         bytes = envelope.len(),
         items = ?summarize_items(envelope),
         "sentry envelope (no RHIZOME_SENTRY_ENDPOINT, not forwarded)"
     );
     let shown = envelope.get(..LOG_LIMIT).unwrap_or(envelope);
-    tracing::debug!(
+    tracing::trace!(
         truncated = envelope.len() > LOG_LIMIT,
         payload = %String::from_utf8_lossy(shown),
         "sentry envelope payload"
@@ -274,6 +286,7 @@ pub(crate) fn answer(result: Result<reqwest::StatusCode, reqwest::Error>) -> Sta
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tracing::Level;
 
     const VALID_DSN: &str = "https://c5757f769377fa9b99d42e5956213cbb@o4512171156045824.ingest.de.sentry.io/4512175383314512";
 
@@ -295,6 +308,41 @@ mod tests {
         let (status, logs) = capture_logs(|| log_payload(b"{\"dsn\":\"x\"}\n{}"));
         assert_eq!(status, StatusCode::OK);
         assert!(logs.contains("not forwarded"), "{logs}");
+    }
+
+    /// `rhizome web` logs at info level unless `RUST_LOG` says otherwise, so
+    /// without an endpoint the warning at startup must be the only line, however
+    /// many envelopes the browser sends.
+    #[test]
+    fn without_endpoint_only_the_startup_warning_shows_at_info_level() {
+        let envelope = b"{\"dsn\":\"x\"}\n{\"type\":\"span\"}\n{}\n";
+        let ((), logs) = capture_logs_at(Level::INFO, || {
+            warn_not_forwarded();
+            for _ in 0..3 {
+                assert_eq!(log_payload(envelope), StatusCode::OK);
+            }
+        });
+        let lines: Vec<&str> = logs.lines().collect();
+        assert_eq!(lines.len(), 1, "{logs}");
+        assert!(lines[0].contains("WARN"), "{logs}");
+        assert!(
+            lines[0].contains("RHIZOME_SENTRY_ENDPOINT not set"),
+            "{logs}"
+        );
+    }
+
+    #[test]
+    fn unforwarded_envelope_is_summarized_at_debug_and_dumped_at_trace_level() {
+        let envelope = b"{\"dsn\":\"x\"}\n{\"type\":\"span\"}\n{}\n";
+
+        let (_, logs) = capture_logs_at(Level::DEBUG, || log_payload(envelope));
+        assert!(logs.contains("DEBUG"), "{logs}");
+        assert!(logs.contains("span(2)"), "{logs}");
+        assert!(!logs.contains("sentry envelope payload"), "{logs}");
+
+        let (_, logs) = capture_logs_at(Level::TRACE, || log_payload(envelope));
+        assert!(logs.contains("TRACE"), "{logs}");
+        assert!(logs.contains("sentry envelope payload"), "{logs}");
     }
 
     #[test]
@@ -326,6 +374,11 @@ mod tests {
     /// Runs `f` with a subscriber that records every event, returning its
     /// result and the formatted log lines.
     fn capture_logs<T>(f: impl FnOnce() -> T) -> (T, String) {
+        capture_logs_at(Level::TRACE, f)
+    }
+
+    /// Like [`capture_logs`], keeping only events at `level` or more severe.
+    fn capture_logs_at<T>(level: Level, f: impl FnOnce() -> T) -> (T, String) {
         use std::io;
         use std::sync::{Arc, Mutex};
 
@@ -344,7 +397,7 @@ mod tests {
         let sink = Sink(Arc::new(Mutex::new(Vec::new())));
         let writer = sink.clone();
         let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
+            .with_max_level(level)
             .with_ansi(false)
             .with_writer(move || writer.clone())
             .finish();
