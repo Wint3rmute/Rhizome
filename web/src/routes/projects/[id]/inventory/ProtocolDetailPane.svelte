@@ -1,5 +1,6 @@
 <script lang="ts">
   import EmptyHint from "../../../../components/EmptyHint.svelte";
+  import Combobox from "../../../../components/Combobox.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import EntityHeader from "../../../../components/EntityHeader.svelte";
@@ -105,8 +106,6 @@
       lastLabel = protocol.label;
       nameError = null;
       carriesQuery = "";
-      carriesListOpen = false;
-      carriesActiveIndex = -1;
     }
   });
 
@@ -127,8 +126,6 @@
   );
 
   let carriesQuery = $state("");
-  let carriesListOpen = $state(false);
-  let carriesActiveIndex = $state(-1);
 
   let carriesOptions = $derived(
     addableProtocols.filter((p) =>
@@ -184,38 +181,11 @@
     ];
     await onupdate({ encapsulates: next });
     carriesQuery = "";
-    carriesListOpen = false;
-    carriesActiveIndex = -1;
   }
 
   async function removeCarried(label: string): Promise<void> {
     const next = protocol.encapsulates.filter((existing) => existing !== label);
     await onupdate({ encapsulates: next });
-  }
-
-  function onCarriesKeydown(event: KeyboardEvent): void {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (carriesOptions.length === 0) return;
-      carriesListOpen = true;
-      const step = event.key === "ArrowDown" ? 1 : carriesOptions.length - 1;
-      carriesActiveIndex = (carriesActiveIndex + step) % carriesOptions.length;
-      return;
-    }
-    if (event.key === "Enter" && carriesListOpen && carriesActiveIndex >= 0) {
-      const option = carriesOptions[carriesActiveIndex];
-      if (option !== undefined) {
-        event.preventDefault();
-        void addCarried(option.label);
-      }
-      return;
-    }
-    if (event.key === "Escape" && carriesListOpen) {
-      event.preventDefault();
-      event.stopPropagation();
-      carriesListOpen = false;
-      carriesActiveIndex = -1;
-    }
   }
 
   function connectionLabel(ref: { scopePath: string; label: string }): string {
@@ -345,77 +315,37 @@
             <FieldLabel for="protocol-encapsulates-search">
               Add a protocol
             </FieldLabel>
-            <input
+            <Combobox
               id="protocol-encapsulates-search"
-              type="text"
-              role="combobox"
-              aria-expanded={carriesListOpen}
-              aria-controls="protocol-encapsulates-options"
-              aria-autocomplete="list"
-              aria-activedescendant={carriesActiveIndex >= 0
-                ? `protocol-encapsulates-option-${String(carriesActiveIndex)}`
-                : undefined}
+              items={carriesOptions}
+              key={(option) => option.label}
               bind:value={carriesQuery}
               placeholder={addableProtocols.length === 0
                 ? "No protocols left to add"
                 : "Type to search protocols"}
-              class="input input-sm w-full"
               data-testid="protocol-encapsulates-search"
-              autocomplete="off"
+              listTestid="protocol-encapsulates-options"
+              optionTestid="protocol-encapsulates-option"
               disabled={addableProtocols.length === 0}
-              oninput={() => {
-                carriesListOpen = true;
-                carriesActiveIndex = -1;
-              }}
-              onfocus={() => (carriesListOpen = true)}
-              onblur={() => {
-                carriesListOpen = false;
-                carriesActiveIndex = -1;
-              }}
-              onkeydown={onCarriesKeydown}
-            />
-            {#if carriesListOpen && carriesOptions.length > 0}
-              <ul
-                id="protocol-encapsulates-options"
-                role="listbox"
-                class="menu menu-sm w-full bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-full left-0 right-0 z-10 mt-1 max-h-48 overflow-y-auto flex-nowrap"
-                data-testid="protocol-encapsulates-options"
-              >
-                {#each carriesOptions as option, index (option.label)}
-                  <li
-                    id="protocol-encapsulates-option-{index}"
-                    role="option"
-                    aria-selected={index === carriesActiveIndex}
+              onpick={(option) => void addCarried(option.label)}
+            >
+              {#snippet option(option)}
+                <span class="font-medium font-mono">{option.label}</span>
+                {#if option.full_name}
+                  <span class="text-xs text-muted">{option.full_name}</span>
+                {/if}
+              {/snippet}
+              {#snippet empty()}
+                {#if carriesQuery.trim() !== ""}
+                  <p
+                    class="text-xs text-muted mt-1"
+                    data-testid="protocol-encapsulates-no-match"
                   >
-                    <!-- mousedown, not click: the input must not blur first. -->
-                    <button
-                      type="button"
-                      tabindex="-1"
-                      class:menu-active={index === carriesActiveIndex}
-                      data-testid="protocol-encapsulates-option"
-                      onmousedown={(e) => {
-                        e.preventDefault();
-                        void addCarried(option.label);
-                      }}
-                    >
-                      <span class="font-medium font-mono">{option.label}</span>
-                      {#if option.full_name}
-                        <span class="text-xs text-muted">
-                          {option.full_name}
-                        </span>
-                      {/if}
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {:else if carriesListOpen && carriesQuery.trim() !== "" && addableProtocols.length > 0}
-              <p
-                class="text-xs text-muted mt-1"
-                data-testid="protocol-encapsulates-no-match"
-              >
-                No matching protocol.
-              </p>
-            {/if}
+                    No matching protocol.
+                  </p>
+                {/if}
+              {/snippet}
+            </Combobox>
           </div>
         </fieldset>
       </div>

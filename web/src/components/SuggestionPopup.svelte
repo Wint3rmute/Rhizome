@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The floating list under a search field (icon search, tag suggestions,
-  // the Create Component pickers). It opens in the browser's top layer
+  // The floating list under a Combobox field. It opens in the browser's top layer
   // (`popover="manual"`), so no scrolling pane or modal body around the field
   // can clip it, and is placed with fixed coordinates under its anchor,
   // following it while anything scrolls or the window resizes. When there is
@@ -12,8 +11,6 @@
     /** The field the list hangs under; its width is the list's width. */
     anchor: HTMLElement | null;
     open: boolean;
-    /** `ul` for a listbox of options, `div` for a panel with its own search. */
-    tag?: "ul" | "div";
     /** Tallest the list grows before it scrolls, in px (Tailwind `max-h-48`). */
     maxHeight?: number;
     element?: HTMLElement | null;
@@ -23,7 +20,6 @@
   let {
     anchor,
     open,
-    tag = "ul",
     maxHeight = 192,
     element = $bindable(null),
     children,
@@ -79,8 +75,7 @@
 </script>
 
 {#if open}
-  <svelte:element
-    this={tag}
+  <ul
     bind:this={element}
     popover="manual"
     class="suggestion-popup {className}"
@@ -91,7 +86,7 @@
     {...rest}
   >
     {@render children()}
-  </svelte:element>
+  </ul>
 {/if}
 
 <style>

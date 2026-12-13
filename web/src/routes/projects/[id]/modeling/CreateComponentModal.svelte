@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import EmptyHint from "../../../../components/EmptyHint.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import Modal from "../../../../components/Modal.svelte";
-  import SuggestionPopup from "../../../../components/SuggestionPopup.svelte";
+  import SegmentedControl from "../../../../components/SegmentedControl.svelte";
+  import Combobox from "../../../../components/Combobox.svelte";
 
   import type { ComponentData, PortData } from "../../../../modelView";
   import type { DefinitionOption } from "../../../../modelView";
@@ -60,12 +62,8 @@
   let label = $state("");
   let selectedParentKey = $state("");
   let parentSearch = $state("");
-  let parentDropdownOpen = $state(false);
   let selectedSourceLabel = $state("");
   let definitionSearch = $state("");
-  let definitionDropdownOpen = $state(false);
-  let parentButton: HTMLButtonElement | null = $state(null);
-  let definitionButton: HTMLButtonElement | null = $state(null);
   let textAlign = $state<TextAlign>("center");
   let fontSize = $state<FontSize>("medium");
 
@@ -89,11 +87,11 @@
       mode = "new";
       label = "";
       selectedParentKey = defaultParentKey || (availableParents[0]?.key ?? "");
-      parentSearch = "";
-      parentDropdownOpen = false;
       selectedSourceLabel = reusableDefinitions[0]?.sourceLabel ?? "";
-      definitionSearch = "";
-      definitionDropdownOpen = false;
+      untrack(() => {
+        parentSearch = parentPath(selectedParentKey);
+        definitionSearch = definitionName(selectedSourceLabel);
+      });
       textAlign = "center";
       fontSize = "medium";
       compDetails = emptyComponentDetails();
@@ -101,7 +99,9 @@
   });
 
   let filteredParents = $derived.by(() => {
-    if (!parentSearch.trim()) return availableParents;
+    if (!parentSearch.trim() || parentSearch === selectedParentDisplay) {
+      return availableParents;
+    }
     const q = parentSearch.toLowerCase();
     return availableParents.filter(
       (p) =>
@@ -109,13 +109,26 @@
     );
   });
 
-  let selectedParentDisplay = $derived(
-    availableParents.find((p) => p.key === selectedParentKey)?.path ??
-      selectedParentKey,
-  );
+  // The pickers' fields show the selection; typing searches, and leaving the
+  // field puts the selection back.
+  function parentPath(key: string): string {
+    return availableParents.find((p) => p.key === key)?.path ?? key;
+  }
+  function definitionName(sourceLabel: string): string {
+    return (
+      reusableDefinitions.find((d) => d.sourceLabel === sourceLabel)?.label ??
+      ""
+    );
+  }
+  let selectedParentDisplay = $derived(parentPath(selectedParentKey));
 
   let filteredDefinitions = $derived.by(() => {
-    if (!definitionSearch.trim()) return reusableDefinitions;
+    if (
+      !definitionSearch.trim() ||
+      definitionSearch === definitionName(selectedSourceLabel)
+    ) {
+      return reusableDefinitions;
+    }
     const q = definitionSearch.toLowerCase();
     return reusableDefinitions.filter(
       (d) =>
@@ -170,34 +183,23 @@
 
   <div class="py-3">
     {#if allowReuse}
-      <div class="seg w-full">
-        <button
-          type="button"
-          class="seg-item flex-1"
-          aria-pressed={mode === "new"}
-          onclick={() => (mode = "new")}
-        >
-          New Component Definition
-        </button>
-        <span
-          class="flex flex-1 {reusableDefinitions.length === 0
-            ? 'tooltip tooltip-bottom'
-            : ''}"
-          data-tip={reusableDefinitions.length === 0
-            ? "No components defined yet"
-            : null}
-        >
-          <button
-            type="button"
-            class="seg-item w-full"
-            aria-pressed={mode === "reuse"}
-            onclick={() => (mode = "reuse")}
-            disabled={reusableDefinitions.length === 0}
-          >
-            Use Existing Component
-          </button>
-        </span>
-      </div>
+      <SegmentedControl
+        fill
+        options={[
+          { value: "new", label: "New Component Definition" },
+          {
+            value: "reuse",
+            label: "Use Existing Component",
+            disabled: reusableDefinitions.length === 0,
+            tip:
+              reusableDefinitions.length === 0
+                ? "No components defined yet"
+                : undefined,
+          },
+        ]}
+        value={mode}
+        onchange={(next) => (mode = next)}
+      />
     {:else}
       <p class="text-xs text-muted">
         Creates a new reusable component definition.
@@ -243,63 +245,30 @@
           Parent System / Container
         </FieldLabel>
 
-        <div class="relative">
-          <button
-            id="new-comp-parent"
-            bind:this={parentButton}
-            type="button"
-            class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
-            onclick={() => (parentDropdownOpen = !parentDropdownOpen)}
-          >
-            <span class="truncate">
-              {selectedParentDisplay || "Select parent container..."}
+        <Combobox
+          id="new-comp-parent"
+          items={filteredParents}
+          key={(parent) => parent.key}
+          bind:value={parentSearch}
+          placeholder="Search systems and containers"
+          class="input input-sm w-full font-mono text-xs"
+          listTestid="parent-picker-list"
+          onpick={(parent) => {
+            selectedParentKey = parent.key;
+            parentSearch = parent.path;
+          }}
+          onblur={() => (parentSearch = selectedParentDisplay)}
+        >
+          {#snippet option(parent)}
+            <span class="flex-1 truncate font-mono text-xs">{parent.path}</span>
+            <span class="text-xs text-muted">
+              {parent.isSystem ? "system" : "component"}
             </span>
-            <span class="text-muted ml-2">▾</span>
-          </button>
-
-          <SuggestionPopup
-            anchor={parentButton}
-            open={parentDropdownOpen}
-            tag="div"
-            class="bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 flex flex-col overflow-hidden"
-            data-testid="parent-picker-list"
-          >
-            <input
-              type="text"
-              bind:value={parentSearch}
-              placeholder="Search system or container..."
-              class="input input-xs w-full"
-            />
-            <div class="overflow-y-auto flex-1 space-y-1">
-              {#if filteredParents.length === 0}
-                <EmptyHint>No matching containers found</EmptyHint>
-              {:else}
-                {#each filteredParents as parent (parent.key)}
-                  <button
-                    type="button"
-                    class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedParentKey ===
-                    parent.key
-                      ? 'bg-primary/10 text-primary font-semibold'
-                      : ''}"
-                    onclick={() => {
-                      selectedParentKey = parent.key;
-                      parentDropdownOpen = false;
-                    }}
-                  >
-                    <span class="truncate font-mono">{parent.path}</span>
-                    <span
-                      class="badge badge-xs {parent.isSystem
-                        ? ''
-                        : 'badge-ghost'}"
-                    >
-                      {parent.isSystem ? "System" : "Component"}
-                    </span>
-                  </button>
-                {/each}
-              {/if}
-            </div>
-          </SuggestionPopup>
-        </div>
+          {/snippet}
+          {#snippet empty()}
+            <EmptyHint>No matching containers found</EmptyHint>
+          {/snippet}
+        </Combobox>
       </div>
     {/if}
 
@@ -309,57 +278,28 @@
         <FieldLabel for="reuse-definition" required>
           Reusable Definition
         </FieldLabel>
-        <div class="relative">
-          <button
-            id="reuse-definition"
-            bind:this={definitionButton}
-            type="button"
-            class="input input-sm w-full text-left flex items-center justify-between font-mono text-xs"
-            onclick={() => (definitionDropdownOpen = !definitionDropdownOpen)}
-          >
-            <span class="truncate">
-              {reusableDefinitions.find(
-                (d) => d.sourceLabel === selectedSourceLabel,
-              )?.label ?? "Select a definition..."}
-            </span>
-            <span class="text-muted ml-2">▾</span>
-          </button>
-          <SuggestionPopup
-            anchor={definitionButton}
-            open={definitionDropdownOpen}
-            tag="div"
-            class="bg-base-100 border border-base-300 shadow-(--shadow-overlay) p-2 space-y-2 flex flex-col overflow-hidden"
-            data-testid="definition-picker-list"
-          >
-            <input
-              type="text"
-              bind:value={definitionSearch}
-              placeholder="Search definitions..."
-              class="input input-xs w-full"
-            />
-            <div class="overflow-y-auto flex-1 space-y-1">
-              {#if filteredDefinitions.length === 0}
-                <EmptyHint>No matching definitions found</EmptyHint>
-              {:else}
-                {#each filteredDefinitions as def (def.sourceLabel)}
-                  <button
-                    type="button"
-                    class="w-full text-left px-2 py-1.5 text-xs flex items-center justify-between hover:bg-base-200 cursor-pointer {selectedSourceLabel ===
-                    def.sourceLabel
-                      ? 'bg-primary/10 text-primary font-semibold'
-                      : ''}"
-                    onclick={() => {
-                      selectedSourceLabel = def.sourceLabel;
-                      definitionDropdownOpen = false;
-                    }}
-                  >
-                    <span class="truncate font-mono">{def.label}</span>
-                  </button>
-                {/each}
-              {/if}
-            </div>
-          </SuggestionPopup>
-        </div>
+        <Combobox
+          id="reuse-definition"
+          items={filteredDefinitions}
+          key={(def) => def.sourceLabel}
+          bind:value={definitionSearch}
+          placeholder="Search definitions"
+          class="input input-sm w-full font-mono text-xs"
+          listTestid="definition-picker-list"
+          onpick={(def) => {
+            selectedSourceLabel = def.sourceLabel;
+            definitionSearch = def.label;
+          }}
+          onblur={() =>
+            (definitionSearch = definitionName(selectedSourceLabel))}
+        >
+          {#snippet option(def)}
+            <span class="truncate font-mono text-xs">{def.label}</span>
+          {/snippet}
+          {#snippet empty()}
+            <EmptyHint>No matching definitions found</EmptyHint>
+          {/snippet}
+        </Combobox>
       </div>
 
       <div class="divider my-1"></div>

@@ -4,7 +4,7 @@
   const closeIcon = builtin("x");
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
-  import SuggestionPopup from "./SuggestionPopup.svelte";
+  import Combobox from "./Combobox.svelte";
   import { resolveModelIcon, searchIcons, builtin } from "../iconHelper";
 
   interface Props {
@@ -23,110 +23,16 @@
     onchange,
   }: Props = $props();
 
-  let isOpen = $state(false);
-  let highlightedIndex = $state(-1);
-  let listElement: HTMLElement | null = $state(null);
-  let inputElement: HTMLInputElement | null = $state(null);
-
-  let suggestions = $derived(isOpen ? searchIcons(value, 10) : []);
+  let suggestions = $derived(searchIcons(value, 10));
   // An unknown name draws the `package` placeholder on the diagram; the
   // field says so rather than silently showing nothing.
   let resolved = $derived(resolveModelIcon(value));
   let activeIcon = $derived(resolved?.icon ?? null);
   let unknown = $derived(resolved !== null && !resolved.known);
 
-  $effect(() => {
-    // Reset highlighted index when suggestions change
-    if (suggestions.length > 0) {
-      if (highlightedIndex >= suggestions.length) {
-        highlightedIndex = 0;
-      }
-    } else {
-      highlightedIndex = -1;
-    }
-  });
-
-  function handleSelect(iconName: string) {
+  function select(iconName: string): void {
     value = iconName;
-    isOpen = false;
-    highlightedIndex = -1;
     onchange?.(iconName);
-  }
-
-  function handleInput(e: Event) {
-    const inputVal = (e.target as HTMLInputElement).value;
-    value = inputVal;
-    isOpen = true;
-    highlightedIndex = 0;
-    onchange?.(inputVal.trim());
-  }
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if (!isOpen || suggestions.length === 0) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        isOpen = true;
-        highlightedIndex = 0;
-        e.preventDefault();
-      }
-      return;
-    }
-
-    switch (e.key) {
-      case "ArrowDown":
-        e.preventDefault();
-        highlightedIndex = (highlightedIndex + 1) % suggestions.length;
-        scrollToHighlighted();
-        break;
-      case "ArrowUp":
-        e.preventDefault();
-        highlightedIndex =
-          (highlightedIndex - 1 + suggestions.length) % suggestions.length;
-        scrollToHighlighted();
-        break;
-      case "Enter":
-        if (highlightedIndex >= 0 && highlightedIndex < suggestions.length) {
-          const suggestion = suggestions[highlightedIndex];
-          if (suggestion) {
-            e.preventDefault();
-            handleSelect(suggestion.name);
-          }
-        }
-        break;
-      case "Tab":
-        if (highlightedIndex >= 0 && highlightedIndex < suggestions.length) {
-          const suggestion = suggestions[highlightedIndex];
-          if (suggestion) {
-            handleSelect(suggestion.name);
-          }
-        } else if (suggestions.length > 0) {
-          const first = suggestions[0];
-          if (first) {
-            handleSelect(first.name);
-          }
-        }
-        break;
-      case "Escape":
-        e.preventDefault();
-        isOpen = false;
-        highlightedIndex = -1;
-        break;
-    }
-  }
-
-  function scrollToHighlighted() {
-    if (!listElement) return;
-    const items = listElement.querySelectorAll("li");
-    if (highlightedIndex >= 0 && highlightedIndex < items.length) {
-      items[highlightedIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }
-
-  function handleBlur() {
-    // Delay closing so click on suggestion item registers first
-    setTimeout(() => {
-      isOpen = false;
-      highlightedIndex = -1;
-    }, 180);
   }
 </script>
 
@@ -160,73 +66,37 @@
 
     <!-- Input and dropdown container -->
     <div class="relative flex-1 flex items-center">
-      <input
+      <Combobox
         {id}
-        type="text"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={isOpen && suggestions.length > 0}
-        aria-controls="{id}-listbox"
-        aria-activedescendant={highlightedIndex >= 0
-          ? `${id}-option-${highlightedIndex}`
-          : undefined}
+        items={suggestions}
+        key={(s) => s.name}
         bind:value
-        bind:this={inputElement}
-        oninput={handleInput}
-        onkeydown={handleKeyDown}
-        onfocus={() => {
-          isOpen = true;
-          if (suggestions.length > 0) highlightedIndex = 0;
-        }}
-        onblur={handleBlur}
-        class="input input-sm w-full font-mono text-xs pr-7"
-        class:input-error={unknown}
+        autoHighlight
+        tabPicks
+        listTestid="icon-suggestions-list"
+        onpick={(s) => select(s.name)}
+        oninput={(e) => onchange?.(e.currentTarget.value.trim())}
+        class="input input-sm w-full font-mono text-xs pr-7 {unknown
+          ? 'input-error'
+          : ''}"
         aria-invalid={unknown ? true : undefined}
         aria-describedby={unknown ? `${id}-unknown` : undefined}
         {placeholder}
-        autocomplete="off"
-      />
+      >
+        {#snippet option({ name, icon })}
+          <Icon {icon} class="w-3.5 h-3.5 shrink-0" />
+          <span class="flex-1 truncate font-mono text-xs">{name}</span>
+        {/snippet}
+      </Combobox>
 
       {#if value}
         <IconButton
           icon={closeIcon}
           label="Clear icon"
           class="absolute right-1"
-          onclick={() => handleSelect("")}
+          onclick={() => select("")}
         />
       {/if}
-
-      <SuggestionPopup
-        anchor={inputElement}
-        open={isOpen && suggestions.length > 0}
-        bind:element={listElement}
-        id="{id}-listbox"
-        role="listbox"
-        class="overflow-y-auto bg-base-200 p-1 shadow-(--shadow-overlay) border border-base-300 space-y-0.5 text-xs font-mono"
-        data-testid="icon-suggestions-list"
-      >
-        {#each suggestions as { name, icon }, i (name)}
-          <li
-            id="{id}-option-{i}"
-            role="option"
-            aria-selected={highlightedIndex === i}
-          >
-            <button
-              type="button"
-              tabindex="-1"
-              class="flex items-center gap-2.5 w-full px-2.5 py-1.5 text-left transition-colors {highlightedIndex ===
-              i
-                ? 'bg-electric text-on-electric'
-                : 'hover:bg-sunken text-base-content'}"
-              onmouseenter={() => (highlightedIndex = i)}
-              onmousedown={() => handleSelect(name)}
-            >
-              <Icon {icon} class="w-3.5 h-3.5 shrink-0" />
-              <span class="flex-1 truncate">{name}</span>
-            </button>
-          </li>
-        {/each}
-      </SuggestionPopup>
     </div>
   </div>
   {#if unknown}

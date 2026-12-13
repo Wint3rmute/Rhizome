@@ -81,7 +81,7 @@ export const ReuseDefinitionListOpen: Story = {
       body.getByRole("button", { name: "Use Existing Component" }),
     );
     await userEvent.click(
-      body.getByRole("button", { name: /Reusable Definition/ }),
+      body.getByRole("combobox", { name: /Reusable Definition/ }),
     );
     const list = await body.findByTestId("definition-picker-list");
     await waitFor(() => {
