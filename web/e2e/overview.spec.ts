@@ -112,22 +112,24 @@ test("overview lists the model as a tree that opens Inventory", async ({
   const tree = page.getByTestId("overview-component-tree");
   // Systems are roots with their placed components nested under them.
   await expect(tree.getByRole("button", { name: "quadcopter" })).toBeVisible();
+  // The drone is placed in more than one system (quadcopter and mission),
+  // so its parts show up once per placement.
   await expect(
-    tree.getByRole("button", { name: "flight-controller" }),
+    tree.getByRole("button", { name: "flight-controller" }).first(),
   ).toBeVisible();
 
   // Reusable definitions sit under one collapsed "Definitions" node: the
-  // placed instance is the only "battery" row until it is opened, which adds
-  // the definition's own rows.
+  // placed instances (one per system that places the drone) are the only
+  // "battery" rows until it is opened, which adds the definition's own rows.
   await expect(tree.getByRole("button", { name: "Definitions" })).toBeVisible();
   const batteries = tree.getByRole("button", { name: "battery" });
-  await expect(batteries).toHaveCount(1);
+  await expect(batteries).toHaveCount(2);
   const definitionsRow = tree
     .locator("li")
     .filter({ has: page.getByRole("button", { name: "Definitions" }) })
     .first();
   await definitionsRow.getByRole("button", { name: "Expand" }).first().click();
-  await expect.poll(() => batteries.count()).toBeGreaterThan(1);
+  await expect.poll(() => batteries.count()).toBeGreaterThan(2);
 
   // A placed instance (systems come first) opens the definition it was
   // sourced from.
