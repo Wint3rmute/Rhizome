@@ -68,6 +68,11 @@ test: wasm
     nix run .#test-web
     nix run .#test-e2e
 
+# Refreshes rhizome-server's query cache (.sqlx/) after a query or a
+# migration changes. CI fails on a stale cache (`just sqlx-prepare --check`).
+sqlx-prepare *args:
+    nix run .#sqlx-prepare -- {{args}}
+
 # Single instrumented coverage pass, mirroring CI: runs all tests (incl.
 # doctests, hence RUSTC_BOOTSTRAP) under llvm-cov, enforces the 80% line
 # gate, and writes lcov + cobertura reports under target/coverage/.

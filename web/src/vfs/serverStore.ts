@@ -34,6 +34,7 @@ import {
   DuplicateProjectError,
   InvalidProjectNameError,
   projectSlug,
+  TrashedProjectError,
 } from "./slug";
 import { localProjectId, projectParams } from "./projectId";
 import { isUnloading, KEEPALIVE_LIMIT_BYTES } from "./unloading";
@@ -407,7 +408,7 @@ export class ServerProjectStore implements ProjectStore {
     const body = JSON.stringify(
       baseVersion === null
         ? { files: parsed }
-        : { files: parsed, base_version: baseVersion },
+        : { files: parsed, base_revision: baseVersion },
     );
     const response = await this.fetchImpl(
       `${this.projectUrl(projectId)}/files`,
@@ -470,16 +471,37 @@ export class ServerProjectStore implements ProjectStore {
 
   // ── Projects ─────────────────────────────────────────────────────────────
 
-  /** Whether the server holds a project at `projectId`. */
-  private async existsOnServer(projectId: string): Promise<boolean> {
+  /**
+   * Whether the server holds a project at `projectId`: `live`, `trashed`
+   * (database mode keeps a deleted project's address until it is restored
+   * or deleted for good, answering 410) or `none`.
+   */
+  private async onServer(
+    projectId: string,
+  ): Promise<"live" | "trashed" | "none"> {
     const response = await this.fetchImpl(this.projectUrl(projectId), {
       headers: this.headers(),
     });
-    if (response.status === 404) return false;
+    if (response.status === 404) return "none";
+    if (response.status === 410) return "trashed";
     if (!response.ok) {
       throw await this.httpError("Project lookup failed", response, projectId);
     }
-    return true;
+    return "live";
+  }
+
+  /** Refuses `projectId` when a project here or on the server holds it. */
+  private async claim(
+    projectId: string,
+    slug: string,
+    name: string,
+  ): Promise<void> {
+    if (this.local.has(projectId)) {
+      throw new DuplicateProjectError(slug, name);
+    }
+    const found = await this.onServer(projectId);
+    if (found === "trashed") throw new TrashedProjectError(slug);
+    if (found === "live") throw new DuplicateProjectError(slug, name);
   }
 
   // Creating and deleting a project announce themselves on the console, as
@@ -489,9 +511,7 @@ export class ServerProjectStore implements ProjectStore {
     const project = await this.enqueue(async () => {
       const slug = projectSlug(name); // throws InvalidProjectNameError
       const id = localProjectId(slug);
-      if (this.local.has(id) || (await this.existsOnServer(id))) {
-        throw new DuplicateProjectError(slug, name);
-      }
+      await this.claim(id, slug, name);
       const now = this.now();
       const created: Project = { id, name, createdAt: now, updatedAt: now };
       this.unsaved.set(id, created);
@@ -535,7 +555,9 @@ export class ServerProjectStore implements ProjectStore {
     if (response.status === 409) {
       const body = (await responseJson(response.clone())) as {
         exists?: unknown;
+        inTrash?: unknown;
       } | null;
+      if (body?.inTrash === true) throw new TrashedProjectError(slug);
       if (typeof body?.exists === "string") {
         throw new DuplicateProjectError(slug, name);
       }
@@ -557,10 +579,7 @@ export class ServerProjectStore implements ProjectStore {
     slug: string,
   ): Promise<Project> {
     const id = `${projectParams(project.id).namespace}/${slug}`;
-    const taken =
-      id !== project.id &&
-      (this.local.has(id) || (await this.existsOnServer(id)));
-    if (taken) throw new DuplicateProjectError(slug, name);
+    if (id !== project.id) await this.claim(id, slug, name);
     this.unsaved.delete(project.id);
     const renamed: Project = { ...project, id, name, updatedAt: this.now() };
     this.unsaved.set(id, renamed);

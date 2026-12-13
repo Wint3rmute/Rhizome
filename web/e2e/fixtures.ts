@@ -1,6 +1,7 @@
 // Every test gets its own `rhizome web` (the shipped binary, RHIZOME_BIN)
-// in folder mode over a fresh directory, so tests never see each other's
-// projects.
+// over a fresh data dir, so tests never see each other's projects. It runs
+// in database mode, the default; a spec that needs folder mode says
+// `test.use({ serverMode: "folder" })` and can write to `dataDir` directly.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,18 +26,31 @@ async function waitHealthy(url: string): Promise<void> {
   throw new Error(`rhizome web did not come up at ${url}`);
 }
 
-export const test = base.extend({
+export const test = base.extend<{
+  serverMode: "database" | "folder";
+  dataDir: string;
+}>({
+  serverMode: ["database", { option: true }],
   // Playwright requires the destructuring pattern, even when empty.
   // eslint-disable-next-line no-empty-pattern
-  baseURL: async ({}, use, testInfo) => {
+  dataDir: async ({}, use) => {
+    const dataDir = await mkdtemp(join(tmpdir(), "rhizome-e2e-"));
+    try {
+      await use(dataDir);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  },
+  baseURL: async ({ serverMode, dataDir }, use, testInfo) => {
     if (!BIN)
       throw new Error("RHIZOME_BIN is unset: run e2e via `just test-e2e`");
     const port = 20_000 + testInfo.parallelIndex * 500 + (started++ % 500);
     const url = `http://127.0.0.1:${port}`;
-    const dataDir = await mkdtemp(join(tmpdir(), "rhizome-e2e-"));
+    const storage =
+      serverMode === "folder" ? ["--folder", dataDir] : ["--data-dir", dataDir];
     const server = spawn(
       BIN,
-      ["web", "--addr", `127.0.0.1:${port}`, "--folder", dataDir],
+      ["web", "--addr", `127.0.0.1:${port}`, ...storage],
       { stdio: "ignore" },
     );
     try {
@@ -44,7 +58,6 @@ export const test = base.extend({
       await use(url);
     } finally {
       server.kill();
-      await rm(dataDir, { recursive: true, force: true });
     }
   },
   // The binary forwards `/api/sentry` to the production Sentry project.

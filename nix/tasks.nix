@@ -138,6 +138,7 @@ let
     msrv = [ rustup gcc gnugrep gnused coreutils bash ];
     "install-web" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld gcc coreutils bash ];
+    "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ];
     "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
@@ -303,6 +304,27 @@ let
       runtimeInputs = taskInputs."test-rust";
       text = ''
         exec ${pkgs.cargo}/bin/cargo test --quiet --all
+      '';
+    };
+
+    # Refreshes rhizome-server's committed query cache (`.sqlx/`), which the
+    # `sqlx::query!` macros compile against instead of a live database
+    # (`SQLX_OFFLINE`, set in .cargo/config.toml and nix/backend.nix). The
+    # schema comes from a scratch database built from the migrations, so the
+    # cache always matches them. With `--check` it only verifies the cache;
+    # the rust workflow runs that, so a stale cache fails CI.
+    sqlx-prepare = write {
+      name = "sqlx-prepare";
+      runtimeInputs = taskInputs."sqlx-prepare";
+      text = ''
+        set -euo pipefail
+        scratch=$(mktemp -d)
+        trap 'rm -rf "$scratch"' EXIT
+        export DATABASE_URL="sqlite://$scratch/rhizome.db"
+        cd crates/rhizome-server || exit 1
+        ${pkgs.sqlx-cli}/bin/sqlx database create
+        ${pkgs.sqlx-cli}/bin/sqlx migrate run --source migrations
+        ${pkgs.cargo}/bin/cargo sqlx prepare "$@" -- --all-targets
       '';
     };
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO blobs (sha256, content) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8d0d79866d2adb0e2b3b00bf081bbf38ac6ca5c47ae63214bf4194b44de2a5eb"
+}

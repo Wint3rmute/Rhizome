@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rf.path, b.content AS \"content?\", rf.changed_in, changed.created_at AS changed_at\n               FROM revisions head\n               JOIN revision_files rf ON rf.revision_id = head.id\n               LEFT JOIN blobs b ON b.sha256 = rf.blob\n               JOIN revisions changed\n                 ON changed.project_id = head.project_id AND changed.number = rf.changed_in\n               WHERE head.project_id = ? AND head.number = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "revision_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "content?",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "name": "changed_in",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "revision_files",
+            "name": "changed_in"
+          }
+        }
+      },
+      {
+        "name": "changed_at",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "revisions",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6a67eb0ccb62a8782586e920ed3ad0f871f5fd9349d824cfe8c880738f2216d9"
+}

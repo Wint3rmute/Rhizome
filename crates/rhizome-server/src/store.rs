@@ -86,6 +86,16 @@ pub struct ProjectSummary {
     pub updated_at: String,
 }
 
+/// A project in the trash (database mode): it is listed only there, and its
+/// address stays reserved until it is restored or deleted for good.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashedProject {
+    /// What the project is.
+    pub summary: ProjectSummary,
+    /// When it was moved to the trash, RFC 3339.
+    pub deleted_at: String,
+}
+
 /// One project with its whole tree, as `GET /api/projects/{p}/files` reads
 /// it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,7 +143,7 @@ pub enum ReleaseOutcome {
 /// Where projects live: one implementation per server mode.
 #[async_trait]
 pub trait Store: Send + Sync + fmt::Debug {
-    /// The mode `GET /api/instance` reports: `folder`.
+    /// The mode `GET /api/instance` reports: `folder` or `database`.
     fn mode(&self) -> &'static str;
 
     /// Every project, sorted by address.
@@ -193,12 +203,33 @@ pub trait Store: Send + Sync + fmt::Debug {
         name: &str,
     ) -> Result<ProjectSummary, RenameProjectError>;
 
-    /// Deletes the project.
+    /// Deletes the project: for good in folder mode, to the trash in
+    /// database mode.
     async fn delete_project(
         &self,
         project: &ProjectAddress,
         holder: &Holder,
     ) -> Result<(), DeleteProjectError>;
+
+    /// The projects in the trash, most recently deleted first. Folder mode
+    /// deletes for good, so its trash is always empty.
+    async fn trashed_projects(&self) -> anyhow::Result<Vec<TrashedProject>> {
+        Ok(Vec::new())
+    }
+
+    /// Takes a project out of the trash, as it was when it was deleted.
+    async fn restore_project(
+        &self,
+        project: &ProjectAddress,
+    ) -> Result<ProjectSummary, ProjectError> {
+        Err(ProjectError::Unknown(project.to_string()))
+    }
+
+    /// Deletes a project in the trash for good, with its history, which
+    /// frees its address.
+    async fn purge_project(&self, project: &ProjectAddress) -> Result<(), ProjectError> {
+        Err(ProjectError::Unknown(project.to_string()))
+    }
 
     /// Creates a project seeded with the empty-project layout; returns its
     /// version.

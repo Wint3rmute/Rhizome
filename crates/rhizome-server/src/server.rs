@@ -6,12 +6,13 @@
 //! `tower::ServiceExt::oneshot` without binding a socket.
 //!
 //! Projects are addressed as `/api/projects/{namespace}/{slug}` (proposal
-//! 0007). Folder mode serves the `local` namespace only; any other namespace
-//! is an unknown project.
+//! 0007). Until accounts exist, both modes serve the `local` namespace only;
+//! any other namespace is an unknown project.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use anyhow::Context as _;
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -25,6 +26,7 @@ use rust_embed::EmbeddedFile;
 use serde_json::{Map, Value, json};
 
 use crate::assets::StaticAssets;
+use crate::database::DatabaseStore;
 use crate::locks::LockInfo;
 use crate::mcp::RhizomeMcp;
 use crate::sessions::{self, Caller, Sessions};
@@ -40,6 +42,41 @@ struct AppState {
     store: Arc<dyn Store>,
     /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
     sentry: Option<sentry::Endpoint>,
+}
+
+/// The file database mode keeps in its data dir.
+pub const DATABASE_FILE: &str = "rhizome.db";
+
+/// Where `rhizome web` keeps its projects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// Folder mode: one plain directory per project in this directory.
+    Folder(PathBuf),
+    /// Database mode (the default): every project and its history in the
+    /// SQLite database [`DATABASE_FILE`] in this data dir, created on first
+    /// start.
+    Database(PathBuf),
+}
+
+impl Mode {
+    /// Opens the store this mode serves.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the data dir cannot be created or the database
+    /// cannot be opened.
+    pub async fn store(&self) -> anyhow::Result<Arc<dyn Store>> {
+        match self {
+            Self::Folder(dir) => Ok(Arc::new(FolderStore::new(dir.clone()))),
+            Self::Database(data_dir) => {
+                tokio::fs::create_dir_all(data_dir).await.with_context(|| {
+                    format!("failed to create the data dir {}", data_dir.display())
+                })?;
+                let pool = crate::db::open(&data_dir.join(DATABASE_FILE)).await?;
+                Ok(Arc::new(DatabaseStore::new(pool)))
+            }
+        }
+    }
 }
 
 /// Builds the complete axum router for a folder-mode server over `data_dir`.
@@ -98,6 +135,15 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .route(
             "/api/projects/{namespace}/{slug}/release",
             post(release_lock),
+        )
+        .route("/api/trash", get(list_trash))
+        .route(
+            "/api/trash/{namespace}/{slug}",
+            axum::routing::delete(purge_project),
+        )
+        .route(
+            "/api/trash/{namespace}/{slug}/restore",
+            post(restore_project),
         )
         .route_layer(middleware::from_fn_with_state(
             Sessions::new(),
@@ -270,6 +316,20 @@ fn locked_response(address: &ProjectAddress, holder: &str) -> Response {
         .into_response()
 }
 
+/// A 409 refusal for an address a project in the trash holds: `exists`
+/// names the address and `inTrash` says why it is taken.
+fn trashed_response(address: &ProjectAddress) -> Response {
+    (
+        StatusCode::CONFLICT,
+        Json(json!({
+            "exists": address.to_string(),
+            "inTrash": true,
+            "message": format!("project `{address}` is in the trash: restore it or delete it for good first"),
+        })),
+    )
+        .into_response()
+}
+
 /// The answer for a project that could not be read: 404 when it does not
 /// exist, 500 (logged) when the storage failed.
 fn project_error_response(err: &storage::ProjectError) -> Response {
@@ -332,7 +392,28 @@ async fn project_metadata(
             ));
             Json(Value::Object(project)).into_response()
         }
+        Err(storage::ProjectError::Unknown(_)) if in_trash(&state, &address).await => (
+            StatusCode::GONE,
+            Json(json!({
+                "inTrash": true,
+                "message": format!("project `{address}` is in the trash"),
+            })),
+        )
+            .into_response(),
         Err(err) => project_error_response(&err),
+    }
+}
+
+/// Whether a project in the trash holds `address`.
+async fn in_trash(state: &AppState, address: &ProjectAddress) -> bool {
+    match state.store.trashed_projects().await {
+        Ok(trashed) => trashed
+            .iter()
+            .any(|project| project.summary.address == *address),
+        Err(err) => {
+            tracing::error!(?err, "failed to list the trash");
+            false
+        }
     }
 }
 
@@ -394,9 +475,10 @@ fn json_body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, (StatusCod
 /// are project-relative.
 #[derive(Debug, serde::Deserialize)]
 struct WriteFilesRequest {
-    /// The version the writer based its edit on, from `GET .../state` or a
+    /// The version the writer based its edit on (in database mode, the
+    /// number of the revision it started from), from `GET .../state` or a
     /// lock response. `None` skips the check (lock-only).
-    base_version: Option<String>,
+    base_revision: Option<String>,
     /// Every file and directory the project should hold; entries absent
     /// from the payload are deleted.
     files: Vec<storage::ProjectFileJson>,
@@ -423,7 +505,7 @@ async fn write_project_files(
         .write_project(
             &address,
             &caller.holder(),
-            request.base_version,
+            request.base_revision,
             request.files,
         )
         .await;
@@ -447,6 +529,7 @@ async fn write_project_files(
             })),
         )
             .into_response(),
+        Err(storage::WriteProjectError::Trashed(_)) => trashed_response(&address),
         Err(storage::WriteProjectError::Malformed(message)) => {
             (StatusCode::BAD_REQUEST, message).into_response()
         }
@@ -500,6 +583,9 @@ async fn rename_project(
             })),
         )
             .into_response(),
+        Err(storage::RenameProjectError::Trashed(slug)) => {
+            trashed_response(&ProjectAddress::new(address.namespace.clone(), slug))
+        }
         Err(storage::RenameProjectError::Locked { holder }) => locked_response(&address, &holder),
         Err(storage::RenameProjectError::Io(err)) => {
             tracing::error!(?err, "failed to rename project");
@@ -531,6 +617,60 @@ async fn delete_project(
                 "failed to delete project",
             )
         }
+    }
+}
+
+/// Handles `GET /api/trash`: the projects in the trash, most recently
+/// deleted first, each with its `deletedAt`. Only database mode has a trash;
+/// folder mode deletes for good, so its list is always empty.
+async fn list_trash(State(state): State<AppState>) -> Response {
+    match state.store.trashed_projects().await {
+        Ok(trashed) => {
+            let projects: Vec<Value> = trashed
+                .iter()
+                .map(|project| {
+                    let mut entry = project_json(&project.summary);
+                    entry.insert("deletedAt".to_owned(), json!(project.deleted_at));
+                    Value::Object(entry)
+                })
+                .collect();
+            Json(json!({ "projects": projects })).into_response()
+        }
+        Err(err) => {
+            tracing::error!(?err, "failed to list the trash");
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to list the trash",
+            )
+        }
+    }
+}
+
+/// Handles `POST /api/trash/{namespace}/{slug}/restore`: takes the project
+/// out of the trash, as it was when it was deleted, and answers with it. 404
+/// when no project in the trash has this address.
+async fn restore_project(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+) -> Response {
+    let address = address_of(path);
+    match state.store.restore_project(&address).await {
+        Ok(summary) => Json(Value::Object(project_json(&summary))).into_response(),
+        Err(err) => project_error_response(&err),
+    }
+}
+
+/// Handles `DELETE /api/trash/{namespace}/{slug}`: deletes the project in
+/// the trash for good, with its history, which frees its address. 404 when
+/// no project in the trash has this address.
+async fn purge_project(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+) -> Response {
+    let address = address_of(path);
+    match state.store.purge_project(&address).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => project_error_response(&err),
     }
 }
 
@@ -724,21 +864,26 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
     }
 }
 
-/// Binds a [`TcpListener`](tokio::net::TcpListener) to `addr` and serves
-/// the [`app`] router, in folder mode over `folder`, until the listener is
-/// closed.
+/// Opens `mode`'s store, binds a [`TcpListener`](tokio::net::TcpListener)
+/// to `addr` and serves the router over the store until a termination
+/// signal arrives.
 ///
 /// # Errors
 ///
-/// Returns an error if the listener cannot bind to `addr` or if serving
-/// fails after bind.
-pub async fn run(
-    addr: &str,
-    folder: PathBuf,
-    sentry: Option<sentry::Endpoint>,
-) -> anyhow::Result<()> {
+/// Returns an error if the store cannot be opened, the listener cannot bind
+/// to `addr`, or serving fails after bind.
+pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> anyhow::Result<()> {
+    let store = mode.store().await?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, folder = %folder.display(), mode = "folder", "rhizome web listening");
+    match &mode {
+        Mode::Folder(folder) => {
+            tracing::info!(%addr, folder = %folder.display(), mode = "folder", "rhizome web listening");
+        }
+        Mode::Database(data_dir) => {
+            let database = data_dir.join(DATABASE_FILE);
+            tracing::info!(%addr, database = %database.display(), mode = "database", "rhizome web listening");
+        }
+    }
     if sentry.is_none() {
         sentry::warn_not_forwarded();
     }
@@ -749,7 +894,7 @@ pub async fn run(
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
     let shutdown = crate::signal::shutdown_signal();
-    axum::serve(listener, app_with_sentry(folder, sentry))
+    axum::serve(listener, app_with_store(store, sentry))
         .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
@@ -1148,6 +1293,149 @@ mod tests {
         );
     }
 
+    /// An app in database mode over a fresh data dir in `tmp`, the way
+    /// `rhizome web` starts by default.
+    async fn database_app(tmp: &tempfile::TempDir) -> Router {
+        let store = Mode::Database(tmp.path().join("data"))
+            .store()
+            .await
+            .unwrap();
+        app_with_store(store, None)
+    }
+
+    #[tokio::test]
+    async fn database_mode_creates_its_database_in_the_data_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        assert!(tmp.path().join("data").join(DATABASE_FILE).is_file());
+        let response = anonymous_get(&app, "/api/instance").await;
+        assert_eq!(body_json(response).await["mode"], json!("database"));
+    }
+
+    #[tokio::test]
+    async fn database_saves_count_revisions_and_refuse_stale_bases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+
+        let missing = alice
+            .send("GET", "/api/projects/local/drone/state", None)
+            .await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let files = json!([{ "path": "main.hcl", "content": "system \"q\" {}\n" }]);
+        let created = alice
+            .send(
+                "PUT",
+                "/api/projects/local/drone/files",
+                Some(&json!({ "files": files })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::OK);
+        assert_eq!(body_json(created).await["version"], json!("1"));
+
+        let saved = alice
+            .send(
+                "PUT",
+                "/api/projects/local/drone/files",
+                Some(&json!({
+                    "base_revision": "1",
+                    "files": [{ "path": "main.hcl", "content": "system \"r\" {}\n" }],
+                })),
+            )
+            .await;
+        assert_eq!(body_json(saved).await["version"], json!("2"));
+
+        let stale = alice
+            .send(
+                "PUT",
+                "/api/projects/local/drone/files",
+                Some(&json!({ "base_revision": "1", "files": files })),
+            )
+            .await;
+        assert_eq!(stale.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(stale).await["version"], json!("2"));
+
+        let polled = alice
+            .send("GET", "/api/projects/local/drone/state", None)
+            .await;
+        assert_eq!(body_json(polled).await["version"], json!("2"));
+    }
+
+    #[tokio::test]
+    async fn deleted_projects_can_be_restored_from_the_trash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let files = json!({ "files": [{ "path": "main.hcl", "content": "" }] });
+        alice
+            .send("PUT", "/api/projects/local/drone/files", Some(&files))
+            .await;
+
+        let deleted = alice
+            .send("DELETE", "/api/projects/local/drone", None)
+            .await;
+        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+        let listed = body_json(anonymous_get(&app, "/api/projects").await).await;
+        assert_eq!(listed["projects"], json!([]));
+        let gone = anonymous_get(&app, "/api/projects/local/drone").await;
+        assert_eq!(gone.status(), StatusCode::GONE);
+        assert_eq!(body_json(gone).await["inTrash"], json!(true));
+
+        // The address stays reserved while the project is in the trash.
+        let taken = alice
+            .send("PUT", "/api/projects/local/drone/files", Some(&files))
+            .await;
+        assert_eq!(taken.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            body_json(taken).await,
+            json!({
+                "exists": "local/drone",
+                "inTrash": true,
+                "message": "project `local/drone` is in the trash: restore it or delete it for good first",
+            })
+        );
+
+        let trash = body_json(anonymous_get(&app, "/api/trash").await).await;
+        assert_eq!(trash["projects"][0]["id"], json!("local/drone"));
+        assert!(trash["projects"][0]["deletedAt"].is_string());
+
+        let restored = alice
+            .send("POST", "/api/trash/local/drone/restore", None)
+            .await;
+        assert_eq!(restored.status(), StatusCode::OK);
+        assert_eq!(body_json(restored).await["id"], json!("local/drone"));
+        let back = anonymous_get(&app, "/api/projects/local/drone").await;
+        assert_eq!(back.status(), StatusCode::OK);
+        assert_eq!(body_json(back).await["version"], json!("1"));
+
+        alice
+            .send("DELETE", "/api/projects/local/drone", None)
+            .await;
+        let purged = alice.send("DELETE", "/api/trash/local/drone", None).await;
+        assert_eq!(purged.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            anonymous_get(&app, "/api/projects/local/drone")
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let again = alice.send("DELETE", "/api/trash/local/drone", None).await;
+        assert_eq!(again.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_an_empty_trash() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let trash = body_json(anonymous_get(&app, "/api/trash").await).await;
+        assert_eq!(trash, json!({ "projects": [] }));
+        let mut alice = Tab::new(&app, "alice");
+        let restore = alice
+            .send("POST", "/api/trash/local/drone/restore", None)
+            .await;
+        assert_eq!(restore.status(), StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn me_reports_the_display_name_of_the_session() {
         let tmp = data_dir_with_drone();
@@ -1411,7 +1699,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn put_files_refuses_a_stale_base_version() {
+    async fn put_files_refuses_a_stale_base_revision() {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
         let mut alice = Tab::new(&app, "alice");
@@ -1425,7 +1713,7 @@ mod tests {
         let current = storage::project_version(tmp.path(), "drone").unwrap();
 
         let payload = json!({
-            "base_version": stale,
+            "base_revision": stale,
             "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
         let response = alice
@@ -1442,7 +1730,7 @@ mod tests {
         // … and the fresh version applies — the refused write never gave the
         // auto-acquired lock away.
         let payload = json!({
-            "base_version": body["version"].as_str().unwrap(),
+            "base_revision": body["version"].as_str().unwrap(),
             "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
         });
         let response = alice

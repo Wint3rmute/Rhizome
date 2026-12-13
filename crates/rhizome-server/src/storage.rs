@@ -94,7 +94,7 @@ fn is_hidden(name: &str) -> bool {
 /// are always the same string — which is what lets a rename be a directory
 /// rename and lets a payload's id be used as a path segment without ever
 /// normalizing it first.
-fn is_address(name: &str) -> bool {
+pub(crate) fn is_address(name: &str) -> bool {
     !name.is_empty()
         && name.split('-').all(|part| {
             !part.is_empty()
@@ -629,6 +629,41 @@ pub fn resolve_confined_path(root: &Path, relative: &Path) -> Result<PathBuf, Co
         }
     }
     Ok(resolved)
+}
+
+/// Normalizes a project-relative path to its `/`-separated form, by the
+/// rules of [`resolve_confined_path`] minus the symlink check, which only
+/// means something on disk: absolute paths and `..` are refused as
+/// [`ConfinedPathError::Outside`], hidden segments as
+/// [`ConfinedPathError::Excluded`], and `.` segments are dropped. The
+/// project root itself normalizes to the empty string.
+///
+/// # Errors
+///
+/// Returns [`ConfinedPathError::Outside`] for absolute or parent-escaping
+/// paths, and [`ConfinedPathError::Excluded`] for hidden entries.
+pub(crate) fn normalize_relative(relative: &str) -> Result<String, ConfinedPathError> {
+    let path = Path::new(relative);
+    if path.is_absolute() {
+        return Err(ConfinedPathError::Outside);
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => {
+                let name = name.to_str().ok_or(ConfinedPathError::Excluded)?;
+                if name.starts_with('.') {
+                    return Err(ConfinedPathError::Excluded);
+                }
+                parts.push(name);
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(ConfinedPathError::Outside);
+            }
+        }
+    }
+    Ok(parts.join("/"))
 }
 
 /// Length of every wire `version` string: 16 hex chars, i.e. a 64-bit prefix
@@ -1536,12 +1571,64 @@ pub fn mutate_project(
     }
 }
 
-/// Carries a rename's effects to the rest of the project: every view file is
-/// re-keyed with [`rhizome_core::apply_renames_to_views`], so a renamed entity
-/// keeps its per-view state in every view, open or not, and a documentation
-/// file follows its system or definition ([`move_doc`]). A view file that does
-/// not parse is left as it is: it is already broken, and the model write it
-/// follows has landed.
+/// The view files a rename rewrites: each view (`views/**.hcl`) among
+/// `files` (project-relative path and content) re-keyed with
+/// [`rhizome_core::apply_renames_to_views`], so a renamed entity keeps its
+/// per-view state in every view, open or not. Views the rename does not
+/// touch are left out, and so is a view that does not parse: it is already
+/// broken, and the model write it follows has landed.
+pub(crate) fn renamed_views<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a str)>,
+    renames: &[rhizome_core::RenameEffect],
+) -> Vec<(String, String)> {
+    if renames.is_empty() {
+        return Vec::new();
+    }
+    let mut rewritten = Vec::new();
+    for (path, content) in files {
+        if !rhizome_core::is_view_source(path) || !is_hcl_path(Path::new(path)) {
+            continue;
+        }
+        match rhizome_core::apply_renames_to_views(content, renames) {
+            Ok(Some(view)) => rewritten.push((path.to_owned(), view)),
+            Ok(None) => {}
+            Err(err) => tracing::warn!(?err, path, "rename: view left as is"),
+        }
+    }
+    rewritten
+}
+
+/// The documentation files a rename moves: `docs/<from>.md` (or the same
+/// name in a subfolder of `docs/`) among `paths` goes to `<to>.md` next to
+/// it, for every renamed system or definition. Each pair is
+/// `(from, to)`, project-relative.
+pub(crate) fn doc_moves<'a>(
+    paths: impl IntoIterator<Item = &'a str>,
+    renames: &[rhizome_core::RenameEffect],
+) -> Vec<(String, String)> {
+    let paths: Vec<&str> = paths.into_iter().collect();
+    let mut moves = Vec::new();
+    for rename in renames {
+        let rhizome_core::RenameEffect::Doc { from, to } = rename else {
+            continue;
+        };
+        let name = format!("{from}.md");
+        for path in &paths {
+            let relative = Path::new(path);
+            if rhizome_core::is_docs_source(path)
+                && relative.file_name().is_some_and(|file| *file == *name)
+            {
+                let target = relative.with_file_name(format!("{to}.md"));
+                moves.push(((*path).to_owned(), target.to_string_lossy().into_owned()));
+            }
+        }
+    }
+    moves
+}
+
+/// Carries a rename's effects to the rest of the project on disk: the views
+/// [`renamed_views`] rewrites are written back, and the documentation files
+/// [`doc_moves`] names are moved ([`move_doc`]).
 fn follow_renames(
     data_dir: &Path,
     project_id: &str,
@@ -1554,23 +1641,12 @@ fn follow_renames(
     let Some(found) = collect_project_entries(data_dir, project_id)? else {
         return Ok(());
     };
-    for entry in &found {
-        let Found::File { id, content, .. } = entry else {
-            continue;
-        };
-        let relative = Path::new(relative_of(project_id, id));
-        if !rhizome_core::is_view_source(&relative.to_string_lossy()) || !is_hcl_path(relative) {
-            continue;
-        }
-        let rewritten = match rhizome_core::apply_renames_to_views(content, renames) {
-            Ok(Some(rewritten)) => rewritten,
-            Ok(None) => continue,
-            Err(err) => {
-                tracing::warn!(?err, path = %relative.display(), "rename: view left as is");
-                continue;
-            }
-        };
-        let Ok(absolute) = resolve_confined_path(root, relative) else {
+    let files = found.iter().filter_map(|entry| match entry {
+        Found::File { id, content, .. } => Some((relative_of(project_id, id), content.as_str())),
+        Found::Dir { .. } => None,
+    });
+    for (relative, rewritten) in renamed_views(files, renames) {
+        let Ok(absolute) = resolve_confined_path(root, Path::new(&relative)) else {
             continue;
         };
         write_atomic(&absolute, &rewritten).map_err(|e| match e {
@@ -1580,35 +1656,23 @@ fn follow_renames(
             SaveVfsError::Io(err) => MutateProjectError::Io(err),
         })?;
     }
-    for rename in renames {
-        let rhizome_core::RenameEffect::Doc { from, to } = rename else {
-            continue;
-        };
-        let name = format!("{from}.md");
-        for entry in &found {
-            let Found::File { id, .. } = entry else {
-                continue;
-            };
-            let relative = Path::new(relative_of(project_id, id));
-            if rhizome_core::is_docs_source(&relative.to_string_lossy())
-                && relative.file_name().is_some_and(|file| *file == *name)
-            {
-                move_doc(root, relative, to)?;
-            }
-        }
+    let paths = found.iter().filter_map(|entry| match entry {
+        Found::File { id, .. } => Some(relative_of(project_id, id)),
+        Found::Dir { .. } => None,
+    });
+    for (from, to) in doc_moves(paths, renames) {
+        move_doc(root, Path::new(&from), Path::new(&to))?;
     }
     Ok(())
 }
 
-/// Moves the doc file `relative` (`docs/<from>.md`, or one in a subfolder of
-/// `docs/`) to `<to>.md` next to it. Nothing to move is not an error, and an
-/// existing `<to>.md` is never overwritten: both files stay and the old one
-/// shows up as an orphan doc.
-fn move_doc(root: &Path, relative: &Path, to: &str) -> Result<(), MutateProjectError> {
-    let target = relative.with_file_name(format!("{to}.md"));
+/// Moves the doc file `relative` to `target` (see [`doc_moves`]). Nothing
+/// to move is not an error, and an existing target is never overwritten:
+/// both files stay and the old one shows up as an orphan doc.
+fn move_doc(root: &Path, relative: &Path, target: &Path) -> Result<(), MutateProjectError> {
     let (Ok(source), Ok(target)) = (
         resolve_confined_path(root, relative),
-        resolve_confined_path(root, &target),
+        resolve_confined_path(root, target),
     ) else {
         return Ok(());
     };
@@ -1654,6 +1718,9 @@ pub enum WriteProjectError {
         /// The version on disk.
         current: String,
     },
+    /// A project in the trash holds this address (database mode).
+    #[error("project `{0}` is in the trash: restore it or delete it for good first")]
+    Trashed(String),
     /// A payload entry is not a writable path (absolute, escaping, hidden,
     /// duplicate, or a file whose parent directory is not listed).
     #[error("{0}")]
@@ -1786,6 +1853,9 @@ pub enum CreateProjectError {
     /// A project directory with this id already exists.
     #[error("project `{0}` already exists")]
     Exists(String),
+    /// A project in the trash holds this id (database mode).
+    #[error("project `{0}` is in the trash: restore it or delete it for good first")]
+    Trashed(String),
     /// Someone else holds the lock on this id; carries their display name.
     #[error("project `{project}` is locked by `{holder}`")]
     Locked {
@@ -1856,7 +1926,9 @@ pub fn create_project(
                 CreateProjectError::Locked { project, holder }
             }
             WriteProjectError::Io(err) => CreateProjectError::Io(err),
-            WriteProjectError::Unknown(message) | WriteProjectError::Malformed(message) => {
+            WriteProjectError::Unknown(message)
+            | WriteProjectError::Malformed(message)
+            | WriteProjectError::Trashed(message) => {
                 CreateProjectError::Io(std::io::Error::other(message))
             }
             WriteProjectError::StaleVersion { current } => CreateProjectError::Io(
@@ -1881,6 +1953,9 @@ pub enum RenameProjectError {
     /// Another project already has the new address.
     #[error("project `{0}` already exists")]
     Exists(String),
+    /// A project in the trash holds the new address (database mode).
+    #[error("project `{0}` is in the trash: restore it or delete it for good first")]
+    Trashed(String),
     /// Someone else holds the project lock; carries their display name.
     #[error("project is locked by `{holder}`")]
     Locked {
@@ -2170,13 +2245,102 @@ pub enum FileWriteError {
     Invalid(Vec<rhizome_core::Diagnostic>),
 }
 
+impl FileWriteError {
+    /// The refusal for editing a file that does not exist.
+    pub(crate) fn unknown_file(file_path: &str) -> Self {
+        Self::Refused(format!(
+            "unknown file `{file_path}` (create it with `create_file` first)"
+        ))
+    }
+
+    /// The refusal for writing a path that is not a regular file.
+    pub(crate) fn not_a_file(file_path: &str) -> Self {
+        Self::Refused(format!("path `{file_path}` is not a regular file"))
+    }
+
+    /// The refusal for a version that does not match the file's `current`
+    /// content.
+    fn stale(file_path: &str, current: &str) -> Self {
+        Self::Refused(format!(
+            "version mismatch: `{file_path}` changed since it was read (current version {}); re-read it with `read_file` and retry",
+            file_version(current)
+        ))
+    }
+}
+
+/// Whether `create_file` may overwrite the existing file `file_path`, whose
+/// content is `current`: only with the `version` of exactly that content.
+///
+/// # Errors
+///
+/// Returns [`FileWriteError::Refused`] without a version or with a stale one.
+pub(crate) fn check_overwrite(
+    file_path: &str,
+    current: &str,
+    version: Option<&str>,
+) -> Result<(), FileWriteError> {
+    match version {
+        Some(version) if file_version(current) == version => Ok(()),
+        Some(_) => Err(FileWriteError::stale(file_path, current)),
+        None => Err(FileWriteError::Refused(format!(
+            "file `{file_path}` already exists; pass the `version` `read_file` returned to overwrite it whole"
+        ))),
+    }
+}
+
+/// Applies `edits` in order to `content`, the current content of
+/// `file_path`, after checking `version` against it (see [`edit_file`]).
+///
+/// # Errors
+///
+/// Returns [`FileWriteError::Refused`] for an empty edit list, a stale
+/// version, and an `old_text` that is empty or does not occur exactly once.
+pub(crate) fn apply_edits(
+    file_path: &str,
+    content: String,
+    edits: &[FileEdit],
+    version: &str,
+) -> Result<String, FileWriteError> {
+    if edits.is_empty() {
+        return Err(FileWriteError::Refused(
+            "`edits` must contain at least one edit".to_owned(),
+        ));
+    }
+    if file_version(&content) != version {
+        return Err(FileWriteError::stale(file_path, &content));
+    }
+    let mut updated = content;
+    for (index, edit) in edits.iter().enumerate() {
+        if edit.old_text.is_empty() {
+            return Err(FileWriteError::Refused(format!(
+                "edit {index}: `old_text` must not be empty"
+            )));
+        }
+        match updated.matches(&edit.old_text).count() {
+            0 => {
+                return Err(FileWriteError::Refused(format!(
+                    "edit {index}: `old_text` does not occur in `{file_path}`"
+                )));
+            }
+            1 => {}
+            count => {
+                return Err(FileWriteError::Refused(format!(
+                    "edit {index}: `old_text` occurs {count} times in `{file_path}`; it must occur exactly once"
+                )));
+            }
+        }
+        updated = updated.replacen(&edit.old_text, &edit.new_text, 1);
+    }
+    Ok(updated)
+}
+
 /// Whether `filename` (project-relative, `/`-separated) names a view source.
 fn is_view_filename(filename: &str) -> bool {
     rhizome_core::is_view_source(filename)
 }
 
 /// Whether `filename` names the model file: the project marker, `main.hcl`.
-fn is_model_hcl_filename(filename: &str) -> bool {
+pub(crate) fn is_model_hcl_filename(filename: &str) -> bool {
     is_marker_path(Path::new(filename))
 }
 
@@ -2199,7 +2363,7 @@ fn needs_validation(filename: &str) -> bool {
 /// demanding a fully clean project) keeps single-file tools usable: a valid
 /// fix applies even when an unrelated view is still broken, while a breaking
 /// edit is still refused byte-identical.
-fn validate_proposed_content(
+pub(crate) fn validate_proposed_content(
     sources: &[rhizome_core::Source],
     relative: &str,
     new_content: &str,
@@ -2408,25 +2572,10 @@ pub fn create_file(
     match fs::symlink_metadata(&absolute) {
         Ok(metadata) => {
             if !metadata.is_file() || metadata.file_type().is_symlink() {
-                return Err(FileWriteError::Refused(format!(
-                    "path `{file_path}` is not a regular file"
-                )));
+                return Err(FileWriteError::not_a_file(file_path));
             }
             let current = fs::read_to_string(&absolute)?;
-            match version {
-                Some(version) if file_version(&current) == version => {}
-                Some(_) => {
-                    return Err(FileWriteError::Refused(format!(
-                        "version mismatch: `{file_path}` changed since it was read (current version {}); re-read it with `read_file` and retry",
-                        file_version(&current)
-                    )));
-                }
-                None => {
-                    return Err(FileWriteError::Refused(format!(
-                        "file `{file_path}` already exists; pass the `version` `read_file` returned to overwrite it whole"
-                    )));
-                }
-            }
+            check_overwrite(file_path, &current, version)?;
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
         Err(err) => return Err(FileWriteError::Io(err)),
@@ -2526,52 +2675,14 @@ pub fn edit_file(
         None
     };
 
-    let metadata = fs::symlink_metadata(&absolute).map_err(|_| {
-        FileWriteError::Refused(format!(
-            "unknown file `{file_path}` (create it with `create_file` first)"
-        ))
-    })?;
+    let metadata =
+        fs::symlink_metadata(&absolute).map_err(|_| FileWriteError::unknown_file(file_path))?;
     if !metadata.is_file() || metadata.file_type().is_symlink() {
-        return Err(FileWriteError::Refused(format!(
-            "path `{file_path}` is not a regular file"
-        )));
+        return Err(FileWriteError::not_a_file(file_path));
     }
 
     let content = fs::read_to_string(&absolute)?;
-    if edits.is_empty() {
-        return Err(FileWriteError::Refused(
-            "`edits` must contain at least one edit".to_owned(),
-        ));
-    }
-    if file_version(&content) != version {
-        return Err(FileWriteError::Refused(format!(
-            "version mismatch: `{file_path}` changed since it was read (current version {}); re-read it with `read_file` and retry",
-            file_version(&content)
-        )));
-    }
-
-    let mut updated = content;
-    for (index, edit) in edits.iter().enumerate() {
-        if edit.old_text.is_empty() {
-            return Err(FileWriteError::Refused(format!(
-                "edit {index}: `old_text` must not be empty"
-            )));
-        }
-        match updated.matches(&edit.old_text).count() {
-            0 => {
-                return Err(FileWriteError::Refused(format!(
-                    "edit {index}: `old_text` does not occur in `{file_path}`"
-                )));
-            }
-            1 => {}
-            count => {
-                return Err(FileWriteError::Refused(format!(
-                    "edit {index}: `old_text` occurs {count} times in `{file_path}`; it must occur exactly once"
-                )));
-            }
-        }
-        updated = updated.replacen(&edit.old_text, &edit.new_text, 1);
-    }
+    let updated = apply_edits(file_path, content, edits, version)?;
 
     let sources = match project_sources(data_dir, project_id) {
         Ok(sources) => sources.unwrap_or_default(),

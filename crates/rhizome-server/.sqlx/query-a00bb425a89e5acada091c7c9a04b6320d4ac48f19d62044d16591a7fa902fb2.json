@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO revision_files (revision_id, path, blob, changed_in) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "a00bb425a89e5acada091c7c9a04b6320d4ac48f19d62044d16591a7fa902fb2"
+}

@@ -91,13 +91,13 @@ pub enum Command {
         /// Address to bind the HTTP server to.
         #[arg(long, env = "RHIZOME_ADDR", default_value = "127.0.0.1:3000")]
         addr: String,
-        /// Directory holding one sub-directory per project. Until database
-        /// mode lands, it is served in folder mode, like `--folder`.
+        /// Directory holding the database (`rhizome.db`) every project and
+        /// its history live in. Created on first start.
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
         data_dir: PathBuf,
-        /// Serve this directory in folder mode: one plain sub-directory per
-        /// project, which you can edit on disk and in the browser at the same
-        /// time. Takes precedence over `--data-dir`.
+        /// Serve this directory in folder mode instead: one plain
+        /// sub-directory per project, which you can edit on disk and in the
+        /// browser at the same time. No database is used.
         #[arg(long)]
         folder: Option<PathBuf>,
         /// Sentry envelope URL (`https://<host>/api/<project>/envelope/`) that
@@ -560,7 +560,7 @@ pub fn run(cli: &Cli) -> i32 {
     {
         return run_web(
             addr,
-            folder.as_deref().unwrap_or(data_dir),
+            web_mode(data_dir, folder.as_deref()),
             sentry_endpoint.clone(),
         );
     }
@@ -597,10 +597,20 @@ fn run_lsp(cli: &Cli) -> i32 {
     }
 }
 
+/// The mode `rhizome web` serves in: folder mode over `--folder` when it is
+/// given, database mode in the data dir otherwise.
+fn web_mode(data_dir: &Path, folder: Option<&Path>) -> rhizome_server::server::Mode {
+    use rhizome_server::server::Mode;
+    folder.map_or_else(
+        || Mode::Database(data_dir.to_path_buf()),
+        |folder| Mode::Folder(folder.to_path_buf()),
+    )
+}
+
 /// Run the HTTP server (the `rhizome web` subcommand).
 fn run_web(
     addr: &str,
-    folder: &Path,
+    mode: rhizome_server::server::Mode,
     sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
 ) -> i32 {
     let runtime = match tokio::runtime::Runtime::new() {
@@ -611,14 +621,10 @@ fn run_web(
         }
     };
 
-    match runtime.block_on(rhizome_server::server::run(
-        addr,
-        folder.to_path_buf(),
-        sentry_endpoint,
-    )) {
+    match runtime.block_on(rhizome_server::server::run(addr, mode, sentry_endpoint)) {
         Ok(()) => 0,
         Err(err) => {
-            tracing::error!(%err, "server exited with an error");
+            tracing::error!(err = format!("{err:#}"), "server exited with an error");
             1
         }
     }
@@ -868,6 +874,19 @@ mod tests {
             panic!("expected Web subcommand");
         };
         assert_eq!(folder.as_deref(), Some(Path::new("examples")));
+    }
+
+    #[test]
+    fn web_defaults_to_database_mode_in_the_data_dir() {
+        use rhizome_server::server::Mode;
+        assert_eq!(
+            web_mode(Path::new("/data"), None),
+            Mode::Database(PathBuf::from("/data"))
+        );
+        assert_eq!(
+            web_mode(Path::new("/data"), Some(Path::new("examples"))),
+            Mode::Folder(PathBuf::from("examples"))
+        );
     }
 
     #[test]

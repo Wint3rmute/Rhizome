@@ -81,6 +81,21 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#audit
 
+  # The server's query cache (crates/rhizome-server/.sqlx/) must match its
+  # queries and migrations: the `sqlx-prepare` task rebuilds it against a
+  # scratch database made from the migrations and, with --check, fails on any
+  # difference. Refresh it with `just sqlx-prepare`.
+  sqlx:
+    name: sqlx query cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#sqlx-prepare -- --check
+
   # The production server (`.#rhizome-server`) is built once per run, by the
   # `build` job in app.yml, which hands it to `e2e` as an artifact.
 

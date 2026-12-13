@@ -227,7 +227,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
     }
     if (action === "files" && method === "PUT") {
       const parsed = JSON.parse(body ?? "{}") as {
-        base_version?: string;
+        base_revision?: string;
         files?: { path: string; content?: string }[];
       };
       const holder = heldElsewhere(slug, tab);
@@ -239,9 +239,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
       }
       const existing = projects.get(slug);
       if (
-        parsed.base_version !== undefined &&
+        parsed.base_revision !== undefined &&
         existing !== undefined &&
-        parsed.base_version !== versionOf(existing)
+        parsed.base_revision !== versionOf(existing)
       ) {
         return json({ version: versionOf(existing), message: "stale" }, 409);
       }

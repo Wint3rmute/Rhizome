@@ -40,6 +40,9 @@ schemars = { version = "1", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 serde_json = "1"
+# Database mode (proposal 0007): SQLite, compiled in (`sqlite-bundled`) so the
+# static musl binary needs no system library. No `sqlite-load-extension`.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "macros", "migrate"] }
 url = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }

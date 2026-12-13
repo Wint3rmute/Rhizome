@@ -858,7 +858,7 @@ impl RhizomeMcp {
         name = "fetch_projects",
         title = "List projects",
         annotations(title = "List projects", read_only_hint = true),
-        description = "List Rhizome projects on this server (id, name, createdAt, updatedAt), most recently updated first, 10 per page. Pass the 1-based `page` to request a specific page (omitted means page 1). The result reports `page`, `pageSize`, `totalProjects`, and `totalPages`. Every entry also carries the short content-hash `version` and the lock holder (`lockedBy`, if any), so an AI loop sees staleness without another call."
+        description = "List Rhizome projects on this server (id, name, createdAt, updatedAt), most recently updated first, 10 per page. Pass the 1-based `page` to request a specific page (omitted means page 1). The result reports `page`, `pageSize`, `totalProjects`, and `totalPages`. Every entry also carries the project `version` (it changes whenever the project changes) and the lock holder (`lockedBy`, if any), so an AI loop sees staleness without another call."
     )]
     async fn fetch_projects(
         &self,
@@ -936,7 +936,7 @@ impl RhizomeMcp {
         name = "list_files",
         title = "List project files",
         annotations(title = "List project files", read_only_hint = true),
-        description = "List the files of one Rhizome project: pass the project id from fetch_projects. Returns `files` as JSON objects with `path` and `kind` (\"file\" or \"directory\"); files also carry the mtime-based `revision` and a short content-hash `version`. The result also carries the project-level short content-hash `version` and the lock holder (`lockedBy`, if any). An unknown project is reported as a tool error."
+        description = "List the files of one Rhizome project: pass the project id from fetch_projects. Returns `files` as JSON objects with `path` and `kind` (\"file\" or \"directory\"); files also carry a `revision` that grows whenever the file changes and a short content-hash `version`. The result also carries the project `version` and the lock holder (`lockedBy`, if any). An unknown project is reported as a tool error."
     )]
     async fn list_files(
         &self,
@@ -1062,7 +1062,7 @@ impl RhizomeMcp {
         name = "check_project",
         title = "Check project",
         annotations(title = "Check project", read_only_hint = true),
-        description = "Compile one Rhizome project (as `rhizome check` would) and return its `diagnostics` (code, severity, file, line, message) and the completion `score` when the model resolved. Pass the project id from fetch_projects. The result also carries the project-level short content-hash `version` and the lock holder (`lockedBy`, if any)."
+        description = "Compile one Rhizome project (as `rhizome check` would) and return its `diagnostics` (code, severity, file, line, message) and the completion `score` when the model resolved. Pass the project id from fetch_projects. The result also carries the project `version` and the lock holder (`lockedBy`, if any)."
     )]
     async fn check_project(
         &self,
@@ -1661,6 +1661,9 @@ impl RhizomeMcp {
             }
             Err(storage::CreateProjectError::Exists(_)) => {
                 return Ok(tool_error(format!("project `{project}` already exists")));
+            }
+            Err(err @ storage::CreateProjectError::Trashed(_)) => {
+                return Ok(tool_error(err.to_string()));
             }
             Err(storage::CreateProjectError::Locked { holder, .. }) => {
                 return Ok(tool_error(format!(
