@@ -6,6 +6,9 @@
   // Data is taken from the compiled model's raw payload (`model.to_js()`),
   // which — unlike the typed wasm wrappers — exposes children/ports/parent
   // indices needed to reconstruct definition trees and hierarchy paths.
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
+  import EmptyState from "../../../../components/EmptyState.svelte";
+  import { builtin } from "../../../../iconHelper";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -1213,17 +1216,17 @@
 >
   {#if !projectId}
     <div class="flex-1 flex items-center justify-center p-4">
-      <div class="card">
-        <div class="card-body items-center text-center">
-          <h2 class="card-title">No project selected</h2>
-          <p class="text-base-content/60 text-sm">
-            Select or create a project to browse its inventory.
-          </p>
-          <a href={resolve("/projects")} class="btn btn-primary mt-2">
+      <EmptyState
+        icon={builtin("folder-open")}
+        title="No project selected"
+        description="Select or create a project to browse its inventory."
+      >
+        {#snippet actions()}
+          <a href={resolve("/projects")} class="btn btn-primary">
             Back to projects
           </a>
-        </div>
-      </div>
+        {/snippet}
+      </EmptyState>
     </div>
   {:else}
     <!-- Left panel: Inventory Browser. The Pane owns the header, width and
@@ -1293,15 +1296,13 @@
         <div class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1 min-h-0">
           {#if activeTab === InventoryTab.Protocols}
             {#if filteredProtocols.length === 0}
-              <div
-                class="flex-1 flex items-center justify-center text-sm text-base-content/50 p-4 text-center"
-              >
+              <EmptyHint centered>
                 {#if protocols.length === 0}
                   No protocols in this model yet.
                 {:else}
                   Nothing matches "{query}".
                 {/if}
-              </div>
+              </EmptyHint>
             {:else}
               {#each filteredProtocols as protocol (protocol.label)}
                 <ProtocolCard
@@ -1314,9 +1315,7 @@
             {/if}
           {:else if activeTab === InventoryTab.Systems}
             {#if filteredSystems.length === 0}
-              <div
-                class="flex-1 flex items-center justify-center text-sm text-base-content/50 p-4 text-center"
-              >
+              <EmptyHint centered>
                 {#if systems.length === 0}
                   No systems in this model yet.
                 {:else if onlyWithViews && query.trim() === ""}
@@ -1324,7 +1323,7 @@
                 {:else}
                   Nothing matches "{query}".
                 {/if}
-              </div>
+              </EmptyHint>
             {:else}
               {#each filteredSystems.map(systemAsDefinition) as definition (definition.label)}
                 <DefinitionCard
@@ -1336,9 +1335,7 @@
               {/each}
             {/if}
           {:else if filtered.length === 0}
-            <div
-              class="flex-1 flex items-center justify-center text-sm text-base-content/50 p-4 text-center"
-            >
+            <EmptyHint centered>
               {#if definitions.length === 0}
                 No component definitions in this model yet.
               {:else if onlyWithViews && query.trim() === ""}
@@ -1346,7 +1343,7 @@
               {:else}
                 Nothing matches "{query}".
               {/if}
-            </div>
+            </EmptyHint>
           {:else}
             {#each filtered as definition (definition.label)}
               <DefinitionCard
@@ -1385,13 +1382,10 @@
         class="relative flex-1 min-w-0 min-h-[320px] md:min-h-0 bg-base-200 flex items-center justify-center overflow-hidden"
       >
         {#if activeTab === InventoryTab.Protocols}
-          <div
-            class="flex h-full w-full items-center justify-center p-6 text-center text-sm text-base-content/60"
-            data-testid="inventory-protocol-centre"
-          >
+          <EmptyHint centered data-testid="inventory-protocol-centre">
             Protocols have no diagram. Their details are in the panel on the
             right.
-          </div>
+          </EmptyHint>
         {:else if selectedDefinition}
           <DiagramViewer
             bind:this={previewViewer}
@@ -1437,11 +1431,9 @@
             onzoomtofill={() => previewViewer?.zoomToFill()}
           />
         {:else}
-          <div
-            class="flex h-full w-full items-center justify-center text-sm text-base-content/60 p-4 text-center"
-          >
+          <EmptyHint centered>
             Select an entity to preview its default diagram.
-          </div>
+          </EmptyHint>
         {/if}
       </div>
     </div>
@@ -1486,11 +1478,9 @@
             {readonly}
           />
         {:else}
-          <div
-            class="flex-1 flex items-center justify-center text-sm text-base-content/50 p-4 text-center"
-          >
+          <EmptyHint centered>
             Select a protocol in the Inventory Browser to inspect it.
-          </div>
+          </EmptyHint>
         {/if}
       {:else}
         <DetailPane

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
   import FieldLabel from "../../../../components/FieldLabel.svelte";
   import CheckboxField from "../../../../components/CheckboxField.svelte";
   import EntityHeader from "../../../../components/EntityHeader.svelte";
@@ -316,12 +317,9 @@
           </p>
 
           {#if carriedLabels.length === 0}
-            <p
-              class="text-muted italic"
-              data-testid="protocol-encapsulates-empty"
-            >
+            <EmptyHint data-testid="protocol-encapsulates-empty">
               Carries no other protocols
-            </p>
+            </EmptyHint>
           {:else}
             <ul
               class="flex flex-col gap-1"
@@ -424,13 +422,13 @@
     {:else if activeTab === "Messages"}
       <div data-testid="protocol-messages">
         {#if messages.length === 0}
-          <p class="text-muted italic">This protocol declares no messages.</p>
+          <EmptyHint>This protocol declares no messages.</EmptyHint>
         {:else}
           {#each messages as message (message.label)}
             <div class="mb-3">
               <p class="font-semibold font-mono">{message.label}</p>
               {#if message.fields.length === 0}
-                <p class="text-xs text-muted italic">No fields.</p>
+                <EmptyHint>No fields.</EmptyHint>
               {:else}
                 <table class="table table-xs">
                   <thead>
@@ -460,7 +458,7 @@
         <section>
           <h3 class="panel-section-title mb-1.5">Ports using it</h3>
           {#if usage.ports.length === 0}
-            <p class="text-muted italic">No port uses this protocol.</p>
+            <EmptyHint>No port uses this protocol.</EmptyHint>
           {:else}
             <ul class="flex flex-col gap-1">
               {#each usage.ports as port (`${port.componentKey}/${port.portLabel}`)}
@@ -482,9 +480,7 @@
             Protocols that can carry it
           </h3>
           {#if usage.listedBy.length === 0}
-            <p class="text-muted italic">
-              No protocol lists it in encapsulates.
-            </p>
+            <EmptyHint>No protocol lists it in encapsulates.</EmptyHint>
           {:else}
             <ul class="flex flex-col gap-1">
               {#each usage.listedBy as label (label)}
@@ -504,7 +500,7 @@
         <section>
           <h3 class="panel-section-title mb-1.5">Connections it types</h3>
           {#if usage.connections.length === 0}
-            <p class="text-muted italic">No connection is typed by it.</p>
+            <EmptyHint>No connection is typed by it.</EmptyHint>
           {:else}
             <ul class="flex flex-col gap-1 font-mono">
               {#each usage.connections as ref (`${ref.scopePath}/${ref.label}`)}

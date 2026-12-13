@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyHint from "../../../../components/EmptyHint.svelte";
   import EntityHeader from "../../../../components/EntityHeader.svelte";
   import Tag from "../../../../components/Tag.svelte";
   import DeleteConfirmPanel from "../../../../components/DeleteConfirmPanel.svelte";
@@ -386,12 +387,12 @@
         {:else}
           <div data-testid="inventory-doc-viewer">
             {#if docContent === undefined}
-              <p class="text-muted italic">Loading documentation…</p>
+              <EmptyHint>Loading documentation…</EmptyHint>
             {:else if docContent === null}
-              <p class="text-muted italic">
+              <EmptyHint>
                 No documentation yet — write it here; it is stored as
                 <code class="inline-code">docs/{definition.label}.md</code>.
-              </p>
+              </EmptyHint>
               <button
                 type="button"
                 class="btn btn-outline btn-sm btn-primary mt-2"
@@ -446,7 +447,7 @@
         </div>
       {:else if activeTab === "Ports"}
         {#if definition.ports.length === 0}
-          <p class="text-muted italic">This definition has no ports.</p>
+          <EmptyHint>This definition has no ports.</EmptyHint>
         {:else}
           <table class="table table-sm">
             <thead>
@@ -486,10 +487,10 @@
           </table>
         {/if}
       {:else if activeTab === "Requirements"}
-        <p class="text-muted italic">
+        <EmptyHint>
           Requirements tracing is not available yet — this tab is a placeholder
           for future requirement links.
-        </p>
+        </EmptyHint>
       {:else if activeTab === "Metadata"}
         <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5">
           <dt class="text-muted">Label</dt>
