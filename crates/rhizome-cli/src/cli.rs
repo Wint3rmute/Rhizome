@@ -95,7 +95,8 @@ pub enum Command {
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
         data_dir: PathBuf,
         /// Sentry envelope URL (`https://<host>/api/<project>/envelope/`) that
-        /// browser events are forwarded to. Unset: events are only logged.
+        /// browser events are forwarded to. Unset: events are only logged, at
+        /// debug level.
         #[arg(long, env = "RHIZOME_SENTRY_ENDPOINT", value_parser = rhizome_server::sentry::Endpoint::parse)]
         sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
     },

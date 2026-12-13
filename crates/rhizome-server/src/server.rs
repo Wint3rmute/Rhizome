@@ -623,6 +623,9 @@ pub async fn run(
 ) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, data_dir = %data_dir.display(), "rhizome web listening");
+    if sentry.is_none() {
+        sentry::warn_not_forwarded();
+    }
 
     // Wait for a termination signal (SIGINT / SIGTERM) and then shut the
     // server down gracefully. Running as PID 1 (the container's init), the
