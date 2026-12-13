@@ -1,5 +1,10 @@
 ## Unreleased
 
+### Feat
+
+- **web**: open projects at /projects/local/<project> and load them one at a time
+- **cli**: serve a folder of projects with rhizome web --folder
+
 ## 0.20.0 (2026-12-13)
 
 ### Feat
