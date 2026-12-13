@@ -4,7 +4,6 @@ import {
   paletteRows,
 } from "../components/palette/commandPalette";
 import type { RawModelPayload } from "../modelView";
-import { resolveIcon } from "../iconHelper";
 import {
   INVENTORY_GROUP,
   inventoryEntities,
@@ -17,15 +16,24 @@ import {
 // 13 definitions plus instances and a system that must be offered too —
 // while instances must NOT be (see inventoryEntities above).
 const MODEL: RawModelPayload = {
-  systems: [{ label: "demo-system", full_name: "Demo system", tags: ["demo"] }],
+  systems: [
+    {
+      label: "demo-system",
+      full_name: "Demo system",
+      icon: "plane",
+      tags: ["demo"],
+    },
+  ],
   components: [
     {
       label: "battery",
       full_name: "Stores power",
       icon: "battery-medium",
+      color: "green",
       tags: ["power"],
     },
-    { label: "flight-controller", full_name: "Flies the thing" },
+    // A colour but no icon: drawn as the placeholder, in that colour.
+    { label: "flight-controller", full_name: "Flies the thing", color: "red" },
     { label: "barometer", full_name: "Reads the world", icon: "gauge" },
     // An instance, addressed by its source — not a definition.
     { label: "barometer", source: "barometer", parent: { Component: 1 } },
@@ -69,16 +77,29 @@ describe("inventoryEntities", () => {
     });
   });
 
-  it("carries the icon name off the definition, and nothing where there is none", () => {
-    // The name, not drawn geometry: this is the model's own field, and what
-    // a caller resolves is its business. An absent icon is the empty string
-    // rather than undefined, so the row builder has one thing to test.
+  it("carries the icon name off the definition or system, and nothing where there is none", () => {
+    // The name, not drawn geometry: this is the model's own field, and
+    // drawing it is ComponentIcon's business. An absent icon is the empty
+    // string rather than undefined, so the row builder has one thing to pass.
     expect(inventoryEntities(MODEL).map((e) => e.icon)).toEqual([
       "battery-medium",
       "",
       "gauge",
-      // Systems carry no icon: the schema has no such field, so the row
-      // keeps the slot empty like the Inventory card does.
+      // A system takes an icon too.
+      "plane",
+    ]);
+    expect(inventoryEntities({ systems: [{ label: "bare" }] })[0]?.icon).toBe(
+      "",
+    );
+  });
+
+  it("carries the model colour off the definition, and none for a system", () => {
+    // Same convention as the icon: the model's own value, `""` when unset.
+    // A system never has one, since the schema gives it no `color`.
+    expect(inventoryEntities(MODEL).map((e) => e.color)).toEqual([
+      "green",
+      "red",
+      "",
       "",
     ]);
   });
@@ -116,6 +137,7 @@ describe("inventoryEntities", () => {
       tags,
       kind: "component",
       icon: "",
+      color: "",
     });
     expect(tags).toEqual(["power"]);
   });
@@ -161,34 +183,48 @@ describe("inventoryItems", () => {
     const items = inventoryItems(entities, () => {});
     expect(items[1]?.detail).toBe("Flies the thing");
     const bare = inventoryItems(
-      [{ label: "bare", fullName: "", tags: [], kind: "component", icon: "" }],
+      [
+        {
+          label: "bare",
+          fullName: "",
+          tags: [],
+          kind: "component",
+          icon: "",
+          color: "",
+        },
+      ],
       () => {},
     );
     expect(bare[0]?.detail).toBeUndefined();
   });
 
-  it("draws the definition's own icon, where a command row draws its glyph", () => {
+  it("hands the entity's icon and colour to the shell, where a command row draws its glyph", () => {
     // The same leading slot, filled from the model rather than from the
-    // page list. A component's icon is a Lucide *name*, so the row carries
-    // the resolved icon and the shell never learns what a "battery-medium"
-    // is — it only draws the elements it is handed.
-    const [battery, , barometer] = inventoryItems(entities, () => {});
-    expect(battery?.icon).toEqual(resolveIcon("battery-medium"));
-    expect(barometer?.icon).toEqual(resolveIcon("gauge"));
+    // page list: the model's own icon name and colour, which the shell draws
+    // with ComponentIcon exactly as the tree and the Inventory card do.
+    const [battery, , barometer, system] = inventoryItems(entities, () => {});
+    expect(battery?.icon).toEqual({
+      kind: "model",
+      name: "battery-medium",
+      color: "green",
+    });
+    expect(barometer?.icon).toEqual({
+      kind: "model",
+      name: "gauge",
+      color: "",
+    });
+    expect(system?.icon).toEqual({ kind: "model", name: "plane", color: "" });
   });
 
-  it("keeps the slot and leaves it empty for a definition with no icon", () => {
-    // `null`, not absent: these rows share one list, and a row that started
-    // half a word earlier than its neighbours would read as a mistake rather
-    // than as a definition with no icon. Nothing is drawn in the slot.
+  it("hands over an entity with nothing to draw too, for the placeholder", () => {
+    // Never `null`: ComponentIcon draws the `package` placeholder for an
+    // entity with no icon, as its Inventory card does, in the entity's colour.
     const [, controller] = inventoryItems(entities, () => {});
-    expect(controller?.icon).toBeNull();
-  });
-
-  it("draws the package placeholder for an icon name Lucide doesn't know", () => {
-    // `icon` is a free-form string in the schema, so a typo or an unmigrated
-    // Font Awesome name is a value the model legitimately holds. Like the
-    // diagram, the row draws `package` for it rather than an empty <svg>.
+    expect(controller?.icon).toEqual({ kind: "model", name: "", color: "red" });
+    // And a name Lucide doesn't know is passed on as written, not resolved
+    // here: `icon` is a free-form string in the schema, so a typo is a value
+    // the model legitimately holds, and it is ComponentIcon that draws the
+    // placeholder for it.
     const [broken] = inventoryItems(
       [
         {
@@ -197,11 +233,16 @@ describe("inventoryItems", () => {
           tags: [],
           kind: "component",
           icon: "not-an-icon",
+          color: "",
         },
       ],
       () => {},
     );
-    expect(broken?.icon).toEqual(resolveIcon("package"));
+    expect(broken?.icon).toEqual({
+      kind: "model",
+      name: "not-an-icon",
+      color: "",
+    });
   });
 
   it("gives every row a distinct id, since the list is keyed on it", () => {

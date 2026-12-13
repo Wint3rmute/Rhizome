@@ -34,6 +34,7 @@ const SYSTEM_HCL = `project {
 component "sensor" {
   full_name = "Reads the world"
   icon      = "microchip"
+  color     = "teal"
   leaf      = true
 }
 
@@ -43,6 +44,8 @@ component "pump" {
 }
 
 system "demo" {
+  icon = "plane"
+
   instance "sensor" {
     source = "sensor"
   }
@@ -261,38 +264,49 @@ export const InventorySectionOnInventory: Story = {
   },
 };
 
-// A definition's own icon, drawn where the page commands draw their glyph —
-// and a definition with none, which keeps the slot so the list's left edge
-// stays straight. Both halves are here because the list is only convincing
-// when they sit next to each other: one filled slot is a decoration, a filled
-// slot beside an empty one is the alignment this is protecting.
+// An entity's own icon in its model colour, drawn where the page commands draw
+// their glyph and the way its tree row and Inventory card draw it: in colour,
+// uncoloured for a system (which has no colour), and the `package`
+// placeholder for a definition with no icon. All three are here because the
+// rule is only convincing when they sit next to each other.
 export const ComponentIconsOnInventory: Story = {
   tags: ["no-vrt"],
   args: { pathname: "/projects/p/inventory" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
-    // The fixture's `sensor` declares `icon = "microchip"`; its `pump`
-    // declares none.
+    // The fixture's `sensor` declares `icon = "microchip"` and
+    // `color = "teal"`; its `pump` declares neither; the `demo` system
+    // declares `icon = "plane"`.
     const sensor = await canvas.findByRole("option", {
       name: /^go to component sensor\b/i,
     });
     const pump = await canvas.findByRole("option", {
       name: /^go to component pump\b/i,
     });
-    // Drawn inside the glyph slot rather than beside the label, which is what
-    // "the same style as the ruler in front of Go to Modeling" means — the
-    // emoji rows above are in that same column.
-    const drawn = sensor.querySelector('span[aria-hidden="true"] > svg');
-    await expect(drawn).toBeInTheDocument();
-    // The definition without an icon keeps the slot and draws nothing in it:
-    // no stand-in glyph, which would be drawing a component row as something
-    // it is not, and no missing slot, which would leave its label a word-width
-    // to the left of every other row in the list.
-    const empty = pump.querySelector('span[aria-hidden="true"]');
-    await expect(empty).toBeInTheDocument();
-    await expect(empty?.children).toHaveLength(0);
-    await expect(empty).toHaveClass("w-5");
+    const demo = await canvas.findByRole("option", {
+      name: /^go to system demo\b/i,
+    });
+    // Drawn inside the glyph slot rather than beside the label, the column
+    // the page commands draw their icons in.
+    const icon = (row: HTMLElement): SVGSVGElement => {
+      const svg = row.querySelector<SVGSVGElement>(
+        'span[aria-hidden="true"] > svg',
+      );
+      if (svg === null) throw new Error(`no icon on "${row.textContent}"`);
+      return svg;
+    };
+    await expect(icon(sensor)).toHaveAttribute("data-icon", "microchip");
+    await expect(icon(sensor).style.color).toBe("var(--teal)");
+    await expect(icon(demo)).toHaveAttribute("data-icon", "plane");
+    await expect(icon(demo).style.color).toBe("");
+    // The definition without an icon draws the placeholder its Inventory
+    // card shows, rather than an empty slot.
+    await expect(icon(pump)).toHaveAttribute("data-icon", "package");
+    // Highlighted, the icon takes the highlight's ink, as the label does.
+    await userEvent.hover(sensor);
+    await expect(sensor).toHaveAttribute("aria-selected", "true");
+    await expect(icon(sensor).style.color).toBe("");
     // And the icon stays out of the row's accessible name, so the palette is
     // still searched and announced by the words on it.
     await expect(sensor).toHaveTextContent("Go to component sensor");

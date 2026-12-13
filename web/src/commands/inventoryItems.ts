@@ -9,7 +9,6 @@
 // the match, so a system row lands exactly where it says.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import type { RawModelPayload } from "../modelView";
-import { resolveModelIcon } from "../iconHelper";
 
 export const INVENTORY_GROUP = "Inventory";
 
@@ -20,12 +19,14 @@ export interface InventoryEntity {
   /** Whether the row addresses a component definition or a system. */
   kind: "component" | "system";
   /**
-   * The definition's own icon name off the model, `""` when it has none.
-   * The name and not drawn geometry: resolving it is the row builder's job,
-   * and keeping the extraction faithful to the model is what lets it be
-   * tested without an icon set in scope.
+   * The entity's own icon name off the model, `""` when it has none. The
+   * name and not drawn geometry: drawing it is ComponentIcon's job (see the
+   * row builder), and keeping the extraction faithful to the model is what
+   * lets it be tested without an icon set in scope.
    */
   icon: string;
+  /** The entity's model colour (`"blue"`, …), `""` when it has none. */
+  color: string;
 }
 
 /** The model's top-level definitions followed by its systems, in model order. */
@@ -44,17 +45,19 @@ export function inventoryEntities(
       tags: [...(component.tags ?? [])],
       kind: "component",
       icon: component.icon ?? "",
+      color: component.color ?? "",
     });
   }
-  // Systems carry no icon (the schema has no such field), so the row keeps
-  // the slot empty — the same placeholder the Inventory card shows.
+  // A system takes an icon but no colour (the schema has no `color` for
+  // one), so its icon is drawn uncoloured, as its Inventory card draws it.
   for (const system of raw?.systems ?? []) {
     entities.push({
       label: system.label,
       fullName: system.full_name ?? "",
       tags: [...(system.tags ?? [])],
       kind: "system",
-      icon: "",
+      icon: system.icon ?? "",
+      color: "",
     });
   }
   return entities;
@@ -80,20 +83,19 @@ export function inventoryItems(
     // rather than drawn blank. Spread rather than assigned, because
     // `exactOptionalPropertyTypes` distinguishes "absent" from "undefined".
     ...(entity.fullName === "" ? {} : { detail: entity.fullName }),
-    // The definition's own icon, in the slot the page commands put their
-    // glyph — so a row reads as the same kind of row whichever list it came
-    // from, and the list can be scanned by shape as well as by name.
+    // The entity's own icon in its model colour, in the slot the page
+    // commands put their glyph — so a row reads as the same kind of row
+    // whichever list it came from, the list can be scanned by shape and
+    // colour as well as by name, and a component looks the way it does in
+    // the tree and on its Inventory card.
     //
-    // `null` rather than absent when there is nothing to draw, because
-    // these rows share one list: an absent slot would start half a word
-    // earlier than its neighbours and read as a mistake rather than as a
-    // definition with no icon. Nothing is drawn in its place either — a
-    // generic glyph would be drawing a component row as something it is
-    // not — and an icon name that resolves to nothing (`icon` is a
-    // free-form string, so a typo or another icon set's name is a value the
-    // model legitimately holds) lands here too rather than becoming an
-    // empty <svg>.
-    icon: resolveModelIcon(entity.icon)?.icon ?? null,
+    // Handed over as the model states it, for the shell to draw with
+    // ComponentIcon. That includes the entities with nothing to draw: one
+    // with no icon, or a name Lucide does not know (`icon` is a free-form
+    // string, so a typo is a value the model legitimately holds), draws the
+    // `package` placeholder its Inventory card shows, rather than an empty
+    // slot.
+    icon: { kind: "model", name: entity.icon, color: entity.color },
     // Searchable without being drawn: "stores" and "power" both find the
     // battery, which neither the label nor the subtitle guarantees. The
     // icon's *name* stays out of it — nobody types "battery-medium"
