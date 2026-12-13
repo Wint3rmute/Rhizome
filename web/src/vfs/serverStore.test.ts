@@ -1,0 +1,375 @@
+// What the server store sends and how it treats the answers, against a fake
+// folder-mode server (../testing/fakeFolderServer). The storage-agnostic
+// rules are store.contract.test.ts's job.
+import { describe, expect, it } from "vitest";
+import { ServerProjectStore } from "./serverStore";
+import { DuplicateProjectError, InvalidProjectNameError } from "./slug";
+import { openProjectFs } from "./fs";
+import {
+  type FakeFolderServer,
+  makeFakeFolderServer,
+} from "../testing/fakeFolderServer";
+
+const BASE = "http://rhizome-server";
+
+/** A store as one tab: its own tab id and display name. */
+function tab(
+  server: FakeFolderServer,
+  id = "tab-a",
+  name = "alice",
+  fetchImpl: FakeFolderServer["fetch"] = server.fetch,
+): ServerProjectStore {
+  return new ServerProjectStore(BASE, {
+    fetch: fetchImpl,
+    now: () => "2024-06-01T00:00:00.000Z",
+    headers: () => ({
+      "x-rhizome-tab": id,
+      "x-rhizome-name": encodeURIComponent(name),
+    }),
+  });
+}
+
+/** `METHOD path` of every call, for asserting what went over the wire. */
+function sent(server: FakeFolderServer): string[] {
+  return server.calls.map(
+    (call) => `${call.method} ${call.url.replace(BASE, "")}`,
+  );
+}
+
+describe("ServerProjectStore", () => {
+  it("loads nothing up front, then the list and one project at a time", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("apollo", { "main.hcl": 'system "a" {}\n' });
+    server.seed("drone", {
+      "main.hcl": 'system "d" {}\n',
+      views: null,
+      "views/main.hcl": "view {}\n",
+    });
+    const store = tab(server);
+    expect(server.calls).toEqual([]);
+
+    const projects = await store.listProjects();
+    expect(projects.map((p) => [p.id, p.name])).toEqual([
+      ["local/apollo", "apollo"],
+      ["local/drone", "drone"],
+    ]);
+    const nodes = await store.listNodes("local/drone");
+    expect(nodes.map((n) => n.name).sort()).toEqual([
+      "main.hcl",
+      "main.hcl",
+      "views",
+    ]);
+    // Cached: neither the list nor the project is fetched again.
+    await store.listProjects();
+    await store.listNodes("local/drone");
+    expect(sent(server)).toEqual([
+      "GET /api/projects",
+      "GET /api/projects/local/drone/files",
+    ]);
+  });
+
+  it("builds the tree from paths, adding parents the listing leaves out", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", {
+      "main.hcl": "",
+      "docs/deep/note.md": "hi",
+    });
+    const fs = openProjectFs(tab(server), "local/drone");
+    expect(await fs.readFile("docs/deep/note.md")).toBe("hi");
+    const paths = (await fs.readdir(".", { recursive: true })).map(
+      (entry) => entry.path,
+    );
+    expect(paths.sort()).toEqual([
+      "docs",
+      "docs/deep",
+      "docs/deep/note.md",
+      "main.hcl",
+    ]);
+  });
+
+  it("creates a project here and saves it with its first write", async () => {
+    const server = makeFakeFolderServer();
+    const store = tab(server);
+    const project = await store.createProject("Drone System");
+    expect(project).toMatchObject({
+      id: "local/drone-system",
+      name: "Drone System",
+    });
+    // Only the address is checked: the server lists a project once it
+    // holds `main.hcl`, so there is nothing to write yet.
+    expect(sent(server)).toEqual(["GET /api/projects/local/drone-system"]);
+    expect(await store.listProjects()).toEqual([project]);
+
+    await store.createFile(project.id, null, "main.hcl", "system {}");
+    expect(sent(server).slice(1)).toEqual([
+      "GET /api/projects",
+      "GET /api/projects/local/drone-system/state",
+      "PUT /api/projects/local/drone-system/files",
+    ]);
+    const put = server.calls.at(-1);
+    // A fresh project has no version on the server, so none is sent.
+    expect(JSON.parse(put?.body ?? "{}")).toEqual({
+      files: [{ path: "main.hcl", content: "system {}" }],
+    });
+    expect(put?.tab).toBe("tab-a");
+    expect(put?.name).toBe("alice");
+    // Still listed under the name typed here, not the directory's.
+    expect((await store.listProjects()).map((p) => p.name)).toEqual([
+      "Drone System",
+    ]);
+  });
+
+  it("versions each write against a freshly read state", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    await fs.writeFile("main.hcl", "b");
+    await fs.writeFile("main.hcl", "c");
+    const puts = server.calls.filter((call) => call.method === "PUT");
+    expect(
+      puts.map(
+        (put) =>
+          (JSON.parse(put.body ?? "{}") as { base_version?: string })
+            .base_version,
+      ),
+    ).toEqual(["v1", "v2"]);
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("c");
+  });
+
+  it("refuses an address the server already holds", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone-system", { "main.hcl": "" });
+    const store = tab(server);
+    await expect(store.createProject("drone system!")).rejects.toThrow(
+      DuplicateProjectError,
+    );
+    await expect(store.createProject("drone system!")).rejects.toThrow(
+      /drone-system/,
+    );
+    await expect(store.createProject("???")).rejects.toThrow(
+      InvalidProjectNameError,
+    );
+  });
+
+  it("renames with one PATCH: the server moves the project, files and all", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("old-name", { "main.hcl": "system {}", docs: null });
+    const store = tab(server);
+    await store.listNodes("local/old-name");
+    server.calls.length = 0;
+
+    const renamed = await store.renameProject("local/old-name", "Drone System");
+    expect(renamed).toMatchObject({
+      id: "local/drone-system",
+      name: "Drone System",
+    });
+    expect(sent(server)).toEqual(["PATCH /api/projects/local/old-name"]);
+    expect(JSON.parse(server.calls[0]?.body ?? "{}")).toEqual({
+      name: "Drone System",
+    });
+    expect([...server.projects.keys()]).toEqual(["drone-system"]);
+
+    // The loaded files moved along without another request.
+    const nodes = await store.listNodes(renamed.id);
+    expect(nodes.map((n) => n.name).sort()).toEqual(["docs", "main.hcl"]);
+    expect(nodes.every((n) => n.projectId === renamed.id)).toBe(true);
+    expect(sent(server)).toHaveLength(1);
+    expect((await store.listProjects()).map((p) => [p.id, p.name])).toEqual([
+      ["local/drone-system", "Drone System"],
+    ]);
+    // The old address is gone.
+    expect(await store.listNodes("local/old-name")).toEqual([]);
+  });
+
+  it("turns rename refusals into the errors the UI knows", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("apollo", { "main.hcl": "" });
+    server.seed("drone", { "main.hcl": "" });
+    const store = tab(server);
+    await expect(store.renameProject("local/drone", "Apollo!")).rejects.toThrow(
+      DuplicateProjectError,
+    );
+    await expect(store.renameProject("local/drone", "***")).rejects.toThrow(
+      InvalidProjectNameError,
+    );
+    await expect(
+      store.renameProject("local/nowhere", "Elsewhere"),
+    ).rejects.toThrow(/No project/);
+    // Someone else holds the project: refused with the lock's status.
+    server.locks.set("drone", { tab: "tab-b", name: "bob" });
+    await expect(
+      store.renameProject("local/drone", "Quadcopter"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect([...server.projects.keys()].sort()).toEqual(["apollo", "drone"]);
+  });
+
+  it("deletes with one DELETE", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "" });
+    const store = tab(server);
+    await store.deleteProject("local/drone");
+    expect(sent(server)).toEqual(["DELETE /api/projects/local/drone"]);
+    expect(server.projects.size).toBe(0);
+    expect(await store.listProjects()).toEqual([]);
+    await expect(store.deleteProject("local/drone")).rejects.toThrow(
+      /No project/,
+    );
+  });
+
+  it("forgets a project created here and never saved without a request", async () => {
+    const server = makeFakeFolderServer();
+    const store = tab(server);
+    const project = await store.createProject("Scratch");
+    server.calls.length = 0;
+    await store.deleteProject(project.id);
+    expect(server.calls).toEqual([]);
+    expect(await store.listProjects()).toEqual([]);
+  });
+
+  it("refuses the whole mutation while another tab holds the project", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "system {}" });
+    server.locks.set("drone", { tab: "tab-b", name: "bob" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(/409/);
+    // The snapshot was dropped: the next read is the server's truth.
+    expect(await fs.readFile("main.hcl")).toBe("system {}");
+  });
+
+  it("tells two tabs of one person apart: the second writer is refused, then follows", async () => {
+    const server = makeFakeFolderServer();
+    // Same display name, different tabs.
+    const first = tab(server, "tab-a", "alice");
+    const second = tab(server, "tab-b", "alice");
+    const project = await first.createProject("drone");
+    await first.createFile(project.id, null, "main.hcl", "system {}");
+
+    await expect(
+      second.createFile(project.id, null, "other.hcl", "other {}"),
+    ).rejects.toThrow(/409/);
+    expect(await second.listNodes(project.id)).toHaveLength(1);
+  });
+
+  it("never touches projects the mutation did not change", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("apollo", { "main.hcl": 'system "a" {}\n' });
+    server.seed("drone", { "main.hcl": 'system "d" {}\n' });
+    const store = tab(server);
+    await openProjectFs(store, "local/drone").writeFile(
+      "main.hcl",
+      'system "d2" {}\n',
+    );
+    expect(sent(server).every((call) => !call.includes("apollo"))).toBe(true);
+    expect(server.projects.get("apollo")?.version).toBe(1);
+  });
+
+  it("keeps the snapshot when a write dies in transit, and saves it next time", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    let offline = false;
+    const store = tab(server, "tab-a", "alice", (input, init) =>
+      offline
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : server.fetch(input, init),
+    );
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    offline = true;
+    await expect(fs.writeFile("main.hcl", "b")).rejects.toThrow(TypeError);
+    offline = false;
+    // The unsent edit is still there, and goes out with the next one.
+    expect(await fs.readFile("main.hcl")).toBe("b");
+    await fs.writeFile("other.md", "c");
+    const files = server.projects.get("drone")?.files;
+    expect(files?.get("main.hcl")).toBe("b");
+    expect(files?.get("other.md")).toBe("c");
+  });
+
+  it("persists across stores, as across tabs and reloads", async () => {
+    const server = makeFakeFolderServer();
+    const first = tab(server);
+    const project = await first.createProject("drone");
+    await first.createFile(project.id, null, "main.hcl", "component a {}");
+
+    const second = tab(server, "tab-b", "bob");
+    const projects = await second.listProjects();
+    expect(projects.map((p) => p.id)).toEqual(["local/drone"]);
+    const nodes = await second.listNodes("local/drone");
+    expect(nodes.map((n) => n.name)).toEqual(["main.hcl"]);
+  });
+
+  it("sees another writer's changes only after invalidate", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    const first = tab(server, "tab-a");
+    const second = tab(server, "tab-b");
+    const follower = openProjectFs(second, "local/drone");
+    expect(await follower.readFile("main.hcl")).toBe("a");
+    await openProjectFs(first, "local/drone").writeFile("main.hcl", "b");
+
+    expect(await follower.readFile("main.hcl")).toBe("a");
+    second.invalidate();
+    expect(await follower.readFile("main.hcl")).toBe("b");
+  });
+
+  it("strips trailing slashes from the base url", async () => {
+    const server = makeFakeFolderServer();
+    const store = new ServerProjectStore(`${BASE}///`, {
+      fetch: server.fetch,
+    });
+    await store.listProjects();
+    expect(server.calls[0]?.url).toBe(`${BASE}/api/projects`);
+  });
+
+  it("rejects when the server is unreachable or failing", async () => {
+    const server = makeFakeFolderServer();
+    server.networkDown = true;
+    const store = tab(server);
+    await expect(store.listProjects()).rejects.toThrow("network down");
+    await expect(store.createProject("x")).rejects.toThrow("network down");
+
+    server.networkDown = false;
+    server.failWith = 500;
+    await expect(tab(server).listProjects()).rejects.toThrow(/500/);
+    await expect(tab(server).listNodes("local/x")).rejects.toThrow(/500/);
+  });
+
+  it("includes the server's reason in save failures", async () => {
+    const detail = "path `docs/.gitkeep` traverses a hidden entry or symlink";
+    const server = makeFakeFolderServer();
+    const store = tab(server, "tab-a", "alice", (input, init) =>
+      init?.method === "PUT"
+        ? Promise.resolve(new Response(detail, { status: 400 }))
+        : server.fetch(input, init),
+    );
+    const project = await store.createProject("x");
+    await expect(
+      store.createFile(project.id, null, "main.hcl", ""),
+    ).rejects.toThrow(detail);
+  });
+
+  it("drops malformed list entries", async () => {
+    const store = new ServerProjectStore(BASE, {
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              projects: [
+                {
+                  id: "local/ok",
+                  name: "ok",
+                  createdAt: "t0",
+                  updatedAt: "t1",
+                },
+                { id: 42, name: "bad" },
+              ],
+            }),
+            { status: 200 },
+          ),
+        ),
+    });
+    expect((await store.listProjects()).map((p) => p.id)).toEqual(["local/ok"]);
+  });
+});

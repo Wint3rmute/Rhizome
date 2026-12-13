@@ -1,8 +1,8 @@
 // Centralized undo/redo for UI-driven mutations.
 //
 // Today `Ctrl+Z` only reverts the layout-only snapshot in
-// `routes/projects/[id]/modeling/history.ts`; model writes through
-// `applyModelMutation` have no `undo()` — so add/remove leaves
+// `routes/projects/[namespace]/[project]/modeling/history.ts`; model writes
+// through `applyModelMutation` have no `undo()` — so add/remove leaves
 // `main.hcl` behind. This manager consolidates both domains: each action
 // encapsulates bidirectional execution (`do()` / `undo()`), covering the
 // primary HCL write *and* the corresponding `views/<label>.hcl` layout write.

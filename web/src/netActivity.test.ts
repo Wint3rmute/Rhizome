@@ -30,25 +30,30 @@ function deferred<T = Response>(): {
 
 describe("labelForRequest", () => {
   it("maps tracked endpoints to labels", () => {
-    expect(labelForRequest("https://x/api/projects/d/files", "PUT")).toBe(
+    expect(labelForRequest("https://x/api/projects/local/d/files", "PUT")).toBe(
       "Uploading…",
     );
-    expect(labelForRequest("https://x/api/vfs", "GET")).toBe("Syncing…");
-    expect(labelForRequest("https://x/api/projects/d/lock", "POST")).toBe(
+    expect(labelForRequest("https://x/api/projects", "GET")).toBe("Syncing…");
+    expect(labelForRequest("https://x/api/projects/local/d/files", "GET")).toBe(
+      "Syncing…",
+    );
+    expect(labelForRequest("https://x/api/projects/local/d/lock", "POST")).toBe(
       "Acquiring lock…",
     );
-    expect(labelForRequest("https://x/api/projects/d/release", "POST")).toBe(
-      "Releasing lock…",
-    );
+    expect(
+      labelForRequest("https://x/api/projects/local/d/release", "POST"),
+    ).toBe("Releasing lock…");
   });
 
   it("ignores background noise and unknown endpoints", () => {
-    expect(labelForRequest("https://x/api/projects/d/state", "GET")).toBeNull();
     expect(
-      labelForRequest("https://x/api/projects/d/heartbeat", "POST"),
+      labelForRequest("https://x/api/projects/local/d/state", "GET"),
+    ).toBeNull();
+    expect(
+      labelForRequest("https://x/api/projects/local/d/heartbeat", "POST"),
     ).toBeNull();
     expect(labelForRequest("https://x/api/version", "GET")).toBeNull();
-    expect(labelForRequest("https://x/api/projects/d/files", "GET")).toBeNull();
+    expect(labelForRequest("https://x/api/projects/local/d", "GET")).toBeNull();
     expect(labelForRequest("https://x/api/unknown", "GET")).toBeNull();
     expect(labelForRequest("", "GET")).toBeNull();
   });
@@ -80,8 +85,10 @@ describe("NetActivityTracker", () => {
 
   it("keeps fast localhost ops from flickering", async () => {
     const tracker = new NetActivityTracker();
-    const task = tracker.track("https://x/api/vfs", "GET", () =>
-      Promise.resolve(okResponse()),
+    const task = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "GET",
+      () => Promise.resolve(okResponse()),
     );
     // Settles well before the 300ms threshold.
     await task;
@@ -98,7 +105,11 @@ describe("NetActivityTracker", () => {
   it("shows the label only after the delay, then fades it out", async () => {
     const tracker = new NetActivityTracker();
     const gate = deferred();
-    const task = tracker.track("https://x/api/vfs", "GET", () => gate.promise);
+    const task = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "GET",
+      () => gate.promise,
+    );
     expect(tracker.count).toBe(1);
     expect(tracker.label).toBe("Syncing…");
     expect(tracker.visible).toBe(false);
@@ -129,7 +140,11 @@ describe("NetActivityTracker", () => {
   it("cancels the fade when a new request starts", async () => {
     const tracker = new NetActivityTracker();
     const first = deferred();
-    const task = tracker.track("https://x/api/vfs", "GET", () => first.promise);
+    const task = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "GET",
+      () => first.promise,
+    );
     await vi.advanceTimersByTimeAsync(ACTIVITY_INDICATOR_DELAY_MS);
     expect(tracker.visible).toBe(true);
     first.resolve(okResponse());
@@ -140,7 +155,7 @@ describe("NetActivityTracker", () => {
     await vi.advanceTimersByTimeAsync(100);
     const second = deferred();
     const next = tracker.track(
-      "https://x/api/projects/d/files",
+      "https://x/api/projects/local/d/files",
       "PUT",
       () => second.promise,
     );
@@ -160,7 +175,7 @@ describe("NetActivityTracker", () => {
   it("shows failed tracked requests immediately with an error style", async () => {
     const tracker = new NetActivityTracker();
     const task = tracker
-      .track("https://x/api/vfs", "GET", () =>
+      .track("https://x/api/projects/local/d/files", "GET", () =>
         Promise.reject(new TypeError("network down")),
       )
       .catch(() => undefined);
@@ -182,14 +197,18 @@ describe("NetActivityTracker", () => {
   it("leaves background noise untracked", async () => {
     const tracker = new NetActivityTracker();
     let called = 0;
-    await tracker.track("https://x/api/projects/d/state", "GET", () => {
+    await tracker.track("https://x/api/projects/local/d/state", "GET", () => {
       called += 1;
       return Promise.resolve(okResponse());
     });
-    await tracker.track("https://x/api/projects/d/heartbeat", "POST", () => {
-      called += 1;
-      return Promise.resolve(okResponse());
-    });
+    await tracker.track(
+      "https://x/api/projects/local/d/heartbeat",
+      "POST",
+      () => {
+        called += 1;
+        return Promise.resolve(okResponse());
+      },
+    );
     await tracker.track("https://x/api/version", "GET", () => {
       called += 1;
       return Promise.resolve(okResponse());
@@ -208,7 +227,7 @@ describe("NetActivityTracker", () => {
     const inner = (input: RequestInfo | URL): Promise<Response> => {
       const url = typeof input === "string" ? input : (input as Request).url;
       calls.push(url);
-      if (url.includes("/api/vfs")) {
+      if (url.includes("/files")) {
         return Promise.reject(new TypeError("offline"));
       }
       return Promise.resolve(okResponse());
@@ -218,16 +237,25 @@ describe("NetActivityTracker", () => {
       fetch("https://x/api/other").then((r) => r.status),
     ).resolves.toBe(200);
     expect(tracker.visible).toBe(false);
-    await expect(fetch("https://x/api/vfs")).rejects.toThrow(/offline/);
+    await expect(fetch("https://x/api/projects/local/d/files")).rejects.toThrow(
+      /offline/,
+    );
     expect(tracker.error).toBe("Sync failed");
-    expect(calls).toEqual(["https://x/api/other", "https://x/api/vfs"]);
+    expect(calls).toEqual([
+      "https://x/api/other",
+      "https://x/api/projects/local/d/files",
+    ]);
   });
 
   it("hides instantly under prefers-reduced-motion", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const tracker = new NetActivityTracker();
     const gate = deferred();
-    const task = tracker.track("https://x/api/vfs", "GET", () => gate.promise);
+    const task = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "GET",
+      () => gate.promise,
+    );
     await vi.advanceTimersByTimeAsync(ACTIVITY_INDICATOR_DELAY_MS);
     expect(tracker.visible).toBe(true);
     gate.resolve(okResponse());

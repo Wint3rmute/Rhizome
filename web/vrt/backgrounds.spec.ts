@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { answerAppDialog } from "../e2e/helpers";
+import { answerAppDialog, projectIdFromUrl } from "../e2e/helpers";
 
 // Live-app screenshots for the landing/projects scrolling background
 // (`src/components/ScrollingBackground.svelte`, consumed by
@@ -138,9 +138,7 @@ async function createExample(
   await answerAppDialog(page, name);
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
   await skipTourIfPresent(page);
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
-  return id;
+  return projectIdFromUrl(page);
 }
 
 function createApollo(page: Page, name: string): Promise<string> {

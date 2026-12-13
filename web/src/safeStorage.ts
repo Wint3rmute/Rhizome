@@ -44,6 +44,34 @@ export function safeSetItem(key: string, value: string): void {
   }
 }
 
+// `sessionStorage` (one per tab) fails the same ways, for the same reasons.
+function sessionStore(): Storage | null {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Read a `sessionStorage` key, or null when unavailable (never throws). */
+export function safeSessionGetItem(key: string): string | null {
+  try {
+    return sessionStore()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Write a `sessionStorage` key; dropped when unavailable (never throws). */
+export function safeSessionSetItem(key: string, value: string): void {
+  try {
+    sessionStore()?.setItem(key, value);
+  } catch {
+    // Persistence unavailable: the value lives as long as the module.
+  }
+}
+
 /** Remove a key; silently dropped when storage is unavailable (never throws). */
 export function safeRemoveItem(key: string): void {
   try {

@@ -1,3 +1,4 @@
+import { projectParams } from "../vfs/projectId";
 import { resolve } from "$app/paths";
 import type { ResolvedPathname } from "$app/types";
 import type { OnboardingStep } from "./steps";
@@ -5,21 +6,30 @@ import type { OnboardingStep } from "./steps";
 function page(projectId: string, page: string): ResolvedPathname {
   switch (page) {
     case "overview":
-      return resolve("/projects/[id]/overview", { id: projectId });
+      return resolve(
+        "/projects/[namespace]/[project]/overview",
+        projectParams(projectId),
+      );
     case "modeling":
-      return resolve("/projects/[id]/modeling/[...view]", {
-        id: projectId,
+      return resolve("/projects/[namespace]/[project]/modeling/[...view]", {
+        ...projectParams(projectId),
         view: "",
       });
     case "inventory":
-      return resolve("/projects/[id]/inventory/[...label]", {
-        id: projectId,
+      return resolve("/projects/[namespace]/[project]/inventory/[...label]", {
+        ...projectParams(projectId),
         label: "",
       });
     case "explore":
-      return resolve("/projects/[id]/explore", { id: projectId });
+      return resolve(
+        "/projects/[namespace]/[project]/explore",
+        projectParams(projectId),
+      );
     case "code":
-      return resolve("/projects/[id]/code", { id: projectId });
+      return resolve(
+        "/projects/[namespace]/[project]/code",
+        projectParams(projectId),
+      );
     default:
       throw new Error(`Unknown tour page: ${page}`);
   }

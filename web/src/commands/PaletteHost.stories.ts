@@ -10,6 +10,7 @@ import {
 } from "../ProjectState.svelte";
 import { openProjectFs } from "../vfs/fs";
 import { projectSlug } from "../vfs/slug";
+import { localProjectId } from "../vfs/projectId";
 import { requestPalette } from "./paletteRequest.svelte";
 import PaletteHost from "./PaletteHost.svelte";
 
@@ -25,7 +26,7 @@ import PaletteHost from "./PaletteHost.svelte";
 const HOST_PROJECT_NAME = "Palette Host Story Project";
 // Derived the way the app derives it (vfs/slug), so seeding can look the
 // project up by the same rule.
-const HOST_PROJECT_ID = projectSlug(HOST_PROJECT_NAME);
+const HOST_PROJECT_ID = localProjectId(projectSlug(HOST_PROJECT_NAME));
 
 const SYSTEM_HCL = `project {
   name = "palette-host-story"
@@ -163,7 +164,7 @@ export const CommandsComeFirst: Story = {
 // where the user asked for a canvas.
 export const DiagramsOnlyOnModeling: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/modeling/main.hcl" },
+  args: { pathname: "/projects/local/p/modeling/main.hcl" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -192,7 +193,7 @@ export const DiagramsOnlyOnModeling: Story = {
 // as the views (which Modeling and Explore list alone).
 export const CodeOffersEveryFile: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/code" },
+  args: { pathname: "/projects/local/p/code" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -208,7 +209,7 @@ export const CodeOffersEveryFile: Story = {
 
 export const FindsAView: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/modeling/main.hcl" },
+  args: { pathname: "/projects/local/p/modeling/main.hcl" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -233,7 +234,7 @@ export const InventorySectionOnInventory: Story = {
   // VRT duplicate of ComponentIconsOnInventory (byte-identical baselines):
   // same untouched inventory palette. Play still runs in vitest.
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/inventory" },
+  args: { pathname: "/projects/local/p/inventory" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -271,7 +272,7 @@ export const InventorySectionOnInventory: Story = {
 // rule is only convincing when they sit next to each other.
 export const ComponentIconsOnInventory: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/inventory" },
+  args: { pathname: "/projects/local/p/inventory" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -315,7 +316,7 @@ export const ComponentIconsOnInventory: Story = {
 
 export const InventoryFindsEntitiesNotFiles: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/inventory" },
+  args: { pathname: "/projects/local/p/inventory" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);
@@ -332,7 +333,7 @@ export const InventoryFindsEntitiesNotFiles: Story = {
 
 export const InventoryFindsByFullName: Story = {
   tags: ["no-vrt"],
-  args: { pathname: "/projects/p/inventory" },
+  args: { pathname: "/projects/local/p/inventory" },
   play: async ({ canvasElement }) => {
     await openVia();
     const canvas = within(canvasElement);

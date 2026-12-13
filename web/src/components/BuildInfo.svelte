@@ -2,10 +2,11 @@
   import { fetchBuildInfo, type BuildInfo } from "../buildInfo";
   import { trackedFetch } from "../netActivity";
   import { REPO_URL } from "../links";
+  import { currentInstance, isServerInstance } from "../instance";
 
   // The commit the running `rhizome web` server was built from, shown as a
-  // footer. Only a server build exposes `/api/version`; the browser-only build
-  // has no server to ask, so nothing renders there. The Vite dev server has no
+  // footer. Only a server exposes `/api/version`; in browser-only mode there
+  // is no server to ask, so nothing renders. The Vite dev server has no
   // server either, so it shows a `dev server` label instead of staying empty.
   //
   // `buildInfo` is an injection seam for Storybook/tests: absent (or an
@@ -22,12 +23,11 @@
 
   let { buildInfo }: Props = $props();
 
-  const serverUrl = import.meta.env.VITE_RHIZOME_SERVER_URL as
-    string | undefined;
   let fetched = $state<BuildInfo | null>(null);
-  if (serverUrl) {
+  // The root layout detects the instance before anything renders.
+  if (isServerInstance(currentInstance())) {
     // Background noise for the activity widget (`/api/version` never shows).
-    void fetchBuildInfo(serverUrl, trackedFetch).then((info) => {
+    void fetchBuildInfo("/", trackedFetch).then((info) => {
       fetched = info;
     });
   } else if (import.meta.env.DEV) {

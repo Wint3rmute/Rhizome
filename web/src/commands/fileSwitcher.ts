@@ -12,7 +12,7 @@
 // carries its path and `fileTargetFor` reads it, so the host can turn a
 // chosen label into a URL without this module ever touching `$app`.
 import type { PaletteItem } from "../components/palette/commandPalette";
-import { VIEW_LAYOUT_DIR } from "../routes/projects/[id]/modeling/persistence";
+import { VIEW_LAYOUT_DIR } from "../routes/projects/[namespace]/[project]/modeling/persistence";
 import type { Dirent } from "../vfs/fs";
 import type { PaletteScope } from "./paletteScope";
 

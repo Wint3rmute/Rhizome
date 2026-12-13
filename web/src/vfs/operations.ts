@@ -17,6 +17,7 @@ import {
 import { descendantsOf, wouldCreateCycle } from "./tree";
 import { z } from "zod";
 import { DuplicateProjectError, projectSlug } from "./slug";
+import { localProjectId, projectParams } from "./projectId";
 
 export interface VfsData {
   version: 1;
@@ -56,6 +57,7 @@ export function sanitizeVfsData(
   for (const candidate of shape.data.projects) {
     const result = ProjectSchema.safeParse(candidate);
     if (!result.success) continue;
+    result.data.id = namespacedId(result.data.id);
     // A project's id is its address, so a duplicate would make two projects
     // answer to one URL / one server-side dump. The store can never write
     // one, so this only guards a hand-edited blob: keep the first, drop the
@@ -73,6 +75,7 @@ export function sanitizeVfsData(
   for (const candidate of shape.data.nodes) {
     const result = FsNodeSchema.safeParse(candidate);
     if (!result.success) continue;
+    result.data.projectId = namespacedId(result.data.projectId);
     // A node id has to be unique across the *whole* VFS, not merely within
     // its project: every node operation in this file resolves against all of
     // `nodes` at once — `findNode` takes the first match, and
@@ -91,6 +94,13 @@ export function sanitizeVfsData(
   }
 
   return { version: 1, projects, nodes };
+}
+
+// Project ids were bare slugs before namespaces (proposal 0007): a stored
+// `drone` is the local project `local/drone` now. Its nodes follow it, so the
+// next write stores the migrated ids.
+function namespacedId(id: string): string {
+  return id.includes("/") ? id : localProjectId(id);
 }
 
 function findProject(data: VfsData, id: string): Project {
@@ -173,18 +183,20 @@ export function listProjects(data: VfsData): Project[] {
   return [...data.projects];
 }
 
-// The project's id IS its address (see ./slug), so it is derived from the
-// name here rather than generated. Rejects rather than disambiguating: a
+// The project's id IS its address (see ./projectId), so it is derived from
+// the name here rather than generated: `local/<slug>`, since every project
+// this store creates is a local one. Rejects rather than disambiguating: a
 // second project at the same address would collide in the URL and in the
-// server-side `<slug>.json` dump.
+// server-side directory.
 export function createProject(
   data: VfsData,
   name: string,
   now: string,
 ): { data: VfsData; project: Project } {
-  const id = projectSlug(name);
+  const slug = projectSlug(name);
+  const id = localProjectId(slug);
   if (data.projects.some((p) => p.id === id)) {
-    throw new DuplicateProjectError(id, name);
+    throw new DuplicateProjectError(slug, name);
   }
   const project: Project = { id, name, createdAt: now, updatedAt: now };
   return {
@@ -194,8 +206,8 @@ export function createProject(
 }
 
 // Returns the project that was removed, as createProject/renameProject do:
-// the caller logs the deletion by name, and the id it has is only a slug,
-// which says nothing about what the user called the thing.
+// the caller logs the deletion by name, and the id it has is only an
+// address, which says nothing about what the user called the thing.
 export function deleteProject(
   data: VfsData,
   id: string,
@@ -222,9 +234,11 @@ export function renameProject(
   now: string,
 ): { data: VfsData; project: Project } {
   const project = findProject(data, id); // throws if missing
-  const nextId = projectSlug(name);
+  const slug = projectSlug(name);
+  // A rename moves the slug and keeps the namespace.
+  const nextId = `${projectParams(id).namespace}/${slug}`;
   if (data.projects.some((p) => p.id === nextId && p.id !== id)) {
-    throw new DuplicateProjectError(nextId, name);
+    throw new DuplicateProjectError(slug, name);
   }
   const renamed: Project = { ...project, id: nextId, name, updatedAt: now };
   return {

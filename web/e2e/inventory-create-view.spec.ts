@@ -1,4 +1,4 @@
-import { onAppDialog, answerAppDialog } from "./helpers";
+import { onAppDialog, answerAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inventory → "Create a view for this component": a definition without a
@@ -15,8 +15,7 @@ async function openModeling(page, name = "E2E inventory view") {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();

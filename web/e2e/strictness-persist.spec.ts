@@ -1,4 +1,4 @@
-import { onAppDialog, answerAppDialog } from "./helpers";
+import { onAppDialog, answerAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // localStorage key holding the JSON-encoded warning level (see
@@ -19,8 +19,7 @@ async function openProject(page, name = "E2E strictness") {
     await tourDialog.getByRole("button", { name: "Skip" }).click();
     await expect(tourDialog).toBeHidden();
   }
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   return id;
 }
 

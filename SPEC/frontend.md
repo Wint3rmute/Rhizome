@@ -380,7 +380,7 @@ section below the Diagrams tree. It edits the open view's
 
 ## Interfaces page
 
-`/projects/<id>/interfaces` lists the outward-facing interfaces of one or more
+`/projects/<namespace>/<slug>/interfaces` lists the outward-facing interfaces of one or more
 components, one chapter each, in the shape of an interface control document
 (ICD). Each chapter is a table under a sticky header (the component's icon in
 its model colour, key, name and counts) that collapses; a component with
@@ -429,19 +429,34 @@ has two interchangeable backends. The path-based facade (`vfs/fs.ts`, shaped
 after `node:fs/promises`) is the only thing pages use; the id-based
 `ProjectStore` beneath it is an implementation detail.
 
-- **Browser** (default): one JSON document in `localStorage` under
-  `rhizome:vfs:v1`.
-- **`rhizome web`** (when the build sets `VITE_RHIZOME_SERVER_URL`): `GET
-/api/vfs` fetches the whole VFS for bootstrapping, then each project is
-  written on its own through `PUT /api/projects/{id}/files`
-  (`{ user, base_version?, files: [{ path, content? }] }`, paths
-  project-relative) and removed through `DELETE /api/projects/{id}`. Every
-  write takes the project's lock first (free projects auto-acquire; held
-  elsewhere the write is refused) — so one tab can no longer overwrite or
-  delete another tab's projects. (`PUT /api/vfs` is gone and answers 410.)
+A project's id is its address, `<namespace>/<slug>` (`vfs/projectId`), and
+every project page lives under `/projects/<namespace>/<slug>/…`. Browser-only
+and folder modes have no owners, so all their projects are in `local`
+(`/projects/local/drone/modeling`). Ids saved before namespaces existed are
+read as `local/<slug>`.
 
-Collaboration runs on those locks (proposal 0004, implemented): the open
-project polls `GET .../state` every 4 seconds (backing off to 30 s while the
+At start-up the app asks `GET /api/instance` which mode it runs in. No answer
+(a static build, the Vite dev server, Storybook) means browser-only mode.
+
+- **Browser-only**: one JSON document in `localStorage` under
+  `rhizome:vfs:v1`.
+- **Server** (`rhizome web --folder <dir>`): nothing is loaded up front.
+  `GET /api/projects` lists the projects, and a project's files are fetched
+  when it is opened (`GET /api/projects/{namespace}/{slug}/files`). Each change
+  saves that one project through `PUT .../files`
+  (`{ base_version?, files: [{ path, content? }] }`, paths project-relative).
+  A rename is one `PATCH` of the project (`{ name }`), which moves it to the
+  new slug, and `DELETE` removes it. Every write takes the project's lock first
+  (free projects auto-acquire; held elsewhere the write is refused), so one
+  tab cannot overwrite or delete another tab's projects. A project created in
+  the page reaches the server with its first save. The server's API is in
+  [cli.md](cli.md).
+
+Collaboration runs on those locks (proposal 0004, implemented). A lock
+belongs to the browser session plus the tab (`x-rhizome-tab`, kept in
+`sessionStorage`, so a reload keeps it), and other people see the display
+name the tab sends (`x-rhizome-name`). The open project polls
+`GET .../state` every 4 seconds (backing off to 30 s while the
 server is unreachable), the holder renews its 15 s lease with a heartbeat
 every 10 seconds, and a minute without edits frees the project even while
 heartbeats arrive. A page whose project is held by someone else goes
@@ -464,7 +479,7 @@ deleted, which toasts and returns to the project list.
 The server does not invent a container format for that payload: it expands a
 project into a **directory of ordinary files** — `main.hcl`, `views/*.hcl`,
 `docs/*.md`, plus anything else the project contains — one directory per
-project, named by the project's address (`vfs/slug`). So a data dir is a plain
+project, named by the project's slug (`vfs/slug`). So a folder is a plain
 directory tree, the repository's `examples/` is a valid one, and the files a
 project is made of are the files on disk. See `rhizome-server`'s `storage`
 module for the exact layout and what it deliberately ignores (hidden entries,

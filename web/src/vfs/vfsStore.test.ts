@@ -1,716 +1,18 @@
-// HTTP-backend-specific behavior: what it sends to the server, how it reacts
-// to failures, and how it treats server responses — the storage-agnostic
-// behavioral suite lives in store.contract.test.ts, the session read cache's
-// own behavior (how often the backend is actually touched) is in the
-// "VfsProjectStore read cache" suite at the bottom of this file, and the
-// create/delete console announcements are in the suite after it.
+// Browser-store behavior beyond the shared contract: id scoping, reading
+// broken or old blobs, the session read cache (how often the backend is
+// actually touched), and the create/delete console announcements. The
+// storage-agnostic suite lives in store.contract.test.ts; the server store's
+// own behavior is in serverStore.test.ts.
 import { describe, expect, it, vi } from "vitest";
 import {
   LocalStorageProjectStore,
   memoryBackend,
-  ServerProjectStore,
   type VfsBackend,
   VfsProjectStore,
 } from "./vfsStore";
 import { openProjectFs } from "./fs";
 import { readProjectSources } from "./compile";
 import { emptyVfsData, type VfsData } from "./operations";
-
-interface FakeServerFetchOptions {
-  /** In-memory projects the fake server holds, keyed by project id. */
-  blob?: unknown;
-  /** Response status for failing endpoints (must be >= 400 to take effect). */
-  status?: number;
-  /** Reject every request instead of responding. */
-  networkDown?: boolean;
-}
-
-interface FakeServerFetch {
-  fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  calls: {
-    method: string;
-    url: string;
-    body: string | null;
-    user: string | null;
-  }[];
-}
-
-// A fake rhizome-server standing in for fetch: serves one in-memory data dir
-// with the per-project protocol (`GET /api/vfs`, `POST .../lock`,
-// `PUT .../files`, `DELETE .../project`) and records every call it receives.
-// Locks behave like the real side: free projects auto-acquire for the
-// writer, held-by-other refuses with 409.
-function makeFakeFetch(options: FakeServerFetchOptions = {}): FakeServerFetch {
-  const calls: FakeServerFetch["calls"] = [];
-  // Project files: path -> content (null means a directory).
-  const projects = new Map<
-    string,
-    { name: string; files: Map<string, string | null> }
-  >();
-  const locks = new Map<string, string>();
-  const versions = new Map<string, number>();
-
-  // Seed from a whole-VFS blob: node ids are client bookkeeping, so paths
-  // are rebuilt from the parent chain like the real server derives them.
-  const seed = (blob: unknown) => {
-    const data = blob as {
-      projects?: { id: string; name: string }[];
-      nodes?: {
-        id: string;
-        projectId: string;
-        parentId: string | null;
-        name: string;
-        kind: string;
-        content?: string;
-      }[];
-    };
-    for (const p of data.projects ?? []) {
-      // First wins, like `sanitizeVfsData`: a hand-edited blob can hold
-      // two projects at one address, and the later one is dropped.
-      if (!projects.has(p.id)) {
-        projects.set(p.id, { name: p.name, files: new Map() });
-        versions.set(p.id, 0);
-      }
-    }
-    const byId = new Map((data.nodes ?? []).map((n) => [n.id, n]));
-    for (const node of data.nodes ?? []) {
-      const segments = [node.name];
-      let parentId = node.parentId;
-      const seen = new Set([node.id]);
-      while (parentId !== null) {
-        if (seen.has(parentId)) break;
-        seen.add(parentId);
-        const parent = byId.get(parentId);
-        if (parent === undefined) break;
-        segments.unshift(parent.name);
-        parentId = parent.parentId;
-      }
-      const entry = projects.get(node.projectId);
-      if (entry === undefined) continue;
-      entry.files.set(
-        segments.join("/"),
-        node.kind === "file" ? (node.content ?? "") : null,
-      );
-    }
-  };
-  if (options.blob !== undefined) seed(options.blob);
-
-  const versionOf = (id: string): string => `v${String(versions.get(id) ?? 0)}`;
-  const userOf = (init?: RequestInit): string | null => {
-    const headers = new Headers(init?.headers);
-    return headers.get("x-rhizome-user");
-  };
-
-  const fetchImpl = (
-    input: RequestInfo | URL,
-    init?: RequestInit,
-  ): Promise<Response> => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? init.body : null;
-    calls.push({ method, url, body, user: userOf(init) });
-    if (options.networkDown) {
-      return Promise.reject(new TypeError("network down"));
-    }
-    if (options.status !== undefined && options.status >= 400) {
-      return Promise.resolve(
-        new Response("failed", { status: options.status }),
-      );
-    }
-    const match =
-      /\/api\/projects\/([^/]+)(\/(state|lock|heartbeat|files))?$/.exec(url);
-    if (match === null) {
-      if (!url.endsWith("/api/vfs") || method !== "GET") {
-        return Promise.resolve(new Response("not found", { status: 404 }));
-      }
-      const projectsJson = [...projects].map(([id, entry]) => ({
-        id,
-        name: entry.name,
-        createdAt: "t0",
-        updatedAt: "t0",
-      }));
-      const nodes: unknown[] = [];
-      for (const [id, entry] of projects) {
-        for (const [path, content] of entry.files) {
-          const segments = path.split("/");
-          const name = segments[segments.length - 1] ?? path;
-          const parent =
-            segments.length > 1
-              ? `${id}/${segments.slice(0, -1).join("/")}`
-              : null;
-          nodes.push(
-            content === null
-              ? {
-                  id: `${id}/${path}`,
-                  projectId: id,
-                  parentId: parent,
-                  name,
-                  kind: "directory",
-                }
-              : {
-                  id: `${id}/${path}`,
-                  projectId: id,
-                  parentId: parent,
-                  name,
-                  kind: "file",
-                  content,
-                  revision: 0,
-                  updatedAt: "t0",
-                },
-          );
-        }
-      }
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ version: 1, projects: projectsJson, nodes }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-    }
-    const [, projectId, , action] = match;
-    if (projectId === undefined) {
-      return Promise.resolve(new Response("not found", { status: 404 }));
-    }
-    const user = userOf(init);
-    if (action === "state") {
-      const entry = projects.get(projectId);
-      if (entry === undefined) {
-        return Promise.resolve(
-          new Response("unknown project", { status: 404 }),
-        );
-      }
-      const holder = locks.get(projectId);
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            version: versionOf(projectId),
-            lockedBy: holder ?? null,
-            ...(holder === undefined ? {} : { lockExpiresAt: "t1" }),
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-    }
-    if (action === "lock" || action === "heartbeat") {
-      if (user === null || user === "") {
-        return Promise.resolve(new Response("missing user", { status: 400 }));
-      }
-      const holder = locks.get(projectId);
-      if (holder !== undefined && holder !== user) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ lockedBy: holder }), {
-            status: 409,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      locks.set(projectId, user);
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            lockedBy: user,
-            lockExpiresAt: "t1",
-            version: versionOf(projectId),
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-    }
-    if (method === "PUT") {
-      if (user === null || user === "") {
-        return Promise.resolve(new Response("missing user", { status: 400 }));
-      }
-      const holder = locks.get(projectId);
-      if (holder !== undefined && holder !== user) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ lockedBy: holder }), {
-            status: 409,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      locks.set(projectId, user);
-      const parsed = JSON.parse(body ?? "{}") as {
-        base_version?: string;
-        files?: { path: string; content?: string }[];
-      };
-      if (
-        parsed.base_version !== undefined &&
-        parsed.base_version !== versionOf(projectId)
-      ) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ version: versionOf(projectId) }), {
-            status: 409,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      let entry = projects.get(projectId);
-      if (entry === undefined) {
-        entry = { name: projectId, files: new Map() };
-        projects.set(projectId, entry);
-      }
-      entry.files.clear();
-      for (const file of parsed.files ?? []) {
-        entry.files.set(file.path, file.content ?? null);
-      }
-      versions.set(projectId, (versions.get(projectId) ?? 0) + 1);
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            lockedBy: user,
-            lockExpiresAt: "t1",
-            version: versionOf(projectId),
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-    }
-    if (method === "DELETE") {
-      if (user === null || user === "") {
-        return Promise.resolve(new Response("missing user", { status: 400 }));
-      }
-      const holder = locks.get(projectId);
-      if (holder !== undefined && holder !== user) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ lockedBy: holder }), {
-            status: 409,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      if (!projects.has(projectId)) {
-        return Promise.resolve(
-          new Response("unknown project", { status: 404 }),
-        );
-      }
-      projects.delete(projectId);
-      locks.delete(projectId);
-      return Promise.resolve(new Response(null, { status: 204 }));
-    }
-    return Promise.resolve(new Response("not found", { status: 404 }));
-  };
-  return { fetch: fetchImpl, calls };
-}
-
-describe("ServerProjectStore HTTP behavior", () => {
-  it("keeps the cache when a write dies in transit, so a final write needs no read", async () => {
-    const fake = makeFakeFetch();
-    let failNext = false;
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: (input, init) =>
-        failNext
-          ? Promise.reject(new TypeError("Failed to fetch"))
-          : fake.fetch(input, init),
-      getUser: () => "alice",
-    });
-    const { id } = await store.createProject("drone");
-    failNext = true;
-    await expect(store.renameProject(id, "A")).rejects.toThrow(TypeError);
-    failNext = false;
-    fake.calls.length = 0;
-    await store.createProject("other");
-    expect(fake.calls.some((c) => c.url.endsWith("/api/vfs"))).toBe(false);
-  });
-
-  it("fetches before a mutation and writes each project on save", async () => {
-    const fake = makeFakeFetch();
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-    });
-    await store.createProject("drone");
-    // Bootstrap, then a version read plus the project write.
-    expect(fake.calls.map((c) => c.method)).toEqual(["GET", "GET", "PUT"]);
-    expect(fake.calls[0]?.url).toBe("http://rhizome-server/api/vfs");
-    expect(fake.calls[1]?.url).toBe(
-      "http://rhizome-server/api/projects/drone/state",
-    );
-    expect(fake.calls[2]?.url).toBe(
-      "http://rhizome-server/api/projects/drone/files",
-    );
-    expect(fake.calls[2]?.user).toBe("alice");
-
-    const putBody = JSON.parse(fake.calls[2]?.body ?? "{}") as {
-      base_version?: string;
-      files: unknown[];
-    };
-    // A fresh project holds no nodes yet, and the server had no state for
-    // it — so the write carries no version.
-    expect(putBody.base_version).toBeUndefined();
-    expect(putBody.files).toEqual([]);
-  });
-
-  it("sends the edited project as paths on update", async () => {
-    const fake = makeFakeFetch();
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    const project = await store.createProject("drone");
-    await store.createFile(project.id, null, "main.hcl", "system {}");
-    const put = [...fake.calls].reverse().find((c) => c.method === "PUT");
-    expect(put?.url).toBe("http://rhizome-server/api/projects/drone/files");
-    expect(JSON.parse(put?.body ?? "{}")).toEqual({
-      base_version: "v1",
-      files: [{ path: "main.hcl", content: "system {}" }],
-    });
-  });
-
-  it("deletes the server directory of a removed project", async () => {
-    const fake = makeFakeFetch();
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    const project = await store.createProject("drone");
-    await store.deleteProject(project.id);
-    const last = fake.calls[fake.calls.length - 1];
-    expect(last?.method).toBe("DELETE");
-    expect(last?.url).toBe("http://rhizome-server/api/projects/drone");
-    // Gone from the next bootstrap too.
-    expect(await store.listProjects()).toEqual([]);
-  });
-
-  it("refuses the whole mutation when the server holds the lock for someone else", async () => {
-    const fake = makeFakeFetch({
-      blob: {
-        version: 1,
-        projects: [
-          {
-            id: "drone",
-            name: "drone",
-            createdAt: "t0",
-            updatedAt: "t0",
-          },
-        ],
-        nodes: [],
-      },
-    });
-    // Someone else takes the project directly against the fake server …
-    const locked = await fake.fetch(
-      "http://rhizome-server/api/projects/drone/lock",
-      { method: "POST", headers: { "x-rhizome-user": "bob" } },
-    );
-    expect(locked.status).toBe(200);
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    // … so the store's own write is refused and the cache is dropped,
-    // letting the next read start from the truth rather than the write
-    // that failed.
-    await expect(
-      store.createFile("drone", null, "main.hcl", "system {}"),
-    ).rejects.toThrow(/409/);
-    expect(await store.listNodes("drone")).toEqual([]);
-  });
-
-  it("lets two clients share one server: second writer is refused, then follows", async () => {
-    // Tab A (alice) and tab B (bob) on one fake server: A's write holds the
-    // project, B's write is refused, and B reads A's version afterwards.
-    const fake = makeFakeFetch();
-    const tabA = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    const tabB = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "bob",
-      now: () => "t0",
-    });
-    const project = await tabA.createProject("drone");
-    await tabA.createFile(project.id, null, "main.hcl", "system {}");
-
-    await expect(
-      tabB.createFile(project.id, null, "other.hcl", "other {}"),
-    ).rejects.toThrow(/409/);
-    // B follows A's version on the next read.
-    expect(await tabB.listNodes(project.id)).toHaveLength(1);
-  });
-
-  it("versions each write against a freshly read state", async () => {
-    const fake = makeFakeFetch();
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    const project = await store.createProject("drone");
-    // The create found no state (404), so it wrote without a version.
-    const created = [...fake.calls].reverse().find((c) => c.method === "PUT");
-    expect(JSON.parse(created?.body ?? "{}")).not.toHaveProperty(
-      "base_version",
-    );
-    // The next write re-reads: it carries v1, not a cached token.
-    await store.createFile(project.id, null, "main.hcl", "system {}");
-    const updated = [...fake.calls].reverse().find((c) => c.method === "PUT");
-    expect(JSON.parse(updated?.body ?? "{}")).toMatchObject({
-      base_version: "v1",
-    });
-  });
-
-  it("refuses the write when the state read fails", async () => {
-    const fake = makeFakeFetch({ status: 500 });
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    // The version read fails before any PUT goes out.
-    await expect(store.createProject("drone")).rejects.toThrow(/500/);
-    expect(fake.calls.some((c) => c.method === "PUT")).toBe(false);
-  });
-
-  it("never touches projects the mutation did not change", async () => {
-    // Regression test: per-mutation writes used to PUT every project in the
-    // blob with one shared base version, so an edit in one project was
-    // refused by another project's version — and could even fail to persist
-    // at all when the foreign project sorted first.
-    const fake = makeFakeFetch({
-      blob: {
-        version: 1,
-        projects: [
-          {
-            id: "apollo",
-            name: "apollo",
-            createdAt: "t0",
-            updatedAt: "t0",
-          },
-          {
-            id: "drone",
-            name: "drone",
-            createdAt: "t0",
-            updatedAt: "t0",
-          },
-        ],
-        nodes: [
-          {
-            id: "a-sys",
-            projectId: "apollo",
-            parentId: null,
-            name: "main.hcl",
-            kind: "file",
-            content: 'system "a" {}\n',
-            revision: 0,
-            updatedAt: "t0",
-          },
-          {
-            id: "d-sys",
-            projectId: "drone",
-            parentId: null,
-            name: "main.hcl",
-            kind: "file",
-            content: 'system "d" {}\n',
-            revision: 0,
-            updatedAt: "t0",
-          },
-        ],
-      },
-    });
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      getUser: () => "alice",
-      now: () => "t0",
-    });
-    // The fake serves path-derived ids, like the real server.
-    await store.updateFileContent(
-      "drone",
-      "drone/main.hcl",
-      'system "d2" {}\n',
-    );
-
-    const projectUrls = fake.calls
-      .map((c) => c.url)
-      .filter((url) => url.includes("/api/projects/"));
-    expect(projectUrls).toEqual([
-      "http://rhizome-server/api/projects/drone/state",
-      "http://rhizome-server/api/projects/drone/files",
-    ]);
-    // Apollo's tree is byte-identical on the fake server.
-    expect(await store.listNodes("apollo")).toHaveLength(1);
-  });
-
-  it("strips trailing slashes from the base url", async () => {
-    const fake = makeFakeFetch();
-    const store = new ServerProjectStore("http://rhizome-server///", {
-      fetch: fake.fetch,
-    });
-    await store.listProjects();
-    expect(fake.calls[0]?.url).toBe("http://rhizome-server/api/vfs");
-  });
-
-  it("keeps one project when a loaded blob has two at the same address", async () => {
-    // A hand-edited or half-migrated blob can hold two projects whose id (the
-    // address) is the same. Refusing the whole blob would brick the app, so
-    // the later one is dropped with a warning — the store can never produce
-    // such a blob, this is purely about reading a broken one.
-    const fake = makeFakeFetch({
-      blob: {
-        version: 1,
-        projects: [
-          {
-            id: "drone-system",
-            name: "Drone System",
-            createdAt: "2024-01-01T00:00:00Z",
-            updatedAt: "2024-01-01T00:00:00Z",
-          },
-          {
-            id: "drone-system",
-            name: "drone system!",
-            createdAt: "2024-01-02T00:00:00Z",
-            updatedAt: "2024-01-02T00:00:00Z",
-          },
-        ],
-        nodes: [],
-      },
-    });
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-    });
-    expect((await store.listProjects()).map((p) => p.name)).toEqual([
-      "Drone System",
-    ]);
-  });
-
-  it("rejects when the server is unreachable", async () => {
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: makeFakeFetch({ networkDown: true }).fetch,
-    });
-    await expect(store.listProjects()).rejects.toThrow("network down");
-    await expect(store.createProject("x")).rejects.toThrow("network down");
-  });
-
-  it("rejects on a non-ok load response", async () => {
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: makeFakeFetch({ status: 500 }).fetch,
-    });
-    await expect(store.listProjects()).rejects.toThrow(/500/);
-  });
-
-  it("rejects on a non-ok save response", async () => {
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: makeFakeFetch({ status: 500 }).fetch,
-    });
-    await expect(store.createProject("x")).rejects.toThrow(/500/);
-  });
-
-  it("includes the server message in save failures", async () => {
-    const detail = "path `docs/.gitkeep` traverses a hidden entry or symlink";
-    const fetch = (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ): Promise<Response> => {
-      const url =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.href
-            : input.url;
-      if (url.endsWith("/state")) {
-        return Promise.resolve(
-          new Response("unknown project", { status: 404 }),
-        );
-      }
-      if (init?.method === "PUT") {
-        return Promise.resolve(new Response(detail, { status: 400 }));
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ version: 1, projects: [], nodes: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
-    };
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch,
-    });
-    await expect(store.createProject("x")).rejects.toThrow(detail);
-  });
-
-  it("persists across store instances via the same server blob", async () => {
-    // Two stores sharing one fake fetch share the fake server's blob,
-    // just like two browser tabs would share the real server's data dir.
-    const fake = makeFakeFetch();
-    const first = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      now: () => "t0",
-    });
-    await first.createProject("drone");
-    const [project] = await first.listProjects();
-    await first.createFile(
-      project?.id ?? "",
-      null,
-      "main.hcl",
-      "component a {}",
-    );
-
-    const second = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-    });
-    const projects = await second.listProjects();
-    expect(projects.map((p) => p.name)).toEqual(["drone"]);
-    const nodes = await second.listNodes(projects[0]?.id ?? "");
-    expect(nodes.map((n) => n.name)).toEqual(["main.hcl"]);
-  });
-
-  it("sees another writer's changes only after invalidate", async () => {
-    // Two tabs on one fake server: the follower keeps its cached snapshot
-    // until it invalidates, then reads the truth.
-    const fake = makeFakeFetch();
-    const first = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      now: () => "t0",
-    });
-    const second = new ServerProjectStore("http://rhizome-server", {
-      fetch: fake.fetch,
-      now: () => "t0",
-    });
-    const project = await first.createProject("drone");
-    // The follower reads the empty project and caches that snapshot.
-    expect(await second.listNodes(project.id)).toEqual([]);
-    await first.createFile(project.id, null, "main.hcl", "system {}");
-
-    // Without an invalidate it keeps seeing the empty snapshot.
-    expect(await second.listNodes(project.id)).toEqual([]);
-    // Invalidating drops the cache; the next read sees the file.
-    second.invalidate();
-    expect(await second.listNodes(project.id)).toHaveLength(1);
-  });
-
-  it("forgivingly drops malformed entries returned by the server", async () => {
-    const blob = {
-      version: 1,
-      projects: [
-        { id: "ok", name: "Good", createdAt: "t0", updatedAt: "t1" },
-        { id: 42, name: "Bad" },
-      ],
-      nodes: [
-        {
-          id: "n1",
-          projectId: "ok",
-          parentId: null,
-          name: "a.hcl",
-          kind: "file",
-        },
-      ],
-    };
-    const store = new ServerProjectStore("http://rhizome-server", {
-      fetch: makeFakeFetch({ blob }).fetch,
-    });
-    const projects = await store.listProjects();
-    expect(projects.map((p) => p.id)).toEqual(["ok"]);
-  });
-});
 
 describe("node operations stay in their project even if ids collide", () => {
   // Defense in depth. `sanitizeVfsData` drops duplicate node ids on load, so a
@@ -795,9 +97,9 @@ describe("ambiguous ids in a stored blob", () => {
   // match, which is how a write in one project landed in another (TASKS/
   // FINISHED.md, Task 119a).
   //
-  // Only the localStorage backend runs this case now: server blobs carry
-  // path-derived ids (`apollo-11/main.hcl`), which cannot collide this
-  // way, and per-project writes keep them separate structurally.
+  // Only the localStorage backend runs this case: the server store loads
+  // one project at a time with path-derived ids (`local/apollo-11/main.hcl`),
+  // which cannot collide this way.
   const project = (id: string) => ({
     id,
     name: id,
@@ -816,10 +118,10 @@ describe("ambiguous ids in a stored blob", () => {
   });
   const blob = {
     version: 1,
-    projects: [project("apollo-11"), project("drone")],
+    projects: [project("local/apollo-11"), project("local/drone")],
     nodes: [
-      file("shared", "apollo-11", "apollo's content"),
-      file("shared", "drone", "drone's content"),
+      file("shared", "local/apollo-11", "apollo's content"),
+      file("shared", "local/drone", "drone's content"),
     ],
   };
 
@@ -833,16 +135,62 @@ describe("ambiguous ids in a stored blob", () => {
       "ambiguous",
     );
 
-    expect((await store.listNodes("apollo-11")).map((n) => n.id)).toEqual([
-      "shared",
-    ]);
-    expect(await store.listNodes("drone")).toEqual([]);
+    expect((await store.listNodes("local/apollo-11")).map((n) => n.id)).toEqual(
+      ["shared"],
+    );
+    expect(await store.listNodes("local/drone")).toEqual([]);
     // The consequence that matters: writing the survivor no longer reaches
     // across into the project that shared its id.
-    await store.updateFileContent("apollo-11", "shared", "edited");
-    const survivors = await store.listNodes("apollo-11");
+    await store.updateFileContent("local/apollo-11", "shared", "edited");
+    const survivors = await store.listNodes("local/apollo-11");
     expect(survivors).toHaveLength(1);
     expect(survivors[0]).toMatchObject({ content: "edited", revision: 1 });
+  });
+});
+
+describe("project ids from before namespaces", () => {
+  // Project ids used to be bare slugs. A browser that stored projects back
+  // then reads them as local projects (`drone` becomes `local/drone`), with
+  // their files, and stores the new ids on its next write.
+  it("reads a stored slug id as the local project, files included", async () => {
+    const map = new Map<string, string>([
+      [
+        "old",
+        JSON.stringify({
+          version: 1,
+          projects: [
+            { id: "drone", name: "Drone", createdAt: "t0", updatedAt: "t0" },
+          ],
+          nodes: [
+            {
+              id: "n1",
+              projectId: "drone",
+              parentId: null,
+              name: "main.hcl",
+              kind: "file",
+              content: 'system "drone" {}',
+              revision: 0,
+              updatedAt: "t0",
+            },
+          ],
+        }),
+      ],
+    ]);
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+    };
+    const store = new LocalStorageProjectStore(storage, "old");
+    expect((await store.listProjects()).map((p) => p.id)).toEqual([
+      "local/drone",
+    ]);
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("main.hcl")).toBe('system "drone" {}');
+
+    await fs.writeFile("main.hcl", 'system "drone2" {}');
+    const stored = JSON.parse(map.get("old") ?? "{}") as VfsData;
+    expect(stored.projects.map((p) => p.id)).toEqual(["local/drone"]);
+    expect(stored.nodes.map((n) => n.projectId)).toEqual(["local/drone"]);
   });
 });
 
@@ -1051,7 +399,7 @@ describe("VfsProjectStore lifecycle logging", () => {
       await store.createProject("Drone System");
     });
     expect(lines).toEqual([
-      'VfsProjectStore: created project "Drone System" (drone-system)',
+      'VfsProjectStore: created project "Drone System" (local/drone-system)',
     ]);
   });
 
@@ -1064,7 +412,7 @@ describe("VfsProjectStore lifecycle logging", () => {
       await store.deleteProject(project.id);
     });
     expect(lines).toEqual([
-      'VfsProjectStore: deleted project "Drone System" (drone-system)',
+      'VfsProjectStore: deleted project "Drone System" (local/drone-system)',
     ]);
   });
 

@@ -1,4 +1,4 @@
-import { onAppDialog } from "./helpers";
+import { onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // Modeling's left panel (Inspector + diagram picker) is a modular Pane:
@@ -17,8 +17,7 @@ async function openModeling(page: Page, name: string) {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
 }

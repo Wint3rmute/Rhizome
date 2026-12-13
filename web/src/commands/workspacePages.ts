@@ -1,3 +1,4 @@
+import { projectParams } from "../vfs/projectId";
 import { resolve } from "$app/paths";
 import type { ResolvedPathname } from "$app/types";
 import { resolveIcon, type ResolvedIcon } from "../iconHelper";
@@ -32,7 +33,8 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     label: "Overview",
     icon: resolveIcon("layout-dashboard"),
     tour: TOUR_TARGETS.navOverview,
-    href: (id: string) => resolve("/projects/[id]/overview", { id }),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/overview", projectParams(id)),
   },
   {
     id: "modeling",
@@ -44,7 +46,10 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     // the bare page and let each view canonicalise itself to its first view
     // / entity on arrival.
     href: (id: string) =>
-      resolve("/projects/[id]/modeling/[...view]", { id, view: "" }),
+      resolve("/projects/[namespace]/[project]/modeling/[...view]", {
+        ...projectParams(id),
+        view: "",
+      }),
   },
   {
     id: "inventory",
@@ -52,27 +57,33 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     icon: resolveIcon("boxes"),
     tour: TOUR_TARGETS.navInventory,
     href: (id: string) =>
-      resolve("/projects/[id]/inventory/[...label]", { id, label: "" }),
+      resolve("/projects/[namespace]/[project]/inventory/[...label]", {
+        ...projectParams(id),
+        label: "",
+      }),
   },
   {
     id: "interfaces",
     label: "Interfaces",
     icon: resolveIcon("cable"),
     tour: TOUR_TARGETS.navInterfaces,
-    href: (id: string) => resolve("/projects/[id]/interfaces", { id }),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/interfaces", projectParams(id)),
   },
   {
     id: "explore",
     label: "Explore",
     icon: resolveIcon("compass"),
     tour: TOUR_TARGETS.navExplore,
-    href: (id: string) => resolve("/projects/[id]/explore", { id }),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/explore", projectParams(id)),
   },
   {
     id: "code",
     label: "Code",
     icon: resolveIcon("file-code"),
     tour: TOUR_TARGETS.navCode,
-    href: (id: string) => resolve("/projects/[id]/code", { id }),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/code", projectParams(id)),
   },
 ];

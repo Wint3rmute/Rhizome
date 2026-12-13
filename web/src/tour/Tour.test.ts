@@ -3,7 +3,7 @@ import { tourSteps } from "./Tour";
 import { TOUR_TARGETS } from "./tourTargets";
 
 describe("tourSteps", () => {
-  const steps = tourSteps("demo-id");
+  const steps = tourSteps("local/demo-id");
 
   it("has unique step ids", () => {
     const ids = steps.map((step) => step.id);
@@ -27,7 +27,7 @@ describe("tourSteps", () => {
       if (step.href === undefined) {
         throw new Error(`step ${step.id} has no href`);
       }
-      expect(step.href).toContain("/projects/demo-id/");
+      expect(step.href).toContain("/projects/local/demo-id/");
     }
   });
 

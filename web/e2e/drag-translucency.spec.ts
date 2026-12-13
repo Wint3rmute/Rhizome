@@ -1,4 +1,4 @@
-import { onAppDialog } from "./helpers";
+import { onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Dragging or resizing a component fades its body half-transparent (200ms
@@ -16,8 +16,7 @@ async function openDiagram(page: Page) {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   const canvas = page.getByTestId("diagram-canvas");

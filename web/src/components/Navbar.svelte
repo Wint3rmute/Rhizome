@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { projectParams } from "../vfs/projectId";
   import Kbd from "./Kbd.svelte";
   import Icon from "./Icon.svelte";
   import { goto } from "$app/navigation";
@@ -138,7 +139,12 @@
     const projects = await projectStore.listProjects();
     const first = projects[0];
     if (first !== undefined) {
-      await goto(resolve("/projects/[id]/overview", { id: first.id }));
+      await goto(
+        resolve(
+          "/projects/[namespace]/[project]/overview",
+          projectParams(first.id),
+        ),
+      );
       requestTourStart(first.id);
       return;
     }
@@ -148,7 +154,12 @@
     if (!drone) return;
     toastState.show("Creating a new project for the introduction", "info");
     const created = await createProjectWithFiles(drone.name, drone.files);
-    await goto(resolve("/projects/[id]/overview", { id: created.id }));
+    await goto(
+      resolve(
+        "/projects/[namespace]/[project]/overview",
+        projectParams(created.id),
+      ),
+    );
     requestTourStart(created.id);
   }
 </script>

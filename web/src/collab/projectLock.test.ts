@@ -11,15 +11,42 @@ import {
 
 interface FakeServer {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  calls: { method: string; url: string; user: string | null }[];
-  state: { version: string; lockedBy: string | null; down: boolean };
+  calls: {
+    method: string;
+    url: string;
+    tab: string | null;
+    name: string | null;
+  }[];
+  /** The lock as the server keeps it: the holding tab and the name shown. */
+  state: {
+    version: string;
+    holderTab: string | null;
+    lockedBy: string | null;
+    down: boolean;
+  };
 }
 
+// The tab under test, and the identity headers it sends.
+const MY_TAB = "tab-a";
+const me = (): Record<string, string> => ({
+  "x-rhizome-tab": MY_TAB,
+  "x-rhizome-name": "alice",
+});
+
+/** Hands the lock to `tab`, shown as `name`. */
+function holdAs(fake: FakeServer, tab: string, name: string): void {
+  fake.state.holderTab = tab;
+  fake.state.lockedBy = name;
+}
+
+// The server tells holders apart by session plus tab; the fake has no
+// cookies, so the tab alone stands in for both.
 function makeFakeServer(): FakeServer {
   const calls: FakeServer["calls"] = [];
-  const state = {
+  const state: FakeServer["state"] = {
     version: "v1",
-    lockedBy: null as string | null,
+    holderTab: null,
+    lockedBy: null,
     down: false,
   };
   const fetch = (
@@ -34,34 +61,40 @@ function makeFakeServer(): FakeServer {
           : input.url;
     const method = init?.method ?? "GET";
     const headers = new Headers(init?.headers);
-    calls.push({ method, url, user: headers.get("x-rhizome-user") });
+    const tab = headers.get("x-rhizome-tab");
+    const name = headers.get("x-rhizome-name");
+    calls.push({ method, url, tab, name });
     if (state.down) return Promise.reject(new Error("network down"));
+    const heldElsewhere = state.holderTab !== null && state.holderTab !== tab;
     if (url.endsWith("/state")) {
       return Promise.resolve(
         new Response(
           JSON.stringify({
             version: state.version,
             lockedBy: state.lockedBy,
+            lockedByYou: state.holderTab !== null && state.holderTab === tab,
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
       );
     }
     if (url.endsWith("/heartbeat")) {
-      const user = headers.get("x-rhizome-user");
-      if (state.lockedBy !== null && state.lockedBy !== user) {
+      if (heldElsewhere) {
         return Promise.resolve(new Response("conflict", { status: 409 }));
       }
-      state.lockedBy = user;
+      state.holderTab = tab;
+      state.lockedBy = name;
       return Promise.resolve(
-        new Response(JSON.stringify({ lockedBy: user }), { status: 200 }),
+        new Response(JSON.stringify({ lockedBy: name, lockedByYou: true }), {
+          status: 200,
+        }),
       );
     }
     if (url.endsWith("/release")) {
-      const user = headers.get("x-rhizome-user");
-      if (state.lockedBy !== null && state.lockedBy !== user) {
+      if (heldElsewhere) {
         return Promise.resolve(new Response("conflict", { status: 409 }));
       }
+      state.holderTab = null;
       state.lockedBy = null;
       return Promise.resolve(new Response(null, { status: 204 }));
     }
@@ -82,7 +115,7 @@ describe("ProjectLock", () => {
   it("stays lock-free without a server backend", async () => {
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", null);
+    lock.start("local/drone", null);
     await vi.advanceTimersByTimeAsync(LOCK_POLL_MS * 3);
     expect(lock.active).toBe(false);
     expect(lock.readonly).toBe(false);
@@ -94,7 +127,7 @@ describe("ProjectLock", () => {
     const fake = makeFakeServer();
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     const first = lock.pollSeq;
     await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
     expect(lock.pollSeq).toBeGreaterThan(first);
@@ -122,30 +155,77 @@ describe("ProjectLock", () => {
     const fake = makeFakeServer();
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
     expect(lock.version).toBe("v1");
     expect(lock.readonly).toBe(false);
 
-    fake.state.lockedBy = "bob";
+    holdAs(fake, "tab-b", "bob");
     await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
     expect(lock.lockedBy).toBe("bob");
     expect(lock.readonly).toBe(true);
     expect(lock.holding).toBe(false);
 
-    fake.state.lockedBy = "alice";
+    holdAs(fake, MY_TAB, "alice");
     await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
     expect(lock.readonly).toBe(false);
     expect(lock.holding).toBe(true);
     lock.stop();
   });
 
-  it("heartbeats while holding and stops once someone else holds it", async () => {
+  it("tells holders apart by tab, not by name", async () => {
+    // Another tab of the same person (same display name) holds the project:
+    // this tab is a follower like anyone else's.
     const fake = makeFakeServer();
-    fake.state.lockedBy = "alice";
+    holdAs(fake, "tab-b", "alice");
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lock.lockedBy).toBe("alice");
+    expect(lock.lockedByYou).toBe(false);
+    expect(lock.readonly).toBe(true);
+    expect(lock.holding).toBe(false);
+
+    // Holding it under another name is still holding it (a rename keeps
+    // the lock).
+    holdAs(fake, MY_TAB, "alice renamed");
+    await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
+    expect(lock.lockedByYou).toBe(true);
+    expect(lock.holding).toBe(true);
+    expect(lock.readonly).toBe(false);
+    lock.stop();
+  });
+
+  it("asks the project's namespaced address with the tab and the name", async () => {
+    const fake = makeFakeServer();
+    holdAs(fake, MY_TAB, "alice");
+    const lock = new ProjectLock();
+    lock.me = "alice";
+    lock.start("local/drone", "http://server/", fake.fetch, me);
+    await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
+    await lock.release();
+    const sent = fake.calls.map((c) => `${c.method} ${c.url}`);
+    expect(sent).toContain("GET http://server/api/projects/local/drone/state");
+    expect(sent).toContain(
+      "POST http://server/api/projects/local/drone/heartbeat",
+    );
+    expect(sent).toContain(
+      "POST http://server/api/projects/local/drone/release",
+    );
+    for (const call of fake.calls) {
+      expect(call.tab).toBe(MY_TAB);
+      expect(call.name).toBe("alice");
+    }
+    lock.stop();
+  });
+
+  it("heartbeats while holding and stops once someone else holds it", async () => {
+    const fake = makeFakeServer();
+    holdAs(fake, MY_TAB, "alice");
+    const lock = new ProjectLock();
+    lock.me = "alice";
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
     expect(lock.holding).toBe(true);
 
@@ -153,11 +233,11 @@ describe("ProjectLock", () => {
       fake.calls.filter((c) => c.url.endsWith("/heartbeat"));
     await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
     expect(heartbeats()).toHaveLength(1);
-    expect(heartbeats()[0]?.user).toBe("alice");
+    expect(heartbeats()[0]?.tab).toBe(MY_TAB);
 
     // Someone else takes it: the next poll flips the badge, and with
     // `holding` false no further heartbeat goes out.
-    fake.state.lockedBy = "bob";
+    holdAs(fake, "tab-b", "bob");
     await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
     expect(lock.lockedBy).toBe("bob");
     expect(lock.readonly).toBe(true);
@@ -168,10 +248,10 @@ describe("ProjectLock", () => {
 
   it("does not heartbeat when someone else holds the lock", async () => {
     const fake = makeFakeServer();
-    fake.state.lockedBy = "bob";
+    holdAs(fake, "tab-b", "bob");
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS * 2);
     expect(fake.calls.filter((c) => c.url.endsWith("/heartbeat"))).toEqual([]);
@@ -182,7 +262,7 @@ describe("ProjectLock", () => {
     const fake = makeFakeServer();
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
     expect(lock.version).toBe("v1");
     lock.stop();
@@ -199,7 +279,7 @@ describe("ProjectLock", () => {
     fake.state.down = true;
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     // The immediate refresh fails; the chain backs off: 4s, 16s, 30s, …
     await vi.advanceTimersByTimeAsync(0);
     expect(fake.calls).toHaveLength(1);
@@ -222,25 +302,25 @@ describe("ProjectLock", () => {
 
   it("sends a best-effort release on the way out", async () => {
     const fake = makeFakeServer();
-    fake.state.lockedBy = "alice";
+    holdAs(fake, MY_TAB, "alice");
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
 
     await lock.release();
     const goodbye = fake.calls.find((c) => c.url.endsWith("/release"));
     expect(goodbye?.method).toBe("POST");
-    expect(goodbye?.user).toBe("alice");
+    expect(goodbye?.tab).toBe(MY_TAB);
     lock.stop();
   });
 
   it("unlock frees a held lock and refreshes so the badge flips at once", async () => {
     const fake = makeFakeServer();
-    fake.state.lockedBy = "alice";
+    holdAs(fake, MY_TAB, "alice");
     const lock = new ProjectLock();
     lock.me = "alice";
-    lock.start("drone", "http://server", fake.fetch);
+    lock.start("local/drone", "http://server", fake.fetch, me);
     await vi.advanceTimersByTimeAsync(0);
     expect(lock.holding).toBe(true);
 

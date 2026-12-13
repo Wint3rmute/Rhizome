@@ -1,3 +1,4 @@
+import { projectParams, projectSlugOf } from "../vfs/projectId";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import {
@@ -31,7 +32,12 @@ export async function listProjectsByRecency(): Promise<Project[]> {
 }
 
 export async function openProject(project: Project): Promise<void> {
-  await goto(resolve("/projects/[id]/overview", { id: project.id }));
+  await goto(
+    resolve(
+      "/projects/[namespace]/[project]/overview",
+      projectParams(project.id),
+    ),
+  );
 }
 
 // Runs a project change that the store may refuse (a slug that is taken, or an
@@ -95,14 +101,15 @@ export async function createExampleProject(
   );
 }
 
-// Downloads every file of the project as `<id>.zip`, holding one `<id>/`
+// Downloads every file of the project as `<slug>.zip`, holding one `<slug>/`
 // folder: unpacked into the repository's `examples/`, it lands as
-// `examples/<id>/` (the id is the project's slug).
+// `examples/<slug>/`, which is where folder mode serves it from.
 export async function exportProject(projectId: string): Promise<void> {
   try {
+    const slug = projectSlugOf(projectId);
     const fs = openProjectFs(projectStore, projectId);
-    const zip = createZip(await projectArchiveEntries(fs, projectId));
-    downloadBytes(zip, `${projectId}.zip`, "application/zip");
+    const zip = createZip(await projectArchiveEntries(fs, slug));
+    downloadBytes(zip, `${slug}.zip`, "application/zip");
   } catch (error) {
     toastState.show(
       `Export failed: ${error instanceof Error ? error.message : String(error)}`,

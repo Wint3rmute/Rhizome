@@ -1,4 +1,4 @@
-import { onAppDialog, answerAppDialog } from "./helpers";
+import { onAppDialog, answerAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // The Code page is a modular workspace like Modeling and Inventory: a
@@ -16,8 +16,7 @@ async function openCodePage(page, name: string) {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/code`);
   await expect(page.locator(".monaco-editor").first()).toBeVisible();
 }

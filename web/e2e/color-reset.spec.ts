@@ -1,4 +1,4 @@
-import { onAppDialog } from "./helpers";
+import { onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Inspector color reset: setting a color and then back to "Default" must clear
@@ -18,7 +18,7 @@ async function openDiagram(page, name = "E2E color reset") {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
+  const id = projectIdFromUrl(page);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();

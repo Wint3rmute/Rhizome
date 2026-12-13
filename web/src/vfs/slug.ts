@@ -1,8 +1,9 @@
-// A project's address on the filesystem and in the URL is *just* the slug of
-// its name: "Drone System" is served at `/projects/drone-system/…`, and
-// persisted server-side as the directory `drone-system/` holding the project's
-// files. So the slug is the project's identity, and it has to be unique — hence
-// the duplicate check on create and rename (see ./operations).
+// A project's address on the filesystem and in the URL is the slug of its
+// name inside its namespace (see ./projectId): "Drone System" is served at
+// `/projects/local/drone-system/…`, and persisted in folder mode as the
+// directory `drone-system/` holding the project's files. So the slug is the
+// project's identity within its namespace, and it has to be unique there —
+// hence the duplicate check on create and rename (see ./operations).
 //
 // Deliberately DOM/storage free, so it is unit tested in plain Node and
 // reusable by the UI (to show the address a name will get) as well as by the

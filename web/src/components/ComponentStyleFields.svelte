@@ -15,7 +15,7 @@
     type ComponentColor,
     DEFAULT_FONT,
     FONT_OPTIONS,
-  } from "../routes/projects/[id]/modeling/visuals";
+  } from "../routes/projects/[namespace]/[project]/modeling/visuals";
 
   interface Props {
     /** Current values; absent/empty means the explicit default is selected. */

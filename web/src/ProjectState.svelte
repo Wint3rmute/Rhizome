@@ -15,30 +15,29 @@
   import { DEFAULT_STORAGE_KEY } from "./vfs/vfsStore";
   import { InMemoryProjectStore } from "./vfs/vfsStore";
   import { LocalStorageProjectStore } from "./vfs/vfsStore";
-  import { ServerProjectStore } from "./vfs/vfsStore";
-  import { getOrCreateUsername } from "./collab/identity";
+  import { ServerProjectStore } from "./vfs/serverStore";
+  import { DeferredProjectStore } from "./vfs/deferredStore";
+  import { currentInstance, getInstance, isServerInstance } from "./instance";
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { trackedFetch } from "./netActivity";
   import type { ProjectStore } from "./vfs/store";
   import type { Project } from "./vfs/types";
 
-  // Storage backend switch: with VITE_RHIZOME_SERVER_URL set, the whole VFS
-  // persists through the rhizome-server HTTP API; without it (the default),
-  // everything stays in the browser via localStorage. Build-time env var —
-  // e.g. `VITE_RHIZOME_SERVER_URL=http://localhost:3000 npm run build`.
-  const serverUrl = import.meta.env.VITE_RHIZOME_SERVER_URL as
-    string | undefined;
+  // Where the projects live follows the instance (see ./instance.ts): on a
+  // rhizome server (folder mode) they go through its per-project API, one
+  // project at a time; without one (browser-only mode, the default) they
+  // stay in this browser's localStorage.
+  //
   // Probing one key (rather than evaluating `globalThis.localStorage`)
   // detects blocked third-party storage: cross-site iframes with storage
   // denied throw on any localStorage touch, which used to crash module init
   // and left embeds (e.g. the book's `/book-example` iframes) rendering only
   // their empty background. Without persistence the app falls back to memory:
   // fully working, just not surviving reloads.
-  function createDefaultStore(): ProjectStore {
-    if (serverUrl) {
-      return new ServerProjectStore(serverUrl, {
-        getUser: getOrCreateUsername,
+  async function createDefaultStore(): Promise<ProjectStore> {
+    if (isServerInstance(await getInstance())) {
+      return new ServerProjectStore("/", {
         onPersisted: reportVfsSizeBytes,
         fetch: trackedFetch,
       });
@@ -54,15 +53,21 @@
       reportVfsSizeBytes,
     );
   }
-  // Every persisted mutation reports the whole blob's byte size to Sentry
-  // (see ./vfs/metrics.ts), so the Metrics explorer shows how the VFS grows —
-  // wired here, the one place the production store is built, because size
-  // reporting is a browser-only concern the store itself stays free of.
-  export const projectStore: ProjectStore = createDefaultStore();
+  // Every persisted mutation reports its byte size to Sentry (see
+  // ./vfs/metrics.ts), so the Metrics explorer shows how the stored data
+  // grows — wired here, the one place the production store is built, because
+  // size reporting is a browser-only concern the stores themselves stay free
+  // of. The store is built on first use, once the instance is known.
+  export const projectStore: ProjectStore = new DeferredProjectStore(
+    createDefaultStore,
+  );
 
-  /** The rhizome-server origin, or null for local/memory backends. */
+  /**
+   * The rhizome-server origin (`/`, the page's own), or null in browser-only
+   * mode. The root layout detects the instance before any page renders.
+   */
   export function getServerBaseUrl(): string | null {
-    return serverUrl ?? null;
+    return isServerInstance(currentInstance()) ? "/" : null;
   }
 
   let currentProjectId = $state<string | null>(null);
@@ -78,9 +83,9 @@
 
   // Loads `id`'s metadata into the shared reactive state. `currentProject`
   // ends up `null` if no project with that id exists (e.g. a stale/bad
-  // URL) — callers (see routes/projects/[id]/+layout.svelte) are expected
-  // to show a "not found" fallback in that case rather than rendering
-  // project-scoped content.
+  // URL) — callers (see routes/projects/[namespace]/[project]/+layout.svelte)
+  // are expected to show a "not found" fallback in that case rather than
+  // rendering project-scoped content.
   export async function setCurrentProject(id: string): Promise<void> {
     currentProjectId = id;
     const projects = await projectStore.listProjects();

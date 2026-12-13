@@ -2,6 +2,7 @@
   // Adapts the shared ProjectModel to DiagnosticsStatusBar's prop API, so the
   // bar keeps rendering from plain props (and its stories keep passing
   // fixtures) while the app feeds it the same compile every page sees.
+  import { projectParams } from "../vfs/projectId";
   import { resolve } from "$app/paths";
   import DiagnosticsStatusBar from "./DiagnosticsStatusBar.svelte";
   import { getProjectModel } from "../ProjectModel.svelte";
@@ -12,7 +13,10 @@
   let codeHref = $derived(
     projectModel.projectId === null
       ? null
-      : resolve("/projects/[id]/code", { id: projectModel.projectId }),
+      : resolve(
+          "/projects/[namespace]/[project]/code",
+          projectParams(projectModel.projectId),
+        ),
   );
 </script>
 

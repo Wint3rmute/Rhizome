@@ -107,9 +107,9 @@ describe("readProjectSources", () => {
     ];
 
     // Built on this file's own store, not the app-wide `projectStore`: a
-    // project's id is the slug of its name, so creating the same name twice
-    // in a shared store is now a duplicate-address error (which is exactly
-    // what a test that runs repeatedly would hit).
+    // project's id comes from the slug of its name, so creating the same name
+    // twice in a shared store is now a duplicate-address error (which is
+    // exactly what a test that runs repeatedly would hit).
     const project = await store.createProject("apollo-test");
     const projFs = openProjectFs(store, project.id);
     await populateProjectFiles(projFs, files);

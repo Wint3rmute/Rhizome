@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { createFromExample, answerAppDialog } from "./helpers";
+import {
+  createFromExample,
+  answerAppDialog,
+  projectIdFromUrl,
+} from "./helpers";
 
 // The layout-level diagnostics status bar is visible on every project
 // subpage (but never inside chrome-free diagram embeds).
@@ -14,8 +18,7 @@ async function openProject(page, name = "E2E status bar") {
   await expect(tourDialog).toBeVisible();
   await tourDialog.getByRole("button", { name: "Skip" }).click();
   await expect(tourDialog).toBeHidden();
-  const id = new URL(page.url()).pathname.split("/")[2];
-  if (!id) throw new Error("project id missing from URL");
+  const id = projectIdFromUrl(page);
   return id;
 }
 

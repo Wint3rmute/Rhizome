@@ -1,14 +1,15 @@
 // Network activity tracking for the bottom-bar widget.
 //
 // A pure module (no Svelte runes) exposing a `fetch`-compatible wrapper that
-// counts in-flight tracked requests and reports the current label. The three
-// network call sites (`vfsStore.ts` `httpBackend`, `projectLock.svelte.ts`,
+// counts in-flight tracked requests and reports the current label. The
+// network call sites (`vfs/serverStore.ts`, `projectLock.svelte.ts`,
 // `buildInfo.ts`) inject the shared `trackedFetch` as their `fetchImpl` —
 // their logic stays untouched; only the transport is wrapped.
 //
 // Tracked ops (per-endpoint label map):
 //   PUT …/files      → Uploading…
-//   GET /api/vfs     → Syncing… (initial load and follower reloads)
+//   GET …/files      → Syncing… (loading a project, and follower reloads)
+//   GET /api/projects → Syncing… (the project list)
 //   POST …/lock      → Acquiring lock…
 //   POST …/release   → Releasing lock…
 // Background noise (never tracked, never displayed):
@@ -84,6 +85,12 @@ function hasPathSegment(
   );
 }
 
+/** Whether `url` is the project list, `GET /api/projects` (no project). */
+function isProjectList(url: string): boolean {
+  const q = url.split("?")[0]?.split("#")[0] ?? url;
+  return q.endsWith("/api/projects") || q.endsWith("/api/projects/");
+}
+
 /**
  * Active label for a request, or null when it is background noise that must
  * never light the widget (lock poll, heartbeat, /api/version, unknown).
@@ -95,7 +102,8 @@ export function labelForRequest(url: string, method: string): string | null {
   if (upper === "GET" && hasPathSegment(url, "/state")) return null;
 
   if (upper === "PUT" && url.includes("/files")) return LABEL_UPLOADING;
-  if (upper === "GET" && url.includes("/api/vfs")) return LABEL_SYNCING;
+  if (upper === "GET" && url.includes("/files")) return LABEL_SYNCING;
+  if (upper === "GET" && isProjectList(url)) return LABEL_SYNCING;
   if (upper === "POST" && hasPathSegment(url, "/lock")) return LABEL_ACQUIRING;
   if (upper === "POST" && hasPathSegment(url, "/release"))
     return LABEL_RELEASING;

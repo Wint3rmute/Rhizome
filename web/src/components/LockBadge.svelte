@@ -19,17 +19,25 @@
   let {
     holder,
     me = projectLock.me,
+    mine: heldHere = undefined,
     direction = "top",
   }: {
     /** Who holds the project, or null when it is free (no icon then). */
     holder: string | null;
-    /** Our own username, for the "you" label and the rename row. */
+    /** Our own display name, for the "You are" row and the rename prompt. */
     me?: string | null;
+    /**
+     * Whether this tab is the holder. The server decides (by session and
+     * tab, not by name), so it defaults to the shared lock state.
+     */
+    mine?: boolean | undefined;
     /** Which way the details pop over opens. */
     direction?: "top" | "bottom";
   } = $props();
 
-  const mine = $derived(holder !== null && holder === me);
+  const mine = $derived(
+    holder !== null && (heldHere ?? projectLock.lockedByYou),
+  );
 
   let unlocking = $state(false);
 
@@ -52,23 +60,15 @@
       confirmLabel: "Save",
     });
     if (next === null) return;
-    const wasHolding = projectLock.holding;
     const stored = setUsername(next);
     if (stored === null) {
       toastState.show("Display name can't be blank.", "warning");
       return;
     }
     projectLock.me = stored;
-    // Locks are keyed by name: renaming while holding one hands it to the
-    // old name until its lease lapses. Re-read so the badge tells the truth
-    // right away.
+    // A lock belongs to this tab, not to a name, so a held one stays held.
+    // The next request carries the new name; re-read so it shows at once.
     void projectLock.refresh();
-    if (wasHolding) {
-      toastState.show(
-        "Renamed — your old name still holds the lock until its lease lapses.",
-        "warning",
-      );
-    }
   }
 </script>
 

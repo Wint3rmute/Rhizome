@@ -1,0 +1,96 @@
+// A `ProjectStore` that forwards to a store built on first use. The app's
+// store depends on the instance (browser-only, or a server), which is known
+// only once `GET /api/instance` has answered; forwarding lets the store be
+// one constant that every module can import when it loads.
+import type { ProjectStore } from "./store";
+import type { FsDirectory, FsFile, FsNode, Project } from "./types";
+
+export class DeferredProjectStore implements ProjectStore {
+  private readonly build: () => Promise<ProjectStore>;
+  private target: ProjectStore | null = null;
+  private pending: Promise<ProjectStore> | null = null;
+
+  constructor(build: () => Promise<ProjectStore>) {
+    this.build = build;
+  }
+
+  /** The real store, built by the first call that needs it. */
+  private store(): Promise<ProjectStore> {
+    if (this.target !== null) return Promise.resolve(this.target);
+    this.pending ??= this.build().then((store) => {
+      this.target = store;
+      return store;
+    });
+    return this.pending;
+  }
+
+  async listProjects(): Promise<Project[]> {
+    return (await this.store()).listProjects();
+  }
+
+  async createProject(name: string): Promise<Project> {
+    return (await this.store()).createProject(name);
+  }
+
+  async renameProject(id: string, name: string): Promise<Project> {
+    return (await this.store()).renameProject(id, name);
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    return (await this.store()).deleteProject(id);
+  }
+
+  async listNodes(projectId: string): Promise<FsNode[]> {
+    return (await this.store()).listNodes(projectId);
+  }
+
+  async createFile(
+    projectId: string,
+    parentId: string | null,
+    name: string,
+    content: string,
+  ): Promise<FsFile> {
+    return (await this.store()).createFile(projectId, parentId, name, content);
+  }
+
+  async createDirectory(
+    projectId: string,
+    parentId: string | null,
+    name: string,
+  ): Promise<FsDirectory> {
+    return (await this.store()).createDirectory(projectId, parentId, name);
+  }
+
+  async updateFileContent(
+    projectId: string,
+    fileId: string,
+    content: string,
+  ): Promise<void> {
+    return (await this.store()).updateFileContent(projectId, fileId, content);
+  }
+
+  async renameNode(
+    projectId: string,
+    nodeId: string,
+    name: string,
+  ): Promise<void> {
+    return (await this.store()).renameNode(projectId, nodeId, name);
+  }
+
+  async moveNode(
+    projectId: string,
+    nodeId: string,
+    newParentId: string | null,
+  ): Promise<void> {
+    return (await this.store()).moveNode(projectId, nodeId, newParentId);
+  }
+
+  async deleteNode(projectId: string, nodeId: string): Promise<void> {
+    return (await this.store()).deleteNode(projectId, nodeId);
+  }
+
+  /** Nothing is cached before the store exists, so there is nothing to drop. */
+  invalidate(): void {
+    this.target?.invalidate();
+  }
+}
