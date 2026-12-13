@@ -1,4 +1,4 @@
-view "main" {
+view "quadcopter" {
   system      = "quadcopter"
 
   node "quadcopter/drone/battery" {
@@ -144,6 +144,6 @@ view "main" {
   annotation {
     x     = -160
     y     = 780
-    text  = "GPS feed is noisy — see issue #42"
+    text  = "GPS feed is noisy — see issue [#42](https://youtu.be/dQw4w9WgXcQ?si=QdomG8creO_Oz9Ov)"
   }
 }
