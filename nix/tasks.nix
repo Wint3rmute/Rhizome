@@ -346,7 +346,7 @@ let
         trap 'rm -rf "$scratch"' EXIT
         dsn="sqlite://$scratch/rhizome.db"
         (cd crates/rhizome-server && DATABASE_URL="$dsn" sqlx database create && DATABASE_URL="$dsn" sqlx migrate run --source migrations)
-        ${pkgs.tbls}/bin/tbls doc "$dsn" "$scratch/schema" -t png -f
+        tbls doc "$dsn" "$scratch/schema" -f
         if [ "$check" -eq 1 ]; then
           # Pixel comparison, not byte comparison: a re-encoded PNG with the
           # same picture is not stale. Differing sizes make compare fail too.
