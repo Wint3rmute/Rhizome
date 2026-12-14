@@ -42,9 +42,10 @@ use rmcp::{ErrorData, ServerHandler, tool, tool_router};
 use serde_json::{Value, json};
 
 use crate::accounts::{Accounts, Actor, Scope, TokenUse};
+use crate::history::{At, PastSnapshot};
 use crate::locks::Holder;
 use crate::storage;
-use crate::store::{ProjectAddress, Store};
+use crate::store::{ManageError, ProjectAddress, Store};
 
 /// The name an MCP holder without an access token is shown under, in
 /// folder mode.
@@ -269,6 +270,9 @@ const READ_FILE_MAX_LIMIT: usize = 500;
 /// read whole into memory just to return a window of lines.
 const READ_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
+/// Revisions `list_revisions` lists unless asked for another count.
+const MCP_REVISION_PAGE: i64 = 20;
+
 /// Arguments accepted by the `fetch_projects` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct FetchProjectsParams {
@@ -277,12 +281,25 @@ struct FetchProjectsParams {
     page: Option<i64>,
 }
 
+/// The optional past state a read tool reads (database mode only).
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+struct PastStateArgs {
+    /// Read the project as it was at this revision (see `list_revisions`); latest when omitted.
+    #[schemars(range(min = 1))]
+    revision: Option<i64>,
+    /// Read the project as it was at this baseline's slug (see `list_baselines`).
+    baseline: Option<String>,
+}
+
 /// Arguments accepted by the `list_files` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct ListFilesParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
+    /// The past state to read, if any.
+    #[serde(flatten)]
+    at: PastStateArgs,
 }
 
 /// Arguments accepted by the `read_file` tool.
@@ -300,11 +317,39 @@ struct ReadFileParams {
     /// The number of lines to return; when omitted, 100. Maximum 500, larger values are refused.
     #[schemars(range(min = 0, max = 500))]
     limit: Option<usize>,
+    /// The past state to read, if any.
+    #[serde(flatten)]
+    at: PastStateArgs,
 }
 
 /// Arguments accepted by the `check_project` tool.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct CheckProjectParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// The past state to read, if any.
+    #[serde(flatten)]
+    at: PastStateArgs,
+}
+
+/// Arguments accepted by the `list_revisions` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ListRevisionsParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// Only revisions numbered below this one (the previous page's `next`).
+    #[schemars(range(min = 1))]
+    before: Option<i64>,
+    /// How many revisions to list; when omitted, 20. Maximum 200.
+    #[schemars(range(min = 1, max = 200))]
+    limit: Option<i64>,
+}
+
+/// Arguments accepted by the `list_baselines` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ListBaselinesParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
@@ -1074,6 +1119,19 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return Ok(tool_error(message)),
         };
+        match self.past_state(&address, &project, params.0.at).await {
+            Ok(Some(past)) => {
+                let mut payload = past_files_json(&past);
+                payload.extend(lock_state(
+                    self.store.as_ref(),
+                    &address,
+                    past.snapshot.version,
+                ));
+                return Ok(encoded("list_files", &Value::Object(payload)));
+            }
+            Ok(None) => {}
+            Err(refused) => return Ok(*refused),
+        }
         let viewer = self.holder.actor.as_ref();
         let entries = match self.store.project_entries(&address, viewer).await {
             Ok(Some(entries)) => entries,
@@ -1154,33 +1212,47 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return Ok(tool_error(message)),
         };
+        let past = match self.past_state(&address, &project, params.0.at).await {
+            Ok(past) => past,
+            Err(refused) => return Ok(*refused),
+        };
 
-        let content = match self
-            .store
-            .read_file(
-                &address,
-                self.holder.actor.as_ref(),
-                &path,
-                READ_FILE_MAX_BYTES,
-            )
-            .await
-        {
-            Ok(content) => content,
-            Err(storage::ReadFileError::Unknown(_)) => {
-                return Ok(self.unknown_project(&address, &project).await);
+        let content = if let Some(past) = &past {
+            match past_file(past, &path, READ_FILE_MAX_BYTES) {
+                Ok(content) => content,
+                Err(message) => return Ok(tool_error(message)),
             }
-            Err(storage::ReadFileError::Refused(message)) => return Ok(tool_error(message)),
-            Err(storage::ReadFileError::Io(err)) => {
-                tracing::error!(?err, "read_file: failed to access project");
-                return Ok(tool_error("failed to read project"));
+        } else {
+            match self
+                .store
+                .read_file(
+                    &address,
+                    self.holder.actor.as_ref(),
+                    &path,
+                    READ_FILE_MAX_BYTES,
+                )
+                .await
+            {
+                Ok(content) => content,
+                Err(storage::ReadFileError::Unknown(_)) => {
+                    return Ok(self.unknown_project(&address, &project).await);
+                }
+                Err(storage::ReadFileError::Refused(message)) => return Ok(tool_error(message)),
+                Err(storage::ReadFileError::Io(err)) => {
+                    tracing::error!(?err, "read_file: failed to access project");
+                    return Ok(tool_error("failed to read project"));
+                }
             }
         };
         let lines: Vec<&str> = content.lines().skip(offset).take(limit).collect();
-        let result = json!({
+        let mut result = json!({
             "lines": lines,
             "totalLines": content.lines().count(),
             "version": storage::file_version(&content),
         });
+        if let (Some(past), Some(fields)) = (&past, result.as_object_mut()) {
+            fields.extend(past_fields(past));
+        }
         match serde_json::to_string(&result) {
             Ok(text) => Ok(CallToolResult::success(vec![ContentBlock::text(text)])),
             Err(err) => {
@@ -1206,20 +1278,16 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return Ok(tool_error(message)),
         };
-        let viewer = self.holder.actor.as_ref();
-        let sources = match self.store.project_sources(&address, viewer).await {
-            Ok(Some(sources)) => sources,
-            Ok(None) => return Ok(self.unknown_project(&address, &project).await),
-            Err(err) => {
-                tracing::error!(?err, "check_project: failed to read project");
-                return Ok(tool_error("failed to read project"));
-            }
+        let past = match self.past_state(&address, &project, params.0.at).await {
+            Ok(past) => past,
+            Err(refused) => return Ok(*refused),
         };
-        let version = match self.store.project_version(&address, viewer).await {
-            Ok(version) => version,
-            Err(err) => {
-                tracing::error!(?err, "check_project: failed to version project");
-                return Ok(tool_error("failed to read project"));
+        let (sources, version) = if let Some(past) = &past {
+            (past_sources(past), past.snapshot.version.clone())
+        } else {
+            match self.head_sources(&address, &project).await {
+                Ok(head) => head,
+                Err(refused) => return Ok(*refused),
             }
         };
         // Compiling is CPU-bound: off the async workers.
@@ -1245,12 +1313,87 @@ impl RhizomeMcp {
         payload.insert("diagnostics".to_owned(), Value::Array(diagnostics));
         payload.insert("score".to_owned(), score.unwrap_or(Value::Null));
         payload.extend(lock_state(self.store.as_ref(), &address, version));
+        if let Some(past) = &past {
+            payload.extend(past_fields(past));
+        }
         match serde_json::to_string(&Value::Object(payload)) {
             Ok(text) => Ok(CallToolResult::success(vec![ContentBlock::text(text)])),
             Err(err) => {
                 tracing::error!(?err, "check_project: failed to encode result");
                 Ok(tool_error("failed to encode result"))
             }
+        }
+    }
+
+    /// Lists a page of one project's revisions, newest first.
+    #[tool(
+        name = "list_revisions",
+        title = "List project revisions",
+        annotations(title = "List project revisions", read_only_hint = true),
+        description = "List one project's revisions, newest first (database mode; every save is one). Pass the project id, optionally `before` (the previous page's `next`) and `limit` (default 20, max 200). Each has `number`, `createdAt`, `author`, `via` and `details` (undo `label`, MCP `tool`, changed `files`). Pass a `number` as `revision` to list_files, read_file or check_project to read that state."
+    )]
+    async fn list_revisions(
+        &self,
+        params: Parameters<ListRevisionsParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let ListRevisionsParams {
+            project,
+            before,
+            limit,
+        } = params.0;
+        let address = match parse_project(&project) {
+            Ok(address) => address,
+            Err(message) => return Ok(tool_error(message)),
+        };
+        let page = crate::history::RevisionPage {
+            before,
+            limit: limit.unwrap_or(MCP_REVISION_PAGE),
+        };
+        match self
+            .store
+            .revisions(&address, self.holder.actor.as_ref(), page)
+            .await
+        {
+            Ok(revisions) => {
+                let next = revisions
+                    .last()
+                    .map(|revision| revision.number)
+                    .filter(|&number| number > 1);
+                Ok(encoded(
+                    "list_revisions",
+                    &json!({ "revisions": revisions, "next": next }),
+                ))
+            }
+            Err(err) => Ok(self.history_error(&address, &project, err).await),
+        }
+    }
+
+    /// Lists one project's baselines.
+    #[tool(
+        name = "list_baselines",
+        title = "List project baselines",
+        annotations(title = "List project baselines", read_only_hint = true),
+        description = "List one project's baselines (database mode): named, frozen revisions such as a PDR review. Each has `slug`, `name`, `description` and the `revision` it pins. Pass a `slug` as `baseline` to list_files, read_file or check_project."
+    )]
+    async fn list_baselines(
+        &self,
+        params: Parameters<ListBaselinesParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let project = params.0.project;
+        let address = match parse_project(&project) {
+            Ok(address) => address,
+            Err(message) => return Ok(tool_error(message)),
+        };
+        match self
+            .store
+            .baselines(&address, self.holder.actor.as_ref())
+            .await
+        {
+            Ok(baselines) => Ok(encoded(
+                "list_baselines",
+                &json!({ "baselines": baselines }),
+            )),
+            Err(err) => Ok(self.history_error(&address, &project, err).await),
         }
     }
 
@@ -1944,6 +2087,76 @@ impl RhizomeMcp {
 }
 
 impl RhizomeMcp {
+    /// The tool error for a history read that failed.
+    async fn history_error(
+        &self,
+        address: &ProjectAddress,
+        project: &str,
+        err: ManageError,
+    ) -> CallToolResult {
+        match err {
+            ManageError::Unknown(_) => self.unknown_project(address, project).await,
+            ManageError::Unsupported => tool_error("this server keeps no history (folder mode)"),
+            ManageError::Io(err) => {
+                tracing::error!(?err, "failed to read history");
+                tool_error("failed to read history")
+            }
+            err => tool_error(err.to_string()),
+        }
+    }
+
+    /// The project's tree at the past state `at` names, or `None` when it
+    /// names the newest revision; the tool error to answer when it cannot
+    /// be read.
+    async fn past_state(
+        &self,
+        address: &ProjectAddress,
+        project: &str,
+        at: PastStateArgs,
+    ) -> Result<Option<PastSnapshot>, Box<CallToolResult>> {
+        let at =
+            At::of(at.revision, at.baseline).map_err(|message| Box::new(tool_error(message)))?;
+        if at == At::Head {
+            return Ok(None);
+        }
+        match self
+            .store
+            .read_project_at(address, self.holder.actor.as_ref(), &at)
+            .await
+        {
+            Ok(past) => Ok(Some(past)),
+            Err(ManageError::Unsupported) => Err(Box::new(tool_error(
+                "this server keeps no history (folder mode): leave out `revision` and `baseline`",
+            ))),
+            Err(err) => Err(Box::new(self.history_error(address, project, err).await)),
+        }
+    }
+
+    /// The compile sources and version of the project's newest revision;
+    /// the tool error to answer when it cannot be read.
+    async fn head_sources(
+        &self,
+        address: &ProjectAddress,
+        project: &str,
+    ) -> Result<(Vec<rhizome_core::Source>, String), Box<CallToolResult>> {
+        let viewer = self.holder.actor.as_ref();
+        let sources = match self.store.project_sources(address, viewer).await {
+            Ok(Some(sources)) => sources,
+            Ok(None) => return Err(Box::new(self.unknown_project(address, project).await)),
+            Err(err) => {
+                tracing::error!(?err, "check_project: failed to read project");
+                return Err(Box::new(tool_error("failed to read project")));
+            }
+        };
+        match self.store.project_version(address, viewer).await {
+            Ok(version) => Ok((sources, version)),
+            Err(err) => {
+                tracing::error!(?err, "check_project: failed to version project");
+                Err(Box::new(tool_error("failed to read project")))
+            }
+        }
+    }
+
     /// The tool error for a project this call cannot find at `address`
     /// (written `project`): where it went when it was renamed or moved and
     /// the caller can see it there, plain unknown otherwise.
@@ -2203,6 +2416,94 @@ fn mutation_not_applied() -> CallToolResult {
         "op refused (applied: false): unknown path, collision, or no change; file left untouched",
     );
     mutation_refused(std::slice::from_ref(&diagnostic))
+}
+
+/// `value` as a tool's text result, or a tool error when it cannot be
+/// encoded (logged as `tool`'s).
+fn encoded(tool: &str, value: &Value) -> CallToolResult {
+    match serde_json::to_string(value) {
+        Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+        Err(err) => {
+            tracing::error!(?err, tool, "failed to encode a result");
+            tool_error("failed to encode the result")
+        }
+    }
+}
+
+/// Which past state a read answered: `revision` and, when one was named,
+/// `baseline` (its slug).
+fn past_fields(past: &PastSnapshot) -> serde_json::Map<String, Value> {
+    let mut fields = serde_json::Map::new();
+    fields.insert("revision".to_owned(), json!(past.revision));
+    if let Some(baseline) = &past.baseline {
+        fields.insert("baseline".to_owned(), json!(baseline.slug));
+    }
+    fields
+}
+
+/// What `list_files` answers for a past state: its `files` (with a
+/// content-hash `version` each) and [`past_fields`].
+fn past_files_json(past: &PastSnapshot) -> serde_json::Map<String, Value> {
+    let files: Vec<Value> = past
+        .snapshot
+        .files
+        .iter()
+        .map(|file| {
+            file.content.as_ref().map_or_else(
+                || json!({ "path": file.path, "kind": "directory" }),
+                |content| {
+                    json!({
+                        "path": file.path,
+                        "kind": "file",
+                        "version": storage::file_version(content),
+                    })
+                },
+            )
+        })
+        .collect();
+    let mut payload = past_fields(past);
+    payload.insert("files".to_owned(), Value::Array(files));
+    payload
+}
+
+/// The file at `path` in a past state, up to `max_bytes`, or why it cannot
+/// be read.
+fn past_file(past: &PastSnapshot, path: &str, max_bytes: u64) -> Result<String, String> {
+    let normalized = storage::normalize_relative(path).map_err(|err| err.to_string())?;
+    let file = past
+        .snapshot
+        .files
+        .iter()
+        .find(|file| file.path == normalized)
+        .ok_or_else(|| "cannot read path".to_owned())?;
+    let content = file
+        .content
+        .as_ref()
+        .ok_or_else(|| "path is not a regular file".to_owned())?;
+    let len = u64::try_from(content.len()).unwrap_or(u64::MAX);
+    if len > max_bytes {
+        return Err(format!(
+            "file is {len} bytes, over the {max_bytes}-byte read limit"
+        ));
+    }
+    Ok(content.clone())
+}
+
+/// The compile sources of a past state, as the CLI discovers them.
+fn past_sources(past: &PastSnapshot) -> Vec<rhizome_core::Source> {
+    past.snapshot
+        .files
+        .iter()
+        .filter_map(|file| {
+            let content = file.content.as_ref()?;
+            rhizome_core::is_project_source(std::path::Path::new(&file.path)).then(|| {
+                rhizome_core::Source {
+                    filename: file.path.clone(),
+                    content: content.clone(),
+                }
+            })
+        })
+        .collect()
 }
 
 /// A tool-level failure: reported to the client as `isError`, not as a
@@ -2719,6 +3020,84 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn database_mode_reads_past_revisions_and_baselines() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app, read, _write) = database_with_tokens(&tmp).await;
+        let address = crate::store::ProjectAddress::new("ada", "drone");
+        let ada = crate::locks::Holder {
+            // `database_with_tokens` made ada the first account.
+            actor: Some(crate::accounts::Actor {
+                user_id: 1,
+                handle: "ada".to_owned(),
+                session_id: None,
+                token_id: None,
+                client: None,
+            }),
+            ..crate::locks::Holder::new("ada#tab", "Ada")
+        };
+        for content in ["system \"one\" {}\n", "system \"two\" {}\n"] {
+            let file = crate::storage::ProjectFileJson {
+                path: "main.hcl".to_owned(),
+                content: Some(content.to_owned()),
+            };
+            store
+                .write_project(&address, &ada, None, vec![file])
+                .await
+                .unwrap();
+        }
+        let pdr = crate::history::NewBaseline {
+            name: "PDR".to_owned(),
+            description: String::new(),
+            revision: Some(1),
+        };
+        store.create_baseline(&address, &ada, pdr).await.unwrap();
+        let token = Some(read.as_str());
+        let session = handshake_as(&app, token).await;
+        let call = async |name: &str, arguments: Value| {
+            call_tool_as(&app, &session, token, name, arguments).await
+        };
+
+        let listed = result_value(&call("list_revisions", json!({ "project": "ada/drone" })).await);
+        assert_eq!(listed["revisions"][0]["number"], json!(2));
+        assert_eq!(listed["revisions"][0]["author"]["handle"], json!("ada"));
+        let baselines =
+            result_value(&call("list_baselines", json!({ "project": "ada/drone" })).await);
+        assert_eq!(baselines["baselines"][0]["slug"], json!("pdr"));
+
+        let old = json!({ "project": "ada/drone", "path": "main.hcl", "revision": 1 });
+        let old = result_value(&call("read_file", old).await);
+        assert_eq!(old["lines"], json!(["system \"one\" {}"]));
+        assert_eq!(old["revision"], json!(1));
+        let files = json!({ "project": "ada/drone", "baseline": "pdr" });
+        let files = result_value(&call("list_files", files).await);
+        assert_eq!(files["baseline"], json!("pdr"));
+        assert_eq!(files["files"][0]["path"], json!("main.hcl"));
+        let checked = json!({ "project": "ada/drone", "revision": 1 });
+        let checked = result_value(&call("check_project", checked).await);
+        assert_eq!(checked["revision"], json!(1));
+        assert_eq!(checked["version"], json!("2"));
+
+        let missing = json!({ "project": "ada/drone", "path": "main.hcl", "revision": 9 });
+        let missing = call("read_file", missing).await;
+        assert!(tool_error_text(&missing).contains("no revision 9"));
+        let both = json!({ "project": "ada/drone", "revision": 1, "baseline": "pdr" });
+        assert!(tool_error_text(&call("list_files", both).await).contains("not both"));
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_past_revisions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+        let past = json!({ "project": "local/demo", "revision": 1 });
+        let refused = call_tool(&app, &session, 2, "list_files", past).await;
+        assert!(tool_error_text(&refused).contains("keeps no history"));
+        let listed = json!({ "project": "local/demo" });
+        let refused = call_tool(&app, &session, 3, "list_revisions", listed).await;
+        assert!(tool_error_text(&refused).contains("keeps no history"));
+    }
+
+    #[tokio::test]
     async fn database_mode_tools_follow_visibility_and_roles() {
         use crate::access::{Role, Visibility};
         use crate::accounts::{Actor, Scope};
@@ -2940,7 +3319,9 @@ mod tests {
                 "delete_system",
                 "edit_file",
                 "fetch_projects",
+                "list_baselines",
                 "list_files",
+                "list_revisions",
                 "read_file",
                 "rename_component",
                 "rename_connection",
@@ -2990,7 +3371,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 29, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 31, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -2998,6 +3379,8 @@ mod tests {
             ("list_files", true, None),
             ("read_file", true, None),
             ("check_project", true, None),
+            ("list_revisions", true, None),
+            ("list_baselines", true, None),
             ("add_system", false, Some(false)),
             ("add_component_definition", false, Some(false)),
             ("add_instance", false, Some(false)),
@@ -3068,7 +3451,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 29);
+        assert_eq!(tools.len(), 31);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -3106,9 +3489,10 @@ mod tests {
         }
         // ~12.5k before the trim, which cut it by 30% (< 8750). The budget
         // since grows only by the short `rename_system`, `rename_protocol`
-        // and `reverse_connection` descriptions.
+        // and `reverse_connection` descriptions, and the history reads
+        // `list_revisions` and `list_baselines`.
         assert!(
-            total < 9250,
+            total < 9900,
             "total description chars must stay trimmed (was ~12.5k), got {total}"
         );
 

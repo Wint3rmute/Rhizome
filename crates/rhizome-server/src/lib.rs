@@ -59,6 +59,12 @@ pub(crate) mod activity_api;
 /// The group and handle routes of the HTTP API (proposal 0007).
 pub(crate) mod group_api;
 
+/// A project's revisions and baselines (proposal 0007).
+pub mod history;
+
+/// The history and baseline routes of the HTTP API (proposal 0007).
+pub(crate) mod history_api;
+
 /// The audit trail and the activity feed (proposal 0007).
 pub mod events;
 

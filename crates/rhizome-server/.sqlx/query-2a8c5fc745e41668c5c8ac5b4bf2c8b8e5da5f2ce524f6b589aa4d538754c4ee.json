@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT b.slug, b.name, b.description, b.revision, b.created_at,\n                      u.handle AS \"handle?\", u.display_name AS \"display_name?\"\n               FROM baselines b LEFT JOIN users u ON u.id = b.author_id\n               WHERE b.project_id = ?\n               ORDER BY b.revision DESC, b.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "slug",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "baselines",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "baselines",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "description",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "baselines",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "name": "revision",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "baselines",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "baselines",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "handle?",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "name": "display_name?",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2a8c5fc745e41668c5c8ac5b4bf2c8b8e5da5f2ce524f6b589aa4d538754c4ee"
+}

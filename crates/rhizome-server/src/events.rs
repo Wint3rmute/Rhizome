@@ -143,6 +143,10 @@ pub enum Kind {
     ProjectRestored,
     /// A project in the trash was deleted for good.
     ProjectPurged,
+    /// A baseline was created.
+    BaselineCreated,
+    /// A baseline was deleted.
+    BaselineDeleted,
     /// A project granted someone a role, or another one.
     MemberRoleChanged,
     /// A project took back what it granted someone.
@@ -194,6 +198,8 @@ impl Kind {
             Self::ProjectDeleted => "project.deleted",
             Self::ProjectRestored => "project.restored",
             Self::ProjectPurged => "project.purged",
+            Self::BaselineCreated => "baseline.created",
+            Self::BaselineDeleted => "baseline.deleted",
             Self::MemberRoleChanged => "member.role_changed",
             Self::MemberRemoved => "member.removed",
             Self::GroupCreated => "group.created",
@@ -504,7 +510,7 @@ pub struct Page {
 
 impl Page {
     /// The id to read below.
-    fn below(self) -> i64 {
+    pub(crate) fn below(self) -> i64 {
         self.before.unwrap_or(i64::MAX)
     }
 

@@ -46,12 +46,15 @@ use crate::accounts::{
     AccountError, Accounts, Actor, Namespace, check_handle, is_unique_violation,
 };
 use crate::events::{self, Event, Kind, Origin};
+use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
     FileWriteResult, MutateProjectError, ProjectEntry, ProjectError, ProjectFile, ProjectFileJson,
     ReadFileError, RenameProjectError, WriteProjectError,
 };
+mod history;
+
 use crate::store::{
     LockOutcome, ManageError, MemberKind, ProjectAddress, ProjectMember, ProjectSnapshot,
     ProjectSummary, ReleaseOutcome, Store, TrashedProject,
@@ -387,6 +390,20 @@ fn put_file(tree: &mut Tree, path: &str, content: String) -> Result<(), FileWrit
     Ok(())
 }
 
+/// The entries of `head` as a read answers them, parents first.
+fn files_of(head: Head) -> Vec<ProjectFile> {
+    head.into_iter()
+        .map(|(path, entry)| {
+            let updated_at = entry.content.is_some().then_some(entry.changed_at);
+            ProjectFile {
+                path,
+                content: entry.content,
+                updated_at,
+            }
+        })
+        .collect()
+}
+
 /// The compile sources in `head`: `main.hcl`, `views/**.hcl` and
 /// `docs/**.md`, as the CLI discovers them.
 fn sources_of(head: &Head) -> Vec<Source> {
@@ -451,6 +468,12 @@ impl DatabaseStore {
 
     /// The tree of `row`'s head revision.
     async fn head(&self, row: &ProjectRow) -> Result<Head, sqlx::Error> {
+        self.tree_at(row.id, row.head_revision).await
+    }
+
+    /// The tree of revision `number` of the project with row id
+    /// `project_id`; empty when there is no such revision.
+    async fn tree_at(&self, project_id: i64, number: i64) -> Result<Head, sqlx::Error> {
         let entries = sqlx::query!(
             r#"SELECT rf.path, b.content AS "content?", rf.changed_in, changed.created_at AS changed_at
                FROM revisions head
@@ -459,8 +482,8 @@ impl DatabaseStore {
                JOIN revisions changed
                  ON changed.project_id = head.project_id AND changed.number = rf.changed_in
                WHERE head.project_id = ? AND head.number = ?"#,
-            row.id,
-            row.head_revision,
+            project_id,
+            number,
         )
         .fetch_all(&self.pool)
         .await?;
@@ -859,21 +882,10 @@ impl Store for DatabaseStore {
             .authorized_with_head(project, viewer, Action::Read)
             .await
             .map_err(|denied| denied.unknown(project))?;
-        let files = head
-            .into_iter()
-            .map(|(path, entry)| {
-                let updated_at = entry.content.is_some().then_some(entry.changed_at);
-                ProjectFile {
-                    path,
-                    content: entry.content,
-                    updated_at,
-                }
-            })
-            .collect();
         Ok(ProjectSnapshot {
             summary: row.summary(role),
             version: row.version(),
-            files,
+            files: files_of(head),
         })
     }
 
@@ -1243,6 +1255,68 @@ impl Store for DatabaseStore {
             .await
             .map_err(io)?;
         Ok(events::Activity::of(records, page))
+    }
+
+    async fn revisions(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+        page: RevisionPage,
+    ) -> Result<Vec<RevisionInfo>, ManageError> {
+        self.list_revisions(project, viewer, page).await
+    }
+
+    async fn revision(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+        number: i64,
+    ) -> Result<RevisionInfo, ManageError> {
+        self.one_revision(project, viewer, number).await
+    }
+
+    async fn read_project_at(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+        at: &At,
+    ) -> Result<PastSnapshot, ManageError> {
+        self.snapshot_at(project, viewer, at).await
+    }
+
+    async fn restore_revision(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        number: i64,
+    ) -> Result<String, ManageError> {
+        self.restore(project, holder, number).await
+    }
+
+    async fn baselines(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Vec<Baseline>, ManageError> {
+        self.list_baselines(project, viewer).await
+    }
+
+    async fn create_baseline(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        baseline: NewBaseline,
+    ) -> Result<Baseline, ManageError> {
+        self.add_baseline(project, holder, baseline).await
+    }
+
+    async fn delete_baseline(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        slug: &str,
+    ) -> Result<(), ManageError> {
+        self.remove_baseline(project, holder, slug).await
     }
 
     async fn set_visibility(
@@ -1902,7 +1976,7 @@ mod tests {
     use serde_json::json;
 
     /// The row id of the account [`store`] makes for `name`.
-    fn user_id(name: &str) -> i64 {
+    pub(super) fn user_id(name: &str) -> i64 {
         match name {
             "alice" => 1,
             "bob" => 2,
@@ -1923,7 +1997,7 @@ mod tests {
     }
 
     /// A browser tab of `name`.
-    fn tab(name: &str) -> Holder {
+    pub(super) fn tab(name: &str) -> Holder {
         Holder {
             actor: Some(actor(name, None)),
             ..Holder::new(format!("{name}-session#tab"), name.to_owned())
@@ -1939,12 +2013,12 @@ mod tests {
     }
 
     /// `alice/<slug>`.
-    fn at(slug: &str) -> ProjectAddress {
+    pub(super) fn at(slug: &str) -> ProjectAddress {
         ProjectAddress::new("alice", slug)
     }
 
     /// A directory entry of a whole-tree save.
-    fn dir(path: &str) -> ProjectFileJson {
+    pub(super) fn dir(path: &str) -> ProjectFileJson {
         ProjectFileJson {
             path: path.to_owned(),
             content: None,
@@ -1952,7 +2026,7 @@ mod tests {
     }
 
     /// A file entry of a whole-tree save.
-    fn file(path: &str, content: &str) -> ProjectFileJson {
+    pub(super) fn file(path: &str, content: &str) -> ProjectFileJson {
         ProjectFileJson {
             path: path.to_owned(),
             content: Some(content.to_owned()),
@@ -1960,7 +2034,7 @@ mod tests {
     }
 
     /// `alice/drone`.
-    fn drone() -> ProjectAddress {
+    pub(super) fn drone() -> ProjectAddress {
         at("drone")
     }
 
@@ -1994,7 +2068,7 @@ system "demo" {
 "#;
 
     /// An in-memory store with the accounts `alice`, `bob` and `carol`.
-    async fn store() -> DatabaseStore {
+    pub(super) async fn store() -> DatabaseStore {
         with_accounts(DatabaseStore::new(
             crate::db::open_in_memory().await.unwrap(),
         ))
@@ -2017,7 +2091,7 @@ system "demo" {
     }
 
     /// An in-memory store holding `alice/drone`, saved once by alice.
-    async fn store_with_drone() -> DatabaseStore {
+    pub(super) async fn store_with_drone() -> DatabaseStore {
         let store = store().await;
         let version = store
             .write_project(
@@ -2074,7 +2148,12 @@ system "demo" {
     }
 
     /// Grants `name` `role` on `project`, as alice, who owns it.
-    async fn grant(store: &DatabaseStore, project: &ProjectAddress, name: &str, role: Role) {
+    pub(super) async fn grant(
+        store: &DatabaseStore,
+        project: &ProjectAddress,
+        name: &str,
+        role: Role,
+    ) {
         store
             .set_member(project, &tab("alice"), name, role)
             .await
@@ -2124,7 +2203,11 @@ system "demo" {
     }
 
     /// The content of `path` in `project`'s head.
-    async fn content(store: &DatabaseStore, project: &ProjectAddress, path: &str) -> String {
+    pub(super) async fn content(
+        store: &DatabaseStore,
+        project: &ProjectAddress,
+        path: &str,
+    ) -> String {
         store
             .read_file(project, None, path, u64::MAX)
             .await
@@ -3180,7 +3263,7 @@ system "demo" {
     }
 
     /// The kinds of the events about `project`, oldest first.
-    async fn project_kinds(store: &DatabaseStore, project: &str) -> Vec<String> {
+    pub(super) async fn project_kinds(store: &DatabaseStore, project: &str) -> Vec<String> {
         trail(store)
             .await
             .into_iter()
