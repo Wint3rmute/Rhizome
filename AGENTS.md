@@ -122,7 +122,9 @@ binaries it needs, so e.g. a Rust lint never pulls Node/browsers/mdbook.
 
 **Do not directly call `cargo` or `npm` commands**; use `just` instead. If a
 new recipe is needed, add a script in `nix/tasks.nix` (mirroring the recipe
-name) rather than entering a devshell.
+name) rather than entering a devshell. A task that compiles Rust adds
+`++ moldInputs` to its `taskInputs` entry: on Linux cargo links with mold
+(`.cargo/config.toml`), so without it the first link fails.
 
 **NEVER USE `npx`.** Use `npm run <script>` (or `npm ci`) inside `web/`. Do not
 use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
