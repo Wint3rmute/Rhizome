@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — History: Empty details popup on the latest project
+
+- The latest revision shows no ⋯ menu when it would hold nothing (a Viewer, no baselines); other rows keep theirs.
+- Viewers see "Only editors can create baselines" where the "Baseline the latest" button would be.
+- Fixed the cause behind "owners can't create baselines": a project created in the browser carried no role until the page reloaded, so History, sharing and the lock treated its creator as a Viewer. `ServerProjectStore.createProject` now marks it `owner` in database mode. Covered by a unit test and an e2e test that goes from creation to History without reloading.
+
 ## Task — 0007.6 History browsing and baselines
 
 - **Schema (migration `0005_baselines.sql`):** `baselines` (project, slug from the name, name, description, the revision it pins, author, time), unique per project, refused any `UPDATE` by a trigger and deleted with a purged project; an index on `events (project_id, revision)` for the history listing.

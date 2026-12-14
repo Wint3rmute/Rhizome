@@ -47,12 +47,6 @@ to the latest version. This is not good design.
 When asked about this task, see how the current code works and suggest a more
 polished workflow.
 
-# History: Empty details popup on the latest project
-
-Every non-latest project revision has a three-dot menu which allows me to
-"compare with latest". The latest project revision also has the three-dot menu,
-but it opens empty, looks weird. Can u get rid of it for latest?
-
 # Get rid of monospace text on generic buttons, also make them smaller
 
 I'm sure this is the case with buttons on popups, but please inspect other
