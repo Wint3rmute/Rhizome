@@ -332,7 +332,7 @@ let
     # Regenerates SPEC/schema.png (the ER diagram) from the migrations,
     # via tbls. Like sqlx-prepare it goes through a scratch database, so the
     # output reflects the migrations and not a developer's local db. tbls also
-    # writes per-table Markdown and PNGs; only the diagram is kept. With --check
+    # writes per-table Markdown and SVGs; only the diagram is kept. With --check
     # it compares against SPEC/schema.png instead of writing, and the rust
     # workflow runs that, so a stale diagram fails CI.
     db-diagram = write {
@@ -347,6 +347,9 @@ let
         dsn="sqlite://$scratch/rhizome.db"
         (cd crates/rhizome-server && DATABASE_URL="$dsn" sqlx database create && DATABASE_URL="$dsn" sqlx migrate run --source migrations)
         tbls doc "$dsn" "$scratch/schema" -f
+        # tbls' own PNG output fills the relation curves into black blobs, so
+        # it renders the SVG and ImageMagick rasterises that.
+        magick "$scratch/schema/schema.svg" "$scratch/schema/schema.png"
         if [ "$check" -eq 1 ]; then
           # Pixel comparison, not byte comparison: a re-encoded PNG with the
           # same picture is not stale. Differing sizes make compare fail too.
