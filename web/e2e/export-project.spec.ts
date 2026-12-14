@@ -24,7 +24,8 @@ test("Export on the Overview page downloads the project as a zip", async ({
   page,
 }) => {
   const id = await createFromExample(page, /homelab/i, "e2e-export");
-  expect(id).toBe("local/e2e-export");
+  // A visitor's projects live in their guest account's namespace.
+  expect(id).toMatch(/^guest-[0-9a-f]{8}\/e2e-export$/);
   await page.goto(`/projects/${id}/overview`);
 
   const downloading = page.waitForEvent("download");

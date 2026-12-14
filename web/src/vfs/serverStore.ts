@@ -36,7 +36,7 @@ import {
   projectSlug,
   TrashedProjectError,
 } from "./slug";
-import { localProjectId, projectParams } from "./projectId";
+import { LOCAL_NAMESPACE, projectParams } from "./projectId";
 import { isUnloading, KEEPALIVE_LIMIT_BYTES } from "./unloading";
 import { type FetchLike, statusError } from "./vfsStore";
 import { identityHeaders } from "../collab/identity";
@@ -64,6 +64,12 @@ export interface ServerProjectStoreOptions {
   headers?: () => Record<string, string>;
   /** Called with the byte size of every project tree the store saves. */
   onPersisted?: (bytes: number) => void;
+  /**
+   * The namespace new projects go in: `local` in folder mode (the default),
+   * the account's handle in database mode, where asking may make a guest
+   * account first.
+   */
+  namespace?: () => Promise<string>;
 }
 
 /**
@@ -165,6 +171,7 @@ export class ServerProjectStore implements ProjectStore {
   private readonly newId: () => string;
   private readonly headers: () => Record<string, string>;
   private readonly onPersisted: ((bytes: number) => void) | undefined;
+  private readonly namespace: () => Promise<string>;
 
   // The project list, fetched on first use and kept up to date by this
   // store's own creates, renames, deletes and saves.
@@ -200,6 +207,7 @@ export class ServerProjectStore implements ProjectStore {
     this.newId = opts.newId ?? generateId;
     this.headers = opts.headers ?? identityHeaders;
     this.onPersisted = opts.onPersisted;
+    this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
   }
 
   /** `/api/projects/<namespace>/<slug>`, each part encoded. */
@@ -510,7 +518,7 @@ export class ServerProjectStore implements ProjectStore {
   async createProject(name: string): Promise<Project> {
     const project = await this.enqueue(async () => {
       const slug = projectSlug(name); // throws InvalidProjectNameError
-      const id = localProjectId(slug);
+      const id = `${await this.namespace()}/${slug}`;
       await this.claim(id, slug, name);
       const now = this.now();
       const created: Project = { id, name, createdAt: now, updatedAt: now };

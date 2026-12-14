@@ -30,6 +30,9 @@
   import LogoMark from "./LogoMark.svelte";
   import SettingsModal from "./SettingsModal.svelte";
   import ShortcutsHelpModal from "./ShortcutsHelpModal.svelte";
+  import AccountMenu from "./account/AccountMenu.svelte";
+  import { hasAccounts } from "../account/accountState.svelte";
+  import type { Account } from "../account/account";
 
   let settingsOpen = $state(false);
 
@@ -72,8 +75,16 @@
 
   // `isOpen` (the mobile menu) is bindable purely as a test seam: the real app
   // renders `<Navbar />` with no props and reads everything from the shared
-  // ProjectState singleton below.
-  let { isOpen = $bindable(false) }: { isOpen?: boolean } = $props();
+  // ProjectState singleton below. `account` is one too: stories pass the
+  // account the menu shows (null for a visitor), which also shows the menu
+  // without a database-mode server.
+  let {
+    isOpen = $bindable(false),
+    account = undefined,
+  }: { isOpen?: boolean; account?: Account | null } = $props();
+
+  // The account menu exists only where accounts do (database mode).
+  const showAccount = $derived(account !== undefined || hasAccounts());
 
   // The project-scoped workspace links live in ../commands/workspacePages, so
   // this navbar and the command palette's "Go to …" rows are rendered from
@@ -260,6 +271,11 @@
           {/if}
         </button>
       </div>
+
+      <!-- Who you are (database mode), on every width. -->
+      {#if showAccount}
+        <AccountMenu {account} />
+      {/if}
 
       <!-- Mobile hamburger button -->
       <button

@@ -1,8 +1,16 @@
-import { answerAppDialog, onAppDialog } from "./helpers";
+import { answerAppDialog, onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
-// A project lives at the slug of its name: "Drone System" is created at
-// /projects/local/drone-system and nowhere else. Because the slug *is* the
+// The visitor's guest account, made by their first change.
+const GUEST = "guest-[0-9a-f]{8}";
+
+function at(slug: string): RegExp {
+  return new RegExp(`/projects/${GUEST}/${slug}/`);
+}
+
+// A project lives at the slug of its name, in its creator's namespace: a
+// visitor's "Drone System" is created at /projects/guest-…/drone-system (their
+// guest account's handle) and nowhere else. Because the slug *is* the
 // project's identity, a second name that slugs to the same address is
 // refused — by the store (so no UI can create it) and surfaced in the UI.
 test("a new project is addressed by the slug of its name", async ({ page }) => {
@@ -14,7 +22,7 @@ test("a new project is addressed by the slug of its name", async ({ page }) => {
 
   // The address is the slug: no id, no uuid.
   await expect(page).toHaveURL(
-    /\/projects\/local\/drone-system\/(code|overview)/,
+    new RegExp(`/projects/${GUEST}/drone-system/(code|overview)`),
   );
   await expect(page.getByText("Drone System")).toBeVisible();
 });
@@ -25,7 +33,7 @@ test("creating a second project with the same slug is refused", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await answerAppDialog(page, "Drone System");
-  await expect(page).toHaveURL(/\/projects\/local\/drone-system\//);
+  await expect(page).toHaveURL(at("drone-system"));
   await skipTour(page);
 
   // Same slug, different name — refused, with the contested address spelled
@@ -51,7 +59,7 @@ test("renaming a project re-addresses it", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await answerAppDialog(page, "Old Name");
-  await expect(page).toHaveURL(/\/projects\/local\/old-name\//);
+  await expect(page).toHaveURL(at("old-name"));
   await skipTour(page);
 
   await page.goto("/projects");
@@ -64,11 +72,11 @@ test("renaming a project re-addresses it", async ({ page }) => {
   // The address follows the name — opening the renamed project lands on the
   // new slug…
   await page.getByRole("button", { name: /Drone System/ }).click();
-  await expect(page).toHaveURL(/\/projects\/local\/drone-system\//);
+  await expect(page).toHaveURL(at("drone-system"));
 
   // …and the project's files moved with it rather than being orphaned under
   // the old address.
-  await page.goto("/projects/local/drone-system/code");
+  await page.goto(`/projects/${projectIdFromUrl(page)}/code`);
   await expect(page.getByText("main.hcl").first()).toBeVisible();
 });
 

@@ -156,9 +156,10 @@ export async function storedFiles(page: Page): Promise<Record<string, string>> {
 }
 
 /**
- * The headers the page's own tab sends (its tab id and display name). With
- * the page's session cookie, which `page.request` shares, a request with
- * them acts as the page itself — the holder of the lock it took.
+ * The headers the page's own tab sends (its tab id, display name and the
+ * CSRF header every change carries). With the page's session cookie, which
+ * `page.request` shares, a request with them acts as the page itself — the
+ * holder of the lock it took.
  */
 async function pageIdentity(page: Page): Promise<Record<string, string>> {
   const { tab, name } = await page.evaluate(() => {
@@ -174,6 +175,8 @@ async function pageIdentity(page: Page): Promise<Record<string, string>> {
   return {
     "x-rhizome-tab": tab ?? "e2e",
     "x-rhizome-name": encodeURIComponent(name ?? "e2e"),
+    // The server refuses changes without it (cross-site request guard).
+    "x-rhizome-csrf": "1",
   };
 }
 

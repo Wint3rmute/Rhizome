@@ -1,14 +1,16 @@
 // Who is asking, as the server sees it (proposals 0004 and 0007).
 //
 // The display name is kept in `localStorage` and sent with every request to
-// the server, percent-encoded so any name fits in a header. The server keeps
-// it in the browser's session (a cookie it sets on the first request that
-// changes something) and shows it to everyone else; there is no
-// authentication. Each tab also sends an id of its own, kept in
-// `sessionStorage`: a lock belongs to the session plus the tab, so two tabs
-// of one browser hold locks separately, and renaming yourself keeps the
-// locks you hold. MCP clients never send either header: the server names
-// them `AI`.
+// the server, percent-encoded so any name fits in a header. In folder mode
+// the server keeps it in the browser's session (a cookie it sets on the
+// first request that changes something) and shows it to everyone else; in
+// database mode it only names the guest account the first change creates,
+// and the account's name is shown from then on (see ../account). Each tab
+// also sends an id of its own, kept in `sessionStorage`: a lock belongs to
+// the session plus the tab, so two tabs of one browser hold locks
+// separately, and renaming yourself keeps the locks you hold. Every request
+// also carries the CSRF header the server demands of changes: another site
+// cannot add it, so it cannot act with this browser's cookie.
 //
 // Storage access goes through `safeStorage` (never raw `localStorage`):
 // cross-site iframes with storage blocked must degrade to a fresh guest
@@ -32,6 +34,9 @@ export const TAB_HEADER = "x-rhizome-tab";
 
 /** Request header carrying the display name, percent-encoded. */
 export const NAME_HEADER = "x-rhizome-name";
+
+/** Request header every change must carry (any value will do). */
+export const CSRF_HEADER = "x-rhizome-csrf";
 
 // What the server accepts as a tab id.
 const TAB_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -80,10 +85,14 @@ export function getTabId(): string {
   return pageTabId;
 }
 
-/** The headers that tell the server who is asking: this tab and its name. */
+/**
+ * The headers that tell the server who is asking (this tab and its name)
+ * and that the request comes from the app (the CSRF header).
+ */
 export function identityHeaders(): Record<string, string> {
   return {
     [TAB_HEADER]: getTabId(),
     [NAME_HEADER]: encodeURIComponent(getOrCreateUsername()),
+    [CSRF_HEADER]: "1",
   };
 }

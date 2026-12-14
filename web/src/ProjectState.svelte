@@ -18,6 +18,11 @@
   import { ServerProjectStore } from "./vfs/serverStore";
   import { DeferredProjectStore } from "./vfs/deferredStore";
   import { currentInstance, getInstance, isServerInstance } from "./instance";
+  import {
+    ensureAccount,
+    hasAccounts,
+    noteChange,
+  } from "./account/accountState.svelte";
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { trackedFetch } from "./netActivity";
@@ -25,8 +30,8 @@
   import type { Project } from "./vfs/types";
 
   // Where the projects live follows the instance (see ./instance.ts): on a
-  // rhizome server (folder mode) they go through its per-project API, one
-  // project at a time; without one (browser-only mode, the default) they
+  // rhizome server (folder or database mode) they go through its per-project
+  // API, one project at a time; without one (browser-only mode, the default) they
   // stay in this browser's localStorage.
   //
   // Probing one key (rather than evaluating `globalThis.localStorage`)
@@ -38,8 +43,16 @@
   async function createDefaultStore(): Promise<ProjectStore> {
     if (isServerInstance(await getInstance())) {
       return new ServerProjectStore("/", {
-        onPersisted: reportVfsSizeBytes,
+        onPersisted: (bytes) => {
+          reportVfsSizeBytes(bytes);
+          // The first save makes a visitor's guest account (database mode).
+          noteChange();
+        },
         fetch: trackedFetch,
+        // Database mode creates projects in the account's namespace.
+        ...(hasAccounts() && {
+          namespace: async () => (await ensureAccount()).handle,
+        }),
       });
     }
     // Null when third-party storage is blocked: evaluating
