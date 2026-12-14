@@ -11,6 +11,7 @@ use std::time::Duration;
 use anyhow::Context as _;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use tracing::info;
 
 /// The migrations in `crates/rhizome-server/migrations/`, embedded at compile
 /// time.
@@ -65,12 +66,47 @@ pub async fn open_in_memory() -> anyhow::Result<SqlitePool> {
     Ok(pool)
 }
 
-/// Applies the pending migrations.
+/// Applies the pending migrations, logging each one at info level.
 async fn migrate(pool: &SqlitePool) -> anyhow::Result<()> {
+    let applied = applied_versions(pool).await?;
+    let pending: Vec<_> = MIGRATOR
+        .iter()
+        .filter(|m| !m.migration_type.is_down_migration() && !applied.contains(&m.version))
+        .collect();
+    for migration in &pending {
+        info!(
+            version = migration.version,
+            description = %migration.description,
+            "applying database migration"
+        );
+    }
     MIGRATOR
         .run(pool)
         .await
-        .context("failed to apply the database migrations")
+        .context("failed to apply the database migrations")?;
+    if pending.is_empty() {
+        info!("database schema is up to date");
+    } else {
+        info!(count = pending.len(), "applied database migrations");
+    }
+    Ok(())
+}
+
+/// Versions already recorded in `_sqlx_migrations` (none on a fresh database).
+async fn applied_versions(pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = '_sqlx_migrations')",
+    )
+    .fetch_one(pool)
+    .await
+    .context("failed to inspect the database schema")?;
+    if !exists {
+        return Ok(Vec::new());
+    }
+    sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success = 1")
+        .fetch_all(pool)
+        .await
+        .context("failed to read the applied database migrations")
 }
 
 #[cfg(test)]
