@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: show who you are, with access tokens, user admin, setup and sign-in pages
+- **cli**: add accounts to the web server, with guests, MCP access tokens and an admin
 - **web**: restore deleted projects from the trash on the projects page
 - **cli**: keep projects and their whole history in a SQLite database by default
 - **web**: open projects at /projects/local/<project> and load them one at a time
