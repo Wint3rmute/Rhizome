@@ -1,6 +1,6 @@
 # tbls config for `just db-diagram` (SPEC/schema.png).
 er:
-  format: png
+  format: svg
   comment: false       # table/column comments add clutter; enable if you need them
   hideDef: true        # hides the long FOREIGN KEY labels
   showColumnTypes:
