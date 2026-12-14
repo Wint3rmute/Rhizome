@@ -7,9 +7,18 @@
 //! far: one plain directory per project (see [`crate::storage`]), all of them
 //! in the [`LOCAL_NAMESPACE`](crate::store::LOCAL_NAMESPACE).
 //!
-//! The trait is async for the database mode to come; the folder store runs
-//! its filesystem work on tokio's blocking pool, so callers never block the
+//! The trait is async for database mode; the folder store runs its
+//! filesystem work on tokio's blocking pool, so callers never block the
 //! runtime.
+//!
+//! Every operation names who asks: reads take the viewer (the
+//! [`Actor`](crate::accounts::Actor) behind the request, `None` for an
+//! anonymous one) and writes the lock [`Holder`](crate::locks::Holder),
+//! which carries the actor. In database mode the store checks their role on
+//! the project ([`crate::access`]) before anything else, so
+//! the HTTP API and the MCP tools follow the same rules. A project the
+//! viewer may not see answers as unknown. Folder mode has no accounts and
+//! lets everyone do everything.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -17,6 +26,8 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use rhizome_core::Source;
 
+use crate::access::{Role, Visibility};
+use crate::accounts::Actor;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError, FileWriteResult,
@@ -84,6 +95,10 @@ pub struct ProjectSummary {
     pub created_at: String,
     /// When it last changed, RFC 3339.
     pub updated_at: String,
+    /// Who may see it besides its members. Always public in folder mode.
+    pub visibility: Visibility,
+    /// The viewer's role on it. Always Owner in folder mode.
+    pub role: Role,
 }
 
 /// A project in the trash (database mode): it is listed only there, and its
@@ -125,6 +140,9 @@ pub enum LockOutcome {
         /// Who holds the project, if anyone.
         holder: Option<Holder>,
     },
+    /// The caller may see the project but not edit it, so it may not take
+    /// the lock; carries why.
+    Forbidden(String),
 }
 
 /// The answer to letting go of a lock.
@@ -140,6 +158,77 @@ pub enum ReleaseOutcome {
     },
 }
 
+/// Who a project grants a role to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberKind {
+    /// A person.
+    User,
+    /// A group, for everyone in it.
+    Group,
+}
+
+impl MemberKind {
+    /// The name the API uses.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Group => "group",
+        }
+    }
+}
+
+/// A person or group a project grants a role to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectMember {
+    /// A person or a group.
+    pub kind: MemberKind,
+    /// Their handle.
+    pub handle: String,
+    /// Their name.
+    pub display_name: String,
+    /// The role granted.
+    pub role: Role,
+    /// Whether the person's account is deactivated (never for a group).
+    pub deactivated: bool,
+}
+
+/// Why managing a project (visibility, members, transfers, handle renames)
+/// failed.
+#[derive(Debug, thiserror::Error)]
+pub enum ManageError {
+    /// No project with this address, or one the caller may not see.
+    #[error("unknown project `{0}`")]
+    Unknown(String),
+    /// No user or group has the handle.
+    #[error("no user or group has the handle `{0}`")]
+    UnknownHandle(String),
+    /// The caller may not do this; carries why.
+    #[error("{0}")]
+    Forbidden(String),
+    /// The request is not valid; carries why.
+    #[error("{0}")]
+    Invalid(String),
+    /// The target address or handle is taken.
+    #[error("`{0}` is taken")]
+    Exists(String),
+    /// A project in the trash holds the target address.
+    #[error("project `{0}` is in the trash: restore it or delete it for good first")]
+    Trashed(String),
+    /// Someone else holds a lock the change needs; carries their name.
+    #[error("project is locked by `{holder}`")]
+    Locked {
+        /// The display name of whoever holds the lock.
+        holder: String,
+    },
+    /// Folder mode has no accounts, members or visibility.
+    #[error("folder mode has no accounts")]
+    Unsupported,
+    /// The storage failed.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
 /// Where projects live: one implementation per server mode.
 #[async_trait]
 pub trait Store: Send + Sync + fmt::Debug {
@@ -151,19 +240,41 @@ pub trait Store: Send + Sync + fmt::Debug {
         None
     }
 
-    /// Every project, sorted by address.
-    async fn list_projects(&self) -> anyhow::Result<Vec<ProjectSummary>>;
+    /// Every project `viewer` can see, sorted by address.
+    async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>>;
 
     /// One project's metadata.
-    async fn project(&self, project: &ProjectAddress) -> Result<ProjectSummary, ProjectError>;
+    async fn project(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<ProjectSummary, ProjectError>;
 
     /// One project's whole tree with contents.
-    async fn read_project(&self, project: &ProjectAddress)
-    -> Result<ProjectSnapshot, ProjectError>;
+    async fn read_project(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<ProjectSnapshot, ProjectError>;
 
     /// The project's version, also for directories that are not a project
     /// yet (a save can create one).
-    async fn project_version(&self, project: &ProjectAddress) -> Result<String, ProjectError>;
+    async fn project_version(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<String, ProjectError>;
+
+    /// Where the project that used to live at `project` lives now, when it
+    /// was renamed or moved and `viewer` can see it. Only database mode
+    /// keeps old addresses.
+    async fn moved_to(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> anyhow::Result<Option<ProjectAddress>> {
+        Ok(None)
+    }
 
     /// Who holds the project, if anyone.
     fn lock_info(&self, project: &ProjectAddress) -> Option<LockInfo>;
@@ -216,24 +327,99 @@ pub trait Store: Send + Sync + fmt::Debug {
         holder: &Holder,
     ) -> Result<(), DeleteProjectError>;
 
-    /// The projects in the trash, most recently deleted first. Folder mode
-    /// deletes for good, so its trash is always empty.
-    async fn trashed_projects(&self) -> anyhow::Result<Vec<TrashedProject>> {
+    /// The projects in the trash that `viewer` owns, most recently deleted
+    /// first. Folder mode deletes for good, so its trash is always empty.
+    async fn trashed_projects(
+        &self,
+        _viewer: Option<&Actor>,
+    ) -> anyhow::Result<Vec<TrashedProject>> {
         Ok(Vec::new())
     }
 
     /// Takes a project out of the trash, as it was when it was deleted.
+    /// Only its owners can.
     async fn restore_project(
         &self,
         project: &ProjectAddress,
+        _viewer: Option<&Actor>,
     ) -> Result<ProjectSummary, ProjectError> {
         Err(ProjectError::Unknown(project.to_string()))
     }
 
     /// Deletes a project in the trash for good, with its history, which
-    /// frees its address.
-    async fn purge_project(&self, project: &ProjectAddress) -> Result<(), ProjectError> {
+    /// frees its address. Only its owners can.
+    async fn purge_project(
+        &self,
+        project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<(), ProjectError> {
         Err(ProjectError::Unknown(project.to_string()))
+    }
+
+    /// Changes who may see the project. Only its owners can.
+    async fn set_visibility(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _visibility: Visibility,
+    ) -> Result<ProjectSummary, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Moves the project to another namespace (the caller's or a group they
+    /// own), keeping its slug. Only its owners can.
+    async fn transfer_project(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _namespace: &str,
+    ) -> Result<ProjectSummary, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// The people and groups the project grants roles to. Only its owners
+    /// see them.
+    async fn members(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<Vec<ProjectMember>, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Grants `role` to the user or group with `handle`, or changes their
+    /// role. Only the project's owners can.
+    async fn set_member(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _handle: &str,
+        _role: Role,
+    ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Takes back what the project grants the user or group with `handle`;
+    /// `false` when it granted them nothing. Only its owners can.
+    async fn remove_member(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _handle: &str,
+    ) -> Result<bool, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Renames a user's or group's handle to `new`, which moves every
+    /// project in its namespace along and leaves their old addresses as
+    /// redirects. Who may rename is the caller's to check.
+    async fn rename_namespace(
+        &self,
+        _old: &str,
+        _new: &str,
+        _holder: &Holder,
+    ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
     }
 
     /// Creates a project seeded with the empty-project layout; returns its
@@ -245,22 +431,26 @@ pub trait Store: Send + Sync + fmt::Debug {
     ) -> Result<String, CreateProjectError>;
 
     /// The project's directories and files without contents, or `None` when
-    /// it does not exist.
+    /// it does not exist (or `viewer` may not see it).
     async fn project_entries(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<Option<Vec<ProjectEntry>>, std::io::Error>;
 
-    /// The project's compile sources, or `None` when it does not exist.
+    /// The project's compile sources, or `None` when it does not exist (or
+    /// `viewer` may not see it).
     async fn project_sources(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<Option<Vec<Source>>, std::io::Error>;
 
     /// One file of the project, whole, up to `max_bytes`.
     async fn read_file(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
         path: &str,
         max_bytes: u64,
     ) -> Result<String, ReadFileError>;
@@ -345,6 +535,8 @@ fn summary_of(meta: storage::ProjectMeta) -> ProjectSummary {
         name: meta.name,
         created_at: meta.created_at,
         updated_at: meta.updated_at,
+        visibility: Visibility::Public,
+        role: Role::Owner,
     }
 }
 
@@ -354,14 +546,18 @@ impl Store for FolderStore {
         "folder"
     }
 
-    async fn list_projects(&self) -> anyhow::Result<Vec<ProjectSummary>> {
+    async fn list_projects(&self, _viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
         let data_dir = self.data_dir.clone();
         let listed = tokio::task::spawn_blocking(move || storage::list_projects(&data_dir)).await?;
         Ok(listed?.into_iter().map(summary_of).collect())
     }
 
-    async fn project(&self, project: &ProjectAddress) -> Result<ProjectSummary, ProjectError> {
-        self.read_project(project)
+    async fn project(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<ProjectSummary, ProjectError> {
+        self.read_project(project, viewer)
             .await
             .map(|snapshot| snapshot.summary)
     }
@@ -369,6 +565,7 @@ impl Store for FolderStore {
     async fn read_project(
         &self,
         project: &ProjectAddress,
+        _viewer: Option<&Actor>,
     ) -> Result<ProjectSnapshot, ProjectError> {
         let Some(slug) = local_slug(project) else {
             return Err(ProjectError::Unknown(project.to_string()));
@@ -388,7 +585,11 @@ impl Store for FolderStore {
         .await
     }
 
-    async fn project_version(&self, project: &ProjectAddress) -> Result<String, ProjectError> {
+    async fn project_version(
+        &self,
+        project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<String, ProjectError> {
         let Some(slug) = local_slug(project) else {
             return Err(ProjectError::Unknown(project.to_string()));
         };
@@ -554,6 +755,7 @@ impl Store for FolderStore {
     async fn project_entries(
         &self,
         project: &ProjectAddress,
+        _viewer: Option<&Actor>,
     ) -> Result<Option<Vec<ProjectEntry>>, std::io::Error> {
         let Some(slug) = local_slug(project) else {
             return Ok(None);
@@ -565,6 +767,7 @@ impl Store for FolderStore {
     async fn project_sources(
         &self,
         project: &ProjectAddress,
+        _viewer: Option<&Actor>,
     ) -> Result<Option<Vec<Source>>, std::io::Error> {
         let Some(slug) = local_slug(project) else {
             return Ok(None);
@@ -576,6 +779,7 @@ impl Store for FolderStore {
     async fn read_file(
         &self,
         project: &ProjectAddress,
+        _viewer: Option<&Actor>,
         path: &str,
         max_bytes: u64,
     ) -> Result<String, ReadFileError> {
@@ -704,13 +908,13 @@ mod tests {
     #[tokio::test]
     async fn folder_mode_serves_the_local_namespace_only() {
         let (_tmp, store) = store_with_drone();
-        let listed = store.list_projects().await.unwrap();
+        let listed = store.list_projects(None).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].address, ProjectAddress::local("drone"));
 
         let elsewhere = ProjectAddress::new("mateusz", "drone");
         assert!(matches!(
-            store.read_project(&elsewhere).await,
+            store.read_project(&elsewhere, None).await,
             Err(ProjectError::Unknown(ref id)) if id == "mateusz/drone"
         ));
         assert!(matches!(
@@ -718,7 +922,13 @@ mod tests {
             Err(ProjectError::Unknown(_))
         ));
         assert!(store.lock_info(&elsewhere).is_none());
-        assert!(store.project_entries(&elsewhere).await.unwrap().is_none());
+        assert!(
+            store
+                .project_entries(&elsewhere, None)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -732,7 +942,7 @@ mod tests {
             panic!("a free project is taken");
         };
         assert_eq!(lock.holder, who("alice"));
-        assert_eq!(version, store.project_version(&drone).await.unwrap());
+        assert_eq!(version, store.project_version(&drone, None).await.unwrap());
 
         assert_eq!(
             store.acquire_lock(&drone, &who("bob")).await.unwrap(),

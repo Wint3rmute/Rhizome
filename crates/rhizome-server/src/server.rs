@@ -6,8 +6,9 @@
 //! `tower::ServiceExt::oneshot` without binding a socket.
 //!
 //! Projects are addressed as `/api/projects/{namespace}/{slug}` (proposal
-//! 0007). Until accounts exist, both modes serve the `local` namespace only;
-//! any other namespace is an unknown project.
+//! 0007). Folder mode serves the `local` namespace only; in database mode a
+//! namespace is a user's or a group's handle, and the store checks the
+//! caller's role on every project it touches ([`crate::access`]).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use anyhow::Context as _;
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json, Router, middleware, routing::get, routing::post};
@@ -25,15 +26,18 @@ use rmcp::transport::streamable_http_server::{
 use rust_embed::EmbeddedFile;
 use serde_json::{Map, Value, json};
 
+use crate::access::{Role, Visibility};
+use crate::accounts::Actor;
 use crate::assets::StaticAssets;
 use crate::database::DatabaseStore;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
 use crate::store::{
-    FolderStore, LockOutcome, ProjectAddress, ProjectSummary, ReleaseOutcome, Store,
+    FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSummary,
+    ReleaseOutcome, Store,
 };
-use crate::{account_api, ard, llms, sentry, storage};
+use crate::{account_api, ard, group_api, llms, sentry, storage};
 
 /// Shared axum state: where projects live and where browser errors go.
 #[derive(Clone)]
@@ -118,32 +122,21 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         Sessions::Database,
     );
     let projects = Router::new()
-        .route(
-            "/api/me",
-            get(account_api::me).patch(account_api::update_me),
-        )
-        .route(
-            "/api/me/tokens",
-            get(account_api::list_tokens).post(account_api::create_token),
-        )
-        .route(
-            "/api/me/tokens/{id}",
-            axum::routing::delete(account_api::revoke_token),
-        )
-        .route("/api/auth/logout", post(account_api::logout))
-        .route("/api/auth/link", post(account_api::use_link))
-        .route("/api/setup", post(account_api::setup))
-        .route("/api/admin/users", get(account_api::list_users))
-        .route(
-            "/api/admin/users/{handle}",
-            axum::routing::patch(account_api::update_user),
-        )
+        .merge(account_routes())
         .route("/api/projects", get(list_projects))
         .route(
             "/api/projects/{namespace}/{slug}",
             get(project_metadata)
-                .patch(rename_project)
+                .patch(update_project)
                 .delete(delete_project),
+        )
+        .route(
+            "/api/projects/{namespace}/{slug}/members",
+            get(list_members).put(set_member),
+        )
+        .route(
+            "/api/projects/{namespace}/{slug}/members/{handle}",
+            axum::routing::delete(remove_member),
         )
         .route(
             "/api/projects/{namespace}/{slug}/files",
@@ -190,6 +183,50 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .merge(mcp)
         .fallback(get(spa_fallback))
         .with_state(AppState { store, sentry })
+}
+
+/// The account, group and handle routes, which know who is calling (see
+/// [`account_api`] and [`group_api`]).
+fn account_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/me",
+            get(account_api::me).patch(account_api::update_me),
+        )
+        .route(
+            "/api/me/tokens",
+            get(account_api::list_tokens).post(account_api::create_token),
+        )
+        .route(
+            "/api/me/tokens/{id}",
+            axum::routing::delete(account_api::revoke_token),
+        )
+        .route("/api/auth/logout", post(account_api::logout))
+        .route("/api/auth/link", post(account_api::use_link))
+        .route("/api/setup", post(account_api::setup))
+        .route("/api/admin/users", get(account_api::list_users))
+        .route(
+            "/api/admin/users/{handle}",
+            axum::routing::patch(account_api::update_user),
+        )
+        .route(
+            "/api/groups",
+            get(group_api::my_groups).post(group_api::create_group),
+        )
+        .route(
+            "/api/groups/{handle}",
+            get(group_api::group).patch(group_api::update_group),
+        )
+        .route(
+            "/api/groups/{handle}/members",
+            axum::routing::put(group_api::set_group_member),
+        )
+        .route(
+            "/api/groups/{handle}/members/{user}",
+            axum::routing::delete(group_api::remove_group_member),
+        )
+        .route("/api/handles", get(group_api::search_handles))
+        .route("/api/handles/{handle}", get(group_api::handle))
 }
 
 /// Handles `GET /llms.txt`: the generated index for LLM clients.
@@ -289,9 +326,16 @@ fn address_of((namespace, slug): (String, String)) -> ProjectAddress {
     ProjectAddress::new(namespace, slug)
 }
 
+/// The account behind `caller`, whose role on a project reads are checked
+/// for; `None` for an anonymous visitor and in folder mode.
+fn viewer_of(caller: Option<&Caller>) -> Option<Actor> {
+    caller.and_then(Caller::actor)
+}
+
 /// A project as the API describes it: its address (`id`, also split into
-/// `namespace` and `slug`), display name and timestamps.
-fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
+/// `namespace` and `slug`), display name, timestamps, who may see it
+/// (`visibility`) and the caller's `role` on it.
+pub(crate) fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
     let mut project = Map::new();
     project.insert("id".to_owned(), json!(summary.address.to_string()));
     project.insert("namespace".to_owned(), json!(summary.address.namespace));
@@ -299,6 +343,8 @@ fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
     project.insert("name".to_owned(), json!(summary.name));
     project.insert("createdAt".to_owned(), json!(summary.created_at));
     project.insert("updatedAt".to_owned(), json!(summary.updated_at));
+    project.insert("visibility".to_owned(), json!(summary.visibility.as_str()));
+    project.insert("role".to_owned(), json!(summary.role.as_str()));
     project
 }
 
@@ -322,6 +368,11 @@ fn lock_fields(lock: Option<&LockInfo>, caller: Option<&Caller>) -> Map<String, 
     fields
 }
 
+/// A JSON refusal: `{ message }` with `status`.
+pub(crate) fn message_response(status: StatusCode, message: impl Into<String>) -> Response {
+    (status, Json(json!({ "message": message.into() }))).into_response()
+}
+
 /// A 409 refusal naming whoever holds `address`.
 fn locked_response(address: &ProjectAddress, holder: &str) -> Response {
     (
@@ -337,11 +388,11 @@ fn locked_response(address: &ProjectAddress, holder: &str) -> Response {
 
 /// A 409 refusal for an address a project in the trash holds: `exists`
 /// names the address and `inTrash` says why it is taken.
-fn trashed_response(address: &ProjectAddress) -> Response {
+fn trashed_response(address: &str) -> Response {
     (
         StatusCode::CONFLICT,
         Json(json!({
-            "exists": address.to_string(),
+            "exists": address,
             "inTrash": true,
             "message": format!("project `{address}` is in the trash: restore it or delete it for good first"),
         })),
@@ -350,7 +401,8 @@ fn trashed_response(address: &ProjectAddress) -> Response {
 }
 
 /// The answer for a project that could not be read: 404 when it does not
-/// exist, 500 (logged) when the storage failed.
+/// exist (or the caller may not see it), 500 (logged) when the storage
+/// failed.
 fn project_error_response(err: &storage::ProjectError) -> Response {
     match err {
         storage::ProjectError::Unknown(_) => {
@@ -363,17 +415,118 @@ fn project_error_response(err: &storage::ProjectError) -> Response {
     }
 }
 
-/// Handles `GET /api/projects`: every project the caller can see, with its
-/// lock state. Only metadata: files load one project at a time.
+/// A 308 to the API path of `moved` (plus `suffix`, such as `/files`):
+/// where a renamed or moved project lives now. `movedTo` names it.
+fn moved_response(moved: &ProjectAddress, suffix: &str) -> Response {
+    (
+        StatusCode::PERMANENT_REDIRECT,
+        [(header::LOCATION, format!("/api/projects/{moved}{suffix}"))],
+        Json(json!({
+            "movedTo": moved.to_string(),
+            "message": format!("the project moved to `{moved}`"),
+        })),
+    )
+        .into_response()
+}
+
+/// The answer for a project that could not be read at `address`: a 308 to
+/// its new address (plus `suffix`) when it was renamed or moved and
+/// `viewer` can see it there, the plain refusal otherwise.
+async fn unreadable_response(
+    state: &AppState,
+    address: &ProjectAddress,
+    viewer: Option<&Actor>,
+    suffix: &str,
+    err: &storage::ProjectError,
+) -> Response {
+    if matches!(err, storage::ProjectError::Unknown(_)) {
+        match state.store.moved_to(address, viewer).await {
+            Ok(Some(moved)) => return moved_response(&moved, suffix),
+            Ok(None) => {}
+            Err(err) => tracing::error!(?err, "failed to look up a moved project"),
+        }
+    }
+    project_error_response(err)
+}
+
+/// The answer for a failed management operation (visibility, members,
+/// transfers, handle renames).
+pub(crate) fn manage_error_response(err: ManageError) -> Response {
+    match err {
+        ManageError::Unknown(_) => error_response(StatusCode::NOT_FOUND, "unknown project"),
+        ManageError::UnknownHandle(_) => message_response(StatusCode::NOT_FOUND, err.to_string()),
+        ManageError::Forbidden(message) => message_response(StatusCode::FORBIDDEN, message),
+        ManageError::Invalid(message) => message_response(StatusCode::BAD_REQUEST, message),
+        ManageError::Exists(ref taken) => (
+            StatusCode::CONFLICT,
+            Json(json!({ "exists": taken, "message": err.to_string() })),
+        )
+            .into_response(),
+        ManageError::Trashed(address) => trashed_response(&address),
+        ManageError::Locked { ref holder } => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "lockedBy": holder,
+                "lockedByYou": false,
+                "message": err.to_string(),
+            })),
+        )
+            .into_response(),
+        ManageError::Unsupported => message_response(
+            StatusCode::NOT_FOUND,
+            "folder mode has no accounts, members or visibility",
+        ),
+        ManageError::Io(err) => {
+            tracing::error!(?err, "failed to manage a project");
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to manage the project",
+            )
+        }
+    }
+}
+
+/// Query of `GET /api/projects`.
+#[derive(Debug, Default, serde::Deserialize)]
+struct ListProjectsQuery {
+    /// Only the projects in this namespace.
+    namespace: Option<String>,
+    /// Only the projects whose name or address contains this, case ignored.
+    q: Option<String>,
+}
+
+/// Handles `GET /api/projects`: every project the caller can see (in one
+/// namespace with `?namespace=`, matching `?q=`), with its lock state. Only
+/// metadata: files load one project at a time.
 async fn list_projects(
     State(state): State<AppState>,
+    Query(query): Query<ListProjectsQuery>,
     caller: Option<Extension<Caller>>,
 ) -> Response {
     let caller = caller.map(|Extension(caller)| caller);
-    match state.store.list_projects().await {
+    let viewer = viewer_of(caller.as_ref());
+    let needle = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(str::to_lowercase);
+    match state.store.list_projects(viewer.as_ref()).await {
         Ok(projects) => {
             let projects: Vec<Value> = projects
                 .iter()
+                .filter(|summary| {
+                    query
+                        .namespace
+                        .as_ref()
+                        .is_none_or(|namespace| summary.address.namespace == *namespace)
+                })
+                .filter(|summary| {
+                    needle.as_ref().is_none_or(|needle| {
+                        summary.name.to_lowercase().contains(needle)
+                            || summary.address.to_string().contains(needle)
+                    })
+                })
                 .map(|summary| {
                     let mut project = project_json(summary);
                     project.extend(lock_fields(
@@ -393,7 +546,8 @@ async fn list_projects(
 }
 
 /// Handles `GET /api/projects/{namespace}/{slug}`: the project's metadata,
-/// version and lock state.
+/// version and lock state. A renamed or moved project answers 308 to its new
+/// address.
 async fn project_metadata(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -401,7 +555,8 @@ async fn project_metadata(
 ) -> Response {
     let address = address_of(path);
     let caller = caller.map(|Extension(caller)| caller);
-    match state.store.read_project(&address).await {
+    let viewer = viewer_of(caller.as_ref());
+    match state.store.read_project(&address, viewer.as_ref()).await {
         Ok(snapshot) => {
             let mut project = project_json(&snapshot.summary);
             project.insert("version".to_owned(), json!(snapshot.version));
@@ -411,21 +566,25 @@ async fn project_metadata(
             ));
             Json(Value::Object(project)).into_response()
         }
-        Err(storage::ProjectError::Unknown(_)) if in_trash(&state, &address).await => (
-            StatusCode::GONE,
-            Json(json!({
-                "inTrash": true,
-                "message": format!("project `{address}` is in the trash"),
-            })),
-        )
-            .into_response(),
-        Err(err) => project_error_response(&err),
+        Err(storage::ProjectError::Unknown(_))
+            if in_trash(&state, &address, viewer.as_ref()).await =>
+        {
+            (
+                StatusCode::GONE,
+                Json(json!({
+                    "inTrash": true,
+                    "message": format!("project `{address}` is in the trash"),
+                })),
+            )
+                .into_response()
+        }
+        Err(err) => unreadable_response(&state, &address, viewer.as_ref(), "", &err).await,
     }
 }
 
-/// Whether a project in the trash holds `address`.
-async fn in_trash(state: &AppState, address: &ProjectAddress) -> bool {
-    match state.store.trashed_projects().await {
+/// Whether a project in `viewer`'s trash holds `address`.
+async fn in_trash(state: &AppState, address: &ProjectAddress, viewer: Option<&Actor>) -> bool {
+    match state.store.trashed_projects(viewer).await {
         Ok(trashed) => trashed
             .iter()
             .any(|project| project.summary.address == *address),
@@ -438,13 +597,16 @@ async fn in_trash(state: &AppState, address: &ProjectAddress) -> bool {
 
 /// Handles `GET /api/projects/{namespace}/{slug}/files`: the project's whole
 /// tree with contents, in the shape `PUT` takes back (`path`, plus `content`
-/// for files), and the version a save names as its base.
+/// for files), and the version a save names as its base. A renamed or moved
+/// project answers 308 to its new address.
 async fn read_project_files(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
     let address = address_of(path);
-    match state.store.read_project(&address).await {
+    let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    match state.store.read_project(&address, viewer.as_ref()).await {
         Ok(snapshot) => {
             let files: Vec<Value> = snapshot
                 .files
@@ -468,7 +630,7 @@ async fn read_project_files(
             }))
             .into_response()
         }
-        Err(err) => project_error_response(&err),
+        Err(err) => unreadable_response(&state, &address, viewer.as_ref(), "/files", &err).await,
     }
 }
 
@@ -510,6 +672,8 @@ struct WriteFilesRequest {
 /// exist yet. The lock is taken first (free projects are auto-acquired;
 /// held-by-other is 409 naming the holder), then an optional base-version
 /// check, then the write — only this project's directory is ever touched.
+/// Saving needs the Editor role (403 otherwise), creating a project an
+/// address in the caller's namespace or a group they own.
 async fn write_project_files(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -550,9 +714,9 @@ async fn write_project_files(
             })),
         )
             .into_response(),
-        Err(storage::WriteProjectError::Trashed(_)) => trashed_response(&address),
+        Err(storage::WriteProjectError::Trashed(_)) => trashed_response(&address.to_string()),
         Err(storage::WriteProjectError::Forbidden(message)) => {
-            (StatusCode::FORBIDDEN, Json(json!({ "message": message }))).into_response()
+            message_response(StatusCode::FORBIDDEN, message)
         }
         Err(storage::WriteProjectError::Malformed(message)) => {
             (StatusCode::BAD_REQUEST, message).into_response()
@@ -564,42 +728,99 @@ async fn write_project_files(
     }
 }
 
-/// Body of `PATCH /api/projects/{namespace}/{slug}`.
+/// Body of `PATCH /api/projects/{namespace}/{slug}`: what changes, each
+/// part optional, applied in this order.
 #[derive(Debug, serde::Deserialize)]
-struct RenameRequest {
+struct UpdateProjectRequest {
+    /// Who may see the project besides its members: `private`, `internal`
+    /// or `public` (database mode).
+    visibility: Option<String>,
+    /// The namespace to move the project to: the caller's own or a group
+    /// they own (database mode).
+    namespace: Option<String>,
     /// The project's new display name; its address follows from it.
-    name: String,
+    name: Option<String>,
 }
 
-/// Handles `PATCH /api/projects/{namespace}/{slug}`: renames the project in
-/// place, which moves it to the address derived from the new name. Unlike a
-/// delete plus a create, everything the server keeps for the project moves
-/// along (in folder mode: the whole directory, hidden files included). The
-/// answer is the project under its new address.
-async fn rename_project(
+/// Handles `PATCH /api/projects/{namespace}/{slug}`: changes the project's
+/// visibility, moves it to another namespace, and renames it, in that
+/// order, answering with the project as it is after. Only its owners can.
+/// A rename moves the project to the address derived from the new name;
+/// unlike a delete plus a create, everything the server keeps for the
+/// project moves along (in folder mode: the whole directory, hidden files
+/// included). Its old address redirects to the new one (database mode).
+/// The parts are applied one by one, so a refused rename leaves an earlier
+/// visibility change or move in place.
+async fn update_project(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
     Extension(caller): Extension<Caller>,
-    payload: Result<Json<RenameRequest>, JsonRejection>,
+    payload: Result<Json<UpdateProjectRequest>, JsonRejection>,
 ) -> Response {
-    let address = address_of(path);
+    let mut address = address_of(path);
     let request = match json_body(payload) {
         Ok(request) => request,
         Err((status, message)) => return error_response(status, message),
     };
-    match state
-        .store
-        .rename_project(&address, &caller.holder(), &request.name)
-        .await
-    {
-        Ok(summary) => Json(Value::Object(project_json(&summary))).into_response(),
-        Err(storage::RenameProjectError::Unknown(_)) => {
+    if request.visibility.is_none() && request.namespace.is_none() && request.name.is_none() {
+        return message_response(
+            StatusCode::BAD_REQUEST,
+            "nothing to change: send `name`, `visibility` or `namespace`",
+        );
+    }
+    let holder = caller.holder();
+    let mut updated = None;
+    if let Some(visibility) = request.visibility {
+        let Some(visibility) = Visibility::parse(&visibility) else {
+            return message_response(
+                StatusCode::BAD_REQUEST,
+                "visibility must be `private`, `internal` or `public`",
+            );
+        };
+        match state
+            .store
+            .set_visibility(&address, &holder, visibility)
+            .await
+        {
+            Ok(summary) => updated = Some(summary),
+            Err(err) => return manage_error_response(err),
+        }
+    }
+    if let Some(namespace) = request.namespace {
+        match state
+            .store
+            .transfer_project(&address, &holder, &namespace)
+            .await
+        {
+            Ok(summary) => {
+                address = summary.address.clone();
+                updated = Some(summary);
+            }
+            Err(err) => return manage_error_response(err),
+        }
+    }
+    if let Some(name) = request.name {
+        match state.store.rename_project(&address, &holder, &name).await {
+            Ok(summary) => updated = Some(summary),
+            Err(err) => return rename_error_response(&address, err),
+        }
+    }
+    updated.map_or_else(
+        || message_response(StatusCode::BAD_REQUEST, "nothing to change"),
+        |summary| Json(Value::Object(project_json(&summary))).into_response(),
+    )
+}
+
+/// The answer for a refused rename of `address`.
+fn rename_error_response(address: &ProjectAddress, err: storage::RenameProjectError) -> Response {
+    match err {
+        storage::RenameProjectError::Unknown(_) => {
             error_response(StatusCode::NOT_FOUND, "unknown project")
         }
-        Err(err @ storage::RenameProjectError::InvalidName(_)) => {
+        err @ storage::RenameProjectError::InvalidName(_) => {
             (StatusCode::BAD_REQUEST, err.to_string()).into_response()
         }
-        Err(storage::RenameProjectError::Exists(slug)) => (
+        storage::RenameProjectError::Exists(slug) => (
             StatusCode::CONFLICT,
             Json(json!({
                 "exists": format!("{}/{slug}", address.namespace),
@@ -607,21 +828,24 @@ async fn rename_project(
             })),
         )
             .into_response(),
-        Err(storage::RenameProjectError::Trashed(slug)) => {
-            trashed_response(&ProjectAddress::new(address.namespace.clone(), slug))
+        storage::RenameProjectError::Trashed(slug) => {
+            trashed_response(&format!("{}/{slug}", address.namespace))
         }
-        Err(storage::RenameProjectError::Locked { holder }) => locked_response(&address, &holder),
-        Err(storage::RenameProjectError::Io(err)) => {
+        storage::RenameProjectError::Locked { holder } => locked_response(address, &holder),
+        storage::RenameProjectError::Forbidden(message) => {
+            message_response(StatusCode::FORBIDDEN, message)
+        }
+        storage::RenameProjectError::Io(err) => {
             tracing::error!(?err, "failed to rename project");
             error_response(StatusCode::INTERNAL_SERVER_ERROR, "failed to rename project")
         }
     }
 }
 
-/// Handles `DELETE /api/projects/{namespace}/{slug}`: removes the project.
-/// The lock is taken first (free projects are auto-acquired; held-by-other is
-/// 409 naming the holder), and freed after, so the address is immediately
-/// reusable.
+/// Handles `DELETE /api/projects/{namespace}/{slug}`: removes the project
+/// (to the trash in database mode). Only its owners can. The lock is taken
+/// first (free projects are auto-acquired; held-by-other is 409 naming the
+/// holder), and freed after, so the address is immediately reusable.
 async fn delete_project(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -634,6 +858,9 @@ async fn delete_project(
             error_response(StatusCode::NOT_FOUND, "unknown project")
         }
         Err(storage::DeleteProjectError::Locked { holder }) => locked_response(&address, &holder),
+        Err(storage::DeleteProjectError::Forbidden(message)) => {
+            message_response(StatusCode::FORBIDDEN, message)
+        }
         Err(storage::DeleteProjectError::Io(err)) => {
             tracing::error!(?err, "failed to delete project");
             error_response(
@@ -644,11 +871,115 @@ async fn delete_project(
     }
 }
 
-/// Handles `GET /api/trash`: the projects in the trash, most recently
-/// deleted first, each with its `deletedAt`. Only database mode has a trash;
-/// folder mode deletes for good, so its list is always empty.
-async fn list_trash(State(state): State<AppState>) -> Response {
-    match state.store.trashed_projects().await {
+/// A person or group a project grants a role to, as the API shows them.
+fn member_json(member: &ProjectMember) -> Value {
+    json!({
+        "kind": member.kind.as_str(),
+        "handle": member.handle,
+        "displayName": member.display_name,
+        "role": member.role.as_str(),
+        "deactivated": member.deactivated,
+    })
+}
+
+/// The members of `address` as `viewer` sees them: `{ members }`.
+async fn members_response(
+    state: &AppState,
+    address: &ProjectAddress,
+    viewer: Option<&Actor>,
+) -> Response {
+    match state.store.members(address, viewer).await {
+        Ok(members) => {
+            let members: Vec<Value> = members.iter().map(member_json).collect();
+            Json(json!({ "members": members })).into_response()
+        }
+        Err(err) => manage_error_response(err),
+    }
+}
+
+/// Handles `GET /api/projects/{namespace}/{slug}/members`: the people and
+/// groups the project grants roles to, owners first. Only its owners see
+/// them (database mode).
+async fn list_members(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let address = address_of(path);
+    let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    members_response(&state, &address, viewer.as_ref()).await
+}
+
+/// Body of `PUT /api/projects/{namespace}/{slug}/members`.
+#[derive(Debug, serde::Deserialize)]
+struct MemberRequest {
+    /// The user or group to grant the role to.
+    handle: String,
+    /// `viewer`, `editor` or `owner`.
+    role: String,
+}
+
+/// Handles `PUT /api/projects/{namespace}/{slug}/members`: grants a user or
+/// group a role on the project, or changes theirs, and answers with the
+/// members. Only the project's owners can.
+async fn set_member(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
+    payload: Result<Json<MemberRequest>, JsonRejection>,
+) -> Response {
+    let address = address_of(path);
+    let request = match json_body(payload) {
+        Ok(request) => request,
+        Err((status, message)) => return error_response(status, message),
+    };
+    let Some(role) = Role::parse(&request.role) else {
+        return message_response(
+            StatusCode::BAD_REQUEST,
+            "role must be `viewer`, `editor` or `owner`",
+        );
+    };
+    let holder = caller.holder();
+    match state
+        .store
+        .set_member(&address, &holder, &request.handle, role)
+        .await
+    {
+        Ok(()) => members_response(&state, &address, holder.actor.as_ref()).await,
+        Err(err) => manage_error_response(err),
+    }
+}
+
+/// Handles `DELETE /api/projects/{namespace}/{slug}/members/{handle}`: takes
+/// back what the project grants the user or group. Only the project's
+/// owners can. 404 when it granted them nothing.
+async fn remove_member(
+    State(state): State<AppState>,
+    Path((namespace, slug, handle)): Path<(String, String, String)>,
+    Extension(caller): Extension<Caller>,
+) -> Response {
+    let address = ProjectAddress::new(namespace, slug);
+    match state
+        .store
+        .remove_member(&address, &caller.holder(), &handle)
+        .await
+    {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => message_response(
+            StatusCode::NOT_FOUND,
+            format!("`{address}` grants `{handle}` no role"),
+        ),
+        Err(err) => manage_error_response(err),
+    }
+}
+
+/// Handles `GET /api/trash`: the caller's projects in the trash (those they
+/// own), most recently deleted first, each with its `deletedAt`. Only
+/// database mode has a trash; folder mode deletes for good, so its list is
+/// always empty.
+async fn list_trash(State(state): State<AppState>, caller: Option<Extension<Caller>>) -> Response {
+    let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    match state.store.trashed_projects(viewer.as_ref()).await {
         Ok(trashed) => {
             let projects: Vec<Value> = trashed
                 .iter()
@@ -672,13 +1003,15 @@ async fn list_trash(State(state): State<AppState>) -> Response {
 
 /// Handles `POST /api/trash/{namespace}/{slug}/restore`: takes the project
 /// out of the trash, as it was when it was deleted, and answers with it. 404
-/// when no project in the trash has this address.
+/// when no project in the caller's trash has this address.
 async fn restore_project(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
     let address = address_of(path);
-    match state.store.restore_project(&address).await {
+    let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    match state.store.restore_project(&address, viewer.as_ref()).await {
         Ok(summary) => Json(Value::Object(project_json(&summary))).into_response(),
         Err(err) => project_error_response(&err),
     }
@@ -686,13 +1019,15 @@ async fn restore_project(
 
 /// Handles `DELETE /api/trash/{namespace}/{slug}`: deletes the project in
 /// the trash for good, with its history, which frees its address. 404 when
-/// no project in the trash has this address.
+/// no project in the caller's trash has this address.
 async fn purge_project(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
     let address = address_of(path);
-    match state.store.purge_project(&address).await {
+    let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    match state.store.purge_project(&address, viewer.as_ref()).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => project_error_response(&err),
     }
@@ -705,11 +1040,12 @@ fn lock_expiry_response(expires_at: std::time::SystemTime) -> Value {
     )))
 }
 
-/// Handles `GET /api/projects/{namespace}/{slug}/state`: the project's short
-/// content-hash version plus who holds its lock, if anyone, and whether that
-/// is the calling tab. Watchers poll this to follow the editor; edits made
-/// outside the web app (git, a text editor on the data dir) show up as a
-/// version change.
+/// Handles `GET /api/projects/{namespace}/{slug}/state`: the project's
+/// address (`id`), the caller's `role` on it and its short version, plus who
+/// holds its lock, if anyone, and whether that is the calling tab. Watchers poll this to follow the
+/// editor; edits made outside the web app (git, a text editor on the data
+/// dir) show up as a version change. A renamed or moved project answers 308
+/// to its new address, whose `id` tells the watcher where it went.
 async fn project_state(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -717,11 +1053,24 @@ async fn project_state(
 ) -> Response {
     let address = address_of(path);
     let caller = caller.map(|Extension(caller)| caller);
-    let version = match state.store.project_version(&address).await {
-        Ok(version) => version,
-        Err(err) => return project_error_response(&err),
+    let viewer = viewer_of(caller.as_ref());
+    let read = match state.store.project(&address, viewer.as_ref()).await {
+        Ok(summary) => state
+            .store
+            .project_version(&address, viewer.as_ref())
+            .await
+            .map(|version| (summary, version)),
+        Err(err) => Err(err),
+    };
+    let (summary, version) = match read {
+        Ok(read) => read,
+        Err(err) => {
+            return unreadable_response(&state, &address, viewer.as_ref(), "/state", &err).await;
+        }
     };
     let mut body = Map::new();
+    body.insert("id".to_owned(), json!(address.to_string()));
+    body.insert("role".to_owned(), json!(summary.role.as_str()));
     body.insert("version".to_owned(), Value::String(version));
     body.extend(lock_fields(
         state.store.lock_info(&address).as_ref(),
@@ -731,7 +1080,8 @@ async fn project_state(
 }
 
 /// The answer to a lock or heartbeat request: the lock and the version when
-/// the caller holds the project, 409 naming the holder otherwise.
+/// the caller holds the project, 409 naming the holder otherwise, 403 when
+/// the caller may view the project but not edit it.
 fn lock_outcome_response(
     address: &ProjectAddress,
     caller: Option<&Caller>,
@@ -755,14 +1105,15 @@ fn lock_outcome_response(
             })),
         )
             .into_response(),
+        LockOutcome::Forbidden(message) => message_response(StatusCode::FORBIDDEN, message),
     }
 }
 
 /// Handles `POST /api/projects/{namespace}/{slug}/lock`: takes (or renews)
 /// the project's lock for the calling tab. Held by someone else, the edit is
-/// refused with 409 naming the holder. Successes also carry the project's
-/// current version, so the new holder can chain its first write without
-/// another round trip (0004.2).
+/// refused with 409 naming the holder; only Editors may take it (403).
+/// Successes also carry the project's current version, so the new holder
+/// can chain its first write without another round trip (0004.2).
 async fn acquire_lock(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -786,7 +1137,7 @@ async fn heartbeat_lock(
     let address = address_of(path);
     let Some(Extension(caller)) = caller else {
         // Without a session nothing can be held.
-        return match state.store.project(&address).await {
+        return match state.store.project(&address, None).await {
             Ok(_) => lock_outcome_response(
                 &address,
                 None,
@@ -1439,6 +1790,350 @@ mod tests {
         assert_eq!(body_json(polled).await["version"], json!("2"));
     }
 
+    /// The `PUT …/files` body of a project holding an empty `main.hcl`.
+    fn empty_project() -> Value {
+        json!({ "files": [{ "path": "main.hcl", "content": "" }] })
+    }
+
+    #[tokio::test]
+    async fn visibility_decides_who_sees_a_project_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let mut bob = Tab::new(&app, "bob");
+        let handle = alice.handle().await;
+        bob.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        let files = format!("{project}/files");
+        let saved = alice.send("PUT", &files, Some(&empty_project())).await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        alice
+            .send("POST", &format!("{project}/release"), None)
+            .await;
+
+        // New projects are public: anyone reads them, only owners edit.
+        let read = body_json(anonymous_get(&app, &project).await).await;
+        assert_eq!(read["visibility"], json!("public"));
+        assert_eq!(read["role"], json!("viewer"));
+        let mine = body_json(alice.send("GET", &project, None).await).await;
+        assert_eq!(mine["role"], json!("owner"));
+        let lock = bob.send("POST", &format!("{project}/lock"), None).await;
+        assert_eq!(lock.status(), StatusCode::FORBIDDEN);
+        assert!(
+            body_json(lock).await["message"]
+                .as_str()
+                .unwrap()
+                .contains("Editor role")
+        );
+        let save = bob.send("PUT", &files, Some(&empty_project())).await;
+        assert_eq!(save.status(), StatusCode::FORBIDDEN);
+
+        // Internal: every signed-in account, guests included.
+        let changed = alice
+            .send(
+                "PATCH",
+                &project,
+                Some(&json!({ "visibility": "internal" })),
+            )
+            .await;
+        assert_eq!(body_json(changed).await["visibility"], json!("internal"));
+        assert_eq!(
+            anonymous_get(&app, &project).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        let listed = body_json(anonymous_get(&app, "/api/projects").await).await;
+        assert_eq!(listed["projects"], json!([]));
+        assert_eq!(
+            bob.send("GET", &project, None).await.status(),
+            StatusCode::OK
+        );
+
+        // Private: only the people and groups it grants a role.
+        alice
+            .send("PATCH", &project, Some(&json!({ "visibility": "private" })))
+            .await;
+        for uri in [project.clone(), files.clone(), format!("{project}/state")] {
+            let hidden = bob.send("GET", &uri, None).await;
+            assert_eq!(hidden.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+        let listed = body_json(bob.send("GET", "/api/projects", None).await).await;
+        assert_eq!(listed["projects"], json!([]));
+        let invalid = alice
+            .send("PATCH", &project, Some(&json!({ "visibility": "secret" })))
+            .await;
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn owners_grant_roles_on_their_projects_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let mut bob = Tab::new(&app, "bob");
+        let handle = alice.handle().await;
+        let bobs_handle = bob.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        alice
+            .send("PUT", &format!("{project}/files"), Some(&empty_project()))
+            .await;
+        alice
+            .send("POST", &format!("{project}/release"), None)
+            .await;
+        alice
+            .send("PATCH", &project, Some(&json!({ "visibility": "private" })))
+            .await;
+
+        let members = format!("{project}/members");
+        let granted = alice
+            .send(
+                "PUT",
+                &members,
+                Some(&json!({ "handle": bobs_handle, "role": "editor" })),
+            )
+            .await;
+        assert_eq!(granted.status(), StatusCode::OK);
+        let granted = body_json(granted).await;
+        assert_eq!(granted["members"][0]["handle"], json!(bobs_handle));
+        assert_eq!(granted["members"][0]["kind"], json!("user"));
+        assert_eq!(granted["members"][0]["role"], json!("editor"));
+        let seen = body_json(bob.send("GET", &project, None).await).await;
+        assert_eq!(seen["role"], json!("editor"));
+        let lock = bob.send("POST", &format!("{project}/lock"), None).await;
+        assert_eq!(lock.status(), StatusCode::OK);
+        bob.send("POST", &format!("{project}/release"), None).await;
+
+        // Editors edit, but managing is for owners.
+        let managed = bob
+            .send("PATCH", &project, Some(&json!({ "visibility": "public" })))
+            .await;
+        assert_eq!(managed.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            bob.send("GET", &members, None).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        let unknown = alice
+            .send(
+                "PUT",
+                &members,
+                Some(&json!({ "handle": "nobody", "role": "viewer" })),
+            )
+            .await;
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+
+        let removed = alice
+            .send("DELETE", &format!("{members}/{bobs_handle}"), None)
+            .await;
+        assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            bob.send("GET", &project, None).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn renamed_projects_and_handles_redirect_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let handle = alice.handle().await;
+        let drone = format!("/api/projects/{handle}/drone");
+        alice
+            .send("PUT", &format!("{drone}/files"), Some(&empty_project()))
+            .await;
+        let renamed = alice
+            .send("PATCH", &drone, Some(&json!({ "name": "Quad" })))
+            .await;
+        assert_eq!(
+            body_json(renamed).await["id"],
+            json!(format!("{handle}/quad"))
+        );
+
+        for suffix in ["", "/files", "/state"] {
+            let moved = anonymous_get(&app, &format!("{drone}{suffix}")).await;
+            assert_eq!(moved.status(), StatusCode::PERMANENT_REDIRECT, "{suffix}");
+            assert_eq!(
+                moved.headers()[header::LOCATION],
+                format!("/api/projects/{handle}/quad{suffix}")
+            );
+            assert_eq!(
+                body_json(moved).await["movedTo"],
+                json!(format!("{handle}/quad"))
+            );
+        }
+
+        // A new handle takes the namespace's projects along.
+        let me = alice
+            .send("PATCH", "/api/me", Some(&json!({ "handle": "ada" })))
+            .await;
+        assert_eq!(me.status(), StatusCode::OK);
+        assert_eq!(body_json(me).await["user"]["handle"], json!("ada"));
+        let moved = anonymous_get(&app, &drone).await;
+        assert_eq!(moved.headers()[header::LOCATION], "/api/projects/ada/quad");
+        let state = body_json(anonymous_get(&app, "/api/projects/ada/quad/state").await).await;
+        assert_eq!(state["id"], json!("ada/quad"));
+        assert_eq!(state["role"], json!("viewer"));
+
+        let mut bob = Tab::new(&app, "bob");
+        bob.handle().await;
+        let taken = bob
+            .send("PATCH", "/api/me", Some(&json!({ "handle": "ada" })))
+            .await;
+        assert_eq!(taken.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn groups_hold_projects_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let mut bob = Tab::new(&app, "bob");
+        let handle = alice.handle().await;
+        let bobs_handle = bob.handle().await;
+
+        let created = alice
+            .send(
+                "POST",
+                "/api/groups",
+                Some(&json!({ "handle": "crew", "displayName": "The Crew" })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created = body_json(created).await;
+        assert_eq!(created["yourRole"], json!("owner"));
+        assert_eq!(created["defaultRole"], json!("editor"));
+        let again = bob
+            .send("POST", "/api/groups", Some(&json!({ "handle": "crew" })))
+            .await;
+        assert_eq!(again.status(), StatusCode::CONFLICT);
+        let added = alice
+            .send(
+                "PUT",
+                "/api/groups/crew/members",
+                Some(&json!({ "handle": bobs_handle, "role": "member" })),
+            )
+            .await;
+        assert_eq!(added.status(), StatusCode::OK);
+        assert_eq!(
+            body_json(added).await["members"].as_array().unwrap().len(),
+            2
+        );
+
+        // Group owners create the group's projects; members edit them.
+        let rover = "/api/projects/crew/rover";
+        let saved = alice
+            .send("PUT", &format!("{rover}/files"), Some(&empty_project()))
+            .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        alice.send("POST", &format!("{rover}/release"), None).await;
+        let refused = bob
+            .send(
+                "PUT",
+                "/api/projects/crew/other/files",
+                Some(&empty_project()),
+            )
+            .await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        alice
+            .send("PATCH", rover, Some(&json!({ "visibility": "private" })))
+            .await;
+        let seen = body_json(bob.send("GET", rover, None).await).await;
+        assert_eq!(seen["role"], json!("editor"));
+        let listed = body_json(bob.send("GET", "/api/projects?namespace=crew", None).await).await;
+        assert_eq!(listed["projects"].as_array().unwrap().len(), 1);
+
+        let groups = body_json(bob.send("GET", "/api/groups", None).await).await;
+        assert_eq!(groups["groups"][0]["handle"], json!("crew"));
+        assert_eq!(groups["groups"][0]["yourRole"], json!("member"));
+        let outside = body_json(anonymous_get(&app, "/api/groups/crew").await).await;
+        assert_eq!(outside["displayName"], json!("The Crew"));
+        assert!(outside.get("members").is_none());
+        let inside = body_json(bob.send("GET", "/api/groups/crew", None).await).await;
+        assert_eq!(inside["members"].as_array().unwrap().len(), 2);
+
+        // Only owners change the group; the last owner stays.
+        let lowered = bob
+            .send(
+                "PATCH",
+                "/api/groups/crew",
+                Some(&json!({ "defaultRole": "viewer" })),
+            )
+            .await;
+        assert_eq!(lowered.status(), StatusCode::FORBIDDEN);
+        let lowered = alice
+            .send(
+                "PATCH",
+                "/api/groups/crew",
+                Some(&json!({ "defaultRole": "viewer" })),
+            )
+            .await;
+        assert_eq!(body_json(lowered).await["defaultRole"], json!("viewer"));
+        let seen = body_json(bob.send("GET", rover, None).await).await;
+        assert_eq!(seen["role"], json!("viewer"));
+        let last = alice
+            .send(
+                "DELETE",
+                &format!("/api/groups/crew/members/{handle}"),
+                None,
+            )
+            .await;
+        assert_eq!(last.status(), StatusCode::CONFLICT);
+        let left = bob
+            .send(
+                "DELETE",
+                &format!("/api/groups/crew/members/{bobs_handle}"),
+                None,
+            )
+            .await;
+        assert_eq!(left.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            bob.send("GET", rover, None).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn projects_move_between_namespaces_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let handle = alice.handle().await;
+        alice
+            .send("POST", "/api/groups", Some(&json!({ "handle": "crew" })))
+            .await;
+        let rover = "/api/projects/crew/rover";
+        alice
+            .send("PUT", &format!("{rover}/files"), Some(&empty_project()))
+            .await;
+        alice.send("POST", &format!("{rover}/release"), None).await;
+        let found = body_json(anonymous_get(&app, "/api/handles?q=CR").await).await;
+        assert_eq!(found["handles"][0]["kind"], json!("group"));
+        let named = body_json(anonymous_get(&app, &format!("/api/handles/{handle}")).await).await;
+        assert_eq!(named["kind"], json!("user"));
+
+        // Projects move between namespaces, and so do group handles.
+        let drone = format!("/api/projects/{handle}/drone");
+        alice
+            .send("PUT", &format!("{drone}/files"), Some(&empty_project()))
+            .await;
+        alice.send("POST", &format!("{drone}/release"), None).await;
+        let moved = alice
+            .send("PATCH", &drone, Some(&json!({ "namespace": "crew" })))
+            .await;
+        assert_eq!(body_json(moved).await["id"], json!("crew/drone"));
+        let renamed = alice
+            .send(
+                "PATCH",
+                "/api/groups/crew",
+                Some(&json!({ "handle": "team" })),
+            )
+            .await;
+        assert_eq!(body_json(renamed).await["handle"], json!("team"));
+        let old = anonymous_get(&app, &drone).await;
+        assert_eq!(old.headers()[header::LOCATION], "/api/projects/team/drone");
+        let old = alice.send("GET", rover, None).await;
+        assert_eq!(old.headers()[header::LOCATION], "/api/projects/team/rover");
+    }
+
     #[tokio::test]
     async fn deleted_projects_can_be_restored_from_the_trash() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1456,9 +2151,12 @@ mod tests {
         assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
         let listed = body_json(anonymous_get(&app, "/api/projects").await).await;
         assert_eq!(listed["projects"], json!([]));
-        let gone = anonymous_get(&app, &project).await;
+        // Its owners learn it is in the trash; to everyone else it is gone.
+        let gone = alice.send("GET", &project, None).await;
         assert_eq!(gone.status(), StatusCode::GONE);
         assert_eq!(body_json(gone).await["inTrash"], json!(true));
+        let unknown = anonymous_get(&app, &project).await;
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
 
         // The address stays reserved while the project is in the trash.
         let taken = alice
@@ -1474,8 +2172,10 @@ mod tests {
             })
         );
 
-        let trash = body_json(anonymous_get(&app, "/api/trash").await).await;
+        let trash = body_json(alice.send("GET", "/api/trash", None).await).await;
         assert_eq!(trash["projects"][0]["id"], json!(id));
+        let others = body_json(anonymous_get(&app, "/api/trash").await).await;
+        assert_eq!(others["projects"], json!([]));
         assert!(trash["projects"][0]["deletedAt"].is_string());
 
         let restored = alice

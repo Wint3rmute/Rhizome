@@ -116,14 +116,21 @@ impl Caller {
         Holder {
             id,
             name: self.name.clone(),
-            actor: self.account.as_ref().map(|account| Actor {
-                user_id: account.user.id,
-                handle: account.user.handle.clone(),
-                session_id: Some(account.session_id),
-                token_id: None,
-                client: None,
-            }),
+            actor: self.actor(),
         }
+    }
+
+    /// The account and session behind the request, in database mode: who
+    /// reads are checked for.
+    #[must_use]
+    pub fn actor(&self) -> Option<Actor> {
+        self.account.as_ref().map(|account| Actor {
+            user_id: account.user.id,
+            handle: account.user.handle.clone(),
+            session_id: Some(account.session_id),
+            token_id: None,
+            client: None,
+        })
     }
 
     /// The signed-in account, in database mode.

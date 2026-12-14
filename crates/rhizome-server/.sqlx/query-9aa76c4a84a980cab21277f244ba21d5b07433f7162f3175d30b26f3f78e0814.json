@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at\n             FROM projects WHERE namespace = ? AND slug = ?",
+  "query": "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,\n                    visibility\n             FROM projects WHERE deleted_at IS NULL ORDER BY namespace, slug",
   "describe": {
     "columns": [
       {
@@ -90,10 +90,21 @@
             "name": "deleted_at"
           }
         }
+      },
+      {
+        "name": "visibility",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "visibility"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 0
     },
     "nullable": [
       false,
@@ -103,8 +114,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "e9b4efaae00306d5ecee532f361834d4b468da3537bd31f6da159303f1cd855f"
+  "hash": "9aa76c4a84a980cab21277f244ba21d5b07433f7162f3175d30b26f3f78e0814"
 }

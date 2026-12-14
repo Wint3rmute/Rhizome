@@ -92,7 +92,11 @@ mod tests {
             [
                 "access_tokens",
                 "blobs",
+                "group_members",
+                "groups",
                 "identities",
+                "project_members",
+                "project_redirects",
                 "projects",
                 "revision_files",
                 "revisions",

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO project_redirects (namespace, slug, project_id, created_at)\n             VALUES (?, ?, ?, ?)\n             ON CONFLICT (namespace, slug) DO UPDATE\n             SET project_id = excluded.project_id, created_at = excluded.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "5db79abe4adafa4be4aad95f8b3428d6a0db0983eec3183bfeb9fc1d7cb28c0b"
+}

@@ -16,6 +16,10 @@
 //! A deactivated account cannot sign in: its sessions, access tokens and
 //! sign-in links stop working at once. Nothing is erased, and an admin can
 //! reactivate it.
+//!
+//! Groups (task 0007.4) share the namespace of handles with users: a handle
+//! names one user or one group. A group has owners, who manage it and own
+//! its projects, and members, who get the group's default role on them.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -23,6 +27,7 @@ use std::time::{Duration, SystemTime};
 use sha2::{Digest as _, Sha256};
 use sqlx::SqlitePool;
 
+use crate::access::{AccessContext, GroupRole, Person, Role};
 use crate::sessions::{SESSION_IDLE_TIMEOUT, random_hex};
 use crate::storage;
 
@@ -85,6 +90,59 @@ impl User {
     #[must_use]
     pub const fn is_active(&self) -> bool {
         self.deactivated_at.is_none()
+    }
+}
+
+/// A group: a namespace several people share. Groups do not nest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    /// The row id other tables point at; never shown in URLs.
+    pub id: i64,
+    /// Used in URLs, like a user's handle.
+    pub handle: String,
+    /// The name shown to everyone.
+    pub display_name: String,
+    /// The role members get on the group's projects: Editor or Viewer.
+    pub default_role: Role,
+    /// When the group was created, RFC 3339.
+    pub created_at: String,
+}
+
+/// A person in a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupMember {
+    /// The person.
+    pub user: User,
+    /// Their role in the group.
+    pub role: GroupRole,
+}
+
+/// What a handle names: a user or a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Namespace {
+    /// A person's namespace.
+    User(User),
+    /// A group's namespace.
+    Group(Group),
+}
+
+impl Namespace {
+    /// The handle.
+    #[must_use]
+    pub fn handle(&self) -> &str {
+        match self {
+            Self::User(user) => &user.handle,
+            Self::Group(group) => &group.handle,
+        }
+    }
+
+    /// The name shown.
+    #[must_use]
+    pub fn display_name(&self) -> &str {
+        match self {
+            Self::User(user) => &user.display_name,
+            Self::Group(group) => &group.display_name,
+        }
     }
 }
 
@@ -204,6 +262,18 @@ pub enum AccountError {
     /// No account has the handle.
     #[error("no account has the handle `{0}`")]
     UnknownUser(String),
+    /// No group has the handle.
+    #[error("no group has the handle `{0}`")]
+    UnknownGroup(String),
+    /// Neither a user nor a group has the handle.
+    #[error("no user or group has the handle `{0}`")]
+    UnknownHandle(String),
+    /// The change would leave a group without an owner.
+    #[error("a group needs at least one owner: make someone else an owner first")]
+    LastOwner,
+    /// A group's default role must be `viewer` or `editor`.
+    #[error("a group's default role must be `viewer` or `editor`")]
+    InvalidDefaultRole,
     /// The database failed.
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -347,10 +417,61 @@ pub fn clean_name(name: &str) -> Result<String, AccountError> {
     Ok(trimmed.chars().take(MAX_NAME_CHARS).collect())
 }
 
-/// Whether `err` is a violation of a `UNIQUE` constraint.
-fn is_unique_violation(err: &sqlx::Error) -> bool {
+/// Whether `err` says a handle is taken: a `UNIQUE` violation, or the
+/// trigger that keeps users' and groups' handles apart (migration 0003).
+pub(crate) fn is_unique_violation(err: &sqlx::Error) -> bool {
     err.as_database_error()
-        .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
+        .is_some_and(|err| err.is_unique_violation() || err.message().contains(HANDLE_TAKEN))
+}
+
+/// The message of the triggers that keep users' and groups' handles apart.
+const HANDLE_TAKEN: &str = "handle taken";
+
+/// Refuses, inside `tx`, a change that would leave group `group_id` without
+/// an owner: demoting or removing `user_id` when they are its only owner.
+async fn refuse_last_owner(
+    tx: &mut sqlx::SqliteConnection,
+    group_id: i64,
+    user_id: i64,
+) -> Result<(), AccountError> {
+    let owners = sqlx::query!(
+        "SELECT user_id FROM group_members WHERE group_id = ? AND role = 'owner'",
+        group_id,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if owners.len() == 1 && owners.iter().all(|owner| owner.user_id == user_id) {
+        return Err(AccountError::LastOwner);
+    }
+    Ok(())
+}
+
+/// One row of `groups`, as the queries read it.
+#[derive(Debug)]
+struct GroupRow {
+    /// See [`Group::id`].
+    id: i64,
+    /// See [`Group::handle`].
+    handle: String,
+    /// See [`Group::display_name`].
+    display_name: String,
+    /// See [`Group::default_role`].
+    default_role: String,
+    /// See [`Group::created_at`].
+    created_at: String,
+}
+
+impl From<GroupRow> for Group {
+    fn from(row: GroupRow) -> Self {
+        Self {
+            id: row.id,
+            handle: row.handle,
+            display_name: row.display_name,
+            // The schema allows only `viewer` and `editor`.
+            default_role: Role::parse(&row.default_role).unwrap_or(Role::Viewer),
+            created_at: row.created_at,
+        }
+    }
 }
 
 /// Accounts, sessions, access tokens and sign-in links in the database, plus
@@ -921,6 +1042,367 @@ impl Accounts {
             return Ok(None);
         };
         Ok(self.user(user_id).await?.filter(User::is_active))
+    }
+
+    // ── Groups ──────────────────────────────────────────────────────────
+
+    /// Creates a group with `handle`, owned by `owner`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid, reserved or taken handle (a user's
+    /// or a group's), a blank name or a database failure.
+    pub async fn create_group(
+        &self,
+        owner: &User,
+        handle: &str,
+        display_name: &str,
+    ) -> Result<Group, AccountError> {
+        check_handle(handle)?;
+        let display_name = clean_name(display_name)?;
+        let now = stamp(SystemTime::now());
+        let mut tx = self.pool.begin().await?;
+        let inserted = sqlx::query_as!(
+            GroupRow,
+            "INSERT INTO groups (handle, display_name, created_at) VALUES (?, ?, ?)
+             RETURNING id, handle, display_name, default_role, created_at",
+            handle,
+            display_name,
+            now,
+        )
+        .fetch_one(&mut *tx)
+        .await;
+        let group = match inserted {
+            Ok(row) => Group::from(row),
+            Err(err) if is_unique_violation(&err) => {
+                return Err(AccountError::Taken(handle.to_owned()));
+            }
+            Err(err) => return Err(err.into()),
+        };
+        let role = GroupRole::Owner.as_str();
+        sqlx::query!(
+            "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
+            group.id,
+            owner.id,
+            role,
+            now,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(group)
+    }
+
+    /// The group with `handle`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn group(&self, handle: &str) -> Result<Option<Group>, AccountError> {
+        let row = sqlx::query_as!(
+            GroupRow,
+            "SELECT id, handle, display_name, default_role, created_at FROM groups WHERE handle = ?",
+            handle,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(Group::from))
+    }
+
+    /// The groups `user_id` belongs to, with their role in each, by handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn groups_of(&self, user_id: i64) -> Result<Vec<(Group, GroupRole)>, AccountError> {
+        let rows = sqlx::query!(
+            "SELECT g.id, g.handle, g.display_name, g.default_role, g.created_at, gm.role
+             FROM group_members gm JOIN groups g ON g.id = gm.group_id
+             WHERE gm.user_id = ? ORDER BY g.handle",
+            user_id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let group = Group::from(GroupRow {
+                    id: row.id,
+                    handle: row.handle,
+                    display_name: row.display_name,
+                    default_role: row.default_role,
+                    created_at: row.created_at,
+                });
+                (
+                    group,
+                    GroupRole::parse(&row.role).unwrap_or(GroupRole::Member),
+                )
+            })
+            .collect())
+    }
+
+    /// The people in `group`: owners first, then by handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn group_members(&self, group: &Group) -> Result<Vec<GroupMember>, AccountError> {
+        let rows = sqlx::query!(
+            r#"SELECT u.id, u.handle, u.display_name, u.email, u.is_admin AS "is_admin: bool",
+                      u.is_guest AS "is_guest: bool", u.created_at, u.deactivated_at, gm.role
+               FROM group_members gm JOIN users u ON u.id = gm.user_id
+               WHERE gm.group_id = ?
+               ORDER BY gm.role = 'owner' DESC, u.handle"#,
+            group.id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| GroupMember {
+                role: GroupRole::parse(&row.role).unwrap_or(GroupRole::Member),
+                user: User::from(UserRow {
+                    id: row.id,
+                    handle: row.handle,
+                    display_name: row.display_name,
+                    email: row.email,
+                    is_admin: row.is_admin,
+                    is_guest: row.is_guest,
+                    created_at: row.created_at,
+                    deactivated_at: row.deactivated_at,
+                }),
+            })
+            .collect())
+    }
+
+    /// `user_id`'s role in `group`, if they belong to it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn group_role(
+        &self,
+        group: &Group,
+        user_id: i64,
+    ) -> Result<Option<GroupRole>, AccountError> {
+        let role = sqlx::query_scalar!(
+            "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?",
+            group.id,
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(role.as_deref().and_then(GroupRole::parse))
+    }
+
+    /// Adds `user` to `group` with `role`, or changes their role.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccountError::LastOwner`] when this would demote the
+    /// group's only owner, or an error when the database fails.
+    pub async fn set_group_member(
+        &self,
+        group: &Group,
+        user: &User,
+        role: GroupRole,
+    ) -> Result<(), AccountError> {
+        let mut tx = self.pool.begin().await?;
+        if role != GroupRole::Owner {
+            refuse_last_owner(&mut tx, group.id, user.id).await?;
+        }
+        let now = stamp(SystemTime::now());
+        let name = role.as_str();
+        sqlx::query!(
+            "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (group_id, user_id) DO UPDATE SET role = excluded.role",
+            group.id,
+            user.id,
+            name,
+            now,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Takes `user` out of `group`; `false` when they were not in it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccountError::LastOwner`] for the group's only owner, or an
+    /// error when the database fails.
+    pub async fn remove_group_member(
+        &self,
+        group: &Group,
+        user: &User,
+    ) -> Result<bool, AccountError> {
+        let mut tx = self.pool.begin().await?;
+        refuse_last_owner(&mut tx, group.id, user.id).await?;
+        let removed = sqlx::query!(
+            "DELETE FROM group_members WHERE group_id = ? AND user_id = ?",
+            group.id,
+            user.id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(removed.rows_affected() > 0)
+    }
+
+    /// Changes `group`'s display name and the role its members get.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a blank name, an Owner default role or a
+    /// database failure.
+    pub async fn update_group(
+        &self,
+        group: &Group,
+        display_name: Option<&str>,
+        default_role: Option<Role>,
+    ) -> Result<Group, AccountError> {
+        if default_role == Some(Role::Owner) {
+            return Err(AccountError::InvalidDefaultRole);
+        }
+        let display_name = display_name.map(clean_name).transpose()?;
+        let default_role = default_role.map(Role::as_str);
+        sqlx::query_as!(
+            GroupRow,
+            "UPDATE groups SET display_name = COALESCE(?, display_name),
+                               default_role = COALESCE(?, default_role)
+             WHERE id = ?
+             RETURNING id, handle, display_name, default_role, created_at",
+            display_name,
+            default_role,
+            group.id,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(Group::from)
+        .ok_or_else(|| AccountError::UnknownGroup(group.handle.clone()))
+    }
+
+    // ── Namespaces and access ───────────────────────────────────────────
+
+    /// What `handle` names: a user, a group, or nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn namespace(&self, handle: &str) -> Result<Option<Namespace>, AccountError> {
+        if let Some(user) = self.user_by_handle(handle).await? {
+            return Ok(Some(Namespace::User(user)));
+        }
+        Ok(self.group(handle).await?.map(Namespace::Group))
+    }
+
+    /// Users and groups whose handle or name starts with `query` (case
+    /// ignored), for member pickers: at most `limit`, by handle. Deactivated
+    /// accounts are left out.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn search_handles(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Namespace>, AccountError> {
+        let pattern = format!(
+            "{}%",
+            query
+                .trim()
+                .to_lowercase()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        let users = sqlx::query_as!(
+            UserRow,
+            r#"SELECT id, handle, display_name, email, is_admin AS "is_admin: bool",
+                      is_guest AS "is_guest: bool", created_at, deactivated_at
+               FROM users
+               WHERE deactivated_at IS NULL
+                 AND (handle LIKE ?1 ESCAPE '\' OR lower(display_name) LIKE ?1 ESCAPE '\')
+               ORDER BY handle LIMIT ?2"#,
+            pattern,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let groups = sqlx::query_as!(
+            GroupRow,
+            r#"SELECT id, handle, display_name, default_role, created_at FROM groups
+               WHERE handle LIKE ?1 ESCAPE '\' OR lower(display_name) LIKE ?1 ESCAPE '\'
+               ORDER BY handle LIMIT ?2"#,
+            pattern,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut found: Vec<Namespace> = users
+            .into_iter()
+            .map(|row| Namespace::User(row.into()))
+            .chain(groups.into_iter().map(|row| Namespace::Group(row.into())))
+            .collect();
+        found.sort_by(|a, b| a.handle().cmp(b.handle()));
+        found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        Ok(found)
+    }
+
+    /// What `user_id`'s roles on projects depend on (see
+    /// [`crate::access`]). `None`, an unknown id and a deactivated account
+    /// all get the anonymous context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn access_context(
+        &self,
+        user_id: Option<i64>,
+    ) -> Result<AccessContext, AccountError> {
+        let user = match user_id {
+            Some(id) => self.user(id).await?.filter(User::is_active),
+            None => None,
+        };
+        let Some(user) = user else {
+            return Ok(AccessContext::anonymous());
+        };
+        let mut context = AccessContext {
+            person: Some(Person {
+                id: user.id,
+                handle: user.handle.clone(),
+                is_admin: user.is_admin,
+            }),
+            ..AccessContext::default()
+        };
+        for (group, role) in self.groups_of(user.id).await? {
+            let on_projects = match role {
+                GroupRole::Owner => {
+                    context.owned_groups.push(group.handle.clone());
+                    Role::Owner
+                }
+                GroupRole::Member => group.default_role,
+            };
+            context.namespaces.insert(group.handle, on_projects);
+        }
+        let grants = sqlx::query!(
+            "SELECT project_id, role FROM project_members
+             WHERE user_id = ?1
+                OR group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1)",
+            user.id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for grant in grants {
+            if let Some(role) = Role::parse(&grant.role) {
+                let best = context.grants.entry(grant.project_id).or_insert(role);
+                *best = (*best).max(role);
+            }
+        }
+        Ok(context)
     }
 
     // ── The first admin ─────────────────────────────────────────────────

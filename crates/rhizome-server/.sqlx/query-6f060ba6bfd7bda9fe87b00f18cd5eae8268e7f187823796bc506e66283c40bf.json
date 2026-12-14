@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM project_redirects WHERE namespace = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "6f060ba6bfd7bda9fe87b00f18cd5eae8268e7f187823796bc506e66283c40bf"
+}

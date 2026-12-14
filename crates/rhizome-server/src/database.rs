@@ -17,10 +17,17 @@
 //! but keeps its address until it is restored or deleted for good.
 //!
 //! A project is created in its creator's namespace, the handle of their
-//! account (see [`crate::accounts`]), and every revision is credited to the
-//! account that saved it, with the session or access token it came through.
-//! Until projects get names of their own, a project's name is its slug, as
-//! in folder mode.
+//! account (see [`crate::accounts`]), or in a group they own, and every
+//! revision is credited to the account that saved it, with the session or
+//! access token it came through. Until projects get names of their own, a
+//! project's name is its slug, as in folder mode.
+//!
+//! Every operation checks the caller's role on the project first
+//! ([`crate::access`]): reading needs Viewer, editing Editor and managing
+//! (members, visibility, rename, transfer, delete, restore) Owner. A project
+//! the caller may not see answers as unknown. Renaming or moving a project,
+//! and renaming the user or group whose namespace it is in, leaves its old
+//! address in `project_redirects`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -32,7 +39,10 @@ use sha2::{Digest as _, Sha256};
 use sqlx::SqlitePool;
 use tokio::sync::Mutex;
 
-use crate::accounts::Accounts;
+use crate::access::{AccessContext, Action, Role, Visibility};
+use crate::accounts::{
+    AccountError, Accounts, Actor, Namespace, check_handle, is_unique_violation,
+};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
@@ -40,8 +50,8 @@ use crate::storage::{
     ReadFileError, RenameProjectError, WriteProjectError,
 };
 use crate::store::{
-    LockOutcome, ProjectAddress, ProjectSnapshot, ProjectSummary, ReleaseOutcome, Store,
-    TrashedProject,
+    LockOutcome, ManageError, MemberKind, ProjectAddress, ProjectMember, ProjectSnapshot,
+    ProjectSummary, ReleaseOutcome, Store, TrashedProject,
 };
 
 /// One row of `projects`.
@@ -63,16 +73,36 @@ struct ProjectRow {
     updated_at: String,
     /// When it was moved to the trash, if it is there.
     deleted_at: Option<String>,
+    /// Who may see it besides its members.
+    visibility: String,
 }
 
 impl ProjectRow {
-    /// The project as listed.
-    fn summary(&self) -> ProjectSummary {
+    /// Where the project lives.
+    fn address(&self) -> ProjectAddress {
+        ProjectAddress::new(&self.namespace, &self.slug)
+    }
+
+    /// Who may see it besides its members; private if the column holds
+    /// anything unexpected.
+    fn visibility(&self) -> Visibility {
+        Visibility::parse(&self.visibility).unwrap_or(Visibility::Private)
+    }
+
+    /// `context`'s role on the project, if they may see it.
+    fn role(&self, context: &AccessContext) -> Option<Role> {
+        context.role(self.id, &self.namespace, self.visibility())
+    }
+
+    /// The project as listed to someone with `role` on it.
+    fn summary(&self, role: Role) -> ProjectSummary {
         ProjectSummary {
-            address: ProjectAddress::new(&self.namespace, &self.slug),
+            address: self.address(),
             name: self.name.clone(),
             created_at: self.created_at.clone(),
             updated_at: self.updated_at.clone(),
+            visibility: self.visibility(),
+            role,
         }
     }
 
@@ -138,18 +168,96 @@ fn io(err: sqlx::Error) -> std::io::Error {
     std::io::Error::other(err)
 }
 
-/// Why `holder` may not create a project at `project`, if they may not:
-/// new projects go in the creator's own namespace, the handle of the account
-/// behind the holder, with a slug that is a valid address.
-fn refuse_creation(project: &ProjectAddress, holder: &Holder) -> Option<String> {
-    match &holder.actor {
+/// An account lookup failure, as the storage errors carry it.
+fn account_io(err: AccountError) -> std::io::Error {
+    std::io::Error::other(err)
+}
+
+/// Why `context` may not create a project at `project`, if they may not:
+/// new projects go in the creator's own namespace (the handle of their
+/// account) or in a group they own.
+fn refuse_creation(project: &ProjectAddress, context: &AccessContext) -> Option<String> {
+    match &context.person {
         None => Some("creating a project needs an account".to_owned()),
-        Some(actor) if actor.handle != project.namespace => Some(format!(
-            "`{project}` is not in your namespace: create projects as `{}/<slug>`",
-            actor.handle
+        Some(_) if context.may_create_in(&project.namespace) => None,
+        Some(person) => Some(format!(
+            "`{project}` is not in your namespace or a group you own: create projects as `{}/<slug>`",
+            person.handle
         )),
-        Some(_) => None,
     }
+}
+
+/// Why an operation on a project was refused.
+#[derive(Debug)]
+enum Denied {
+    /// The caller may not see the project, or there is none: it answers as
+    /// unknown.
+    Hidden,
+    /// The caller sees the project but lacks the role; carries why.
+    Forbidden(String),
+    /// The database failed.
+    Io(std::io::Error),
+}
+
+impl Denied {
+    /// The refusal for `action` on `project` by someone whose role is too
+    /// low.
+    fn too_low(project: &ProjectAddress, action: Action) -> Self {
+        Self::Forbidden(match action {
+            Action::Read => format!("you cannot see `{project}`"),
+            Action::Edit => format!(
+                "you can view `{project}` but not edit it: ask one of its owners for the Editor role"
+            ),
+            Action::Manage => format!("only the owners of `{project}` can do this"),
+        })
+    }
+}
+
+impl Denied {
+    /// The refusal as one of the storage errors: `unknown` when the project
+    /// is hidden, `forbidden` when the role is too low.
+    fn into_error<E: From<std::io::Error>>(
+        self,
+        project: &ProjectAddress,
+        unknown: impl FnOnce(String) -> E,
+        forbidden: impl FnOnce(String) -> E,
+    ) -> E {
+        match self {
+            Self::Hidden => unknown(project.to_string()),
+            Self::Forbidden(reason) => forbidden(reason),
+            Self::Io(err) => E::from(err),
+        }
+    }
+
+    /// A refused read or lock: anything but a database failure answers as
+    /// an unknown project.
+    fn unknown(self, project: &ProjectAddress) -> ProjectError {
+        self.into_error(project, ProjectError::Unknown, ProjectError::Unknown)
+    }
+
+    /// A refused management operation.
+    fn manage(self, project: &ProjectAddress) -> ManageError {
+        self.into_error(project, ManageError::Unknown, ManageError::Forbidden)
+    }
+
+    /// A refused file write, as the file tools report it.
+    fn file_write(self, project: &ProjectAddress) -> FileWriteError {
+        self.into_error(project, FileWriteError::Unknown, FileWriteError::Refused)
+    }
+}
+
+/// `context`'s role on `row`, when it allows `action`.
+///
+/// # Errors
+///
+/// Returns [`Denied::Hidden`] when they may not see the project and
+/// [`Denied::Forbidden`] when their role is too low.
+fn allowed(row: &ProjectRow, context: &AccessContext, action: Action) -> Result<Role, Denied> {
+    let role = row.role(context).ok_or(Denied::Hidden)?;
+    if role < action.needs() {
+        return Err(Denied::too_low(&row.address(), action));
+    }
+    Ok(role)
 }
 
 /// Validates the entries of a whole-tree save into the tree to store, by
@@ -275,7 +383,8 @@ impl DatabaseStore {
     async fn find(&self, project: &ProjectAddress) -> Result<Option<ProjectRow>, sqlx::Error> {
         sqlx::query_as!(
             ProjectRow,
-            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at
+            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,
+                    visibility
              FROM projects WHERE namespace = ? AND slug = ?",
             project.namespace,
             project.slug,
@@ -290,18 +399,6 @@ impl DatabaseStore {
             .find(project)
             .await?
             .filter(|row| row.deleted_at.is_none()))
-    }
-
-    /// The live project at `project`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProjectError::Unknown`] when there is none.
-    async fn existing(&self, project: &ProjectAddress) -> Result<ProjectRow, ProjectError> {
-        self.live(project)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| ProjectError::Unknown(project.to_string()))
     }
 
     /// The tree of `row`'s head revision.
@@ -334,18 +431,167 @@ impl DatabaseStore {
             .collect())
     }
 
-    /// The live project at `project` with its head tree.
+    /// What `viewer`'s roles depend on.
+    async fn context(&self, viewer: Option<&Actor>) -> Result<AccessContext, std::io::Error> {
+        self.accounts
+            .access_context(viewer.map(|actor| actor.user_id))
+            .await
+            .map_err(account_io)
+    }
+
+    /// The live project at `project` with `viewer`'s context and role, when
+    /// that role allows `action`.
     ///
     /// # Errors
     ///
-    /// Returns [`ProjectError::Unknown`] when there is none.
-    async fn existing_with_head(
+    /// Returns [`Denied::Hidden`] when there is no such project or the
+    /// viewer may not see it, and [`Denied::Forbidden`] when they see it
+    /// but their role is too low.
+    async fn authorized(
         &self,
         project: &ProjectAddress,
-    ) -> Result<(ProjectRow, Head), ProjectError> {
-        let row = self.existing(project).await?;
-        let head = self.head(&row).await.map_err(io)?;
-        Ok((row, head))
+        viewer: Option<&Actor>,
+        action: Action,
+    ) -> Result<(ProjectRow, AccessContext, Role), Denied> {
+        let row = self
+            .live(project)
+            .await
+            .map_err(|err| Denied::Io(io(err)))?
+            .ok_or(Denied::Hidden)?;
+        let context = self.context(viewer).await.map_err(Denied::Io)?;
+        let role = allowed(&row, &context, action)?;
+        Ok((row, context, role))
+    }
+
+    /// Like [`Self::authorized`], also reading the head tree.
+    async fn authorized_with_head(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+        action: Action,
+    ) -> Result<(ProjectRow, Role, Head), Denied> {
+        let (row, _, role) = self.authorized(project, viewer, action).await?;
+        let head = self.head(&row).await.map_err(|err| Denied::Io(io(err)))?;
+        Ok((row, role, head))
+    }
+
+    /// Drops the redirect at `address`, inside `tx`: a project lives there
+    /// now.
+    async fn drop_redirect(
+        tx: &mut sqlx::SqliteConnection,
+        address: &ProjectAddress,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "DELETE FROM project_redirects WHERE namespace = ? AND slug = ?",
+            address.namespace,
+            address.slug,
+        )
+        .execute(&mut *tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Records `old` as an address of project `project_id` and drops any
+    /// redirect at `new`, where the project lives now, inside `tx`.
+    async fn redirect(
+        tx: &mut sqlx::SqliteConnection,
+        project_id: i64,
+        old: &ProjectAddress,
+        new: &ProjectAddress,
+        now: &str,
+    ) -> Result<(), sqlx::Error> {
+        Self::drop_redirect(tx, new).await?;
+        sqlx::query!(
+            "INSERT INTO project_redirects (namespace, slug, project_id, created_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (namespace, slug) DO UPDATE
+             SET project_id = excluded.project_id, created_at = excluded.created_at",
+            old.namespace,
+            old.slug,
+            project_id,
+            now,
+        )
+        .execute(&mut *tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Moves project `row` to `target` (its name follows the slug) and
+    /// leaves its old address behind as a redirect.
+    async fn relocate(
+        &self,
+        row: &ProjectRow,
+        target: &ProjectAddress,
+        now: &str,
+    ) -> Result<(), sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            "UPDATE projects SET namespace = ?, slug = ?, name = ?, updated_at = ? WHERE id = ?",
+            target.namespace,
+            target.slug,
+            target.slug,
+            now,
+            row.id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        Self::redirect(&mut tx, row.id, &row.address(), target, now).await?;
+        tx.commit().await
+    }
+
+    /// The project in the trash at `project`, when `viewer` owns it: only
+    /// owners see their trash.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::Unknown`] otherwise.
+    async fn trashed(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<ProjectRow, ProjectError> {
+        let row = self
+            .find(project)
+            .await
+            .map_err(io)?
+            .filter(|row| row.deleted_at.is_some())
+            .ok_or_else(|| ProjectError::Unknown(project.to_string()))?;
+        let context = self.context(viewer).await?;
+        if row.role(&context) != Some(Role::Owner) {
+            return Err(ProjectError::Unknown(project.to_string()));
+        }
+        Ok(row)
+    }
+
+    /// The user or group with `handle`, to grant a role on `row` to.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ManageError::UnknownHandle`] when there is none and
+    /// [`ManageError::Invalid`] for the namespace the project is in, whose
+    /// owners own it already.
+    async fn member(&self, row: &ProjectRow, handle: &str) -> Result<Namespace, ManageError> {
+        let member = self
+            .accounts
+            .namespace(handle)
+            .await
+            .map_err(account_io)?
+            .ok_or_else(|| ManageError::UnknownHandle(handle.to_owned()))?;
+        if member.handle() == row.namespace {
+            return Err(ManageError::Invalid(format!(
+                "`{}` is in the `{handle}` namespace: its owners own it already",
+                row.address()
+            )));
+        }
+        Ok(member)
+    }
+
+    /// The display name of whoever other than `holder` holds `address`.
+    fn held_elsewhere(&self, address: &ProjectAddress, holder: &Holder) -> Option<String> {
+        self.locks
+            .get(&address.to_string())
+            .filter(|info| info.holder.id != holder.id)
+            .map(|info| info.holder.name)
     }
 
     /// Takes (or renews) `project`'s lock for `holder`, as every write does
@@ -398,6 +644,9 @@ impl DatabaseStore {
             )
             .fetch_one(&mut *tx)
             .await?;
+            // A project that comes to live here takes the address over from
+            // any project that used to.
+            Self::drop_redirect(&mut tx, project).await?;
             (id, 1)
         };
         let actor = holder.actor.as_ref();
@@ -492,26 +741,43 @@ impl Store for DatabaseStore {
         Some(self.accounts.clone())
     }
 
-    async fn list_projects(&self) -> anyhow::Result<Vec<ProjectSummary>> {
+    async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
+        let context = self.context(viewer).await?;
         let rows = sqlx::query_as!(
             ProjectRow,
-            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at
+            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,
+                    visibility
              FROM projects WHERE deleted_at IS NULL ORDER BY namespace, slug",
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.iter().map(ProjectRow::summary).collect())
+        Ok(rows
+            .iter()
+            .filter_map(|row| Some(row.summary(row.role(&context)?)))
+            .collect())
     }
 
-    async fn project(&self, project: &ProjectAddress) -> Result<ProjectSummary, ProjectError> {
-        Ok(self.existing(project).await?.summary())
+    async fn project(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<ProjectSummary, ProjectError> {
+        let (row, _, role) = self
+            .authorized(project, viewer, Action::Read)
+            .await
+            .map_err(|denied| denied.unknown(project))?;
+        Ok(row.summary(role))
     }
 
     async fn read_project(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<ProjectSnapshot, ProjectError> {
-        let (row, head) = self.existing_with_head(project).await?;
+        let (row, role, head) = self
+            .authorized_with_head(project, viewer, Action::Read)
+            .await
+            .map_err(|denied| denied.unknown(project))?;
         let files = head
             .into_iter()
             .map(|(path, entry)| {
@@ -524,14 +790,45 @@ impl Store for DatabaseStore {
             })
             .collect();
         Ok(ProjectSnapshot {
-            summary: row.summary(),
+            summary: row.summary(role),
             version: row.version(),
             files,
         })
     }
 
-    async fn project_version(&self, project: &ProjectAddress) -> Result<String, ProjectError> {
-        Ok(self.existing(project).await?.version())
+    async fn project_version(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<String, ProjectError> {
+        let (row, _, _) = self
+            .authorized(project, viewer, Action::Read)
+            .await
+            .map_err(|denied| denied.unknown(project))?;
+        Ok(row.version())
+    }
+
+    async fn moved_to(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> anyhow::Result<Option<ProjectAddress>> {
+        let row = sqlx::query_as!(
+            ProjectRow,
+            "SELECT p.id, p.namespace, p.slug, p.name, p.head_revision, p.created_at, p.updated_at,
+                    p.deleted_at, p.visibility
+             FROM project_redirects r JOIN projects p ON p.id = r.project_id
+             WHERE r.namespace = ? AND r.slug = ? AND p.deleted_at IS NULL",
+            project.namespace,
+            project.slug,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let context = self.context(viewer).await?;
+        Ok(row.role(&context).map(|_| row.address()))
     }
 
     fn lock_info(&self, project: &ProjectAddress) -> Option<LockInfo> {
@@ -543,7 +840,14 @@ impl Store for DatabaseStore {
         project: &ProjectAddress,
         holder: &Holder,
     ) -> Result<LockOutcome, ProjectError> {
-        let row = self.existing(project).await?;
+        let row = match self
+            .authorized(project, holder.actor.as_ref(), Action::Edit)
+            .await
+        {
+            Ok((row, _, _)) => row,
+            Err(Denied::Forbidden(reason)) => return Ok(LockOutcome::Forbidden(reason)),
+            Err(denied) => return Err(denied.unknown(project)),
+        };
         if let AcquireOutcome::Refused { holder } = self.locks.acquire(&project.to_string(), holder)
         {
             return Ok(LockOutcome::Refused {
@@ -558,8 +862,25 @@ impl Store for DatabaseStore {
         project: &ProjectAddress,
         holder: &Holder,
     ) -> Result<LockOutcome, ProjectError> {
-        let row = self.existing(project).await?;
-        match self.locks.heartbeat(&project.to_string(), holder) {
+        let key = project.to_string();
+        let row = match self
+            .authorized(project, holder.actor.as_ref(), Action::Edit)
+            .await
+        {
+            Ok((row, _, _)) => row,
+            // Someone who lost the Editor role (or the project) while
+            // holding it lets go at their next heartbeat.
+            Err(Denied::Forbidden(reason)) => {
+                let _ = self.locks.release_if_held_by(&key, holder);
+                return Ok(LockOutcome::Forbidden(reason));
+            }
+            Err(Denied::Hidden) => {
+                let _ = self.locks.release_if_held_by(&key, holder);
+                return Err(ProjectError::Unknown(key));
+            }
+            Err(Denied::Io(err)) => return Err(ProjectError::Io(err)),
+        };
+        match self.locks.heartbeat(&key, holder) {
             HeartbeatOutcome::Renewed => Ok(self.held(project, &row)),
             HeartbeatOutcome::NotHeld { holder } => Ok(LockOutcome::Refused { holder }),
         }
@@ -570,9 +891,14 @@ impl Store for DatabaseStore {
         project: &ProjectAddress,
         holder: &Holder,
     ) -> Result<ReleaseOutcome, ProjectError> {
-        self.existing(project).await?;
         let key = project.to_string();
-        if self.locks.release_if_held_by(&key, holder) {
+        // Letting go of one's own lock is always fine; who else holds the
+        // project is only for those who may see it.
+        let released = self.locks.release_if_held_by(&key, holder);
+        self.authorized(project, holder.actor.as_ref(), Action::Read)
+            .await
+            .map_err(|denied| denied.unknown(project))?;
+        if released {
             return Ok(ReleaseOutcome::Released);
         }
         Ok(self
@@ -595,19 +921,28 @@ impl Store for DatabaseStore {
         let tree = plan_tree(&files)?;
         let _writing = self.writer.lock().await;
         let existing = self.find(project).await.map_err(io)?;
+        let context = self.context(holder.actor.as_ref()).await?;
         match &existing {
-            Some(row) if row.deleted_at.is_some() => {
-                return Err(WriteProjectError::Trashed(project.to_string()));
+            Some(row) if row.deleted_at.is_none() => {
+                allowed(row, &context, Action::Edit).map_err(|denied| {
+                    denied.into_error(
+                        project,
+                        WriteProjectError::Unknown,
+                        WriteProjectError::Forbidden,
+                    )
+                })?;
             }
             None if !storage::is_address(&project.slug) => {
                 return Err(WriteProjectError::Unknown(project.to_string()));
             }
-            None => {
-                if let Some(reason) = refuse_creation(project, holder) {
+            Some(_) | None => {
+                if let Some(reason) = refuse_creation(project, &context) {
                     return Err(WriteProjectError::Forbidden(reason));
                 }
+                if existing.is_some() {
+                    return Err(WriteProjectError::Trashed(project.to_string()));
+                }
             }
-            Some(_) => {}
         }
         self.take_lock(project, holder)
             .map_err(|name| WriteProjectError::Locked {
@@ -647,23 +982,24 @@ impl Store for DatabaseStore {
             return Err(RenameProjectError::InvalidName(name.to_owned()));
         };
         let _writing = self.writer.lock().await;
-        let Some(row) = self.live(project).await.map_err(io)? else {
-            return Err(RenameProjectError::Unknown(project.to_string()));
-        };
+        let (row, _, role) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| {
+                denied.into_error(
+                    project,
+                    RenameProjectError::Unknown,
+                    RenameProjectError::Forbidden,
+                )
+            })?;
         let target = ProjectAddress::new(&project.namespace, &new_slug);
-        let held_elsewhere = |address: &ProjectAddress| {
-            self.locks
-                .get(&address.to_string())
-                .filter(|info| info.holder.id != holder.id)
-                .map(|info| info.holder.name)
-        };
         if target == *project {
-            return held_elsewhere(project).map_or_else(
-                || Ok(row.summary()),
+            return self.held_elsewhere(project, holder).map_or_else(
+                || Ok(row.summary(role)),
                 |name| Err(RenameProjectError::Locked { holder: name }),
             );
         }
-        if let Some(name) = held_elsewhere(&target) {
+        if let Some(name) = self.held_elsewhere(&target, holder) {
             return Err(RenameProjectError::Locked { holder: name });
         }
         match self.find(&target).await.map_err(io)? {
@@ -676,23 +1012,17 @@ impl Store for DatabaseStore {
         self.take_lock(project, holder)
             .map_err(|name| RenameProjectError::Locked { holder: name })?;
         let now = now();
-        let renamed = sqlx::query!(
-            "UPDATE projects SET slug = ?, name = ?, updated_at = ? WHERE id = ?",
-            new_slug,
-            new_slug,
-            now,
-            row.id,
-        )
-        .execute(&self.pool)
-        .await;
+        let moved = self.relocate(&row, &target, &now).await;
         // The project has moved (or failed to): the new address starts free.
         self.locks.release(&project.to_string());
-        renamed.map_err(io)?;
+        moved.map_err(io)?;
         Ok(ProjectSummary {
             address: target,
             name: new_slug,
-            created_at: row.created_at,
+            created_at: row.created_at.clone(),
             updated_at: now,
+            visibility: row.visibility(),
+            role,
         })
     }
 
@@ -702,9 +1032,16 @@ impl Store for DatabaseStore {
         holder: &Holder,
     ) -> Result<(), DeleteProjectError> {
         let _writing = self.writer.lock().await;
-        let Some(row) = self.live(project).await.map_err(io)? else {
-            return Err(DeleteProjectError::Unknown(project.to_string()));
-        };
+        let (row, _, _) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| {
+                denied.into_error(
+                    project,
+                    DeleteProjectError::Unknown,
+                    DeleteProjectError::Forbidden,
+                )
+            })?;
         self.take_lock(project, holder)
             .map_err(|name| DeleteProjectError::Locked { holder: name })?;
         let now = now();
@@ -720,20 +1057,26 @@ impl Store for DatabaseStore {
         Ok(())
     }
 
-    async fn trashed_projects(&self) -> anyhow::Result<Vec<TrashedProject>> {
+    async fn trashed_projects(
+        &self,
+        viewer: Option<&Actor>,
+    ) -> anyhow::Result<Vec<TrashedProject>> {
+        let context = self.context(viewer).await?;
         let rows = sqlx::query_as!(
             ProjectRow,
-            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at
+            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,
+                    visibility
              FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, namespace, slug",
         )
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
             .into_iter()
+            .filter(|row| row.role(&context) == Some(Role::Owner))
             .filter_map(|row| {
                 let deleted_at = row.deleted_at.clone()?;
                 Some(TrashedProject {
-                    summary: row.summary(),
+                    summary: row.summary(Role::Owner),
                     deleted_at,
                 })
             })
@@ -743,32 +1086,28 @@ impl Store for DatabaseStore {
     async fn restore_project(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<ProjectSummary, ProjectError> {
         let _writing = self.writer.lock().await;
-        let row = self
-            .find(project)
-            .await
-            .map_err(io)?
-            .filter(|row| row.deleted_at.is_some())
-            .ok_or_else(|| ProjectError::Unknown(project.to_string()))?;
+        let row = self.trashed(project, viewer).await?;
         sqlx::query!("UPDATE projects SET deleted_at = NULL WHERE id = ?", row.id)
             .execute(&self.pool)
             .await
             .map_err(io)?;
-        Ok(row.summary())
+        Ok(row.summary(Role::Owner))
     }
 
-    async fn purge_project(&self, project: &ProjectAddress) -> Result<(), ProjectError> {
+    async fn purge_project(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<(), ProjectError> {
         let _writing = self.writer.lock().await;
-        let row = self
-            .find(project)
-            .await
-            .map_err(io)?
-            .filter(|row| row.deleted_at.is_some())
-            .ok_or_else(|| ProjectError::Unknown(project.to_string()))?;
+        let row = self.trashed(project, viewer).await?;
         let mut tx = self.pool.begin().await.map_err(io)?;
-        // Revisions and their file lists go with the project (ON DELETE
-        // CASCADE); blobs no other revision uses go after them.
+        // Revisions, their file lists, grants and redirects go with the
+        // project (ON DELETE CASCADE); blobs no other revision uses go after
+        // them.
         sqlx::query!("DELETE FROM projects WHERE id = ?", row.id)
             .execute(&mut *tx)
             .await
@@ -784,6 +1123,282 @@ impl Store for DatabaseStore {
         Ok(())
     }
 
+    async fn set_visibility(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        visibility: Visibility,
+    ) -> Result<ProjectSummary, ManageError> {
+        let _writing = self.writer.lock().await;
+        let (row, _, role) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| denied.manage(project))?;
+        let name = visibility.as_str();
+        sqlx::query!(
+            "UPDATE projects SET visibility = ? WHERE id = ?",
+            name,
+            row.id,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(io)?;
+        Ok(ProjectSummary {
+            visibility,
+            ..row.summary(role)
+        })
+    }
+
+    async fn transfer_project(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        namespace: &str,
+    ) -> Result<ProjectSummary, ManageError> {
+        let _writing = self.writer.lock().await;
+        let (row, context, role) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| denied.manage(project))?;
+        if namespace == project.namespace {
+            return Ok(row.summary(role));
+        }
+        if !context.may_create_in(namespace) {
+            return Err(ManageError::Forbidden(format!(
+                "you can move projects only to your own namespace or a group you own, not `{namespace}`"
+            )));
+        }
+        let target = ProjectAddress::new(namespace, &project.slug);
+        for address in [project, &target] {
+            if let Some(name) = self.held_elsewhere(address, holder) {
+                return Err(ManageError::Locked { holder: name });
+            }
+        }
+        match self.find(&target).await.map_err(io)? {
+            Some(taken) if taken.deleted_at.is_some() => {
+                return Err(ManageError::Trashed(target.to_string()));
+            }
+            Some(_) => return Err(ManageError::Exists(target.to_string())),
+            None => {}
+        }
+        let now = now();
+        let moved = self.relocate(&row, &target, &now).await;
+        self.locks.release(&project.to_string());
+        moved.map_err(io)?;
+        Ok(ProjectSummary {
+            address: target,
+            updated_at: now,
+            // They own the namespace it moved to.
+            role: Role::Owner,
+            ..row.summary(role)
+        })
+    }
+
+    async fn members(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Vec<ProjectMember>, ManageError> {
+        let (row, _, _) = self
+            .authorized(project, viewer, Action::Manage)
+            .await
+            .map_err(|denied| denied.manage(project))?;
+        let users = sqlx::query!(
+            r#"SELECT u.handle, u.display_name, m.role, u.deactivated_at IS NOT NULL AS "deactivated: bool"
+               FROM project_members m JOIN users u ON u.id = m.user_id
+               WHERE m.project_id = ?"#,
+            row.id,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(io)?;
+        let groups = sqlx::query!(
+            "SELECT g.handle, g.display_name, m.role
+             FROM project_members m JOIN groups g ON g.id = m.group_id
+             WHERE m.project_id = ?",
+            row.id,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(io)?;
+        let mut members: Vec<ProjectMember> = users
+            .into_iter()
+            .map(|user| ProjectMember {
+                kind: MemberKind::User,
+                handle: user.handle,
+                display_name: user.display_name,
+                role: Role::parse(&user.role).unwrap_or(Role::Viewer),
+                deactivated: user.deactivated,
+            })
+            .chain(groups.into_iter().map(|group| ProjectMember {
+                kind: MemberKind::Group,
+                handle: group.handle,
+                display_name: group.display_name,
+                role: Role::parse(&group.role).unwrap_or(Role::Viewer),
+                deactivated: false,
+            }))
+            .collect();
+        // Owners first, then by handle.
+        members.sort_by(|a, b| b.role.cmp(&a.role).then_with(|| a.handle.cmp(&b.handle)));
+        Ok(members)
+    }
+
+    async fn set_member(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        handle: &str,
+        role: Role,
+    ) -> Result<(), ManageError> {
+        let _writing = self.writer.lock().await;
+        let (row, _, _) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| denied.manage(project))?;
+        let member = self.member(&row, handle).await?;
+        let name = role.as_str();
+        let now = now();
+        match member {
+            Namespace::User(user) => sqlx::query!(
+                "INSERT INTO project_members (project_id, user_id, role, created_at)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role",
+                row.id,
+                user.id,
+                name,
+                now,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(io)?,
+            Namespace::Group(group) => sqlx::query!(
+                "INSERT INTO project_members (project_id, group_id, role, created_at)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (project_id, group_id) DO UPDATE SET role = excluded.role",
+                row.id,
+                group.id,
+                name,
+                now,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(io)?,
+        };
+        Ok(())
+    }
+
+    async fn remove_member(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        handle: &str,
+    ) -> Result<bool, ManageError> {
+        let _writing = self.writer.lock().await;
+        let (row, _, _) = self
+            .authorized(project, holder.actor.as_ref(), Action::Manage)
+            .await
+            .map_err(|denied| denied.manage(project))?;
+        let removed = match self.member(&row, handle).await? {
+            Namespace::User(user) => sqlx::query!(
+                "DELETE FROM project_members WHERE project_id = ? AND user_id = ?",
+                row.id,
+                user.id,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(io)?,
+            Namespace::Group(group) => sqlx::query!(
+                "DELETE FROM project_members WHERE project_id = ? AND group_id = ?",
+                row.id,
+                group.id,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(io)?,
+        };
+        Ok(removed.rows_affected() > 0)
+    }
+
+    async fn rename_namespace(
+        &self,
+        old: &str,
+        new: &str,
+        holder: &Holder,
+    ) -> Result<(), ManageError> {
+        check_handle(new).map_err(|err| ManageError::Invalid(err.to_string()))?;
+        let _writing = self.writer.lock().await;
+        let namespace = self
+            .accounts
+            .namespace(old)
+            .await
+            .map_err(account_io)?
+            .ok_or_else(|| ManageError::UnknownHandle(old.to_owned()))?;
+        if old == new {
+            return Ok(());
+        }
+        let rows = sqlx::query_as!(
+            ProjectRow,
+            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,
+                    visibility
+             FROM projects WHERE namespace = ?",
+            old,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(io)?;
+        for row in &rows {
+            if let Some(name) = self.held_elsewhere(&row.address(), holder) {
+                return Err(ManageError::Locked { holder: name });
+            }
+        }
+        let now = now();
+        let mut tx = self.pool.begin().await.map_err(io)?;
+        let renamed = match &namespace {
+            Namespace::User(user) => {
+                sqlx::query!("UPDATE users SET handle = ? WHERE id = ?", new, user.id)
+                    .execute(&mut *tx)
+                    .await
+            }
+            Namespace::Group(group) => {
+                sqlx::query!("UPDATE groups SET handle = ? WHERE id = ?", new, group.id)
+                    .execute(&mut *tx)
+                    .await
+            }
+        };
+        if let Err(err) = renamed {
+            return Err(if is_unique_violation(&err) {
+                ManageError::Exists(new.to_owned())
+            } else {
+                ManageError::Io(io(err))
+            });
+        }
+        // The namespace is someone else's now: the old addresses of whoever
+        // had the handle before point nowhere.
+        sqlx::query!("DELETE FROM project_redirects WHERE namespace = ?", new)
+            .execute(&mut *tx)
+            .await
+            .map_err(io)?;
+        sqlx::query!(
+            "UPDATE projects SET namespace = ? WHERE namespace = ?",
+            new,
+            old,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(io)?;
+        for row in &rows {
+            let target = ProjectAddress::new(new, &row.slug);
+            Self::redirect(&mut tx, row.id, &row.address(), &target, &now)
+                .await
+                .map_err(io)?;
+        }
+        tx.commit().await.map_err(io)?;
+        for row in &rows {
+            self.locks.release(&row.address().to_string());
+        }
+        Ok(())
+    }
+
     async fn create_project(
         &self,
         project: &ProjectAddress,
@@ -796,7 +1411,8 @@ impl Store for DatabaseStore {
         if !storage::is_address(&project.slug) {
             return Err(CreateProjectError::InvalidId(project.to_string()));
         }
-        if let Some(reason) = refuse_creation(project, holder) {
+        let context = self.context(holder.actor.as_ref()).await?;
+        if let Some(reason) = refuse_creation(project, &context) {
             return Err(CreateProjectError::Forbidden(reason));
         }
         let _writing = self.writer.lock().await;
@@ -832,11 +1448,16 @@ impl Store for DatabaseStore {
     async fn project_entries(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<Option<Vec<ProjectEntry>>, std::io::Error> {
-        let Some(row) = self.live(project).await.map_err(io)? else {
-            return Ok(None);
+        let head = match self
+            .authorized_with_head(project, viewer, Action::Read)
+            .await
+        {
+            Ok((_, _, head)) => head,
+            Err(Denied::Io(err)) => return Err(err),
+            Err(Denied::Hidden | Denied::Forbidden(_)) => return Ok(None),
         };
-        let head = self.head(&row).await.map_err(io)?;
         Ok(Some(
             head.into_iter()
                 .map(|(path, entry)| match entry.content {
@@ -854,26 +1475,30 @@ impl Store for DatabaseStore {
     async fn project_sources(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
     ) -> Result<Option<Vec<Source>>, std::io::Error> {
-        let Some(row) = self.live(project).await.map_err(io)? else {
-            return Ok(None);
-        };
-        let head = self.head(&row).await.map_err(io)?;
-        Ok(Some(sources_of(&head)))
+        match self
+            .authorized_with_head(project, viewer, Action::Read)
+            .await
+        {
+            Ok((_, _, head)) => Ok(Some(sources_of(&head))),
+            Err(Denied::Io(err)) => Err(err),
+            Err(Denied::Hidden | Denied::Forbidden(_)) => Ok(None),
+        }
     }
 
     async fn read_file(
         &self,
         project: &ProjectAddress,
+        viewer: Option<&Actor>,
         path: &str,
         max_bytes: u64,
     ) -> Result<String, ReadFileError> {
-        let (_, head) = self
-            .existing_with_head(project)
+        let (_, _, head) = self
+            .authorized_with_head(project, viewer, Action::Read)
             .await
-            .map_err(|err| match err {
-                ProjectError::Unknown(id) => ReadFileError::Unknown(id),
-                ProjectError::Io(err) => ReadFileError::Io(err),
+            .map_err(|denied| {
+                denied.into_error(project, ReadFileError::Unknown, ReadFileError::Unknown)
             })?;
         let normalized = storage::normalize_relative(path)
             .map_err(|err| ReadFileError::Refused(err.to_string()))?;
@@ -903,10 +1528,10 @@ impl Store for DatabaseStore {
         version: Option<&str>,
     ) -> Result<FileWriteResult, FileWriteError> {
         let _writing = self.writer.lock().await;
-        let (row, head) = self
-            .existing_with_head(project)
+        let (row, _, head) = self
+            .authorized_with_head(project, holder.actor.as_ref(), Action::Edit)
             .await
-            .map_err(file_project_error)?;
+            .map_err(|denied| denied.file_write(project))?;
         self.take_lock(project, holder)
             .map_err(|name| FileWriteError::Locked { holder: name })?;
         let normalized = storage::normalize_relative(path)
@@ -942,10 +1567,10 @@ impl Store for DatabaseStore {
         version: &str,
     ) -> Result<FileWriteResult, FileWriteError> {
         let _writing = self.writer.lock().await;
-        let (row, head) = self
-            .existing_with_head(project)
+        let (row, _, head) = self
+            .authorized_with_head(project, holder.actor.as_ref(), Action::Edit)
             .await
-            .map_err(file_project_error)?;
+            .map_err(|denied| denied.file_write(project))?;
         self.take_lock(project, holder)
             .map_err(|name| FileWriteError::Locked { holder: name })?;
         let normalized = storage::normalize_relative(path)
@@ -978,12 +1603,15 @@ impl Store for DatabaseStore {
         op: rhizome_core::mutation::ModelOp,
     ) -> Result<rhizome_core::mutation::MutationResult, MutateProjectError> {
         let _writing = self.writer.lock().await;
-        let (row, head) = self
-            .existing_with_head(project)
+        let (row, _, head) = self
+            .authorized_with_head(project, holder.actor.as_ref(), Action::Edit)
             .await
-            .map_err(|err| match err {
-                ProjectError::Unknown(id) => MutateProjectError::Unknown(id),
-                ProjectError::Io(err) => MutateProjectError::Io(err),
+            .map_err(|denied| {
+                denied.into_error(
+                    project,
+                    MutateProjectError::Unknown,
+                    MutateProjectError::Forbidden,
+                )
             })?;
         self.take_lock(project, holder)
             .map_err(|name| MutateProjectError::Locked { holder: name })?;
@@ -1034,14 +1662,6 @@ impl Store for DatabaseStore {
     }
 }
 
-/// A project lookup failure, as the file tools report it.
-fn file_project_error(err: ProjectError) -> FileWriteError {
-    match err {
-        ProjectError::Unknown(id) => FileWriteError::Unknown(id),
-        ProjectError::Io(err) => FileWriteError::Io(err),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1052,6 +1672,7 @@ mod tests {
         match name {
             "alice" => 1,
             "bob" => 2,
+            "carol" => 3,
             _ => panic!("no account for {name}"),
         }
     }
@@ -1138,7 +1759,7 @@ system "demo" {
 }
 "#;
 
-    /// An in-memory store with the accounts `alice` and `bob`.
+    /// An in-memory store with the accounts `alice`, `bob` and `carol`.
     async fn store() -> DatabaseStore {
         with_accounts(DatabaseStore::new(
             crate::db::open_in_memory().await.unwrap(),
@@ -1146,11 +1767,12 @@ system "demo" {
         .await
     }
 
-    /// `store` with the accounts `alice` and `bob`, as [`user_id`] numbers
-    /// them.
+    /// `store` with the accounts `alice`, `bob` and `carol` (an admin), as
+    /// [`user_id`] numbers them.
     async fn with_accounts(store: DatabaseStore) -> DatabaseStore {
-        for name in ["alice", "bob"] {
-            let user = store.accounts.create_user(name, name, false).await.unwrap();
+        for name in ["alice", "bob", "carol"] {
+            let admin = name == "carol";
+            let user = store.accounts.create_user(name, name, admin).await.unwrap();
             assert_eq!(user.id, user_id(name));
         }
         store
@@ -1213,26 +1835,50 @@ system "demo" {
             .unwrap()
     }
 
+    /// Grants `name` `role` on `project`, as alice, who owns it.
+    async fn grant(store: &DatabaseStore, project: &ProjectAddress, name: &str, role: Role) {
+        store
+            .set_member(project, &tab("alice"), name, role)
+            .await
+            .unwrap();
+    }
+
+    /// Makes `project` `visibility`, as alice, who owns it.
+    async fn make(store: &DatabaseStore, project: &ProjectAddress, visibility: Visibility) {
+        store
+            .set_visibility(project, &tab("alice"), visibility)
+            .await
+            .unwrap();
+    }
+
+    /// The account named `name`.
+    async fn user(store: &DatabaseStore, name: &str) -> crate::accounts::User {
+        store.accounts.user(user_id(name)).await.unwrap().unwrap()
+    }
+
     /// The content of `path` in `project`'s head.
     async fn content(store: &DatabaseStore, project: &ProjectAddress, path: &str) -> String {
-        store.read_file(project, path, u64::MAX).await.unwrap()
+        store
+            .read_file(project, None, path, u64::MAX)
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
     async fn the_first_save_creates_the_project_at_revision_one() {
         let store = store_with_drone().await;
-        let listed = store.list_projects().await.unwrap();
+        let listed = store.list_projects(None).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].address, drone());
         assert_eq!(listed[0].name, "drone");
 
-        let snapshot = store.read_project(&drone()).await.unwrap();
+        let snapshot = store.read_project(&drone(), None).await.unwrap();
         assert_eq!(snapshot.version, "1");
         let paths: Vec<&str> = snapshot.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["main.hcl", "views", "views/main.hcl"]);
         assert!(snapshot.files[0].updated_at.is_some());
         assert_eq!(snapshot.files[1].updated_at, None);
-        assert_eq!(store.project_version(&drone()).await.unwrap(), "1");
+        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "1");
     }
 
     #[tokio::test]
@@ -1273,7 +1919,11 @@ system "demo" {
         );
         // Entries left out of a save are gone from the head, not from history.
         assert_eq!(
-            store.project_entries(&drone()).await.unwrap().unwrap(),
+            store
+                .project_entries(&drone(), None)
+                .await
+                .unwrap()
+                .unwrap(),
             [ProjectEntry::File {
                 path: "main.hcl".to_owned(),
                 revision: 2,
@@ -1308,7 +1958,7 @@ system "demo" {
     #[tokio::test]
     async fn a_save_that_changes_nothing_adds_no_revision() {
         let store = store_with_drone().await;
-        let snapshot = store.read_project(&drone()).await.unwrap();
+        let snapshot = store.read_project(&drone(), None).await.unwrap();
         let files = snapshot
             .files
             .iter()
@@ -1344,7 +1994,11 @@ system "demo" {
             .unwrap();
         // One new blob, for the one file that changed.
         assert_eq!(blob_count(&store).await, 3);
-        let entries = store.project_entries(&drone()).await.unwrap().unwrap();
+        let entries = store
+            .project_entries(&drone(), None)
+            .await
+            .unwrap()
+            .unwrap();
         let revision_of = |wanted: &str| {
             entries.iter().find_map(|entry| match entry {
                 ProjectEntry::File { path, revision, .. } if path == wanted => Some(*revision),
@@ -1358,6 +2012,7 @@ system "demo" {
     #[tokio::test]
     async fn saves_are_refused_while_someone_else_holds_the_project() {
         let store = store_with_drone().await;
+        grant(&store, &drone(), "bob", Role::Editor).await;
         let _ = store.acquire_lock(&drone(), &tab("alice")).await.unwrap();
         assert!(matches!(
             store
@@ -1396,7 +2051,7 @@ system "demo" {
                 "{files:?}"
             );
         }
-        assert_eq!(store.list_projects().await.unwrap(), []);
+        assert_eq!(store.list_projects(None).await.unwrap(), []);
     }
 
     #[tokio::test]
@@ -1406,7 +2061,7 @@ system "demo" {
             .write_project(&drone(), &tab("alice"), None, vec![dir("docs/net")])
             .await
             .unwrap();
-        let snapshot = store.read_project(&drone()).await.unwrap();
+        let snapshot = store.read_project(&drone(), None).await.unwrap();
         let paths: Vec<&str> = snapshot.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["docs", "docs/net"]);
     }
@@ -1439,12 +2094,22 @@ system "demo" {
             Err(CreateProjectError::InvalidId(_))
         ));
 
-        // Once created, anyone may edit it (permissions come with groups).
+        // Once created, only its owner and those they let in may edit it.
         store
             .write_project(&bobs, &tab("bob"), None, vec![file("main.hcl", "")])
             .await
             .unwrap();
         let _ = store.release_lock(&bobs, &tab("bob")).await.unwrap();
+        assert!(matches!(
+            store
+                .write_project(&bobs, &tab("alice"), None, vec![file("main.hcl", "x")])
+                .await,
+            Err(WriteProjectError::Forbidden(_))
+        ));
+        store
+            .set_member(&bobs, &tab("bob"), "alice", Role::Editor)
+            .await
+            .unwrap();
         store
             .write_project(&bobs, &tab("alice"), None, vec![file("main.hcl", "x")])
             .await
@@ -1480,9 +2145,9 @@ system "demo" {
             .await
             .unwrap();
         assert_eq!(created.version, storage::file_version("# Q\n"));
-        assert_eq!(store.project_version(&drone()).await.unwrap(), "2");
+        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "2");
         // The missing parents came along.
-        let snapshot = store.read_project(&drone()).await.unwrap();
+        let snapshot = store.read_project(&drone(), None).await.unwrap();
         assert!(
             snapshot
                 .files
@@ -1514,7 +2179,7 @@ system "demo" {
             content(&store, &drone(), "docs/notes/q.md").await,
             "# Quad\n"
         );
-        assert_eq!(store.project_version(&drone()).await.unwrap(), "3");
+        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "3");
 
         // A stale version and a broken model are refused without a revision.
         assert!(matches!(
@@ -1551,7 +2216,7 @@ system "demo" {
                 .await,
             Err(FileWriteError::Refused(_))
         ));
-        assert_eq!(store.project_version(&drone()).await.unwrap(), "3");
+        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "3");
     }
 
     #[tokio::test]
@@ -1563,13 +2228,13 @@ system "demo" {
             ("views", "path is not a regular file"),
             ("nope.md", "cannot read path"),
         ] {
-            match store.read_file(&drone(), path, u64::MAX).await {
+            match store.read_file(&drone(), None, path, u64::MAX).await {
                 Err(ReadFileError::Refused(message)) => assert_eq!(message, expected),
                 other => panic!("{path}: {other:?}"),
             }
         }
         assert!(matches!(
-            store.read_file(&drone(), "main.hcl", 3).await,
+            store.read_file(&drone(), None, "main.hcl", 3).await,
             Err(ReadFileError::Refused(_))
         ));
     }
@@ -1617,11 +2282,11 @@ system "demo" {
         );
         assert!(
             store
-                .read_file(&demo, "docs/router.md", u64::MAX)
+                .read_file(&demo, None, "docs/router.md", u64::MAX)
                 .await
                 .is_err()
         );
-        assert_eq!(store.project_version(&demo).await.unwrap(), "2");
+        assert_eq!(store.project_version(&demo, None).await.unwrap(), "2");
 
         store
             .mutate(
@@ -1636,7 +2301,7 @@ system "demo" {
             .unwrap();
         let view = content(&store, &demo, "views/main.hcl").await;
         assert!(view.contains(r#"node "lab/router""#), "{view}");
-        assert_eq!(store.project_version(&demo).await.unwrap(), "3");
+        assert_eq!(store.project_version(&demo, None).await.unwrap(), "3");
 
         // A refused op leaves the project as it was.
         assert!(matches!(
@@ -1652,7 +2317,7 @@ system "demo" {
                 .await,
             Err(MutateProjectError::NotApplied | MutateProjectError::Refused(_))
         ));
-        assert_eq!(store.project_version(&demo).await.unwrap(), "3");
+        assert_eq!(store.project_version(&demo, None).await.unwrap(), "3");
     }
 
     #[tokio::test]
@@ -1663,9 +2328,9 @@ system "demo" {
             .await
             .unwrap();
         assert_eq!(renamed.address, at("quad-copter"));
-        assert!(store.read_project(&drone()).await.is_err());
+        assert!(store.read_project(&drone(), None).await.is_err());
         let quad = at("quad-copter");
-        assert_eq!(store.project_version(&quad).await.unwrap(), "1");
+        assert_eq!(store.project_version(&quad, None).await.unwrap(), "1");
         assert_eq!(revisions(&store, &quad).await.len(), 1);
         // The old address is free again; the new one starts unlocked.
         assert!(store.lock_info(&drone()).is_none());
@@ -1676,6 +2341,7 @@ system "demo" {
             .await
             .unwrap();
         let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
+        grant(&store, &drone(), "bob", Role::Editor).await;
         let _ = store.acquire_lock(&drone(), &tab("bob")).await.unwrap();
         assert!(matches!(
             store.rename_project(&quad, &tab("alice"), "drone").await,
@@ -1697,23 +2363,52 @@ system "demo" {
         let store = store_with_drone().await;
         store.delete_project(&drone(), &tab("alice")).await.unwrap();
 
-        assert_eq!(store.list_projects().await.unwrap(), []);
+        assert_eq!(store.list_projects(None).await.unwrap(), []);
         assert!(matches!(
-            store.read_project(&drone()).await,
+            store.read_project(&drone(), None).await,
             Err(ProjectError::Unknown(_))
         ));
-        assert!(store.project_entries(&drone()).await.unwrap().is_none());
+        assert!(
+            store
+                .project_entries(&drone(), None)
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert!(store.lock_info(&drone()).is_none());
-        let trashed = store.trashed_projects().await.unwrap();
+        let trashed = store
+            .trashed_projects(Some(&actor("alice", None)))
+            .await
+            .unwrap();
         assert_eq!(trashed.len(), 1);
         assert_eq!(trashed[0].summary.address, drone());
 
-        // The address stays reserved.
+        // The address stays reserved, and only its owner learns why.
+        assert!(matches!(
+            store
+                .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
+                .await,
+            Err(WriteProjectError::Trashed(_))
+        ));
         assert!(matches!(
             store
                 .write_project(&drone(), &tab("bob"), None, vec![file("main.hcl", "")])
                 .await,
-            Err(WriteProjectError::Trashed(_))
+            Err(WriteProjectError::Forbidden(_))
+        ));
+        assert_eq!(store.trashed_projects(None).await.unwrap(), []);
+        assert_eq!(
+            store
+                .trashed_projects(Some(&actor("bob", None)))
+                .await
+                .unwrap(),
+            []
+        );
+        assert!(matches!(
+            store
+                .restore_project(&drone(), Some(&actor("bob", None)))
+                .await,
+            Err(ProjectError::Unknown(_))
         ));
         assert!(matches!(
             store.create_project(&drone(), &agent()).await,
@@ -1735,14 +2430,25 @@ system "demo" {
             Err(RenameProjectError::Trashed(_))
         ));
 
-        let restored = store.restore_project(&drone()).await.unwrap();
+        let restored = store
+            .restore_project(&drone(), Some(&actor("alice", None)))
+            .await
+            .unwrap();
         assert_eq!(restored.address, drone());
-        assert_eq!(store.trashed_projects().await.unwrap(), []);
-        let snapshot = store.read_project(&drone()).await.unwrap();
+        assert_eq!(
+            store
+                .trashed_projects(Some(&actor("alice", None)))
+                .await
+                .unwrap(),
+            []
+        );
+        let snapshot = store.read_project(&drone(), None).await.unwrap();
         assert_eq!(snapshot.version, "1");
         assert_eq!(snapshot.files.len(), 3);
         assert!(matches!(
-            store.restore_project(&drone()).await,
+            store
+                .restore_project(&drone(), Some(&actor("alice", None)))
+                .await,
             Err(ProjectError::Unknown(_))
         ));
     }
@@ -1751,12 +2457,23 @@ system "demo" {
     async fn deleting_for_good_frees_the_address_and_the_content() {
         let store = store_with_drone().await;
         assert!(matches!(
-            store.purge_project(&drone()).await,
+            store
+                .purge_project(&drone(), Some(&actor("alice", None)))
+                .await,
             Err(ProjectError::Unknown(_))
         ));
         store.delete_project(&drone(), &tab("alice")).await.unwrap();
-        store.purge_project(&drone()).await.unwrap();
-        assert_eq!(store.trashed_projects().await.unwrap(), []);
+        store
+            .purge_project(&drone(), Some(&actor("alice", None)))
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .trashed_projects(Some(&actor("alice", None)))
+                .await
+                .unwrap(),
+            []
+        );
         assert_eq!(blob_count(&store).await, 0);
 
         let version = store
@@ -1769,12 +2486,17 @@ system "demo" {
     #[tokio::test]
     async fn a_held_project_cannot_be_deleted_by_someone_else() {
         let store = store_with_drone().await;
+        assert!(matches!(
+            store.delete_project(&drone(), &tab("bob")).await,
+            Err(DeleteProjectError::Forbidden(_))
+        ));
+        grant(&store, &drone(), "bob", Role::Owner).await;
         let _ = store.acquire_lock(&drone(), &tab("alice")).await.unwrap();
         assert!(matches!(
             store.delete_project(&drone(), &tab("bob")).await,
             Err(DeleteProjectError::Locked { ref holder }) if holder == "alice"
         ));
-        assert_eq!(store.list_projects().await.unwrap().len(), 1);
+        assert_eq!(store.list_projects(None).await.unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -1790,6 +2512,399 @@ system "demo" {
 
         let store = DatabaseStore::new(crate::db::open(&path).await.unwrap());
         assert_eq!(content(&store, &drone(), "main.hcl").await, "x");
-        assert_eq!(store.project_version(&drone()).await.unwrap(), "1");
+        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "1");
+    }
+
+    #[tokio::test]
+    async fn private_projects_are_hidden_from_everyone_without_a_role() {
+        let store = store_with_drone().await;
+        make(&store, &drone(), Visibility::Private).await;
+        let bob = actor("bob", None);
+        for viewer in [None, Some(&bob)] {
+            assert_eq!(store.list_projects(viewer).await.unwrap(), []);
+            assert!(matches!(
+                store.read_project(&drone(), viewer).await,
+                Err(ProjectError::Unknown(_))
+            ));
+            assert!(matches!(
+                store
+                    .read_file(&drone(), viewer, "main.hcl", u64::MAX)
+                    .await,
+                Err(ReadFileError::Unknown(_))
+            ));
+            assert!(
+                store
+                    .project_entries(&drone(), viewer)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(
+                store
+                    .project_sources(&drone(), viewer)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        // Writing, locking and managing answer as if there were no project.
+        assert!(matches!(
+            store.acquire_lock(&drone(), &tab("bob")).await,
+            Err(ProjectError::Unknown(_))
+        ));
+        assert!(matches!(
+            store
+                .write_project(&drone(), &tab("bob"), None, vec![file("main.hcl", "")])
+                .await,
+            Err(WriteProjectError::Unknown(_))
+        ));
+        assert!(matches!(
+            store.members(&drone(), Some(&bob)).await,
+            Err(ManageError::Unknown(_))
+        ));
+        // Its owner sees and lists it as before.
+        let listed = store
+            .list_projects(Some(&actor("alice", None)))
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].visibility, Visibility::Private);
+        assert_eq!(listed[0].role, Role::Owner);
+    }
+
+    #[tokio::test]
+    async fn internal_projects_are_for_everyone_signed_in() {
+        let store = store_with_drone().await;
+        make(&store, &drone(), Visibility::Internal).await;
+        assert_eq!(store.list_projects(None).await.unwrap(), []);
+        assert!(store.read_project(&drone(), None).await.is_err());
+        let bob = actor("bob", None);
+        let listed = store.list_projects(Some(&bob)).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].role, Role::Viewer);
+        assert!(
+            store
+                .read_file(&drone(), Some(&bob), "main.hcl", u64::MAX)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn viewers_read_but_only_editors_take_the_lock() {
+        let store = store_with_drone().await;
+        make(&store, &drone(), Visibility::Private).await;
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        let bob = actor("bob", None);
+        assert_eq!(
+            store.project(&drone(), Some(&bob)).await.unwrap().role,
+            Role::Viewer
+        );
+        assert!(matches!(
+            store.acquire_lock(&drone(), &tab("bob")).await,
+            Ok(LockOutcome::Forbidden(ref reason)) if reason.contains("Editor role")
+        ));
+        assert!(store.lock_info(&drone()).is_none());
+        assert!(matches!(
+            store
+                .write_project(&drone(), &tab("bob"), None, vec![file("main.hcl", "")])
+                .await,
+            Err(WriteProjectError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store
+                .create_file(&drone(), &tab("bob"), "docs/q.md", "# Q\n", None)
+                .await,
+            Err(FileWriteError::Refused(_))
+        ));
+        let op = rhizome_core::mutation::ModelOp::AddSystem {
+            label: "rover".to_owned(),
+            full_name: String::new(),
+        };
+        assert!(matches!(
+            store.mutate(&drone(), &tab("bob"), op).await,
+            Err(MutateProjectError::Forbidden(_))
+        ));
+
+        // An Editor edits, but does not manage.
+        grant(&store, &drone(), "bob", Role::Editor).await;
+        assert!(matches!(
+            store.acquire_lock(&drone(), &tab("bob")).await,
+            Ok(LockOutcome::Held { .. })
+        ));
+        assert!(matches!(
+            store.rename_project(&drone(), &tab("bob"), "quad").await,
+            Err(RenameProjectError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.delete_project(&drone(), &tab("bob")).await,
+            Err(DeleteProjectError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store
+                .set_visibility(&drone(), &tab("bob"), Visibility::Public)
+                .await,
+            Err(ManageError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.members(&drone(), Some(&bob)).await,
+            Err(ManageError::Forbidden(_))
+        ));
+
+        // Lowered to Viewer, they let go at the next heartbeat.
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        assert!(matches!(
+            store.heartbeat(&drone(), &tab("bob")).await,
+            Ok(LockOutcome::Forbidden(_))
+        ));
+        assert!(store.lock_info(&drone()).is_none());
+    }
+
+    #[tokio::test]
+    async fn owners_manage_who_has_which_role() {
+        let store = store_with_drone().await;
+        let alice = actor("alice", None);
+        assert_eq!(store.members(&drone(), Some(&alice)).await.unwrap(), []);
+        grant(&store, &drone(), "bob", Role::Editor).await;
+        // Granting again changes the role.
+        grant(&store, &drone(), "bob", Role::Owner).await;
+        let members = store.members(&drone(), Some(&alice)).await.unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].kind, MemberKind::User);
+        assert_eq!(members[0].handle, "bob");
+        assert_eq!(members[0].role, Role::Owner);
+        // An Owner by grant manages too.
+        store
+            .set_member(&drone(), &tab("bob"), "carol", Role::Viewer)
+            .await
+            .unwrap();
+        assert_eq!(
+            store.members(&drone(), Some(&alice)).await.unwrap().len(),
+            2
+        );
+
+        assert!(matches!(
+            store
+                .set_member(&drone(), &tab("alice"), "nobody", Role::Viewer)
+                .await,
+            Err(ManageError::UnknownHandle(_))
+        ));
+        assert!(matches!(
+            store
+                .set_member(&drone(), &tab("alice"), "alice", Role::Viewer)
+                .await,
+            Err(ManageError::Invalid(_))
+        ));
+        assert!(
+            store
+                .remove_member(&drone(), &tab("alice"), "carol")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .remove_member(&drone(), &tab("alice"), "carol")
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn admins_see_every_project_but_do_not_edit_it() {
+        let store = store_with_drone().await;
+        make(&store, &drone(), Visibility::Private).await;
+        let carol = actor("carol", None);
+        let listed = store.list_projects(Some(&carol)).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].role, Role::Viewer);
+        assert!(matches!(
+            store.acquire_lock(&drone(), &tab("carol")).await,
+            Ok(LockOutcome::Forbidden(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn groups_own_projects_and_share_them_with_their_members() {
+        let store = store_with_drone().await;
+        let crew = store
+            .accounts
+            .create_group(&user(&store, "alice").await, "crew", "Crew")
+            .await
+            .unwrap();
+        store
+            .accounts
+            .set_group_member(
+                &crew,
+                &user(&store, "bob").await,
+                crate::access::GroupRole::Member,
+            )
+            .await
+            .unwrap();
+        let rover = ProjectAddress::new("crew", "rover");
+
+        // Group owners create projects in the group; members do not.
+        assert!(matches!(
+            store.create_project(&rover, &tab("bob")).await,
+            Err(CreateProjectError::Forbidden(_))
+        ));
+        store.create_project(&rover, &tab("alice")).await.unwrap();
+        let _ = store.release_lock(&rover, &tab("alice")).await.unwrap();
+        make(&store, &rover, Visibility::Private).await;
+
+        // Members get the group's default role, Editor unless lowered.
+        let bob = actor("bob", None);
+        assert_eq!(
+            store.project(&rover, Some(&bob)).await.unwrap().role,
+            Role::Editor
+        );
+        assert!(matches!(
+            store
+                .set_visibility(&rover, &tab("bob"), Visibility::Public)
+                .await,
+            Err(ManageError::Forbidden(_))
+        ));
+        store
+            .accounts
+            .update_group(&crew, None, Some(Role::Viewer))
+            .await
+            .unwrap();
+        assert_eq!(
+            store.project(&rover, Some(&bob)).await.unwrap().role,
+            Role::Viewer
+        );
+        assert!(store.project(&rover, None).await.is_err());
+
+        // A project can grant a role to a whole group.
+        make(&store, &drone(), Visibility::Private).await;
+        assert!(store.project(&drone(), Some(&bob)).await.is_err());
+        grant(&store, &drone(), "crew", Role::Editor).await;
+        assert_eq!(
+            store.project(&drone(), Some(&bob)).await.unwrap().role,
+            Role::Editor
+        );
+        let members = store
+            .members(&drone(), Some(&actor("alice", None)))
+            .await
+            .unwrap();
+        assert_eq!(members[0].kind, MemberKind::Group);
+    }
+
+    #[tokio::test]
+    async fn renamed_and_moved_projects_redirect_from_their_old_addresses() {
+        let store = store_with_drone().await;
+        let alice = actor("alice", None);
+        store
+            .accounts
+            .create_group(&user(&store, "alice").await, "crew", "Crew")
+            .await
+            .unwrap();
+        let quad = at("quad");
+        store
+            .rename_project(&drone(), &tab("alice"), "quad")
+            .await
+            .unwrap();
+        assert_eq!(
+            store.moved_to(&drone(), None).await.unwrap(),
+            Some(quad.clone())
+        );
+
+        // A move keeps the slug, and every old address follows.
+        let moved = store
+            .transfer_project(&quad, &tab("alice"), "crew")
+            .await
+            .unwrap();
+        let crew_quad = ProjectAddress::new("crew", "quad");
+        assert_eq!(moved.address, crew_quad);
+        assert_eq!(moved.role, Role::Owner);
+        assert_eq!(
+            store.moved_to(&drone(), None).await.unwrap(),
+            Some(crew_quad.clone())
+        );
+        assert_eq!(
+            store.moved_to(&quad, None).await.unwrap(),
+            Some(crew_quad.clone())
+        );
+        assert_eq!(store.project_version(&crew_quad, None).await.unwrap(), "1");
+
+        // Only to namespaces the caller owns.
+        assert!(matches!(
+            store
+                .transfer_project(&crew_quad, &tab("alice"), "bob")
+                .await,
+            Err(ManageError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.transfer_project(&crew_quad, &tab("bob"), "bob").await,
+            Err(ManageError::Forbidden(_))
+        ));
+
+        // Who cannot see the project does not learn where it went.
+        make(&store, &crew_quad, Visibility::Private).await;
+        assert_eq!(store.moved_to(&drone(), None).await.unwrap(), None);
+        assert_eq!(
+            store.moved_to(&drone(), Some(&alice)).await.unwrap(),
+            Some(crew_quad.clone())
+        );
+
+        // A new project at an old address takes it over.
+        store
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
+            .await
+            .unwrap();
+        assert_eq!(store.moved_to(&drone(), Some(&alice)).await.unwrap(), None);
+        assert_eq!(
+            store.moved_to(&quad, Some(&alice)).await.unwrap(),
+            Some(crew_quad)
+        );
+    }
+
+    #[tokio::test]
+    async fn renaming_a_handle_moves_its_projects_along() {
+        let store = store_with_drone().await;
+        store
+            .rename_namespace("alice", "ada", &tab("alice"))
+            .await
+            .unwrap();
+        let moved = ProjectAddress::new("ada", "drone");
+        assert_eq!(
+            store.moved_to(&drone(), None).await.unwrap(),
+            Some(moved.clone())
+        );
+        assert_eq!(
+            store
+                .accounts
+                .user(user_id("alice"))
+                .await
+                .unwrap()
+                .unwrap()
+                .handle,
+            "ada"
+        );
+        let ada = Actor {
+            handle: "ada".to_owned(),
+            ..actor("alice", None)
+        };
+        assert_eq!(
+            store.project(&moved, Some(&ada)).await.unwrap().role,
+            Role::Owner
+        );
+
+        // Taken handles are refused, and so are projects someone else holds.
+        assert!(matches!(
+            store.rename_namespace("ada", "bob", &tab("alice")).await,
+            Err(ManageError::Exists(_))
+        ));
+        assert!(matches!(
+            store
+                .rename_namespace("ada", "Not Valid", &tab("alice"))
+                .await,
+            Err(ManageError::Invalid(_))
+        ));
+        grant(&store, &moved, "bob", Role::Editor).await;
+        let _ = store.acquire_lock(&moved, &tab("bob")).await.unwrap();
+        assert!(matches!(
+            store.rename_namespace("ada", "alice", &tab("alice")).await,
+            Err(ManageError::Locked { ref holder }) if holder == "bob"
+        ));
     }
 }

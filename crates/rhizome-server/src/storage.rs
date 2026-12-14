@@ -1482,6 +1482,9 @@ pub enum MutateProjectError {
     /// change, or a collision. The file was left untouched.
     #[error("op refused: no change applied")]
     NotApplied,
+    /// The caller may see the project but not edit it (database mode).
+    #[error("{0}")]
+    Forbidden(String),
 }
 
 /// Applies one [`rhizome_core::mutation::ModelOp`] to a project's single
@@ -1721,8 +1724,9 @@ pub enum WriteProjectError {
     /// A project in the trash holds this address (database mode).
     #[error("project `{0}` is in the trash: restore it or delete it for good first")]
     Trashed(String),
-    /// The caller may not create a project at this address: in database
-    /// mode new projects go in the creator's own namespace.
+    /// The caller may not create a project at this address (only in their
+    /// namespace or a group they own) or may not edit this one (database
+    /// mode).
     #[error("{0}")]
     Forbidden(String),
     /// A payload entry is not a writable path (absolute, escaping, hidden,
@@ -1861,7 +1865,7 @@ pub enum CreateProjectError {
     #[error("project `{0}` is in the trash: restore it or delete it for good first")]
     Trashed(String),
     /// The caller may not create a project at this id: in database mode new
-    /// projects go in the creator's own namespace.
+    /// projects go in the creator's namespace or a group they own.
     #[error("{0}")]
     Forbidden(String),
     /// Someone else holds the lock on this id; carries their display name.
@@ -1971,6 +1975,10 @@ pub enum RenameProjectError {
         /// The display name of whoever holds the project.
         holder: String,
     },
+    /// The caller may not rename the project: only its owners can (database
+    /// mode).
+    #[error("{0}")]
+    Forbidden(String),
     /// The filesystem refused the rename.
     #[error("{0}")]
     Io(#[from] std::io::Error),
@@ -2054,6 +2062,10 @@ pub enum DeleteProjectError {
         /// The display name of whoever holds the project.
         holder: String,
     },
+    /// The caller may not delete the project: only its owners can (database
+    /// mode).
+    #[error("{0}")]
+    Forbidden(String),
     /// The filesystem refused to remove the directory.
     #[error("{0}")]
     Io(#[from] std::io::Error),
