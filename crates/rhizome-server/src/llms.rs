@@ -111,7 +111,10 @@ fn build(summary: &str, intro: &str, tools: &[(String, String)]) -> String {
     let _ = write!(
         out,
         "\n## MCP\n\nThe server exposes a Model Context Protocol endpoint (streamable HTTP) at \
-         `{}/mcp` with these tools:\n\n",
+         `{}/mcp`. The tools that change a project need a personal access token with the \
+         `write` scope, made on the server's `/settings/tokens` page and sent as \
+         `Authorization: Bearer rhz_pat_…`; edits made with it are credited to its owner. \
+         Without a token only the reading tools work. The tools:\n\n",
         rhizome_core::PUBLIC_URL
     );
     for (name, description) in tools {

@@ -14,11 +14,18 @@
 //! the HTTP API, and names projects by their address, `<namespace>/<slug>`
 //! (`local/drone` in folder mode, proposal 0007).
 //!
-//! This is a POC: there is no authentication. Each MCP session takes project
-//! locks as its own holder, shown to everyone else as `AI` (proposals 0004
+//! Each MCP session takes project locks as its own holder (proposals 0004
 //! and 0007): a project held by a browser tab or another agent is refused
 //! naming the holder, and file/model overwrites additionally compare-and-swap
-//! on the file version. It must not be exposed beyond localhost.
+//! on the file version.
+//!
+//! In folder mode MCP is open, as the data dir is, and every session is shown
+//! to everyone else as `AI`. In database mode MCP clients authenticate with a
+//! personal access token (`Authorization: Bearer rhz_pat_…`, see
+//! [`authenticate`](crate::mcp::authenticate)): without one, or with a
+//! `read` token, they can only read, and a `write` token's edits are credited
+//! to its owner, marked as an agent's and labelled with the client's name
+//! from `initialize` ("Ada via claude-code").
 
 use std::future::Future;
 use std::sync::Arc;
@@ -34,13 +41,17 @@ use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, tool, tool_router};
 use serde_json::{Value, json};
 
+use crate::accounts::{Accounts, Actor, Scope, TokenUse};
 use crate::locks::Holder;
 use crate::storage;
 use crate::store::{ProjectAddress, Store};
 
-/// The name every MCP holder is shown under: MCP clients have no display
-/// name of their own yet.
+/// The name an MCP holder without an access token is shown under, in
+/// folder mode.
 const MCP_HOLDER_NAME: &str = "AI";
+
+/// Longest MCP client name kept, in characters.
+const MAX_CLIENT_CHARS: usize = 64;
 
 /// The MCP server: a handle on the store projects live in — the same one the
 /// HTTP routes use, so an edit through MCP and an edit through the web
@@ -63,8 +74,62 @@ impl RhizomeMcp {
     pub fn new(store: Arc<dyn Store>) -> Self {
         Self {
             store,
-            holder: mcp_holder(None),
+            holder: mcp_holder(None, None, None),
             tool_router: Arc::new(Self::tool_router()),
+        }
+    }
+}
+
+/// Middleware in front of `/mcp` that reads the request's access token.
+///
+/// In database mode (`accounts` is `Some`) a valid token is attached to the
+/// request for the tools (see [`TokenUse`]), and any other `Authorization`
+/// header is refused with 401. A request without one goes through
+/// anonymously, so it can only read. Folder mode has no accounts and lets
+/// every request through.
+pub async fn authenticate(
+    axum::extract::State(accounts): axum::extract::State<Option<Accounts>>,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    use axum::response::IntoResponse as _;
+
+    let Some(accounts) = accounts else {
+        return next.run(request).await;
+    };
+    let Some(value) = request.headers().get(header::AUTHORIZATION) else {
+        return next.run(request).await;
+    };
+    let secret = value
+        .to_str()
+        .ok()
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .unwrap_or_default();
+    let refused = |message: &'static str| {
+        (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Bearer realm=\"rhizome\"")],
+            message,
+        )
+            .into_response()
+    };
+    match accounts.token(secret).await {
+        Ok(Some(token)) => {
+            request.extensions_mut().insert(token);
+            next.run(request).await
+        }
+        Ok(None) => refused(
+            "the access token is unknown, revoked or expired, or its account is deactivated",
+        ),
+        Err(err) => {
+            tracing::error!(%err, "cannot check an MCP access token");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "cannot check the access token",
+            )
+                .into_response()
         }
     }
 }
@@ -72,8 +137,10 @@ impl RhizomeMcp {
 /// The lock holder for an MCP request: one per MCP session (keyed by a hash
 /// of its `Mcp-Session-Id`, which is never stored as is), so two agents, or
 /// an agent and a browser tab, hold locks separately. Requests outside a
-/// session share one holder.
-fn mcp_holder(session_id: Option<&str>) -> Holder {
+/// session share one holder. With an access token the holder acts for the
+/// token's owner and is shown as `<name> via <client>`; without one it is
+/// shown as `AI`.
+fn mcp_holder(session_id: Option<&str>, token: Option<&TokenUse>, client: Option<&str>) -> Holder {
     use sha2::{Digest, Sha256};
     use std::fmt::Write;
 
@@ -89,9 +156,64 @@ fn mcp_holder(session_id: Option<&str>) -> Holder {
             format!("mcp#{short}")
         },
     );
+    let client = client
+        .map(|name| {
+            name.trim()
+                .chars()
+                .take(MAX_CLIENT_CHARS)
+                .collect::<String>()
+        })
+        .filter(|name| !name.is_empty());
+    let Some(token) = token else {
+        return Holder::new(id, MCP_HOLDER_NAME);
+    };
+    let name = format!(
+        "{} via {}",
+        token.user.display_name,
+        client.as_deref().unwrap_or("MCP")
+    );
     Holder {
-        id,
-        name: MCP_HOLDER_NAME.to_owned(),
+        actor: Some(Actor {
+            user_id: token.user.id,
+            handle: token.user.handle.clone(),
+            session_id: None,
+            token_id: Some(token.token.id),
+            client,
+        }),
+        ..Holder::new(id, name)
+    }
+}
+
+/// The access token of the HTTP request behind a tool call, if
+/// [`authenticate`] attached one.
+fn token_of(context: &RequestContext<RoleServer>) -> Option<TokenUse> {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()?
+        .extensions
+        .get::<TokenUse>()
+        .cloned()
+}
+
+/// Why a tool call may not run, if it may not: in database mode, a tool that
+/// is not read-only needs an access token with the `write` scope.
+fn refuse_write(
+    accounts: bool,
+    tool: &str,
+    read_only: bool,
+    token: Option<&TokenUse>,
+) -> Option<String> {
+    if !accounts || read_only {
+        return None;
+    }
+    match token {
+        Some(token) if token.token.scope == Scope::Write => None,
+        Some(_) => Some(format!(
+            "`{tool}` changes a project, and this access token is read-only: create one with the `write` scope in Rhizome's access token settings"
+        )),
+        None => Some(format!(
+            "`{tool}` changes a project, which needs an access token with the `write` scope: create one in Rhizome's access token settings and send it as `Authorization: Bearer rhz_pat_…`"
+        )),
     }
 }
 
@@ -1662,7 +1784,10 @@ impl RhizomeMcp {
             Err(storage::CreateProjectError::Exists(_)) => {
                 return Ok(tool_error(format!("project `{project}` already exists")));
             }
-            Err(err @ storage::CreateProjectError::Trashed(_)) => {
+            Err(
+                err @ (storage::CreateProjectError::Trashed(_)
+                | storage::CreateProjectError::Forbidden(_)),
+            ) => {
                 return Ok(tool_error(err.to_string()));
             }
             Err(storage::CreateProjectError::Locked { holder, .. }) => {
@@ -2251,14 +2376,40 @@ impl ServerHandler for RhizomeMcp {
         let arguments = request.arguments.clone();
         let started = std::time::Instant::now();
         // Each MCP session holds locks as itself (proposal 0007): the call
-        // runs on a copy that carries this session's holder.
+        // runs on a copy that carries this session's holder, acting for the
+        // access token's owner in database mode.
+        let token = token_of(&context);
+        let client = context
+            .peer
+            .peer_info()
+            .map(|info| info.client_info.name.clone());
+        let read_only = self
+            .tool_router
+            .get(&tool)
+            .and_then(|found| found.annotations.as_ref())
+            .and_then(|annotations| annotations.read_only_hint)
+            == Some(true);
+        let refusal = refuse_write(
+            self.store.accounts().is_some(),
+            &tool,
+            read_only,
+            token.as_ref(),
+        );
         let call_server = Self {
-            holder: mcp_holder(session_id_of(&context).as_deref()),
+            holder: mcp_holder(
+                session_id_of(&context).as_deref(),
+                token.as_ref(),
+                client.as_deref(),
+            ),
             ..self.clone()
         };
         async move {
-            let call = ToolCallContext::new(&call_server, request, context);
-            let result = call_server.tool_router.call(call).await;
+            let result = if let Some(message) = refusal {
+                Ok(CallToolResponse::Complete(tool_error(message)))
+            } else {
+                let call = ToolCallContext::new(&call_server, request, context);
+                call_server.tool_router.call(call).await
+            };
             log_tool_call(&tool, arguments.as_ref(), &result, started.elapsed());
             result
         }
@@ -2299,6 +2450,16 @@ mod tests {
         message: &Value,
         session: Option<&str>,
     ) -> (StatusCode, Option<String>, Option<Value>) {
+        post_rpc_as(app, message, session, None).await
+    }
+
+    /// [`post_rpc`] with an access token, if any.
+    async fn post_rpc_as(
+        app: &Router,
+        message: &Value,
+        session: Option<&str>,
+        token: Option<&str>,
+    ) -> (StatusCode, Option<String>, Option<Value>) {
         let mut builder = Request::builder()
             .method("POST")
             .uri("/mcp")
@@ -2307,6 +2468,9 @@ mod tests {
             .header(header::ACCEPT, "application/json, text/event-stream");
         if let Some(session) = session {
             builder = builder.header(MCP_SESSION_ID, session);
+        }
+        if let Some(token) = token {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
         let request = builder.body(Body::from(message.to_string())).unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
@@ -2363,6 +2527,7 @@ mod tests {
             .uri("/api/projects/local/demo/lock")
             .header(crate::sessions::TAB_HEADER, "tab-1")
             .header(crate::sessions::NAME_HEADER, name)
+            .header(crate::sessions::CSRF_HEADER, "1")
             .body(Body::empty())
             .unwrap();
         let response = app.clone().oneshot(lock).await.unwrap();
@@ -2373,14 +2538,141 @@ mod tests {
     /// The session lives in the router's session manager, so every request of
     /// a test must go through the same router (as the real server does).
     async fn handshake(app: &Router) -> String {
-        let (status, session, _) = post_rpc(app, &initialize_request(), None).await;
+        handshake_as(app, None).await
+    }
+
+    /// [`handshake`] with an access token, if any.
+    async fn handshake_as(app: &Router, token: Option<&str>) -> String {
+        let (status, session, _) = post_rpc_as(app, &initialize_request(), None, token).await;
         assert_eq!(status, StatusCode::OK);
         let session = session.expect("initialize must return a session id");
 
         let initialized = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
-        let (status, _, _) = post_rpc(app, &initialized, Some(&session)).await;
+        let (status, _, _) = post_rpc_as(app, &initialized, Some(&session), token).await;
         assert_eq!(status, StatusCode::ACCEPTED);
         session
+    }
+
+    /// [`call_tool`] with an access token, if any.
+    async fn call_tool_as(
+        app: &Router,
+        session: &str,
+        token: Option<&str>,
+        name: &str,
+        arguments: Value,
+    ) -> Value {
+        let call = json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": arguments }
+        });
+        let (status, _, payload) = post_rpc_as(app, &call, Some(session), token).await;
+        assert_eq!(status, StatusCode::OK);
+        payload.expect("tools/call must reply")
+    }
+
+    /// A database-mode store and app over `tmp`, with the account `ada`
+    /// and one access token of hers per scope: `(store, app, read, write)`.
+    async fn database_with_tokens(
+        tmp: &tempfile::TempDir,
+    ) -> (
+        std::sync::Arc<dyn crate::store::Store>,
+        Router,
+        String,
+        String,
+    ) {
+        use crate::accounts::Scope;
+        let store = crate::server::Mode::Database(tmp.path().join("data"))
+            .store()
+            .await
+            .unwrap();
+        let app = crate::server::app_with_store(std::sync::Arc::clone(&store), None);
+        let accounts = store.accounts().unwrap();
+        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let (read, _) = accounts
+            .create_token(&ada, "reader", Scope::Read, None)
+            .await
+            .unwrap();
+        let (write, _) = accounts
+            .create_token(&ada, "writer", Scope::Write, None)
+            .await
+            .unwrap();
+        (store, app, read, write)
+    }
+
+    #[tokio::test]
+    async fn database_mode_writes_need_a_write_token() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_store, app, read, _write) = database_with_tokens(&tmp).await;
+        for token in [None, Some(read.as_str())] {
+            let session = handshake_as(&app, token).await;
+            let listed = call_tool_as(&app, &session, token, "fetch_projects", json!({})).await;
+            assert_ne!(listed["result"]["isError"], json!(true), "{listed}");
+            let refused = call_tool_as(
+                &app,
+                &session,
+                token,
+                "create_project",
+                json!({ "project": "ada/drone" }),
+            )
+            .await;
+            let message = tool_error_text(&refused);
+            assert!(message.contains("`write` scope"), "{message}");
+        }
+    }
+
+    #[tokio::test]
+    async fn database_mode_refuses_unknown_tokens() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app, _read, write) = database_with_tokens(&tmp).await;
+        let (status, _, _) =
+            post_rpc_as(&app, &initialize_request(), None, Some("rhz_pat_wrong")).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        // A deactivated owner's token stops working at once.
+        store
+            .accounts()
+            .unwrap()
+            .set_active("ada", false)
+            .await
+            .unwrap();
+        let (status, _, _) = post_rpc_as(&app, &initialize_request(), None, Some(&write)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn database_mode_credits_token_edits_to_the_owner_as_an_agent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app, _read, write) = database_with_tokens(&tmp).await;
+        let token = Some(write.as_str());
+        let session = handshake_as(&app, token).await;
+
+        let elsewhere = call_tool_as(
+            &app,
+            &session,
+            token,
+            "create_project",
+            json!({ "project": "bob/drone" }),
+        )
+        .await;
+        assert!(tool_error_text(&elsewhere).contains("not in your namespace"));
+
+        let created = call_tool_as(
+            &app,
+            &session,
+            token,
+            "create_project",
+            json!({ "project": "ada/drone" }),
+        )
+        .await;
+        assert_ne!(created["result"]["isError"], json!(true), "{created}");
+        let address = crate::store::ProjectAddress::new("ada", "drone");
+        let lock = store.lock_info(&address).unwrap();
+        assert_eq!(lock.holder.name, "Ada via rhizome-test");
+        let actor = lock.holder.actor.unwrap();
+        assert_eq!(actor.handle, "ada");
+        assert_eq!(actor.client.as_deref(), Some("rhizome-test"));
+        assert!(actor.token_id.is_some());
     }
 
     fn write_drone_project(data_dir: &std::path::Path) {

@@ -87,7 +87,20 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert_eq!(tables, ["blobs", "projects", "revision_files", "revisions"]);
+        assert_eq!(
+            tables,
+            [
+                "access_tokens",
+                "blobs",
+                "identities",
+                "projects",
+                "revision_files",
+                "revisions",
+                "sessions",
+                "sign_in_links",
+                "users",
+            ]
+        );
     }
 
     #[tokio::test]

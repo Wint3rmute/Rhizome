@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sign_in_links SET used_at = ?1\n             WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1\n             RETURNING user_id AS \"user_id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sign_in_links",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e3672bfd37eafbea5ff537ee564da8c9138f222b731c4989b227eecb388d5ab"
+}
