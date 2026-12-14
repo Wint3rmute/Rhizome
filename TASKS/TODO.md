@@ -98,32 +98,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.4 Groups, namespaces and permissions
-
-Proposal 0007, sections "Groups and namespaces", "Permissions" and "A default
-deployment that just works".
-
-1. Groups sharing the handle namespace with users, group roles (`owner`,
-   `member`) and a group default role for members (Editor or Viewer); no
-   nesting. Group projects at `/projects/<group>/<slug>`.
-2. Project roles Viewer, Editor and Owner, granted to users or groups;
-   visibility `private`, `internal` and `public`; instance admins.
-3. One `authorize(actor, project, action)` check in the storage layer for
-   HTTP and MCP; only Editors take the lock.
-4. Project redirects after renaming a project, group or user and after
-   moving a project between namespaces.
-5. Web: namespace pages (`/projects/<handle>`), project member and
-   visibility settings, transfer, group pages and member management, the
-   project list split into yours, your groups' and the rest you can see.
-6. Defaults: guests on, new projects public, anyone may create projects and
-   groups.
-
-**Done when:** private, internal and public projects are enforced for HTTP
-and MCP alike, groups own projects, old URLs redirect after renames and
-moves, and `just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.5 Audit trail and activity feed
 
 Proposal 0007, section "Audit trail and activity".

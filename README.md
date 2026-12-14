@@ -74,6 +74,12 @@ account. `rhizome users` lists, adds and deactivates accounts and prints
 sign-in links. MCP clients need a personal access token, made on the
 `/settings/tokens` page, to change projects.
 
+Projects are public by default. Their owners can make them internal (every
+signed-in account) or private, and give people or groups the Viewer, Editor
+or Owner role on the project's Sharing page. Groups (`/groups`) own projects
+together under `/projects/<group>/`. Renamed and moved projects keep
+answering at their old address.
+
 ## Development commands
 
 See the [Justfile](Justfile).
