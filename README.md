@@ -46,6 +46,7 @@ rhizome build [path]   # check + score (default)
 rhizome fmt [path]     # format .hcl files in place
 rhizome watch [path]   # rebuild on file changes
 rhizome web            # serve the web editor over HTTP
+rhizome users          # manage the web server's accounts
 ```
 
 See `SPEC.md`, `SPEC/`, and `examples/` for the full specification and worked
@@ -65,6 +66,13 @@ rhizome web --addr 0.0.0.0:8080     # custom bind address
 rhizome web --data-dir /data        # keep the database in /data
 rhizome web --folder examples       # serve a directory of projects
 ```
+
+In database mode visitors need no sign-up: their first change makes a guest
+account, and their projects live under `/projects/<handle>/`. On first start
+the server logs a one-time setup link (`/setup#…`) that creates the admin
+account. `rhizome users` lists, adds and deactivates accounts and prints
+sign-in links. MCP clients need a personal access token, made on the
+`/settings/tokens` page, to change projects.
 
 ## Development commands
 

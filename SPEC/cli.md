@@ -26,6 +26,7 @@ rhizome <command> [options] [path]
 | `fmt`   | Canonically format the model `.hcl` files in place (or verify with `--check`). | `0` on success, `1` if files need formatting (with `--check`) or on error |
 | `watch` | Run `build`, then re-run on `.hcl` file changes.                            | `0` on clean exit (Ctrl-C)      |
 | `web`   | Serve the web editor over HTTP (frontend + VFS persistence API).            | `0` on clean shutdown, `1` on error |
+| `users` | Manage the accounts of a database-mode instance (see [`users`](#users--accounts)). | `0` on success, `1` on error |
 
 Each of `check`, `score`, `build` is a superset of the previous — `build` does
 everything. Early abort on errors: if `check` finds errors, `score` is skipped.
@@ -55,8 +56,8 @@ A new data dir starts empty. Every save is a revision: the project's
 `version` is the number of its newest revision (`"1"` after the first save),
 and a save based on an older revision is refused. Deleting a project moves it
 to the trash, where it can be restored or deleted for good; until then its
-address stays taken. Until accounts exist, projects live in the `local`
-namespace and a project's name is its slug.
+address stays taken. Projects live in their creator's namespace (the
+account's handle, see **Accounts** below) and a project's name is its slug.
 
 **Folder mode** serves a directory that holds one plain sub-directory per
 project (`main.hcl`, `views/`, `docs/`), so the same files can be edited on
@@ -65,15 +66,47 @@ namespace: a project's id is `local/<slug>`, where the slug is the name of its
 directory. Its `version` is a hash of the project's content, and deleting a
 project removes its directory.
 
-In both modes other namespaces answer 404.
+In folder mode other namespaces answer 404.
 
-**Sessions.** There are no accounts yet. The first request that changes
-something gets a session cookie (`rhizome_session`, `HttpOnly`,
-`SameSite=Lax`, 30 days); reads never create one. Each request of the web app
-also sends `x-rhizome-tab` (an id the tab keeps for its lifetime) and
-`x-rhizome-name` (the display name chosen in the browser, percent-encoded).
-A project lock belongs to the session plus the tab, so two tabs of one browser
-contend like two people; other people see the display name.
+**Sessions.** The first request that changes something gets a session cookie
+(`rhizome_session`, `HttpOnly`, `SameSite=Lax`); reads never create one. Each
+request of the web app also sends `x-rhizome-tab` (an id the tab keeps for
+its lifetime) and `x-rhizome-name` (the display name chosen in the browser,
+percent-encoded). A project lock belongs to the session plus the tab, so two
+tabs of one browser contend like two people; other people see the display
+name. Every request that changes something (any method but `GET`, `HEAD` and
+`OPTIONS`) must carry `x-rhizome-csrf` with any value, which a cross-site
+form cannot send; without it the server answers 403. Folder mode keeps its
+sessions in memory, for 30 days.
+
+**Accounts** (database mode only). A session belongs to an account, and the
+database keeps only a hash of its token. A session lasts 30 days from its
+last use (the cookie is renewed with it), and ends on sign-out or when its
+account is deactivated.
+
+- *Guests.* A visitor's first change (an edit, a new project, a token) makes
+  a guest account (`guest-` plus 8 hex digits, named after the display name
+  the tab sent) and signs the browser in as it, so a fresh instance works with
+  no configuration. Lock heartbeats and releases never make one.
+- *Namespaces.* An account's handle is its namespace: projects are created at
+  `<handle>/<slug>`, and creating one anywhere else is refused with 403.
+  Handles are 1 to 39 lowercase letters and digits joined by single hyphens;
+  `local`, `new`, `settings` and `admin` are reserved.
+- *The first admin.* While no active admin exists, every start prints a
+  one-time setup link (`/setup#<token>`) to the log, as a warning. Opening it
+  creates the first admin and signs the browser in. The token lives only in
+  the server's memory: a restart prints a new one. `rhizome users add
+  --admin` makes an admin without it.
+- *Sign-in.* There are no passwords yet. `rhizome users sign-in-link` makes a
+  one-time link (`/sign-in#<token>`, valid for 24 hours) that signs a browser
+  in as an account.
+- *Deactivation.* An admin can deactivate an account: its sessions end, its
+  access tokens and sign-in links stop working, and it cannot sign in. Its
+  name stays wherever it appears, with a "deactivated" badge. Reactivating
+  lets it sign in again.
+- *Access tokens* (`rhz_pat_` plus 64 hex digits) let MCP clients act for an
+  account. Each has a name, a scope (`read` or `write`), an optional expiry
+  and a last-use time. The secret is shown once; the database keeps its hash.
 
 The server exposes the routes below. The project routes that take a body
 (`PATCH` and `PUT`) take JSON and require `Content-Type: application/json`
@@ -81,10 +114,36 @@ The server exposes the routes below. The project routes that take a body
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/instance` — `{ mode, features, loginProviders }`. `mode` is
-  `database` or `folder`; the lists are empty until accounts exist. The web app reads it at
-  start-up and treats no answer as browser-only mode.
-- `GET /api/me` — `{ user, displayName }`. `user` is `null` until accounts exist and
-  `displayName` is the last name the session sent, if any.
+  `database` or `folder`. In database mode `features` is `["accounts"]` and
+  `loginProviders` is `["guest"]`; folder mode has neither. The web app reads
+  it at start-up and treats no answer as browser-only mode.
+- `GET /api/me` — `{ user, displayName }`. `user` is the signed-in account,
+  `{ handle, displayName, isAdmin, isGuest, deactivated, createdAt }`, or
+  `null` (always in folder mode); `displayName` is the last name the session
+  sent, if any.
+- `PATCH /api/me` — `{ displayName? }` renames the account (400 for a blank
+  name). A visitor without one gets a guest account first, so `{}` makes sure
+  there is an account. Answers like `GET /api/me`.
+- `GET /api/me/tokens` — the account's access tokens, newest first, as
+  `{ tokens: [{ id, name, scope, createdAt, lastUsedAt, expiresAt }] }`.
+- `POST /api/me/tokens` — `{ name, scope, expiresInDays? }` (1 to 366 days;
+  absent means it never expires) makes a token and answers 201
+  `{ token, accessToken }`, where `token` is the secret, shown only this once.
+- `DELETE /api/me/tokens/{id}` — revoke one of the account's tokens (204, or
+  404).
+- `POST /api/auth/logout` — end this browser's session and clear its cookie
+  (204).
+- `POST /api/auth/link` — `{ token }` signs the browser in with a sign-in
+  link, answering like `GET /api/me`; 400 for a used, expired or unknown link
+  or a deactivated account.
+- `POST /api/setup` — `{ token, handle, displayName }` creates the first admin
+  with the setup link and signs the browser in (201); 403 for a wrong or used
+  link, 400 for a bad handle or name.
+- `GET /api/admin/users` — every account, by handle, as `{ users: [...] }`.
+- `PATCH /api/admin/users/{handle}` — `{ active }` deactivates (`false`) or
+  reactivates (`true`) an account and answers it; admins cannot deactivate
+  themselves (400). Both admin routes answer 401 without an account and 403
+  for one that is not an admin's.
 - `GET /api/projects` — every project, as `{ projects: [...] }`. Each entry
   is `{ id, namespace, slug, name, createdAt, updatedAt }` (`id` is
   `namespace/slug`) plus its lock state: `lockedBy` (the holder's display name
@@ -137,13 +196,42 @@ The server exposes the routes below. The project routes that take a body
 - `DELETE /api/trash/{namespace}/{slug}` — delete the project in the trash for
   good, with its history, which frees its address (204); 404 when the trash
   holds no such project.
-- `/mcp` — the MCP server. Its project ids are the same `local/<slug>`, and each
-  MCP session holds locks on its own, shown as `AI`.
+- `/mcp` — the MCP server, with the same project ids. Each MCP session holds
+  locks on its own. In database mode a client sends an access token as
+  `Authorization: Bearer rhz_pat_…`: an unknown, expired or revoked one is
+  refused with 401. Without a token the tools that only read work and every
+  writing tool is refused; a `read` token is the same. With a `write` token
+  the edits are credited to the token's owner and marked as an agent's,
+  shown as "<name> via <client>", where the client is the name it gave in
+  `initialize`. In folder mode there are no tokens: MCP sessions write as
+  `AI`.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side
   routes)
 
-No authentication is implemented — the server assumes a trusted, public
-environment.
+Folder mode has no accounts and assumes a trusted environment.
+
+---
+
+## `users` — Accounts
+
+```
+rhizome users [--data-dir DIR] <action>
+```
+
+Manages the accounts of a database-mode instance, over the same database as
+`rhizome web --data-dir DIR` (same flag, env var and default). It works while
+the server runs.
+
+| Action                                   | Does                                                                        |
+| ---------------------------------------- | --------------------------------------------------------------------------- |
+| `list`                                   | Print every account: handle, display name and flags (admin, guest, deactivated), tab-separated. |
+| `add <handle> [--name NAME] [--admin]`   | Create an account (the name defaults to the handle) and print a sign-in link for it. |
+| `sign-in-link <handle>`                  | Print a one-time sign-in link (`/sign-in#<token>`, valid for 24 hours).    |
+| `deactivate <handle>`                    | Deactivate an account: its sessions, access tokens and links stop working. |
+| `reactivate <handle>`                    | Let a deactivated account sign in again.                                    |
+
+A link is printed on stdout as a path, to be opened on the server's address;
+the explanation goes to stderr.
 
 ---
 
