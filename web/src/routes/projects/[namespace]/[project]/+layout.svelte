@@ -11,6 +11,7 @@
     clearCurrentProject,
     getCurrentProject,
     getServerBaseUrl,
+    projectStore,
     setCurrentProject,
   } from "../../../../ProjectState.svelte";
   import { projectLock } from "../../../../collab/projectLock.svelte";
@@ -27,6 +28,9 @@
   import { hasAccounts } from "../../../../account/accountState.svelte";
   import { SharingClient } from "../../../../account/sharing";
   import { movedPath } from "../../../../vfs/projectId";
+  import { pinFromSearch, pinQuery } from "../../../../history/history";
+  import { projectPin } from "../../../../history/pin.svelte";
+  import PastStateBanner from "../../../../components/history/PastStateBanner.svelte";
 
   let { data, children }: LayoutProps = $props();
 
@@ -45,6 +49,31 @@
   onDestroy(() => {
     clearCurrentProject();
     projectLock.stop();
+    projectPin.pin = null;
+    void projectStore.pin?.(data.projectId, "");
+  });
+
+  // `?revision=<n>` or `?baseline=<slug>` shows the project as it was then,
+  // read-only (proposal 0007): the store reads that state, the lock turns
+  // every editor read-only, and the pages mount afresh once the store reads
+  // what the URL asks for.
+  let pin = $derived(pinFromSearch(page.url.searchParams));
+  let pinKey = $derived(pinQuery(pin));
+  // The state the store reads now ("" for the newest).
+  let appliedPin = $state("");
+
+  $effect(() => {
+    const id = data.projectId;
+    const key = pinKey;
+    const current = pin;
+    untrack(() => {
+      projectPin.pin = current;
+    });
+    void (projectStore.pin?.(id, key) ?? Promise.resolve()).then(() => {
+      if (untrack(() => data.projectId === id && pinKey === key)) {
+        appliedPin = key;
+      }
+    });
   });
 
   // A full document unload (reload, closed tab) never runs that teardown:
@@ -149,7 +178,7 @@
 
 <svelte:window onpagehide={handlePageHide} />
 
-{#if loading}
+{#if loading || appliedPin !== pinKey}
   <div class="flex-1 flex items-center justify-center text-base-content/60">
     Loading project…
   </div>
@@ -169,24 +198,30 @@
   </div>
 {:else}
   <!-- One compiled model per open project, shared by every page and by the
-       status bar, so they can never describe different compiles. -->
-  <ProjectModelProvider projectId={data.projectId}>
-    <div class="flex-1 flex flex-col min-h-0">
-      {@render children()}
-      {#if !isEmbed}
-        <ProjectStatusBar />
-      {/if}
-    </div>
-    <!-- Workspace guided tour: mounted here (not per-page) so it
+       status bar, so they can never describe different compiles. A past
+       state is another model: the pages mount afresh for it. -->
+  {#key appliedPin}
+    <ProjectModelProvider projectId={data.projectId}>
+      <div class="flex-1 flex flex-col min-h-0">
+        {#if pin !== null && !isEmbed}
+          <PastStateBanner projectId={data.projectId} {pin} />
+        {/if}
+        {@render children()}
+        {#if !isEmbed}
+          <ProjectStatusBar />
+        {/if}
+      </div>
+      <!-- Workspace guided tour: mounted here (not per-page) so it
          survives the cross-page navigation its steps perform. -->
-    <ProjectTour projectId={data.projectId} />
-    <!-- Ctrl-K palette. Mounted here for the same reason,
+      <ProjectTour projectId={data.projectId} />
+      <!-- Ctrl-K palette. Mounted here for the same reason,
          and skipped on embeds because those are chromeless iframe surfaces
          (the status bar above makes the same call). Mounting inside the
          project layout is also what confines the palettes to a project being
          open, with no check of its own. -->
-    {#if !isEmbed}
-      <PaletteHost projectId={data.projectId} />
-    {/if}
-  </ProjectModelProvider>
+      {#if !isEmbed}
+        <PaletteHost projectId={data.projectId} />
+      {/if}
+    </ProjectModelProvider>
+  {/key}
 {/if}

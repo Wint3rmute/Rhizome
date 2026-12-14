@@ -19,6 +19,7 @@
 import { getOrCreateUsername, identityHeaders } from "./identity";
 import { projectParams } from "../vfs/projectId";
 import { toastState } from "../ToastState.svelte";
+import { projectPin } from "../history/pin.svelte";
 
 /** How often the lock state is re-read while a project is open. */
 export const LOCK_POLL_MS = 4_000;
@@ -66,11 +67,14 @@ export class ProjectLock {
   pollSeq: number = $state(0);
 
   /**
-   * True when editors go read-only: someone else holds the project, or the
-   * caller is only a Viewer (they may read, never take the lock).
+   * True when editors go read-only: someone else holds the project, the
+   * caller is only a Viewer (they may read, never take the lock), or the
+   * page shows a past revision.
    */
   readonly = $derived(
-    (this.lockedBy !== null && !this.lockedByYou) || this.role === "viewer",
+    (this.lockedBy !== null && !this.lockedByYou) ||
+      this.role === "viewer" ||
+      projectPin.pin !== null,
   );
   /** True when this tab holds the project. */
   holding = $derived(this.lockedBy !== null && this.lockedByYou);

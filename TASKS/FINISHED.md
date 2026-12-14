@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — 0007.6 History browsing and baselines
+
+- **Schema (migration `0005_baselines.sql`):** `baselines` (project, slug from the name, name, description, the revision it pins, author, time), unique per project, refused any `UPDATE` by a trigger and deleted with a purged project; an index on `events (project_id, revision)` for the history listing.
+- **Store (`history.rs`, `database/history.rs`):** `At` (head, a revision, a baseline), `RevisionInfo` (number, time, author, via, agent, client, edit hold and the save event's details), `Baseline`, `PastSnapshot`. New `Store` methods with folder-mode defaults that answer `Unsupported`: `revisions`, `revision`, `read_project_at`, `restore_revision` (the old tree as a new revision under the caller's lock, labelled "Restore revision n" with `restoredFrom`; nothing when the head holds it already), `baselines`, `create_baseline` (Editors), `delete_baseline` (Owners). `ManageError::Missing` for an unknown revision or baseline. `baseline.created` and `baseline.deleted` join the audit trail.
+- **API (`history_api.rs`):** `GET …/files?revision=|baseline=` (adds `revision` and `baseline`, `version` stays the head's), `GET …/revisions?before=&limit=`, `GET …/revisions/{n}`, `POST …/revisions/{n}/restore`, `GET`/`POST …/baselines`, `DELETE …/baselines/{slug}`. Folder mode answers 404.
+- **MCP:** `list_files`, `read_file` and `check_project` take `revision` or `baseline` (answering which state they read); new read-only `list_revisions` and `list_baselines`.
+- **Web:** `history/history.ts` (`HistoryClient`, pins from `?revision=`/`?baseline=` and `?compareRevision=`/`?compareBaseline=`, grouping revisions by edit hold, revision wording) and `history/pin.svelte.ts`. The project layout pins the store (`ProjectStore.pin`, implemented by `ServerProjectStore`, which reads `files?<pin>` and refuses writes) and remounts the pages under `PastStateBanner.svelte` (Back to latest, Restore for Editors); the lock goes read-only and the navbar keeps the pin. `/projects/<ns>/<slug>/history` (`HistoryPage.svelte`, linked from Overview): editing sessions of revisions with baseline markers, View, Compare with latest or a baseline, Restore and Create a baseline here in a row menu, baselines with View, Compare with latest and Delete. Code compares a state with the page's own in `MonacoDiffEditor.svelte` with a bar listing the files that differ; the Monaco themes moved to `components/monacoTheme.ts`. The feed words the baseline events.
+- **Tests:** Rust tests for listing, past reads, restoring (roles, the lock, nothing to restore), baselines (pins, checks, immutability, roles, purge) and folder mode; HTTP routes; MCP past reads and folder mode. Vitest for the client, pins, links, grouping and wording against `testing/fakeHistoryServer.ts` and the server store's pin; stories with VRT baselines for the History page (owner, viewer, creating a baseline, no history) and the banner (revision, baseline); e2e `history.spec.ts` (baseline a revision, browse it on Overview and Code, back to latest, compare on Code, restore).
+
+---
+
 ## Task — 0007.5 Audit trail and activity feed
 
 - **Schema (migration `0004_events.sql`):** the append-only `events` table (time, actor, session, token, `via` web/mcp/cli/system, agent flag, MCP client, project id and its address at the time, group, revision, kind, JSON payload). Triggers refuse every `UPDATE` and `DELETE`; no foreign keys, so the trail outlives projects deleted for good.

@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import {
     createProjectWithFiles,
     getCurrentProject,
@@ -33,6 +34,8 @@
   import AccountMenu from "./account/AccountMenu.svelte";
   import { hasAccounts } from "../account/accountState.svelte";
   import type { Account } from "../account/account";
+  import { pinSearch } from "../history/history";
+  import { projectPin } from "../history/pin.svelte";
 
   let settingsOpen = $state(false);
 
@@ -98,12 +101,13 @@
   // the markup let an attribute re-run with the id already gone while the
   // `{#if activeProjectId}` around it was being torn down (leaving a project
   // through the brand link), and `resolve` threw route_param_value_invalid.
+  // A page showing a past revision keeps showing it on the other pages.
   let navLinks = $derived(
     activeProjectId === null
       ? []
       : NAV_LINKS.map((link) => ({
           ...link,
-          href: link.href(activeProjectId),
+          href: `${link.href(activeProjectId)}${pinSearch(projectPin.pin)}` as ResolvedPathname,
         })),
   );
 
@@ -111,7 +115,7 @@
   // Inventory carry the open view / entity after their base path.
   function isCurrent(href: string): boolean {
     const path = page.url.pathname.replace(/\/$/, "");
-    const base = href.replace(/\/$/, "");
+    const base = href.replace(/\?.*$/, "").replace(/\/$/, "");
     return path === base || path.startsWith(`${base}/`);
   }
   let activeProject = $derived(getCurrentProject());

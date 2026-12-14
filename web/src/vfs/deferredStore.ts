@@ -89,6 +89,10 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).deleteNode(projectId, nodeId);
   }
 
+  async pin(projectId: string, query: string): Promise<void> {
+    await (await this.store()).pin?.(projectId, query);
+  }
+
   /** Nothing is cached before the store exists, so there is nothing to drop. */
   invalidate(): void {
     this.target?.invalidate();

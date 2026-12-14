@@ -83,4 +83,11 @@ export interface ProjectStore {
    * follower tab would keep rendering its stale snapshot forever.
    */
   invalidate(): void;
+  /**
+   * Pins `projectId`'s reads to a past state (`revision=12` or
+   * `baseline=pdr`, see ../history/history.ts), or back to the newest with
+   * "". Writes to a pinned project are refused. Only stores with history
+   * (a database-mode server) have it.
+   */
+  pin?(projectId: string, query: string): Promise<void>;
 }

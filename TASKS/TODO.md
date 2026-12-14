@@ -173,27 +173,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.6 History browsing and baselines
-
-Proposal 0007, sections "History" and "Baselines".
-
-1. A History page listing edit holds and their revisions.
-2. `?revision=<n>` and `?baseline=<slug>` open every project page read-only
-   at that state, with a banner offering "Back to latest" and "Restore".
-3. Restore (a new revision with the old content) and the trash for soft
-   deleted projects.
-4. Text diffs between two revisions in Monaco's diff editor on the Code page.
-5. Baselines: create (Editors), delete (Owners), markers on the History page,
-   "Compare with baseline".
-6. MCP: `revision` and `baseline` arguments on read tools, `list_revisions`
-   and `list_baselines`.
-
-**Done when:** any page can be browsed at a past revision or baseline, a
-revision can be restored, baselines can be created and compared, and
-`just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.7 Threads on views and notifications
 
 Proposal 0007, sections "Threads on views" and "Notifications".
