@@ -3,6 +3,7 @@
 // the identity helper must survive.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CSRF_HEADER,
   NAME_HEADER,
   TAB_HEADER,
   TAB_ID_KEY,
@@ -82,7 +83,7 @@ describe("tab identity", () => {
     expect(getTabId()).not.toBe("bad tab!");
   });
 
-  it("sends the tab and the percent-encoded display name", () => {
+  it("sends the tab, the percent-encoded display name and the CSRF header", () => {
     vi.stubGlobal("localStorage", memoryStorage());
     vi.stubGlobal("sessionStorage", memoryStorage());
     setUsername("Mateusz Ł 🚀");
@@ -90,5 +91,6 @@ describe("tab identity", () => {
     expect(headers[TAB_HEADER]).toBe(getTabId());
     expect(headers[NAME_HEADER]).toBe("Mateusz%20%C5%81%20%F0%9F%9A%80");
     expect(decodeURIComponent(headers[NAME_HEADER] ?? "")).toBe("Mateusz Ł 🚀");
+    expect(headers[CSRF_HEADER]).toBe("1");
   });
 });

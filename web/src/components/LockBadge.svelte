@@ -9,6 +9,11 @@
   import { dialogState } from "../DialogState.svelte";
   import { projectLock } from "../collab/projectLock.svelte";
   import { setUsername } from "../collab/identity";
+  import {
+    getAccount,
+    hasAccounts,
+    renameAccount,
+  } from "../account/accountState.svelte";
   import { toastState } from "../ToastState.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
@@ -18,13 +23,16 @@
 
   let {
     holder,
-    me = projectLock.me,
+    me: meProp = undefined,
     mine: heldHere = undefined,
     direction = "top",
   }: {
     /** Who holds the project, or null when it is free (no icon then). */
     holder: string | null;
-    /** Our own display name, for the "You are" row and the rename prompt. */
+    /**
+     * Our own display name, for the "You are" row and the rename prompt.
+     * Absent: the account's name in database mode, else the browser's.
+     */
     me?: string | null;
     /**
      * Whether this tab is the holder. The server decides (by session and
@@ -37,6 +45,11 @@
 
   const mine = $derived(
     holder !== null && (heldHere ?? projectLock.lockedByYou),
+  );
+  const me = $derived(
+    meProp !== undefined
+      ? meProp
+      : (getAccount()?.displayName ?? projectLock.me),
   );
 
   let unlocking = $state(false);
@@ -63,6 +76,20 @@
     const stored = setUsername(next);
     if (stored === null) {
       toastState.show("Display name can't be blank.", "warning");
+      return;
+    }
+    if (hasAccounts()) {
+      // Database mode: the name belongs to the account, so everyone sees
+      // the new one (and a visitor gets their guest account now).
+      try {
+        projectLock.me = (await renameAccount(stored)).displayName;
+      } catch (error) {
+        toastState.show(
+          `Could not rename you: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
+      }
+      void projectLock.refresh();
       return;
     }
     projectLock.me = stored;

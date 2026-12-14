@@ -2,7 +2,11 @@
 // over a fresh data dir, so tests never see each other's projects. It runs
 // in database mode, the default; a spec that needs folder mode says
 // `test.use({ serverMode: "folder" })` and can write to `dataDir` directly.
-import { spawn } from "node:child_process";
+// `serverLog` is everything the server printed so far (the first-admin setup
+// link, for one), and `rhizome` runs another command of the same binary,
+// such as `rhizome users`, over the test's data dir.
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,8 +33,25 @@ async function waitHealthy(url: string): Promise<void> {
 export const test = base.extend<{
   serverMode: "database" | "folder";
   dataDir: string;
+  serverLog: { text: string };
+  rhizome: (...args: string[]) => Promise<string>;
 }>({
   serverMode: ["database", { option: true }],
+  // eslint-disable-next-line no-empty-pattern
+  serverLog: async ({}, use) => {
+    await use({ text: "" });
+  },
+  rhizome: async ({ dataDir }, use) => {
+    if (!BIN)
+      throw new Error("RHIZOME_BIN is unset: run e2e via `just test-e2e`");
+    const bin = BIN;
+    await use(async (...args) => {
+      const { stdout } = await promisify(execFile)(bin, args, {
+        env: { ...process.env, RHIZOME_DATA_DIR: dataDir },
+      });
+      return stdout;
+    });
+  },
   // Playwright requires the destructuring pattern, even when empty.
   // eslint-disable-next-line no-empty-pattern
   dataDir: async ({}, use) => {
@@ -41,7 +62,7 @@ export const test = base.extend<{
       await rm(dataDir, { recursive: true, force: true });
     }
   },
-  baseURL: async ({ serverMode, dataDir }, use, testInfo) => {
+  baseURL: async ({ serverMode, dataDir, serverLog }, use, testInfo) => {
     if (!BIN)
       throw new Error("RHIZOME_BIN is unset: run e2e via `just test-e2e`");
     const port = 20_000 + testInfo.parallelIndex * 500 + (started++ % 500);
@@ -51,8 +72,13 @@ export const test = base.extend<{
     const server = spawn(
       BIN,
       ["web", "--addr", `127.0.0.1:${port}`, ...storage],
-      { stdio: "ignore" },
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
+    const collect = (chunk: Buffer) => {
+      serverLog.text += chunk.toString();
+    };
+    server.stdout.on("data", collect);
+    server.stderr.on("data", collect);
     try {
       await waitHealthy(url);
       await use(url);

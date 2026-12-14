@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 test("a deleted project waits in the trash until it is restored", async ({
   page,
 }) => {
-  await createNewProject(page, "Drone");
+  const id = await createNewProject(page, "Drone");
   await page.goto("/projects");
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByTestId("app-dialog")).toContainText("trash");
@@ -28,8 +28,8 @@ test("a deleted project waits in the trash until it is restored", async ({
   await expect(trash).toBeHidden();
   // Database mode names a project by its slug until projects get names.
   await page.getByRole("button", { name: /^drone/ }).click();
-  await expect(page).toHaveURL(/\/projects\/local\/drone\//);
-  await page.goto("/projects/local/drone/code");
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/`));
+  await page.goto(`/projects/${id}/code`);
   await expect(page.getByText("main.hcl").first()).toBeVisible();
 });
 
@@ -46,6 +46,7 @@ test("deleting a project for good frees its address", async ({ page }) => {
   await answerAppDialog(page);
   await expect(trash).toBeHidden();
 
+  // A visitor's projects live in their guest account's namespace.
   const id = await createNewProject(page, "Drone");
-  expect(id).toBe("local/drone");
+  expect(id).toMatch(/^guest-[0-9a-f]{8}\/drone$/);
 });

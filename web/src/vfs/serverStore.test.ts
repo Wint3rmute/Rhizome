@@ -91,6 +91,27 @@ describe("ServerProjectStore", () => {
     ]);
   });
 
+  it("creates projects in the namespace it is given (database mode)", async () => {
+    const server = makeFakeFolderServer();
+    let asked = 0;
+    const store = new ServerProjectStore(BASE, {
+      fetch: server.fetch,
+      now: () => "2024-06-01T00:00:00.000Z",
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      namespace: () => {
+        asked++;
+        return Promise.resolve("ada");
+      },
+    });
+    const project = await store.createProject("Drone System");
+    expect(project.id).toBe("ada/drone-system");
+    expect(asked).toBe(1);
+    expect(sent(server)).toEqual(["GET /api/projects/ada/drone-system"]);
+    // A rename before the first save keeps the namespace.
+    const renamed = await store.renameProject(project.id, "Quad");
+    expect(renamed.id).toBe("ada/quad");
+  });
+
   it("creates a project here and saves it with its first write", async () => {
     const server = makeFakeFolderServer();
     const store = tab(server);
