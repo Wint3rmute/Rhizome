@@ -116,6 +116,15 @@ let
     EOF
   '';
 
+  # mold links Rust builds on Linux (`-fuse-ld=mold` in `.cargo/config.toml`): after
+  # an edit, relinking the debug test and server binaries is most of the wait,
+  # and mold does it several times faster than GNU ld. gcc still drives the link,
+  # and nixpkgs wraps mold like `ld`, so rpaths and the dynamic linker stay
+  # Nix-correct. Every task that compiles Rust lists it (without it the first
+  # link fails with "cannot find ld.mold"). macOS has no mold and keeps Apple's
+  # linker, so the list is empty there.
+  moldInputs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.mold;
+
   # Single source of truth for toolchain packages (see header).
   #
   # Every task that compiles Rust carries `gcc`: rustc links build scripts,
@@ -128,26 +137,26 @@ let
     bump = [ commitizen git coreutils bash ];
     changelog = [ commitizen git coreutils bash ];
     format = [ cargo rustfmt nodejs coreutils bash ];
-    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ];
-    doc = [ cargo rustc lld gcc coreutils bash ];
+    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ] ++ moldInputs;
+    doc = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
     # pinned one.
-    msrv = [ rustup gcc gnugrep gnused coreutils bash ];
+    msrv = [ rustup gcc gnugrep gnused coreutils bash ] ++ moldInputs;
     "install-web" = [ nodejs coreutils bash ];
-    "test-rust" = [ cargo rustc lld gcc coreutils bash ];
-    "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ];
+    "test-rust" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
+    "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ] ++ moldInputs;
     "db-diagram" = [ sqlx-cli tbls imagemagick gnused coreutils bash ];
-    "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
+    "examples-readme" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
-    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ];
-    build = [ cargo rustc lld gcc nodejs coreutils bash ];
-    book = [ cargo rustc mdbook lld gcc coreutils bash ];
-    "book-accept" = [ cargo rustc mdbook lld gcc coreutils bash ];
-    "book-serve" = [ cargo rustc mdbook lld gcc coreutils bash ];
+    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ] ++ moldInputs;
+    build = [ cargo rustc lld gcc nodejs coreutils bash ] ++ moldInputs;
+    book = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
+    "book-accept" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
+    "book-serve" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
     brandbook = [ coreutils gnugrep bash ];
     vrt = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
@@ -164,7 +173,7 @@ let
     "video-renders" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     dev = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
-    serve = [ cargo rustc lld gcc coreutils bash ];
+    serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
   };
 
   scripts = rec {

@@ -1,5 +1,9 @@
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-cpu=x86-64-v2"]
+# mold relinks the debug binaries several times faster than GNU ld, which is
+# most of the wait for a rebuild after an edit. It must be on PATH: the nix task
+# scripts and the devshell carry it (`moldInputs` in nix/tasks.nix); outside
+# them, install mold or drop the second flag.
+rustflags = ["-C", "target-cpu=x86-64-v2", "-C", "link-arg=-fuse-ld=mold"]
 
 [target.aarch64-apple-darwin]
 rustflags = ["-C", "target-cpu=apple-m4"]
