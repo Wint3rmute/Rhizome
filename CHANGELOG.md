@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **cli**: let only admins create groups
 - **web**: say username instead of handle, and show the account menu as one panel
 - **web**: share projects with people and groups, and follow renamed projects
 - **cli**: add groups, project members and private, internal or public projects
