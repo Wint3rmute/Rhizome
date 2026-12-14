@@ -26,6 +26,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::accounts::Actor;
+
 /// How long one acquisition or heartbeat holds a project.
 pub const LEASE_DURATION: Duration = Duration::from_secs(15);
 
@@ -39,11 +41,25 @@ pub struct Holder {
     /// an MCP session. Never shown to other clients.
     pub id: String,
     /// The name shown to everyone else: the display name chosen in the
-    /// browser, or `AI` for MCP clients.
+    /// browser or of the account, and for MCP clients `AI` (folder mode) or
+    /// the token owner's name with the client's (`Ada via claude-code`).
     pub name: String,
+    /// The account behind the holder, in database mode; saves are credited
+    /// to it.
+    pub actor: Option<Actor>,
 }
 
 impl Holder {
+    /// A holder without an account, as folder mode has them.
+    #[must_use]
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            actor: None,
+        }
+    }
+
     /// Whether the holder is an MCP session, i.e. an AI agent, rather than a
     /// browser tab: its id is `mcp` or starts with `mcp#`. Browser ids start
     /// with a hex session id, so they never match.
@@ -337,10 +353,7 @@ mod tests {
 
     /// A holder whose id and display name are both `name`.
     fn h(name: &str) -> Holder {
-        Holder {
-            id: name.to_owned(),
-            name: name.to_owned(),
-        }
+        Holder::new(name.to_owned(), name.to_owned())
     }
 
     /// One manager with `project` held by `user` at `start`.
@@ -650,14 +663,8 @@ mod tests {
         // same display name …
         let start = Instant::now();
         let manager = LockManager::new();
-        let first = Holder {
-            id: "session-1#tab-a".to_owned(),
-            name: "alice".to_owned(),
-        };
-        let second = Holder {
-            id: "session-1#tab-b".to_owned(),
-            name: "alice".to_owned(),
-        };
+        let first = Holder::new("session-1#tab-a".to_owned(), "alice".to_owned());
+        let second = Holder::new("session-1#tab-b".to_owned(), "alice".to_owned());
         assert!(matches!(
             manager.acquire_at("drone", &first, start),
             AcquireOutcome::Acquired
@@ -677,10 +684,7 @@ mod tests {
     fn a_renamed_holder_keeps_its_lock_and_shows_the_new_name() {
         let start = Instant::now();
         let manager = held_at("drone", "alice", start);
-        let renamed = Holder {
-            id: "alice".to_owned(),
-            name: "Alice Liddell".to_owned(),
-        };
+        let renamed = Holder::new("alice".to_owned(), "Alice Liddell".to_owned());
 
         assert!(matches!(
             manager.heartbeat_at("drone", &renamed, start + Duration::from_secs(1)),

@@ -16,9 +16,11 @@
 //! Deleting a project moves it to the trash: it disappears from every read
 //! but keeps its address until it is restored or deleted for good.
 //!
-//! Until accounts and groups exist (tasks 0007.3 and 0007.4), every project
-//! lives in the [`LOCAL_NAMESPACE`](crate::store::LOCAL_NAMESPACE), and a
-//! project's name is its slug, as in folder mode.
+//! A project is created in its creator's namespace, the handle of their
+//! account (see [`crate::accounts`]), and every revision is credited to the
+//! account that saved it, with the session or access token it came through.
+//! Until projects get names of their own, a project's name is its slug, as
+//! in folder mode.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,6 +32,7 @@ use sha2::{Digest as _, Sha256};
 use sqlx::SqlitePool;
 use tokio::sync::Mutex;
 
+use crate::accounts::Accounts;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
@@ -37,8 +40,8 @@ use crate::storage::{
     ReadFileError, RenameProjectError, WriteProjectError,
 };
 use crate::store::{
-    LOCAL_NAMESPACE, LockOutcome, ProjectAddress, ProjectSnapshot, ProjectSummary, ReleaseOutcome,
-    Store, TrashedProject,
+    LockOutcome, ProjectAddress, ProjectSnapshot, ProjectSummary, ReleaseOutcome, Store,
+    TrashedProject,
 };
 
 /// One row of `projects`.
@@ -135,11 +138,18 @@ fn io(err: sqlx::Error) -> std::io::Error {
     std::io::Error::other(err)
 }
 
-/// Whether a project may be created at `project`: in the
-/// [`LOCAL_NAMESPACE`] (the only one until accounts exist) with a slug that
-/// is a valid address.
-fn creatable(project: &ProjectAddress) -> bool {
-    project.namespace == LOCAL_NAMESPACE && storage::is_address(&project.slug)
+/// Why `holder` may not create a project at `project`, if they may not:
+/// new projects go in the creator's own namespace, the handle of the account
+/// behind the holder, with a slug that is a valid address.
+fn refuse_creation(project: &ProjectAddress, holder: &Holder) -> Option<String> {
+    match &holder.actor {
+        None => Some("creating a project needs an account".to_owned()),
+        Some(actor) if actor.handle != project.namespace => Some(format!(
+            "`{project}` is not in your namespace: create projects as `{}/<slug>`",
+            actor.handle
+        )),
+        Some(_) => None,
+    }
 }
 
 /// Validates the entries of a whole-tree save into the tree to store, by
@@ -241,6 +251,8 @@ fn sources_of(head: &Head) -> Vec<Source> {
 pub struct DatabaseStore {
     /// The database.
     pool: SqlitePool,
+    /// The accounts in the same database.
+    accounts: Accounts,
     /// Who holds which project, keyed by address.
     locks: LockManager,
     /// Held across every read-check-write: one writer at a time.
@@ -252,6 +264,7 @@ impl DatabaseStore {
     #[must_use]
     pub fn new(pool: SqlitePool) -> Self {
         Self {
+            accounts: Accounts::new(pool.clone()),
             pool,
             locks: LockManager::new(),
             writer: Arc::new(Mutex::new(())),
@@ -387,9 +400,15 @@ impl DatabaseStore {
             .await?;
             (id, 1)
         };
+        let actor = holder.actor.as_ref();
+        let author_id = actor.map(|actor| actor.user_id);
+        let session_id = actor.and_then(|actor| actor.session_id);
+        let token_id = actor.and_then(|actor| actor.token_id);
+        let client = actor.and_then(|actor| actor.client.as_deref());
         let revision_id = sqlx::query_scalar!(
-            "INSERT INTO revisions (project_id, number, author, holder, via, agent, edit_hold, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO revisions (project_id, number, author, holder, via, agent, edit_hold, created_at,
+                                    author_id, session_id, token_id, client)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             project_id,
             number,
             holder.name,
@@ -398,6 +417,10 @@ impl DatabaseStore {
             agent,
             hold,
             now,
+            author_id,
+            session_id,
+            token_id,
+            client,
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -463,6 +486,10 @@ impl DatabaseStore {
 impl Store for DatabaseStore {
     fn mode(&self) -> &'static str {
         "database"
+    }
+
+    fn accounts(&self) -> Option<Accounts> {
+        Some(self.accounts.clone())
     }
 
     async fn list_projects(&self) -> anyhow::Result<Vec<ProjectSummary>> {
@@ -572,10 +599,15 @@ impl Store for DatabaseStore {
             Some(row) if row.deleted_at.is_some() => {
                 return Err(WriteProjectError::Trashed(project.to_string()));
             }
-            None if !creatable(project) => {
+            None if !storage::is_address(&project.slug) => {
                 return Err(WriteProjectError::Unknown(project.to_string()));
             }
-            _ => {}
+            None => {
+                if let Some(reason) = refuse_creation(project, holder) {
+                    return Err(WriteProjectError::Forbidden(reason));
+                }
+            }
+            Some(_) => {}
         }
         self.take_lock(project, holder)
             .map_err(|name| WriteProjectError::Locked {
@@ -761,8 +793,11 @@ impl Store for DatabaseStore {
             EMPTY_PROJECT_DIRS, EMPTY_PROJECT_HCL, EMPTY_PROJECT_MAIN_FILE,
         };
 
-        if !creatable(project) {
+        if !storage::is_address(&project.slug) {
             return Err(CreateProjectError::InvalidId(project.to_string()));
+        }
+        if let Some(reason) = refuse_creation(project, holder) {
+            return Err(CreateProjectError::Forbidden(reason));
         }
         let _writing = self.writer.lock().await;
         match self.find(project).await.map_err(io)? {
@@ -1010,21 +1045,47 @@ fn file_project_error(err: ProjectError) -> FileWriteError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::Actor;
+
+    /// The row id of the account [`store`] makes for `name`.
+    fn user_id(name: &str) -> i64 {
+        match name {
+            "alice" => 1,
+            "bob" => 2,
+            _ => panic!("no account for {name}"),
+        }
+    }
+
+    /// The account behind a holder of `name`.
+    fn actor(name: &str, client: Option<&str>) -> Actor {
+        Actor {
+            user_id: user_id(name),
+            handle: name.to_owned(),
+            session_id: None,
+            token_id: None,
+            client: client.map(ToOwned::to_owned),
+        }
+    }
 
     /// A browser tab of `name`.
     fn tab(name: &str) -> Holder {
         Holder {
-            id: format!("{name}-session#tab"),
-            name: name.to_owned(),
+            actor: Some(actor(name, None)),
+            ..Holder::new(format!("{name}-session#tab"), name.to_owned())
         }
     }
 
-    /// An MCP session.
+    /// An MCP session of alice's, through claude-code.
     fn agent() -> Holder {
         Holder {
-            id: "mcp#0123456789abcdef".to_owned(),
-            name: "AI".to_owned(),
+            actor: Some(actor("alice", Some("claude-code"))),
+            ..Holder::new("mcp#0123456789abcdef", "alice via claude-code")
         }
+    }
+
+    /// `alice/<slug>`.
+    fn at(slug: &str) -> ProjectAddress {
+        ProjectAddress::new("alice", slug)
     }
 
     /// A directory entry of a whole-tree save.
@@ -1043,9 +1104,9 @@ mod tests {
         }
     }
 
-    /// `local/drone`.
+    /// `alice/drone`.
     fn drone() -> ProjectAddress {
-        ProjectAddress::local("drone")
+        at("drone")
     }
 
     /// The model of the `demo` project: two definitions in one system.
@@ -1077,12 +1138,25 @@ system "demo" {
 }
 "#;
 
-    /// An in-memory store.
+    /// An in-memory store with the accounts `alice` and `bob`.
     async fn store() -> DatabaseStore {
-        DatabaseStore::new(crate::db::open_in_memory().await.unwrap())
+        with_accounts(DatabaseStore::new(
+            crate::db::open_in_memory().await.unwrap(),
+        ))
+        .await
     }
 
-    /// An in-memory store holding `local/drone`, saved once by alice.
+    /// `store` with the accounts `alice` and `bob`, as [`user_id`] numbers
+    /// them.
+    async fn with_accounts(store: DatabaseStore) -> DatabaseStore {
+        for name in ["alice", "bob"] {
+            let user = store.accounts.create_user(name, name, false).await.unwrap();
+            assert_eq!(user.id, user_id(name));
+        }
+        store
+    }
+
+    /// An in-memory store holding `alice/drone`, saved once by alice.
     async fn store_with_drone() -> DatabaseStore {
         let store = store().await;
         let version = store
@@ -1113,12 +1187,14 @@ system "demo" {
         via: String,
         agent: i64,
         edit_hold: Option<String>,
+        author_id: Option<i64>,
+        client: Option<String>,
     }
 
     /// Every revision of `project`, oldest first.
     async fn revisions(store: &DatabaseStore, project: &ProjectAddress) -> Vec<Revision> {
         sqlx::query_as(
-            "SELECT r.number, r.author, r.holder, r.via, r.agent, r.edit_hold
+            "SELECT r.number, r.author, r.holder, r.via, r.agent, r.edit_hold, r.author_id, r.client
              FROM revisions r JOIN projects p ON p.id = r.project_id
              WHERE p.namespace = ? AND p.slug = ? ORDER BY r.number",
         )
@@ -1191,6 +1267,8 @@ system "demo" {
                 via: "web".to_owned(),
                 agent: 0,
                 edit_hold: Some(lock.hold),
+                author_id: Some(user_id("alice")),
+                client: None,
             }
         );
         // Entries left out of a save are gone from the head, not from history.
@@ -1334,25 +1412,43 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn only_the_local_namespace_takes_new_projects() {
+    async fn new_projects_go_in_their_creators_namespace() {
         let store = store().await;
-        let elsewhere = ProjectAddress::new("mateusz", "drone");
+        let bobs = ProjectAddress::new("bob", "drone");
         assert!(matches!(
             store
-                .write_project(&elsewhere, &tab("alice"), None, vec![file("main.hcl", "")])
+                .write_project(&bobs, &tab("alice"), None, vec![file("main.hcl", "")])
                 .await,
-            Err(WriteProjectError::Unknown(_))
+            Err(WriteProjectError::Forbidden(_))
         ));
         assert!(matches!(
-            store.create_project(&elsewhere, &agent()).await,
-            Err(CreateProjectError::InvalidId(_))
+            store.create_project(&bobs, &agent()).await,
+            Err(CreateProjectError::Forbidden(_))
         ));
+        for namespace in ["local", "alice"] {
+            let nobody = Holder::new("anonymous#tab", "anonymous");
+            assert!(matches!(
+                store
+                    .create_project(&ProjectAddress::new(namespace, "x"), &nobody)
+                    .await,
+                Err(CreateProjectError::Forbidden(_))
+            ));
+        }
         assert!(matches!(
-            store
-                .create_project(&ProjectAddress::local("Not A Slug"), &agent())
-                .await,
+            store.create_project(&at("Not A Slug"), &agent()).await,
             Err(CreateProjectError::InvalidId(_))
         ));
+
+        // Once created, anyone may edit it (permissions come with groups).
+        store
+            .write_project(&bobs, &tab("bob"), None, vec![file("main.hcl", "")])
+            .await
+            .unwrap();
+        let _ = store.release_lock(&bobs, &tab("bob")).await.unwrap();
+        store
+            .write_project(&bobs, &tab("alice"), None, vec![file("main.hcl", "x")])
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
@@ -1367,7 +1463,9 @@ system "demo" {
         let history = revisions(&store, &drone()).await;
         assert_eq!(history[0].via, "mcp");
         assert_eq!(history[0].agent, 1);
-        assert_eq!(history[0].author, "AI");
+        assert_eq!(history[0].author, "alice via claude-code");
+        assert_eq!(history[0].author_id, Some(user_id("alice")));
+        assert_eq!(history[0].client.as_deref(), Some("claude-code"));
         assert_eq!(
             content(&store, &drone(), "main.hcl").await,
             rhizome_core::empty_project::EMPTY_PROJECT_HCL
@@ -1481,7 +1579,7 @@ system "demo" {
         let store = store().await;
         store
             .write_project(
-                &ProjectAddress::local("demo"),
+                &at("demo"),
                 &tab("alice"),
                 None,
                 vec![
@@ -1494,7 +1592,7 @@ system "demo" {
             )
             .await
             .unwrap();
-        let demo = ProjectAddress::local("demo");
+        let demo = at("demo");
         let _ = store.release_lock(&demo, &tab("alice")).await.unwrap();
         let result = store
             .mutate(
@@ -1564,9 +1662,9 @@ system "demo" {
             .rename_project(&drone(), &tab("alice"), "Quad Copter")
             .await
             .unwrap();
-        assert_eq!(renamed.address, ProjectAddress::local("quad-copter"));
+        assert_eq!(renamed.address, at("quad-copter"));
         assert!(store.read_project(&drone()).await.is_err());
-        let quad = ProjectAddress::local("quad-copter");
+        let quad = at("quad-copter");
         assert_eq!(store.project_version(&quad).await.unwrap(), "1");
         assert_eq!(revisions(&store, &quad).await.len(), 1);
         // The old address is free again; the new one starts unlocked.
@@ -1574,9 +1672,11 @@ system "demo" {
         assert!(store.lock_info(&quad).is_none());
 
         store
-            .write_project(&drone(), &tab("bob"), None, vec![file("main.hcl", "")])
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
             .await
             .unwrap();
+        let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
+        let _ = store.acquire_lock(&drone(), &tab("bob")).await.unwrap();
         assert!(matches!(
             store.rename_project(&quad, &tab("alice"), "drone").await,
             Err(RenameProjectError::Locked { ref holder }) if holder == "bob"
@@ -1621,8 +1721,8 @@ system "demo" {
         ));
         store
             .write_project(
-                &ProjectAddress::local("other"),
-                &tab("bob"),
+                &at("other"),
+                &tab("alice"),
                 None,
                 vec![file("main.hcl", "")],
             )
@@ -1630,7 +1730,7 @@ system "demo" {
             .unwrap();
         assert!(matches!(
             store
-                .rename_project(&ProjectAddress::local("other"), &tab("bob"), "drone")
+                .rename_project(&at("other"), &tab("alice"), "drone")
                 .await,
             Err(RenameProjectError::Trashed(_))
         ));
@@ -1660,7 +1760,7 @@ system "demo" {
         assert_eq!(blob_count(&store).await, 0);
 
         let version = store
-            .write_project(&drone(), &tab("bob"), None, vec![file("main.hcl", "")])
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
             .await
             .unwrap();
         assert_eq!(version, "1");
@@ -1681,7 +1781,7 @@ system "demo" {
     async fn projects_survive_a_restart() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("rhizome.db");
-        let store = DatabaseStore::new(crate::db::open(&path).await.unwrap());
+        let store = with_accounts(DatabaseStore::new(crate::db::open(&path).await.unwrap())).await;
         store
             .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "x")])
             .await

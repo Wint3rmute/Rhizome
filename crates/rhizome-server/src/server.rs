@@ -27,19 +27,19 @@ use serde_json::{Map, Value, json};
 
 use crate::assets::StaticAssets;
 use crate::database::DatabaseStore;
-use crate::locks::LockInfo;
+use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
-use crate::sessions::{self, Caller, Sessions};
+use crate::sessions::{self, Caller, MemorySessions, Sessions};
 use crate::store::{
     FolderStore, LockOutcome, ProjectAddress, ProjectSummary, ReleaseOutcome, Store,
 };
-use crate::{ard, llms, sentry, storage};
+use crate::{account_api, ard, llms, sentry, storage};
 
 /// Shared axum state: where projects live and where browser errors go.
 #[derive(Clone)]
-struct AppState {
+pub(crate) struct AppState {
     /// The projects, behind the storage boundary HTTP and MCP share.
-    store: Arc<dyn Store>,
+    pub(crate) store: Arc<dyn Store>,
     /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
     sentry: Option<sentry::Endpoint>,
 }
@@ -113,8 +113,31 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
     );
     // The routes that know who is calling: reads look the session up,
     // writes get one created on first use (see `sessions::layer`).
+    let sessions = store.accounts().map_or_else(
+        || Sessions::Memory(MemorySessions::new()),
+        Sessions::Database,
+    );
     let projects = Router::new()
-        .route("/api/me", get(me))
+        .route(
+            "/api/me",
+            get(account_api::me).patch(account_api::update_me),
+        )
+        .route(
+            "/api/me/tokens",
+            get(account_api::list_tokens).post(account_api::create_token),
+        )
+        .route(
+            "/api/me/tokens/{id}",
+            axum::routing::delete(account_api::revoke_token),
+        )
+        .route("/api/auth/logout", post(account_api::logout))
+        .route("/api/auth/link", post(account_api::use_link))
+        .route("/api/setup", post(account_api::setup))
+        .route("/api/admin/users", get(account_api::list_users))
+        .route(
+            "/api/admin/users/{handle}",
+            axum::routing::patch(account_api::update_user),
+        )
         .route("/api/projects", get(list_projects))
         .route(
             "/api/projects/{namespace}/{slug}",
@@ -145,9 +168,13 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             "/api/trash/{namespace}/{slug}/restore",
             post(restore_project),
         )
-        .route_layer(middleware::from_fn_with_state(
-            Sessions::new(),
-            sessions::layer,
+        .route_layer(middleware::from_fn_with_state(sessions, sessions::layer));
+    // MCP clients sign in with an access token in database mode.
+    let mcp = Router::new()
+        .nest_service("/mcp", mcp)
+        .layer(middleware::from_fn_with_state(
+            store.accounts(),
+            crate::mcp::authenticate,
         ));
     Router::new()
         .route("/healthz", get(healthz))
@@ -160,8 +187,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             "/api/sentry",
             post(sentry_tunnel).layer(DefaultBodyLimit::max(SENTRY_ENVELOPE_LIMIT)),
         )
-        // TODO: auth (bearer token / OAuth 2.1) before exposing beyond localhost
-        .nest_service("/mcp", mcp)
+        .merge(mcp)
         .fallback(get(spa_fallback))
         .with_state(AppState { store, sentry })
 }
@@ -247,21 +273,14 @@ async fn version() -> Json<Value> {
 
 /// Handles `GET /api/instance`: which mode the server runs in, which
 /// features are on and which login providers exist, so the web app can hide
-/// what the mode lacks. Folder mode has no accounts, history or threads.
+/// what the mode lacks. Folder mode has no accounts, history or threads;
+/// database mode has accounts, with guests as the only way in so far.
 async fn instance(State(state): State<AppState>) -> Json<Value> {
+    let accounts = state.store.accounts().is_some();
     Json(json!({
         "mode": state.store.mode(),
-        "features": [],
-        "loginProviders": [],
-    }))
-}
-
-/// Handles `GET /api/me`: the signed-in account (always `null` in folder
-/// mode) and the display name of the caller's session, if it has one.
-async fn me(caller: Option<Extension<Caller>>) -> Json<Value> {
-    Json(json!({
-        "user": null,
-        "displayName": caller.map(|Extension(caller)| caller.name),
+        "features": if accounts { vec!["accounts"] } else { Vec::new() },
+        "loginProviders": if accounts { vec!["guest"] } else { Vec::new() },
     }))
 }
 
@@ -456,7 +475,9 @@ async fn read_project_files(
 /// The JSON body of a request, or why it is refused: 415 when the request
 /// does not say `Content-Type: application/json`, 400 when the body is not
 /// the JSON the route expects.
-fn json_body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, (StatusCode, &'static str)> {
+pub(crate) fn json_body<T>(
+    payload: Result<Json<T>, JsonRejection>,
+) -> Result<T, (StatusCode, &'static str)> {
     match payload {
         Ok(Json(body)) => Ok(body),
         Err(JsonRejection::MissingJsonContentType(_)) => Err((
@@ -530,6 +551,9 @@ async fn write_project_files(
         )
             .into_response(),
         Err(storage::WriteProjectError::Trashed(_)) => trashed_response(&address),
+        Err(storage::WriteProjectError::Forbidden(message)) => {
+            (StatusCode::FORBIDDEN, Json(json!({ "message": message }))).into_response()
+        }
         Err(storage::WriteProjectError::Malformed(message)) => {
             (StatusCode::BAD_REQUEST, message).into_response()
         }
@@ -710,12 +734,12 @@ async fn project_state(
 /// the caller holds the project, 409 naming the holder otherwise.
 fn lock_outcome_response(
     address: &ProjectAddress,
-    caller: &Caller,
+    caller: Option<&Caller>,
     outcome: LockOutcome,
 ) -> Response {
     match outcome {
         LockOutcome::Held { lock, version } => {
-            let mut body = lock_fields(Some(&lock), Some(caller));
+            let mut body = lock_fields(Some(&lock), caller);
             body.insert("version".to_owned(), json!(version));
             (StatusCode::OK, Json(Value::Object(body))).into_response()
         }
@@ -746,7 +770,7 @@ async fn acquire_lock(
 ) -> Response {
     let address = address_of(path);
     match state.store.acquire_lock(&address, &caller.holder()).await {
-        Ok(outcome) => lock_outcome_response(&address, &caller, outcome),
+        Ok(outcome) => lock_outcome_response(&address, Some(&caller), outcome),
         Err(err) => project_error_response(&err),
     }
 }
@@ -757,11 +781,24 @@ async fn acquire_lock(
 async fn heartbeat_lock(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
-    Extension(caller): Extension<Caller>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
     let address = address_of(path);
+    let Some(Extension(caller)) = caller else {
+        // Without a session nothing can be held.
+        return match state.store.project(&address).await {
+            Ok(_) => lock_outcome_response(
+                &address,
+                None,
+                LockOutcome::Refused {
+                    holder: state.store.lock_info(&address).map(|info| info.holder),
+                },
+            ),
+            Err(err) => project_error_response(&err),
+        };
+    };
     match state.store.heartbeat(&address, &caller.holder()).await {
-        Ok(outcome) => lock_outcome_response(&address, &caller, outcome),
+        Ok(outcome) => lock_outcome_response(&address, Some(&caller), outcome),
         Err(err) => project_error_response(&err),
     }
 }
@@ -774,10 +811,12 @@ async fn heartbeat_lock(
 async fn release_lock(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
-    Extension(caller): Extension<Caller>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
     let address = address_of(path);
-    match state.store.release_lock(&address, &caller.holder()).await {
+    // Without a session nothing is held, so nothing is let go.
+    let holder = caller.map_or_else(|| Holder::new("", ""), |Extension(caller)| caller.holder());
+    match state.store.release_lock(&address, &holder).await {
         Ok(ReleaseOutcome::Released) => StatusCode::NO_CONTENT.into_response(),
         Ok(ReleaseOutcome::HeldByOther { holder }) => locked_response(&address, &holder.name),
         Err(err) => project_error_response(&err),
@@ -851,7 +890,7 @@ fn asset_response(file: EmbeddedFile, path: &str) -> Response {
 }
 
 /// Plain-text error response, used for paths outside the served app.
-fn error_response(status: StatusCode, body: &'static str) -> Response {
+pub(crate) fn error_response(status: StatusCode, body: &'static str) -> Response {
     let builder = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, "text/plain; charset=utf-8");
@@ -864,6 +903,29 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
     }
 }
 
+/// Logs the one-time link that makes the first admin, while the instance
+/// has no admin (proposal 0007). It works until it is used or the server
+/// restarts; each start prints a new one.
+async fn print_setup_link(accounts: &crate::accounts::Accounts, addr: &str) -> anyhow::Result<()> {
+    if let Some(token) = accounts
+        .setup_token()
+        .await
+        .context("failed to check for an admin account")?
+    {
+        let path = format!("/setup#{token}");
+        let local = addr
+            .rsplit_once(':')
+            .map(|(_, port)| format!("http://localhost:{port}{path}"))
+            .unwrap_or_default();
+        tracing::warn!(
+            %path,
+            %local,
+            "no admin account yet: open this one-time setup link on this server to create the first admin"
+        );
+    }
+    Ok(())
+}
+
 /// Opens `mode`'s store, binds a [`TcpListener`](tokio::net::TcpListener)
 /// to `addr` and serves the router over the store until a termination
 /// signal arrives.
@@ -874,6 +936,9 @@ fn error_response(status: StatusCode, body: &'static str) -> Response {
 /// to `addr`, or serving fails after bind.
 pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> anyhow::Result<()> {
     let store = mode.store().await?;
+    if let Some(accounts) = store.accounts() {
+        print_setup_link(&accounts, addr).await?;
+    }
     let listener = tokio::net::TcpListener::bind(addr).await?;
     match &mode {
         Mode::Folder(folder) => {
@@ -1246,7 +1311,8 @@ mod tests {
                 .method(method)
                 .uri(uri)
                 .header(sessions::TAB_HEADER, &self.id)
-                .header(sessions::NAME_HEADER, &self.name);
+                .header(sessions::NAME_HEADER, &self.name)
+                .header(sessions::CSRF_HEADER, "1");
             if let Some(cookie) = &self.cookie {
                 builder = builder.header(header::COOKIE, cookie);
             }
@@ -1263,6 +1329,20 @@ mod tests {
                 self.cookie = Some(pair.to_owned());
             }
             response
+        }
+    }
+
+    impl Tab {
+        /// The handle of this browser's account (database mode), making a
+        /// guest account first when it has none, as the app does before it
+        /// creates a project.
+        async fn handle(&mut self) -> String {
+            let me = self.send("PATCH", "/api/me", Some(&json!({}))).await;
+            assert_eq!(me.status(), StatusCode::OK);
+            body_json(me).await["user"]["handle"]
+                .as_str()
+                .unwrap()
+                .to_owned()
         }
     }
 
@@ -1317,16 +1397,16 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let app = database_app(&tmp).await;
         let mut alice = Tab::new(&app, "alice");
+        let handle = alice.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
 
-        let missing = alice
-            .send("GET", "/api/projects/local/drone/state", None)
-            .await;
+        let missing = alice.send("GET", &format!("{project}/state"), None).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         let files = json!([{ "path": "main.hcl", "content": "system \"q\" {}\n" }]);
         let created = alice
             .send(
                 "PUT",
-                "/api/projects/local/drone/files",
+                &format!("{project}/files"),
                 Some(&json!({ "files": files })),
             )
             .await;
@@ -1336,7 +1416,7 @@ mod tests {
         let saved = alice
             .send(
                 "PUT",
-                "/api/projects/local/drone/files",
+                &format!("{project}/files"),
                 Some(&json!({
                     "base_revision": "1",
                     "files": [{ "path": "main.hcl", "content": "system \"r\" {}\n" }],
@@ -1348,16 +1428,14 @@ mod tests {
         let stale = alice
             .send(
                 "PUT",
-                "/api/projects/local/drone/files",
+                &format!("{project}/files"),
                 Some(&json!({ "base_revision": "1", "files": files })),
             )
             .await;
         assert_eq!(stale.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(stale).await["version"], json!("2"));
 
-        let polled = alice
-            .send("GET", "/api/projects/local/drone/state", None)
-            .await;
+        let polled = alice.send("GET", &format!("{project}/state"), None).await;
         assert_eq!(body_json(polled).await["version"], json!("2"));
     }
 
@@ -1366,61 +1444,499 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let app = database_app(&tmp).await;
         let mut alice = Tab::new(&app, "alice");
+        let handle = alice.handle().await;
+        let id = format!("{handle}/drone");
+        let project = format!("/api/projects/{id}");
         let files = json!({ "files": [{ "path": "main.hcl", "content": "" }] });
         alice
-            .send("PUT", "/api/projects/local/drone/files", Some(&files))
+            .send("PUT", &format!("{project}/files"), Some(&files))
             .await;
 
-        let deleted = alice
-            .send("DELETE", "/api/projects/local/drone", None)
-            .await;
+        let deleted = alice.send("DELETE", &project, None).await;
         assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
         let listed = body_json(anonymous_get(&app, "/api/projects").await).await;
         assert_eq!(listed["projects"], json!([]));
-        let gone = anonymous_get(&app, "/api/projects/local/drone").await;
+        let gone = anonymous_get(&app, &project).await;
         assert_eq!(gone.status(), StatusCode::GONE);
         assert_eq!(body_json(gone).await["inTrash"], json!(true));
 
         // The address stays reserved while the project is in the trash.
         let taken = alice
-            .send("PUT", "/api/projects/local/drone/files", Some(&files))
+            .send("PUT", &format!("{project}/files"), Some(&files))
             .await;
         assert_eq!(taken.status(), StatusCode::CONFLICT);
         assert_eq!(
             body_json(taken).await,
             json!({
-                "exists": "local/drone",
+                "exists": id,
                 "inTrash": true,
-                "message": "project `local/drone` is in the trash: restore it or delete it for good first",
+                "message": format!("project `{id}` is in the trash: restore it or delete it for good first"),
             })
         );
 
         let trash = body_json(anonymous_get(&app, "/api/trash").await).await;
-        assert_eq!(trash["projects"][0]["id"], json!("local/drone"));
+        assert_eq!(trash["projects"][0]["id"], json!(id));
         assert!(trash["projects"][0]["deletedAt"].is_string());
 
         let restored = alice
-            .send("POST", "/api/trash/local/drone/restore", None)
+            .send("POST", &format!("/api/trash/{id}/restore"), None)
             .await;
         assert_eq!(restored.status(), StatusCode::OK);
-        assert_eq!(body_json(restored).await["id"], json!("local/drone"));
-        let back = anonymous_get(&app, "/api/projects/local/drone").await;
+        assert_eq!(body_json(restored).await["id"], json!(id));
+        let back = anonymous_get(&app, &project).await;
         assert_eq!(back.status(), StatusCode::OK);
         assert_eq!(body_json(back).await["version"], json!("1"));
 
-        alice
-            .send("DELETE", "/api/projects/local/drone", None)
+        alice.send("DELETE", &project, None).await;
+        let purged = alice
+            .send("DELETE", &format!("/api/trash/{id}"), None)
             .await;
-        let purged = alice.send("DELETE", "/api/trash/local/drone", None).await;
         assert_eq!(purged.status(), StatusCode::NO_CONTENT);
         assert_eq!(
-            anonymous_get(&app, "/api/projects/local/drone")
-                .await
-                .status(),
+            anonymous_get(&app, &project).await.status(),
             StatusCode::NOT_FOUND
         );
-        let again = alice.send("DELETE", "/api/trash/local/drone", None).await;
+        let again = alice
+            .send("DELETE", &format!("/api/trash/{id}"), None)
+            .await;
         assert_eq!(again.status(), StatusCode::NOT_FOUND);
+    }
+
+    /// A database-mode store over a fresh data dir in `tmp` and the app
+    /// over it.
+    async fn database_store_and_app(tmp: &tempfile::TempDir) -> (Arc<dyn Store>, Router) {
+        let store = Mode::Database(tmp.path().join("data"))
+            .store()
+            .await
+            .unwrap();
+        let app = app_with_store(Arc::clone(&store), None);
+        (store, app)
+    }
+
+    /// Signs `tab` in as the first admin, `ada`, through the setup link.
+    async fn admin_tab(store: &Arc<dyn Store>, app: &Router) -> Tab {
+        let token = store
+            .accounts()
+            .unwrap()
+            .setup_token()
+            .await
+            .unwrap()
+            .unwrap();
+        let mut ada = Tab::new(app, "ada-browser");
+        let created = ada
+            .send(
+                "POST",
+                "/api/setup",
+                Some(&json!({ "token": token, "handle": "ada", "displayName": "Ada" })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        ada
+    }
+
+    #[tokio::test]
+    async fn database_mode_reports_accounts_with_guests() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let response = anonymous_get(&app, "/api/instance").await;
+        assert_eq!(
+            body_json(response).await,
+            json!({ "mode": "database", "features": ["accounts"], "loginProviders": ["guest"] })
+        );
+    }
+
+    #[tokio::test]
+    async fn visitors_get_a_guest_account_with_their_first_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut visitor = Tab::new(&app, "Grace");
+
+        // Reading makes no account.
+        let me = visitor.send("GET", "/api/me", None).await;
+        assert!(me.headers().get(header::SET_COOKIE).is_none());
+        assert_eq!(
+            body_json(me).await,
+            json!({ "user": null, "displayName": null })
+        );
+        assert_eq!(
+            body_json(anonymous_get(&app, "/api/me/tokens").await).await,
+            json!({ "tokens": [] })
+        );
+
+        // The first change does, named after the browser's display name.
+        let handle = visitor.handle().await;
+        assert!(handle.starts_with("guest-"), "{handle}");
+        let cookie = visitor.cookie.clone().unwrap();
+        let me = body_json(visitor.send("GET", "/api/me", None).await).await;
+        assert_eq!(me["user"]["handle"], json!(handle));
+        assert_eq!(me["user"]["displayName"], json!("Grace"));
+        assert_eq!(me["user"]["isGuest"], json!(true));
+        assert_eq!(me["user"]["isAdmin"], json!(false));
+        assert_eq!(me["user"]["deactivated"], json!(false));
+        assert_eq!(me["displayName"], json!("Grace"));
+
+        // The account's name wins over the browser's from then on …
+        visitor.name = "Someone Else".to_owned();
+        let me = body_json(visitor.send("GET", "/api/me", None).await).await;
+        assert_eq!(me["displayName"], json!("Grace"));
+        // … and renaming goes through the account.
+        let renamed = visitor
+            .send(
+                "PATCH",
+                "/api/me",
+                Some(&json!({ "displayName": " Grace H. " })),
+            )
+            .await;
+        assert_eq!(
+            body_json(renamed).await["user"]["displayName"],
+            json!("Grace H.")
+        );
+        let blank = visitor
+            .send("PATCH", "/api/me", Some(&json!({ "displayName": " " })))
+            .await;
+        assert_eq!(blank.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(visitor.cookie.as_deref(), Some(cookie.as_str()));
+
+        // Letting go of a lock never makes an account.
+        let mut stranger = Tab::new(&app, "stranger");
+        let released = stranger
+            .send(
+                "POST",
+                &format!("/api/projects/{handle}/drone/release"),
+                None,
+            )
+            .await;
+        assert_eq!(released.status(), StatusCode::NOT_FOUND);
+        assert!(stranger.cookie.is_none());
+    }
+
+    #[tokio::test]
+    async fn new_projects_go_in_their_creators_namespace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let mut bob = Tab::new(&app, "bob");
+        let alices = alice.handle().await;
+        let _ = bob.handle().await;
+        let files = json!({ "files": [{ "path": "main.hcl", "content": "" }] });
+        for namespace in ["local", alices.as_str()] {
+            let refused = bob
+                .send(
+                    "PUT",
+                    &format!("/api/projects/{namespace}/drone/files"),
+                    Some(&files),
+                )
+                .await;
+            assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{namespace}");
+            assert!(
+                body_json(refused).await["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("not in your namespace"),
+            );
+        }
+        let created = alice
+            .send(
+                "PUT",
+                &format!("/api/projects/{alices}/drone/files"),
+                Some(&files),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::OK);
+        let listed = body_json(anonymous_get(&app, "/api/projects").await).await;
+        assert_eq!(
+            listed["projects"][0]["id"],
+            json!(format!("{alices}/drone"))
+        );
+    }
+
+    #[tokio::test]
+    async fn mutating_requests_need_the_csrf_header() {
+        let tmp = data_dir_with_drone();
+        let folder = app_at(&tmp);
+        let db_tmp = tempfile::tempdir().unwrap();
+        let database = database_app(&db_tmp).await;
+        for (app, uri) in [
+            (&folder, "/api/projects/local/drone/lock"),
+            (&database, "/api/me/tokens"),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "name": "x", "scope": "read" }).to_string(),
+                ))
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+            assert!(response.headers().get(header::SET_COOKIE).is_none());
+        }
+        let state = anonymous_get(&folder, "/api/projects/local/drone/state").await;
+        assert_eq!(body_json(state).await["lockedBy"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn access_tokens_are_created_listed_and_revoked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let created = alice
+            .send(
+                "POST",
+                "/api/me/tokens",
+                Some(&json!({ "name": "laptop", "scope": "write", "expiresInDays": 30 })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created = body_json(created).await;
+        let secret = created["token"].as_str().unwrap().to_owned();
+        assert!(secret.starts_with("rhz_pat_"), "{secret}");
+        let token = &created["accessToken"];
+        assert_eq!(token["name"], json!("laptop"));
+        assert_eq!(token["scope"], json!("write"));
+        assert!(token["expiresAt"].is_string());
+        assert_eq!(token["lastUsedAt"], Value::Null);
+        let used = store
+            .accounts()
+            .unwrap()
+            .token(&secret)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(used.user.display_name, "alice");
+
+        let listed = body_json(alice.send("GET", "/api/me/tokens", None).await).await;
+        assert_eq!(listed["tokens"].as_array().unwrap().len(), 1);
+        assert!(
+            listed["tokens"][0].get("token").is_none(),
+            "never the secret again"
+        );
+        assert!(listed["tokens"][0]["lastUsedAt"].is_string());
+
+        for bad in [
+            json!({ "name": "x", "scope": "admin" }),
+            json!({ "name": " ", "scope": "read" }),
+            json!({ "name": "x", "scope": "read", "expiresInDays": 0 }),
+            json!({ "name": "x", "scope": "read", "expiresInDays": 400 }),
+        ] {
+            let refused = alice.send("POST", "/api/me/tokens", Some(&bad)).await;
+            assert_eq!(refused.status(), StatusCode::BAD_REQUEST, "{bad}");
+        }
+
+        // Nobody else can revoke it; its owner can.
+        let id = token["id"].as_i64().unwrap();
+        let mut bob = Tab::new(&app, "bob");
+        let _ = bob.handle().await;
+        let uri = format!("/api/me/tokens/{id}");
+        assert_eq!(
+            bob.send("DELETE", &uri, None).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            alice.send("DELETE", &uri, None).await.status(),
+            StatusCode::NO_CONTENT
+        );
+        assert!(
+            store
+                .accounts()
+                .unwrap()
+                .token(&secret)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let listed = body_json(alice.send("GET", "/api/me/tokens", None).await).await;
+        assert_eq!(listed["tokens"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn the_setup_link_creates_the_first_admin_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut guest = Tab::new(&app, "guest");
+        let _ = guest.handle().await;
+        let wrong = guest
+            .send(
+                "POST",
+                "/api/setup",
+                Some(&json!({ "token": "nope", "handle": "ada", "displayName": "Ada" })),
+            )
+            .await;
+        assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+
+        let token = store
+            .accounts()
+            .unwrap()
+            .setup_token()
+            .await
+            .unwrap()
+            .unwrap();
+        let reserved = guest
+            .send(
+                "POST",
+                "/api/setup",
+                Some(&json!({ "token": token, "handle": "admin", "displayName": "Ada" })),
+            )
+            .await;
+        assert_eq!(reserved.status(), StatusCode::BAD_REQUEST);
+
+        let old_cookie = guest.cookie.clone();
+        let created = guest
+            .send(
+                "POST",
+                "/api/setup",
+                Some(&json!({ "token": token, "handle": "ada", "displayName": "Ada" })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        assert_ne!(guest.cookie, old_cookie, "signed in as the admin");
+        let me = body_json(guest.send("GET", "/api/me", None).await).await;
+        assert_eq!(me["user"]["handle"], json!("ada"));
+        assert_eq!(me["user"]["isAdmin"], json!(true));
+        assert_eq!(me["user"]["isGuest"], json!(false));
+
+        let mut other = Tab::new(&app, "other");
+        let again = other
+            .send(
+                "POST",
+                "/api/setup",
+                Some(&json!({ "token": token, "handle": "eve", "displayName": "Eve" })),
+            )
+            .await;
+        assert_eq!(again.status(), StatusCode::FORBIDDEN);
+        assert!(other.cookie.is_none());
+    }
+
+    #[tokio::test]
+    async fn sign_in_links_and_logout() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let accounts = store.accounts().unwrap();
+        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let link = accounts.create_sign_in_link(&ada).await.unwrap();
+
+        let mut browser = Tab::new(&app, "browser");
+        let signed_in = browser
+            .send("POST", "/api/auth/link", Some(&json!({ "token": link })))
+            .await;
+        assert_eq!(signed_in.status(), StatusCode::OK);
+        assert_eq!(body_json(signed_in).await["user"]["handle"], json!("ada"));
+        let used = Tab::new(&app, "elsewhere")
+            .send("POST", "/api/auth/link", Some(&json!({ "token": link })))
+            .await;
+        assert_eq!(used.status(), StatusCode::BAD_REQUEST);
+
+        let out = browser.send("POST", "/api/auth/logout", None).await;
+        assert_eq!(out.status(), StatusCode::NO_CONTENT);
+        let cleared = out.headers().get(header::SET_COOKIE).unwrap();
+        assert!(cleared.to_str().unwrap().contains("Max-Age=0"));
+        let me = body_json(browser.send("GET", "/api/me", None).await).await;
+        assert_eq!(me["user"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn admins_deactivate_and_reactivate_accounts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut ada = admin_tab(&store, &app).await;
+        let mut bob = Tab::new(&app, "Bob");
+        let bobs = bob.handle().await;
+        let created = bob
+            .send(
+                "POST",
+                "/api/me/tokens",
+                Some(&json!({ "name": "agent", "scope": "write" })),
+            )
+            .await;
+        let secret = body_json(created).await["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // Only admins see and change accounts.
+        assert_eq!(
+            bob.send("GET", "/api/admin/users", None).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            anonymous_get(&app, "/api/admin/users").await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let visitor = Tab::new(&app, "Eve")
+            .send(
+                "PATCH",
+                &format!("/api/admin/users/{bobs}"),
+                Some(&json!({ "active": false })),
+            )
+            .await;
+        assert_eq!(visitor.status(), StatusCode::UNAUTHORIZED);
+        let users = body_json(ada.send("GET", "/api/admin/users", None).await).await;
+        let handles: Vec<&str> = users["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|user| user["handle"].as_str().unwrap())
+            .collect();
+        assert_eq!(handles, ["ada", bobs.as_str()]);
+        let own = ada
+            .send(
+                "PATCH",
+                "/api/admin/users/ada",
+                Some(&json!({ "active": false })),
+            )
+            .await;
+        assert_eq!(own.status(), StatusCode::BAD_REQUEST);
+        let unknown = ada
+            .send(
+                "PATCH",
+                "/api/admin/users/nobody",
+                Some(&json!({ "active": false })),
+            )
+            .await;
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+
+        let uri = format!("/api/admin/users/{bobs}");
+        let deactivated = ada
+            .send("PATCH", &uri, Some(&json!({ "active": false })))
+            .await;
+        assert_eq!(deactivated.status(), StatusCode::OK);
+        assert_eq!(body_json(deactivated).await["deactivated"], json!(true));
+        // Bob's session and token stop working at once …
+        let me = body_json(bob.send("GET", "/api/me", None).await).await;
+        assert_eq!(me["user"], Value::Null);
+        let accounts = store.accounts().unwrap();
+        assert!(accounts.token(&secret).await.unwrap().is_none());
+        // … and the badge shows wherever the account is listed.
+        let users = body_json(ada.send("GET", "/api/admin/users", None).await).await;
+        assert_eq!(users["users"][1]["deactivated"], json!(true));
+
+        let reactivated = ada
+            .send("PATCH", &uri, Some(&json!({ "active": true })))
+            .await;
+        assert_eq!(body_json(reactivated).await["deactivated"], json!(false));
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_accounts() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
+        for (method, uri, body) in [
+            ("PATCH", "/api/me", json!({})),
+            ("GET", "/api/me/tokens", json!(null)),
+            ("POST", "/api/auth/logout", json!(null)),
+            (
+                "POST",
+                "/api/setup",
+                json!({ "token": "t", "handle": "a", "displayName": "a" }),
+            ),
+            ("GET", "/api/admin/users", json!(null)),
+        ] {
+            let body = (!body.is_null()).then_some(&body);
+            let response = alice.send(method, uri, body).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+        }
     }
 
     #[tokio::test]
@@ -1823,6 +2339,7 @@ mod tests {
                 .uri(uri)
                 .header(sessions::TAB_HEADER, "tab-1")
                 .header(sessions::NAME_HEADER, "alice")
+                .header(sessions::CSRF_HEADER, "1")
                 .body(Body::from(body.to_string()))
                 .unwrap();
             let response = app.clone().oneshot(request).await.unwrap();

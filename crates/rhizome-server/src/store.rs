@@ -146,6 +146,11 @@ pub trait Store: Send + Sync + fmt::Debug {
     /// The mode `GET /api/instance` reports: `folder` or `database`.
     fn mode(&self) -> &'static str;
 
+    /// The accounts, in database mode; folder mode has none.
+    fn accounts(&self) -> Option<crate::accounts::Accounts> {
+        None
+    }
+
     /// Every project, sorted by address.
     async fn list_projects(&self) -> anyhow::Result<Vec<ProjectSummary>>;
 
@@ -674,10 +679,7 @@ mod tests {
 
     /// A holder whose id and display name are both `name`.
     fn who(name: &str) -> Holder {
-        Holder {
-            id: name.to_owned(),
-            name: name.to_owned(),
-        }
+        Holder::new(name.to_owned(), name.to_owned())
     }
 
     /// A folder store over a data dir holding one `drone` project.

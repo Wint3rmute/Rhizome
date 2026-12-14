@@ -108,6 +108,58 @@ pub enum Command {
     },
     /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
     Lsp,
+    /// Manage the accounts of a database-mode instance (`rhizome web`
+    /// without `--folder`). Works while the server runs.
+    Users {
+        /// Directory holding the database (`rhizome.db`), as for `rhizome
+        /// web`. Created when it does not exist yet.
+        #[arg(
+            long,
+            env = "RHIZOME_DATA_DIR",
+            default_value = "rhizome-data",
+            global = true
+        )]
+        data_dir: PathBuf,
+        /// What to do.
+        #[command(subcommand)]
+        action: UsersAction,
+    },
+}
+
+/// What `rhizome users` does.
+#[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum UsersAction {
+    /// List every account.
+    List,
+    /// Create an account and print a one-time link that signs a browser in
+    /// as it.
+    Add {
+        /// The handle: lowercase letters and digits, in runs joined by single
+        /// hyphens. Used in URLs (`/projects/<handle>/…`).
+        handle: String,
+        /// The display name (defaults to the handle).
+        #[arg(long)]
+        name: Option<String>,
+        /// Make the account an instance admin.
+        #[arg(long)]
+        admin: bool,
+    },
+    /// Print a new one-time sign-in link for an account.
+    SignInLink {
+        /// The account's handle.
+        handle: String,
+    },
+    /// Deactivate an account: it can no longer sign in, and its sessions and
+    /// access tokens stop working. Nothing is erased.
+    Deactivate {
+        /// The account's handle.
+        handle: String,
+    },
+    /// Reactivate a deactivated account.
+    Reactivate {
+        /// The account's handle.
+        handle: String,
+    },
 }
 
 /// Effective command kind (without the path).
@@ -134,7 +186,9 @@ impl Cli {
             Some(Command::Build { path }) => (CommandKind::Build, path),
             Some(Command::Fmt { path, .. }) => (CommandKind::Fmt, path),
             Some(Command::Watch { path }) => (CommandKind::Watch, path),
-            Some(Command::Web { .. } | Command::Lsp) | None => (CommandKind::Build, &self.path),
+            Some(Command::Web { .. } | Command::Lsp | Command::Users { .. }) | None => {
+                (CommandKind::Build, &self.path)
+            }
         }
     }
 }
@@ -567,6 +621,9 @@ pub fn run(cli: &Cli) -> i32 {
     if matches!(cli.command, Some(Command::Lsp)) {
         return run_lsp(cli);
     }
+    if let Some(Command::Users { data_dir, action }) = &cli.command {
+        return run_users(data_dir, action);
+    }
 
     let color = use_color(cli);
     let (cmd, path) = cli.effective();
@@ -628,6 +685,116 @@ fn run_web(
             1
         }
     }
+}
+
+// ── Users ─────────────────────────────────────────────────────────────────────
+
+/// Run `rhizome users` against the database in `data_dir`.
+fn run_users(data_dir: &Path, action: &UsersAction) -> i32 {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("failed to start tokio runtime: {err}");
+            return 1;
+        }
+    };
+    let mut stdout = std::io::stdout().lock();
+    match runtime.block_on(users(data_dir, action, &mut stdout)) {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            1
+        }
+    }
+}
+
+/// Carries out `action` on the accounts in `data_dir`'s database, writing
+/// what a script needs (the account list, a sign-in link) to `out`.
+async fn users(
+    data_dir: &Path,
+    action: &UsersAction,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    let store = rhizome_server::server::Mode::Database(data_dir.to_path_buf())
+        .store()
+        .await?;
+    let accounts = store
+        .accounts()
+        .context("database mode always has accounts")?;
+    match action {
+        UsersAction::List => {
+            for user in accounts.users().await? {
+                let mut flags = Vec::new();
+                if user.is_admin {
+                    flags.push("admin");
+                }
+                if user.is_guest {
+                    flags.push("guest");
+                }
+                if !user.is_active() {
+                    flags.push("deactivated");
+                }
+                writeln!(
+                    out,
+                    "{}\t{}\t{}",
+                    user.handle,
+                    user.display_name,
+                    flags.join(",")
+                )?;
+            }
+        }
+        UsersAction::Add {
+            handle,
+            name,
+            admin,
+        } => {
+            let user = accounts
+                .create_user(handle, name.as_deref().unwrap_or(handle), *admin)
+                .await?;
+            eprintln!(
+                "Created the account `{}`{}.",
+                user.handle,
+                if user.is_admin { " (admin)" } else { "" }
+            );
+            print_sign_in_link(&accounts, &user, out).await?;
+        }
+        UsersAction::SignInLink { handle } => {
+            let user = accounts
+                .user_by_handle(handle)
+                .await?
+                .with_context(|| format!("no account has the handle `{handle}`"))?;
+            anyhow::ensure!(
+                user.is_active(),
+                "the account `{handle}` is deactivated: reactivate it first"
+            );
+            print_sign_in_link(&accounts, &user, out).await?;
+        }
+        UsersAction::Deactivate { handle } => {
+            accounts.set_active(handle, false).await?;
+            eprintln!("Deactivated `{handle}`: its sessions and access tokens no longer work.");
+        }
+        UsersAction::Reactivate { handle } => {
+            accounts.set_active(handle, true).await?;
+            eprintln!("Reactivated `{handle}`: send them a sign-in link to come back.");
+        }
+    }
+    Ok(())
+}
+
+/// Prints a new one-time sign-in link for `user`: the path to open on the
+/// server, on `out`, with how to use it on stderr.
+async fn print_sign_in_link(
+    accounts: &rhizome_server::accounts::Accounts,
+    user: &rhizome_server::accounts::User,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    let token = accounts.create_sign_in_link(user).await?;
+    eprintln!(
+        "Open this path on the Rhizome server within 24 hours to sign in as `{}` (it works once):",
+        user.handle
+    );
+    writeln!(out, "/sign-in#{token}")?;
+    Ok(())
 }
 
 // ── Watch ─────────────────────────────────────────────────────────────────────
@@ -886,6 +1053,107 @@ mod tests {
         assert_eq!(
             web_mode(Path::new("/data"), Some(Path::new("examples"))),
             Mode::Folder(PathBuf::from("examples"))
+        );
+    }
+
+    #[test]
+    fn parse_users_subcommand() {
+        let cli = parse_args(&["users", "add", "ada", "--admin", "--data-dir", "/data"]);
+        assert_eq!(
+            cli.command,
+            Some(Command::Users {
+                data_dir: PathBuf::from("/data"),
+                action: UsersAction::Add {
+                    handle: "ada".to_owned(),
+                    name: None,
+                    admin: true,
+                },
+            })
+        );
+    }
+
+    /// Runs `rhizome users <action>` on `data_dir` and returns its stdout.
+    fn users_output(data_dir: &Path, action: &UsersAction) -> anyhow::Result<String> {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut out = Vec::new();
+        runtime.block_on(users(data_dir, action, &mut out))?;
+        Ok(String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn users_add_list_link_and_deactivate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let link = users_output(
+            &data,
+            &UsersAction::Add {
+                handle: "ada".to_owned(),
+                name: Some("Ada Lovelace".to_owned()),
+                admin: true,
+            },
+        )
+        .unwrap();
+        assert!(link.starts_with("/sign-in#"), "{link}");
+        assert!(data.join("rhizome.db").is_file());
+
+        let taken = users_output(
+            &data,
+            &UsersAction::Add {
+                handle: "ada".to_owned(),
+                name: None,
+                admin: false,
+            },
+        );
+        assert!(taken.unwrap_err().to_string().contains("taken"));
+        users_output(
+            &data,
+            &UsersAction::Add {
+                handle: "bob".to_owned(),
+                name: None,
+                admin: false,
+            },
+        )
+        .unwrap();
+
+        let deactivate = UsersAction::Deactivate {
+            handle: "bob".to_owned(),
+        };
+        users_output(&data, &deactivate).unwrap();
+        assert_eq!(
+            users_output(&data, &UsersAction::List).unwrap(),
+            "ada\tAda Lovelace\tadmin\nbob\tbob\tdeactivated\n"
+        );
+        let refused = users_output(
+            &data,
+            &UsersAction::SignInLink {
+                handle: "bob".to_owned(),
+            },
+        );
+        assert!(refused.unwrap_err().to_string().contains("deactivated"));
+
+        users_output(
+            &data,
+            &UsersAction::Reactivate {
+                handle: "bob".to_owned(),
+            },
+        )
+        .unwrap();
+        let link = users_output(
+            &data,
+            &UsersAction::SignInLink {
+                handle: "bob".to_owned(),
+            },
+        )
+        .unwrap();
+        assert!(link.starts_with("/sign-in#"), "{link}");
+        assert!(
+            users_output(
+                &data,
+                &UsersAction::SignInLink {
+                    handle: "nobody".to_owned(),
+                },
+            )
+            .is_err()
         );
     }
 

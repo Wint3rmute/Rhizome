@@ -1721,6 +1721,10 @@ pub enum WriteProjectError {
     /// A project in the trash holds this address (database mode).
     #[error("project `{0}` is in the trash: restore it or delete it for good first")]
     Trashed(String),
+    /// The caller may not create a project at this address: in database
+    /// mode new projects go in the creator's own namespace.
+    #[error("{0}")]
+    Forbidden(String),
     /// A payload entry is not a writable path (absolute, escaping, hidden,
     /// duplicate, or a file whose parent directory is not listed).
     #[error("{0}")]
@@ -1856,6 +1860,10 @@ pub enum CreateProjectError {
     /// A project in the trash holds this id (database mode).
     #[error("project `{0}` is in the trash: restore it or delete it for good first")]
     Trashed(String),
+    /// The caller may not create a project at this id: in database mode new
+    /// projects go in the creator's own namespace.
+    #[error("{0}")]
+    Forbidden(String),
     /// Someone else holds the lock on this id; carries their display name.
     #[error("project `{project}` is locked by `{holder}`")]
     Locked {
@@ -1926,6 +1934,7 @@ pub fn create_project(
                 CreateProjectError::Locked { project, holder }
             }
             WriteProjectError::Io(err) => CreateProjectError::Io(err),
+            WriteProjectError::Forbidden(message) => CreateProjectError::Forbidden(message),
             WriteProjectError::Unknown(message)
             | WriteProjectError::Malformed(message)
             | WriteProjectError::Trashed(message) => {
@@ -2712,10 +2721,7 @@ mod tests {
 
     /// A lock holder whose id and display name are both `name`.
     fn who(name: &str) -> crate::locks::Holder {
-        crate::locks::Holder {
-            id: name.to_owned(),
-            name: name.to_owned(),
-        }
+        crate::locks::Holder::new(name.to_owned(), name.to_owned())
     }
 
     // ── Fixtures ───────────────────────────────────────────────────────

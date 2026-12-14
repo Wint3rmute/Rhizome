@@ -4,8 +4,8 @@
 //! frontend over HTTP and gives the browser-based virtual filesystem (VFS) a
 //! place to keep its projects on disk: one directory of ordinary files per
 //! project, so a data dir is a plain directory tree (folder mode, proposal
-//! 0007). No authentication or authorization is implemented yet — the server
-//! assumes a trusted, public environment.
+//! 0007), or in one SQLite database with accounts and history (database
+//! mode, the default).
 #![deny(clippy::all)]
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
@@ -41,8 +41,14 @@ pub mod database;
 /// The storage boundary every server mode implements (proposal 0007).
 pub mod store;
 
-/// In-memory browser sessions for folder mode (proposal 0007).
+/// Browser sessions and who sent a request (proposal 0007).
 pub mod sessions;
+
+/// Accounts, sessions and access tokens for database mode (proposal 0007).
+pub mod accounts;
+
+/// The account routes of the HTTP API (proposal 0007).
+pub(crate) mod account_api;
 
 /// Per-project edit locks: one in-memory holder per project (proposal 0004).
 pub mod locks;
