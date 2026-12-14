@@ -1984,11 +1984,16 @@ mod tests {
     #[tokio::test]
     async fn groups_hold_projects_over_http() {
         let tmp = tempfile::tempdir().unwrap();
-        let app = database_app(&tmp).await;
-        let mut alice = Tab::new(&app, "alice");
+        let (store, app) = database_store_and_app(&tmp).await;
+        // Only admins create groups.
+        let mut alice = admin_tab(&store, &app).await;
         let mut bob = Tab::new(&app, "bob");
         let handle = alice.handle().await;
         let bobs_handle = bob.handle().await;
+        let refused = bob
+            .send("POST", "/api/groups", Some(&json!({ "handle": "bobs" })))
+            .await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 
         let created = alice
             .send(
@@ -2001,7 +2006,7 @@ mod tests {
         let created = body_json(created).await;
         assert_eq!(created["yourRole"], json!("owner"));
         assert_eq!(created["defaultRole"], json!("editor"));
-        let again = bob
+        let again = alice
             .send("POST", "/api/groups", Some(&json!({ "handle": "crew" })))
             .await;
         assert_eq!(again.status(), StatusCode::CONFLICT);
@@ -2094,8 +2099,8 @@ mod tests {
     #[tokio::test]
     async fn projects_move_between_namespaces_over_http() {
         let tmp = tempfile::tempdir().unwrap();
-        let app = database_app(&tmp).await;
-        let mut alice = Tab::new(&app, "alice");
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut alice = admin_tab(&store, &app).await;
         let handle = alice.handle().await;
         alice
             .send("POST", "/api/groups", Some(&json!({ "handle": "crew" })))

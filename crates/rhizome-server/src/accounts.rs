@@ -271,6 +271,9 @@ pub enum AccountError {
     /// The change would leave a group without an owner.
     #[error("a group needs at least one owner: make someone else an owner first")]
     LastOwner,
+    /// Only instance admins create groups.
+    #[error("only admins can create groups")]
+    AdminsOnly,
     /// A group's default role must be `viewer` or `editor`.
     #[error("a group's default role must be `viewer` or `editor`")]
     InvalidDefaultRole,
@@ -1050,14 +1053,18 @@ impl Accounts {
     ///
     /// # Errors
     ///
-    /// Returns an error for an invalid, reserved or taken handle (a user's
-    /// or a group's), a blank name or a database failure.
+    /// Returns an error when `owner` is not an admin (only admins create
+    /// groups), for an invalid, reserved or taken handle (a user's or a
+    /// group's), a blank name or a database failure.
     pub async fn create_group(
         &self,
         owner: &User,
         handle: &str,
         display_name: &str,
     ) -> Result<Group, AccountError> {
+        if !owner.is_admin {
+            return Err(AccountError::AdminsOnly);
+        }
         check_handle(handle)?;
         let display_name = clean_name(display_name)?;
         let now = stamp(SystemTime::now());

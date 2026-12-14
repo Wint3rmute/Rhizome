@@ -108,8 +108,8 @@ account is deactivated.
 - *Access tokens* (`rhz_pat_` plus 64 hex digits) let MCP clients act for an
   account. Each has a name, a scope (`read` or `write`), an optional expiry
   and a last-use time. The secret is shown once; the database keeps its hash.
-- *Groups* own projects at `<group>/<slug>`. Anyone signed in may create one
-  and becomes its owner. A group's owners manage it (name, username, default
+- *Groups* own projects at `<group>/<slug>`. Only admins create them; the
+  admin who does becomes its owner. A group's owners manage it (name, username, default
   role, members) and are Owners of its projects; its members get the group's
   default role (`editor` or `viewer`) on them. A group keeps at least one
   owner. Groups do not nest.
@@ -237,7 +237,7 @@ The server exposes the routes below. The project routes that take a body
   displayName, defaultRole, createdAt, yourRole }] }`; empty without an
   account.
 - `POST /api/groups` — `{ handle, displayName? }` creates a group the caller
-  owns (201); 409 when the username is taken by a user or group.
+  owns (201); admins only (403); 409 when the username is taken by a user or group.
 - `GET /api/groups/{handle}` — one group; for its members (and admins) also
   `members: [{ user, role }]`, owners first. 404 when there is none.
 - `PATCH /api/groups/{handle}` — `{ displayName?, defaultRole?, handle? }`;

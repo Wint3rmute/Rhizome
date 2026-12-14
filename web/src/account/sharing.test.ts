@@ -68,7 +68,13 @@ describe("SharingClient", () => {
   });
 
   it("creates groups and manages their members", async () => {
-    const server = makeFakeSharingServer({ me: ada, users: [bob] });
+    // Only admins create groups.
+    const refused = clientOf(makeFakeSharingServer({ me: ada, users: [bob] }));
+    await expect(refused.createGroup("crew", "The Crew")).rejects.toMatchObject(
+      { status: 403 },
+    );
+    const admin = { ...ada, isAdmin: true };
+    const server = makeFakeSharingServer({ me: admin, users: [bob] });
     const client = clientOf(server);
     const crew = await client.createGroup("crew", "The Crew");
     expect(crew).toMatchObject({ yourRole: "owner", defaultRole: "editor" });
