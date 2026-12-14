@@ -12,6 +12,10 @@
 - **web**: open projects at /projects/local/<project> and load them one at a time
 - **cli**: serve a folder of projects with rhizome web --folder
 
+### Fix
+
+- **web**: label the project settings link Edit instead of Share
+
 ## 0.20.0 (2026-12-13)
 
 ### Feat
