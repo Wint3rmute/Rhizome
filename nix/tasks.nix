@@ -139,7 +139,7 @@ let
     "install-web" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld gcc coreutils bash ];
     "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ];
-    "db-diagram" = [ sqlx-cli tbls imagemagick coreutils bash ];
+    "db-diagram" = [ sqlx-cli tbls imagemagick gnused coreutils bash ];
     "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
@@ -348,8 +348,11 @@ let
         (cd crates/rhizome-server && DATABASE_URL="$dsn" sqlx database create && DATABASE_URL="$dsn" sqlx migrate run --source migrations)
         tbls doc "$dsn" "$scratch/schema" -f
         # tbls' own PNG output fills the relation curves into black blobs, so
-        # it renders the SVG and ImageMagick rasterises that.
-        magick "$scratch/schema/schema.svg" "$scratch/schema/schema.png"
+        # it renders the SVG and ImageMagick rasterises that, with the pinned
+        # VRT fonts so text looks the same on every machine (CI included).
+        # Arial is metric-compatible with Liberation Sans, which the pinned set has.
+        sed -i 's/font-family="Arial/font-family="Liberation Sans/' "$scratch/schema/schema.svg"
+        FONTCONFIG_FILE=${fontsConf} magick "$scratch/schema/schema.svg" "$scratch/schema/schema.png"
         if [ "$check" -eq 1 ]; then
           # Pixel comparison, not byte comparison: a re-encoded PNG with the
           # same picture is not stale. Differing sizes make compare fail too.
