@@ -97,11 +97,14 @@
   }
 </script>
 
-<div class="dropdown dropdown-end" data-testid="inbox">
+<div
+  class="dropdown dropdown-end dropdown-bottom flex items-stretch"
+  data-testid="inbox"
+>
   <div
     tabindex="0"
     role="button"
-    class="nav-cell-btn nav-cell-btn--square relative"
+    class="nav-cell-btn nav-cell-btn--square relative w-10"
     aria-label={unread > 0
       ? `Notifications, ${String(unread)} unread`
       : "Notifications"}
@@ -111,7 +114,7 @@
     <Icon icon={unread > 0 ? unreadIcon : bellIcon} class="h-4 w-4" />
     {#if unread > 0}
       <span
-        class="badge badge-primary badge-xs absolute -top-0.5 -right-0.5"
+        class="badge badge-primary badge-xs absolute top-1 right-0.5"
         data-testid="inbox-unread"
       >
         {unread > 99 ? "99+" : unread}
@@ -120,7 +123,7 @@
   </div>
   <div
     tabindex="-1"
-    class="dropdown-content z-50 mt-2 w-80 rounded-box bg-base-100 shadow-(--shadow-overlay) border border-line"
+    class="dropdown-content z-50 w-80 max-w-[90vw] bg-base-100 text-base-content border border-line-strong shadow-(--shadow-overlay) text-left text-sm font-normal"
     data-testid="inbox-menu"
   >
     <div
