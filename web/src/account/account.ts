@@ -24,7 +24,7 @@ import { z } from "zod";
 import { identityHeaders } from "../collab/identity";
 import type { FetchLike } from "../vfs/vfsStore";
 
-const AccountSchema = z.object({
+export const AccountSchema = z.object({
   handle: z.string(),
   displayName: z.string(),
   isAdmin: z.boolean(),
@@ -86,7 +86,7 @@ export interface AccountClientOptions {
 }
 
 /** The message a failed response carries: its `message`, or its text. */
-async function reasonOf(response: Response): Promise<string> {
+export async function reasonOf(response: Response): Promise<string> {
   const text = await response.text().catch(() => "");
   try {
     const parsed = z

@@ -9,10 +9,10 @@
   import BuildInfo from "./BuildInfo.svelte";
   import ExamplePickerModal from "./ExamplePickerModal.svelte";
   import {
+    confirmDeleteProject,
     createEmptyProject,
     listProjectsByRecency,
-    openProject,
-    tryProjectChange,
+    promptRenameProject,
   } from "./projectActions";
   import TrashPanel from "./TrashPanel.svelte";
   import { projectStore } from "../ProjectState.svelte";
@@ -20,6 +20,10 @@
   import { toastState } from "../ToastState.svelte";
   import { TrashClient, type TrashedProject } from "../vfs/trash";
   import type { Project } from "../vfs/types";
+  import ProjectList from "./ProjectList.svelte";
+  import { projectSections } from "../account/projectSections";
+  import { SharingClient } from "../account/sharing";
+  import { getAccount, hasAccounts } from "../account/accountState.svelte";
   import type { BuildInfo as BuildInfoData } from "../buildInfo";
 
   // The projects list at `/projects`: listing, creation, rename and delete.
@@ -44,6 +48,11 @@
     // The trash (database mode). `null` (or absent) means "uncontrolled":
     // read from the server when it keeps one. Stories inject a fixture.
     trash?: TrashedProject[] | null;
+    // Database mode: the account's handle and its groups' handles, which
+    // split the list into yours, your groups' and the rest. `undefined`
+    // (absent) means "uncontrolled": read from the signed-in account.
+    myHandle?: string | null;
+    groupHandles?: string[];
   }
 
   let {
@@ -52,6 +61,8 @@
     tipIndex = null,
     buildInfo,
     trash = null,
+    myHandle,
+    groupHandles,
   }: Props = $props();
 
   // Only database mode keeps deleted projects: folder mode removes the
@@ -68,9 +79,27 @@
   let effectiveProjects = $derived(projects ?? localProjects);
   let effectiveLoading = $derived(loading ?? localLoading);
 
+  let localGroups = $state<string[]>([]);
+  let effectiveHandle = $derived(
+    myHandle === undefined ? (getAccount()?.handle ?? null) : myHandle,
+  );
+  let sections = $derived(
+    projectSections(
+      effectiveProjects,
+      effectiveHandle,
+      groupHandles ?? localGroups,
+    ),
+  );
+
   async function refresh() {
     localProjects = await listProjectsByRecency();
     if (hasTrash) localTrash = await trashClient.list();
+    if (groupHandles === undefined && hasAccounts() && getAccount() !== null) {
+      localGroups = await new SharingClient()
+        .groups()
+        .then((groups) => groups.map((group) => group.handle))
+        .catch(() => []);
+    }
     localLoading = false;
   }
 
@@ -112,31 +141,11 @@
   });
 
   async function renameProject(project: Project) {
-    const name = await dialogState.prompt({
-      title: "Rename project",
-      label: "New name",
-      initial: project.name,
-      confirmLabel: "Rename",
-    });
-    if (!name || name === project.name) return;
-    // Renaming re-derives the address, so it can collide exactly like a
-    // create does — and the project keeps its old address when it does.
-    await tryProjectChange(() => projectStore.renameProject(project.id, name));
-    await refresh();
+    if (await promptRenameProject(project)) await refresh();
   }
 
   async function deleteProject(project: Project) {
-    const confirmed = await dialogState.confirm({
-      title: "Delete project",
-      message: hasTrash
-        ? `Move "${project.name}" to the trash? You can restore it from there.`
-        : `Delete "${project.name}"? This can't be undone.`,
-      confirmLabel: "Delete project",
-      danger: true,
-    });
-    if (!confirmed) return;
-    await projectStore.deleteProject(project.id);
-    await refresh();
+    if (await confirmDeleteProject(project)) await refresh();
   }
 </script>
 
@@ -208,35 +217,23 @@
               </div>
             {/if}
 
-            <ul class="space-y-2">
-              {#each effectiveProjects as project (project.id)}
-                <li class="card flex-row items-center px-4 py-3 gap-4">
-                  <button
-                    class="flex-1 text-left cursor-pointer"
-                    onclick={() => openProject(project)}
-                  >
-                    <div class="font-semibold text-base-content">
-                      {project.name}
-                    </div>
-                    <div class="text-xs text-base-content/50">
-                      Updated {new Date(project.updatedAt).toLocaleString()}
-                    </div>
-                  </button>
-                  <button
-                    class="btn btn-ghost btn-sm"
-                    onclick={() => renameProject(project)}
-                  >
-                    Rename
-                  </button>
-                  <button
-                    class="btn btn-ghost btn-sm text-error-ink"
-                    onclick={() => deleteProject(project)}
-                  >
-                    Delete
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            {#each sections as section, index (section.title)}
+              {#if section.title !== null}
+                <h2
+                  class="text-sm font-semibold text-base-content/70 mb-2 {index >
+                  0
+                    ? 'mt-6'
+                    : ''}"
+                >
+                  {section.title}
+                </h2>
+              {/if}
+              <ProjectList
+                projects={section.projects}
+                onRename={renameProject}
+                onDelete={deleteProject}
+              />
+            {/each}
 
             {#if effectiveTrash.length > 0}
               <TrashPanel

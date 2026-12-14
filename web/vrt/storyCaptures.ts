@@ -112,6 +112,11 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     fullPage: true,
     hide: scrollingBackdrop,
   },
+  // Database mode: the list split into yours, your groups' and the rest.
+  "pages-projects--shared-projects": {
+    themes: BOTH,
+    hide: scrollingBackdrop,
+  },
   // Only the opened trash panel: the rest of the page is the list above.
   "pages-projects--with-trash": {
     themes: BOTH,
@@ -150,7 +155,8 @@ export function captureFor(story: {
       ...(story.id.endsWith("--expanded") && {
         context: '[data-testid="diagnostics-panel"]',
       }),
-      ...(story.id.endsWith("--locked-project") && {
+      ...((story.id.endsWith("--locked-project") ||
+        story.id.endsWith("--view-only-project")) && {
         context: '[data-testid="lock-badge"] .dropdown-content',
       }),
     };

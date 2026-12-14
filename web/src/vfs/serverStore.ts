@@ -94,6 +94,18 @@ async function responseJson(response: Response): Promise<unknown> {
   }
 }
 
+/**
+ * Whether `response` is a redirect: the project moved (database mode answers
+ * its old address with 308). With `redirect: "manual"` a browser hands back
+ * an opaque redirect instead of the 308 itself.
+ */
+function isRedirect(response: Response): boolean {
+  return (
+    response.type === "opaqueredirect" ||
+    (response.status >= 300 && response.status < 400)
+  );
+}
+
 /** A project as the API describes it, or null for anything else. */
 function parseProject(raw: unknown): Project | null {
   const result = ProjectSchema.safeParse(raw);
@@ -337,6 +349,9 @@ export class ServerProjectStore implements ProjectStore {
       files?: unknown;
     } | null;
     const listed = parseProject(body?.project);
+    // A renamed or moved project answers from its new address: it is not
+    // here any more (the project layout follows it there).
+    if (listed !== null && listed.id !== projectId) return null;
     const now = this.now();
     const project =
       this.local.get(projectId) ??
@@ -387,9 +402,16 @@ export class ServerProjectStore implements ProjectStore {
     // than writing blind.
     const response = await this.fetchImpl(
       `${this.projectUrl(projectId)}/state`,
-      { headers: this.headers() },
+      { headers: this.headers(), redirect: "manual" },
     );
     if (response.status === 404) return null;
+    // The old address of a project that moved away: a project created here
+    // takes it over with its first save, anything else would start a new
+    // project where the open one used to be.
+    if (isRedirect(response)) {
+      if (this.unsaved.has(projectId)) return null;
+      throw statusError(`Project "${projectId}" moved elsewhere`, 409);
+    }
     if (!response.ok) {
       throw await this.httpError(
         "Project version fetch failed",
@@ -489,8 +511,10 @@ export class ServerProjectStore implements ProjectStore {
   ): Promise<"live" | "trashed" | "none"> {
     const response = await this.fetchImpl(this.projectUrl(projectId), {
       headers: this.headers(),
+      redirect: "manual",
     });
-    if (response.status === 404) return "none";
+    // The old address of a project that moved away is free to take.
+    if (response.status === 404 || isRedirect(response)) return "none";
     if (response.status === 410) return "trashed";
     if (!response.ok) {
       throw await this.httpError("Project lookup failed", response, projectId);

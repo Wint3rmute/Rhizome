@@ -209,6 +209,55 @@ describe("ServerProjectStore", () => {
     );
   });
 
+  it("follows a moved project only to read it, and reuses its old address", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": 'system "d" {}\n' });
+    // Database mode answers reads of a renamed project's old address with
+    // 308; a browser following it reads the project at its new address.
+    let moved = false;
+    const fetchImpl: FakeFolderServer["fetch"] = (input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      const reading = (init?.method ?? "GET") === "GET";
+      if (!moved || !reading || !url.includes("/local/drone")) {
+        return server.fetch(input, init);
+      }
+      if (init?.redirect === "manual") {
+        return Promise.resolve(new Response(null, { status: 308 }));
+      }
+      return server.fetch(url.replace("/local/drone", "/local/quad"), init);
+    };
+    const open = tab(server, "tab-a", "alice", fetchImpl);
+    expect(await open.listNodes("local/drone")).not.toEqual([]);
+    await open.renameProject("local/drone", "Quad");
+    moved = true;
+
+    // A tab that still reads the old address sees nothing there …
+    const stale = tab(server, "tab-b", "bob", fetchImpl);
+    expect(await stale.listNodes("local/drone")).toEqual([]);
+    // … and a project created there takes the address over.
+    const created = await stale.createProject("Drone");
+    expect(created.id).toBe("local/drone");
+    await stale.createFile("local/drone", null, "main.hcl", "x");
+    expect(server.calls.at(-1)?.method).toBe("PUT");
+  });
+
+  it("refuses to save a project that moved away while it was open", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": 'system "d" {}\n' });
+    let moved = false;
+    const store = tab(server, "tab-a", "alice", (input, init) =>
+      moved && init?.redirect === "manual"
+        ? Promise.resolve(new Response(null, { status: 308 }))
+        : server.fetch(input, init),
+    );
+    const nodes = await store.listNodes("local/drone");
+    const main = nodes.find((node) => node.name === "main.hcl");
+    moved = true;
+    await expect(
+      store.updateFileContent("local/drone", main?.id ?? "", "x"),
+    ).rejects.toThrow(/moved elsewhere/);
+  });
+
   it("renames with one PATCH: the server moves the project, files and all", async () => {
     const server = makeFakeFolderServer();
     server.seed("old-name", { "main.hcl": "system {}", docs: null });

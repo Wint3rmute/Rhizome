@@ -18,6 +18,7 @@ import { openProjectFs } from "../vfs/fs";
 import { projectArchiveEntries } from "../vfs/export";
 import { createZip } from "../vfs/zip";
 import { downloadBytes } from "../download";
+import { currentInstance } from "../instance";
 
 // Project creation shared by the landing page and the projects list: both
 // offer "New project" and an example picker, and both must arm the first-run
@@ -116,4 +117,43 @@ export async function exportProject(projectId: string): Promise<void> {
       "error",
     );
   }
+}
+
+/**
+ * Asks for a new name and renames `project`. Renaming re-derives the
+ * address, so it can collide exactly like a create does, and the project
+ * keeps its old address when it does. Returns whether anything changed.
+ */
+export async function promptRenameProject(project: Project): Promise<boolean> {
+  const name = await dialogState.prompt({
+    title: "Rename project",
+    label: "New name",
+    initial: project.name,
+    confirmLabel: "Rename",
+  });
+  if (!name || name === project.name) return false;
+  return (
+    (await tryProjectChange(() =>
+      projectStore.renameProject(project.id, name),
+    )) !== null
+  );
+}
+
+/**
+ * Asks before deleting `project`, then deletes it: to the trash in database
+ * mode, for good elsewhere. Returns whether it was deleted.
+ */
+export async function confirmDeleteProject(project: Project): Promise<boolean> {
+  const hasTrash = currentInstance()?.mode === "database";
+  const confirmed = await dialogState.confirm({
+    title: "Delete project",
+    message: hasTrash
+      ? `Move "${project.name}" to the trash? You can restore it from there.`
+      : `Delete "${project.name}"? This can't be undone.`,
+    confirmLabel: "Delete project",
+    danger: true,
+  });
+  if (!confirmed) return false;
+  await projectStore.deleteProject(project.id);
+  return true;
 }

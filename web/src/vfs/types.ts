@@ -56,13 +56,31 @@ export const FsNodeSchema = z.discriminatedUnion("kind", [
 ]);
 export type FsNode = z.infer<typeof FsNodeSchema>;
 
+/** A role on a project (database mode): read, also edit, also manage. */
+export const RoleSchema = z.enum(["viewer", "editor", "owner"]);
+export type Role = z.infer<typeof RoleSchema>;
+
+/** Who may see a project besides its members (database mode). */
+export const VisibilitySchema = z.enum(["private", "internal", "public"]);
+export type Visibility = z.infer<typeof VisibilitySchema>;
+
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Database mode only: the viewer's role and who may see the project. The
+  // browser-only and folder modes have no accounts: everyone owns
+  // everything there.
+  role: RoleSchema.optional(),
+  visibility: VisibilitySchema.optional(),
 });
 export type Project = z.infer<typeof ProjectSchema>;
+
+/** Whether the viewer may rename, move, share or delete `project`. */
+export function canManage(project: Project): boolean {
+  return project.role === undefined || project.role === "owner";
+}
 
 // Narrows an FsNode to FsFile. Prefer this over a bare `node.kind ===
 // "file"` check at call sites that also want the narrowing (e.g. inside

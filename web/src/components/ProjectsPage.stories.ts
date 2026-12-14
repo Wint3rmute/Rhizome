@@ -164,3 +164,67 @@ export const WithTrash: Story = {
     ).toBeInTheDocument();
   },
 };
+
+// Database mode, signed in as `ada` who is in the `drone-team` group: the
+// list splits into her projects, her groups' and the rest she can see.
+// Badges say who may see a project and where she may only view it; Share,
+// Rename and Delete show only on the projects she owns.
+export const SharedProjects: Story = {
+  args: {
+    myHandle: "ada",
+    groupHandles: ["drone-team"],
+    buildInfo: { git_sha: "07265fb" },
+    projects: [
+      {
+        ...sampleProject("ada/drone", "Drone", "2026-03-10T09:30:00.000Z"),
+        role: "owner",
+        visibility: "private",
+      },
+      {
+        ...sampleProject(
+          "drone-team/rover",
+          "Rover",
+          "2026-03-09T09:30:00.000Z",
+        ),
+        role: "editor",
+        visibility: "internal",
+      },
+      {
+        ...sampleProject(
+          "grace/compiler",
+          "Compiler",
+          "2026-03-08T09:30:00.000Z",
+        ),
+        role: "viewer",
+        visibility: "public",
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const title of [
+      "Your projects",
+      "Your groups' projects",
+      "Other projects you can see",
+    ]) {
+      await expect(
+        canvas.getByRole("heading", { name: title }),
+      ).toBeInTheDocument();
+    }
+    await expect(canvas.getByText("Private")).toBeInTheDocument();
+    await expect(canvas.getByText("Internal")).toBeInTheDocument();
+    await expect(canvas.getByText("View only")).toBeInTheDocument();
+    // Only Ada's own project can be shared, renamed or deleted.
+    await expect(canvas.getAllByRole("link", { name: "Share" })).toHaveLength(
+      1,
+    );
+    await expect(
+      canvas.getAllByRole("button", { name: "Rename" }),
+    ).toHaveLength(1);
+    // The owner's namespace links to its page.
+    await expect(canvas.getByRole("link", { name: "grace" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/projects/grace"),
+    );
+  },
+};

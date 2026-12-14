@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isProjectId,
+  movedPath,
   localProjectId,
   projectIdFromParams,
   projectParams,
@@ -51,5 +52,30 @@ describe("project ids", () => {
     expect(projectSubpage("/projects/local/drone")).toBeNull();
     expect(projectSubpage("/projects")).toBeNull();
     expect(projectSubpage("/")).toBeNull();
+  });
+
+  it("carries the rest of a project URL over to its new address", () => {
+    expect(
+      movedPath(
+        "/projects/ada/drone/modeling/main.hcl",
+        "ada/drone",
+        "team/quad",
+      ),
+    ).toBe("/projects/team/quad/modeling/main.hcl");
+    expect(movedPath("/projects/ada/drone", "ada/drone", "ada/quad")).toBe(
+      "/projects/ada/quad",
+    );
+    // Encoded segments stay encoded.
+    expect(movedPath("/projects/ada/drone/code", "ada/drone", "ada/x y")).toBe(
+      "/projects/ada/x%20y/code",
+    );
+    // Under a base path.
+    expect(
+      movedPath("/app/projects/ada/drone/code", "ada/drone", "x/y", "/app"),
+    ).toBe("/app/projects/x/y/code");
+    // A path outside the old project just goes to the new one.
+    expect(movedPath("/projects", "ada/drone", "team/quad")).toBe(
+      "/projects/team/quad",
+    );
   });
 });

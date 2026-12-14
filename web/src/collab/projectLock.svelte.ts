@@ -51,11 +51,27 @@ export class ProjectLock {
   lockedByYou: boolean = $state(false);
   /** When the current lease runs out (RFC 3339), if held. */
   lockExpiresAt: string | null = $state(null);
+  /**
+   * The caller's role on the project (`viewer`, `editor` or `owner`), or
+   * null when the server reports none (folder mode, browser-only mode).
+   */
+  role: string | null = $state(null);
+  /**
+   * The project's new address when it was renamed or moved while open: the
+   * state request follows the server's redirect, and the body names where
+   * it landed. Null while the address still holds.
+   */
+  movedTo: string | null = $state(null);
   /** Bumped after every completed poll so followers can retry. */
   pollSeq: number = $state(0);
 
-  /** True when someone else holds the project: editors go read-only. */
-  readonly = $derived(this.lockedBy !== null && !this.lockedByYou);
+  /**
+   * True when editors go read-only: someone else holds the project, or the
+   * caller is only a Viewer (they may read, never take the lock).
+   */
+  readonly = $derived(
+    (this.lockedBy !== null && !this.lockedByYou) || this.role === "viewer",
+  );
   /** True when this tab holds the project. */
   holding = $derived(this.lockedBy !== null && this.lockedByYou);
   /** True while polling a server backend for a mounted project. */
@@ -106,6 +122,8 @@ export class ProjectLock {
     this.lockedBy = null;
     this.lockedByYou = false;
     this.lockExpiresAt = null;
+    this.role = null;
+    this.movedTo = null;
   }
 
   /** `<server>/api/projects/<namespace>/<slug>/<action>`. */
@@ -159,6 +177,7 @@ export class ProjectLock {
     if (this.projectId !== projectId) return;
     if (response.status === 404) {
       this.version = null;
+      this.role = null;
       this.lockedBy = null;
       this.lockedByYou = false;
       this.lockExpiresAt = null;
@@ -182,6 +201,8 @@ export class ProjectLock {
       lockedBy?: unknown;
       lockedByYou?: unknown;
       lockExpiresAt?: unknown;
+      role?: unknown;
+      id?: unknown;
     };
     this.version =
       typeof state.version === "string" ? state.version : this.version;
@@ -189,6 +210,9 @@ export class ProjectLock {
     this.lockedByYou = this.lockedBy !== null && state.lockedByYou === true;
     this.lockExpiresAt =
       typeof state.lockExpiresAt === "string" ? state.lockExpiresAt : null;
+    this.role = typeof state.role === "string" ? state.role : null;
+    this.movedTo =
+      typeof state.id === "string" && state.id !== projectId ? state.id : null;
     this.pollFailures = 0;
   }
 

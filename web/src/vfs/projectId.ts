@@ -56,3 +56,28 @@ export function projectSubpage(pathname: string): string | null {
   const segment = /^\/projects\/[^/]+\/[^/]+\/([^/]+)/.exec(pathname)?.[1];
   return segment ?? null;
 }
+
+/**
+ * `pathname` (a URL inside project `from`) rewritten to the same page of
+ * project `to`, for following a project that was renamed or moved:
+ * `/projects/ada/drone/modeling/main.hcl` becomes
+ * `/projects/team/quad/modeling/main.hcl`. A path outside `from` goes to
+ * `to`'s own address. `base` is the app's base path, if it has one.
+ */
+export function movedPath(
+  pathname: string,
+  from: string,
+  to: string,
+  base = "",
+): string {
+  const address = (id: string): string => {
+    const { namespace, project } = projectParams(id);
+    return `${base}/projects/${encodeURIComponent(namespace)}/${encodeURIComponent(project)}`;
+  };
+  const old = address(from);
+  const rest =
+    pathname === old || pathname.startsWith(`${old}/`)
+      ? pathname.slice(old.length)
+      : "";
+  return `${address(to)}${rest}`;
+}
