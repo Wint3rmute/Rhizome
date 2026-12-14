@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: show a project's activity on Overview and the audit trail to admins
+- **cli**: keep an audit trail of every change, sign-in and access token
 - **cli**: let only admins create groups
 - **web**: say username instead of handle, and show the account menu as one panel
 - **web**: share projects with people and groups, and follow renamed projects
