@@ -204,7 +204,32 @@ The server exposes the routes below. The project routes that take a body
   the project grants a user or group (204, or 404). Owners only.
 - `GET /api/projects/{namespace}/{slug}/files` — the project's tree:
   `{ project, version, files: [{ path, content?, updatedAt? }] }`, paths
-  project-relative, directories without `content`.
+  project-relative, directories without `content`. In database mode
+  `?revision=<n>` or `?baseline=<slug>` reads the tree as it was then and
+  adds `revision` (the number read) and `baseline`; `version` stays the
+  newest revision's. Naming both is 400, an unknown revision or baseline 404.
+- `GET /api/projects/{namespace}/{slug}/revisions?before=&limit=` — the
+  project's revisions, newest first, as `{ revisions: [{ number, createdAt,
+  author, authorName, via, agent, client, hold, details }], next }`.
+  `details` is what the save's audit event recorded (`label`, `tool`,
+  `files` added, changed and removed, `restoredFrom`); `next` is the
+  `before` of the next page, or `null`. `GET …/revisions/{n}` answers one.
+  404 in folder mode.
+- `POST /api/projects/{namespace}/{slug}/revisions/{n}/restore` — save
+  revision n's content as a new revision (history is never rewritten),
+  labelled "Restore revision n", under the caller's lock; answers
+  `{ version }`. Editors only. Restoring what the newest revision already
+  holds adds nothing.
+- `GET /api/projects/{namespace}/{slug}/baselines` — the project's
+  baselines, newest revision first, as `{ baselines: [{ slug, name,
+  description, revision, author, createdAt }] }`.
+- `POST /api/projects/{namespace}/{slug}/baselines` — `{ name, description?,
+  revision? }` names a revision (the newest when left out) as a baseline
+  (201). The slug comes from the name, like a project's; 409 `{ exists }`
+  when the project has one already. Editors only. A baseline never changes
+  once created.
+- `DELETE /api/projects/{namespace}/{slug}/baselines/{slug}` — delete a
+  baseline (204); its revision stays. Owners only.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
   (`{ base_revision?, files: [{ path, content? }], hints? }`), creating the
   project when needed. `hints` say what the save did, for the audit trail
@@ -277,7 +302,9 @@ The server exposes the routes below. The project routes that take a body
   the edits are credited to the token's owner and marked as an agent's,
   shown as "<name> via <client>", where the client is the name it gave in
   `initialize`. In folder mode there are no tokens: MCP sessions write as
-  `AI`.
+  `AI`. In database mode `list_files`, `read_file` and `check_project`
+  take an optional `revision` or `baseline` to read the project as it was
+  then, and `list_revisions` and `list_baselines` list them.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side
   routes)
 
@@ -290,7 +317,8 @@ created, a kind and kind-specific details. The kinds are `project.created`,
 `project.saved` (with the files added, changed and removed, and the web
 save's hints or the MCP tool and its logged actions), `project.renamed`,
 `project.moved`, `project.visibility_changed`, `project.deleted`,
-`project.restored`, `project.purged`, `member.role_changed`,
+`project.restored`, `project.purged`, `baseline.created`,
+`baseline.deleted`, `member.role_changed`,
 `member.removed`, `group.created`, `group.updated`, `group.handle_changed`,
 `group.member_role_changed`, `group.member_removed`, `user.created`,
 `user.renamed`, `user.handle_changed`, `user.deactivated`,

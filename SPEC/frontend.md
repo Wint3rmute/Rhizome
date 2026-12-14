@@ -547,6 +547,26 @@ labels undo and redo too), the core's logged actions and rename effects
 (`applyModelMutation`) and files moved (`ProjectFs.rename`), sent as the
 save's `hints`.
 
+**History** (database mode, proposal 0007). `/projects/<ns>/<slug>/history`
+(`HistoryPage.svelte`, linked from Overview) lists every revision, newest
+first, grouped into editing sessions (consecutive saves under one lock
+hold), with what each save did and the files it touched, and the project's
+baselines, which also mark the revision they pin. Every revision offers
+View, Compare with latest and Compare with each baseline; Editors restore
+revisions and create baselines, Owners delete baselines.
+
+Every project page opens read-only at a past state with `?revision=<n>` or
+`?baseline=<slug>` (`history/history.ts`'s pins): the project layout pins
+the store's reads to that state (`ProjectStore.pin`, which also refuses
+writes), mounts the pages afresh, and shows `PastStateBanner.svelte` naming
+the state, with Back to latest and, for Editors, Restore. The pin is shared
+state (`history/pin.svelte.ts`): the lock turns every editor read-only while
+it is set, and the navbar keeps it on its links. Code compares with
+`?compareRevision=<n>` or `?compareBaseline=<slug>`: a bar names the state on
+the left and the files that differ, and the editor becomes Monaco's diff
+editor (`MonacoDiffEditor.svelte`, themed like the code editor through
+`components/monacoTheme.ts`) against the page's own state on the right.
+
 A Viewer's editors stay read-only even while nobody holds the lock: the lock
 poll reads the caller's `role` from the state route, and the lock badge
 shows an eye and "View only". When a project is renamed or moved, its old

@@ -440,6 +440,25 @@ describe("ServerProjectStore", () => {
     expect(await follower.readFile("main.hcl")).toBe("b");
   });
 
+  it("reads a pinned project at its past state and refuses to write it", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("main.hcl")).toBe("a");
+
+    await store.pin("local/drone", "revision=1");
+    expect(await fs.readFile("main.hcl")).toBe("a");
+    expect(sent(server)).toContain(
+      "GET /api/projects/local/drone/files?revision=1",
+    );
+    await expect(fs.writeFile("main.hcl", "b")).rejects.toThrow("past state");
+
+    await store.pin("local/drone", "");
+    await fs.writeFile("main.hcl", "b");
+    expect(await fs.readFile("main.hcl")).toBe("b");
+  });
+
   it("strips trailing slashes from the base url", async () => {
     const server = makeFakeFolderServer();
     const store = new ServerProjectStore(`${BASE}///`, {

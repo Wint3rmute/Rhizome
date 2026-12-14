@@ -10,6 +10,7 @@ import { projectSubpage } from "../vfs/projectId";
 export function pageLabelForPath(pathname: string): string | null {
   const segment = projectSubpage(pathname);
   if (segment === null) return null;
+  if (segment === "history") return "History";
   return WORKSPACE_PAGES.find((page) => page.id === segment)?.label ?? null;
 }
 

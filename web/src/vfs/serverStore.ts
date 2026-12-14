@@ -212,6 +212,9 @@ export class ServerProjectStore implements ProjectStore {
   // Bumped by invalidate(): a read that started before it must not refill
   // the caches with what the invalidation just discarded.
   private epoch = 0;
+  // Projects pinned to a past state: the `revision=`/`baseline=` query their
+  // reads carry. A pinned project is read-only.
+  private readonly pins = new Map<string, string>();
 
   constructor(baseUrl: string, opts: ServerProjectStoreOptions = {}) {
     this.origin = baseUrl.replace(/\/+$/, "");
@@ -337,8 +340,9 @@ export class ServerProjectStore implements ProjectStore {
   }
 
   private async fetchProject(projectId: string): Promise<LoadedProject | null> {
+    const pin = this.pins.get(projectId);
     const response = await this.fetchImpl(
-      `${this.projectUrl(projectId)}/files`,
+      `${this.projectUrl(projectId)}/files${pin === undefined ? "" : `?${pin}`}`,
       { headers: this.headers() },
     );
     if (response.status === 404) return null;
@@ -384,6 +388,17 @@ export class ServerProjectStore implements ProjectStore {
    * truth again (a collaborator's edit observed by polling). Projects
    * created here and not saved yet stay: the server has nothing to re-read.
    */
+  pin(projectId: string, query: string): Promise<void> {
+    if ((this.pins.get(projectId) ?? "") === query) return Promise.resolve();
+    if (query === "") this.pins.delete(projectId);
+    else this.pins.set(projectId, query);
+    // The cached tree is the other state's.
+    this.loaded.delete(projectId);
+    this.pendingLoads.delete(projectId);
+    this.epoch += 1;
+    return Promise.resolve();
+  }
+
   invalidate(): void {
     this.list = null;
     this.pendingList = null;
@@ -473,6 +488,14 @@ export class ServerProjectStore implements ProjectStore {
     projectId: string,
     op: (data: VfsData) => { data: VfsData; value: T },
   ): Promise<T> {
+    if (this.pins.has(projectId)) {
+      return Promise.reject(
+        statusError(
+          `Project "${projectId}" shows a past state: go back to the latest to edit it`,
+          409,
+        ),
+      );
+    }
     return this.enqueue(async () => {
       const loaded = (await this.load(projectId)) ?? {
         data: emptyVfsData(),

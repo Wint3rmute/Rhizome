@@ -37,6 +37,12 @@
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { PROJECT_MARKER } from "../../../../../vfs/compile";
   import { SvelteURLSearchParams } from "svelte/reactivity";
+  import MonacoDiffEditor from "../../../../../components/MonacoDiffEditor.svelte";
+  import {
+    comparePinFromSearch,
+    HistoryClient,
+    type PastFiles,
+  } from "../../../../../history/history";
 
   let {
     projectId,
@@ -129,6 +135,92 @@
   });
 
   let content = $state("");
+
+  // `?compareRevision=<n>` or `?compareBaseline=<slug>` (from the History
+  // page): the editor turns into a diff of each file against that state,
+  // on the left, and the page shown (the latest or a pinned revision), on
+  // the right.
+  let comparePin = $derived(comparePinFromSearch(page.url.searchParams));
+  let compared = $state<PastFiles | null>(null);
+  let compareFailed = $state(false);
+  let comparedContents = $derived(
+    new Map(
+      (compared?.files ?? []).flatMap((file) =>
+        file.content === undefined ? [] : [[file.path, file.content] as const],
+      ),
+    ),
+  );
+  // The files that differ between the two states; `removed` ones exist
+  // only on the left.
+  let differing = $state<{ path: string; removed: boolean }[]>([]);
+
+  $effect(() => {
+    const pin = comparePin;
+    const id = projectId;
+    compared = null;
+    compareFailed = false;
+    if (pin === null) return;
+    let cancelled = false;
+    new HistoryClient()
+      .filesAt(id, pin)
+      .then((files) => {
+        if (!cancelled) compared = files;
+      })
+      .catch(() => {
+        if (!cancelled) compareFailed = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    const before = comparedContents;
+    const files = entries.filter((entry) => entry.isFile());
+    if (compared === null) {
+      differing = [];
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      files.map(async (entry) =>
+        (await fs.readFile(entry.path)) === before.get(entry.path)
+          ? null
+          : entry.path,
+      ),
+    ).then((paths) => {
+      if (cancelled) return;
+      const here = new Set(files.map((entry) => entry.path));
+      const removed = [...before.keys()].filter((path) => !here.has(path));
+      differing = [
+        ...paths
+          .filter((path): path is string => path !== null)
+          .map((path) => ({ path, removed: false })),
+        ...removed.map((path) => ({ path, removed: true })),
+      ].sort((a, b) => a.path.localeCompare(b.path));
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  /** The page without the comparison. */
+  let stopComparingHref = $derived.by(() => {
+    const search = new SvelteURLSearchParams(page.url.search);
+    search.delete("compareRevision");
+    search.delete("compareBaseline");
+    const query = search.toString();
+    return `${page.url.pathname}${query === "" ? "" : `?${query}`}` as ResolvedPathname;
+  });
+
+  /** What the left side shows, in words. */
+  let comparedName = $derived(
+    comparePin === null
+      ? ""
+      : comparePin.kind === "revision"
+        ? `revision ${String(comparePin.revision)}`
+        : `baseline ${compared?.baseline?.name ?? comparePin.slug}`,
+  );
   // State (not a plain binding): the Problems panel and the markers read
   // it reactively, so file switches must propagate to them.
   let loadedPath = $state<string | null>(null);
@@ -567,11 +659,65 @@
         {/if}
       {/snippet}
     </PanelHeader>
+    {#if comparePin !== null}
+      <div
+        class="flex flex-wrap items-center gap-2 border-b border-line bg-base-200 px-4 py-2 text-sm"
+        data-testid="compare-bar"
+      >
+        <span>
+          Comparing with <span class="font-semibold">{comparedName}</span>
+          {#if compared !== null && comparePin.kind === "baseline"}
+            <span class="text-base-content/60">
+              (revision {compared.revision})
+            </span>
+          {/if}
+          on the left
+        </span>
+        {#if compareFailed}
+          <span class="text-error-ink">: it could not be loaded.</span>
+        {:else if compared !== null}
+          <span class="text-base-content/60" data-testid="compare-summary">
+            · {differing.length === 0
+              ? "no files differ"
+              : differing.length === 1
+                ? "1 file differs:"
+                : `${String(differing.length)} files differ:`}
+          </span>
+          {#each differing as file (file.path)}
+            {#if file.removed}
+              <span class="font-mono text-xs text-base-content/60">
+                {file.path} (not here)
+              </span>
+            {:else}
+              <button
+                class="btn btn-xs {file.path === selectedPath
+                  ? 'btn-primary'
+                  : 'btn-ghost'} font-mono"
+                onclick={() => (selectedPath = file.path)}
+              >
+                {file.path}
+              </button>
+            {/if}
+          {/each}
+        {/if}
+        <a class="btn btn-ghost btn-xs ms-auto" href={stopComparingHref}>
+          Stop comparing
+        </a>
+      </div>
+    {/if}
     {#if selectedPath === null}
       <div
         class="flex-1 min-h-0 flex items-center justify-center text-muted text-sm"
       >
         No file selected — create or pick one from the sidebar.
+      </div>
+    {:else if comparePin !== null && compared !== null}
+      <div class="flex-1 min-h-0 w-full">
+        <MonacoDiffEditor
+          original={comparedContents.get(selectedPath) ?? ""}
+          modified={content}
+          language={selectedPath.endsWith(".md") ? "markdown" : "hcl"}
+        />
       </div>
     {:else}
       <div class="flex-1 min-h-0 w-full">

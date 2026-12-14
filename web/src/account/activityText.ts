@@ -75,6 +75,10 @@ export function describeEvent(event: AuditEvent): string {
       return "restored the project from the trash";
     case "project.purged":
       return "deleted the project for good";
+    case "baseline.created":
+      return `created the baseline "${text(p, "name")}" at revision ${String(p.revision)}`;
+    case "baseline.deleted":
+      return `deleted the baseline "${text(p, "name")}"`;
     case "member.role_changed":
       return from === ""
         ? `gave ${member} the ${capitalized(to)} role`

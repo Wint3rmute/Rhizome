@@ -186,6 +186,12 @@ describe("activity in words", () => {
       }),
     ).toBe("Command line deactivated @grace");
     expect(describeEvent(event("something.new"))).toBe("something.new");
+    expect(
+      describeEvent(event("baseline.created", { name: "PDR", revision: 12 })),
+    ).toBe('created the baseline "PDR" at revision 12');
+    expect(describeEvent(event("baseline.deleted", { name: "PDR" }))).toBe(
+      'deleted the baseline "PDR"',
+    );
   });
 
   it("sums up an editing session", () => {

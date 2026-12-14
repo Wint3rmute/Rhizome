@@ -25,6 +25,7 @@
 
   const downloadIcon = builtin("download");
   const settingsIcon = builtin("settings-2");
+  const historyIcon = builtin("rotate-ccw-clock");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -264,6 +265,17 @@
            exactly the one whose files you may want out. -->
       <footer class="flex justify-end gap-2">
         {#if hasAccounts()}
+          <!-- Database mode: every revision and baseline. -->
+          <a
+            class="btn btn-outline btn-sm"
+            href={resolve(
+              "/projects/[namespace]/[project]/history",
+              projectParams(projectId),
+            )}
+          >
+            <Icon icon={historyIcon} class="h-4 w-4" />
+            History
+          </a>
           <!-- Database mode: who may see and edit the project. -->
           <a
             class="btn btn-outline btn-sm"
