@@ -1982,6 +1982,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_admins_create_groups_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut bob = Tab::new(&app, "bob");
+        bob.handle().await;
+        let refused = bob
+            .send("POST", "/api/groups", Some(&json!({ "handle": "bobs" })))
+            .await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_json(refused).await["message"],
+            json!("only admins can create groups")
+        );
+        let mut ada = admin_tab(&store, &app).await;
+        let created = ada
+            .send("POST", "/api/groups", Some(&json!({ "handle": "bobs" })))
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+    }
+
+    #[tokio::test]
     async fn groups_hold_projects_over_http() {
         let tmp = tempfile::tempdir().unwrap();
         let (store, app) = database_store_and_app(&tmp).await;
@@ -1990,10 +2011,6 @@ mod tests {
         let mut bob = Tab::new(&app, "bob");
         let handle = alice.handle().await;
         let bobs_handle = bob.handle().await;
-        let refused = bob
-            .send("POST", "/api/groups", Some(&json!({ "handle": "bobs" })))
-            .await;
-        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 
         let created = alice
             .send(
