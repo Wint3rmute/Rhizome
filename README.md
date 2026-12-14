@@ -68,7 +68,7 @@ rhizome web --folder examples       # serve a directory of projects
 ```
 
 In database mode visitors need no sign-up: their first change makes a guest
-account, and their projects live under `/projects/<handle>/`. On first start
+account, and their projects live under `/projects/<username>/`. On first start
 the server logs a one-time setup link (`/setup#…`) that creates the admin
 account. `rhizome users` lists, adds and deactivates accounts and prints
 sign-in links. MCP clients need a personal access token, made on the

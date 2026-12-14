@@ -87,12 +87,12 @@ test("a group owns the projects moved to it, and its members edit them", async (
   // Ada makes a group and adds Grace to it.
   await page.goto("/groups");
   const newGroup = page.getByTestId("new-group-form");
-  await newGroup.getByLabel("Handle").fill("drone-team");
-  await newGroup.getByLabel("Name").fill("Drone team");
+  await newGroup.getByLabel("Username").fill("drone-team");
+  await newGroup.getByLabel("Display name").fill("Drone team");
   await newGroup.getByRole("button", { name: "Create group" }).click();
   await expect(page).toHaveURL(/\/groups\/drone-team$/);
   const addMember = page.getByTestId("add-group-member-form");
-  await addMember.getByLabel("User handle").fill("grace");
+  await addMember.getByLabel("Username").fill("grace");
   await addMember.getByRole("button", { name: "Add" }).click();
   await expect(page.getByTestId("group-member-row")).toHaveCount(2);
 

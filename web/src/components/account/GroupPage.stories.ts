@@ -68,7 +68,7 @@ export const AddMember: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const form = within(await canvas.findByTestId("add-group-member-form"));
-    await userEvent.type(form.getByLabelText("User handle"), "alan");
+    await userEvent.type(form.getByLabelText("Username"), "alan");
     await userEvent.click(form.getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(canvas.getAllByTestId("group-member-row")).toHaveLength(3),

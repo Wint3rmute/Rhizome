@@ -35,6 +35,11 @@
   const projectsIcon = builtin("folder-open");
   const groupsIcon = builtin("users-round");
 
+  // A run of menu rows inside the panel: a hairline above, and no surface,
+  // border or shadow of its own (the panel is the menu's surface).
+  const group =
+    "menu w-full p-1 border-t border-line bg-transparent shadow-none";
+
   async function handleSignOut(): Promise<void> {
     try {
       await signOut();
@@ -70,28 +75,33 @@
       </span>
     {/if}
   </div>
+  <!-- One floating menu surface (DESIGN: menus): who you are on top, then
+       the links, then Sign out, each group split by a hairline. The lists
+       inside draw no surface of their own, so nothing boxes inside a box. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     tabindex="0"
-    class="dropdown-content z-50 card bg-base-100 text-base-content shadow-(--shadow-overlay) p-4 w-80 max-w-[90vw] text-left text-sm font-normal"
+    class="dropdown-content z-50 w-72 max-w-[90vw] bg-base-100 text-base-content border border-line-strong shadow-(--shadow-overlay) text-left text-sm font-normal"
     data-testid="account-menu-content"
   >
-    {#if shown}
-      <AccountName account={shown} showHandle />
-      {#if shown.isGuest}
+    <div class="px-3 py-3">
+      {#if shown}
+        <AccountName account={shown} showHandle />
+        {#if shown.isGuest}
+          <p class="text-base-content/60 mt-2">
+            A guest account, made with your first change. Your work is credited
+            to it, and this browser stays signed in to it.
+          </p>
+        {/if}
+      {:else}
+        <p class="font-semibold">Not signed in</p>
         <p class="text-base-content/60 mt-2">
-          A guest account, made with your first change. Your work is credited to
-          it, and this browser stays signed in to it.
+          Your first change makes a guest account, so your work is credited to
+          you.
         </p>
       {/if}
-    {:else}
-      <p class="font-semibold">Not signed in</p>
-      <p class="text-base-content/60 mt-2">
-        Your first change makes a guest account, so your work is credited to
-        you.
-      </p>
-    {/if}
-    <ul class="menu p-0 mt-3 w-full">
+    </div>
+    <ul class={group}>
       {#if shown}
         <li>
           <a
@@ -124,14 +134,16 @@
           </a>
         </li>
       {/if}
-      {#if shown && !shown.isGuest}
+    </ul>
+    {#if shown && !shown.isGuest}
+      <ul class={group}>
         <li>
           <button type="button" onclick={handleSignOut}>
             <Icon icon={signOutIcon} class="w-4 h-4" />
             Sign out
           </button>
         </li>
-      {/if}
-    </ul>
+      </ul>
+    {/if}
   </div>
 </div>

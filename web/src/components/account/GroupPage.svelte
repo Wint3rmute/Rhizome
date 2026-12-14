@@ -101,13 +101,13 @@
 
   async function changeHandle(): Promise<void> {
     const next = await dialogState.prompt({
-      title: "Change handle",
-      label: "New handle (old project addresses keep redirecting)",
+      title: "Change username",
+      label: "New username (old project addresses keep redirecting)",
       initial: handle,
-      confirmLabel: "Change handle",
+      confirmLabel: "Change username",
     });
     if (!next || next === handle) return;
-    await run("change the handle", async () => {
+    await run("change the username", async () => {
       const changed = await client.updateGroup(handle, { handle: next });
       await goto(resolve("/groups/[handle]", { handle: changed.handle }), {
         replaceState: true,
@@ -171,7 +171,9 @@
     {#if loading}
       <p class="text-base-content/60">Loading…</p>
     {:else if current === null || missing}
-      <div role="alert" class="alert">No group has the handle "{handle}".</div>
+      <div role="alert" class="alert">
+        No group has the username "{handle}".
+      </div>
     {:else}
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
         <h1 class="text-2xl font-semibold text-base-content">
@@ -202,7 +204,7 @@
               disabled={busy}
               onclick={changeHandle}
             >
-              Change handle
+              Change username
             </button>
           {/if}
         </div>
@@ -280,11 +282,11 @@
               data-testid="add-group-member-form"
             >
               <label class="form-control flex-1">
-                <span class="label-text text-sm mb-1">User handle</span>
+                <span class="label-text text-sm mb-1">Username</span>
                 <input
                   class="input input-sm w-full font-mono"
                   bind:value={newMember}
-                  placeholder="handle"
+                  placeholder="username"
                   autocomplete="off"
                   required
                 />

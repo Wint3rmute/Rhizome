@@ -431,7 +431,7 @@ after `node:fs/promises`) is the only thing pages use; the id-based
 
 A project's id is its address, `<namespace>/<slug>` (`vfs/projectId`), and
 every project page lives under `/projects/<namespace>/<slug>/…`. In database
-mode a project is created in its creator's namespace, their account's handle
+mode a project is created in its creator's namespace, their account's username
 (`/projects/ada/drone/modeling`); browser-only and folder mode keep every
 project in `local` (`/projects/local/drone/modeling`). Ids saved before
 namespaces existed are read as `local/<slug>`.
@@ -490,9 +490,9 @@ start-up and keeps the account in shared state
 (`account/accountState.svelte.ts`); it reads it again after the first save,
 since a visitor's first change makes their guest account. Creating a project
 makes sure there is an account first (`PATCH /api/me` with `{}`) and creates
-the project in its handle's namespace. The lock badge shows the account's
+the project in its username's namespace. The lock badge shows the account's
 display name, and renaming there renames the account. The navbar's account
-menu shows the name, `@handle` and badges (`admin`, `guest`, `deactivated`,
+menu shows the name, `@username` and badges (`admin`, `guest`, `deactivated`,
 `AccountName`), with links to the access tokens page and, for admins, the
 users page, and Sign out for accounts that are not guests. The account pages:
 
@@ -501,29 +501,31 @@ users page, and Sign out for accounts that are not guests. The account pages:
   and expiry; revoke one.
 - `/admin/users`: every account with its badges; deactivate (after a
   confirmation) or reactivate any but your own.
-- `/setup#<token>`: the first admin's handle and display name, from the
+- `/setup#<token>`: the first admin's username and display name, from the
   one-time link the server prints to its log.
 - `/sign-in#<token>`: signs the browser in with a one-time link from
   `rhizome users sign-in-link`.
 
 **Sharing** (database mode, proposal 0007; `account/sharing.ts`). Every
 project entry carries the caller's `role` and the project's `visibility`.
-The projects list splits into Your projects (your handle's namespace), Your
+The projects list splits into Your projects (your username's namespace), Your
 groups' projects and Other projects you can see, each row named
 `<namespace> / <name>` with the namespace linking to its page, a Private or
 Internal badge, and View only for a Viewer. Share, Rename and Delete show
-only on projects you own (`canManage`). The account menu links to your
-namespace page and to the groups pages. The sharing pages:
+only on projects you own (`canManage`). The account menu is one panel: who
+you are, then your namespace page, the groups pages, access tokens and (for
+admins) users, then Sign out, each group split by a hairline. The UI calls a
+handle a username, for users and groups alike. The sharing pages:
 
-- `/projects/<handle>`: a user's or group's projects that you can see; a
+- `/projects/<username>`: a user's or group's projects that you can see; a
   group's page links to its members.
 - `/projects/<namespace>/<slug>/settings` (Sharing, linked from Overview and
   the list): who may see the project (private, internal, public), the users
-  and groups it grants a role to (add by handle with suggestions, change a
+  and groups it grants a role to (add by username with suggestions, change a
   role, remove), and moving it to your namespace or a group you own. Anyone
   but an owner sees the visibility, disabled, and why.
 - `/groups`: your groups, and a form that creates one.
-- `/groups/<handle>`: the group's name and handle (owners rename both), the
+- `/groups/<username>`: the group's name and username (owners rename both), the
   default role its members get on its projects, and its members (owners
   add, promote and remove them; anyone may leave).
 

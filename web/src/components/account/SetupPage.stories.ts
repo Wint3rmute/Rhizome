@@ -41,7 +41,7 @@ export const UsedLink: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByLabelText(/^Handle/), "ada");
+    await userEvent.type(canvas.getByLabelText(/^Username/), "ada");
     await userEvent.type(canvas.getByLabelText("Display name"), "Ada");
     await userEvent.click(
       canvas.getByRole("button", { name: "Create the admin account" }),

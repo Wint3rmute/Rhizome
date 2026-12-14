@@ -195,7 +195,7 @@ export function makeFakeAccountServer(
       }
       const handle = typeof body.handle === "string" ? body.handle : "";
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(handle)) {
-        return refuse(400, `\`${handle}\` is not a valid handle`);
+        return refuse(400, `\`${handle}\` is not a valid username`);
       }
       const admin = fakeAccount(handle, {
         displayName: String(body.displayName),

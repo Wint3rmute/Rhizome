@@ -110,7 +110,7 @@
       data-testid="new-group-form"
     >
       <label class="form-control">
-        <span class="label-text text-sm mb-1">Handle</span>
+        <span class="label-text text-sm mb-1">Username</span>
         <input
           class="input input-sm w-full font-mono"
           bind:value={handle}
@@ -120,7 +120,7 @@
         />
       </label>
       <label class="form-control flex-1">
-        <span class="label-text text-sm mb-1">Name</span>
+        <span class="label-text text-sm mb-1">Display name</span>
         <input
           class="input input-sm w-full"
           bind:value={displayName}

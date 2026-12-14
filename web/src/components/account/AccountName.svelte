@@ -27,7 +27,7 @@
     </span>
   {/if}
   {#if account.isAdmin}
-    <span class="badge badge-sm badge-primary badge-outline">admin</span>
+    <span class="badge badge-sm badge-outline">admin</span>
   {/if}
   {#if account.isGuest}
     <span class="badge badge-sm badge-ghost">guest</span>
