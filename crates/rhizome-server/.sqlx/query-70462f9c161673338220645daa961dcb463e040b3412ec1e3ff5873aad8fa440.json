@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(MAX(CASE WHEN kind LIKE 'thread.%' OR kind LIKE 'comment.%' THEN id END), 0) AS \"threads!: i64\",\n                      COALESCE(MAX(id), 0) AS \"activity!: i64\"\n               FROM events WHERE project_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "threads!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "activity!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "70462f9c161673338220645daa961dcb463e040b3412ec1e3ff5873aad8fa440"
+}

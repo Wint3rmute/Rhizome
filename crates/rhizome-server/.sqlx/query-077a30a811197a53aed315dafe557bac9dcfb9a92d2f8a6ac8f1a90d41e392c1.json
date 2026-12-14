@@ -1,0 +1,230 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!\", t.view, t.anchor, t.x, t.y, t.node, t.fx, t.fy, t.system, t.connection,\n                      t.outdated AS \"outdated: bool\", t.revision, t.created_at, t.resolved_at,\n                      u.handle AS \"handle?\", u.display_name AS \"display_name?\",\n                      r.handle AS \"resolver_handle?\", r.display_name AS \"resolver_name?\"\n               FROM threads t\n               LEFT JOIN users u ON u.id = t.author_id\n               LEFT JOIN users r ON r.id = t.resolved_by\n               WHERE t.project_id = ? AND t.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "view",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "view"
+          }
+        }
+      },
+      {
+        "name": "anchor",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "anchor"
+          }
+        }
+      },
+      {
+        "name": "x",
+        "ordinal": 3,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "name": "y",
+        "ordinal": 4,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "name": "node",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "node"
+          }
+        }
+      },
+      {
+        "name": "fx",
+        "ordinal": 6,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "fx"
+          }
+        }
+      },
+      {
+        "name": "fy",
+        "ordinal": 7,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "fy"
+          }
+        }
+      },
+      {
+        "name": "system",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "name": "connection",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "connection"
+          }
+        }
+      },
+      {
+        "name": "outdated: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "outdated"
+          }
+        }
+      },
+      {
+        "name": "revision",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "resolved_at",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "resolved_at"
+          }
+        }
+      },
+      {
+        "name": "handle?",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "name": "display_name?",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "resolver_handle?",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "name": "resolver_name?",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "077a30a811197a53aed315dafe557bac9dcfb9a92d2f8a6ac8f1a90d41e392c1"
+}

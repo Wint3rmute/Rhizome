@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE notifications SET read_at = ?\n                     WHERE user_id = ? AND read_at IS NULL AND id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "2bd57fc11505671ee07a1d3774b42a6ad584ad2625a2d653af6253487e02b37e"
+}

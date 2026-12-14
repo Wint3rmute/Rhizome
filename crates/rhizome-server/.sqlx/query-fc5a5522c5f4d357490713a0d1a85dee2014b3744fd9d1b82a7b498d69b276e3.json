@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE threads SET system = ? WHERE project_id = ? AND system = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fc5a5522c5f4d357490713a0d1a85dee2014b3744fd9d1b82a7b498d69b276e3"
+}
