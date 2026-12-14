@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **server**: log database migrations applied at startup
 - **web**: show a project's activity on Overview and the audit trail to admins
 - **cli**: keep an audit trail of every change, sign-in and access token
 - **cli**: let only admins create groups
