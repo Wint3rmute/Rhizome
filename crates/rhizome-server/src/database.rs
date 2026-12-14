@@ -39,10 +39,13 @@ use sha2::{Digest as _, Sha256};
 use sqlx::SqlitePool;
 use tokio::sync::Mutex;
 
+use serde_json::{Map, Value};
+
 use crate::access::{AccessContext, Action, Role, Visibility};
 use crate::accounts::{
     AccountError, Accounts, Actor, Namespace, check_handle, is_unique_violation,
 };
+use crate::events::{self, Event, Kind, Origin};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
@@ -130,6 +133,51 @@ type Head = BTreeMap<String, Entry>;
 /// A tree about to be saved: path to a file's content, or `None` for a
 /// directory.
 type Tree = BTreeMap<String, Option<String>>;
+
+/// Which files a save adds, changes and removes, as the audit trail
+/// records them (directories left out).
+fn file_changes(old: &Head, tree: &Tree) -> Value {
+    let files = |paths: Vec<&String>| Value::from(paths.into_iter().cloned().collect::<Vec<_>>());
+    let added = tree
+        .iter()
+        .filter(|(path, content)| content.is_some() && !old.contains_key(*path))
+        .map(|(path, _)| path)
+        .collect();
+    let changed = tree
+        .iter()
+        .filter(|(path, content)| {
+            content.is_some()
+                && old
+                    .get(*path)
+                    .is_some_and(|entry| entry.content != **content)
+        })
+        .map(|(path, _)| path)
+        .collect();
+    let removed = old
+        .iter()
+        .filter(|(path, entry)| entry.content.is_some() && !tree.contains_key(*path))
+        .map(|(path, _)| path)
+        .collect();
+    serde_json::json!({ "added": files(added), "changed": files(changed), "removed": files(removed) })
+}
+
+/// A save's details naming the MCP tool that made it.
+fn tool_details(tool: &str) -> Map<String, Value> {
+    let mut details = Map::new();
+    details.insert("tool".to_owned(), Value::from(tool));
+    details
+}
+
+/// The name of the model operation `result` applied, from the actions it
+/// logged (`rename_component`).
+fn op_name(result: &rhizome_core::mutation::MutationResult) -> String {
+    result
+        .actions
+        .first()
+        .and_then(|action| serde_json::to_value(action).ok())
+        .and_then(|action| action.get("op").and_then(Value::as_str).map(str::to_owned))
+        .unwrap_or_else(|| "update_model".to_owned())
+}
 
 /// The tree `head` holds, without its history.
 fn tree_of(head: &Head) -> Tree {
@@ -517,12 +565,14 @@ impl DatabaseStore {
     }
 
     /// Moves project `row` to `target` (its name follows the slug) and
-    /// leaves its old address behind as a redirect.
+    /// leaves its old address behind as a redirect, recording it as `kind`
+    /// done by `origin`.
     async fn relocate(
         &self,
         row: &ProjectRow,
         target: &ProjectAddress,
         now: &str,
+        (origin, kind): (&Origin, Kind),
     ) -> Result<(), sqlx::Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!(
@@ -536,6 +586,11 @@ impl DatabaseStore {
         .execute(&mut *tx)
         .await?;
         Self::redirect(&mut tx, row.id, &row.address(), target, now).await?;
+        let event = Event::new(kind)
+            .project(row.id, target)
+            .with("from", row.address().to_string())
+            .with("to", target.to_string());
+        events::record(&mut tx, origin, event).await?;
         tx.commit().await
     }
 
@@ -603,18 +658,61 @@ impl DatabaseStore {
         }
     }
 
+    /// Lists `tree`'s entries as revision `revision_id` (number `number`),
+    /// inside `tx`, adding the blobs it needs. Entries unchanged since `old`
+    /// keep the revision they last changed in.
+    async fn store_tree(
+        tx: &mut sqlx::SqliteConnection,
+        revision_id: i64,
+        number: i64,
+        old: &Head,
+        tree: &Tree,
+    ) -> Result<(), sqlx::Error> {
+        for (path, content) in tree {
+            let blob = match content {
+                Some(content) => {
+                    let sha = sha256_hex(content);
+                    sqlx::query!(
+                        "INSERT OR IGNORE INTO blobs (sha256, content) VALUES (?, ?)",
+                        sha,
+                        content,
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                    Some(sha)
+                }
+                None => None,
+            };
+            let changed_in = old
+                .get(path)
+                .filter(|entry| entry.content == *content)
+                .map_or(number, |entry| entry.changed_in);
+            sqlx::query!(
+                "INSERT INTO revision_files (revision_id, path, blob, changed_in) VALUES (?, ?, ?, ?)",
+                revision_id,
+                path,
+                blob,
+                changed_in,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// Saves `tree` as `project`'s next revision, by `holder`, creating the
     /// project when `existing` is `None`. `old` is the head the tree
     /// replaces, so unchanged files keep the revision they last changed in.
-    /// Restarts the holder's idle timer and returns the new revision's
-    /// number.
+    /// The save's event carries `details` (what the save did, from the web
+    /// app's hints or the MCP tool) and the files it changed. Restarts the
+    /// holder's idle timer and returns the new revision's number.
     async fn commit(
         &self,
         project: &ProjectAddress,
         existing: Option<&ProjectRow>,
         holder: &Holder,
-        old: &Head,
-        tree: &Tree,
+        (old, tree): (&Head, &Tree),
+        details: Map<String, Value>,
     ) -> Result<i64, sqlx::Error> {
         let key = project.to_string();
         let now = now();
@@ -657,7 +755,7 @@ impl DatabaseStore {
         let revision_id = sqlx::query_scalar!(
             "INSERT INTO revisions (project_id, number, author, holder, via, agent, edit_hold, created_at,
                                     author_id, session_id, token_id, client)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
             project_id,
             number,
             holder.name,
@@ -673,35 +771,7 @@ impl DatabaseStore {
         )
         .fetch_one(&mut *tx)
         .await?;
-        for (path, content) in tree {
-            let blob = match content {
-                Some(content) => {
-                    let sha = sha256_hex(content);
-                    sqlx::query!(
-                        "INSERT OR IGNORE INTO blobs (sha256, content) VALUES (?, ?)",
-                        sha,
-                        content,
-                    )
-                    .execute(&mut *tx)
-                    .await?;
-                    Some(sha)
-                }
-                None => None,
-            };
-            let changed_in = old
-                .get(path)
-                .filter(|entry| entry.content == *content)
-                .map_or(number, |entry| entry.changed_in);
-            sqlx::query!(
-                "INSERT INTO revision_files (revision_id, path, blob, changed_in) VALUES (?, ?, ?, ?)",
-                revision_id,
-                path,
-                blob,
-                changed_in,
-            )
-            .execute(&mut *tx)
-            .await?;
-        }
+        Self::store_tree(&mut tx, revision_id, number, old, tree).await?;
         sqlx::query!(
             "UPDATE projects SET head_revision = ?, updated_at = ? WHERE id = ?",
             number,
@@ -710,6 +780,17 @@ impl DatabaseStore {
         )
         .execute(&mut *tx)
         .await?;
+        let kind = if existing.is_some() {
+            Kind::ProjectSaved
+        } else {
+            Kind::ProjectCreated
+        };
+        let event = Event::new(kind)
+            .project(project_id, project)
+            .revision(number)
+            .with_all(details)
+            .with("files", file_changes(old, tree));
+        events::record(&mut tx, &Origin::of(holder), event).await?;
         tx.commit().await?;
 
         let _ = self.locks.note_edit(&key, holder);
@@ -911,12 +992,13 @@ impl Store for DatabaseStore {
             }))
     }
 
-    async fn write_project(
+    async fn save_project(
         &self,
         project: &ProjectAddress,
         holder: &Holder,
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
+        hints: Map<String, Value>,
     ) -> Result<String, WriteProjectError> {
         let tree = plan_tree(&files)?;
         let _writing = self.writer.lock().await;
@@ -966,7 +1048,7 @@ impl Store for DatabaseStore {
             return Ok(current);
         }
         let number = self
-            .commit(project, existing.as_ref(), holder, &head, &tree)
+            .commit(project, existing.as_ref(), holder, (&head, &tree), hints)
             .await
             .map_err(io)?;
         Ok(number.to_string())
@@ -1012,7 +1094,14 @@ impl Store for DatabaseStore {
         self.take_lock(project, holder)
             .map_err(|name| RenameProjectError::Locked { holder: name })?;
         let now = now();
-        let moved = self.relocate(&row, &target, &now).await;
+        let moved = self
+            .relocate(
+                &row,
+                &target,
+                &now,
+                (&Origin::of(holder), Kind::ProjectRenamed),
+            )
+            .await;
         // The project has moved (or failed to): the new address starts free.
         self.locks.release(&project.to_string());
         moved.map_err(io)?;
@@ -1044,13 +1133,20 @@ impl Store for DatabaseStore {
             })?;
         self.take_lock(project, holder)
             .map_err(|name| DeleteProjectError::Locked { holder: name })?;
-        let now = now();
-        let deleted = sqlx::query!(
-            "UPDATE projects SET deleted_at = ? WHERE id = ?",
-            now,
-            row.id,
-        )
-        .execute(&self.pool)
+        let deleted = async {
+            let now = now();
+            let mut tx = self.pool.begin().await?;
+            sqlx::query!(
+                "UPDATE projects SET deleted_at = ? WHERE id = ?",
+                now,
+                row.id,
+            )
+            .execute(&mut *tx)
+            .await?;
+            let event = Event::new(Kind::ProjectDeleted).project(row.id, project);
+            events::record(&mut tx, &Origin::of(holder), event).await?;
+            tx.commit().await
+        }
         .await;
         self.locks.release(&project.to_string());
         deleted.map_err(io)?;
@@ -1090,10 +1186,16 @@ impl Store for DatabaseStore {
     ) -> Result<ProjectSummary, ProjectError> {
         let _writing = self.writer.lock().await;
         let row = self.trashed(project, viewer).await?;
+        let mut tx = self.pool.begin().await.map_err(io)?;
         sqlx::query!("UPDATE projects SET deleted_at = NULL WHERE id = ?", row.id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(io)?;
+        let event = Event::new(Kind::ProjectRestored).project(row.id, project);
+        events::record(&mut tx, &Origin::of_actor(viewer), event)
+            .await
+            .map_err(io)?;
+        tx.commit().await.map_err(io)?;
         Ok(row.summary(Role::Owner))
     }
 
@@ -1119,8 +1221,28 @@ impl Store for DatabaseStore {
         .execute(&mut *tx)
         .await
         .map_err(io)?;
+        let event = Event::new(Kind::ProjectPurged).project(row.id, project);
+        events::record(&mut tx, &Origin::of_actor(viewer), event)
+            .await
+            .map_err(io)?;
         tx.commit().await.map_err(io)?;
         Ok(())
+    }
+
+    async fn activity(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+        page: events::Page,
+    ) -> Result<events::Activity, ProjectError> {
+        let (row, _, role) = self
+            .authorized(project, viewer, Action::Read)
+            .await
+            .map_err(|denied| denied.unknown(project))?;
+        let records = events::project_events(&self.pool, row.id, role == Role::Owner, page)
+            .await
+            .map_err(io)?;
+        Ok(events::Activity::of(records, page))
     }
 
     async fn set_visibility(
@@ -1135,14 +1257,25 @@ impl Store for DatabaseStore {
             .await
             .map_err(|denied| denied.manage(project))?;
         let name = visibility.as_str();
-        sqlx::query!(
-            "UPDATE projects SET visibility = ? WHERE id = ?",
-            name,
-            row.id,
-        )
-        .execute(&self.pool)
-        .await
-        .map_err(io)?;
+        if row.visibility != name {
+            let mut tx = self.pool.begin().await.map_err(io)?;
+            sqlx::query!(
+                "UPDATE projects SET visibility = ? WHERE id = ?",
+                name,
+                row.id,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(io)?;
+            let event = Event::new(Kind::ProjectVisibilityChanged)
+                .project(row.id, project)
+                .with("from", row.visibility.clone())
+                .with("to", name);
+            events::record(&mut tx, &Origin::of(holder), event)
+                .await
+                .map_err(io)?;
+            tx.commit().await.map_err(io)?;
+        }
         Ok(ProjectSummary {
             visibility,
             ..row.summary(role)
@@ -1182,7 +1315,14 @@ impl Store for DatabaseStore {
             None => {}
         }
         let now = now();
-        let moved = self.relocate(&row, &target, &now).await;
+        let moved = self
+            .relocate(
+                &row,
+                &target,
+                &now,
+                (&Origin::of(holder), Kind::ProjectMoved),
+            )
+            .await;
         self.locks.release(&project.to_string());
         moved.map_err(io)?;
         Ok(ProjectSummary {
@@ -1258,32 +1398,67 @@ impl Store for DatabaseStore {
         let member = self.member(&row, handle).await?;
         let name = role.as_str();
         let now = now();
-        match member {
-            Namespace::User(user) => sqlx::query!(
-                "INSERT INTO project_members (project_id, user_id, role, created_at)
-                 VALUES (?, ?, ?, ?)
-                 ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role",
-                row.id,
-                user.id,
-                name,
-                now,
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(io)?,
-            Namespace::Group(group) => sqlx::query!(
-                "INSERT INTO project_members (project_id, group_id, role, created_at)
-                 VALUES (?, ?, ?, ?)
-                 ON CONFLICT (project_id, group_id) DO UPDATE SET role = excluded.role",
-                row.id,
-                group.id,
-                name,
-                now,
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(io)?,
+        let mut tx = self.pool.begin().await.map_err(io)?;
+        let (kind, before) = match &member {
+            Namespace::User(user) => {
+                let before = sqlx::query_scalar!(
+                    "SELECT role FROM project_members WHERE project_id = ? AND user_id = ?",
+                    row.id,
+                    user.id,
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(io)?;
+                sqlx::query!(
+                    "INSERT INTO project_members (project_id, user_id, role, created_at)
+                     VALUES (?, ?, ?, ?)
+                     ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role",
+                    row.id,
+                    user.id,
+                    name,
+                    now,
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(io)?;
+                (MemberKind::User, before)
+            }
+            Namespace::Group(group) => {
+                let before = sqlx::query_scalar!(
+                    "SELECT role FROM project_members WHERE project_id = ? AND group_id = ?",
+                    row.id,
+                    group.id,
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(io)?;
+                sqlx::query!(
+                    "INSERT INTO project_members (project_id, group_id, role, created_at)
+                     VALUES (?, ?, ?, ?)
+                     ON CONFLICT (project_id, group_id) DO UPDATE SET role = excluded.role",
+                    row.id,
+                    group.id,
+                    name,
+                    now,
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(io)?;
+                (MemberKind::Group, before)
+            }
         };
+        if before.as_deref() != Some(name) {
+            let event = Event::new(Kind::MemberRoleChanged)
+                .project(row.id, project)
+                .with("member", member.handle())
+                .with("memberKind", kind.as_str())
+                .with("from", before)
+                .with("to", name);
+            events::record(&mut tx, &Origin::of(holder), event)
+                .await
+                .map_err(io)?;
+        }
+        tx.commit().await.map_err(io)?;
         Ok(())
     }
 
@@ -1298,25 +1473,44 @@ impl Store for DatabaseStore {
             .authorized(project, holder.actor.as_ref(), Action::Manage)
             .await
             .map_err(|denied| denied.manage(project))?;
-        let removed = match self.member(&row, handle).await? {
-            Namespace::User(user) => sqlx::query!(
-                "DELETE FROM project_members WHERE project_id = ? AND user_id = ?",
-                row.id,
-                user.id,
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(io)?,
-            Namespace::Group(group) => sqlx::query!(
-                "DELETE FROM project_members WHERE project_id = ? AND group_id = ?",
-                row.id,
-                group.id,
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(io)?,
+        let member = self.member(&row, handle).await?;
+        let mut tx = self.pool.begin().await.map_err(io)?;
+        let (kind, removed) = match &member {
+            Namespace::User(user) => (
+                MemberKind::User,
+                sqlx::query!(
+                    "DELETE FROM project_members WHERE project_id = ? AND user_id = ?",
+                    row.id,
+                    user.id,
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(io)?,
+            ),
+            Namespace::Group(group) => (
+                MemberKind::Group,
+                sqlx::query!(
+                    "DELETE FROM project_members WHERE project_id = ? AND group_id = ?",
+                    row.id,
+                    group.id,
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(io)?,
+            ),
         };
-        Ok(removed.rows_affected() > 0)
+        if removed.rows_affected() == 0 {
+            return Ok(false);
+        }
+        let event = Event::new(Kind::MemberRemoved)
+            .project(row.id, project)
+            .with("member", member.handle())
+            .with("memberKind", kind.as_str());
+        events::record(&mut tx, &Origin::of(holder), event)
+            .await
+            .map_err(io)?;
+        tx.commit().await.map_err(io)?;
+        Ok(true)
     }
 
     async fn rename_namespace(
@@ -1386,11 +1580,26 @@ impl Store for DatabaseStore {
         .execute(&mut *tx)
         .await
         .map_err(io)?;
+        let origin = Origin::of(holder);
+        let (kind, group) = match &namespace {
+            Namespace::User(_) => (Kind::UserHandleChanged, None),
+            Namespace::Group(group) => (Kind::GroupHandleChanged, Some(group.id)),
+        };
+        let mut event = Event::new(kind).with("from", old).with("to", new);
+        if let Some(id) = group {
+            event = event.group(id);
+        }
+        events::record(&mut tx, &origin, event).await.map_err(io)?;
         for row in &rows {
             let target = ProjectAddress::new(new, &row.slug);
             Self::redirect(&mut tx, row.id, &row.address(), &target, &now)
                 .await
                 .map_err(io)?;
+            let event = Event::new(Kind::ProjectMoved)
+                .project(row.id, &target)
+                .with("from", row.address().to_string())
+                .with("to", target.to_string());
+            events::record(&mut tx, &origin, event).await.map_err(io)?;
         }
         tx.commit().await.map_err(io)?;
         for row in &rows {
@@ -1438,8 +1647,9 @@ impl Store for DatabaseStore {
                 .iter()
                 .map(|dir| ((*dir).to_owned(), None)),
         );
+        let details = tool_details("create_project");
         let number = self
-            .commit(project, None, holder, &Head::new(), &tree)
+            .commit(project, None, holder, (&Head::new(), &tree), details)
             .await
             .map_err(io)?;
         Ok(number.to_string())
@@ -1548,9 +1758,15 @@ impl Store for DatabaseStore {
             .map_err(FileWriteError::Invalid)?;
         let mut tree = tree_of(&head);
         put_file(&mut tree, &normalized, content.to_owned())?;
-        self.commit(project, Some(&row), holder, &head, &tree)
-            .await
-            .map_err(io)?;
+        self.commit(
+            project,
+            Some(&row),
+            holder,
+            (&head, &tree),
+            tool_details("create_file"),
+        )
+        .await
+        .map_err(io)?;
         Ok(FileWriteResult {
             version: storage::file_version(content),
             total_lines: content.lines().count(),
@@ -1586,9 +1802,15 @@ impl Store for DatabaseStore {
                 .map_err(FileWriteError::Invalid)?;
         let mut tree = tree_of(&head);
         tree.insert(normalized, Some(updated.clone()));
-        self.commit(project, Some(&row), holder, &head, &tree)
-            .await
-            .map_err(io)?;
+        self.commit(
+            project,
+            Some(&row),
+            holder,
+            (&head, &tree),
+            tool_details("edit_file"),
+        )
+        .await
+        .map_err(io)?;
         Ok(FileWriteResult {
             version: storage::file_version(&updated),
             total_lines: updated.lines().count(),
@@ -1655,7 +1877,18 @@ impl Store for DatabaseStore {
             }
         }
 
-        self.commit(project, Some(&row), holder, &head, &tree)
+        let mut details = tool_details(&op_name(&result));
+        details.insert(
+            "actions".to_owned(),
+            serde_json::to_value(&result.actions).unwrap_or_default(),
+        );
+        if !result.renames.is_empty() {
+            details.insert(
+                "renames".to_owned(),
+                serde_json::to_value(&result.renames).unwrap_or_default(),
+            );
+        }
+        self.commit(project, Some(&row), holder, (&head, &tree), details)
             .await
             .map_err(io)?;
         Ok(result)
@@ -1666,6 +1899,7 @@ impl Store for DatabaseStore {
 mod tests {
     use super::*;
     use crate::accounts::Actor;
+    use serde_json::json;
 
     /// The row id of the account [`store`] makes for `name`.
     fn user_id(name: &str) -> i64 {
@@ -1772,7 +2006,11 @@ system "demo" {
     async fn with_accounts(store: DatabaseStore) -> DatabaseStore {
         for name in ["alice", "bob", "carol"] {
             let admin = name == "carol";
-            let user = store.accounts.create_user(name, name, admin).await.unwrap();
+            let user = store
+                .accounts
+                .create_user(name, name, admin, &Origin::system())
+                .await
+                .unwrap();
             assert_eq!(user.id, user_id(name));
         }
         store
@@ -1862,7 +2100,7 @@ system "demo" {
         let carol = user(store, "carol").await;
         let crew = store
             .accounts
-            .create_group(&carol, "crew", "Crew")
+            .create_group(&carol, "crew", "Crew", &Origin::system())
             .await
             .unwrap();
         store
@@ -1871,13 +2109,14 @@ system "demo" {
                 &crew,
                 &user(store, "alice").await,
                 crate::access::GroupRole::Owner,
+                &Origin::system(),
             )
             .await
             .unwrap();
         assert!(
             store
                 .accounts
-                .remove_group_member(&crew, &carol)
+                .remove_group_member(&crew, &carol, &Origin::system())
                 .await
                 .unwrap()
         );
@@ -2761,6 +3000,7 @@ system "demo" {
                 &crew,
                 &user(&store, "bob").await,
                 crate::access::GroupRole::Member,
+                &Origin::system(),
             )
             .await
             .unwrap();
@@ -2789,7 +3029,7 @@ system "demo" {
         ));
         store
             .accounts
-            .update_group(&crew, None, Some(Role::Viewer))
+            .update_group(&crew, None, Some(Role::Viewer), &Origin::system())
             .await
             .unwrap();
         assert_eq!(
@@ -2926,5 +3166,308 @@ system "demo" {
             store.rename_namespace("ada", "alice", &tab("alice")).await,
             Err(ManageError::Locked { ref holder }) if holder == "bob"
         ));
+    }
+
+    /// Every event on the instance, oldest first.
+    async fn trail(store: &DatabaseStore) -> Vec<events::EventRecord> {
+        let page = events::Page {
+            before: None,
+            limit: events::MAX_PAGE,
+        };
+        let mut records = events::trail(&store.pool, None, page).await.unwrap();
+        records.reverse();
+        records
+    }
+
+    /// The kinds of the events about `project`, oldest first.
+    async fn project_kinds(store: &DatabaseStore, project: &str) -> Vec<String> {
+        trail(store)
+            .await
+            .into_iter()
+            .filter(|record| record.project.as_deref() == Some(project))
+            .map(|record| record.kind)
+            .collect()
+    }
+
+    /// Saves `drone` twice, then changes its visibility, members, name and
+    /// place, all as alice.
+    async fn change_drone_in_every_way(store: &DatabaseStore) {
+        let mut hints = Map::new();
+        hints.insert("label".to_owned(), json!("Add component"));
+        store
+            .save_project(
+                &drone(),
+                &tab("alice"),
+                None,
+                vec![file("main.hcl", "")],
+                hints,
+            )
+            .await
+            .unwrap();
+        store
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "x")])
+            .await
+            .unwrap();
+        store
+            .set_visibility(&drone(), &tab("alice"), Visibility::Private)
+            .await
+            .unwrap();
+        store
+            .set_member(&drone(), &tab("alice"), "bob", Role::Editor)
+            .await
+            .unwrap();
+        store
+            .set_member(&drone(), &tab("alice"), "bob", Role::Viewer)
+            .await
+            .unwrap();
+        store
+            .remove_member(&drone(), &tab("alice"), "bob")
+            .await
+            .unwrap();
+        store
+            .rename_project(&drone(), &tab("alice"), "quad")
+            .await
+            .unwrap();
+        store
+            .delete_project(&at("quad"), &tab("alice"))
+            .await
+            .unwrap();
+        let alice = Some(actor("alice", None));
+        store
+            .restore_project(&at("quad"), alice.as_ref())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn every_change_to_a_project_is_recorded_with_who_made_it() {
+        let store = store().await;
+        change_drone_in_every_way(&store).await;
+        let records = trail(&store).await;
+        let kinds: Vec<&str> = records
+            .iter()
+            .filter(|record| record.project.is_some())
+            .map(|record| record.kind.as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "project.created",
+                "project.saved",
+                "project.visibility_changed",
+                "member.role_changed",
+                "member.role_changed",
+                "member.removed",
+                "project.renamed",
+                "project.deleted",
+                "project.restored",
+            ]
+        );
+        let projects = records.iter().filter(|record| record.project.is_some());
+        for record in projects {
+            assert_eq!(record.actor.as_ref().unwrap().handle, "alice", "{record:?}");
+            assert_eq!((record.via.as_str(), record.agent), ("web", false));
+        }
+        let project = |kind: &str| {
+            records
+                .iter()
+                .find(|record| record.kind == kind)
+                .cloned()
+                .unwrap()
+        };
+        let created = project("project.created");
+        assert_eq!(created.revision, Some(1));
+        assert_eq!(created.payload["label"], json!("Add component"));
+        assert_eq!(created.payload["files"]["added"], json!(["main.hcl"]));
+        assert!(created.hold.is_some());
+        let saved = project("project.saved");
+        assert_eq!(saved.revision, Some(2));
+        assert_eq!(saved.payload["files"]["changed"], json!(["main.hcl"]));
+        assert_eq!(saved.hold, created.hold);
+        assert_eq!(
+            project("project.visibility_changed").payload,
+            json!({ "from": "public", "to": "private" })
+        );
+        assert_eq!(
+            project("member.role_changed").payload,
+            json!({ "member": "bob", "memberKind": "user", "from": null, "to": "editor" })
+        );
+        assert_eq!(
+            project("project.renamed").payload,
+            json!({ "from": "alice/drone", "to": "alice/quad" })
+        );
+        assert_eq!(
+            project("project.renamed").project.as_deref(),
+            Some("alice/quad")
+        );
+    }
+
+    #[tokio::test]
+    async fn mcp_edits_are_recorded_as_an_agents_with_the_tool() {
+        let store = store().await;
+        store.create_project(&drone(), &agent()).await.unwrap();
+        let entries = store.project_entries(&drone(), None).await.unwrap();
+        assert!(entries.is_some());
+        store
+            .create_file(&drone(), &agent(), "docs/esc.md", "ESC", None)
+            .await
+            .unwrap();
+        let records = trail(&store).await;
+        let saves: Vec<_> = records
+            .iter()
+            .filter(|record| record.project.is_some())
+            .collect();
+        assert_eq!(saves.len(), 2);
+        for save in &saves {
+            assert_eq!((save.via.as_str(), save.agent), ("mcp", true));
+            assert_eq!(save.client.as_deref(), Some("claude-code"));
+        }
+        assert_eq!(saves[0].payload["tool"], json!("create_project"));
+        assert_eq!(saves[1].payload["tool"], json!("create_file"));
+        assert_eq!(saves[1].payload["files"]["added"], json!(["docs/esc.md"]));
+    }
+
+    #[tokio::test]
+    async fn a_model_operation_records_its_actions() {
+        let store = store_with_drone().await;
+        let op: rhizome_core::mutation::ModelOp = serde_json::from_value(json!({
+            "kind": "rename_system", "path": "q", "newLabel": "quad"
+        }))
+        .unwrap();
+        store.mutate(&drone(), &tab("alice"), op).await.unwrap();
+        let records = trail(&store).await;
+        let last = records.last().unwrap();
+        assert_eq!(last.kind, "project.saved");
+        assert_eq!(last.payload["tool"], json!("rename_system"));
+        assert_eq!(last.payload["actions"][0]["op"], json!("rename_system"));
+        assert!(last.payload["renames"].is_array(), "{:?}", last.payload);
+    }
+
+    #[tokio::test]
+    async fn moves_and_handle_renames_are_recorded_for_every_project() {
+        let store = store().await;
+        store
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
+            .await
+            .unwrap();
+        store
+            .rename_namespace("alice", "ally", &tab("alice"))
+            .await
+            .unwrap();
+        let records = trail(&store).await;
+        let renamed = records
+            .iter()
+            .find(|record| record.kind == "user.handle_changed")
+            .unwrap();
+        assert_eq!(renamed.payload, json!({ "from": "alice", "to": "ally" }));
+        assert_eq!(
+            project_kinds(&store, "ally/drone").await,
+            ["project.moved"],
+            "the move names the new address"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_activity_feed_groups_saves_and_hides_membership_from_non_owners() {
+        let store = store().await;
+        for content in ["a", "b", "c"] {
+            store
+                .write_project(
+                    &drone(),
+                    &tab("alice"),
+                    None,
+                    vec![file("main.hcl", content)],
+                )
+                .await
+                .unwrap();
+        }
+        store
+            .set_member(&drone(), &tab("alice"), "bob", Role::Viewer)
+            .await
+            .unwrap();
+        let page = events::Page {
+            before: None,
+            limit: 50,
+        };
+        let alice = Some(actor("alice", None));
+        let owners = store
+            .activity(&drone(), alice.as_ref(), page)
+            .await
+            .unwrap();
+        assert_eq!(owners.entries.len(), 2, "{owners:?}");
+        assert!(
+            matches!(&owners.entries[0], events::ActivityEntry::Event(event) if event.kind == "member.role_changed")
+        );
+        let events::ActivityEntry::Edits(session) = &owners.entries[1] else {
+            panic!("{owners:?}");
+        };
+        assert_eq!(session.saves, 3);
+        assert!(session.created);
+        assert_eq!(
+            (session.first_revision, session.last_revision),
+            (Some(1), Some(3))
+        );
+        assert_eq!(owners.next, None);
+
+        let bob = Some(actor("bob", None));
+        let viewers = store.activity(&drone(), bob.as_ref(), page).await.unwrap();
+        assert_eq!(viewers.entries.len(), 1, "{viewers:?}");
+
+        store
+            .set_visibility(&drone(), &tab("alice"), Visibility::Private)
+            .await
+            .unwrap();
+        store
+            .remove_member(&drone(), &tab("alice"), "bob")
+            .await
+            .unwrap();
+        assert!(matches!(
+            store.activity(&drone(), bob.as_ref(), page).await,
+            Err(ProjectError::Unknown(_))
+        ));
+
+        let small = events::Page {
+            before: None,
+            limit: 2,
+        };
+        let first = store
+            .activity(&drone(), alice.as_ref(), small)
+            .await
+            .unwrap();
+        let next = first.next.expect("more to read");
+        let rest = store
+            .activity(
+                &drone(),
+                alice.as_ref(),
+                events::Page {
+                    before: Some(next),
+                    limit: 50,
+                },
+            )
+            .await
+            .unwrap();
+        assert_ne!(rest.entries, []);
+    }
+
+    #[tokio::test]
+    async fn the_trail_outlives_a_project_and_never_changes() {
+        let store = store().await;
+        store
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
+            .await
+            .unwrap();
+        store.delete_project(&drone(), &tab("alice")).await.unwrap();
+        let alice = Some(actor("alice", None));
+        store.purge_project(&drone(), alice.as_ref()).await.unwrap();
+        assert_eq!(
+            project_kinds(&store, "alice/drone").await,
+            ["project.created", "project.deleted", "project.purged"]
+        );
+        let changed = sqlx::query("UPDATE events SET kind = 'x'")
+            .execute(&store.pool)
+            .await;
+        assert!(changed.is_err());
+        let deleted = sqlx::query("DELETE FROM events").execute(&store.pool).await;
+        assert!(deleted.is_err());
     }
 }

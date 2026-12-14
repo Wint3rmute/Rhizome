@@ -53,8 +53,14 @@ pub mod access;
 /// The account routes of the HTTP API (proposal 0007).
 pub(crate) mod account_api;
 
+/// The activity feed and audit trail routes of the HTTP API (proposal 0007).
+pub(crate) mod activity_api;
+
 /// The group and handle routes of the HTTP API (proposal 0007).
 pub(crate) mod group_api;
+
+/// The audit trail and the activity feed (proposal 0007).
+pub mod events;
 
 /// Per-project edit locks: one in-memory holder per project (proposal 0004).
 pub mod locks;

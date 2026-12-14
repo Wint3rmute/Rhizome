@@ -37,7 +37,7 @@ use crate::store::{
     FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSummary,
     ReleaseOutcome, Store,
 };
-use crate::{account_api, ard, group_api, llms, sentry, storage};
+use crate::{account_api, activity_api, ard, events, group_api, llms, sentry, storage};
 
 /// Shared axum state: where projects live and where browser errors go.
 #[derive(Clone)]
@@ -143,6 +143,10 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             get(read_project_files).put(write_project_files),
         )
         .route("/api/projects/{namespace}/{slug}/state", get(project_state))
+        .route(
+            "/api/projects/{namespace}/{slug}/activity",
+            get(activity_api::project_activity),
+        )
         .route("/api/projects/{namespace}/{slug}/lock", post(acquire_lock))
         .route(
             "/api/projects/{namespace}/{slug}/heartbeat",
@@ -205,6 +209,7 @@ fn account_routes() -> Router<AppState> {
         .route("/api/auth/link", post(account_api::use_link))
         .route("/api/setup", post(account_api::setup))
         .route("/api/admin/users", get(account_api::list_users))
+        .route("/api/admin/events", get(activity_api::audit_trail))
         .route(
             "/api/admin/users/{handle}",
             axum::routing::patch(account_api::update_user),
@@ -322,13 +327,13 @@ async fn instance(State(state): State<AppState>) -> Json<Value> {
 }
 
 /// A project's address as its route names it.
-fn address_of((namespace, slug): (String, String)) -> ProjectAddress {
+pub(crate) fn address_of((namespace, slug): (String, String)) -> ProjectAddress {
     ProjectAddress::new(namespace, slug)
 }
 
 /// The account behind `caller`, whose role on a project reads are checked
 /// for; `None` for an anonymous visitor and in folder mode.
-fn viewer_of(caller: Option<&Caller>) -> Option<Actor> {
+pub(crate) fn viewer_of(caller: Option<&Caller>) -> Option<Actor> {
     caller.and_then(Caller::actor)
 }
 
@@ -432,7 +437,7 @@ fn moved_response(moved: &ProjectAddress, suffix: &str) -> Response {
 /// The answer for a project that could not be read at `address`: a 308 to
 /// its new address (plus `suffix`) when it was renamed or moved and
 /// `viewer` can see it there, the plain refusal otherwise.
-async fn unreadable_response(
+pub(crate) async fn unreadable_response(
     state: &AppState,
     address: &ProjectAddress,
     viewer: Option<&Actor>,
@@ -665,6 +670,10 @@ struct WriteFilesRequest {
     /// Every file and directory the project should hold; entries absent
     /// from the payload are deleted.
     files: Vec<storage::ProjectFileJson>,
+    /// What the save did, for the audit trail: the undo label, the logged
+    /// model actions, the rename effects and the view files moved.
+    #[serde(default)]
+    hints: Option<Value>,
 }
 
 /// Handles `PUT /api/projects/{namespace}/{slug}/files`: replaces one
@@ -687,11 +696,12 @@ async fn write_project_files(
     };
     let written = state
         .store
-        .write_project(
+        .save_project(
             &address,
             &caller.holder(),
             request.base_revision,
             request.files,
+            events::save_hints(request.hints),
         )
         .await;
     match written {
@@ -1319,6 +1329,7 @@ pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> an
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::Origin;
     use axum::body::Body;
     use axum::http::header;
     use axum::http::{Request, StatusCode};
@@ -2003,6 +2014,98 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_activity_feed_shows_editing_sessions_with_their_labels() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, app) = database_store_and_app(&tmp).await;
+        let mut ada = Tab::new(&app, "ada");
+        let handle = ada.handle().await;
+        let files = format!("/api/projects/{handle}/drone/files");
+        for (content, label) in [("a", "Add component"), ("b", "Rename component")] {
+            let saved = ada
+                .send(
+                    "PUT",
+                    &files,
+                    Some(&json!({
+                        "files": [{ "path": "main.hcl", "content": content }],
+                        "hints": {
+                            "label": label,
+                            "actions": [{ "op": "add_system", "label": "q" }],
+                            "secret": "dropped",
+                        },
+                    })),
+                )
+                .await;
+            assert_eq!(saved.status(), StatusCode::OK);
+        }
+        let feed = ada
+            .send(
+                "GET",
+                &format!("/api/projects/{handle}/drone/activity"),
+                None,
+            )
+            .await;
+        assert_eq!(feed.status(), StatusCode::OK);
+        let feed = body_json(feed).await;
+        assert_eq!(feed["next"], json!(null));
+        let entries = feed["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{feed}");
+        assert_eq!(entries[0]["type"], json!("edits"));
+        assert_eq!(entries[0]["saves"], json!(2));
+        assert_eq!(entries[0]["created"], json!(true));
+        assert_eq!(
+            entries[0]["labels"],
+            json!(["Add component", "Rename component"])
+        );
+        assert_eq!(entries[0]["actor"]["handle"], json!(handle));
+
+        let patched = ada
+            .send(
+                "PATCH",
+                &format!("/api/projects/{handle}/drone"),
+                Some(&json!({ "visibility": "private" })),
+            )
+            .await;
+        assert_eq!(patched.status(), StatusCode::OK);
+        let stranger = anonymous_get(&app, &format!("/api/projects/{handle}/drone/activity")).await;
+        assert_eq!(stranger.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_activity_feed() {
+        let tmp = data_dir_with_drone();
+        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone/activity").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn only_admins_read_the_audit_trail() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut bob = Tab::new(&app, "bob");
+        bob.handle().await;
+        let refused = bob.send("GET", "/api/admin/events", None).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let mut ada = admin_tab(&store, &app).await;
+        let trail = ada.send("GET", "/api/admin/events?kind=auth.", None).await;
+        assert_eq!(trail.status(), StatusCode::OK);
+        let trail = body_json(trail).await;
+        let kinds: Vec<&str> = trail["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| event["kind"].as_str().unwrap())
+            .collect();
+        // Newest first: ada's setup sign-in, then bob's guest sign-in.
+        assert_eq!(kinds, ["auth.login", "auth.login"]);
+        assert_eq!(trail["events"][0]["actor"]["handle"], json!("ada"));
+        assert_eq!(trail["events"][0]["payload"]["method"], json!("setup"));
+        let paged = ada.send("GET", "/api/admin/events?limit=1", None).await;
+        let paged = body_json(paged).await;
+        assert_eq!(paged["events"].as_array().unwrap().len(), 1);
+        assert!(paged["next"].is_i64());
+    }
+
+    #[tokio::test]
     async fn groups_hold_projects_over_http() {
         let tmp = tempfile::tempdir().unwrap();
         let (store, app) = database_store_and_app(&tmp).await;
@@ -2535,8 +2638,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (store, app) = database_store_and_app(&tmp).await;
         let accounts = store.accounts().unwrap();
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
-        let link = accounts.create_sign_in_link(&ada).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
+        let link = accounts
+            .create_sign_in_link(&ada, &Origin::system())
+            .await
+            .unwrap();
 
         let mut browser = Tab::new(&app, "browser");
         let signed_in = browser

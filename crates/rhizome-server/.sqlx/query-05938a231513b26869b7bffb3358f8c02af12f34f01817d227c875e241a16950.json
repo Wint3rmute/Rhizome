@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO project_members (project_id, user_id, role, created_at)\n                     VALUES (?, ?, ?, ?)\n                     ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "05938a231513b26869b7bffb3358f8c02af12f34f01817d227c875e241a16950"
+}

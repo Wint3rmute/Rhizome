@@ -2472,6 +2472,7 @@ impl ServerHandler for RhizomeMcp {
 #[cfg(test)]
 mod tests {
     use super::READ_FILE_MAX_BYTES;
+    use crate::events::Origin;
     use axum::Router;
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
@@ -2628,13 +2629,16 @@ mod tests {
             .unwrap();
         let app = crate::server::app_with_store(std::sync::Arc::clone(&store), None);
         let accounts = store.accounts().unwrap();
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
         let (read, _) = accounts
-            .create_token(&ada, "reader", Scope::Read, None)
+            .create_token(&ada, "reader", Scope::Read, None, &Origin::system())
             .await
             .unwrap();
         let (write, _) = accounts
-            .create_token(&ada, "writer", Scope::Write, None)
+            .create_token(&ada, "writer", Scope::Write, None, &Origin::system())
             .await
             .unwrap();
         (store, app, read, write)
@@ -2672,7 +2676,7 @@ mod tests {
         store
             .accounts()
             .unwrap()
-            .set_active("ada", false)
+            .set_active("ada", false, &Origin::system())
             .await
             .unwrap();
         let (status, _, _) = post_rpc_as(&app, &initialize_request(), None, Some(&write)).await;
@@ -2724,9 +2728,12 @@ mod tests {
         let (store, app, _read, _write) = database_with_tokens(&tmp).await;
         let accounts = store.accounts().unwrap();
         let ada = accounts.user_by_handle("ada").await.unwrap().unwrap();
-        let bob = accounts.create_user("bob", "Bob", false).await.unwrap();
+        let bob = accounts
+            .create_user("bob", "Bob", false, &Origin::system())
+            .await
+            .unwrap();
         let (bobs, _) = accounts
-            .create_token(&bob, "writer", Scope::Write, None)
+            .create_token(&bob, "writer", Scope::Write, None, &Origin::system())
             .await
             .unwrap();
         let owner = Holder {
