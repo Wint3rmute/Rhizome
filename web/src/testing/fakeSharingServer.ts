@@ -191,7 +191,7 @@ export function makeFakeSharingServer(seed: {
       if (handle === null) {
         return refuse(
           404,
-          `no user or group has the handle \`${String(body.handle)}\``,
+          `no user or group has the username \`${String(body.handle)}\``,
         );
       }
       const member: ProjectMember = {
@@ -224,7 +224,7 @@ export function makeFakeSharingServer(seed: {
   ): Response {
     const group = server.groups.get(handle);
     if (group === undefined) {
-      return refuse(404, `no group has the handle \`${handle}\``);
+      return refuse(404, `no group has the username \`${handle}\``);
     }
     if (rest === "" && method === "GET") return json(groupJson(group));
     const leaving =
@@ -252,7 +252,7 @@ export function makeFakeSharingServer(seed: {
       if (user === undefined) {
         return refuse(
           404,
-          `no account has the handle \`${String(body.handle)}\``,
+          `no account has the username \`${String(body.handle)}\``,
         );
       }
       const role = body.role as GroupRole;
@@ -318,7 +318,7 @@ export function makeFakeSharingServer(seed: {
     if (path === "/api/groups" && method === "POST") {
       const handle = String(body.handle);
       if (handleOf(handle) !== null) {
-        return refuse(409, `the handle \`${handle}\` is taken`);
+        return refuse(409, `the username \`${handle}\` is taken`);
       }
       const group: FakeGroup = {
         handle,
@@ -356,7 +356,7 @@ export function makeFakeSharingServer(seed: {
     if (named && method === "GET") {
       const found = handleOf(decodeURIComponent(named[1] ?? ""));
       return found === null
-        ? refuse(404, "no user or group has the handle")
+        ? refuse(404, "no user or group has the username")
         : json(found);
     }
     return refuse(404, "not found");

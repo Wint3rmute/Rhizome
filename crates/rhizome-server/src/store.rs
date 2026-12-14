@@ -200,8 +200,8 @@ pub enum ManageError {
     /// No project with this address, or one the caller may not see.
     #[error("unknown project `{0}`")]
     Unknown(String),
-    /// No user or group has the handle.
-    #[error("no user or group has the handle `{0}`")]
+    /// No user or group has the username.
+    #[error("no user or group has the username `{0}`")]
     UnknownHandle(String),
     /// The caller may not do this; carries why.
     #[error("{0}")]

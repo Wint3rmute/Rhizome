@@ -97,7 +97,7 @@ async fn find_group(accounts: &Accounts, handle: &str) -> Result<Group, Refused>
     accounts.group(handle).await?.ok_or_else(|| {
         Refused::Message(
             StatusCode::NOT_FOUND,
-            format!("no group has the handle `{handle}`"),
+            format!("no group has the username `{handle}`"),
         )
     })
 }
@@ -164,7 +164,7 @@ pub(crate) async fn my_groups(
 pub(crate) struct CreateGroupRequest {
     /// The group's handle: its namespace, `/projects/<handle>`.
     handle: String,
-    /// The name shown; the handle when absent.
+    /// The name shown; the username when absent.
     display_name: Option<String>,
 }
 
@@ -346,7 +346,7 @@ pub(crate) async fn set_group_member(
         Ok(None) => {
             return message_response(
                 StatusCode::NOT_FOUND,
-                format!("no account has the handle `{}`", request.handle),
+                format!("no account has the username `{}`", request.handle),
             );
         }
         Err(err) => return account_error_response(&err),
@@ -393,7 +393,7 @@ pub(crate) async fn remove_group_member(
         Ok(None) => {
             return message_response(
                 StatusCode::NOT_FOUND,
-                format!("no account has the handle `{member}`"),
+                format!("no account has the username `{member}`"),
             );
         }
         Err(err) => return account_error_response(&err),
@@ -450,7 +450,7 @@ pub(crate) async fn handle(State(state): State<AppState>, Path(handle): Path<Str
         Ok(Some(namespace)) => Json(namespace_json(&namespace)).into_response(),
         Ok(None) => message_response(
             StatusCode::NOT_FOUND,
-            format!("no user or group has the handle `{handle}`"),
+            format!("no user or group has the username `{handle}`"),
         ),
         Err(err) => account_error_response(&err),
     }

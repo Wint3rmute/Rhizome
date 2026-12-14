@@ -295,7 +295,7 @@
                 bind:value={newHandle}
                 oninput={() => void suggest()}
                 list="member-suggestions"
-                placeholder="handle"
+                placeholder="username"
                 autocomplete="off"
                 required
               />

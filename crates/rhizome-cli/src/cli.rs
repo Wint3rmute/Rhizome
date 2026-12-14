@@ -134,10 +134,11 @@ pub enum UsersAction {
     /// Create an account and print a one-time link that signs a browser in
     /// as it.
     Add {
-        /// The handle: lowercase letters and digits, in runs joined by single
-        /// hyphens. Used in URLs (`/projects/<handle>/…`).
+        /// The username: lowercase letters and digits, in runs joined by
+        /// single hyphens. Used in URLs (`/projects/<username>/…`).
+        #[arg(value_name = "USERNAME")]
         handle: String,
-        /// The display name (defaults to the handle).
+        /// The display name (defaults to the username).
         #[arg(long)]
         name: Option<String>,
         /// Make the account an instance admin.
@@ -146,18 +147,21 @@ pub enum UsersAction {
     },
     /// Print a new one-time sign-in link for an account.
     SignInLink {
-        /// The account's handle.
+        /// The account's username.
+        #[arg(value_name = "USERNAME")]
         handle: String,
     },
     /// Deactivate an account: it can no longer sign in, and its sessions and
     /// access tokens stop working. Nothing is erased.
     Deactivate {
-        /// The account's handle.
+        /// The account's username.
+        #[arg(value_name = "USERNAME")]
         handle: String,
     },
     /// Reactivate a deactivated account.
     Reactivate {
-        /// The account's handle.
+        /// The account's username.
+        #[arg(value_name = "USERNAME")]
         handle: String,
     },
 }
@@ -762,7 +766,7 @@ async fn users(
             let user = accounts
                 .user_by_handle(handle)
                 .await?
-                .with_context(|| format!("no account has the handle `{handle}`"))?;
+                .with_context(|| format!("no account has the username `{handle}`"))?;
             anyhow::ensure!(
                 user.is_active(),
                 "the account `{handle}` is deactivated: reactivate it first"

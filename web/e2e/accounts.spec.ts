@@ -71,7 +71,7 @@ test("the setup link makes the first admin, who can deactivate accounts", async 
     .not.toBe("");
 
   await page.goto(`/setup#${token}`);
-  await page.getByLabel(/^Handle/).fill("mateusz");
+  await page.getByLabel(/^Username/).fill("mateusz");
   await page.getByLabel("Display name").fill("Mateusz");
   await page.getByRole("button", { name: "Create the admin account" }).click();
   await expect(page).toHaveURL(/\/projects$/);
@@ -93,7 +93,7 @@ test("the setup link makes the first admin, who can deactivate accounts", async 
 
   // The link worked once.
   await page.goto(`/setup#${token}`);
-  await page.getByLabel(/^Handle/).fill("someone");
+  await page.getByLabel(/^Username/).fill("someone");
   await page.getByLabel("Display name").fill("Someone");
   await page.getByRole("button", { name: "Create the admin account" }).click();
   await expect(page.getByRole("alert")).toContainText("not valid");

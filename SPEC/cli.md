@@ -57,7 +57,7 @@ A new data dir starts empty. Every save is a revision: the project's
 and a save based on an older revision is refused. Deleting a project moves it
 to the trash, where it can be restored or deleted for good; until then its
 address stays taken. Projects live in their creator's namespace (the
-account's handle, see **Accounts** below) and a project's name is its slug.
+account's username, see **Accounts** below) and a project's name is its slug.
 
 **Folder mode** serves a directory that holds one plain sub-directory per
 project (`main.hcl`, `views/`, `docs/`), so the same files can be edited on
@@ -88,11 +88,11 @@ account is deactivated.
   a guest account (`guest-` plus 8 hex digits, named after the display name
   the tab sent) and signs the browser in as it, so a fresh instance works with
   no configuration. Lock heartbeats and releases never make one.
-- *Namespaces.* An account's handle is its namespace: projects are created at
-  `<handle>/<slug>`, or in a group the account owns; creating one anywhere
+- *Namespaces.* An account's username (`handle` in the API) is its namespace: projects are created at
+  `<username>/<slug>`, or in a group the account owns; creating one anywhere
   else is refused with 403. Handles are 1 to 39 lowercase letters and digits
   joined by single hyphens; `local`, `new`, `settings` and `admin` are
-  reserved. Users and groups share one set of handles.
+  reserved. Users and groups share one set of usernames.
 - *The first admin.* While no active admin exists, every start prints a
   one-time setup link (`/setup#<token>`) to the log, as a warning. Opening it
   creates the first admin and signs the browser in. The token lives only in
@@ -109,7 +109,7 @@ account is deactivated.
   account. Each has a name, a scope (`read` or `write`), an optional expiry
   and a last-use time. The secret is shown once; the database keeps its hash.
 - *Groups* own projects at `<group>/<slug>`. Anyone signed in may create one
-  and becomes its owner. A group's owners manage it (name, handle, default
+  and becomes its owner. A group's owners manage it (name, username, default
   role, members) and are Owners of its projects; its members get the group's
   default role (`editor` or `viewer`) on them. A group keeps at least one
   owner. Groups do not nest.
@@ -125,7 +125,7 @@ account is deactivated.
   caller cannot read answers 404, as if it did not exist; a change their role
   does not allow answers 403. The same check guards the HTTP routes and MCP.
 - *Redirects.* Renaming or moving a project, or renaming a user's or group's
-  handle, leaves the old address behind: reads there answer 308 to the new
+  username, leaves the old address behind: reads there answer 308 to the new
   one (`Location` plus `{ movedTo }`), until a project takes the address.
 
 The server exposes the routes below. The project routes that take a body
@@ -142,7 +142,7 @@ The server exposes the routes below. The project routes that take a body
   `null` (always in folder mode); `displayName` is the last name the session
   sent, if any.
 - `PATCH /api/me` — `{ displayName?, handle? }` renames the account (400 for
-  a blank name) or changes its handle (409 when taken), which moves its
+  a blank name) or changes its username (409 when taken), which moves its
   projects along. A visitor without one gets a guest account first, so `{}` makes sure
   there is an account. Answers like `GET /api/me`.
 - `GET /api/me/tokens` — the account's access tokens, newest first, as
@@ -159,8 +159,8 @@ The server exposes the routes below. The project routes that take a body
   or a deactivated account.
 - `POST /api/setup` — `{ token, handle, displayName }` creates the first admin
   with the setup link and signs the browser in (201); 403 for a wrong or used
-  link, 400 for a bad handle or name.
-- `GET /api/admin/users` — every account, by handle, as `{ users: [...] }`.
+  link, 400 for a bad username or name.
+- `GET /api/admin/users` — every account, by username, as `{ users: [...] }`.
 - `PATCH /api/admin/users/{handle}` — `{ active }` deactivates (`false`) or
   reactivates (`true`) an account and answers it; admins cannot deactivate
   themselves (400). Both admin routes answer 401 without an account and 403
@@ -194,7 +194,7 @@ The server exposes the routes below. The project routes that take a body
   deactivated }] }` (`kind` is `user` or `group`). Owners only.
 - `PUT /api/projects/{namespace}/{slug}/members` — `{ handle, role }` grants
   a user or group a role, or changes theirs, and answers the members; 404 for
-  an unknown handle. Owners only.
+  an unknown username. Owners only.
 - `DELETE /api/projects/{namespace}/{slug}/members/{handle}` — take back what
   the project grants a user or group (204, or 404). Owners only.
 - `GET /api/projects/{namespace}/{slug}/files` — the project's tree:
@@ -237,20 +237,20 @@ The server exposes the routes below. The project routes that take a body
   displayName, defaultRole, createdAt, yourRole }] }`; empty without an
   account.
 - `POST /api/groups` — `{ handle, displayName? }` creates a group the caller
-  owns (201); 409 when the handle is taken by a user or group.
+  owns (201); 409 when the username is taken by a user or group.
 - `GET /api/groups/{handle}` — one group; for its members (and admins) also
   `members: [{ user, role }]`, owners first. 404 when there is none.
 - `PATCH /api/groups/{handle}` — `{ displayName?, defaultRole?, handle? }`;
-  owners only. A new handle moves the group's projects along.
+  owners only. A new username moves the group's projects along.
 - `PUT /api/groups/{handle}/members` — `{ handle, role }` (`owner` or
   `member`) adds a user or changes their role, and answers the members;
   owners only. The last owner stays one (409).
 - `DELETE /api/groups/{handle}/members/{user}` — owners take anyone out, and
   members can leave (204); the last owner stays (409).
-- `GET /api/handles?q=` — up to ten users and groups whose handle or name
+- `GET /api/handles?q=` — up to ten users and groups whose username or name
   starts with `q`, as `{ handles: [{ kind, handle, displayName, deactivated }]
   }`, for member pickers.
-- `GET /api/handles/{handle}` — the user or group behind a handle; 404 when
+- `GET /api/handles/{handle}` — the user or group behind a username; 404 when
   nobody has it.
 - `/mcp` — the MCP server, with the same project ids and the same roles and
   visibility as the HTTP routes. An old address is refused with a message
@@ -282,11 +282,11 @@ the server runs.
 
 | Action                                   | Does                                                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------- |
-| `list`                                   | Print every account: handle, display name and flags (admin, guest, deactivated), tab-separated. |
-| `add <handle> [--name NAME] [--admin]`   | Create an account (the name defaults to the handle) and print a sign-in link for it. |
-| `sign-in-link <handle>`                  | Print a one-time sign-in link (`/sign-in#<token>`, valid for 24 hours).    |
-| `deactivate <handle>`                    | Deactivate an account: its sessions, access tokens and links stop working. |
-| `reactivate <handle>`                    | Let a deactivated account sign in again.                                    |
+| `list`                                   | Print every account: username, display name and flags (admin, guest, deactivated), tab-separated. |
+| `add <username> [--name NAME] [--admin]`   | Create an account (the name defaults to the username) and print a sign-in link for it. |
+| `sign-in-link <username>`                  | Print a one-time sign-in link (`/sign-in#<token>`, valid for 24 hours).    |
+| `deactivate <username>`                    | Deactivate an account: its sessions, access tokens and links stop working. |
+| `reactivate <username>`                    | Let a deactivated account sign in again.                                    |
 
 A link is printed on stdout as a path, to be opened on the server's address;
 the explanation goes to stderr.

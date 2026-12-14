@@ -247,26 +247,26 @@ pub enum AccountError {
     /// The handle is not lowercase letters and digits in runs joined by
     /// single hyphens, or too long.
     #[error(
-        "`{0}` is not a valid handle: use up to 39 lowercase letters and digits, in runs joined by single hyphens"
+        "`{0}` is not a valid username: use up to 39 lowercase letters and digits, in runs joined by single hyphens"
     )]
     InvalidHandle(String),
     /// The handle collides with a route or a mode.
-    #[error("the handle `{0}` is reserved")]
+    #[error("the username `{0}` is reserved")]
     Reserved(String),
-    /// Another account has the handle.
-    #[error("the handle `{0}` is taken")]
+    /// Another account has the username.
+    #[error("the username `{0}` is taken")]
     Taken(String),
     /// A display name or token name was blank.
     #[error("the name must not be blank")]
     BlankName,
-    /// No account has the handle.
-    #[error("no account has the handle `{0}`")]
+    /// No account has the username.
+    #[error("no account has the username `{0}`")]
     UnknownUser(String),
-    /// No group has the handle.
-    #[error("no group has the handle `{0}`")]
+    /// No group has the username.
+    #[error("no group has the username `{0}`")]
     UnknownGroup(String),
-    /// Neither a user nor a group has the handle.
-    #[error("no user or group has the handle `{0}`")]
+    /// Neither a user nor a group has the username.
+    #[error("no user or group has the username `{0}`")]
     UnknownHandle(String),
     /// The change would leave a group without an owner.
     #[error("a group needs at least one owner: make someone else an owner first")]

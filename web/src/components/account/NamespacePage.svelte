@@ -79,7 +79,7 @@
         <EmptyState
           icon={builtin("user-x")}
           title="Nobody here"
-          description={`No user or group has the handle "${namespace}".`}
+          description={`No user or group has the username "${namespace}".`}
         >
           {#snippet actions()}
             <a href={resolve("/projects")} class="btn btn-primary">

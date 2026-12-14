@@ -60,7 +60,7 @@
           </p>
           <form class="flex flex-col gap-3" onsubmit={submit}>
             <label class="form-control">
-              <span class="label-text text-sm mb-1">Handle</span>
+              <span class="label-text text-sm mb-1">Username</span>
               <input
                 class="input w-full font-mono"
                 bind:value={handle}
@@ -72,7 +72,7 @@
               />
               <span class="text-xs text-base-content/60 mt-1">
                 Lowercase letters and digits, joined by single hyphens. Your
-                projects live at /projects/&lt;handle&gt;/….
+                projects live at /projects/&lt;username&gt;/….
               </span>
             </label>
             <label class="form-control">
