@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: share projects with people and groups, and follow renamed projects
+- **cli**: add groups, project members and private, internal or public projects
 - **web**: show who you are, with access tokens, user admin, setup and sign-in pages
 - **cli**: add accounts to the web server, with guests, MCP access tokens and an admin
 - **web**: restore deleted projects from the trash on the projects page
