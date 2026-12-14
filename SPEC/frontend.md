@@ -430,10 +430,11 @@ after `node:fs/promises`) is the only thing pages use; the id-based
 `ProjectStore` beneath it is an implementation detail.
 
 A project's id is its address, `<namespace>/<slug>` (`vfs/projectId`), and
-every project page lives under `/projects/<namespace>/<slug>/…`. There are no
-owners yet, so every project is in `local`
-(`/projects/local/drone/modeling`). Ids saved before namespaces existed are
-read as `local/<slug>`.
+every project page lives under `/projects/<namespace>/<slug>/…`. In database
+mode a project is created in its creator's namespace, their account's handle
+(`/projects/ada/drone/modeling`); browser-only and folder mode keep every
+project in `local` (`/projects/local/drone/modeling`). Ids saved before
+namespaces existed are read as `local/<slug>`.
 
 At start-up the app asks `GET /api/instance` which mode it runs in. No answer
 (a static build, the Vite dev server, Storybook) means browser-only mode.
@@ -479,6 +480,31 @@ cancelled rather than flushed so they cannot clobber the remote edit) —
 skipped while a modal, canvas gesture, or auto-layout is in flight and
 retried on the next poll; a version that disappears means the project was
 deleted, which toasts and returns to the project list.
+
+Every request that changes something also sends `x-rhizome-csrf`, which the
+server requires (`collab/identity.ts`).
+
+**Accounts** (database mode, proposal 0007; `account/`). When
+`/api/instance` lists the `accounts` feature, the app reads `GET /api/me` at
+start-up and keeps the account in shared state
+(`account/accountState.svelte.ts`); it reads it again after the first save,
+since a visitor's first change makes their guest account. Creating a project
+makes sure there is an account first (`PATCH /api/me` with `{}`) and creates
+the project in its handle's namespace. The lock badge shows the account's
+display name, and renaming there renames the account. The navbar's account
+menu shows the name, `@handle` and badges (`admin`, `guest`, `deactivated`,
+`AccountName`), with links to the access tokens page and, for admins, the
+users page, and Sign out for accounts that are not guests. The account pages:
+
+- `/settings/tokens`: create an access token (name, read or read and write,
+  expiry), shown once with a Copy button; list the tokens with their last use
+  and expiry; revoke one.
+- `/admin/users`: every account with its badges; deactivate (after a
+  confirmation) or reactivate any but your own.
+- `/setup#<token>`: the first admin's handle and display name, from the
+  one-time link the server prints to its log.
+- `/sign-in#<token>`: signs the browser in with a one-time link from
+  `rhizome users sign-in-link`.
 
 The server does not invent a container format for that payload: it expands a
 project into a **directory of ordinary files** — `main.hcl`, `views/*.hcl`,

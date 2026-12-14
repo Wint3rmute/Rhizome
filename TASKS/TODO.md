@@ -98,35 +98,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.3 Accounts, sessions, guests and access tokens
-
-Proposal 0007, section "Accounts and sessions".
-
-1. Users (handle, display name, optional email, admin, guest,
-   `deactivated_at`), identities, server-side sessions (`rhizome_session`
-   cookie, hashed token, 30 days sliding expiry) and the `x-rhizome-csrf`
-   header on mutating requests.
-2. Guests: an account is created silently on the first edit, creation or
-   comment of a visitor without a session.
-3. User namespaces: projects are created in the creator's namespace and
-   served at `/projects/<handle>/<slug>`; reserved handles (`local`, `new`,
-   `settings`, `admin`).
-4. Personal access tokens (`rhz_pat_…`, `read` or `write`, hashed). MCP in
-   database mode: token edits are credited to the owner, marked as agent
-   edits with the client name from `initialize`; no token means read-only;
-   the hardcoded `AI` user goes away.
-5. Deactivation (sign-in refused, sessions and tokens revoked, "deactivated"
-   badge wherever the name shows) and reactivation.
-6. The first admin: a one-time setup link printed to the log on first start
-   while no admin exists, plus `rhizome users add --admin`.
-
-**Done when:** a fresh database-mode instance works with no configuration
-(visitors edit as guests), the setup link creates the first admin, MCP writes
-need a token and are credited to its owner, and `just test`, `just lint` and
-`just build` pass.
-
----
-
 ## Task — 0007.4 Groups, namespaces and permissions
 
 Proposal 0007, sections "Groups and namespaces", "Permissions" and "A default
