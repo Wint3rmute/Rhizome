@@ -88,9 +88,6 @@ const TrailSchema = z.object({
   next: z.number().nullable(),
 });
 
-/** A page of the audit trail, newest first. */
-export type TrailPage = z.infer<typeof TrailSchema>;
-
 /** Which page to read: everything older than `before`, `limit` at a time. */
 export interface PageQuery {
   before?: number | null;
