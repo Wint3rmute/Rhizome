@@ -52,7 +52,7 @@
     "zod": "^4.4.3"
   },
   "overrides": {
-    "dompurify": "^3.5.1",
+    "dompurify": "$dompurify",
     "postcss-selector-parser": "7.1.6"
   },
   "devDependencies": {
