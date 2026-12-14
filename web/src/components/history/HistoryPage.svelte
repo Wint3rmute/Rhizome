@@ -56,6 +56,11 @@
 
   let edits = $derived(role === "editor" || role === "owner");
   let owns = $derived(role === "owner");
+
+  /** Whether a revision's ⋯ menu would hold anything at all. */
+  function hasMenu(revision: number): boolean {
+    return revision !== head || baselines.length > 0 || edits;
+  }
   let groups = $derived(groupRevisions(revisions));
   let head = $derived(revisions[0]?.number ?? null);
 
@@ -285,6 +290,13 @@
               <Icon icon={baselineIcon} class="h-4 w-4" />
               Baseline the latest
             </button>
+          {:else if !edits}
+            <span
+              class="text-sm text-base-content/60"
+              data-testid="baseline-viewer-note"
+            >
+              Only editors can create baselines
+            </span>
           {/if}
         </div>
         {#if baselines.length === 0}
@@ -423,66 +435,68 @@
                             View
                           </a>
                         {/if}
-                        <div class="dropdown dropdown-end">
-                          <div
-                            tabindex="0"
-                            role="button"
-                            class="btn btn-ghost btn-xs btn-square"
-                            aria-label={`More for revision ${String(revision.number)}`}
-                          >
-                            <Icon icon={moreIcon} class="h-4 w-4" />
+                        {#if hasMenu(revision.number)}
+                          <div class="dropdown dropdown-end">
+                            <div
+                              tabindex="0"
+                              role="button"
+                              class="btn btn-ghost btn-xs btn-square"
+                              aria-label={`More for revision ${String(revision.number)}`}
+                            >
+                              <Icon icon={moreIcon} class="h-4 w-4" />
+                            </div>
+                            <ul
+                              tabindex="-1"
+                              class="dropdown-content menu menu-sm bg-base-100 rounded-box z-10 w-60 p-1 shadow"
+                              data-testid="revision-menu"
+                            >
+                              {#if revision.number !== head}
+                                <li>
+                                  <a
+                                    href={compareHref({
+                                      kind: "revision",
+                                      revision: revision.number,
+                                    })}
+                                  >
+                                    Compare with latest
+                                  </a>
+                                </li>
+                              {/if}
+                              {#each baselines as baseline (baseline.slug)}
+                                <li>
+                                  <a
+                                    href={compareHref(
+                                      { kind: "baseline", slug: baseline.slug },
+                                      shownPin(revision.number),
+                                    )}
+                                  >
+                                    Compare with {baseline.name}
+                                  </a>
+                                </li>
+                              {/each}
+                              {#if edits && revision.number !== head}
+                                <li>
+                                  <button
+                                    disabled={busy}
+                                    onclick={() => void restore(revision)}
+                                  >
+                                    Restore this revision
+                                  </button>
+                                </li>
+                              {/if}
+                              {#if edits}
+                                <li>
+                                  <button
+                                    onclick={() =>
+                                      openBaselineForm(revision.number)}
+                                  >
+                                    Create a baseline here
+                                  </button>
+                                </li>
+                              {/if}
+                            </ul>
                           </div>
-                          <ul
-                            tabindex="-1"
-                            class="dropdown-content menu menu-sm bg-base-100 rounded-box z-10 w-60 p-1 shadow"
-                            data-testid="revision-menu"
-                          >
-                            {#if revision.number !== head}
-                              <li>
-                                <a
-                                  href={compareHref({
-                                    kind: "revision",
-                                    revision: revision.number,
-                                  })}
-                                >
-                                  Compare with latest
-                                </a>
-                              </li>
-                            {/if}
-                            {#each baselines as baseline (baseline.slug)}
-                              <li>
-                                <a
-                                  href={compareHref(
-                                    { kind: "baseline", slug: baseline.slug },
-                                    shownPin(revision.number),
-                                  )}
-                                >
-                                  Compare with {baseline.name}
-                                </a>
-                              </li>
-                            {/each}
-                            {#if edits && revision.number !== head}
-                              <li>
-                                <button
-                                  disabled={busy}
-                                  onclick={() => void restore(revision)}
-                                >
-                                  Restore this revision
-                                </button>
-                              </li>
-                            {/if}
-                            {#if edits}
-                              <li>
-                                <button
-                                  onclick={() =>
-                                    openBaselineForm(revision.number)}
-                                >
-                                  Create a baseline here
-                                </button>
-                              </li>
-                            {/if}
-                          </ul>
-                        </div>
+                        {/if}
                       </div>
                     </li>
                   {/each}
