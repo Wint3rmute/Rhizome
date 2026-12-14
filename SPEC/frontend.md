@@ -524,7 +524,8 @@ handle a username, for users and groups alike. The sharing pages:
   and groups it grants a role to (add by username with suggestions, change a
   role, remove), and moving it to your namespace or a group you own. Anyone
   but an owner sees the visibility, disabled, and why.
-- `/groups`: your groups, and a form that creates one.
+- `/groups`: your groups, and for admins a form that creates one (only
+  admins create groups).
 - `/groups/<username>`: the group's name and username (owners rename both), the
   default role its members get on its projects, and its members (owners
   add, promote and remove them; anyone may leave).

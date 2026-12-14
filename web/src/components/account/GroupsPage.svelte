@@ -3,18 +3,28 @@
   import { resolve } from "$app/paths";
   import { toastState } from "../../ToastState.svelte";
   import { SharingClient, type Group } from "../../account/sharing";
+  import { getAccount } from "../../account/accountState.svelte";
 
-  // `/groups` (database mode): the groups you are in, and a form that
-  // creates one. Groups share the handle namespace with users and own
-  // projects at `/projects/<group>/<slug>`.
+  // `/groups` (database mode): the groups you are in and, for admins, a
+  // form that creates one (only admins create groups). Groups share the
+  // username namespace with users and own projects at
+  // `/projects/<group>/<slug>`.
   interface Props {
     /** Talks to the server; a fresh client by default. */
     client?: SharingClient;
     /** The groups shown first. Absent: read from the server. */
     groups?: Group[] | null;
+    /** Whether the caller is an admin. Absent: the signed-in account's. */
+    isAdmin?: boolean;
   }
 
-  let { client = new SharingClient(), groups = null }: Props = $props();
+  let {
+    client = new SharingClient(),
+    groups = null,
+    isAdmin = undefined,
+  }: Props = $props();
+
+  let admin = $derived(isAdmin ?? getAccount()?.isAdmin === true);
 
   // svelte-ignore state_referenced_locally
   let list = $state<Group[]>(groups ?? []);
@@ -104,33 +114,42 @@
       </ul>
     {/if}
 
-    <form
-      class="card bg-base-200 p-4 flex flex-col sm:flex-row sm:items-end gap-3"
-      onsubmit={create}
-      data-testid="new-group-form"
-    >
-      <label class="form-control">
-        <span class="label-text text-sm mb-1">Username</span>
-        <input
-          class="input input-sm w-full font-mono"
-          bind:value={handle}
-          placeholder="drone-team"
-          required
-          maxlength="39"
-        />
-      </label>
-      <label class="form-control flex-1">
-        <span class="label-text text-sm mb-1">Display name</span>
-        <input
-          class="input input-sm w-full"
-          bind:value={displayName}
-          placeholder="Drone team"
-          maxlength="100"
-        />
-      </label>
-      <button class="btn btn-primary btn-sm" type="submit" disabled={busy}>
-        Create group
-      </button>
-    </form>
+    {#if admin}
+      <form
+        class="card bg-base-200 p-4 flex flex-col sm:flex-row sm:items-end gap-3"
+        onsubmit={create}
+        data-testid="new-group-form"
+      >
+        <label class="form-control">
+          <span class="label-text text-sm mb-1">Username</span>
+          <input
+            class="input input-sm w-full font-mono"
+            bind:value={handle}
+            placeholder="drone-team"
+            required
+            maxlength="39"
+          />
+        </label>
+        <label class="form-control flex-1">
+          <span class="label-text text-sm mb-1">Display name</span>
+          <input
+            class="input input-sm w-full"
+            bind:value={displayName}
+            placeholder="Drone team"
+            maxlength="100"
+          />
+        </label>
+        <button class="btn btn-primary btn-sm" type="submit" disabled={busy}>
+          Create group
+        </button>
+      </form>
+    {:else}
+      <p
+        class="text-sm text-base-content/60"
+        data-testid="admins-create-groups"
+      >
+        Only admins create groups. Ask one to make a group and add you to it.
+      </p>
+    {/if}
   </div>
 </div>

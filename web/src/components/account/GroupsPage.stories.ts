@@ -8,8 +8,8 @@ import {
   makeFakeSharingServer,
 } from "../../testing/fakeSharingServer";
 
-// `/groups` over a fake database-mode server: the groups you are in, and
-// the form that creates one.
+// `/groups` over a fake database-mode server: the groups you are in and,
+// for admins, the form that creates one.
 const ada = fakeAccount("ada", { displayName: "Ada Lovelace" });
 const grace = fakeAccount("grace", { displayName: "Grace Hopper" });
 
@@ -30,9 +30,10 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Groups you own and groups you are a member of. */
+/** An admin's view: groups they own or are in, and the form. */
 export const Groups: Story = {
   args: {
+    isAdmin: true,
     client: client([
       fakeGroup("drone-team", [{ user: ada, role: "owner" }], {
         displayName: "Drone team",
@@ -56,13 +57,15 @@ export const Groups: Story = {
   },
 };
 
-/** Not in any group yet. */
+/** Not an admin and in no group yet: no form, and who can make one. */
 export const NoGroups: Story = {
-  tags: ["no-vrt"],
-  args: { client: client([]) },
+  args: { client: client([]), isAdmin: false },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("no-groups")).toBeInTheDocument();
+    await expect(canvas.queryByTestId("new-group-form")).toBeNull();
     await expect(
-      await within(canvasElement).findByTestId("no-groups"),
+      canvas.getByTestId("admins-create-groups"),
     ).toBeInTheDocument();
   },
 };

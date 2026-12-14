@@ -15,8 +15,16 @@ async function signIn(
   rhizome: Rhizome,
   handle: string,
   name: string,
+  admin = false,
 ): Promise<void> {
-  await rhizome("users", "add", handle, "--name", name);
+  await rhizome(
+    "users",
+    "add",
+    handle,
+    "--name",
+    name,
+    ...(admin ? ["--admin"] : []),
+  );
   const link = (await rhizome("users", "sign-in-link", handle)).trim();
   await page.goto(link);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -74,15 +82,19 @@ test("a private project opens only to its members, and follows a rename", async 
   await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
 });
 
-test("a group owns the projects moved to it, and its members edit them", async ({
+test("an admin's group owns the projects moved to it, and its members edit them", async ({
   page,
   browser,
   baseURL,
   rhizome,
 }) => {
-  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  // Only admins create groups: Ada is one, Grace is not.
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
   const grace = await otherPerson(browser, baseURL ?? "");
   await signIn(grace, rhizome, "grace", "Grace Hopper");
+  await grace.goto("/groups");
+  await expect(grace.getByTestId("admins-create-groups")).toBeVisible();
+  await expect(grace.getByTestId("new-group-form")).toHaveCount(0);
 
   // Ada makes a group and adds Grace to it.
   await page.goto("/groups");

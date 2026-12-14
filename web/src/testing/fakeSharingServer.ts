@@ -316,6 +316,9 @@ export function makeFakeSharingServer(seed: {
       });
     }
     if (path === "/api/groups" && method === "POST") {
+      if (!server.me.isAdmin) {
+        return refuse(403, "only admins can create groups");
+      }
       const handle = String(body.handle);
       if (handleOf(handle) !== null) {
         return refuse(409, `the username \`${handle}\` is taken`);

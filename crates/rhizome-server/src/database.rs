@@ -1856,6 +1856,34 @@ system "demo" {
         store.accounts.user(user_id(name)).await.unwrap().unwrap()
     }
 
+    /// The group `crew`, made by carol (only admins create groups) and
+    /// handed to alice as its only owner.
+    async fn crew_owned_by_alice(store: &DatabaseStore) -> crate::accounts::Group {
+        let carol = user(store, "carol").await;
+        let crew = store
+            .accounts
+            .create_group(&carol, "crew", "Crew")
+            .await
+            .unwrap();
+        store
+            .accounts
+            .set_group_member(
+                &crew,
+                &user(store, "alice").await,
+                crate::access::GroupRole::Owner,
+            )
+            .await
+            .unwrap();
+        assert!(
+            store
+                .accounts
+                .remove_group_member(&crew, &carol)
+                .await
+                .unwrap()
+        );
+        crew
+    }
+
     /// The content of `path` in `project`'s head.
     async fn content(store: &DatabaseStore, project: &ProjectAddress, path: &str) -> String {
         store
@@ -2726,11 +2754,7 @@ system "demo" {
     #[tokio::test]
     async fn groups_own_projects_and_share_them_with_their_members() {
         let store = store_with_drone().await;
-        let crew = store
-            .accounts
-            .create_group(&user(&store, "alice").await, "crew", "Crew")
-            .await
-            .unwrap();
+        let crew = crew_owned_by_alice(&store).await;
         store
             .accounts
             .set_group_member(
@@ -2793,11 +2817,7 @@ system "demo" {
     async fn renamed_and_moved_projects_redirect_from_their_old_addresses() {
         let store = store_with_drone().await;
         let alice = actor("alice", None);
-        store
-            .accounts
-            .create_group(&user(&store, "alice").await, "crew", "Crew")
-            .await
-            .unwrap();
+        crew_owned_by_alice(&store).await;
         let quad = at("quad");
         store
             .rename_project(&drone(), &tab("alice"), "quad")

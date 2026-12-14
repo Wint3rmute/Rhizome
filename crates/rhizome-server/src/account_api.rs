@@ -62,6 +62,7 @@ pub(crate) fn account_error_response(err: &AccountError) -> Response {
         | AccountError::Reserved(_)
         | AccountError::BlankName
         | AccountError::InvalidDefaultRole => refusal(StatusCode::BAD_REQUEST, err.to_string()),
+        AccountError::AdminsOnly => refusal(StatusCode::FORBIDDEN, err.to_string()),
         AccountError::Taken(_) | AccountError::LastOwner => {
             refusal(StatusCode::CONFLICT, err.to_string())
         }
