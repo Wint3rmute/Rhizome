@@ -56,6 +56,12 @@ jobs:
           mkdir -p target/coverage
           cp coverage-result target/coverage/lcov.info
 
+      # The schema diagram (SPEC/schema.png) must match the migrations: the
+      # `db-diagram` task regenerates it from a scratch database and, with
+      # --check, fails when the rendered pixels differ (ImageMagick compare).
+      # Refresh it with `just db-diagram`.
+      - run: nix run .#db-diagram -- --check
+
       # Raw lcov report kept for humans who want the data outside the log.
       - uses: actions/upload-artifact@v7
         with:
@@ -95,20 +101,6 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#sqlx-prepare -- --check
-
-  # The schema diagram (SPEC/schema.png) must match the migrations: the
-  # `db-diagram` task regenerates it from a scratch database and, with --check,
-  # fails when the rendered pixels differ (ImageMagick compare). Refresh it with `just db-diagram`.
-  db-diagram:
-    name: db schema diagram
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
-        with:
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      - run: nix run .#db-diagram -- --check
 
   # The production server (`.#rhizome-server`) is built once per run, by the
   # `build` job in app.yml, which hands it to `e2e` as an artifact.
