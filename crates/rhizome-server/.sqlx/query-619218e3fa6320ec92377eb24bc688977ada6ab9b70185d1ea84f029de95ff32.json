@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM baselines WHERE project_id = ? AND slug = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "619218e3fa6320ec92377eb24bc688977ada6ab9b70185d1ea84f029de95ff32"
+}

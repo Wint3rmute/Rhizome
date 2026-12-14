@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO baselines (project_id, slug, name, description, revision, author_id, created_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "33568d29843f9934625f14e221009f8f877e5a64742d758c14a0e21c80b11048"
+}

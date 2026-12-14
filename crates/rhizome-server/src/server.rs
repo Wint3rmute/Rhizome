@@ -30,14 +30,17 @@ use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
 use crate::assets::StaticAssets;
 use crate::database::DatabaseStore;
+use crate::history::At;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
 use crate::store::{
-    FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSummary,
-    ReleaseOutcome, Store,
+    FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSnapshot,
+    ProjectSummary, ReleaseOutcome, Store,
 };
-use crate::{account_api, activity_api, ard, events, group_api, llms, sentry, storage};
+use crate::{
+    account_api, activity_api, ard, events, group_api, history_api, llms, sentry, storage,
+};
 
 /// Shared axum state: where projects live and where browser errors go.
 #[derive(Clone)]
@@ -143,6 +146,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             get(read_project_files).put(write_project_files),
         )
         .route("/api/projects/{namespace}/{slug}/state", get(project_state))
+        .merge(history_api::routes())
         .route(
             "/api/projects/{namespace}/{slug}/activity",
             get(activity_api::project_activity),
@@ -459,7 +463,9 @@ pub(crate) async fn unreadable_response(
 pub(crate) fn manage_error_response(err: ManageError) -> Response {
     match err {
         ManageError::Unknown(_) => error_response(StatusCode::NOT_FOUND, "unknown project"),
-        ManageError::UnknownHandle(_) => message_response(StatusCode::NOT_FOUND, err.to_string()),
+        ManageError::UnknownHandle(_) | ManageError::Missing(_) => {
+            message_response(StatusCode::NOT_FOUND, err.to_string())
+        }
         ManageError::Forbidden(message) => message_response(StatusCode::FORBIDDEN, message),
         ManageError::Invalid(message) => message_response(StatusCode::BAD_REQUEST, message),
         ManageError::Exists(ref taken) => (
@@ -479,7 +485,7 @@ pub(crate) fn manage_error_response(err: ManageError) -> Response {
             .into_response(),
         ManageError::Unsupported => message_response(
             StatusCode::NOT_FOUND,
-            "folder mode has no accounts, members or visibility",
+            "folder mode has no accounts, members, visibility or history",
         ),
         ManageError::Io(err) => {
             tracing::error!(?err, "failed to manage a project");
@@ -608,35 +614,50 @@ async fn read_project_files(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
     caller: Option<Extension<Caller>>,
+    Query(query): Query<history_api::StateQuery>,
 ) -> Response {
     let address = address_of(path);
     let viewer = caller.and_then(|Extension(caller)| caller.actor());
+    let at = match query.at() {
+        Ok(at) => at,
+        Err(message) => return message_response(StatusCode::BAD_REQUEST, message),
+    };
+    if at != At::Head {
+        return history_api::past_files(&state, &address, viewer.as_ref(), &at).await;
+    }
     match state.store.read_project(&address, viewer.as_ref()).await {
-        Ok(snapshot) => {
-            let files: Vec<Value> = snapshot
-                .files
-                .iter()
-                .map(|file| {
-                    let mut entry = Map::new();
-                    entry.insert("path".to_owned(), json!(file.path));
-                    if let Some(content) = &file.content {
-                        entry.insert("content".to_owned(), json!(content));
-                    }
-                    if let Some(updated_at) = &file.updated_at {
-                        entry.insert("updatedAt".to_owned(), json!(updated_at));
-                    }
-                    Value::Object(entry)
-                })
-                .collect();
-            Json(json!({
-                "project": project_json(&snapshot.summary),
-                "version": snapshot.version,
-                "files": files,
-            }))
-            .into_response()
-        }
+        Ok(snapshot) => Json(snapshot_json(&snapshot)).into_response(),
         Err(err) => unreadable_response(&state, &address, viewer.as_ref(), "/files", &err).await,
     }
+}
+
+/// A project's tree as `GET …/files` answers it: `project`, `version` (the
+/// head's) and `files`, each with its `path` and, for files, `content` and
+/// `updatedAt`.
+pub(crate) fn snapshot_json(snapshot: &ProjectSnapshot) -> Map<String, Value> {
+    let files: Vec<Value> = snapshot
+        .files
+        .iter()
+        .map(|file| {
+            let mut entry = Map::new();
+            entry.insert("path".to_owned(), json!(file.path));
+            if let Some(content) = &file.content {
+                entry.insert("content".to_owned(), json!(content));
+            }
+            if let Some(updated_at) = &file.updated_at {
+                entry.insert("updatedAt".to_owned(), json!(updated_at));
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    let mut body = Map::new();
+    body.insert(
+        "project".to_owned(),
+        Value::Object(project_json(&snapshot.summary)),
+    );
+    body.insert("version".to_owned(), json!(snapshot.version));
+    body.insert("files".to_owned(), Value::Array(files));
+    body
 }
 
 /// The JSON body of a request, or why it is refused: 415 when the request
@@ -2075,6 +2096,142 @@ mod tests {
         let tmp = data_dir_with_drone();
         let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone/activity").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    /// Saves `main.hcl` with `content` in `project` (created on the
+    /// first save) through `tab`.
+    async fn save_main(tab: &mut Tab, project: &str, content: &str) {
+        let saved = tab
+            .send(
+                "PUT",
+                &format!("{project}/files"),
+                Some(&json!({ "files": [{ "path": "main.hcl", "content": content }] })),
+            )
+            .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn history_lists_reads_and_restores_revisions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, app) = database_store_and_app(&tmp).await;
+        let mut ada = Tab::new(&app, "ada");
+        let handle = ada.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        save_main(&mut ada, &project, "one").await;
+        save_main(&mut ada, &project, "two").await;
+
+        let listed = ada.send("GET", &format!("{project}/revisions"), None).await;
+        assert_eq!(listed.status(), StatusCode::OK);
+        let listed = body_json(listed).await;
+        assert_eq!(listed["revisions"][0]["number"], json!(2));
+        assert_eq!(listed["revisions"][0]["author"]["handle"], json!(handle));
+        assert_eq!(listed["next"], json!(null));
+        let paged = ada
+            .send("GET", &format!("{project}/revisions?limit=1"), None)
+            .await;
+        assert_eq!(body_json(paged).await["next"], json!(2));
+        let one = ada
+            .send("GET", &format!("{project}/revisions/1"), None)
+            .await;
+        assert_eq!(body_json(one).await["number"], json!(1));
+        let none = ada
+            .send("GET", &format!("{project}/revisions/7"), None)
+            .await;
+        assert_eq!(none.status(), StatusCode::NOT_FOUND);
+
+        let past = ada
+            .send("GET", &format!("{project}/files?revision=1"), None)
+            .await;
+        assert_eq!(past.status(), StatusCode::OK);
+        let past = body_json(past).await;
+        assert_eq!(past["revision"], json!(1));
+        assert_eq!(past["version"], json!("2"));
+        assert_eq!(past["files"][0]["content"], json!("one"));
+        let both = ada
+            .send(
+                "GET",
+                &format!("{project}/files?revision=1&baseline=x"),
+                None,
+            )
+            .await;
+        assert_eq!(both.status(), StatusCode::BAD_REQUEST);
+
+        let restored = ada
+            .send("POST", &format!("{project}/revisions/1/restore"), None)
+            .await;
+        assert_eq!(restored.status(), StatusCode::OK);
+        assert_eq!(body_json(restored).await["version"], json!("3"));
+        let head = ada.send("GET", &format!("{project}/files"), None).await;
+        let head = body_json(head).await;
+        assert_eq!(head["files"][0]["content"], json!("one"));
+        assert_eq!(head.get("revision"), None);
+    }
+
+    #[tokio::test]
+    async fn baselines_are_created_read_and_deleted_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, app) = database_store_and_app(&tmp).await;
+        let mut ada = Tab::new(&app, "ada");
+        let handle = ada.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        save_main(&mut ada, &project, "one").await;
+        save_main(&mut ada, &project, "two").await;
+
+        let created = ada
+            .send(
+                "POST",
+                &format!("{project}/baselines"),
+                Some(&json!({ "name": "PDR", "description": "Preliminary", "revision": 1 })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created = body_json(created).await;
+        assert_eq!(created["slug"], json!("pdr"));
+        assert_eq!(created["revision"], json!(1));
+        let again = ada
+            .send(
+                "POST",
+                &format!("{project}/baselines"),
+                Some(&json!({ "name": "pdr" })),
+            )
+            .await;
+        assert_eq!(again.status(), StatusCode::CONFLICT);
+
+        let listed = ada.send("GET", &format!("{project}/baselines"), None).await;
+        assert_eq!(body_json(listed).await["baselines"], json!([created]));
+        let past = ada
+            .send("GET", &format!("{project}/files?baseline=pdr"), None)
+            .await;
+        let past = body_json(past).await;
+        assert_eq!(past["revision"], json!(1));
+        assert_eq!(past["baseline"]["name"], json!("PDR"));
+        assert_eq!(past["files"][0]["content"], json!("one"));
+
+        let deleted = ada
+            .send("DELETE", &format!("{project}/baselines/pdr"), None)
+            .await;
+        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+        let gone = ada
+            .send("GET", &format!("{project}/files?baseline=pdr"), None)
+            .await;
+        assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_history() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        for uri in [
+            "/api/projects/local/drone/revisions",
+            "/api/projects/local/drone/baselines",
+            "/api/projects/local/drone/files?revision=1",
+        ] {
+            let response = anonymous_get(&app, uri).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+        let head = anonymous_get(&app, "/api/projects/local/drone/files").await;
+        assert_eq!(head.status(), StatusCode::OK);
     }
 
     #[tokio::test]

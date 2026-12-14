@@ -28,6 +28,7 @@ use rhizome_core::Source;
 
 use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
+use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError, FileWriteResult,
@@ -203,6 +204,10 @@ pub enum ManageError {
     /// No user or group has the username.
     #[error("no user or group has the username `{0}`")]
     UnknownHandle(String),
+    /// No revision or baseline answers to what was asked for; carries
+    /// which.
+    #[error("{0}")]
+    Missing(String),
     /// The caller may not do this; carries why.
     #[error("{0}")]
     Forbidden(String),
@@ -221,8 +226,8 @@ pub enum ManageError {
         /// The display name of whoever holds the lock.
         holder: String,
     },
-    /// Folder mode has no accounts, members or visibility.
-    #[error("folder mode has no accounts")]
+    /// Folder mode has no accounts, members, visibility or history.
+    #[error("folder mode has no accounts or history")]
     Unsupported,
     /// The storage failed.
     #[error("{0}")]
@@ -382,6 +387,78 @@ pub trait Store: Send + Sync + fmt::Debug {
         _page: crate::events::Page,
     ) -> Result<crate::events::Activity, ProjectError> {
         Err(ProjectError::Unknown(project.to_string()))
+    }
+
+    /// A page of the project's revisions, newest first: those numbered
+    /// below `page.before`. Folder mode keeps no history.
+    async fn revisions(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+        _page: RevisionPage,
+    ) -> Result<Vec<RevisionInfo>, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// One revision of the project.
+    async fn revision(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+        _number: i64,
+    ) -> Result<RevisionInfo, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// The project's whole tree as it was at `at`.
+    async fn read_project_at(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+        _at: &At,
+    ) -> Result<PastSnapshot, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Saves revision `number`'s content as a new revision; history is
+    /// never rewritten. Needs the Editor role and the lock, like a save.
+    /// Returns the new version.
+    async fn restore_revision(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _number: i64,
+    ) -> Result<String, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// The project's baselines, newest first.
+    async fn baselines(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<Vec<Baseline>, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Creates a baseline. Editors can.
+    async fn create_baseline(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _baseline: NewBaseline,
+    ) -> Result<Baseline, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Deletes the baseline with `slug`. Only the project's owners can.
+    async fn delete_baseline(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _slug: &str,
+    ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
     }
 
     /// Changes who may see the project. Only its owners can.

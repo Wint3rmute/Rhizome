@@ -127,6 +127,7 @@ mod tests {
             tables,
             [
                 "access_tokens",
+                "baselines",
                 "blobs",
                 "events",
                 "group_members",
