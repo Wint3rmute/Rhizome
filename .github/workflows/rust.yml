@@ -98,7 +98,7 @@ jobs:
 
   # The schema diagram (SPEC/schema.png) must match the migrations: the
   # `db-diagram` task regenerates it from a scratch database and, with --check,
-  # fails on any difference. Refresh it with `just db-diagram`.
+  # fails when the rendered pixels differ (ImageMagick compare). Refresh it with `just db-diagram`.
   db-diagram:
     name: db schema diagram
     runs-on: ubuntu-latest

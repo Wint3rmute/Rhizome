@@ -139,7 +139,7 @@ let
     "install-web" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld gcc coreutils bash ];
     "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ];
-    "db-diagram" = [ sqlx-cli tbls coreutils diffutils bash ];
+    "db-diagram" = [ sqlx-cli tbls imagemagick coreutils bash ];
     "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
@@ -348,7 +348,9 @@ let
         (cd crates/rhizome-server && DATABASE_URL="$dsn" sqlx database create && DATABASE_URL="$dsn" sqlx migrate run --source migrations)
         ${pkgs.tbls}/bin/tbls doc "$dsn" "$scratch/schema" -t png -f
         if [ "$check" -eq 1 ]; then
-          if ! cmp -s SPEC/schema.png "$scratch/schema/schema.png"; then
+          # Pixel comparison, not byte comparison: a re-encoded PNG with the
+          # same picture is not stale. Differing sizes make compare fail too.
+          if ! compare -metric AE -fuzz 1% SPEC/schema.png "$scratch/schema/schema.png" null: 2>/dev/null; then
             echo "SPEC/schema.png is stale. Run \`just db-diagram\` and commit the result." >&2
             exit 1
           fi
