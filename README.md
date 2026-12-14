@@ -76,7 +76,7 @@ sign-in links. MCP clients need a personal access token, made on the
 
 Projects are public by default. Their owners can make them internal (every
 signed-in account) or private, and give people or groups the Viewer, Editor
-or Owner role on the project's Sharing page. Groups (`/groups`) own projects
+or Owner role on the project's settings page. Groups (`/groups`) own projects
 together under `/projects/<group>/`. Renamed and moved projects keep
 answering at their old address.
 

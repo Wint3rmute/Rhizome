@@ -191,7 +191,7 @@
     data-testid="project-settings-page"
   >
     <div>
-      <h1 class="text-2xl font-semibold text-base-content">Sharing</h1>
+      <h1 class="text-2xl font-semibold text-base-content">Project settings</h1>
       <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
     </div>
     {#if loading}
