@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: say username instead of handle, and show the account menu as one panel
 - **web**: share projects with people and groups, and follow renamed projects
 - **cli**: add groups, project members and private, internal or public projects
 - **web**: show who you are, with access tokens, user admin, setup and sign-in pages
