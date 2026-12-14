@@ -234,7 +234,7 @@ fn session_id_of(context: &RequestContext<RoleServer>) -> Option<String> {
 fn parse_project(project: &str) -> Result<ProjectAddress, String> {
     ProjectAddress::parse(project).ok_or_else(|| {
         format!(
-            "unknown project `{project}`: project ids look like `local/<slug>`, as fetch_projects lists them"
+            "unknown project `{project}`: project ids look like `<namespace>/<slug>`, as fetch_projects lists them"
         )
     })
 }
@@ -994,7 +994,8 @@ impl RhizomeMcp {
             None => 1,
         };
 
-        let mut projects = match self.store.list_projects().await {
+        let viewer = self.holder.actor.as_ref();
+        let mut projects = match self.store.list_projects(viewer).await {
             Ok(projects) => projects,
             Err(err) => {
                 tracing::error!(?err, "fetch_projects: failed to list projects");
@@ -1022,7 +1023,11 @@ impl RhizomeMcp {
         // staleness without another call. One walk per listed project.
         let mut page_projects = Vec::new();
         for summary in projects.get(start..end).unwrap_or_default() {
-            let version = self.store.project_version(&summary.address).await.ok();
+            let version = self
+                .store
+                .project_version(&summary.address, viewer)
+                .await
+                .ok();
             let mut entry = serde_json::Map::new();
             entry.insert("id".to_owned(), json!(summary.address.to_string()));
             entry.insert("name".to_owned(), json!(summary.name));
@@ -1069,9 +1074,10 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return Ok(tool_error(message)),
         };
-        let entries = match self.store.project_entries(&address).await {
+        let viewer = self.holder.actor.as_ref();
+        let entries = match self.store.project_entries(&address, viewer).await {
             Ok(Some(entries)) => entries,
-            Ok(None) => return Ok(tool_error(format!("unknown project `{project}`"))),
+            Ok(None) => return Ok(self.unknown_project(&address, &project).await),
             Err(err) => {
                 tracing::error!(?err, "list_files: failed to read project");
                 return Ok(tool_error("failed to read project"));
@@ -1099,10 +1105,10 @@ impl RhizomeMcp {
         // The project version rides along so an AI loop sees staleness
         // without another call. Computed separately: entries and versions
         // come from different helpers with no shared snapshot to reuse.
-        let version = match self.store.project_version(&address).await {
+        let version = match self.store.project_version(&address, viewer).await {
             Ok(version) => version,
             Err(storage::ProjectError::Unknown(_)) => {
-                return Ok(tool_error(format!("unknown project `{project}`")));
+                return Ok(self.unknown_project(&address, &project).await);
             }
             Err(err) => {
                 tracing::error!(?err, "list_files: failed to version project");
@@ -1151,12 +1157,17 @@ impl RhizomeMcp {
 
         let content = match self
             .store
-            .read_file(&address, &path, READ_FILE_MAX_BYTES)
+            .read_file(
+                &address,
+                self.holder.actor.as_ref(),
+                &path,
+                READ_FILE_MAX_BYTES,
+            )
             .await
         {
             Ok(content) => content,
             Err(storage::ReadFileError::Unknown(_)) => {
-                return Ok(tool_error(format!("unknown project `{project}`")));
+                return Ok(self.unknown_project(&address, &project).await);
             }
             Err(storage::ReadFileError::Refused(message)) => return Ok(tool_error(message)),
             Err(storage::ReadFileError::Io(err)) => {
@@ -1195,15 +1206,16 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return Ok(tool_error(message)),
         };
-        let sources = match self.store.project_sources(&address).await {
+        let viewer = self.holder.actor.as_ref();
+        let sources = match self.store.project_sources(&address, viewer).await {
             Ok(Some(sources)) => sources,
-            Ok(None) => return Ok(tool_error(format!("unknown project `{project}`"))),
+            Ok(None) => return Ok(self.unknown_project(&address, &project).await),
             Err(err) => {
                 tracing::error!(?err, "check_project: failed to read project");
                 return Ok(tool_error("failed to read project"));
             }
         };
-        let version = match self.store.project_version(&address).await {
+        let version = match self.store.project_version(&address, viewer).await {
             Ok(version) => version,
             Err(err) => {
                 tracing::error!(?err, "check_project: failed to version project");
@@ -1763,7 +1775,7 @@ impl RhizomeMcp {
             destructive_hint = false,
             idempotent_hint = true
         ),
-        description = "Create a new empty Rhizome project with the same seed as the web editor's \"new project\" (`main.hcl` holding a `main` system, plus an empty `docs/`). `project` is the new id, `local/<slug>` (slug: lowercase letters and digits joined by single hyphens). A taken id is refused. Returns `project`, `version` and `lockedBy`; then use `create_file` / the ModelOp tools. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+        description = "Create an empty Rhizome project (`main.hcl` holding a `main` system, plus an empty `docs/`), like the web editor's. `project` is the new id, `<namespace>/<slug>`: your handle or a group you own (`local` in folder mode), slug in lowercase letters and digits joined by single hyphens. A taken id is refused. Returns `project`, `version` and `lockedBy`; then use `create_file` / the ModelOp tools. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn create_project(
         &self,
@@ -1778,7 +1790,7 @@ impl RhizomeMcp {
             Ok(version) => version,
             Err(storage::CreateProjectError::InvalidId(_)) => {
                 return Ok(tool_error(format!(
-                    "`{project}` is not a valid project id: use `local/<slug>`, the slug in lowercase letters and digits joined by single hyphens"
+                    "`{project}` is not a valid project id: use `<namespace>/<slug>`, the slug in lowercase letters and digits joined by single hyphens"
                 )));
             }
             Err(storage::CreateProjectError::Exists(_)) => {
@@ -1849,6 +1861,9 @@ impl RhizomeMcp {
             .await;
         let result = match written {
             Ok(result) => result,
+            Err(storage::FileWriteError::Unknown(_)) => {
+                return Ok(self.unknown_project(&address, &name).await);
+            }
             Err(err) => return Ok(file_write_error(&name, err, "create_file")),
         };
         let warnings: Vec<Value> = result.warnings.iter().map(diagnostic_json).collect();
@@ -1907,6 +1922,9 @@ impl RhizomeMcp {
             .await;
         let result = match written {
             Ok(result) => result,
+            Err(storage::FileWriteError::Unknown(_)) => {
+                return Ok(self.unknown_project(&address, &name).await);
+            }
             Err(err) => return Ok(file_write_error(&name, err, "edit_file")),
         };
         let warnings: Vec<Value> = result.warnings.iter().map(diagnostic_json).collect();
@@ -1926,6 +1944,26 @@ impl RhizomeMcp {
 }
 
 impl RhizomeMcp {
+    /// The tool error for a project this call cannot find at `address`
+    /// (written `project`): where it went when it was renamed or moved and
+    /// the caller can see it there, plain unknown otherwise.
+    async fn unknown_project(&self, address: &ProjectAddress, project: &str) -> CallToolResult {
+        match self
+            .store
+            .moved_to(address, self.holder.actor.as_ref())
+            .await
+        {
+            Ok(Some(moved)) => tool_error(format!(
+                "project `{project}` moved to `{moved}`: use `{moved}` from now on"
+            )),
+            Ok(None) => tool_error(format!("unknown project `{project}`")),
+            Err(err) => {
+                tracing::error!(?err, "failed to look up a moved project");
+                tool_error(format!("unknown project `{project}`"))
+            }
+        }
+    }
+
     /// Runs one structural op through the store's write path (`main.hcl`
     /// load, `mutate_to_hcl`, atomic write) as this call's holder.
     ///
@@ -1942,8 +1980,9 @@ impl RhizomeMcp {
         match self.store.mutate(&address, &self.holder, op).await {
             Ok(result) => mutation_success(&result),
             Err(storage::MutateProjectError::Unknown(_)) => {
-                tool_error(format!("unknown project `{project}`"))
+                self.unknown_project(&address, &project).await
             }
+            Err(storage::MutateProjectError::Forbidden(message)) => tool_error(message),
             Err(storage::MutateProjectError::Locked { holder }) => tool_error(format!(
                 "project `{project}` is locked by `{holder}`; retry after they release it"
             )),
@@ -2673,6 +2712,94 @@ mod tests {
         assert_eq!(actor.handle, "ada");
         assert_eq!(actor.client.as_deref(), Some("rhizome-test"));
         assert!(actor.token_id.is_some());
+    }
+
+    #[tokio::test]
+    async fn database_mode_tools_follow_visibility_and_roles() {
+        use crate::access::{Role, Visibility};
+        use crate::accounts::{Actor, Scope};
+        use crate::locks::Holder;
+        use crate::store::ProjectAddress;
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app, _read, _write) = database_with_tokens(&tmp).await;
+        let accounts = store.accounts().unwrap();
+        let ada = accounts.user_by_handle("ada").await.unwrap().unwrap();
+        let bob = accounts.create_user("bob", "Bob", false).await.unwrap();
+        let (bobs, _) = accounts
+            .create_token(&bob, "writer", Scope::Write, None)
+            .await
+            .unwrap();
+        let owner = Holder {
+            actor: Some(Actor {
+                user_id: ada.id,
+                handle: ada.handle.clone(),
+                session_id: None,
+                token_id: None,
+                client: None,
+            }),
+            ..Holder::new("ada-tab", "Ada")
+        };
+        let address = ProjectAddress::new("ada", "drone");
+        store.create_project(&address, &owner).await.unwrap();
+        let _ = store.release_lock(&address, &owner).await.unwrap();
+        store
+            .set_visibility(&address, &owner, Visibility::Private)
+            .await
+            .unwrap();
+        let read = json!({ "project": "ada/drone", "path": "main.hcl" });
+
+        // Nobody else sees a private project, signed in or not.
+        let bob_token = Some(bobs.as_str());
+        for token in [None, bob_token] {
+            let session = handshake_as(&app, token).await;
+            let listed = call_tool_as(&app, &session, token, "fetch_projects", json!({})).await;
+            let text = listed["result"]["content"][0]["text"].as_str().unwrap();
+            let listed: Value = serde_json::from_str(text).unwrap();
+            assert_eq!(listed["totalProjects"], json!(0), "{listed}");
+            let refused = call_tool_as(&app, &session, token, "read_file", read.clone()).await;
+            assert_eq!(tool_error_text(&refused), "unknown project `ada/drone`");
+        }
+
+        // A Viewer reads, but only Editors edit.
+        store
+            .set_member(&address, &owner, "bob", Role::Viewer)
+            .await
+            .unwrap();
+        let session = handshake_as(&app, bob_token).await;
+        let allowed = call_tool_as(&app, &session, bob_token, "read_file", read.clone()).await;
+        assert_ne!(allowed["result"]["isError"], json!(true), "{allowed}");
+        let edit = call_tool_as(
+            &app,
+            &session,
+            bob_token,
+            "add_system",
+            json!({ "project": "ada/drone", "label": "rover" }),
+        )
+        .await;
+        assert!(tool_error_text(&edit).contains("Editor role"));
+        let file = call_tool_as(
+            &app,
+            &session,
+            bob_token,
+            "create_file",
+            json!({ "project": "ada/drone", "path": "docs/q.md", "content": "# Q\n" }),
+        )
+        .await;
+        assert!(tool_error_text(&file).contains("Editor role"));
+
+        // A renamed project tells those who see it where it went.
+        store
+            .rename_project(&address, &owner, "quad")
+            .await
+            .unwrap_or_else(|err| panic!("{err}"));
+        let moved = call_tool_as(&app, &session, bob_token, "read_file", read.clone()).await;
+        assert_eq!(
+            tool_error_text(&moved),
+            "project `ada/drone` moved to `ada/quad`: use `ada/quad` from now on"
+        );
+        let anonymous = handshake_as(&app, None).await;
+        let hidden = call_tool_as(&app, &anonymous, None, "read_file", read).await;
+        assert_eq!(tool_error_text(&hidden), "unknown project `ada/drone`");
     }
 
     fn write_drone_project(data_dir: &std::path::Path) {

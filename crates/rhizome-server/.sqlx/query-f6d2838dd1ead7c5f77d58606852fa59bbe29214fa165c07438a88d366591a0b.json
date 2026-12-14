@@ -1,0 +1,57 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.handle, u.display_name, m.role, u.deactivated_at IS NOT NULL AS \"deactivated: bool\"\n               FROM project_members m JOIN users u ON u.id = m.user_id\n               WHERE m.project_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "handle",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "role",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "project_members",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "deactivated: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f6d2838dd1ead7c5f77d58606852fa59bbe29214fa165c07438a88d366591a0b"
+}

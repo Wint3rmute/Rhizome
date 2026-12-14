@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (?, ?, ?, ?)\n             ON CONFLICT (group_id, user_id) DO UPDATE SET role = excluded.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f0884c989637c236f93d44756934db78da77e4e5527969c85b0f0331b19f64be"
+}

@@ -47,8 +47,14 @@ pub mod sessions;
 /// Accounts, sessions and access tokens for database mode (proposal 0007).
 pub mod accounts;
 
+/// Roles, visibility and the one rule for who may do what (proposal 0007).
+pub mod access;
+
 /// The account routes of the HTTP API (proposal 0007).
 pub(crate) mod account_api;
+
+/// The group and handle routes of the HTTP API (proposal 0007).
+pub(crate) mod group_api;
 
 /// Per-project edit locks: one in-memory holder per project (proposal 0004).
 pub mod locks;

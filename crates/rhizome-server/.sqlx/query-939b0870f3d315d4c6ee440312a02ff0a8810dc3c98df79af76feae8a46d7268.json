@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at\n             FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, namespace, slug",
+  "query": "SELECT id, handle, display_name, email, is_admin AS \"is_admin: bool\",\n                      is_guest AS \"is_guest: bool\", created_at, deactivated_at\n               FROM users\n               WHERE deactivated_at IS NULL\n                 AND (handle LIKE ?1 ESCAPE '\\' OR lower(display_name) LIKE ?1 ESCAPE '\\')\n               ORDER BY handle LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -9,102 +9,102 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "projects",
+            "table": "users",
             "name": "id"
           }
         }
       },
       {
-        "name": "namespace",
+        "name": "handle",
         "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "projects",
-            "name": "namespace"
+            "table": "users",
+            "name": "handle"
           }
         }
       },
       {
-        "name": "slug",
+        "name": "display_name",
         "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "projects",
-            "name": "slug"
+            "table": "users",
+            "name": "display_name"
           }
         }
       },
       {
-        "name": "name",
+        "name": "email",
         "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "projects",
-            "name": "name"
+            "table": "users",
+            "name": "email"
           }
         }
       },
       {
-        "name": "head_revision",
+        "name": "is_admin: bool",
         "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "projects",
-            "name": "head_revision"
+            "table": "users",
+            "name": "is_admin"
+          }
+        }
+      },
+      {
+        "name": "is_guest: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_guest"
           }
         }
       },
       {
         "name": "created_at",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "projects",
+            "table": "users",
             "name": "created_at"
           }
         }
       },
       {
-        "name": "updated_at",
-        "ordinal": 6,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "projects",
-            "name": "updated_at"
-          }
-        }
-      },
-      {
-        "name": "deleted_at",
+        "name": "deactivated_at",
         "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "projects",
-            "name": "deleted_at"
+            "table": "users",
+            "name": "deactivated_at"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 2
     },
     "nullable": [
       false,
       false,
       false,
-      false,
+      true,
       false,
       false,
       false,
       true
     ]
   },
-  "hash": "6b407e57b73f9931cef151020f751c914c41de934badc8672e91dabc6ae8eb43"
+  "hash": "939b0870f3d315d4c6ee440312a02ff0a8810dc3c98df79af76feae8a46d7268"
 }

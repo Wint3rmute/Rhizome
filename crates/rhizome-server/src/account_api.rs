@@ -18,7 +18,7 @@ use axum::{Extension, Json};
 use serde_json::{Value, json};
 
 use crate::accounts::{AccessToken, AccountError, Accounts, Scope, SetupError, User};
-use crate::server::{AppState, error_response, json_body};
+use crate::server::{AppState, error_response, json_body, manage_error_response};
 use crate::sessions::{self, Caller};
 
 /// Longest lifetime a new access token can be given, in days.
@@ -56,13 +56,18 @@ fn refusal(status: StatusCode, message: impl Into<String>) -> Response {
 }
 
 /// The answer for a failed account operation.
-fn account_error_response(err: &AccountError) -> Response {
+pub(crate) fn account_error_response(err: &AccountError) -> Response {
     match err {
-        AccountError::InvalidHandle(_) | AccountError::Reserved(_) | AccountError::BlankName => {
-            refusal(StatusCode::BAD_REQUEST, err.to_string())
+        AccountError::InvalidHandle(_)
+        | AccountError::Reserved(_)
+        | AccountError::BlankName
+        | AccountError::InvalidDefaultRole => refusal(StatusCode::BAD_REQUEST, err.to_string()),
+        AccountError::Taken(_) | AccountError::LastOwner => {
+            refusal(StatusCode::CONFLICT, err.to_string())
         }
-        AccountError::Taken(_) => refusal(StatusCode::CONFLICT, err.to_string()),
-        AccountError::UnknownUser(_) => refusal(StatusCode::NOT_FOUND, err.to_string()),
+        AccountError::UnknownUser(_)
+        | AccountError::UnknownGroup(_)
+        | AccountError::UnknownHandle(_) => refusal(StatusCode::NOT_FOUND, err.to_string()),
         AccountError::Database(_) | AccountError::Random(_) => {
             tracing::error!(%err, "account operation failed");
             error_response(
@@ -76,11 +81,11 @@ fn account_error_response(err: &AccountError) -> Response {
 /// Why a request is refused before it does anything: a status and a
 /// message, answered as `{ message }`.
 #[derive(Debug, Clone, Copy)]
-struct Refusal {
+pub(crate) struct Refusal {
     /// The status to answer with.
-    status: StatusCode,
+    pub(crate) status: StatusCode,
     /// Why.
-    message: &'static str,
+    pub(crate) message: &'static str,
 }
 
 impl IntoResponse for Refusal {
@@ -90,7 +95,7 @@ impl IntoResponse for Refusal {
 }
 
 /// The accounts, or 404 in folder mode, which has none.
-fn accounts_of(state: &AppState) -> Result<Accounts, Refusal> {
+pub(crate) fn accounts_of(state: &AppState) -> Result<Accounts, Refusal> {
     state.store.accounts().ok_or(Refusal {
         status: StatusCode::NOT_FOUND,
         message: "accounts exist only in database mode",
@@ -98,7 +103,7 @@ fn accounts_of(state: &AppState) -> Result<Accounts, Refusal> {
 }
 
 /// The caller's account, or 401 when the request has none.
-fn signed_in(caller: Option<&Caller>) -> Result<&User, Refusal> {
+pub(crate) fn signed_in(caller: Option<&Caller>) -> Result<&User, Refusal> {
     caller.and_then(Caller::user).ok_or(Refusal {
         status: StatusCode::UNAUTHORIZED,
         message: "this needs an account: sign in first",
@@ -126,12 +131,16 @@ fn me_json(caller: Option<&Caller>) -> Value {
 pub(crate) struct UpdateMeRequest {
     /// The new display name, if it changes.
     display_name: Option<String>,
+    /// The new handle, if it changes. Every project in the caller's
+    /// namespace moves along, and their old addresses redirect.
+    handle: Option<String>,
 }
 
-/// Handles `PATCH /api/me`: renames the caller's account. Like every
-/// mutating request it makes a guest account for a visitor without one, so
-/// `{}` is how the app gets an account before it creates a project in its
-/// namespace. Answers like `GET /api/me`.
+/// Handles `PATCH /api/me`: renames the caller's account (its display name,
+/// its handle or both). Like every mutating request it makes a guest
+/// account for a visitor without one, so `{}` is how the app gets an
+/// account before it creates a project in its namespace. Answers like
+/// `GET /api/me`.
 pub(crate) async fn update_me(
     State(state): State<AppState>,
     Extension(caller): Extension<Caller>,
@@ -149,15 +158,28 @@ pub(crate) async fn update_me(
         Ok(user) => user.clone(),
         Err(refused) => return refused.into_response(),
     };
-    let Some(name) = request.display_name else {
+    if request.display_name.is_none() && request.handle.is_none() {
         return Json(me_json(Some(&caller))).into_response();
+    }
+    if let Some(handle) = &request.handle
+        && let Err(err) = state
+            .store
+            .rename_namespace(&user.handle, handle, &caller.holder())
+            .await
+    {
+        return manage_error_response(err);
+    }
+    let renamed = match &request.display_name {
+        Some(name) => accounts.rename(user.id, name).await.map(Some),
+        None => accounts.user(user.id).await,
     };
-    match accounts.rename(user.id, &name).await {
-        Ok(user) => Json(json!({
+    match renamed {
+        Ok(Some(user)) => Json(json!({
             "user": user_json(&user),
             "displayName": user.display_name,
         }))
         .into_response(),
+        Ok(None) => account_error_response(&AccountError::UnknownUser(user.handle)),
         Err(err) => account_error_response(&err),
     }
 }
