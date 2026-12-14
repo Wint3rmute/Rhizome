@@ -81,6 +81,9 @@ Steps to reproduce:
 The new UI added in 0007.X tasks is not consistent with the rest of the
 application in terms of wayfinding and navigational transparency.
 
+Admin area definitely needs a separate page as well, with links to audit trail
+and group management.
+
 Notes from other agent:
 
 > Useful phrase for your description: "The interface provides persistent,
