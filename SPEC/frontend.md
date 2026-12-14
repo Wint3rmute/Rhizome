@@ -506,6 +506,36 @@ users page, and Sign out for accounts that are not guests. The account pages:
 - `/sign-in#<token>`: signs the browser in with a one-time link from
   `rhizome users sign-in-link`.
 
+**Sharing** (database mode, proposal 0007; `account/sharing.ts`). Every
+project entry carries the caller's `role` and the project's `visibility`.
+The projects list splits into Your projects (your handle's namespace), Your
+groups' projects and Other projects you can see, each row named
+`<namespace> / <name>` with the namespace linking to its page, a Private or
+Internal badge, and View only for a Viewer. Share, Rename and Delete show
+only on projects you own (`canManage`). The account menu links to your
+namespace page and to the groups pages. The sharing pages:
+
+- `/projects/<handle>`: a user's or group's projects that you can see; a
+  group's page links to its members.
+- `/projects/<namespace>/<slug>/settings` (Sharing, linked from Overview and
+  the list): who may see the project (private, internal, public), the users
+  and groups it grants a role to (add by handle with suggestions, change a
+  role, remove), and moving it to your namespace or a group you own. Anyone
+  but an owner sees the visibility, disabled, and why.
+- `/groups`: your groups, and a form that creates one.
+- `/groups/<handle>`: the group's name and handle (owners rename both), the
+  default role its members get on its projects, and its members (owners
+  add, promote and remove them; anyone may leave).
+
+A Viewer's editors stay read-only even while nobody holds the lock: the lock
+poll reads the caller's `role` from the state route, and the lock badge
+shows an eye and "View only". When a project is renamed or moved, its old
+address redirects: the lock poll notices the new `id` while the project is
+open, and opening an old link asks the server where the project went. Both
+go to the same page at the new address (`vfs/projectId.ts`'s `movedPath`).
+A save never follows a redirect: the store reads the version without
+following it, so a write cannot land on a project that moved away.
+
 The server does not invent a container format for that payload: it expands a
 project into a **directory of ordinary files** — `main.hcl`, `views/*.hcl`,
 `docs/*.md`, plus anything else the project contains — one directory per

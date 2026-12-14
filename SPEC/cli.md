@@ -89,9 +89,10 @@ account is deactivated.
   the tab sent) and signs the browser in as it, so a fresh instance works with
   no configuration. Lock heartbeats and releases never make one.
 - *Namespaces.* An account's handle is its namespace: projects are created at
-  `<handle>/<slug>`, and creating one anywhere else is refused with 403.
-  Handles are 1 to 39 lowercase letters and digits joined by single hyphens;
-  `local`, `new`, `settings` and `admin` are reserved.
+  `<handle>/<slug>`, or in a group the account owns; creating one anywhere
+  else is refused with 403. Handles are 1 to 39 lowercase letters and digits
+  joined by single hyphens; `local`, `new`, `settings` and `admin` are
+  reserved. Users and groups share one set of handles.
 - *The first admin.* While no active admin exists, every start prints a
   one-time setup link (`/setup#<token>`) to the log, as a warning. Opening it
   creates the first admin and signs the browser in. The token lives only in
@@ -107,6 +108,25 @@ account is deactivated.
 - *Access tokens* (`rhz_pat_` plus 64 hex digits) let MCP clients act for an
   account. Each has a name, a scope (`read` or `write`), an optional expiry
   and a last-use time. The secret is shown once; the database keeps its hash.
+- *Groups* own projects at `<group>/<slug>`. Anyone signed in may create one
+  and becomes its owner. A group's owners manage it (name, handle, default
+  role, members) and are Owners of its projects; its members get the group's
+  default role (`editor` or `viewer`) on them. A group keeps at least one
+  owner. Groups do not nest.
+- *Roles.* On a project a person is a Viewer (reads, exports, sees history),
+  an Editor (also edits and takes the lock) or an Owner (also changes its
+  visibility and members, renames, moves and deletes it). Their role is the
+  highest of: Owner in their own namespace, what the project grants them or
+  a group they are in, and their role in the group that owns it. Instance
+  admins are at least Viewers everywhere.
+- *Visibility.* A project is `private` (only the people it gives a role),
+  `internal` (also every signed-in account, guests included, as Viewers) or
+  `public` (also anyone, as Viewers). New projects are public. A project the
+  caller cannot read answers 404, as if it did not exist; a change their role
+  does not allow answers 403. The same check guards the HTTP routes and MCP.
+- *Redirects.* Renaming or moving a project, or renaming a user's or group's
+  handle, leaves the old address behind: reads there answer 308 to the new
+  one (`Location` plus `{ movedTo }`), until a project takes the address.
 
 The server exposes the routes below. The project routes that take a body
 (`PATCH` and `PUT`) take JSON and require `Content-Type: application/json`
@@ -121,8 +141,9 @@ The server exposes the routes below. The project routes that take a body
   `{ handle, displayName, isAdmin, isGuest, deactivated, createdAt }`, or
   `null` (always in folder mode); `displayName` is the last name the session
   sent, if any.
-- `PATCH /api/me` — `{ displayName? }` renames the account (400 for a blank
-  name). A visitor without one gets a guest account first, so `{}` makes sure
+- `PATCH /api/me` — `{ displayName?, handle? }` renames the account (400 for
+  a blank name) or changes its handle (409 when taken), which moves its
+  projects along. A visitor without one gets a guest account first, so `{}` makes sure
   there is an account. Answers like `GET /api/me`.
 - `GET /api/me/tokens` — the account's access tokens, newest first, as
   `{ tokens: [{ id, name, scope, createdAt, lastUsedAt, expiresAt }] }`.
@@ -144,50 +165,66 @@ The server exposes the routes below. The project routes that take a body
   reactivates (`true`) an account and answers it; admins cannot deactivate
   themselves (400). Both admin routes answer 401 without an account and 403
   for one that is not an admin's.
-- `GET /api/projects` — every project, as `{ projects: [...] }`. Each entry
-  is `{ id, namespace, slug, name, createdAt, updatedAt }` (`id` is
+- `GET /api/projects` — every project the caller can see, as
+  `{ projects: [...] }`; `?namespace=` keeps one namespace's and `?q=` those
+  whose name or slug contains it. Each entry is
+  `{ id, namespace, slug, name, createdAt, updatedAt }` (`id` is
   `namespace/slug`) plus its lock state: `lockedBy` (the holder's display name
-  or `null`), `lockExpiresAt` while held, and `lockedByYou`. No file contents.
+  or `null`), `lockExpiresAt` while held, and `lockedByYou`. In database mode
+  it also has `visibility` and the caller's `role`. No file contents.
 - `GET /api/projects/{namespace}/{slug}` — one project's entry with its
-  `version` and lock state, 404 when there is none and 410 `{ inTrash }` when
-  it is in the trash.
-- `PATCH /api/projects/{namespace}/{slug}` — rename the project (`{ name }`).
-  The server derives the new slug from the name and moves the project as a
-  whole (in folder mode its directory, so hidden files such as `.git` go
-  along; in database mode its history too), and answers the new entry. A taken
-  address is refused with 409 `{ exists }` (plus `inTrash: true` when a
-  project in the trash holds it), a lock held
-  elsewhere (on either address) with 409 naming the holder, and a name with no
-  letters or digits with 400.
+  `version` and lock state, 404 when there is none (or the caller cannot see
+  it), 410 `{ inTrash }` when it is in the trash, and 308 when it moved.
+- `PATCH /api/projects/{namespace}/{slug}` — `{ visibility?, namespace?,
+  name? }`, applied in that order; owners only (403). `namespace` moves the
+  project to the caller's own namespace or a group they own, keeping its
+  slug. `name` renames it: the server derives the new slug from the name and
+  moves the project as a whole (in folder mode its directory, so hidden files
+  such as `.git` go along; in database mode its history too). Answers the
+  new entry. A taken address is refused with 409 `{ exists }` (plus
+  `inTrash: true` when a project in the trash holds it), a lock held
+  elsewhere (on either address) with 409 naming the holder, a name with no
+  letters or digits with 400, and an empty body with 400.
 - `DELETE /api/projects/{namespace}/{slug}` — delete the project (lock
   taken first, then freed), so one client can never delete another's
-  projects. Database mode moves it to the trash; folder mode removes its
-  directory.
+  projects; owners only. Database mode moves it to the trash; folder mode
+  removes its directory.
+- `GET /api/projects/{namespace}/{slug}/members` — the people and groups the
+  project grants a role, as `{ members: [{ kind, handle, displayName, role,
+  deactivated }] }` (`kind` is `user` or `group`). Owners only.
+- `PUT /api/projects/{namespace}/{slug}/members` — `{ handle, role }` grants
+  a user or group a role, or changes theirs, and answers the members; 404 for
+  an unknown handle. Owners only.
+- `DELETE /api/projects/{namespace}/{slug}/members/{handle}` — take back what
+  the project grants a user or group (204, or 404). Owners only.
 - `GET /api/projects/{namespace}/{slug}/files` — the project's tree:
   `{ project, version, files: [{ path, content?, updatedAt? }] }`, paths
   project-relative, directories without `content`.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
   (`{ base_revision?, files: [{ path, content? }] }`), creating the project
-  when needed. `base_revision` is the `version` the save started from. The
-  lock is taken first (free projects auto-acquire); a stale `base_revision` is
+  when needed. `base_revision` is the `version` the save started from.
+  Editors only (403). The lock is taken first (free projects auto-acquire); a stale `base_revision` is
   refused with 409 and the current version, and an address a project in the
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
   directory is ever touched.
-- `GET /api/projects/{namespace}/{slug}/state` — the project's `version` plus
-  who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
-  that is the calling tab (`lockedByYou`). Watchers poll this to follow the
-  editor.
+- `GET /api/projects/{namespace}/{slug}/state` — the project's `id` and
+  `version` plus who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
+  that is the calling tab (`lockedByYou`). In database mode it also has the
+  caller's `role`. Watchers poll this to follow the editor; after a move the
+  redirect leads here too, so `id` names the new address.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409
-  naming the holder.
+  naming the holder; Viewers are refused with 403. A heartbeat from a tab
+  whose role dropped below Editor frees the lock.
 - `POST /api/projects/{namespace}/{slug}/heartbeat` — renew the lease without
   touching the idle timer. Not held by this tab, the client must re-acquire
   (409).
 - `POST /api/projects/{namespace}/{slug}/release` — free the project when the
   calling tab holds it (a closing tab's goodbye). Anyone else's live lock is
   left alone (409); releasing a free project is a no-op (204).
-- `GET /api/trash` — the projects in the trash, most recently deleted first,
+- `GET /api/trash` — the projects in the trash the caller owns, most recently
+  deleted first,
   as `{ projects: [...] }` with each entry's `deletedAt`. Always empty in
   folder mode.
 - `POST /api/trash/{namespace}/{slug}/restore` — take the project out of the
@@ -196,7 +233,28 @@ The server exposes the routes below. The project routes that take a body
 - `DELETE /api/trash/{namespace}/{slug}` — delete the project in the trash for
   good, with its history, which frees its address (204); 404 when the trash
   holds no such project.
-- `/mcp` — the MCP server, with the same project ids. Each MCP session holds
+- `GET /api/groups` — the caller's groups, as `{ groups: [{ handle,
+  displayName, defaultRole, createdAt, yourRole }] }`; empty without an
+  account.
+- `POST /api/groups` — `{ handle, displayName? }` creates a group the caller
+  owns (201); 409 when the handle is taken by a user or group.
+- `GET /api/groups/{handle}` — one group; for its members (and admins) also
+  `members: [{ user, role }]`, owners first. 404 when there is none.
+- `PATCH /api/groups/{handle}` — `{ displayName?, defaultRole?, handle? }`;
+  owners only. A new handle moves the group's projects along.
+- `PUT /api/groups/{handle}/members` — `{ handle, role }` (`owner` or
+  `member`) adds a user or changes their role, and answers the members;
+  owners only. The last owner stays one (409).
+- `DELETE /api/groups/{handle}/members/{user}` — owners take anyone out, and
+  members can leave (204); the last owner stays (409).
+- `GET /api/handles?q=` — up to ten users and groups whose handle or name
+  starts with `q`, as `{ handles: [{ kind, handle, displayName, deactivated }]
+  }`, for member pickers.
+- `GET /api/handles/{handle}` — the user or group behind a handle; 404 when
+  nobody has it.
+- `/mcp` — the MCP server, with the same project ids and the same roles and
+  visibility as the HTTP routes. An old address is refused with a message
+  naming the new one. Each MCP session holds
   locks on its own. In database mode a client sends an access token as
   `Authorization: Bearer rhz_pat_…`: an unknown, expired or revoked one is
   refused with 401. Without a token the tools that only read work and every
