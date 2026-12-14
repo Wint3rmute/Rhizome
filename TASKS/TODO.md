@@ -26,6 +26,33 @@ Sign-in popup only shows this info:
 Definition of done: show the @username of the user I'll be signing in as
 immediately on the first popup, not only after i click "sign in".
 
+# Task: When creating a new project, let me select the namespace
+
+When "new project" dialogue is opened, allow me to select either my user's
+namespace or one of the groups which I'm in.
+
+# Task: Why example projects are created with "27 saves"
+
+When I create a new quadcopter drone, I see this in activity: "created the
+project: 27 saves". Why 27 saves already? Why not just one, for project
+creation?
+
+# Viewing project revisions only works on the overview page
+
+When I open project's past revision, I am taken to the overview page with a
+nice readable top-bar telling me i'm browsing history. When I change the subpage
+(e.g. to to modeling/), the top-bar disappears and I'm immediately transported
+to the latest version. This is not good design.
+
+When asked about this task, see how the current code works and suggest a more
+polished workflow.
+
+# History: Empty details popup on the latest project
+
+Every non-latest project revision has a three-dot menu which allows me to
+"compare with latest". The latest project revision also has the three-dot menu,
+but it opens empty, looks weird. Can u get rid of it for latest?
+
 # Get rid of monospace text on generic buttons, also make them smaller
 
 I'm sure this is the case with buttons on popups, but please inspect other
