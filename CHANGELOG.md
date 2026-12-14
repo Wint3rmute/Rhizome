@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: browse any page at a past revision or baseline, restore revisions and compare on Code
+- **server**: browse a project's history, restore revisions and pin baselines
 - **server**: log database migrations applied at startup
 - **web**: show a project's activity on Overview and the audit trail to admins
 - **cli**: keep an audit trail of every change, sign-in and access token
