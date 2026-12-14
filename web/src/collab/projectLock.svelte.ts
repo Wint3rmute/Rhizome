@@ -58,6 +58,13 @@ export class ProjectLock {
    */
   role: string | null = $state(null);
   /**
+   * The newest thread event and the newest event of any kind (database
+   * mode), so a poll tells threads and activity apart from edits; null when
+   * the server keeps none.
+   */
+  threadsCursor: number | null = $state(null);
+  activityCursor: number | null = $state(null);
+  /**
    * The project's new address when it was renamed or moved while open: the
    * state request follows the server's redirect, and the body names where
    * it landed. Null while the address still holds.
@@ -127,6 +134,8 @@ export class ProjectLock {
     this.lockedByYou = false;
     this.lockExpiresAt = null;
     this.role = null;
+    this.threadsCursor = null;
+    this.activityCursor = null;
     this.movedTo = null;
   }
 
@@ -206,6 +215,8 @@ export class ProjectLock {
       lockedByYou?: unknown;
       lockExpiresAt?: unknown;
       role?: unknown;
+      threads?: unknown;
+      activity?: unknown;
       id?: unknown;
     };
     this.version =
@@ -215,6 +226,10 @@ export class ProjectLock {
     this.lockExpiresAt =
       typeof state.lockExpiresAt === "string" ? state.lockExpiresAt : null;
     this.role = typeof state.role === "string" ? state.role : null;
+    this.threadsCursor =
+      typeof state.threads === "number" ? state.threads : null;
+    this.activityCursor =
+      typeof state.activity === "number" ? state.activity : null;
     this.movedTo =
       typeof state.id === "string" && state.id !== projectId ? state.id : null;
     this.pollFailures = 0;

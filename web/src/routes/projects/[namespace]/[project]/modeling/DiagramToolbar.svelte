@@ -38,6 +38,9 @@
     onzoomtofill: () => void;
     onaddcomponent?: (() => void) | undefined;
     onaddannotation?: (() => void) | undefined;
+    /** Whether thread pins and the threads panel show. Omit to hide the
+     * toggle (folder mode has no threads). */
+    threadsVisible?: boolean | undefined;
   }
 
   let {
@@ -51,6 +54,7 @@
     onzoomtofill,
     onaddcomponent,
     onaddannotation,
+    threadsVisible = $bindable(undefined),
   }: Props = $props();
 
   // Snap controls show only when the caller opts into snapping by passing
@@ -129,6 +133,14 @@
     shortcut={GRID}
     ontoggle={() => (gridVisible = !gridVisible)}
   />
+  {#if threadsVisible !== undefined}
+    <ToolbarToggle
+      label="Threads"
+      pressed={threadsVisible}
+      title="Show the discussion threads pinned on this view"
+      ontoggle={() => (threadsVisible = !threadsVisible)}
+    />
+  {/if}
   <button
     onclick={onzoomtofill}
     class="btn btn-ghost btn-sm"

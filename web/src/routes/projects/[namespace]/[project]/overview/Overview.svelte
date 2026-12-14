@@ -26,6 +26,7 @@
   const downloadIcon = builtin("download");
   const settingsIcon = builtin("settings-2");
   const historyIcon = builtin("rotate-ccw-clock");
+  const threadsIcon = builtin("messages-square");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -275,6 +276,17 @@
           >
             <Icon icon={historyIcon} class="h-4 w-4" />
             History
+          </a>
+          <!-- Database mode: every discussion on the project's views. -->
+          <a
+            class="btn btn-outline btn-sm"
+            href={resolve(
+              "/projects/[namespace]/[project]/threads",
+              projectParams(projectId),
+            )}
+          >
+            <Icon icon={threadsIcon} class="h-4 w-4" />
+            Threads
           </a>
           <!-- Database mode: who may see and edit the project. -->
           <a

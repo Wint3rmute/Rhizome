@@ -30,7 +30,16 @@
     type CinematicOptions,
   } from "../modeling/cinematic";
   import { listRenderableViews } from "./renderableViews";
+  import type { DiagramScene } from "../modeling/scene";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
+  import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
+  import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
+  import { projectThreads } from "../../../../../threads/projectThreads.svelte";
+  import {
+    ThreadsUi,
+    viewLabelOf,
+  } from "../../../../../threads/threadsUi.svelte";
+  import { projectLock } from "../../../../../collab/projectLock.svelte";
 
   let {
     projectId = null,
@@ -60,6 +69,45 @@
   // modeling/): the Viewer panel in the sidebar writes straight into it.
   let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
   let viewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
+
+  // Threads on the open view (database mode): pins over the picture and the
+  // side panel, behind the toolbar's Threads toggle. `?thread=<id>` (a link
+  // from the inbox) opens that thread on its view.
+  const threads = new ThreadsUi();
+  let viewLabel = $derived(viewLabelOf(selectedDiagramPath));
+  let linkedThread = $derived(Number(page.url.searchParams.get("thread")));
+
+  $effect(() => {
+    if (Number.isInteger(linkedThread) && linkedThread > 0) {
+      threads.open(linkedThread);
+    }
+  });
+
+  $effect(() => {
+    // Re-read when the poll's thread cursor moves.
+    void projectLock.threadsCursor;
+    threads.sync(effectiveProjectId);
+  });
+
+  // A linked thread on another view: open that view.
+  $effect(() => {
+    const id = threads.selectedId;
+    if (id === null || !projectThreads.loaded) return;
+    const thread = projectThreads.threads.find((t) => t.id === id);
+    if (!thread || thread.view === viewLabel) return;
+    const entry = diagramEntries.find(
+      (candidate) => viewLabelOf(candidate.path) === thread.view,
+    );
+    if (entry) navigateToDiagram(entry.path);
+  });
+
+  /** The open view as it was at `revision`. */
+  function thenHref(revision: number): string {
+    const params = new SvelteURLSearchParams(page.url.search);
+    params.delete("thread");
+    params.set("revision", String(revision));
+    return `${page.url.pathname}?${params.toString()}`;
+  }
 
   function navigateToDiagram(path: string, replace = false) {
     // `page.url` is readonly, so the `diagram` param is set on a mutable copy
@@ -264,14 +312,53 @@
           {gridVisible}
           onOpenDiagram={navigateToDiagram}
           {cinematic}
+          overlay={threads.visible ? threadPins : undefined}
         />
         <DiagramToolbar
           bind:gridVisible
+          bind:threadsVisible={
+            () => (threads.available ? threads.visible : undefined),
+            (visible) => {
+              if (visible) threads.visible = true;
+              else threads.hide();
+            }
+          }
           onzoomtofill={() => viewer?.zoomToFill()}
         />
       {:else}
         <EmptyHint centered>Select a diagram to explore it.</EmptyHint>
       {/if}
     </div>
+    {#if threads.visible && viewLabel !== null}
+      <ThreadsPanel
+        view={viewLabel}
+        store={projectThreads}
+        me={threads.me}
+        canComment={threads.canComment}
+        owns={threads.owns}
+        bind:selectedId={threads.selectedId}
+        bind:placing={threads.placing}
+        bind:pending={threads.pending}
+        {thenHref}
+        onClose={() => threads.hide()}
+      />
+    {/if}
   {/if}
 </div>
+
+{#snippet threadPins({
+  scene,
+  system,
+}: {
+  scene: DiagramScene;
+  system: string;
+})}
+  <ThreadPinsLayer
+    {scene}
+    threads={projectThreads.threads.filter((t) => t.view === viewLabel)}
+    selectedId={threads.selectedId}
+    placing={threads.placing}
+    onPinClick={(id) => threads.open(id)}
+    onPlace={(hit) => threads.place(hit, system)}
+  />
+{/snippet}

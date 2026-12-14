@@ -30,7 +30,11 @@
   } from "./persistence";
   import type { DiagramStaticBox, DiagramStaticPort } from "./types";
   import { staticPortsByIndex } from "../../../../../modelView";
-  import { buildReadOnlyScene, type DiagramNode } from "./scene";
+  import {
+    buildReadOnlyScene,
+    type DiagramNode,
+    type DiagramScene,
+  } from "./scene";
   import { DEFAULT_CINEMATIC, type CinematicOptions } from "./cinematic";
   import DiagramSceneView from "./DiagramSceneView.svelte";
 
@@ -58,6 +62,7 @@
     children,
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
+    overlay,
   }: {
     projectId?: string | null;
     /** Path relative to `views/`, e.g. `overview.hcl`. */
@@ -89,6 +94,9 @@
      * inventory, embed and book previews keep their flat picture; explore
      * opts in and wires it to the re-used Viewer panel. */
     cinematic?: CinematicOptions;
+    /** SVG drawn over the read-only picture (thread pins), given the scene
+     * on screen and the label of the system the view shows. */
+    overlay?: Snippet<[{ scene: DiagramScene; system: string }]> | undefined;
   } = $props();
 
   let sceneView = $state<{ zoomToFill: () => void } | undefined>(undefined);
@@ -338,6 +346,10 @@
   );
 </script>
 
+{#snippet sceneOverlay(scene: DiagramScene)}
+  {@render overlay?.({ scene, system: layout.system ?? "" })}
+{/snippet}
+
 <div
   bind:this={container}
   bind:clientWidth={containerSize.w}
@@ -372,6 +384,7 @@
       onNodeHover={onnodehover}
       {gridVisible}
       {cinematic}
+      overlay={overlay ? sceneOverlay : undefined}
     />
   {/if}
   {#if hoveredDoc && hoverPos}
