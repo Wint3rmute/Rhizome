@@ -1124,7 +1124,7 @@ mod tests {
             .create_token(&ada, " laptop ", Scope::Write, None)
             .await
             .unwrap();
-        assert!(secret.starts_with(TOKEN_PREFIX), "{secret}");
+        assert!(secret.starts_with(TOKEN_PREFIX));
         assert_eq!(token.name, "laptop");
         assert_eq!(token.scope, Scope::Write);
         assert_eq!(token.last_used_at, None);

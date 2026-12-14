@@ -1691,7 +1691,7 @@ mod tests {
         assert_eq!(created.status(), StatusCode::CREATED);
         let created = body_json(created).await;
         let secret = created["token"].as_str().unwrap().to_owned();
-        assert!(secret.starts_with("rhz_pat_"), "{secret}");
+        assert!(secret.starts_with("rhz_pat_"));
         let token = &created["accessToken"];
         assert_eq!(token["name"], json!("laptop"));
         assert_eq!(token["scope"], json!("write"));
