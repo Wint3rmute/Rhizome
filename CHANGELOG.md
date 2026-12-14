@@ -20,6 +20,10 @@
 
 - **web**: label the project settings link Edit instead of Share
 
+### Perf
+
+- enable full LTO
+
 ## 0.20.0 (2026-12-13)
 
 ### Feat
