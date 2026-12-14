@@ -16,6 +16,78 @@ How to work on this file:
 
 ---
 
+## Sign-in doesn't show who I'm signing in as
+
+Sign-in popup only shows this info:
+
+> Sign in
+> This one-time link signs this browser in. It works once, within 24 hours of being made.
+
+Definition of done: show the @username of the user I'll be signing in as
+immediately on the first popup, not only after i click "sign in".
+
+## Get rid of monospace text on generic buttons, also make them smaller
+
+I'm sure this is the case with buttons on popups, but please inspect other
+buttons as well. Start from the impeccable spec - ".impeccable/" and DESIGN.md
+- found any info about monospace buttons text and change it to the default font.
+Separately, find any info about how large the buttons are and make them smaller
+by 20%.
+
+### Clicking on the project card to enter it no longer works
+
+As in title. Make it possible to just click on the card, clicking on the title
+is too small of a link, it's slow to point your mouse there.
+
+### Settings rework
+
+Settings are to be split to 2 separate pages, a `/settings` for "Application Settings" and `/projects/<user/group>/<project-name>/settings` for Project Settings.
+
+- Application Settings shall display what's currently shown in the setings popup. The popup shall be removed.
+- Project Settings shall display what's currently displayed when entering Project -> Edit from the `/projects` page
+- "Settings" shall be a new element on the project navbar
+- The cogwheel icon on the navbar shall be removed, "Application Settings" shall be a button displayed in the popup which appears when clicking on your username (top-right on navbar)
+
+### Command-K actions shall show the full project path, not just title
+
+Example: I have 2 users, Anne and Bob. Both have a project named `drone`. I have
+access to both of them. Now, when I open the command-K page on the /projects
+side, I see 2 entries "Open Project: drone", no way to figure out which is
+which. Fix it, show full path for the project: "Anne / Drone".
+
+### Add a configurable welcome banner
+
+Add an env var key which would allow me to insert a welcome banner, set by
+the administrator. Backend serves the banner contents as a dedicated endpoint,
+frontend pulls it. The banner shall be markdown-rendered in the app. Banner
+shall auto-display when entering the page. Banner shall be dismissable and
+Frontend shall remember whether the user has dismissed the banner based on the
+hash of banner's contents stored in a single key in localstorage.
+
+
+### After creating a new project, the "edit" button does not show
+
+Steps to reproduce:
+
+1. Log in as guest
+2. Create new project
+3. Go back to projects list
+4. Observe presence of "edit" button next to the project (no edit button!)
+5. Refresh the page
+6. Observe again (edit button appears)
+
+## Brainstorming: Wayfinding and navigational transparency
+
+The new UI added in 0007.X tasks is not consistent with the rest of the
+application in terms of wayfinding and navigational transparency.
+
+Notes from other agent:
+
+> Useful phrase for your description: "The interface provides persistent,
+> hierarchical wayfinding through a context-aware sidebar with active-state
+> highlighting and breadcrumbs."
+
+
 ## Task - clean up assets/media/logo/videos generation pipeline
 
 Brainstorm, but in general I want to migrate everything except SVG generation
