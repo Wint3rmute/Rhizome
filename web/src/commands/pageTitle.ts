@@ -11,6 +11,7 @@ export function pageLabelForPath(pathname: string): string | null {
   const segment = projectSubpage(pathname);
   if (segment === null) return null;
   if (segment === "history") return "History";
+  if (segment === "threads") return "Threads";
   return WORKSPACE_PAGES.find((page) => page.id === segment)?.label ?? null;
 }
 

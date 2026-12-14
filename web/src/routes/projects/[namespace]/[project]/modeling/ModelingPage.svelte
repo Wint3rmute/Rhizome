@@ -167,6 +167,13 @@
     protocolUsage,
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
+  import ThreadPinsLayer from "./ThreadPinsLayer.svelte";
+  import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
+  import { projectThreads } from "../../../../../threads/projectThreads.svelte";
+  import {
+    ThreadsUi,
+    viewLabelOf,
+  } from "../../../../../threads/threadsUi.svelte";
   import ViewerPanel from "./ViewerPanel.svelte";
   import {
     cinematicCoverRect,
@@ -575,6 +582,22 @@
   // canvas below simply has nothing placed on it.
   let selectedDiagramPath = $state<string | null>(null);
   let diagramEntries = $state<Dirent[]>([]);
+
+  // Threads on the open view (database mode): pins over the canvas and a
+  // panel at its right edge, behind the toolbar's Threads toggle.
+  // Commenting never takes the lock.
+  const threads = new ThreadsUi();
+  let threadsView = $derived(viewLabelOf(selectedDiagramPath));
+  $effect(() => {
+    // Re-read when the poll's thread cursor moves.
+    void projectLock.threadsCursor;
+    threads.sync(projectId);
+  });
+
+  /** The open view as it was at `revision`. */
+  function threadThenHref(revision: number): string {
+    return `${page.url.pathname}?revision=${String(revision)}`;
+  }
 
   // The system this view is bound to. Immutable after creation — set once on
   // diagram load from the file's `view.system`, never edited via UI (delete +
@@ -5004,6 +5027,18 @@
           onNoteContextMenu={openAnnotationContextMenu}
           onNoteResizePointerDown={onAnnotationResizeMouseDown}
         />
+        {#if threads.visible}
+          <ThreadPinsLayer
+            scene={stage.settling ? stage.scene : editorScene}
+            threads={projectThreads.threads.filter(
+              (thread) => thread.view === threadsView,
+            )}
+            selectedId={threads.selectedId}
+            placing={threads.placing}
+            onPinClick={(id) => threads.open(id)}
+            onPlace={(hit) => threads.place(hit, effectiveSystem)}
+          />
+        {/if}
       </svg>
 
       {#if contextMenu}
@@ -5065,7 +5100,30 @@
         onzoomtofill={zoomToFillExplicit}
         onaddcomponent={readonly ? undefined : () => openCreateComponentModal()}
         onaddannotation={readonly ? undefined : () => addAnnotationHandler()}
+        bind:threadsVisible={
+          () => (threads.available ? threads.visible : undefined),
+          (visible) => {
+            if (visible) threads.visible = true;
+            else threads.hide();
+          }
+        }
       />
+      {#if threads.visible && threadsView !== null}
+        <div class="absolute inset-y-0 right-0 z-20 flex">
+          <ThreadsPanel
+            view={threadsView}
+            store={projectThreads}
+            me={threads.me}
+            canComment={threads.canComment}
+            owns={threads.owns}
+            bind:selectedId={threads.selectedId}
+            bind:placing={threads.placing}
+            bind:pending={threads.pending}
+            thenHref={threadThenHref}
+            onClose={() => threads.hide()}
+          />
+        </div>
+      {/if}
 
       <div
         data-testid="activity-hint"

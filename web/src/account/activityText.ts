@@ -79,6 +79,18 @@ export function describeEvent(event: AuditEvent): string {
       return `created the baseline "${text(p, "name")}" at revision ${String(p.revision)}`;
     case "baseline.deleted":
       return `deleted the baseline "${text(p, "name")}"`;
+    case "thread.created":
+      return `started a thread on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
+    case "comment.created":
+      return `replied on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
+    case "comment.edited":
+      return "edited a comment";
+    case "comment.deleted":
+      return "deleted a comment";
+    case "thread.resolved":
+      return `resolved a thread on ${text(p, "view", "a view")}`;
+    case "thread.reopened":
+      return `reopened a thread on ${text(p, "view", "a view")}`;
     case "member.role_changed":
       return from === ""
         ? `gave ${member} the ${capitalized(to)} role`

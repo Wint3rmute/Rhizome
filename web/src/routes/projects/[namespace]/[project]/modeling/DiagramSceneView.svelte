@@ -9,7 +9,7 @@
   // This is the single home of the present loop that DiagramViewer and the
   // book-example embed used to duplicate; hosts keep chrome, empty/crash
   // states, and hover/navigation callbacks.
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import { fitCamera, sceneBounds } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
@@ -36,6 +36,7 @@
     onNodeHover,
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
+    overlay,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -59,6 +60,9 @@
      * re-used panel. Applied exactly like the modeling canvas: the tilt
      * lands on the <svg> as CSS vars, the slab offset as node geometry. */
     cinematic?: CinematicOptions;
+    /** SVG drawn over the diagram inside the same camera (thread pins),
+     * given the scene on screen. */
+    overlay?: Snippet<[DiagramScene]> | undefined;
   } = $props();
 
   const gridPatterns = buildGraduatedGridPatterns(
@@ -169,5 +173,6 @@
       extrusionOpacity={cinematic.slabOpacity}
       extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
     />
+    {@render overlay?.(stage.shown ? stage.scene : scene)}
   </svg>
 </div>

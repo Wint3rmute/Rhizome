@@ -248,11 +248,46 @@ The server exposes the routes below. The project routes that take a body
   firstRevision, lastRevision, saves, created, labels, firstEvent,
   lastEvent }` entry; every other event is `{ type: "event", ... }` like the
   audit trail's. Membership changes show to owners only. 404 in folder mode.
+- `GET /api/projects/{namespace}/{slug}/threads` — every thread on the
+  project's views, oldest first, as `{ threads: [{ id, view, anchor,
+  outdated, revision, author, createdAt, resolvedAt, resolvedBy, comments:
+  [{ id, author, body, createdAt, editedAt, deletedAt }] }] }`. `anchor` is
+  `{ kind: "point", x, y }`, `{ kind: "node", node, fx, fy, x, y }` (the
+  node's key and the spot as fractions of its size) or `{ kind:
+  "connection", system, connection, x, y }`; `x`, `y` are the last known
+  position, where an `outdated` thread (its node, connection or view is
+  gone) stays. A deleted comment keeps its place with a null `body`. Anyone
+  who can read the project; 404 in folder mode.
+- `POST /api/projects/{namespace}/{slug}/threads` — `{ view, anchor, body }`
+  starts a thread on a view (201, the thread), recording the revision it was
+  started on. `PATCH …/threads/{id}` `{ resolved }` resolves or reopens it;
+  `POST …/threads/{id}/comments` `{ body }` replies (201). `PATCH
+  …/comments/{id}` `{ body }` edits your own comment, `DELETE …/comments/{id}`
+  deletes yours (Owners delete any); both answer the thread. Bodies are
+  Markdown, at most 10 000 characters. Anyone signed in who can read the
+  project may comment, except guests on a public project that grants them
+  no role; commenting never takes the lock. `@handle` mentions of users and
+  groups, and replies in a thread you took part in, notify the people who
+  can read the project. Saves move anchors with renames (the web's `renames`
+  and `moved` hints, MCP renames) in the same transaction and mark threads
+  outdated or current again. Thread and comment changes are recorded as
+  `thread.created`, `thread.resolved`, `thread.reopened`, `comment.created`,
+  `comment.edited` and `comment.deleted` events.
+- `GET /api/me/notifications?before=&limit=` — the caller's inbox, newest
+  first, as `{ notifications: [{ id, reason, read, event }], unread, next }`;
+  `reason` is `mention`, `reply` or `member` (a role granted on a project),
+  `event` the audit event behind it. An empty inbox for a visitor without an
+  account. `PATCH /api/me/notifications` `{ ids? }` marks those (or all)
+  read and answers `{ unread }`. Each notification also goes to
+  `send_email`, which only logs for now.
 - `GET /api/projects/{namespace}/{slug}/state` — the project's `id` and
   `version` plus who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
   that is the calling tab (`lockedByYou`). In database mode it also has the
-  caller's `role`. Watchers poll this to follow the editor; after a move the
-  redirect leads here too, so `id` names the new address.
+  caller's `role`, and two cursors: `threads` (the newest thread or comment
+  event) and `activity` (the newest event of the project), so pollers reload
+  threads and the feed only when they moved. Watchers poll this to follow the
+  editor; after a move the redirect leads here too, so `id` names the new
+  address.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409
   naming the holder; Viewers are refused with 403. A heartbeat from a tab

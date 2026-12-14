@@ -567,6 +567,24 @@ the left and the files that differ, and the editor becomes Monaco's diff
 editor (`MonacoDiffEditor.svelte`, themed like the code editor through
 `components/monacoTheme.ts`) against the page's own state on the right.
 
+**Threads** (database mode, proposal 0007). A Threads toggle in the
+diagram toolbar of Modeling and Explore shows the open view's threads as
+pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
+a connection's label, or at the last known position when outdated) and the
+side panel (`components/threads/ThreadsPanel.svelte`): the open threads,
+resolved ones behind a toggle, one thread with its replies
+(`ThreadView.svelte`: edit and delete your comments, Resolve or Reopen, As it
+was then opens the view at the thread's starting revision) and New thread,
+which takes the next click on the canvas as the spot. Comments are Markdown
+(`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
+completes `@mentions` from the server's handles. The threads are shared state
+(`threads/projectThreads.svelte.ts`), reloaded when the polled state's
+`threads` cursor moves; `?thread=<id>` on Explore opens a thread on its view.
+`/projects/<ns>/<slug>/threads` (`ProjectThreadsPage.svelte`, linked from
+Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
+counts unread mentions, replies and new roles, polls every minute, and leads
+to the thread or project. Pins do not show in embeds.
+
 A Viewer's editors stay read-only even while nobody holds the lock: the lock
 poll reads the caller's `role` from the state route, and the lock badge
 shows an eye and "View only". When a project is renamed or moved, its old

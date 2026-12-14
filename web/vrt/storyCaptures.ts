@@ -137,6 +137,7 @@ const componentTargets: readonly [RegExp, string][] = [
   [/^components-toastcontainer--/, "div:has(> .toast-card)"],
   [/^overview-netactivityindicator--/, '[data-testid="net-activity"]'],
   [/^book-verdictpanel--/, '[role="alert"]'],
+  [/^components-threads-threadspanel--/, '[data-testid="threads-panel"]'],
 ];
 
 export function captureFor(story: {
@@ -159,6 +160,15 @@ export function captureFor(story: {
         story.id.endsWith("--view-only-project")) && {
         context: '[data-testid="lock-badge"] .dropdown-content',
       }),
+    };
+  }
+  if (story.id.startsWith("components-threads-inboxbell--")) {
+    // The bell and its open menu, which floats below it.
+    return {
+      themes,
+      target: '[data-testid="inbox"]',
+      context: '[data-testid="inbox-menu"]',
+      padding: 8,
     };
   }
   if (

@@ -194,28 +194,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.7 Threads on views and notifications
-
-Proposal 0007, sections "Threads on views" and "Notifications".
-
-1. Threads anchored to a view by point, node (with `fx`, `fy`) or
-   connection; one level of replies; resolve and reopen; Markdown; edits and
-   deletes recorded as events. Commenting does not take the lock.
-2. Anchors follow renames in the same transaction as the save (web hints,
-   MCP renames applied on the server, view file renames); threads whose node,
-   connection or view is gone are marked outdated at their last position.
-3. Pins on Modeling and Explore behind a toolbar toggle, a side panel for the
-   open view and a list of every thread in the project.
-4. @mentions of users and groups, the in-app inbox behind a bell in the
-   navbar, and the `send_email` placeholder that only logs.
-5. `GET …/state` gains thread and activity cursors.
-
-**Done when:** people can discuss on a view while someone else edits, pins
-follow renamed and moved nodes, mentions reach the inbox, and `just test`,
-`just lint` and `just build` pass.
-
----
-
 ## Task — 0007.8 Embed links
 
 Proposal 0007, section "Embed links".

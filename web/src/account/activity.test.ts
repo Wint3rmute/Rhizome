@@ -192,6 +192,14 @@ describe("activity in words", () => {
     expect(describeEvent(event("baseline.deleted", { name: "PDR" }))).toBe(
       'deleted the baseline "PDR"',
     );
+    expect(
+      describeEvent(
+        event("thread.created", { view: "drone", excerpt: "Too heavy?" }),
+      ),
+    ).toBe('started a thread on drone: "Too heavy?"');
+    expect(describeEvent(event("thread.resolved", { view: "drone" }))).toBe(
+      "resolved a thread on drone",
+    );
   });
 
   it("sums up an editing session", () => {

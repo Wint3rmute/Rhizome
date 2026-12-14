@@ -32,7 +32,8 @@
   import SettingsModal from "./SettingsModal.svelte";
   import ShortcutsHelpModal from "./ShortcutsHelpModal.svelte";
   import AccountMenu from "./account/AccountMenu.svelte";
-  import { hasAccounts } from "../account/accountState.svelte";
+  import InboxBell from "./threads/InboxBell.svelte";
+  import { getAccount, hasAccounts } from "../account/accountState.svelte";
   import type { Account } from "../account/account";
   import { pinSearch } from "../history/history";
   import { projectPin } from "../history/pin.svelte";
@@ -278,6 +279,9 @@
 
       <!-- Who you are (database mode), on every width. -->
       {#if showAccount}
+        {#if (account ?? getAccount()) !== null && hasAccounts()}
+          <InboxBell />
+        {/if}
         <AccountMenu {account} />
       {/if}
 

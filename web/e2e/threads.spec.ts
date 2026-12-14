@@ -1,0 +1,131 @@
+import type { Browser } from "@playwright/test";
+import { createFromExample } from "./helpers";
+import { expect, type Page, test } from "./fixtures";
+
+// Threads on views and the inbox in database mode (proposal 0007, task
+// 0007.7): a thread pinned to a node on Explore, a mention that reaches the
+// other person's inbox, their reply from the thread the inbox leads to, and
+// the project's list of every thread.
+
+type Rhizome = (...args: string[]) => Promise<string>;
+
+/** Makes the account `handle` with the CLI and signs `page` in as it. */
+async function signIn(
+  page: Page,
+  rhizome: Rhizome,
+  handle: string,
+  name: string,
+  admin = false,
+): Promise<void> {
+  await rhizome(
+    "users",
+    "add",
+    handle,
+    "--name",
+    name,
+    ...(admin ? ["--admin"] : []),
+  );
+  const link = (await rhizome("users", "sign-in-link", handle)).trim();
+  await page.goto(link);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-page")).toContainText(
+    `Signed in as ${name}`,
+  );
+}
+
+/** A second person, in their own browser context. */
+async function otherPerson(browser: Browser, baseURL: string): Promise<Page> {
+  const context = await browser.newContext({ baseURL });
+  return context.newPage();
+}
+
+test("discusses a node in a thread and reaches a mentioned person's inbox", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
+
+  // Ada shows the threads on Explore and pins one to the battery.
+  await page.goto(`/projects/${id}/explore`);
+  const battery = page.getByRole("link", {
+    name: /battery, no detailed view/i,
+  });
+  await expect(battery).toBeVisible();
+  await page
+    .getByRole("button", { name: "Threads", exact: true, pressed: false })
+    .click();
+  const panel = page.getByTestId("threads-panel");
+  await expect(panel.getByTestId("no-threads")).toBeVisible();
+  await panel.getByTestId("new-thread").click();
+  await expect(panel.getByTestId("placing-hint")).toBeVisible();
+  const box = await battery.boundingBox();
+  if (!box) throw new Error("battery has no box");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const form = panel.getByTestId("new-thread-form");
+  await expect(form).toContainText("battery");
+  await form
+    .getByLabel("Comment")
+    .fill("Is this big enough for 20 minutes, @grace?");
+  await form.getByRole("button", { name: "Start thread" }).click();
+  await expect(panel.getByTestId("thread-view")).toContainText(
+    "Is this big enough for 20 minutes",
+  );
+  const pin = page.getByTestId("thread-pin");
+  await expect(pin).toHaveCount(1);
+  await expect(pin).not.toHaveAttribute("data-outdated");
+
+  // Grace's bell counts the mention; it leads to the thread.
+  await grace.goto(`/projects/${id}/overview`);
+  const inbox = grace.getByTestId("inbox");
+  await expect(inbox.getByTestId("inbox-unread")).toHaveText("1");
+  await inbox.getByRole("button", { name: /Notifications/ }).click();
+  const item = inbox.getByTestId("inbox-item");
+  await expect(item).toContainText("Ada Lovelace mentioned you");
+  await item.click();
+  await expect(grace).toHaveURL(new RegExp(`/projects/${id}/explore`));
+  const thread = grace.getByTestId("thread-view");
+  await expect(thread).toContainText("Is this big enough for 20 minutes");
+
+  // She replies while nobody holds the lock for her; Ada resolves it.
+  await thread.getByLabel("Comment").fill("Yes, with margin to spare.");
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await expect(thread.getByTestId("thread-comment")).toHaveCount(2);
+
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Threads", exact: true, pressed: false })
+    .click();
+  await page.getByTestId("thread-pin").click();
+  const mine = page.getByTestId("thread-view");
+  await expect(mine).toContainText("Yes, with margin to spare.");
+  await mine.getByRole("button", { name: "Resolve" }).click();
+  await expect(mine).toContainText("Resolved");
+
+  // The project's Threads page lists it under its view.
+  await page.goto(`/projects/${id}/overview`);
+  await page.getByRole("link", { name: "Threads" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/threads$`));
+  await page.getByText(/Show 1 resolved/).click();
+  await expect(page.getByTestId("project-thread-row")).toContainText(
+    "Is this big enough for 20 minutes",
+  );
+
+  // Ada's own inbox has Grace's reply.
+  await expect(page.getByTestId("inbox-unread")).toHaveText("1");
+
+  // Modeling shows the same pin, resolved, behind its own toggle.
+  await page.goto(`/projects/${id}/modeling`);
+  await page
+    .getByRole("button", { name: "Threads", exact: true, pressed: false })
+    .click();
+  await expect(page.getByTestId("threads-panel")).toBeVisible();
+  await expect(page.getByTestId("thread-pin")).toHaveAttribute(
+    "data-resolved",
+    "true",
+  );
+});
