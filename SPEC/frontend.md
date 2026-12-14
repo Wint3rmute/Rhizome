@@ -511,7 +511,7 @@ project entry carries the caller's `role` and the project's `visibility`.
 The projects list splits into Your projects (your username's namespace), Your
 groups' projects and Other projects you can see, each row named
 `<namespace> / <name>` with the namespace linking to its page, a Private or
-Internal badge, and View only for a Viewer. Share, Rename and Delete show
+Internal badge, and View only for a Viewer. Edit, Rename and Delete show
 only on projects you own (`canManage`). The account menu is one panel: who
 you are, then your namespace page, the groups pages, access tokens and (for
 admins) users, then Sign out, each group split by a hairline. The UI calls a
@@ -519,8 +519,8 @@ handle a username, for users and groups alike. The sharing pages:
 
 - `/projects/<username>`: a user's or group's projects that you can see; a
   group's page links to its members.
-- `/projects/<namespace>/<slug>/settings` (Sharing, linked from Overview and
-  the list): who may see the project (private, internal, public), the users
+- `/projects/<namespace>/<slug>/settings` (Project settings, linked from
+  Overview and the list's Edit): who may see the project (private, internal, public), the users
   and groups it grants a role to (add by username with suggestions, change a
   role, remove), and moving it to your namespace or a group you own. Anyone
   but an owner sees the visibility, disabled, and why.

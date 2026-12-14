@@ -1,7 +1,7 @@
 <!-- Rows of projects, as the projects list and a namespace page show them:
      the name opens the project; in database mode the owner's namespace
      links to its page and badges say who may see it and whether you may
-     only view it. Rename, Delete and Share show only where you may manage
+     only view it. Edit, Rename and Delete show only where you may manage
      the project (always outside database mode, where everyone owns
      everything). -->
 <script lang="ts">
@@ -82,7 +82,7 @@
             class="btn btn-ghost btn-sm"
             href={resolve("/projects/[namespace]/[project]/settings", params)}
           >
-            Share
+            Edit
           </a>
         {/if}
         <button class="btn btn-ghost btn-sm" onclick={() => onRename(project)}>

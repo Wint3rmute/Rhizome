@@ -167,7 +167,7 @@ export const WithTrash: Story = {
 
 // Database mode, signed in as `ada` who is in the `drone-team` group: the
 // list splits into her projects, her groups' and the rest she can see.
-// Badges say who may see a project and where she may only view it; Share,
+// Badges say who may see a project and where she may only view it; Edit,
 // Rename and Delete show only on the projects she owns.
 export const SharedProjects: Story = {
   args: {
@@ -215,9 +215,7 @@ export const SharedProjects: Story = {
     await expect(canvas.getByText("Internal")).toBeInTheDocument();
     await expect(canvas.getByText("View only")).toBeInTheDocument();
     // Only Ada's own project can be shared, renamed or deleted.
-    await expect(canvas.getAllByRole("link", { name: "Share" })).toHaveLength(
-      1,
-    );
+    await expect(canvas.getAllByRole("link", { name: "Edit" })).toHaveLength(1);
     await expect(
       canvas.getAllByRole("button", { name: "Rename" }),
     ).toHaveLength(1);

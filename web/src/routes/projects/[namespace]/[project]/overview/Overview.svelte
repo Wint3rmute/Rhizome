@@ -23,7 +23,7 @@
   import { projectParams } from "../../../../../vfs/projectId";
 
   const downloadIcon = builtin("download");
-  const shareIcon = builtin("share-2");
+  const settingsIcon = builtin("settings-2");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -265,8 +265,8 @@
               projectParams(projectId),
             )}
           >
-            <Icon icon={shareIcon} class="h-4 w-4" />
-            Sharing
+            <Icon icon={settingsIcon} class="h-4 w-4" />
+            Project settings
           </a>
         {/if}
         <button
