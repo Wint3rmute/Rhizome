@@ -9,8 +9,8 @@
 
 alias c := lint-commit
 alias e := serve-examples
+alias w := serve-web
 alias b := build
-alias w := wasm
 alias t := test
 alias d := dev
 alias s := storybook
@@ -191,6 +191,9 @@ dev: wasm
 
 serve-examples:
     nix run .#rhizome-server web -- --folder examples
+
+serve-web:
+    nix run .#rhizome-server -- web
 
 # Starts a storybook server. If you're an AI, never use this. It will just hang forever.
 # Syncs first for the same reason `build` does.
