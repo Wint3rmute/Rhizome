@@ -139,6 +139,7 @@ let
     "install-web" = [ nodejs coreutils bash ];
     "test-rust" = [ cargo rustc lld gcc coreutils bash ];
     "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ];
+    "db-diagram" = [ sqlx-cli tbls coreutils diffutils bash ];
     "examples-readme" = [ cargo rustc lld gcc coreutils bash ];
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
@@ -325,6 +326,35 @@ let
         ${pkgs.sqlx-cli}/bin/sqlx database create
         ${pkgs.sqlx-cli}/bin/sqlx migrate run --source migrations
         ${pkgs.cargo}/bin/cargo sqlx prepare "$@" -- --all-targets
+      '';
+    };
+
+    # Regenerates SPEC/schema.png (the ER diagram) from the migrations,
+    # via tbls. Like sqlx-prepare it goes through a scratch database, so the
+    # output reflects the migrations and not a developer's local db. tbls also
+    # writes per-table Markdown and PNGs; only the diagram is kept. With --check
+    # it compares against SPEC/schema.png instead of writing, and the rust
+    # workflow runs that, so a stale diagram fails CI.
+    db-diagram = write {
+      name = "db-diagram";
+      runtimeInputs = taskInputs."db-diagram";
+      text = ''
+        set -euo pipefail
+        check=0
+        if [ "$#" -gt 0 ] && [ "$1" = "--check" ]; then check=1; fi
+        scratch=$(mktemp -d)
+        trap 'rm -rf "$scratch"' EXIT
+        dsn="sqlite://$scratch/rhizome.db"
+        (cd crates/rhizome-server && DATABASE_URL="$dsn" sqlx database create && DATABASE_URL="$dsn" sqlx migrate run --source migrations)
+        ${pkgs.tbls}/bin/tbls doc "$dsn" "$scratch/schema" -t png -f
+        if [ "$check" -eq 1 ]; then
+          if ! cmp -s SPEC/schema.png "$scratch/schema/schema.png"; then
+            echo "SPEC/schema.png is stale. Run \`just db-diagram\` and commit the result." >&2
+            exit 1
+          fi
+        else
+          cp "$scratch/schema/schema.png" SPEC/schema.png
+        fi
       '';
     };
 

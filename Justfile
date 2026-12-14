@@ -68,6 +68,11 @@ test: wasm
     nix run .#test-web
     nix run .#test-e2e
 
+# Regenerates SPEC/schema.png (the ER diagram) from the migrations, via
+# tbls. CI fails when it is stale (`just db-diagram --check`).
+db-diagram *args:
+    nix run .#db-diagram -- {{args}}
+
 # Refreshes rhizome-server's query cache (.sqlx/) after a query or a
 # migration changes. CI fails on a stale cache (`just sqlx-prepare --check`).
 sqlx-prepare *args:
