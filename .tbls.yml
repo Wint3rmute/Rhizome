@@ -1,0 +1,9 @@
+# tbls config for `just db-diagram` (SPEC/schema.png).
+er:
+  format: png
+  comment: false       # table/column comments add clutter; enable if you need them
+  hideDef: true        # hides the long FOREIGN KEY labels
+  showColumnTypes:
+    related: true      # show only columns used in relations
+    primary: true      # plus primary keys
+  distance: 2          # more space between related tables
