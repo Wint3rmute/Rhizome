@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE threads SET x = ?, y = ?, outdated = 0 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fddbee2d6a6632de6b9429454a1b14ee4f5c5d883c3787509acde95149161361"
+}

@@ -129,10 +129,12 @@ mod tests {
                 "access_tokens",
                 "baselines",
                 "blobs",
+                "comments",
                 "events",
                 "group_members",
                 "groups",
                 "identities",
+                "notifications",
                 "project_members",
                 "project_redirects",
                 "projects",
@@ -140,6 +142,7 @@ mod tests {
                 "revisions",
                 "sessions",
                 "sign_in_links",
+                "threads",
                 "users",
             ]
         );

@@ -61,9 +61,11 @@ pub(crate) mod group_api;
 
 /// A project's revisions and baselines (proposal 0007).
 pub mod history;
+pub mod threads;
 
 /// The history and baseline routes of the HTTP API (proposal 0007).
 pub(crate) mod history_api;
+pub(crate) mod threads_api;
 
 /// The audit trail and the activity feed (proposal 0007).
 pub mod events;

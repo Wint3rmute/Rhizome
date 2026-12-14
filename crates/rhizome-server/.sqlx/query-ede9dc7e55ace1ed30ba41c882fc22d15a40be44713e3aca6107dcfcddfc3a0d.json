@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE threads SET resolved_at = ?, resolved_by = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "ede9dc7e55ace1ed30ba41c882fc22d15a40be44713e3aca6107dcfcddfc3a0d"
+}

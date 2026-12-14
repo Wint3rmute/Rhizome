@@ -53,7 +53,9 @@ use crate::storage::{
     FileWriteResult, MutateProjectError, ProjectEntry, ProjectError, ProjectFile, ProjectFileJson,
     ReadFileError, RenameProjectError, WriteProjectError,
 };
+use crate::threads::{Cursors, Inbox, NewThread, Reason, Thread};
 mod history;
+mod threads;
 
 use crate::store::{
     LockOutcome, ManageError, MemberKind, ProjectAddress, ProjectMember, ProjectSnapshot,
@@ -795,6 +797,7 @@ impl DatabaseStore {
         .fetch_one(&mut *tx)
         .await?;
         Self::store_tree(&mut tx, revision_id, number, old, tree).await?;
+        threads::follow_save(&mut tx, project_id, &details, tree).await?;
         sqlx::query!(
             "UPDATE projects SET head_revision = ?, updated_at = ? WHERE id = ?",
             number,
@@ -1319,6 +1322,78 @@ impl Store for DatabaseStore {
         self.remove_baseline(project, holder, slug).await
     }
 
+    async fn cursors(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Option<Cursors>, ManageError> {
+        self.thread_cursors(project, viewer).await
+    }
+
+    async fn threads(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Vec<Thread>, ManageError> {
+        self.list_threads(project, viewer).await
+    }
+
+    async fn create_thread(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        thread: NewThread,
+    ) -> Result<Thread, ManageError> {
+        self.start_thread(project, holder, thread).await
+    }
+
+    async fn reply_to_thread(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        thread: i64,
+        body: String,
+    ) -> Result<Thread, ManageError> {
+        self.add_reply(project, holder, thread, &body).await
+    }
+
+    async fn resolve_thread(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        thread: i64,
+        resolved: bool,
+    ) -> Result<Thread, ManageError> {
+        self.set_resolved(project, holder, thread, resolved).await
+    }
+
+    async fn edit_comment(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        comment: i64,
+        body: String,
+    ) -> Result<Thread, ManageError> {
+        self.change_comment(project, holder, comment, &body).await
+    }
+
+    async fn delete_comment(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        comment: i64,
+    ) -> Result<Thread, ManageError> {
+        self.remove_comment(project, holder, comment).await
+    }
+
+    async fn inbox(&self, actor: &Actor, page: events::Page) -> Result<Inbox, ManageError> {
+        self.read_inbox(actor, page).await
+    }
+
+    async fn mark_read(&self, actor: &Actor, ids: Option<Vec<i64>>) -> Result<i64, ManageError> {
+        self.mark_inbox_read(actor, ids).await
+    }
+
     async fn set_visibility(
         &self,
         project: &ProjectAddress,
@@ -1528,9 +1603,22 @@ impl Store for DatabaseStore {
                 .with("memberKind", kind.as_str())
                 .with("from", before)
                 .with("to", name);
-            events::record(&mut tx, &Origin::of(holder), event)
+            let event_id = events::record(&mut tx, &Origin::of(holder), event)
                 .await
                 .map_err(io)?;
+            // A person given a role hears about it; a group's members do
+            // not, as nobody named them.
+            if let Namespace::User(user) = &member {
+                let by_self = holder
+                    .actor
+                    .as_ref()
+                    .is_some_and(|actor| actor.user_id == user.id);
+                if !by_self {
+                    threads::notify(&mut tx, user.id, Reason::Member, event_id)
+                        .await
+                        .map_err(io)?;
+                }
+            }
         }
         tx.commit().await.map_err(io)?;
         Ok(())
@@ -2005,7 +2093,7 @@ mod tests {
     }
 
     /// An MCP session of alice's, through claude-code.
-    fn agent() -> Holder {
+    pub(super) fn agent() -> Holder {
         Holder {
             actor: Some(actor("alice", Some("claude-code"))),
             ..Holder::new("mcp#0123456789abcdef", "alice via claude-code")
@@ -2039,7 +2127,7 @@ mod tests {
     }
 
     /// The model of the `demo` project: two definitions in one system.
-    const DEMO_MODEL: &str = r#"component "router" {
+    pub(super) const DEMO_MODEL: &str = r#"component "router" {
   leaf = true
   port "link" {}
 }
@@ -2058,7 +2146,7 @@ system "demo" {
 "#;
 
     /// A view of `demo` placing the router.
-    const DEMO_VIEW: &str = r#"view "main" {
+    pub(super) const DEMO_VIEW: &str = r#"view "main" {
   system = "demo"
   node "demo/router" {
     x = 0
@@ -2161,7 +2249,11 @@ system "demo" {
     }
 
     /// Makes `project` `visibility`, as alice, who owns it.
-    async fn make(store: &DatabaseStore, project: &ProjectAddress, visibility: Visibility) {
+    pub(super) async fn make(
+        store: &DatabaseStore,
+        project: &ProjectAddress,
+        visibility: Visibility,
+    ) {
         store
             .set_visibility(project, &tab("alice"), visibility)
             .await
@@ -2169,13 +2261,13 @@ system "demo" {
     }
 
     /// The account named `name`.
-    async fn user(store: &DatabaseStore, name: &str) -> crate::accounts::User {
+    pub(super) async fn user(store: &DatabaseStore, name: &str) -> crate::accounts::User {
         store.accounts.user(user_id(name)).await.unwrap().unwrap()
     }
 
     /// The group `crew`, made by carol (only admins create groups) and
     /// handed to alice as its only owner.
-    async fn crew_owned_by_alice(store: &DatabaseStore) -> crate::accounts::Group {
+    pub(super) async fn crew_owned_by_alice(store: &DatabaseStore) -> crate::accounts::Group {
         let carol = user(store, "carol").await;
         let crew = store
             .accounts

@@ -35,6 +35,7 @@ use crate::storage::{
     MutateProjectError, ProjectEntry, ProjectError, ProjectFile, ProjectFileJson, ReadFileError,
     RenameProjectError, WriteProjectError,
 };
+use crate::threads::{Cursors, Inbox, NewThread, Thread};
 
 /// The namespace of every project in folder mode (and in the browser-only
 /// app): `/projects/local/<slug>`.
@@ -458,6 +459,98 @@ pub trait Store: Send + Sync + fmt::Debug {
         _holder: &Holder,
         _slug: &str,
     ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// What a poll compares to see whether the project's threads or its
+    /// activity changed: the newest event of each, or `None` where nothing
+    /// keeps them (folder mode).
+    async fn cursors(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<Option<Cursors>, ManageError> {
+        Ok(None)
+    }
+
+    /// The project's threads, on every view, oldest first. Anyone who can
+    /// read the project can read them.
+    async fn threads(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<Vec<Thread>, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Starts a thread on a view. Anyone signed in who can read the project
+    /// can; it takes no lock.
+    async fn create_thread(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _thread: NewThread,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Replies in thread `thread`. Answers the thread.
+    async fn reply_to_thread(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _thread: i64,
+        _body: String,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Resolves or reopens thread `thread`. Answers the thread.
+    async fn resolve_thread(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _thread: i64,
+        _resolved: bool,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Changes comment `comment`'s text. Only its author can. Answers its
+    /// thread.
+    async fn edit_comment(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _comment: i64,
+        _body: String,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Deletes comment `comment`. Its author and the project's owners can.
+    /// Answers its thread.
+    async fn delete_comment(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _comment: i64,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// A page of `actor`'s inbox, newest first.
+    async fn inbox(
+        &self,
+        _actor: &Actor,
+        _page: crate::events::Page,
+    ) -> Result<Inbox, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Marks `actor`'s notifications `ids` read, or all of them for
+    /// `None`. Answers how many stay unread.
+    async fn mark_read(&self, _actor: &Actor, _ids: Option<Vec<i64>>) -> Result<i64, ManageError> {
         Err(ManageError::Unsupported)
     }
 

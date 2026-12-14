@@ -1,0 +1,57 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.thread_id, c.author_id, c.body, c.deleted_at IS NOT NULL AS \"deleted!: bool\"\n               FROM comments c JOIN threads t ON t.id = c.thread_id\n               WHERE c.id = ? AND t.project_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "thread_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "comments",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "name": "author_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "comments",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comments",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "deleted!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "30a892ec4dfb6edeb21a49aea84c61801d947c86c1f39f2c3db6d818409610da"
+}

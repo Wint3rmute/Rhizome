@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.id AS \"id!\" FROM users u\n               WHERE u.deactivated_at IS NULL AND u.handle IN (SELECT value FROM json_each(?1))\n               UNION\n               SELECT m.user_id AS \"id!\" FROM group_members m JOIN groups g ON g.id = m.group_id\n               JOIN users u ON u.id = m.user_id\n               WHERE u.deactivated_at IS NULL AND g.handle IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "438f7e5caf7bd7851dba030098da07eb0bdac72bc3906deb1f8b7ad6947bbdcc"
+}

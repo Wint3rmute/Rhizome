@@ -147,6 +147,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         )
         .route("/api/projects/{namespace}/{slug}/state", get(project_state))
         .merge(history_api::routes())
+        .merge(crate::threads_api::routes())
         .route(
             "/api/projects/{namespace}/{slug}/activity",
             get(activity_api::project_activity),
@@ -1107,6 +1108,14 @@ async fn project_state(
         state.store.lock_info(&address).as_ref(),
         caller.as_ref(),
     ));
+    match state.store.cursors(&address, viewer.as_ref()).await {
+        Ok(Some(cursors)) => {
+            body.insert("threads".to_owned(), json!(cursors.threads));
+            body.insert("activity".to_owned(), json!(cursors.activity));
+        }
+        Ok(None) => {}
+        Err(err) => return manage_error_response(err),
+    }
     (StatusCode::OK, Json(Value::Object(body))).into_response()
 }
 
@@ -2216,6 +2225,104 @@ mod tests {
             .send("GET", &format!("{project}/files?baseline=pdr"), None)
             .await;
         assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn threads_and_the_inbox_work_over_http() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, app) = database_store_and_app(&tmp).await;
+        let mut ada = Tab::new(&app, "ada");
+        let handle = ada.handle().await;
+        let mut bob = Tab::new(&app, "bob");
+        let bobs_handle = bob.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        save_main(&mut ada, &project, "one").await;
+        let before = body_json(ada.send("GET", &format!("{project}/state"), None).await).await;
+        assert_eq!(before["threads"], json!(0));
+
+        let started = ada
+            .send(
+                "POST",
+                &format!("{project}/threads"),
+                Some(&json!({
+                    "view": "main",
+                    "anchor": { "kind": "point", "x": 1.5, "y": -2 },
+                    "body": format!("@{bobs_handle} what do you think?"),
+                })),
+            )
+            .await;
+        assert_eq!(started.status(), StatusCode::CREATED);
+        let started = body_json(started).await;
+        let thread = started["id"].as_i64().unwrap();
+        assert_eq!(
+            started["anchor"],
+            json!({ "kind": "point", "x": 1.5, "y": -2.0 })
+        );
+        assert_eq!(started["comments"][0]["author"]["handle"], json!(handle));
+        let after = body_json(ada.send("GET", &format!("{project}/state"), None).await).await;
+        assert!(after["threads"].as_i64().unwrap() > 0);
+
+        // bob was mentioned, but a guest needs a role to answer on a public
+        // project.
+        let inbox = body_json(bob.send("GET", "/api/me/notifications", None).await).await;
+        assert_eq!(inbox["unread"], json!(1));
+        assert_eq!(inbox["notifications"][0]["reason"], json!("mention"));
+        let comments = format!("{project}/threads/{thread}/comments");
+        let refused = bob
+            .send("POST", &comments, Some(&json!({ "body": "hi" })))
+            .await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        ada.send(
+            "PUT",
+            &format!("{project}/members"),
+            Some(&json!({ "handle": bobs_handle, "role": "viewer" })),
+        )
+        .await;
+        let replied = bob
+            .send("POST", &comments, Some(&json!({ "body": "Fine" })))
+            .await;
+        assert_eq!(replied.status(), StatusCode::CREATED);
+        let reply = body_json(replied).await["comments"][1]["id"]
+            .as_i64()
+            .unwrap();
+
+        let resolved = ada
+            .send(
+                "PATCH",
+                &format!("{project}/threads/{thread}"),
+                Some(&json!({ "resolved": true })),
+            )
+            .await;
+        assert_eq!(
+            body_json(resolved).await["resolvedBy"]["handle"],
+            json!(handle)
+        );
+        let edit = format!("{project}/comments/{reply}");
+        let not_yours = ada
+            .send("PATCH", &edit, Some(&json!({ "body": "x" })))
+            .await;
+        assert_eq!(not_yours.status(), StatusCode::FORBIDDEN);
+        let deleted = bob.send("DELETE", &edit, None).await;
+        assert_eq!(body_json(deleted).await["comments"][1]["body"], json!(null));
+
+        let listed = body_json(ada.send("GET", &format!("{project}/threads"), None).await).await;
+        assert_eq!(listed["threads"].as_array().unwrap().len(), 1);
+        let inbox = body_json(ada.send("GET", "/api/me/notifications", None).await).await;
+        assert_eq!(inbox["notifications"][0]["reason"], json!("reply"));
+        let read = ada
+            .send("PATCH", "/api/me/notifications", Some(&json!({})))
+            .await;
+        assert_eq!(body_json(read).await["unread"], json!(0));
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_threads() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let threads = anonymous_get(&app, "/api/projects/local/drone/threads").await;
+        assert_eq!(threads.status(), StatusCode::NOT_FOUND);
+        let state = body_json(anonymous_get(&app, "/api/projects/local/drone/state").await).await;
+        assert!(state.get("threads").is_none());
     }
 
     #[tokio::test]

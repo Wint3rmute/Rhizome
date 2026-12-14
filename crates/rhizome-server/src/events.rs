@@ -147,6 +147,18 @@ pub enum Kind {
     BaselineCreated,
     /// A baseline was deleted.
     BaselineDeleted,
+    /// Someone started a thread on a view.
+    ThreadCreated,
+    /// A thread was resolved.
+    ThreadResolved,
+    /// A resolved thread was reopened.
+    ThreadReopened,
+    /// Someone replied in a thread.
+    CommentCreated,
+    /// A comment's text was changed.
+    CommentEdited,
+    /// A comment was deleted.
+    CommentDeleted,
     /// A project granted someone a role, or another one.
     MemberRoleChanged,
     /// A project took back what it granted someone.
@@ -200,6 +212,12 @@ impl Kind {
             Self::ProjectPurged => "project.purged",
             Self::BaselineCreated => "baseline.created",
             Self::BaselineDeleted => "baseline.deleted",
+            Self::ThreadCreated => "thread.created",
+            Self::ThreadResolved => "thread.resolved",
+            Self::ThreadReopened => "thread.reopened",
+            Self::CommentCreated => "comment.created",
+            Self::CommentEdited => "comment.edited",
+            Self::CommentDeleted => "comment.deleted",
             Self::MemberRoleChanged => "member.role_changed",
             Self::MemberRemoved => "member.removed",
             Self::GroupCreated => "group.created",
