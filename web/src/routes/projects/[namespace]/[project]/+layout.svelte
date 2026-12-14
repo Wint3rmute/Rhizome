@@ -4,7 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import ProjectModelProvider from "../../../../components/ProjectModelProvider.svelte";
   import ProjectStatusBar from "../../../../components/ProjectStatusBar.svelte";
   import {
@@ -23,6 +23,10 @@
     pageLabelForPath,
   } from "../../../../commands/pageTitle";
   import type { LayoutProps } from "./$types";
+  import type { ResolvedPathname } from "$app/types";
+  import { hasAccounts } from "../../../../account/accountState.svelte";
+  import { SharingClient } from "../../../../account/sharing";
+  import { movedPath } from "../../../../vfs/projectId";
 
   let { data, children }: LayoutProps = $props();
 
@@ -63,12 +67,48 @@
     // A new project starts unseen: without this, the null version between
     // stop() and the first poll would read as a deletion of the old one.
     sawVersion = false;
-    setCurrentProject(id).then(() => {
-      loading = false;
+    setCurrentProject(id).then(async () => {
+      // An old address (the project was renamed or moved since): follow it
+      // to the same page of the project's new one.
+      if (getCurrentProject() === null && hasAccounts()) {
+        const target = await new SharingClient().movedTo(id).catch(() => null);
+        if (target !== null && loadedId === id) {
+          followMove(id, target);
+          return;
+        }
+      }
+      if (loadedId === id) loading = false;
     });
     // Track this project's lock (a no-op poller for local/memory
     // backends): the badge and every editor's read-only flag follow it.
     projectLock.start(id, getServerBaseUrl(), trackedFetch);
+  });
+
+  // The app's base path, for rewriting project URLs.
+  const basePath = resolve("/").replace(/\/$/, "");
+
+  /** Goes to the page this one is, under the project's new address. */
+  function followMove(from: string, to: string): void {
+    const target = movedPath(page.url.pathname, from, to, basePath);
+    void goto(
+      `${target}${page.url.search}${page.url.hash}` as ResolvedPathname,
+      {
+        replaceState: true,
+      },
+    );
+  }
+
+  // Renamed or moved while open: the lock poll follows the server's
+  // redirect and names the new address. Go there, so saves keep landing.
+  $effect(() => {
+    const target = projectLock.movedTo;
+    const id = data.projectId;
+    if (target === null || target === id) return;
+    // Untracked: the toast list and the URL must not re-run this effect.
+    untrack(() => {
+      toastState.show(`This project moved to ${target}`, "info");
+      followMove(id, target);
+    });
   });
 
   // A version that was known and goes missing means the project was

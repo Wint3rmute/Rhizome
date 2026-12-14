@@ -301,8 +301,8 @@
       >
         <WarningLevelSelect />
         <!-- The project lock, right before the saved indicator. Only on a
-             server backend (or while someone holds it). -->
-        {#if projectLock.active || projectLock.lockedBy !== null}
+             server backend (or while someone holds it, or for a Viewer). -->
+        {#if projectLock.active || projectLock.lockedBy !== null || projectLock.role !== null}
           <LockBadge holder={projectLock.lockedBy} />
         {/if}
         {#if activity.visible && activity.label !== null}

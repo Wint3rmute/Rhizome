@@ -18,8 +18,12 @@
   import Icon from "../../../../../components/Icon.svelte";
   import { exportProject } from "../../../../../components/projectActions";
   import { builtin } from "../../../../../iconHelper";
+  import { resolve } from "$app/paths";
+  import { hasAccounts } from "../../../../../account/accountState.svelte";
+  import { projectParams } from "../../../../../vfs/projectId";
 
   const downloadIcon = builtin("download");
+  const shareIcon = builtin("share-2");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -251,7 +255,20 @@
       <!-- ── Take it with you ── -->
       <!-- Outside the model check: a project that does not compile is
            exactly the one whose files you may want out. -->
-      <footer class="flex justify-end">
+      <footer class="flex justify-end gap-2">
+        {#if hasAccounts()}
+          <!-- Database mode: who may see and edit the project. -->
+          <a
+            class="btn btn-outline btn-sm"
+            href={resolve(
+              "/projects/[namespace]/[project]/settings",
+              projectParams(projectId),
+            )}
+          >
+            <Icon icon={shareIcon} class="h-4 w-4" />
+            Sharing
+          </a>
+        {/if}
         <button
           class="btn btn-outline btn-sm"
           title="Download all project files as a zip"

@@ -23,6 +23,10 @@ interface FakeServer {
     holderTab: string | null;
     lockedBy: string | null;
     down: boolean;
+    /** The caller's role, when the server reports one (database mode). */
+    role?: string;
+    /** The address the state answers for (differs after a move). */
+    id?: string;
   };
 }
 
@@ -73,6 +77,8 @@ function makeFakeServer(): FakeServer {
             version: state.version,
             lockedBy: state.lockedBy,
             lockedByYou: state.holderTab !== null && state.holderTab === tab,
+            role: state.role,
+            id: state.id,
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
@@ -171,6 +177,44 @@ describe("ProjectLock", () => {
     expect(lock.readonly).toBe(false);
     expect(lock.holding).toBe(true);
     lock.stop();
+  });
+
+  it("keeps viewers read-only even while nobody holds the project", async () => {
+    const fake = makeFakeServer();
+    fake.state.role = "viewer";
+    const lock = new ProjectLock();
+    lock.me = "alice";
+    lock.start("ada/drone", "http://server", fake.fetch, me);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lock.role).toBe("viewer");
+    expect(lock.lockedBy).toBeNull();
+    expect(lock.readonly).toBe(true);
+
+    // Granted Editor while the project is open: editable on the next poll.
+    fake.state.role = "editor";
+    await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
+    expect(lock.role).toBe("editor");
+    expect(lock.readonly).toBe(false);
+    lock.stop();
+    expect(lock.role).toBeNull();
+  });
+
+  it("reports where a project moved while it was open", async () => {
+    // The state request follows the server's redirect, so the body names
+    // the project's new address.
+    const fake = makeFakeServer();
+    fake.state.id = "ada/drone";
+    const lock = new ProjectLock();
+    lock.me = "alice";
+    lock.start("ada/drone", "http://server", fake.fetch, me);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lock.movedTo).toBeNull();
+
+    fake.state.id = "team/quad";
+    await vi.advanceTimersByTimeAsync(LOCK_POLL_MS);
+    expect(lock.movedTo).toBe("team/quad");
+    lock.stop();
+    expect(lock.movedTo).toBeNull();
   });
 
   it("tells holders apart by tab, not by name", async () => {

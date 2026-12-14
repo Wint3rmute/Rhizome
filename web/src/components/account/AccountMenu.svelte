@@ -32,6 +32,8 @@
   const tokenIcon = builtin("key-round");
   const usersIcon = builtin("users");
   const signOutIcon = builtin("log-out");
+  const projectsIcon = builtin("folder-open");
+  const groupsIcon = builtin("users-round");
 
   async function handleSignOut(): Promise<void> {
     try {
@@ -90,6 +92,24 @@
       </p>
     {/if}
     <ul class="menu p-0 mt-3 w-full">
+      {#if shown}
+        <li>
+          <a
+            href={resolve("/projects/[namespace]", {
+              namespace: shown.handle,
+            })}
+          >
+            <Icon icon={projectsIcon} class="w-4 h-4" />
+            Your projects
+          </a>
+        </li>
+        <li>
+          <a href={resolve("/groups")}>
+            <Icon icon={groupsIcon} class="w-4 h-4" />
+            Groups
+          </a>
+        </li>
+      {/if}
       <li>
         <a href={resolve("/settings/tokens")}>
           <Icon icon={tokenIcon} class="w-4 h-4" />

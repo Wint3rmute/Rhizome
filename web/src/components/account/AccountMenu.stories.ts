@@ -42,6 +42,12 @@ export const Admin: Story = {
     await expect(content.getByText("@mateusz")).toBeInTheDocument();
     await expect(content.getByText("admin")).toBeInTheDocument();
     await expect(
+      content.getByRole("link", { name: "Your projects" }),
+    ).toHaveAttribute("href", expect.stringContaining("/projects/mateusz"));
+    await expect(
+      content.getByRole("link", { name: "Groups" }),
+    ).toBeInTheDocument();
+    await expect(
       content.getByRole("link", { name: "Access tokens" }),
     ).toBeInTheDocument();
     await expect(

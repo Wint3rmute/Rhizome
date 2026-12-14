@@ -20,12 +20,14 @@
 
   const lockedIcon = builtin("lock");
   const unlockedIcon = builtin("lock-open");
+  const viewOnlyIcon = builtin("eye");
 
   let {
     holder,
     me: meProp = undefined,
     mine: heldHere = undefined,
     direction = "top",
+    viewOnly: viewOnlyProp = undefined,
   }: {
     /** Who holds the project, or null when it is free (no icon then). */
     holder: string | null;
@@ -41,7 +43,14 @@
     mine?: boolean | undefined;
     /** Which way the details pop over opens. */
     direction?: "top" | "bottom";
+    /**
+     * Whether the caller may only view the project (a Viewer). Defaults to
+     * the role the server reports in the shared lock state.
+     */
+    viewOnly?: boolean | undefined;
   } = $props();
+
+  const readOnlyRole = $derived(viewOnlyProp ?? projectLock.role === "viewer");
 
   const mine = $derived(
     holder !== null && (heldHere ?? projectLock.lockedByYou),
@@ -111,12 +120,23 @@
       : 'btn-ghost'}"
     title={holder !== null
       ? `Locked by ${holder} — select for details`
-      : "Not locked — select for details"}
-    aria-label={holder !== null ? `Locked by ${holder}` : "Not locked"}
+      : readOnlyRole
+        ? "View only — select for details"
+        : "Not locked — select for details"}
+    aria-label={holder !== null
+      ? `Locked by ${holder}`
+      : readOnlyRole
+        ? "View only"
+        : "Not locked"}
   >
     <span class="swap swap-rotate {holder !== null ? 'swap-active' : ''}">
       <span class="swap-on"><Icon icon={lockedIcon} class="h-4 w-4" /></span>
-      <span class="swap-off"><Icon icon={unlockedIcon} class="h-4 w-4" /></span>
+      <span class="swap-off">
+        <Icon
+          icon={readOnlyRole ? viewOnlyIcon : unlockedIcon}
+          class="h-4 w-4"
+        />
+      </span>
     </span>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -138,10 +158,17 @@
           ? "Your edits hold the project. Anyone else sees it read-only."
           : "The project is read-only until they let go."}
       </p>
-    {:else}
+    {:else if !readOnlyRole}
       <p class="font-semibold">Not locked</p>
       <p class="text-base-content/60 mt-1">
         Nobody holds this project. Your first edit takes the lock.
+      </p>
+    {/if}
+    {#if readOnlyRole}
+      <p class="font-semibold {holder !== null ? 'mt-3' : ''}">View only</p>
+      <p class="text-base-content/60 mt-1">
+        You can read this project. To change it, ask one of its owners to make
+        you an editor.
       </p>
     {/if}
     <div class="mt-3 pt-3 border-t border-line flex items-center gap-2">

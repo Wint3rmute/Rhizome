@@ -516,6 +516,34 @@ export const LockedProject: Story = {
   },
 };
 
+// A Viewer (database mode): nobody holds the project, but the caller may
+// only read it, so the badge shows an eye and the popup says why the
+// editors stay read-only.
+export const ViewOnlyProject: Story = {
+  args: { diagnostics: [] },
+  beforeEach: () => {
+    projectLock.me = "alice";
+    projectLock.role = "viewer";
+    return () => {
+      projectLock.stop();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    canvasElement.style.display = "flex";
+    canvasElement.style.flexDirection = "column";
+    canvasElement.style.justifyContent = "flex-end";
+    canvasElement.style.height = "100vh";
+    canvasElement.style.background = "var(--color-base-200)";
+    const badge = await canvas.findByTestId("lock-badge");
+    const trigger = within(badge).getByRole("button", { name: "View only" });
+    await userEvent.click(trigger);
+    const heading = await canvas.findByText("View only", { selector: "p" });
+    await waitFor(() => expect(heading).toBeVisible());
+    await expect(canvas.queryByText("Not locked")).not.toBeInTheDocument();
+  },
+};
+
 // While holding the lock, the menu offers an immediate unlock next to
 // Rename — a DaisyUI warning button, so it reads as the destructive action
 // without shouting in either theme.

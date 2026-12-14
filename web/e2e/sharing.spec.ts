@@ -1,0 +1,120 @@
+import type { Browser } from "@playwright/test";
+import { answerAppDialog, createNewProject } from "./helpers";
+import { expect, type Page, test } from "./fixtures";
+
+// Sharing in database mode (proposal 0007): private projects open only to
+// the people and groups they grant a role, Viewers read without taking the
+// lock, groups own projects, and an old address keeps leading to a project
+// after a rename or a move.
+
+type Rhizome = (...args: string[]) => Promise<string>;
+
+/** Makes the account `handle` with the CLI and signs `page` in as it. */
+async function signIn(
+  page: Page,
+  rhizome: Rhizome,
+  handle: string,
+  name: string,
+): Promise<void> {
+  await rhizome("users", "add", handle, "--name", name);
+  const link = (await rhizome("users", "sign-in-link", handle)).trim();
+  await page.goto(link);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-page")).toContainText(
+    `Signed in as ${name}`,
+  );
+}
+
+/** A second person, in their own browser context. */
+async function otherPerson(browser: Browser, baseURL: string): Promise<Page> {
+  const context = await browser.newContext({ baseURL });
+  return context.newPage();
+}
+
+test("a private project opens only to its members, and follows a rename", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  expect(await createNewProject(page, "Drone")).toBe("ada/drone");
+
+  // Ada makes it private from its sharing settings.
+  await page.goto("/projects/ada/drone/settings");
+  const private_ = page.getByRole("radio", { name: /Private/ });
+  await private_.check();
+  await expect(private_).toBeChecked();
+
+  // Grace cannot see it.
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  await grace.goto("/projects/ada/drone/overview");
+  await expect(grace.getByText("Project not found")).toBeVisible();
+
+  // Ada makes her a Viewer: she reads it, but never takes the lock.
+  const form = page.getByTestId("add-member-form");
+  await form.getByLabel("User or group").fill("grace");
+  await form.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByLabel("Role of grace")).toHaveValue("viewer");
+
+  await grace.goto("/projects/ada/drone/overview");
+  await expect(
+    grace.getByTestId("lock-badge").getByRole("button", { name: "View only" }),
+  ).toBeVisible();
+
+  // Ada renames it: the old address leads to the new one.
+  await page.goto("/projects");
+  const row = page.locator("li").filter({ hasText: "Drone" });
+  await row.getByRole("button", { name: "Rename" }).click();
+  await answerAppDialog(page, "Quad");
+  await expect(page.getByText("Quad")).toBeVisible();
+
+  await grace.goto("/projects/ada/drone/overview");
+  await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
+});
+
+test("a group owns the projects moved to it, and its members edit them", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+
+  // Ada makes a group and adds Grace to it.
+  await page.goto("/groups");
+  const newGroup = page.getByTestId("new-group-form");
+  await newGroup.getByLabel("Handle").fill("drone-team");
+  await newGroup.getByLabel("Name").fill("Drone team");
+  await newGroup.getByRole("button", { name: "Create group" }).click();
+  await expect(page).toHaveURL(/\/groups\/drone-team$/);
+  const addMember = page.getByTestId("add-group-member-form");
+  await addMember.getByLabel("User handle").fill("grace");
+  await addMember.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByTestId("group-member-row")).toHaveCount(2);
+
+  // Ada moves a private project of hers to the group.
+  expect(await createNewProject(page, "Rover")).toBe("ada/rover");
+  await page.goto("/projects/ada/rover/settings");
+  await page.getByRole("radio", { name: /Private/ }).check();
+  await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
+  await page.getByLabel("Move to").selectOption("drone-team");
+  await page.getByRole("button", { name: "Move project" }).click();
+  await answerAppDialog(page);
+  await expect(page).toHaveURL(/\/projects\/drone-team\/rover\/settings$/);
+
+  // Grace finds it among her groups' projects, and may edit it.
+  await grace.goto("/projects");
+  await expect(
+    grace.getByRole("heading", { name: "Your groups' projects" }),
+  ).toBeVisible();
+  await expect(grace.getByText("Rover")).toBeVisible();
+  await grace.goto("/projects/ada/rover/overview");
+  await expect(grace).toHaveURL(/\/projects\/drone-team\/rover\/overview$/);
+  await expect(
+    grace.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
+  ).toBeVisible();
+});
