@@ -163,8 +163,13 @@ The server exposes the routes below. The project routes that take a body
 - `GET /api/admin/users` — every account, by username, as `{ users: [...] }`.
 - `PATCH /api/admin/users/{handle}` — `{ active }` deactivates (`false`) or
   reactivates (`true`) an account and answers it; admins cannot deactivate
-  themselves (400). Both admin routes answer 401 without an account and 403
-  for one that is not an admin's.
+  themselves (400).
+- `GET /api/admin/events?before=&limit=&kind=` — the audit trail, newest
+  first, as `{ events, next }`: everything recorded on the instance (see
+  below). `kind` keeps the events whose kind starts with it (`auth.`,
+  `project.`, …), `limit` is 1 to 200 (50 by default), and `next` is the
+  `before` of the following page (`null` on the last). The admin routes
+  answer 401 without an account and 403 for one that is not an admin's.
 - `GET /api/projects` — every project the caller can see, as
   `{ projects: [...] }`; `?namespace=` keeps one namespace's and `?q=` those
   whose name or slug contains it. Each entry is
@@ -201,13 +206,23 @@ The server exposes the routes below. The project routes that take a body
   `{ project, version, files: [{ path, content?, updatedAt? }] }`, paths
   project-relative, directories without `content`.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
-  (`{ base_revision?, files: [{ path, content? }] }`), creating the project
-  when needed. `base_revision` is the `version` the save started from.
+  (`{ base_revision?, files: [{ path, content? }], hints? }`), creating the
+  project when needed. `hints` say what the save did, for the audit trail
+  only: `label` (the undo label), `actions` (the core's logged actions),
+  `renames` (rename effects) and `moved` (files moved, old path to new);
+  anything else in them is dropped. `base_revision` is the `version` the save started from.
   Editors only (403). The lock is taken first (free projects auto-acquire); a stale `base_revision` is
   refused with 409 and the current version, and an address a project in the
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
   directory is ever touched.
+- `GET /api/projects/{namespace}/{slug}/activity?before=&limit=` — the
+  project's activity feed for anyone who can read it, newest first, as
+  `{ entries, next }`. Consecutive saves by one account under one lock hold
+  are one `{ type: "edits", actor, via, agent, client, from, to,
+  firstRevision, lastRevision, saves, created, labels, firstEvent,
+  lastEvent }` entry; every other event is `{ type: "event", ... }` like the
+  audit trail's. Membership changes show to owners only. 404 in folder mode.
 - `GET /api/projects/{namespace}/{slug}/state` — the project's `id` and
   `version` plus who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
   that is the calling tab (`lockedByYou`). In database mode it also has the
@@ -265,6 +280,27 @@ The server exposes the routes below. The project routes that take a body
   `AI`.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side
   routes)
+
+**The audit trail** (database mode, proposal 0007). Every change appends one
+row to the `events` table, in the same transaction as the change: who acted
+(the account, the session or access token, and whether an agent acted with
+its MCP client), how (`web`, `mcp`, `cli` or `system`), what it happened to
+(a project, with its address at the time, or a group), the revision it
+created, a kind and kind-specific details. The kinds are `project.created`,
+`project.saved` (with the files added, changed and removed, and the web
+save's hints or the MCP tool and its logged actions), `project.renamed`,
+`project.moved`, `project.visibility_changed`, `project.deleted`,
+`project.restored`, `project.purged`, `member.role_changed`,
+`member.removed`, `group.created`, `group.updated`, `group.handle_changed`,
+`group.member_role_changed`, `group.member_removed`, `user.created`,
+`user.renamed`, `user.handle_changed`, `user.deactivated`,
+`user.reactivated`, `auth.login` (with how: guest, sign-in link, setup),
+`auth.login_failed` (a used or unknown sign-in link, a wrong setup link, an
+unknown, expired or revoked access token), `auth.logout`,
+`auth.link_created`, `token.created` and `token.revoked`. Rows are never
+changed or deleted (the table's triggers refuse it), and they outlive a
+project deleted for good. The `rhizome users` commands are recorded as the
+command line.
 
 Folder mode has no accounts and assumes a trusted environment.
 

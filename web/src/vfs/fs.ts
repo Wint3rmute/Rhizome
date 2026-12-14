@@ -9,6 +9,7 @@
 // filesystem's syscalls resolve a path down to an inode without ever
 // handing the inode number back to userland.
 import type { ProjectStore } from "./store";
+import { noteMovedFile } from "./saveHints";
 import { type FsNode, isDirectory, isFile } from "./types";
 import {
   resolveDirectory,
@@ -247,6 +248,7 @@ export function openProjectFs(
         );
       }
 
+      noteMovedFile(oldPath, newPath);
       if (newParent.id !== node.parentId) {
         if (wouldCreateCycle(projectId, node.id, newParent.id, nodes)) {
           throw new VfsError(

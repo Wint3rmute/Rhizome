@@ -501,6 +501,11 @@ users page, and Sign out for accounts that are not guests. The account pages:
   and expiry; revoke one.
 - `/admin/users`: every account with its badges; deactivate (after a
   confirmation) or reactivate any but your own.
+- `/admin/events` (Audit trail, in the account menu for admins): everything
+  recorded on the instance, newest first, with when, who, what, where (the
+  project or group) and through what (web, MCP with its client and token,
+  the command line), filtered to one kind (sign-ins, projects, members,
+  groups, accounts, tokens), with Show older (`account/activity.ts`).
 - `/setup#<token>`: the first admin's username and display name, from the
   one-time link the server prints to its log.
 - `/sign-in#<token>`: signs the browser in with a one-time link from
@@ -514,7 +519,7 @@ groups' projects and Other projects you can see, each row named
 Internal badge, and View only for a Viewer. Edit, Rename and Delete show
 only on projects you own (`canManage`). The account menu is one panel: who
 you are, then your namespace page, the groups pages, access tokens and (for
-admins) users, then Sign out, each group split by a hairline. The UI calls a
+admins) users and the audit trail, then Sign out, each group split by a hairline. The UI calls a
 handle a username, for users and groups alike. The sharing pages:
 
 - `/projects/<username>`: a user's or group's projects that you can see; a
@@ -529,6 +534,18 @@ handle a username, for users and groups alike. The sharing pages:
 - `/groups/<username>`: the group's name and username (owners rename both), the
   default role its members get on its projects, and its members (owners
   add, promote and remove them; anyone may leave).
+
+**Activity** (database mode, proposal 0007). A project's Overview shows its
+activity feed (`ActivityFeed.svelte`): saves by one person under one lock
+hold read as one editing session ("Ada Lovelace edited the project: 14
+saves", with the undo labels of what they did and the revisions), agents
+with their client and an `agent` badge, and the renames, moves, visibility
+changes and (for owners) membership changes between them; Show older reads
+further back. Every save tells the server what it did (`vfs/saveHints.ts`):
+the undo label of the transaction it belongs to (`TransactionManager`
+labels undo and redo too), the core's logged actions and rename effects
+(`applyModelMutation`) and files moved (`ProjectFs.rename`), sent as the
+save's `hints`.
 
 A Viewer's editors stay read-only even while nobody holds the lock: the lock
 poll reads the caller's `role` from the state route, and the lock badge

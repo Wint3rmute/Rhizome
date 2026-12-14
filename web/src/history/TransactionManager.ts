@@ -17,6 +17,8 @@
 // definition+instance creation, instance-under-instance redirection, LCA
 // scope resolution), which snapshots get for free.
 
+import { withSaveLabel } from "../vfs/saveHints";
+
 export interface Transaction {
   label: string;
   /** Runs the action. Return `false` to refuse (nothing is pushed). */
@@ -52,7 +54,7 @@ export class TransactionManager {
 
   /** Executes `tx`, pushing it for undo on success. Clears redo. */
   async execute(tx: Transaction): Promise<boolean> {
-    const applied = await tx.do();
+    const applied = await withSaveLabel(tx.label, () => tx.do());
     if (!applied) return false;
     this.undoStack.push(tx);
     while (this.undoStack.length > this.limit) this.undoStack.shift();
@@ -64,7 +66,7 @@ export class TransactionManager {
   async undo(): Promise<boolean> {
     const tx = this.undoStack.pop();
     if (!tx) return false;
-    await tx.undo();
+    await withSaveLabel(`Undo ${tx.label}`, () => tx.undo());
     this.redoStack.push(tx);
     while (this.redoStack.length > this.limit) this.redoStack.shift();
     return true;
@@ -74,7 +76,7 @@ export class TransactionManager {
   async redo(): Promise<boolean> {
     const tx = this.redoStack.pop();
     if (!tx) return false;
-    const applied = await tx.do();
+    const applied = await withSaveLabel(`Redo ${tx.label}`, () => tx.do());
     if (!applied) {
       // A redo that refuses leaves the stacks untouched apart from the
       // pop — push it back so a later retry can still succeed.

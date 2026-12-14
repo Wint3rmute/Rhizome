@@ -22,6 +22,7 @@ import type {
 import { recordModelAction } from "../mutationObserver";
 import { apply_model_op, type RenameEffect } from "../rhizome_wasm_wrapper";
 import { isLockRefusal } from "../vfs/vfsStore";
+import { noteModelChange } from "../vfs/saveHints";
 
 // Minimal filesystem surface the dispatcher needs; `ProjectFs` satisfies it
 // structurally.
@@ -235,6 +236,8 @@ export async function applyModelMutation(
 ): Promise<ApplyMutationResult> {
   const plan = planModelMutation(primaryPath, baselineContent, op);
   if (!plan.ok) return { applied: false, refusal: plan.refusal };
+  // The save this write causes tells the server what it did.
+  noteModelChange(plan.actions, plan.renames);
   try {
     await fs.writeFile(primaryPath, plan.hcl);
   } catch (error) {
