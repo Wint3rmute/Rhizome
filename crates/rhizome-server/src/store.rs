@@ -301,14 +301,30 @@ pub trait Store: Send + Sync + fmt::Debug {
     ) -> Result<ReleaseOutcome, ProjectError>;
 
     /// Replaces the project's tree with `files`, creating the project when
-    /// needed; returns the new version.
+    /// needed; returns the new version. `hints` say what the save did (the
+    /// web app's undo label, logged actions and renames) for the audit
+    /// trail, already checked by [`crate::events::save_hints`]; folder mode
+    /// keeps no trail and ignores them.
+    async fn save_project(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        base_version: Option<String>,
+        files: Vec<ProjectFileJson>,
+        hints: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<String, WriteProjectError>;
+
+    /// [`Store::save_project`] without hints.
     async fn write_project(
         &self,
         project: &ProjectAddress,
         holder: &Holder,
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
-    ) -> Result<String, WriteProjectError>;
+    ) -> Result<String, WriteProjectError> {
+        self.save_project(project, holder, base_version, files, serde_json::Map::new())
+            .await
+    }
 
     /// Renames the project to `name`, which also moves it to the address
     /// derived from the name.
@@ -353,6 +369,18 @@ pub trait Store: Send + Sync + fmt::Debug {
         project: &ProjectAddress,
         _viewer: Option<&Actor>,
     ) -> Result<(), ProjectError> {
+        Err(ProjectError::Unknown(project.to_string()))
+    }
+
+    /// A page of the project's activity feed, newest first: saves grouped
+    /// into editing sessions, and renames, moves, visibility changes and,
+    /// for owners, membership changes. Folder mode keeps no history.
+    async fn activity(
+        &self,
+        project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+        _page: crate::events::Page,
+    ) -> Result<crate::events::Activity, ProjectError> {
         Err(ProjectError::Unknown(project.to_string()))
     }
 
@@ -673,12 +701,13 @@ impl Store for FolderStore {
         .await
     }
 
-    async fn write_project(
+    async fn save_project(
         &self,
         project: &ProjectAddress,
         holder: &Holder,
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
+        _hints: serde_json::Map<String, serde_json::Value>,
     ) -> Result<String, WriteProjectError> {
         let Some(slug) = local_slug(project) else {
             return Err(WriteProjectError::Unknown(project.to_string()));

@@ -188,7 +188,10 @@ pub(crate) async fn create_group(
         Err(refused) => return refused.into_response(),
     };
     let name = request.display_name.as_deref().unwrap_or(&request.handle);
-    match accounts.create_group(user, &request.handle, name).await {
+    match accounts
+        .create_group(user, &request.handle, name, &caller.origin())
+        .await
+    {
         Ok(group) => (
             StatusCode::CREATED,
             Json(group_json(&group, Some(GroupRole::Owner))),
@@ -283,7 +286,12 @@ pub(crate) async fn update_group(
         None => None,
     };
     let mut group = match accounts
-        .update_group(&group, request.display_name.as_deref(), default_role)
+        .update_group(
+            &group,
+            request.display_name.as_deref(),
+            default_role,
+            &caller.origin(),
+        )
         .await
     {
         Ok(group) => group,
@@ -351,7 +359,10 @@ pub(crate) async fn set_group_member(
         }
         Err(err) => return account_error_response(&err),
     };
-    if let Err(err) = accounts.set_group_member(&group, &user, role).await {
+    if let Err(err) = accounts
+        .set_group_member(&group, &user, role, &caller.origin())
+        .await
+    {
         return account_error_response(&err);
     }
     members_response(&accounts, &group).await
@@ -398,7 +409,10 @@ pub(crate) async fn remove_group_member(
         }
         Err(err) => return account_error_response(&err),
     };
-    match accounts.remove_group_member(&group, &user).await {
+    match accounts
+        .remove_group_member(&group, &user, &caller.origin())
+        .await
+    {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => message_response(
             StatusCode::NOT_FOUND,

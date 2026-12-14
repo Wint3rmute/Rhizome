@@ -28,6 +28,7 @@ use sha2::{Digest as _, Sha256};
 use sqlx::SqlitePool;
 
 use crate::access::{AccessContext, GroupRole, Person, Role};
+use crate::events::{self, Event, EventRecord, Kind, Origin, Page, Via};
 use crate::sessions::{SESSION_IDLE_TIMEOUT, random_hex};
 use crate::storage;
 
@@ -160,6 +161,44 @@ pub struct Actor {
     pub token_id: Option<i64>,
     /// The MCP client's name from `initialize`, for MCP requests.
     pub client: Option<String>,
+}
+
+/// How someone signs in, as the audit trail records it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignInMethod {
+    /// A visitor's first change made them a guest account.
+    Guest,
+    /// A one-time sign-in link from `rhizome users`.
+    SignInLink,
+    /// The one-time setup link that makes the first admin.
+    Setup,
+    /// A personal access token (MCP).
+    Token,
+}
+
+impl SignInMethod {
+    /// The name the trail stores.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Guest => "guest",
+            Self::SignInLink => "sign-in-link",
+            Self::Setup => "setup",
+            Self::Token => "token",
+        }
+    }
+}
+
+/// `user` acting through the browser session with row id `session_id`.
+#[must_use]
+pub fn actor_of(user: &User, session_id: Option<i64>) -> Actor {
+    Actor {
+        user_id: user.id,
+        handle: user.handle.clone(),
+        session_id,
+        token_id: None,
+        client: None,
+    }
 }
 
 /// A signed-in browser session.
@@ -564,10 +603,11 @@ impl Accounts {
         handle: &str,
         display_name: &str,
         is_admin: bool,
+        by: &Origin,
     ) -> Result<User, AccountError> {
         check_handle(handle)?;
         let display_name = clean_name(display_name)?;
-        self.insert_user(handle, &display_name, is_admin, false)
+        self.insert_user(handle, &display_name, is_admin, false, Some(by))
             .await
     }
 
@@ -585,7 +625,7 @@ impl Accounts {
             let name = display_name
                 .and_then(|name| clean_name(name).ok())
                 .unwrap_or_else(|| handle.clone());
-            match self.insert_user(&handle, &name, false, true).await {
+            match self.insert_user(&handle, &name, false, true, None).await {
                 Err(AccountError::Taken(_)) if attempts < GUEST_HANDLE_ATTEMPTS => {
                     attempts = attempts.saturating_add(1);
                 }
@@ -594,15 +634,18 @@ impl Accounts {
         }
     }
 
-    /// Inserts an account whose handle and name are already checked.
+    /// Inserts an account whose handle and name are already checked, made
+    /// `by` someone or, when `None`, by the person it is for, on the web.
     async fn insert_user(
         &self,
         handle: &str,
         display_name: &str,
         is_admin: bool,
         is_guest: bool,
+        by: Option<&Origin>,
     ) -> Result<User, AccountError> {
         let now = stamp(SystemTime::now());
+        let mut tx = self.pool.begin().await?;
         let inserted = sqlx::query_as!(
             UserRow,
             r#"INSERT INTO users (handle, display_name, is_admin, is_guest, created_at)
@@ -615,13 +658,25 @@ impl Accounts {
             is_guest,
             now,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await;
-        match inserted {
-            Ok(row) => Ok(row.into()),
-            Err(err) if is_unique_violation(&err) => Err(AccountError::Taken(handle.to_owned())),
-            Err(err) => Err(err.into()),
-        }
+        let user = match inserted {
+            Ok(row) => User::from(row),
+            Err(err) if is_unique_violation(&err) => {
+                return Err(AccountError::Taken(handle.to_owned()));
+            }
+            Err(err) => return Err(err.into()),
+        };
+        let origin = by
+            .cloned()
+            .unwrap_or_else(|| Origin::web(Some(actor_of(&user, None))));
+        let event = Event::new(Kind::UserCreated)
+            .with("user", user.handle.clone())
+            .with("admin", user.is_admin)
+            .with("guest", user.is_guest);
+        events::record(&mut tx, &origin, event).await?;
+        tx.commit().await?;
+        Ok(user)
     }
 
     /// Renames the account with row id `id`.
@@ -630,9 +685,15 @@ impl Accounts {
     ///
     /// Returns an error for a blank name, an unknown account or a database
     /// failure.
-    pub async fn rename(&self, id: i64, display_name: &str) -> Result<User, AccountError> {
+    pub async fn rename(
+        &self,
+        id: i64,
+        display_name: &str,
+        by: &Origin,
+    ) -> Result<User, AccountError> {
         let display_name = clean_name(display_name)?;
-        sqlx::query_as!(
+        let mut tx = self.pool.begin().await?;
+        let user = sqlx::query_as!(
             UserRow,
             r#"UPDATE users SET display_name = ? WHERE id = ?
                RETURNING id, handle, display_name, email, is_admin AS "is_admin: bool",
@@ -640,10 +701,16 @@ impl Accounts {
             display_name,
             id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?
         .map(User::from)
-        .ok_or_else(|| AccountError::UnknownUser(id.to_string()))
+        .ok_or_else(|| AccountError::UnknownUser(id.to_string()))?;
+        let event = Event::new(Kind::UserRenamed)
+            .with("user", user.handle.clone())
+            .with("displayName", user.display_name.clone());
+        events::record(&mut tx, by, event).await?;
+        tx.commit().await?;
+        Ok(user)
     }
 
     /// Deactivates (`active` false) or reactivates the account with
@@ -654,7 +721,12 @@ impl Accounts {
     /// # Errors
     ///
     /// Returns an error for an unknown handle or a database failure.
-    pub async fn set_active(&self, handle: &str, active: bool) -> Result<User, AccountError> {
+    pub async fn set_active(
+        &self,
+        handle: &str,
+        active: bool,
+        by: &Origin,
+    ) -> Result<User, AccountError> {
         let now = stamp(SystemTime::now());
         let mut tx = self.pool.begin().await?;
         let deactivated_at = (!active).then(|| now.clone());
@@ -694,6 +766,17 @@ impl Accounts {
             .execute(&mut *tx)
             .await?;
         }
+        let kind = if active {
+            Kind::UserReactivated
+        } else {
+            Kind::UserDeactivated
+        };
+        events::record(
+            &mut tx,
+            by,
+            Event::new(kind).with("user", row.handle.clone()),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row.into())
     }
@@ -719,14 +802,19 @@ impl Accounts {
     /// # Errors
     ///
     /// Returns an error when the database or the random generator fails.
-    pub async fn start_session(&self, user: &User) -> Result<NewSession, AccountError> {
-        self.start_session_at(user, SystemTime::now()).await
+    pub async fn start_session(
+        &self,
+        user: &User,
+        method: SignInMethod,
+    ) -> Result<NewSession, AccountError> {
+        self.start_session_at(user, method, SystemTime::now()).await
     }
 
     /// [`Accounts::start_session`] at `now`.
     async fn start_session_at(
         &self,
         user: &User,
+        method: SignInMethod,
         now: SystemTime,
     ) -> Result<NewSession, AccountError> {
         let token = random_hex(SECRET_BYTES)?;
@@ -734,6 +822,7 @@ impl Accounts {
         let hash = hash_secret(&token);
         let created = stamp(now);
         let expires = stamp(after(now, SESSION_IDLE_TIMEOUT));
+        let mut tx = self.pool.begin().await?;
         let id = sqlx::query_scalar!(
             "INSERT INTO sessions (token_hash, public_id, user_id, created_at, last_seen_at, expires_at)
              VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
@@ -744,8 +833,12 @@ impl Accounts {
             created,
             expires,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        let origin = Origin::web(Some(actor_of(user, Some(id))));
+        let event = Event::new(Kind::Login).with("method", method.as_str());
+        events::record(&mut tx, &origin, event).await?;
+        tx.commit().await?;
         Ok(NewSession {
             token,
             session: Session {
@@ -830,13 +923,26 @@ impl Accounts {
     pub async fn end_session(&self, token: &str) -> Result<(), AccountError> {
         let hash = hash_secret(token);
         let now = stamp(SystemTime::now());
-        sqlx::query!(
-            "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+        let mut tx = self.pool.begin().await?;
+        let ended = sqlx::query!(
+            r#"UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL
+               RETURNING id AS "id!", user_id"#,
             now,
             hash,
         )
-        .execute(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        if let Some(ended) = ended {
+            let actor = Actor {
+                user_id: ended.user_id,
+                handle: String::new(),
+                session_id: Some(ended.id),
+                token_id: None,
+                client: None,
+            };
+            events::record(&mut tx, &Origin::web(Some(actor)), Event::new(Kind::Logout)).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -855,6 +961,7 @@ impl Accounts {
         name: &str,
         scope: Scope,
         expires_at: Option<SystemTime>,
+        by: &Origin,
     ) -> Result<(String, AccessToken), AccountError> {
         let name = clean_name(name)?;
         let secret = format!("{TOKEN_PREFIX}{}", random_hex(SECRET_BYTES)?);
@@ -862,6 +969,7 @@ impl Accounts {
         let now = stamp(SystemTime::now());
         let scope_text = scope.as_str();
         let expires = expires_at.map(stamp);
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_as!(
             TokenRow,
             "INSERT INTO access_tokens (user_id, name, token_hash, scope, created_at, expires_at)
@@ -874,8 +982,14 @@ impl Accounts {
             now,
             expires,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        let event = Event::new(Kind::TokenCreated)
+            .with("name", row.name.clone())
+            .with("scope", scope_text)
+            .with("expiresAt", row.expires_at.clone());
+        events::record(&mut tx, by, event).await?;
+        tx.commit().await?;
         Ok((secret, row.token()))
     }
 
@@ -903,18 +1017,35 @@ impl Accounts {
     /// # Errors
     ///
     /// Returns an error when the database fails.
-    pub async fn revoke_token(&self, user: &User, id: i64) -> Result<bool, AccountError> {
+    pub async fn revoke_token(
+        &self,
+        user: &User,
+        id: i64,
+        by: &Origin,
+    ) -> Result<bool, AccountError> {
         let now = stamp(SystemTime::now());
-        let revoked = sqlx::query!(
+        let mut tx = self.pool.begin().await?;
+        let revoked = sqlx::query_scalar!(
             "UPDATE access_tokens SET revoked_at = ?
-             WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+             WHERE id = ? AND user_id = ? AND revoked_at IS NULL
+             RETURNING name",
             now,
             id,
             user.id,
         )
-        .execute(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(revoked.rows_affected() > 0)
+        let Some(name) = revoked else {
+            return Ok(false);
+        };
+        events::record(
+            &mut tx,
+            by,
+            Event::new(Kind::TokenRevoked).with("name", name),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// The live access token `secret` names, with its owner: not revoked,
@@ -935,6 +1066,7 @@ impl Accounts {
         now: SystemTime,
     ) -> Result<Option<TokenUse>, AccountError> {
         if !secret.starts_with(TOKEN_PREFIX) {
+            self.refused(SignInMethod::Token, Via::Mcp).await?;
             return Ok(None);
         }
         let hash = hash_secret(secret);
@@ -955,6 +1087,7 @@ impl Accounts {
         .fetch_optional(&self.pool)
         .await?
         else {
+            self.refused(SignInMethod::Token, Via::Mcp).await?;
             return Ok(None);
         };
         let stale = found
@@ -1004,12 +1137,17 @@ impl Accounts {
     /// # Errors
     ///
     /// Returns an error when the database or the random generator fails.
-    pub async fn create_sign_in_link(&self, user: &User) -> Result<String, AccountError> {
+    pub async fn create_sign_in_link(
+        &self,
+        user: &User,
+        by: &Origin,
+    ) -> Result<String, AccountError> {
         let token = random_hex(SECRET_BYTES)?;
         let hash = hash_secret(&token);
         let now = SystemTime::now();
         let created = stamp(now);
         let expires = stamp(after(now, SIGN_IN_LINK_LIFETIME));
+        let mut tx = self.pool.begin().await?;
         sqlx::query!(
             "INSERT INTO sign_in_links (user_id, token_hash, created_at, expires_at)
              VALUES (?, ?, ?, ?)",
@@ -1018,8 +1156,11 @@ impl Accounts {
             created,
             expires,
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        let event = Event::new(Kind::SignInLinkCreated).with("user", user.handle.clone());
+        events::record(&mut tx, by, event).await?;
+        tx.commit().await?;
         Ok(token)
     }
 
@@ -1041,10 +1182,14 @@ impl Accounts {
         )
         .fetch_optional(&self.pool)
         .await?;
-        let Some(user_id) = user_id else {
-            return Ok(None);
+        let user = match user_id {
+            Some(user_id) => self.user(user_id).await?.filter(User::is_active),
+            None => None,
         };
-        Ok(self.user(user_id).await?.filter(User::is_active))
+        if user.is_none() {
+            self.refused(SignInMethod::SignInLink, Via::Web).await?;
+        }
+        Ok(user)
     }
 
     // ── Groups ──────────────────────────────────────────────────────────
@@ -1061,6 +1206,7 @@ impl Accounts {
         owner: &User,
         handle: &str,
         display_name: &str,
+        by: &Origin,
     ) -> Result<Group, AccountError> {
         if !owner.is_admin {
             return Err(AccountError::AdminsOnly);
@@ -1096,6 +1242,11 @@ impl Accounts {
         )
         .execute(&mut *tx)
         .await?;
+        let event = Event::new(Kind::GroupCreated)
+            .group(group.id)
+            .with("handle", group.handle.clone())
+            .with("displayName", group.display_name.clone());
+        events::record(&mut tx, by, event).await?;
         tx.commit().await?;
         Ok(group)
     }
@@ -1213,11 +1364,19 @@ impl Accounts {
         group: &Group,
         user: &User,
         role: GroupRole,
+        by: &Origin,
     ) -> Result<(), AccountError> {
         let mut tx = self.pool.begin().await?;
         if role != GroupRole::Owner {
             refuse_last_owner(&mut tx, group.id, user.id).await?;
         }
+        let before = sqlx::query_scalar!(
+            "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?",
+            group.id,
+            user.id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
         let now = stamp(SystemTime::now());
         let name = role.as_str();
         sqlx::query!(
@@ -1230,6 +1389,14 @@ impl Accounts {
         )
         .execute(&mut *tx)
         .await?;
+        if before.as_deref() != Some(name) {
+            let event = Event::new(Kind::GroupMemberRoleChanged)
+                .group(group.id)
+                .with("member", user.handle.clone())
+                .with("from", before)
+                .with("to", name);
+            events::record(&mut tx, by, event).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -1244,6 +1411,7 @@ impl Accounts {
         &self,
         group: &Group,
         user: &User,
+        by: &Origin,
     ) -> Result<bool, AccountError> {
         let mut tx = self.pool.begin().await?;
         refuse_last_owner(&mut tx, group.id, user.id).await?;
@@ -1254,8 +1422,15 @@ impl Accounts {
         )
         .execute(&mut *tx)
         .await?;
+        if removed.rows_affected() == 0 {
+            return Ok(false);
+        }
+        let event = Event::new(Kind::GroupMemberRemoved)
+            .group(group.id)
+            .with("member", user.handle.clone());
+        events::record(&mut tx, by, event).await?;
         tx.commit().await?;
-        Ok(removed.rows_affected() > 0)
+        Ok(true)
     }
 
     /// Changes `group`'s display name and the role its members get.
@@ -1269,13 +1444,15 @@ impl Accounts {
         group: &Group,
         display_name: Option<&str>,
         default_role: Option<Role>,
+        by: &Origin,
     ) -> Result<Group, AccountError> {
         if default_role == Some(Role::Owner) {
             return Err(AccountError::InvalidDefaultRole);
         }
         let display_name = display_name.map(clean_name).transpose()?;
         let default_role = default_role.map(Role::as_str);
-        sqlx::query_as!(
+        let mut tx = self.pool.begin().await?;
+        let updated = sqlx::query_as!(
             GroupRow,
             "UPDATE groups SET display_name = COALESCE(?, display_name),
                                default_role = COALESCE(?, default_role)
@@ -1285,10 +1462,20 @@ impl Accounts {
             default_role,
             group.id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?
         .map(Group::from)
-        .ok_or_else(|| AccountError::UnknownGroup(group.handle.clone()))
+        .ok_or_else(|| AccountError::UnknownGroup(group.handle.clone()))?;
+        let mut event = Event::new(Kind::GroupUpdated).group(group.id);
+        if let Some(name) = display_name {
+            event = event.with("displayName", name);
+        }
+        if let Some(role) = default_role {
+            event = event.with("defaultRole", role);
+        }
+        events::record(&mut tx, by, event).await?;
+        tx.commit().await?;
+        Ok(updated)
     }
 
     // ── Namespaces and access ───────────────────────────────────────────
@@ -1445,13 +1632,19 @@ impl Accounts {
     ) -> Result<User, SetupError> {
         let hash = hash_secret(token);
         if self.setup_slot().as_deref() != Some(hash.as_str()) {
+            self.refused(SignInMethod::Setup, Via::Web).await?;
             return Err(SetupError::InvalidLink);
         }
         if self.has_admin().await? {
             *self.setup_slot() = None;
+            self.refused(SignInMethod::Setup, Via::Web).await?;
             return Err(SetupError::InvalidLink);
         }
-        let user = self.create_user(handle, display_name, true).await?;
+        check_handle(handle)?;
+        let display_name = clean_name(display_name)?;
+        let user = self
+            .insert_user(handle, &display_name, true, false, None)
+            .await?;
         let mut slot = self.setup_slot();
         // Another claim may have won the race between the checks and here.
         if slot.as_deref() != Some(hash.as_str()) {
@@ -1461,6 +1654,33 @@ impl Accounts {
         *slot = None;
         drop(slot);
         Ok(user)
+    }
+
+    /// Records a refused sign-in by `method`, through `via`.
+    async fn refused(&self, method: SignInMethod, via: Via) -> Result<(), AccountError> {
+        let origin = Origin {
+            actor: None,
+            via,
+            agent: false,
+        };
+        let event = Event::new(Kind::LoginFailed).with("method", method.as_str());
+        let mut conn = self.pool.acquire().await?;
+        events::record(&mut conn, &origin, event).await?;
+        Ok(())
+    }
+
+    /// The instance's audit trail, newest first: every event, or those
+    /// whose kind starts with `kind`. For admins.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn audit_trail(
+        &self,
+        kind: Option<&str>,
+        page: Page,
+    ) -> Result<Vec<EventRecord>, AccountError> {
+        Ok(events::trail(&self.pool, kind, page).await?)
     }
 
     /// The setup link slot, carrying a poisoned mutex through.
@@ -1483,7 +1703,10 @@ mod tests {
     #[tokio::test]
     async fn handles_are_checked_reserved_and_unique() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
         assert_eq!(ada.handle, "ada");
         assert_eq!(ada.display_name, "Ada");
         assert!(!ada.is_admin && !ada.is_guest && ada.is_active());
@@ -1491,7 +1714,9 @@ mod tests {
         for bad in ["", "Ada", "a_b", "-a", "a--b", &"a".repeat(40)] {
             assert!(
                 matches!(
-                    accounts.create_user(bad, "x", false).await,
+                    accounts
+                        .create_user(bad, "x", false, &Origin::system())
+                        .await,
                     Err(AccountError::InvalidHandle(_))
                 ),
                 "{bad:?}"
@@ -1499,16 +1724,20 @@ mod tests {
         }
         for reserved in RESERVED_HANDLES {
             assert!(matches!(
-                accounts.create_user(reserved, "x", false).await,
+                accounts
+                    .create_user(reserved, "x", false, &Origin::system())
+                    .await,
                 Err(AccountError::Reserved(_))
             ));
         }
         assert!(matches!(
-            accounts.create_user("ada", "Other", false).await,
+            accounts.create_user("ada", "Other", false, &Origin::system()).await,
             Err(AccountError::Taken(handle)) if handle == "ada"
         ));
         assert!(matches!(
-            accounts.create_user("bob", "  ", false).await,
+            accounts
+                .create_user("bob", "  ", false, &Origin::system())
+                .await,
             Err(AccountError::BlankName)
         ));
         assert_eq!(
@@ -1538,9 +1767,15 @@ mod tests {
     #[tokio::test]
     async fn sessions_find_their_user_slide_and_end() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
         let start = SystemTime::now();
-        let new = accounts.start_session_at(&ada, start).await.unwrap();
+        let new = accounts
+            .start_session_at(&ada, SignInMethod::Guest, start)
+            .await
+            .unwrap();
         assert_eq!(new.token.len(), SECRET_BYTES * 2);
         assert_eq!(new.session.public_id.len(), PUBLIC_ID_BYTES * 2);
 
@@ -1599,7 +1834,10 @@ mod tests {
         );
 
         // Signing out ends it at once.
-        let other = accounts.start_session(&ada).await.unwrap();
+        let other = accounts
+            .start_session(&ada, SignInMethod::Guest)
+            .await
+            .unwrap();
         accounts.end_session(&other.token).await.unwrap();
         assert!(accounts.session(&other.token).await.unwrap().is_none());
     }
@@ -1607,10 +1845,16 @@ mod tests {
     #[tokio::test]
     async fn access_tokens_are_hashed_scoped_listed_and_revoked() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
-        let bob = accounts.create_user("bob", "Bob", false).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
+        let bob = accounts
+            .create_user("bob", "Bob", false, &Origin::system())
+            .await
+            .unwrap();
         let (secret, token) = accounts
-            .create_token(&ada, " laptop ", Scope::Write, None)
+            .create_token(&ada, " laptop ", Scope::Write, None, &Origin::system())
             .await
             .unwrap();
         assert!(secret.starts_with(TOKEN_PREFIX));
@@ -1626,7 +1870,7 @@ mod tests {
         assert!(accounts.token("not-a-token").await.unwrap().is_none());
 
         let (_, read) = accounts
-            .create_token(&ada, "ci", Scope::Read, None)
+            .create_token(&ada, "ci", Scope::Read, None, &Origin::system())
             .await
             .unwrap();
         let listed = accounts.tokens(&ada).await.unwrap();
@@ -1637,14 +1881,31 @@ mod tests {
         assert_eq!(accounts.tokens(&bob).await.unwrap(), []);
 
         // Only the owner revokes, and a revoked token stops working.
-        assert!(!accounts.revoke_token(&bob, token.id).await.unwrap());
-        assert!(accounts.revoke_token(&ada, token.id).await.unwrap());
-        assert!(!accounts.revoke_token(&ada, token.id).await.unwrap());
+        assert!(
+            !accounts
+                .revoke_token(&bob, token.id, &Origin::system())
+                .await
+                .unwrap()
+        );
+        assert!(
+            accounts
+                .revoke_token(&ada, token.id, &Origin::system())
+                .await
+                .unwrap()
+        );
+        assert!(
+            !accounts
+                .revoke_token(&ada, token.id, &Origin::system())
+                .await
+                .unwrap()
+        );
         assert!(accounts.token(&secret).await.unwrap().is_none());
         assert_eq!(accounts.tokens(&ada).await.unwrap(), [read]);
 
         assert!(matches!(
-            accounts.create_token(&ada, "", Scope::Read, None).await,
+            accounts
+                .create_token(&ada, "", Scope::Read, None, &Origin::system())
+                .await,
             Err(AccountError::BlankName)
         ));
     }
@@ -1652,7 +1913,10 @@ mod tests {
     #[tokio::test]
     async fn expired_tokens_stop_working() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
         let now = SystemTime::now();
         let (secret, _) = accounts
             .create_token(
@@ -1660,6 +1924,7 @@ mod tests {
                 "short",
                 Scope::Read,
                 Some(after(now, Duration::from_hours(1))),
+                &Origin::system(),
             )
             .await
             .unwrap();
@@ -1671,15 +1936,27 @@ mod tests {
     #[tokio::test]
     async fn deactivation_revokes_sessions_tokens_and_links_and_reactivation_restores_sign_in() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
-        let session = accounts.start_session(&ada).await.unwrap();
-        let (secret, _) = accounts
-            .create_token(&ada, "agent", Scope::Write, None)
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
             .await
             .unwrap();
-        let link = accounts.create_sign_in_link(&ada).await.unwrap();
+        let session = accounts
+            .start_session(&ada, SignInMethod::Guest)
+            .await
+            .unwrap();
+        let (secret, _) = accounts
+            .create_token(&ada, "agent", Scope::Write, None, &Origin::system())
+            .await
+            .unwrap();
+        let link = accounts
+            .create_sign_in_link(&ada, &Origin::system())
+            .await
+            .unwrap();
 
-        let deactivated = accounts.set_active("ada", false).await.unwrap();
+        let deactivated = accounts
+            .set_active("ada", false, &Origin::system())
+            .await
+            .unwrap();
         assert!(!deactivated.is_active());
         assert!(accounts.session(&session.token).await.unwrap().is_none());
         assert!(accounts.token(&secret).await.unwrap().is_none());
@@ -1696,22 +1973,33 @@ mod tests {
         );
 
         // Deactivating twice keeps the first time.
-        let again = accounts.set_active("ada", false).await.unwrap();
+        let again = accounts
+            .set_active("ada", false, &Origin::system())
+            .await
+            .unwrap();
         assert_eq!(again.deactivated_at, deactivated.deactivated_at);
 
-        let reactivated = accounts.set_active("ada", true).await.unwrap();
+        let reactivated = accounts
+            .set_active("ada", true, &Origin::system())
+            .await
+            .unwrap();
         assert!(reactivated.is_active());
         // The old secrets stay revoked; new ones work.
         assert!(accounts.session(&session.token).await.unwrap().is_none());
         assert!(accounts.token(&secret).await.unwrap().is_none());
-        let fresh = accounts.create_sign_in_link(&reactivated).await.unwrap();
+        let fresh = accounts
+            .create_sign_in_link(&reactivated, &Origin::system())
+            .await
+            .unwrap();
         assert_eq!(
             accounts.use_sign_in_link(&fresh).await.unwrap(),
             Some(reactivated)
         );
 
         assert!(matches!(
-            accounts.set_active("nobody", false).await,
+            accounts
+                .set_active("nobody", false, &Origin::system())
+                .await,
             Err(AccountError::UnknownUser(_))
         ));
     }
@@ -1719,8 +2007,14 @@ mod tests {
     #[tokio::test]
     async fn sign_in_links_work_once() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
-        let link = accounts.create_sign_in_link(&ada).await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
+        let link = accounts
+            .create_sign_in_link(&ada, &Origin::system())
+            .await
+            .unwrap();
         assert_eq!(accounts.use_sign_in_link(&link).await.unwrap(), Some(ada));
         assert_eq!(accounts.use_sign_in_link(&link).await.unwrap(), None);
         assert_eq!(accounts.use_sign_in_link("wrong").await.unwrap(), None);
@@ -1756,16 +2050,175 @@ mod tests {
     #[tokio::test]
     async fn display_names_can_change() {
         let accounts = accounts().await;
-        let ada = accounts.create_user("ada", "Ada", false).await.unwrap();
-        let renamed = accounts.rename(ada.id, "Ada L.").await.unwrap();
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::system())
+            .await
+            .unwrap();
+        let renamed = accounts
+            .rename(ada.id, "Ada L.", &Origin::system())
+            .await
+            .unwrap();
         assert_eq!(renamed.display_name, "Ada L.");
         assert!(matches!(
-            accounts.rename(ada.id, " ").await,
+            accounts.rename(ada.id, " ", &Origin::system()).await,
             Err(AccountError::BlankName)
         ));
         assert!(matches!(
-            accounts.rename(9999, "x").await,
+            accounts.rename(9999, "x", &Origin::system()).await,
             Err(AccountError::UnknownUser(_))
         ));
+    }
+
+    /// The kinds on the instance's trail, oldest first.
+    async fn trail_kinds(accounts: &Accounts) -> Vec<String> {
+        let page = Page {
+            before: None,
+            limit: events::MAX_PAGE,
+        };
+        let mut kinds: Vec<String> = accounts
+            .audit_trail(None, page)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|event| event.kind)
+            .collect();
+        kinds.reverse();
+        kinds
+    }
+
+    #[tokio::test]
+    async fn sign_ins_tokens_and_deactivations_are_on_the_trail() {
+        let accounts = accounts().await;
+        let ada = accounts
+            .create_user("ada", "Ada", false, &Origin::cli())
+            .await
+            .unwrap();
+        let link = accounts
+            .create_sign_in_link(&ada, &Origin::cli())
+            .await
+            .unwrap();
+        assert!(accounts.use_sign_in_link(&link).await.unwrap().is_some());
+        let session = accounts
+            .start_session(&ada, SignInMethod::SignInLink)
+            .await
+            .unwrap();
+        let by_ada = Origin::web(Some(actor_of(&ada, Some(session.session.id))));
+        let (secret, token) = accounts
+            .create_token(&ada, "laptop", Scope::Write, None, &by_ada)
+            .await
+            .unwrap();
+        assert!(accounts.token(&secret).await.unwrap().is_some());
+        assert!(accounts.token("rhz_pat_nope").await.unwrap().is_none());
+        assert!(accounts.use_sign_in_link(&link).await.unwrap().is_none());
+        assert!(
+            accounts
+                .revoke_token(&ada, token.id, &by_ada)
+                .await
+                .unwrap()
+        );
+        accounts.rename(ada.id, "Ada L.", &by_ada).await.unwrap();
+        accounts.end_session(&session.token).await.unwrap();
+        accounts
+            .set_active("ada", false, &Origin::cli())
+            .await
+            .unwrap();
+        accounts
+            .set_active("ada", true, &Origin::cli())
+            .await
+            .unwrap();
+        assert_eq!(
+            trail_kinds(&accounts).await,
+            [
+                "user.created",
+                "auth.link_created",
+                "auth.login",
+                "token.created",
+                "auth.login_failed",
+                "auth.login_failed",
+                "token.revoked",
+                "user.renamed",
+                "auth.logout",
+                "user.deactivated",
+                "user.reactivated",
+            ]
+        );
+        let page = Page {
+            before: None,
+            limit: events::MAX_PAGE,
+        };
+        let failed = accounts
+            .audit_trail(Some("auth.login_failed"), page)
+            .await
+            .unwrap();
+        assert_eq!(failed.len(), 2);
+        assert_eq!(
+            failed[0].payload["method"],
+            serde_json::json!("sign-in-link")
+        );
+        assert_eq!(failed[1].payload["method"], serde_json::json!("token"));
+        assert_eq!(failed[1].via, "mcp");
+        assert!(failed.iter().all(|event| event.actor.is_none()));
+        let login = accounts
+            .audit_trail(Some("auth.login"), page)
+            .await
+            .unwrap();
+        let login = login
+            .iter()
+            .find(|event| event.kind == "auth.login")
+            .unwrap();
+        assert_eq!(login.actor.as_ref().unwrap().handle, "ada");
+        assert_eq!(login.payload["method"], serde_json::json!("sign-in-link"));
+    }
+
+    #[tokio::test]
+    async fn guests_and_groups_are_on_the_trail() {
+        let accounts = accounts().await;
+        let guest = accounts.create_guest(Some("Grace")).await.unwrap();
+        let admin = accounts
+            .create_user("root", "Root", true, &Origin::cli())
+            .await
+            .unwrap();
+        let by_admin = Origin::web(Some(actor_of(&admin, None)));
+        let crew = accounts
+            .create_group(&admin, "crew", "Crew", &by_admin)
+            .await
+            .unwrap();
+        accounts
+            .set_group_member(&crew, &guest, GroupRole::Member, &by_admin)
+            .await
+            .unwrap();
+        accounts
+            .update_group(&crew, None, Some(Role::Viewer), &by_admin)
+            .await
+            .unwrap();
+        accounts
+            .remove_group_member(&crew, &guest, &by_admin)
+            .await
+            .unwrap();
+        assert_eq!(
+            trail_kinds(&accounts).await,
+            [
+                "user.created",
+                "user.created",
+                "group.created",
+                "group.member_role_changed",
+                "group.updated",
+                "group.member_removed",
+            ]
+        );
+        let page = Page {
+            before: None,
+            limit: events::MAX_PAGE,
+        };
+        let trail = accounts.audit_trail(Some("group."), page).await.unwrap();
+        assert!(
+            trail
+                .iter()
+                .all(|event| event.group.as_deref() == Some("crew"))
+        );
+        let guests = accounts.audit_trail(Some("user."), page).await.unwrap();
+        let made = guests.last().unwrap();
+        assert_eq!(made.actor.as_ref().unwrap().handle, guest.handle);
+        assert_eq!(made.payload["guest"], serde_json::json!(true));
     }
 }

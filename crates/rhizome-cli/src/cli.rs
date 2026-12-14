@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use clap::{Parser, Subcommand};
+use rhizome_server::events::Origin;
 
 use rhizome_core::{
     Diagnostic, DiagnosticCode, Source, WarningLevel, is_view_source, serialize_model,
@@ -753,7 +754,12 @@ async fn users(
             admin,
         } => {
             let user = accounts
-                .create_user(handle, name.as_deref().unwrap_or(handle), *admin)
+                .create_user(
+                    handle,
+                    name.as_deref().unwrap_or(handle),
+                    *admin,
+                    &Origin::cli(),
+                )
                 .await?;
             eprintln!(
                 "Created the account `{}`{}.",
@@ -774,11 +780,11 @@ async fn users(
             print_sign_in_link(&accounts, &user, out).await?;
         }
         UsersAction::Deactivate { handle } => {
-            accounts.set_active(handle, false).await?;
+            accounts.set_active(handle, false, &Origin::cli()).await?;
             eprintln!("Deactivated `{handle}`: its sessions and access tokens no longer work.");
         }
         UsersAction::Reactivate { handle } => {
-            accounts.set_active(handle, true).await?;
+            accounts.set_active(handle, true, &Origin::cli()).await?;
             eprintln!("Reactivated `{handle}`: send them a sign-in link to come back.");
         }
     }
@@ -792,7 +798,7 @@ async fn print_sign_in_link(
     user: &rhizome_server::accounts::User,
     out: &mut impl std::io::Write,
 ) -> anyhow::Result<()> {
-    let token = accounts.create_sign_in_link(user).await?;
+    let token = accounts.create_sign_in_link(user, &Origin::cli()).await?;
     eprintln!(
         "Open this path on the Rhizome server within 24 hours to sign in as `{}` (it works once):",
         user.handle

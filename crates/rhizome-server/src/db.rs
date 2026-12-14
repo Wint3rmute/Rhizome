@@ -92,6 +92,7 @@ mod tests {
             [
                 "access_tokens",
                 "blobs",
+                "events",
                 "group_members",
                 "groups",
                 "identities",

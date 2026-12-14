@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde_json::{Value, json};
 
-use crate::accounts::{AccessToken, AccountError, Accounts, Scope, SetupError, User};
+use crate::accounts::{AccessToken, AccountError, Accounts, Scope, SetupError, SignInMethod, User};
 use crate::server::{AppState, error_response, json_body, manage_error_response};
 use crate::sessions::{self, Caller};
 
@@ -171,7 +171,10 @@ pub(crate) async fn update_me(
         return manage_error_response(err);
     }
     let renamed = match &request.display_name {
-        Some(name) => accounts.rename(user.id, name).await.map(Some),
+        Some(name) => accounts
+            .rename(user.id, name, &caller.origin())
+            .await
+            .map(Some),
         None => accounts.user(user.id).await,
     };
     match renamed {
@@ -255,7 +258,7 @@ pub(crate) async fn create_token(
         }
     };
     match accounts
-        .create_token(user, &request.name, scope, expires_at)
+        .create_token(user, &request.name, scope, expires_at, &caller.origin())
         .await
     {
         Ok((secret, token)) => (
@@ -282,7 +285,7 @@ pub(crate) async fn revoke_token(
         Ok(user) => user,
         Err(refused) => return refused.into_response(),
     };
-    match accounts.revoke_token(user, id).await {
+    match accounts.revoke_token(user, id, &caller.origin()).await {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => refusal(StatusCode::NOT_FOUND, "no such access token"),
         Err(err) => account_error_response(&err),
@@ -333,7 +336,15 @@ pub(crate) async fn use_link(
         Err((status, message)) => return error_response(status, message),
     };
     match accounts.use_sign_in_link(request.token.trim()).await {
-        Ok(Some(user)) => sign_in(&accounts, &headers, user, StatusCode::OK).await,
+        Ok(Some(user)) => {
+            sign_in(
+                &accounts,
+                &headers,
+                user,
+                (StatusCode::OK, SignInMethod::SignInLink),
+            )
+            .await
+        }
         Ok(None) => refusal(
             StatusCode::BAD_REQUEST,
             "the sign-in link is not valid: it works once, for 24 hours, and not for a deactivated account",
@@ -381,7 +392,13 @@ pub(crate) async fn setup(
     {
         Ok(user) => {
             tracing::info!(handle = %user.handle, "created the first admin account");
-            sign_in(&accounts, &headers, user, StatusCode::CREATED).await
+            sign_in(
+                &accounts,
+                &headers,
+                user,
+                (StatusCode::CREATED, SignInMethod::Setup),
+            )
+            .await
         }
         Err(err @ SetupError::InvalidLink) => refusal(StatusCode::FORBIDDEN, err.to_string()),
         Err(SetupError::Account(err)) => account_error_response(&err),
@@ -394,14 +411,14 @@ async fn sign_in(
     accounts: &Accounts,
     headers: &HeaderMap,
     user: User,
-    status: StatusCode,
+    (status, method): (StatusCode, SignInMethod),
 ) -> Response {
     if let Some(old) = sessions::session_token(headers)
         && let Err(err) = accounts.end_session(&old).await
     {
         return account_error_response(&err);
     }
-    match accounts.start_session(&user).await {
+    match accounts.start_session(&user, method).await {
         Ok(new) => with_cookie(
             (
                 status,
@@ -426,7 +443,7 @@ fn with_cookie(mut response: Response, cookie: Option<header::HeaderValue>) -> R
 }
 
 /// The caller's account when it is an admin's; 403 otherwise.
-fn admin(caller: Option<&Caller>) -> Result<&User, Refusal> {
+pub(crate) fn admin(caller: Option<&Caller>) -> Result<&User, Refusal> {
     let user = signed_in(caller)?;
     if user.is_admin {
         Ok(user)
@@ -485,7 +502,13 @@ pub(crate) async fn update_user(
         Err((status, message)) => return error_response(status, message),
     };
     let caller = caller.map(|Extension(caller)| caller);
-    let me = match admin(caller.as_ref()) {
+    let Some(caller) = caller else {
+        return refusal(
+            StatusCode::UNAUTHORIZED,
+            "this needs an account: sign in first",
+        );
+    };
+    let me = match admin(Some(&caller)) {
         Ok(me) => me,
         Err(refused) => return refused.into_response(),
     };
@@ -495,7 +518,10 @@ pub(crate) async fn update_user(
             "you cannot deactivate your own account",
         );
     }
-    match accounts.set_active(&handle, request.active).await {
+    match accounts
+        .set_active(&handle, request.active, &caller.origin())
+        .await
+    {
         Ok(user) => {
             tracing::info!(
                 handle = %user.handle,

@@ -34,7 +34,8 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 
-use crate::accounts::{AccountError, Accounts, Actor, User};
+use crate::accounts::{AccountError, Accounts, Actor, SignInMethod, User};
+use crate::events::Origin;
 use crate::locks::Holder;
 
 /// The cookie holding the session token.
@@ -133,6 +134,13 @@ impl Caller {
         })
     }
 
+    /// Who acts in this request, for the audit trail: the account and
+    /// session, on the web.
+    #[must_use]
+    pub fn origin(&self) -> Origin {
+        Origin::web(self.actor())
+    }
+
     /// The signed-in account, in database mode.
     #[must_use]
     pub fn user(&self) -> Option<&User> {
@@ -195,7 +203,7 @@ async fn database_caller(
     let user = accounts
         .create_guest(display_name(headers).as_deref())
         .await?;
-    let new = accounts.start_session(&user).await?;
+    let new = accounts.start_session(&user, SignInMethod::Guest).await?;
     tracing::info!(handle = %user.handle, "created a guest account");
     Ok(Some(signed_in_caller(
         new.session.public_id,
