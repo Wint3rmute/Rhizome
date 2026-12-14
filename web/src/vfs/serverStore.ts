@@ -185,6 +185,11 @@ export class ServerProjectStore implements ProjectStore {
   private readonly headers: () => Record<string, string>;
   private readonly onPersisted: ((bytes: number) => void) | undefined;
   private readonly namespace: () => Promise<string>;
+  /**
+   * Database mode (a namespace was given): whoever creates a project there
+   * owns it, which the server would only tell after a fresh listing.
+   */
+  private readonly ownsCreated: boolean;
 
   // The project list, fetched on first use and kept up to date by this
   // store's own creates, renames, deletes and saves.
@@ -224,6 +229,7 @@ export class ServerProjectStore implements ProjectStore {
     this.headers = opts.headers ?? identityHeaders;
     this.onPersisted = opts.onPersisted;
     this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
+    this.ownsCreated = opts.namespace !== undefined;
   }
 
   /** `/api/projects/<namespace>/<slug>`, each part encoded. */
@@ -572,7 +578,13 @@ export class ServerProjectStore implements ProjectStore {
       const id = `${await this.namespace()}/${slug}`;
       await this.claim(id, slug, name);
       const now = this.now();
-      const created: Project = { id, name, createdAt: now, updatedAt: now };
+      const created: Project = {
+        id,
+        name,
+        createdAt: now,
+        updatedAt: now,
+        ...(this.ownsCreated ? { role: "owner" as const } : {}),
+      };
       this.unsaved.set(id, created);
       this.local.set(id, created);
       this.loaded.set(id, {

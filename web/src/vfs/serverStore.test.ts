@@ -106,6 +106,9 @@ describe("ServerProjectStore", () => {
     });
     const project = await store.createProject("Drone System");
     expect(project.id).toBe("ada/drone-system");
+    // Its creator owns it: History and sharing offer their actions before
+    // the project list is read again.
+    expect(project.role).toBe("owner");
     expect(asked).toBe(1);
     expect(sent(server)).toEqual(["GET /api/projects/ada/drone-system"]);
     // A rename before the first save keeps the namespace.

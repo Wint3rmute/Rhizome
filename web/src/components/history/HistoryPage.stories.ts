@@ -51,9 +51,9 @@ const baselines = [
 ];
 
 /** A client over a fresh fake server holding the history above. */
-function client(): HistoryClient {
+function client(withBaselines = baselines): HistoryClient {
   return new HistoryClient({
-    fetch: fakeHistoryServer({ revisions, baselines }).fetch,
+    fetch: fakeHistoryServer({ revisions, baselines: withBaselines }).fetch,
     headers: () => ({}),
   });
 }
@@ -86,9 +86,12 @@ export const Owner: Story = {
   },
 };
 
-/** A Viewer opens and compares, but neither restores nor baselines. */
+/**
+ * A Viewer opens and compares, but neither restores nor baselines: a note
+ * says why, and the latest revision has no (empty) menu.
+ */
 export const Viewer: Story = {
-  args: { projectId: "ada/drone", role: "viewer", client: client() },
+  args: { projectId: "ada/drone", role: "viewer", client: client([]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
@@ -104,6 +107,15 @@ export const Viewer: Story = {
     await expect(
       canvas.getAllByRole("link", { name: "View" }).length,
     ).toBeGreaterThan(0);
+    await expect(canvas.getByTestId("baseline-viewer-note")).toHaveTextContent(
+      "Only editors can create baselines",
+    );
+    await expect(
+      canvas.queryByRole("button", { name: "More for revision 7" }),
+    ).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: "More for revision 6" }),
+    ).toBeVisible();
   },
 };
 

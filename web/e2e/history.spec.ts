@@ -1,4 +1,9 @@
-import { createNewProject, replaceModel, waitForStored } from "./helpers";
+import {
+  createFromExample,
+  createNewProject,
+  replaceModel,
+  waitForStored,
+} from "./helpers";
 import { expect, test } from "./fixtures";
 
 // A project's history in database mode (proposal 0007, task 0007.6): every
@@ -91,4 +96,27 @@ test("browses, baselines, compares and restores a project's history", async ({
   await expect(page.getByTestId("revision-row").first()).toContainText(
     `Restored revision ${number}`,
   );
+});
+
+test("the creator of a new project baselines it without reloading", async ({
+  page,
+  rhizome,
+}) => {
+  await rhizome("users", "add", "ada", "--name", "Ada", "--admin");
+  const link = (await rhizome("users", "sign-in-link", "ada")).trim();
+  await page.goto(link);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-page")).toContainText(
+    "Signed in as Ada",
+  );
+
+  // Straight from creation to History, inside the app: no fresh listing
+  // told the page Ada's role yet, yet she owns what she just made.
+  await createFromExample(page, /Quadcopter/i, "Quad");
+  await page.getByRole("link", { name: "Overview" }).first().click();
+  await page.getByRole("link", { name: "History" }).click();
+  await expect(page.getByTestId("revision-row").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Baseline the latest" }),
+  ).toBeVisible();
 });
