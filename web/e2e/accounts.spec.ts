@@ -116,8 +116,10 @@ test("a sign-in link from the CLI signs a browser in", async ({
   const content = await openAccountMenu(page);
   await expect(content).toContainText("@ada");
   await content.getByRole("button", { name: "Sign out" }).click();
+  // The menu's trigger: its panel, with Sign out, may still be open while
+  // the page moves on.
   await expect(
-    page.getByTestId("account-menu").getByRole("button"),
+    page.getByTestId("account-menu").getByRole("button").first(),
   ).toHaveAttribute("title", "Not signed in");
 });
 

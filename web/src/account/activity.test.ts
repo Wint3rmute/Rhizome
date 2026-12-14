@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import { ActivityClient, type AuditEvent, type EditSession } from "./activity";
+import {
+  actorName,
+  describeEvent,
+  describeSession,
+  eventSentence,
+  sessionRevisions,
+} from "./activityText";
+import { AccountRequestError } from "./account";
+
+const ada = { handle: "ada", displayName: "Ada" };
+
+function event(
+  kind: string,
+  payload: Record<string, unknown> = {},
+): AuditEvent {
+  return {
+    id: 1,
+    at: "2026-12-13T10:02:00.000Z",
+    kind,
+    actor: ada,
+    via: "web",
+    agent: false,
+    client: null,
+    token: null,
+    project: "ada/drone",
+    group: null,
+    revision: null,
+    payload,
+  };
+}
+
+function session(overrides: Partial<EditSession> = {}): EditSession {
+  return {
+    type: "edits",
+    actor: ada,
+    via: "web",
+    agent: false,
+    client: null,
+    from: "2026-12-13T10:02:00.000Z",
+    to: "2026-12-13T10:19:00.000Z",
+    firstRevision: 4,
+    lastRevision: 9,
+    saves: 6,
+    created: false,
+    labels: [],
+    firstEvent: 1,
+    lastEvent: 6,
+    ...overrides,
+  };
+}
+
+/** A fetch that answers `body` and remembers the URLs it was asked for. */
+function answering(body: unknown, status = 200) {
+  const urls: string[] = [];
+  const fetchImpl = (input: RequestInfo | URL) => {
+    urls.push(
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url,
+    );
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  };
+  return { urls, fetch: fetchImpl };
+}
+
+describe("ActivityClient", () => {
+  it("reads a project's feed page by page", async () => {
+    const server = answering({
+      entries: [session(), { type: "event", ...event("project.renamed") }],
+      next: 7,
+    });
+    const client = new ActivityClient({
+      fetch: server.fetch,
+      headers: () => ({}),
+    });
+    const page = await client.projectActivity("ada/drone", {
+      before: 12,
+      limit: 5,
+    });
+    expect(server.urls).toEqual([
+      "/api/projects/ada/drone/activity?before=12&limit=5",
+    ]);
+    expect(page.entries.map((entry) => entry.type)).toEqual(["edits", "event"]);
+    expect(page.next).toBe(7);
+  });
+
+  it("reads the audit trail with a kind filter", async () => {
+    const server = answering({ events: [event("auth.login")], next: null });
+    const client = new ActivityClient({
+      fetch: server.fetch,
+      headers: () => ({}),
+    });
+    const page = await client.auditTrail({ kind: "auth." });
+    expect(server.urls).toEqual(["/api/admin/events?kind=auth."]);
+    expect(page.events[0]?.kind).toBe("auth.login");
+    await client.auditTrail();
+    expect(server.urls[1]).toBe("/api/admin/events");
+  });
+
+  it("says why the server refused", async () => {
+    const server = answering({ message: "only admins can do this" }, 403);
+    const client = new ActivityClient({
+      fetch: server.fetch,
+      headers: () => ({}),
+    });
+    const refused = client.auditTrail();
+    await expect(refused).rejects.toBeInstanceOf(AccountRequestError);
+    await expect(refused).rejects.toThrow("only admins can do this");
+  });
+});
+
+describe("activity in words", () => {
+  it("names who acted, agents with their client", () => {
+    expect(actorName(ada, "web")).toBe("Ada");
+    expect(actorName(ada, "mcp", "claude-code")).toBe("Ada via claude-code");
+    expect(actorName(null, "cli")).toBe("Command line");
+    expect(actorName(null, "system")).toBe("Rhizome");
+    expect(actorName(null, "web")).toBe("Someone");
+  });
+
+  it("describes project changes", () => {
+    expect(
+      describeEvent(
+        event("project.renamed", { from: "ada/drone", to: "ada/quad" }),
+      ),
+    ).toBe("renamed the project from ada/drone to ada/quad");
+    expect(
+      describeEvent(
+        event("project.visibility_changed", { from: "public", to: "private" }),
+      ),
+    ).toBe("made the project private");
+    expect(
+      describeEvent(
+        event("member.role_changed", {
+          member: "bob",
+          from: null,
+          to: "editor",
+        }),
+      ),
+    ).toBe("gave @bob the Editor role");
+    expect(
+      describeEvent(
+        event("member.role_changed", {
+          member: "bob",
+          from: "editor",
+          to: "viewer",
+        }),
+      ),
+    ).toBe("changed @bob's role from Editor to Viewer");
+    expect(describeEvent({ ...event("project.saved"), revision: 4 })).toBe(
+      "saved revision 4",
+    );
+  });
+
+  it("describes sign-ins, tokens and accounts", () => {
+    expect(eventSentence(event("auth.login", { method: "sign-in-link" }))).toBe(
+      "Ada signed in with a sign-in link",
+    );
+    expect(
+      eventSentence({
+        ...event("auth.login_failed", { method: "token" }),
+        actor: null,
+        via: "mcp",
+      }),
+    ).toBe("Someone failed to sign in with an access token");
+    expect(
+      describeEvent(event("token.created", { name: "laptop", scope: "write" })),
+    ).toBe('created the access token "laptop" (write)');
+    expect(describeEvent(event("user.created", { guest: true }))).toBe(
+      "joined as a guest",
+    );
+    expect(
+      eventSentence({
+        ...event("user.deactivated", { user: "grace" }),
+        actor: null,
+        via: "cli",
+      }),
+    ).toBe("Command line deactivated @grace");
+    expect(describeEvent(event("something.new"))).toBe("something.new");
+  });
+
+  it("sums up an editing session", () => {
+    expect(describeSession(session())).toBe("edited the project: 6 saves");
+    expect(describeSession(session({ created: true, saves: 1 }))).toBe(
+      "created the project: 1 save",
+    );
+    expect(sessionRevisions(session())).toBe("revisions 4 to 9");
+    expect(sessionRevisions(session({ firstRevision: 9 }))).toBe("revision 9");
+  });
+});

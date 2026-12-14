@@ -21,6 +21,7 @@
   import { resolve } from "$app/paths";
   import { hasAccounts } from "../../../../../account/accountState.svelte";
   import { projectParams } from "../../../../../vfs/projectId";
+  import ActivityFeed from "../../../../../components/account/ActivityFeed.svelte";
 
   const downloadIcon = builtin("download");
   const settingsIcon = builtin("settings-2");
@@ -250,6 +251,12 @@
             />
           </div>
         </div>
+      {/if}
+
+      <!-- ── What happened to it ── -->
+      {#if hasAccounts()}
+        <!-- Database mode keeps every change; the feed reloads after each. -->
+        <ActivityFeed {projectId} refreshKey={projectModel.output} />
       {/if}
 
       <!-- ── Take it with you ── -->

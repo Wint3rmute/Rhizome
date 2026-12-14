@@ -40,6 +40,7 @@ import { LOCAL_NAMESPACE, projectParams } from "./projectId";
 import { isUnloading, KEEPALIVE_LIMIT_BYTES } from "./unloading";
 import { type FetchLike, statusError } from "./vfsStore";
 import { identityHeaders } from "../collab/identity";
+import { takeSaveHints } from "./saveHints";
 
 /** One file or directory as the server lists it (`content` absent: a directory). */
 interface ServerFile {
@@ -435,11 +436,14 @@ export class ServerProjectStore implements ProjectStore {
     const leaving = isUnloading();
     const baseVersion = leaving ? null : await this.projectVersion(projectId);
     const parsed = JSON.parse(files) as unknown;
-    const body = JSON.stringify(
-      baseVersion === null
-        ? { files: parsed }
-        : { files: parsed, base_revision: baseVersion },
-    );
+    // What the save did, for the server's audit trail: only described,
+    // never applied.
+    const hints = takeSaveHints();
+    const body = JSON.stringify({
+      files: parsed,
+      ...(baseVersion !== null && { base_revision: baseVersion }),
+      ...(hints !== undefined && { hints }),
+    });
     const response = await this.fetchImpl(
       `${this.projectUrl(projectId)}/files`,
       {

@@ -170,25 +170,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.5 Audit trail and activity feed
-
-Proposal 0007, section "Audit trail and activity".
-
-1. The append-only `events` table, written in the same transaction as the
-   change it records: saves, renames, moves, visibility and membership
-   changes, logins and failed logins, tokens, deactivations.
-2. Save hints: the web save carries the undo label, the core's
-   `LoggedAction`s, rename effects and view file renames; the server stores
-   them in the event payload.
-3. The project activity feed on Overview, grouped by edit hold, and the
-   instance-wide audit trail for admins.
-
-**Done when:** every write path (web, MCP, CLI) records an event naming who
-acted, through what and on which revision, the feed reads as editing
-sessions, and `just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.6 History browsing and baselines
 
 Proposal 0007, sections "History" and "Baselines".

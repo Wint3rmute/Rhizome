@@ -9,6 +9,7 @@ import {
   TrashedProjectError,
 } from "./slug";
 import { openProjectFs } from "./fs";
+import { withSaveLabel } from "./saveHints";
 import {
   type FakeFolderServer,
   makeFakeFolderServer,
@@ -160,6 +161,25 @@ describe("ServerProjectStore", () => {
       ),
     ).toEqual(["v1", "v2"]);
     expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("c");
+  });
+
+  it("tells the server what each save did", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "views/a.hcl": "" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    await withSaveLabel("Rename view", () =>
+      fs.rename("views/a.hcl", "views/b.hcl"),
+    );
+    await fs.writeFile("main.hcl", "b");
+    const puts = server.calls.filter((call) => call.method === "PUT");
+    const hints = puts.map(
+      (put) => (JSON.parse(put.body ?? "{}") as { hints?: unknown }).hints,
+    );
+    expect(hints).toEqual([
+      { label: "Rename view", moved: { "views/a.hcl": "views/b.hcl" } },
+      undefined,
+    ]);
   });
 
   it("refuses an address the server already holds", async () => {
