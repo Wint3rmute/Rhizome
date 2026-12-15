@@ -27,6 +27,7 @@
 
 ### Fix
 
+- **web**: sign in straight to projects and show a toast
 - **web**: name the account in the sign-in page header
 - **web**: stop showing a sign-in link's account after sign-in fails
 - **web**: explain to viewers why they can't create baselines and drop the empty menu on the latest revision
