@@ -62,7 +62,8 @@ jobs:
 
       # The wasm package first: `rhizome-server` embeds the frontend, which
       # depends on it, so the server build reuses the store path.
-      - run: nix build --out-link result-wasm .#rhizome-wasm-pkg
+      - name: Build WASM
+        run: nix build --out-link result-wasm .#rhizome-wasm-pkg
 
       # Mirrors the tail of `just wasm` (see Justfile): the derivation's
       # output is a read-only store path, so it has to be dereferenced and
@@ -70,13 +71,15 @@ jobs:
       # Nothing under crates/rhizome-wasm/pkg/ is committed (the pkg ships its
       # own `*` .gitignore, so git hides it), and a fresh checkout has no such
       # directory at all — hence the mkdir rather than a plain copy.
-      - run: |
+      - name: Copy WASM to tree
+        run: |
           rm -rf crates/rhizome-wasm/pkg
           mkdir -p crates/rhizome-wasm/pkg
           cp -rL result-wasm/. crates/rhizome-wasm/pkg/
           chmod -R u+w crates/rhizome-wasm/pkg
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v7
         with:
           name: rhizome-wasm
           path: crates/rhizome-wasm/pkg/
@@ -84,7 +87,8 @@ jobs:
       # The binary is statically linked (musl) and has no store references of
       # its own; the closure is still copied so later jobs can import the exact
       # store path e2e tested.
-      - run: |
+      - name: build Rhizome binary
+        run: |
           # Tag pushes bake the release tag into the binary (shown in the UI
           # via `/api/version`): the flake reads `RHIZOME_GIT_TAG`, which needs
           # `--impure`. The image job below builds with the same inputs, so it
