@@ -4,6 +4,7 @@
   import { resolve } from "$app/paths";
   import DiagramEmbedView from "../../modeling/DiagramEmbedView.svelte";
   import DiagramViewer from "../../modeling/DiagramViewer.svelte";
+  import { getEmbedStore } from "../../../../../../ProjectState.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -12,7 +13,12 @@
   let rawDiagramParam = $derived(data.diagramParam);
 
   // Normalize diagram filename (e.g. "overview" -> "overview.hcl")
+  // Opened through an embed link: it shows its own view, whatever the URL
+  // names (see vfs/embedStore.ts).
+  const sharedPath = getEmbedStore()?.diagramPath ?? null;
+
   let normalizedDiagramPath = $derived.by(() => {
+    if (sharedPath !== null) return sharedPath;
     if (!rawDiagramParam) return "main.hcl";
     return rawDiagramParam.endsWith(".hcl") || rawDiagramParam.endsWith(".json")
       ? rawDiagramParam

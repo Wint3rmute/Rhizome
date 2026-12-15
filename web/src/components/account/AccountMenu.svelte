@@ -32,6 +32,7 @@
   const tokenIcon = builtin("key-round");
   const usersIcon = builtin("users");
   const trailIcon = builtin("scroll-text");
+  const settingsIcon = builtin("sliders-horizontal");
   const signOutIcon = builtin("log-out");
   const projectsIcon = builtin("folder-open");
   const groupsIcon = builtin("users-round");
@@ -138,6 +139,12 @@
           <a href={resolve("/admin/events")}>
             <Icon icon={trailIcon} class="w-4 h-4" />
             Audit trail
+          </a>
+        </li>
+        <li>
+          <a href={resolve("/admin/settings")}>
+            <Icon icon={settingsIcon} class="w-4 h-4" />
+            Instance settings
           </a>
         </li>
       {/if}

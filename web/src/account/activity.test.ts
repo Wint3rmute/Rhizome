@@ -200,6 +200,17 @@ describe("activity in words", () => {
     expect(describeEvent(event("thread.resolved", { view: "drone" }))).toBe(
       "resolved a thread on drone",
     );
+    expect(
+      describeEvent(
+        event("embed_link.created", { view: "drone", baseline: "pdr" }),
+      ),
+    ).toBe('made an embed link to drone at the baseline "pdr"');
+    expect(describeEvent(event("embed_link.revoked", { view: "drone" }))).toBe(
+      "revoked an embed link to drone",
+    );
+    expect(
+      describeEvent(event("settings.changed", { embedLinks: false })),
+    ).toBe("turned embed links off");
   });
 
   it("sums up an editing session", () => {

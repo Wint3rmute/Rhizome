@@ -17,6 +17,8 @@
   import { LocalStorageProjectStore } from "./vfs/vfsStore";
   import { ServerProjectStore } from "./vfs/serverStore";
   import { DeferredProjectStore } from "./vfs/deferredStore";
+  import { EmbedProjectStore, embedProjectIdOf } from "./vfs/embedStore";
+  import { EmbedLinksClient, shareTokenFromHash } from "./embeds/embeds";
   import { currentInstance, getInstance, isServerInstance } from "./instance";
   import {
     ensureAccount,
@@ -42,6 +44,10 @@
   // fully working, just not surviving reloads.
   async function createDefaultStore(): Promise<ProjectStore> {
     if (isServerInstance(await getInstance())) {
+      // An embed opened through an embed link reads only what the link
+      // shows, with its token (see ./vfs/embedStore.ts).
+      const shared = await sharedEmbedStore();
+      if (shared !== null) return shared;
       return new ServerProjectStore("/", {
         onPersisted: (bytes) => {
           reportVfsSizeBytes(bytes);
@@ -66,6 +72,41 @@
       reportVfsSizeBytes,
     );
   }
+  // The store of an embed opened through an embed link, once built.
+  let embedStore = $state<EmbedProjectStore | null>(null);
+
+  /**
+   * The read-only store of an embed page whose URL carries an embed link's
+   * token (`…/embed/<view>#share=rhz_share_…`), or null for every other
+   * page. A link that does not work gives an empty store with the reason.
+   */
+  async function sharedEmbedStore(): Promise<EmbedProjectStore | null> {
+    if (typeof location === "undefined") return null;
+    const projectId = embedProjectIdOf(location.pathname);
+    const token = shareTokenFromHash(location.hash);
+    if (projectId === null || token === null) return null;
+    const client = new EmbedLinksClient({ fetch: trackedFetch });
+    const store = await client.view(token).then(
+      (view) => new EmbedProjectStore(projectId, view),
+      (error: unknown) =>
+        new EmbedProjectStore(
+          projectId,
+          null,
+          error instanceof Error ? error.message : null,
+        ),
+    );
+    embedStore = store;
+    return store;
+  }
+
+  /**
+   * The embed link store when this page is an embed opened through an
+   * embed link: what it shows, or why it does not work.
+   */
+  export function getEmbedStore(): EmbedProjectStore | null {
+    return embedStore;
+  }
+
   // Every persisted mutation reports its byte size to Sentry (see
   // ./vfs/metrics.ts), so the Metrics explorer shows how the stored data
   // grows — wired here, the one place the production store is built, because
