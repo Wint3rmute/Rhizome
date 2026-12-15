@@ -50,6 +50,9 @@
       signedIn = await client.useSignInLink(token);
       setAccount(signedIn);
     } catch (error) {
+      // The link stopped working between the peek and the button press: stop
+      // claiming it signs in as the account it named.
+      peeked = null;
       failure = error instanceof Error ? error.message : String(error);
     } finally {
       busy = false;
