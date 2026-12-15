@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: make embed links to a view that work in iframes on other sites, and let admins turn them off
+- **server**: share one view of a private project through embed links that can be revoked
 - **web**: discuss a view in threads pinned to its nodes and connections, with an inbox for mentions and replies
 - **server**: discuss views in threads and get notified of mentions, replies and new roles
 - **web**: browse any page at a past revision or baseline, restore revisions and compare on Code
