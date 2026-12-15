@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import AccountName from "./AccountName.svelte";
+  import { toastState } from "../../ToastState.svelte";
   import { accountClient, setAccount } from "../../account/accountState.svelte";
   import type { Account, AccountClient } from "../../account/account";
 
@@ -18,7 +20,6 @@
 
   let busy = $state(false);
   let failure = $state<string | null>(null);
-  let signedIn = $state<Account | null>(null);
   let peeked = $state<Account | null>(null);
   let peeking = $state(false);
   let peekedToken = $state<string | null>(null);
@@ -47,8 +48,10 @@
     busy = true;
     failure = null;
     try {
-      signedIn = await client.useSignInLink(token);
-      setAccount(signedIn);
+      const account = await client.useSignInLink(token);
+      setAccount(account);
+      toastState.show(`Signed in as ${account.displayName}`, "success");
+      await goto(resolve("/projects"));
     } catch (error) {
       // The link stopped working between the peek and the button press: stop
       // claiming it signs in as the account it named.
@@ -65,18 +68,13 @@
     <div class="card bg-base-200 shadow-(--shadow-overlay)">
       <div class="card-body gap-4">
         <h1 class="card-title text-2xl">
-          {#if !signedIn && peeked}
+          {#if peeked}
             Sign in as {peeked.displayName}
           {:else}
             Sign in
           {/if}
         </h1>
-        {#if signedIn}
-          <p>Signed in as <AccountName account={signedIn} showHandle /></p>
-          <a class="btn btn-primary" href={resolve("/projects")}>
-            Go to the projects
-          </a>
-        {:else if token === ""}
+        {#if token === ""}
           <p class="text-base-content/70">
             This page needs a one-time sign-in link. Ask an admin for one: they
             make it with <code class="font-mono">

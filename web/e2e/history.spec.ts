@@ -114,9 +114,10 @@ test("the creator of a new project baselines it without reloading", async ({
   const link = (await rhizome("users", "sign-in-link", "ada")).trim();
   await page.goto(link);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByTestId("sign-in-page")).toContainText(
-    "Signed in as Ada",
-  );
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Signed in as Ada" }),
+  ).toBeVisible();
 
   // Straight from creation to History, inside the app: no fresh listing
   // told the page Ada's role yet, yet she owns what she just made.
