@@ -64,7 +64,13 @@
   <div class="max-w-md mx-auto px-4 py-12" data-testid="sign-in-page">
     <div class="card bg-base-200 shadow-(--shadow-overlay)">
       <div class="card-body gap-4">
-        <h1 class="card-title text-2xl">Sign in</h1>
+        <h1 class="card-title text-2xl">
+          {#if !signedIn && peeked}
+            Sign in as {peeked.displayName}
+          {:else}
+            Sign in
+          {/if}
+        </h1>
         {#if signedIn}
           <p>Signed in as <AccountName account={signedIn} showHandle /></p>
           <a class="btn btn-primary" href={resolve("/projects")}>

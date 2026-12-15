@@ -65,6 +65,9 @@ export const BeforeSignIn: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("heading", { name: "Sign in as Ada Lovelace" }),
+    ).toBeInTheDocument();
     await expect(await canvas.findByText("@ada")).toBeInTheDocument();
     await expect(
       await canvas.findByText(/This one-time link signs this browser in as/),
