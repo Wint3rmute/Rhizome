@@ -68,6 +68,9 @@ test: wasm
     nix run .#test-web
     nix run .#test-e2e
 
+test-web: wasm
+    nix run .#test-web
+
 # Regenerates SPEC/schema.png (the ER diagram) from the migrations, via
 # tbls. CI fails when it is stale (`just db-diagram --check`).
 db-diagram *args:
