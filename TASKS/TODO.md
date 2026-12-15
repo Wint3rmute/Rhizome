@@ -26,11 +26,6 @@ to the latest version. This is not good design.
 When asked about this task, see how the current code works and suggest a more
 polished workflow.
 
-# Task:  Clicking on the project card to enter it no longer works
-
-As in title. Make it possible to just click on the card, clicking on the title
-is too small of a link, it's slow to point your mouse there.
-
 # Task: Settings rework
 
 Settings are to be split to 2 separate pages, a `/settings` for "Application Settings" and `/projects/<user/group>/<project-name>/settings` for Project Settings.

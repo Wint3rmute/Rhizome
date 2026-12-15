@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Clicking on the project card to enter it no longer works
+
+- Clicking anywhere on a project card opens its overview. The namespace link and Edit, Rename and Delete controls keep their own actions.
+- A Playwright test in `project-slug-paths.spec.ts` checks that the controls remain clickable and clicking the card padding opens the project.
+
 ## Task — Use Inter on generic buttons
 
 - Generic buttons, including modal actions, use Inter. Button heights, padding and font sizes stay unchanged. Model identifiers keep their monospace styling.
