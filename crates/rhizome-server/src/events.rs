@@ -147,6 +147,10 @@ pub enum Kind {
     BaselineCreated,
     /// A baseline was deleted.
     BaselineDeleted,
+    /// An embed link to one of a project's views was created.
+    EmbedLinkCreated,
+    /// An embed link was revoked.
+    EmbedLinkRevoked,
     /// Someone started a thread on a view.
     ThreadCreated,
     /// A thread was resolved.
@@ -195,6 +199,8 @@ pub enum Kind {
     TokenCreated,
     /// An access token was revoked.
     TokenRevoked,
+    /// An admin changed the instance's settings.
+    SettingsChanged,
 }
 
 impl Kind {
@@ -212,6 +218,8 @@ impl Kind {
             Self::ProjectPurged => "project.purged",
             Self::BaselineCreated => "baseline.created",
             Self::BaselineDeleted => "baseline.deleted",
+            Self::EmbedLinkCreated => "embed_link.created",
+            Self::EmbedLinkRevoked => "embed_link.revoked",
             Self::ThreadCreated => "thread.created",
             Self::ThreadResolved => "thread.resolved",
             Self::ThreadReopened => "thread.reopened",
@@ -236,6 +244,7 @@ impl Kind {
             Self::SignInLinkCreated => "auth.link_created",
             Self::TokenCreated => "token.created",
             Self::TokenRevoked => "token.revoked",
+            Self::SettingsChanged => "settings.changed",
         }
     }
 }

@@ -28,6 +28,7 @@ use rhizome_core::Source;
 
 use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
+use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
@@ -459,6 +460,46 @@ pub trait Store: Send + Sync + fmt::Debug {
         _holder: &Holder,
         _slug: &str,
     ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// The project's embed links that are not revoked, expired ones
+    /// included, newest first. Editors can.
+    async fn embed_links(
+        &self,
+        _project: &ProjectAddress,
+        _viewer: Option<&Actor>,
+    ) -> Result<Vec<EmbedLink>, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Makes an embed link to one of the project's views, answering its
+    /// token (shown only this once) and the link. Editors can, while the
+    /// instance allows embed links.
+    async fn create_embed_link(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _link: NewEmbedLink,
+    ) -> Result<(String, EmbedLink), ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Revokes the project's embed link `id`. Editors can.
+    async fn revoke_embed_link(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _id: i64,
+    ) -> Result<(), ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// What the embed link with token `token` shows, recording its use;
+    /// `None` when it does not work: unknown, revoked, expired, its creator
+    /// deactivated or no longer an Editor, its project or baseline gone, or
+    /// embed links turned off.
+    async fn embed_view(&self, _token: &str) -> Result<Option<EmbedView>, ManageError> {
         Err(ManageError::Unsupported)
     }
 

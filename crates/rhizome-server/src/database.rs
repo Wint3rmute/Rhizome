@@ -45,6 +45,7 @@ use crate::access::{AccessContext, Action, Role, Visibility};
 use crate::accounts::{
     AccountError, Accounts, Actor, Namespace, check_handle, is_unique_violation,
 };
+use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::events::{self, Event, Kind, Origin};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
@@ -54,6 +55,7 @@ use crate::storage::{
     ReadFileError, RenameProjectError, WriteProjectError,
 };
 use crate::threads::{Cursors, Inbox, NewThread, Reason, Thread};
+mod embeds;
 mod history;
 mod threads;
 
@@ -1328,6 +1330,36 @@ impl Store for DatabaseStore {
         viewer: Option<&Actor>,
     ) -> Result<Option<Cursors>, ManageError> {
         self.thread_cursors(project, viewer).await
+    }
+
+    async fn embed_links(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Vec<EmbedLink>, ManageError> {
+        self.list_embed_links(project, viewer).await
+    }
+
+    async fn create_embed_link(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        link: NewEmbedLink,
+    ) -> Result<(String, EmbedLink), ManageError> {
+        self.add_embed_link(project, holder, link).await
+    }
+
+    async fn revoke_embed_link(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        id: i64,
+    ) -> Result<(), ManageError> {
+        self.remove_embed_link(project, holder, id).await
+    }
+
+    async fn embed_view(&self, token: &str) -> Result<Option<EmbedView>, ManageError> {
+        self.read_embed(token).await
     }
 
     async fn threads(

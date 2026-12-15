@@ -174,7 +174,7 @@ impl DatabaseStore {
 
     /// The revision `at` names in `row`, with the baseline when it names
     /// one.
-    async fn resolve(
+    pub(super) async fn resolve(
         &self,
         row: &ProjectRow,
         at: &At,

@@ -30,6 +30,7 @@ use sqlx::SqlitePool;
 use crate::access::{AccessContext, GroupRole, Person, Role};
 use crate::events::{self, Event, EventRecord, Kind, Origin, Page, Via};
 use crate::sessions::{SESSION_IDLE_TIMEOUT, random_hex};
+use crate::settings::{self, InstanceSettings, SettingsChange};
 use crate::storage;
 
 /// Handles nobody can take, because they collide with routes or modes:
@@ -1127,6 +1128,40 @@ impl Accounts {
                 deactivated_at: found.deactivated_at,
             },
         }))
+    }
+
+    // ── Instance settings ───────────────────────────────────────────────
+
+    /// The instance's settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn settings(&self) -> Result<InstanceSettings, AccountError> {
+        Ok(settings::read(&self.pool).await?)
+    }
+
+    /// Applies `change` to the instance's settings and answers them.
+    ///
+    /// Changing them is an admin's job, which the caller checks. A change
+    /// that changes nothing records no event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn update_settings(
+        &self,
+        change: SettingsChange,
+        by: &Origin,
+    ) -> Result<InstanceSettings, AccountError> {
+        if !change.is_empty() {
+            let mut tx = self.pool.begin().await?;
+            settings::write(&mut tx, change).await?;
+            let event = Event::new(Kind::SettingsChanged).with_all(change.details());
+            events::record(&mut tx, by, event).await?;
+            tx.commit().await?;
+        }
+        self.settings().await
     }
 
     // ── Sign-in links ───────────────────────────────────────────────────

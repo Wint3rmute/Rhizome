@@ -179,7 +179,7 @@ fn excerpt(body: &str) -> String {
 
 /// The view label a view file's path stands for: its name without folders
 /// and `.hcl`, or `None` for anything else.
-fn view_label(path: &str) -> Option<&str> {
+pub(super) fn view_label(path: &str) -> Option<&str> {
     if !rhizome_core::is_view_source(path) {
         return None;
     }
