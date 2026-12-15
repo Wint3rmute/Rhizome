@@ -5,8 +5,7 @@
 # frontend/backend stages re-implemented stages 2–3 by hand.
 #
 # Built `from scratch`: the binary is statically linked (musl), so it needs no
-# userland from a base image. The Debian base the Dockerfile used only
-# contributed ca-certificates, which is added explicitly below.
+# userland from a base image. Fly SSH still needs a login account and shell.
 #
 # Differences from the Dockerfile image, both deliberate:
 #   - Sentry mode is set by the frontend derivation (nix/frontend.nix), which
@@ -30,6 +29,9 @@ dockerTools.buildLayeredImage {
   contents = [
     rhizome-server
     dockerTools.caCertificates
+    # Fly provides the SSH server. fakeNss gives root /bin/sh as its login shell.
+    dockerTools.fakeNss
+    dockerTools.binSh
   ];
 
   extraCommands = ''
@@ -44,14 +46,13 @@ dockerTools.buildLayeredImage {
       "RHIZOME_ADDR=0.0.0.0:8080"
       "RHIZOME_DATA_DIR=/data"
       "RUST_LOG=info"
+      "PATH=/bin"
     ];
 
     Labels = {
       "org.opencontainers.image.description" = "Rhizome: model-based systems engineering tool";
     };
 
-    # Absolute path: this image is built from scratch and has no PATH to
-    # search. The binary lands at /bin/rhizome (`rhizome` installs into $out/bin).
     Cmd = [ "/bin/rhizome" "web" ];
 
     WorkingDir = "/";
