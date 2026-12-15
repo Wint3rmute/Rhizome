@@ -18,6 +18,12 @@
     revisionFiles,
     revisionLabel,
   } from "../../history/history";
+  import {
+    countChanges,
+    describeChange,
+    summarizeDiff,
+    totalChanges,
+  } from "../../history/modelDiff";
   import { projectParams } from "../../vfs/projectId";
   import type { Role } from "../../vfs/types";
 
@@ -420,6 +426,32 @@
                         {#if filesText(revision) !== ""}
                           <p class="truncate text-xs text-base-content/60">
                             {filesText(revision)}
+                          </p>
+                        {/if}
+                        {#if totalChanges(countChanges(revision.modelDiff)) > 0}
+                          <details
+                            class="collapse collapse-arrow min-h-0 text-xs"
+                            data-testid="model-diff"
+                          >
+                            <summary
+                              class="collapse-title min-h-0 px-0 py-1 text-base-content/70"
+                            >
+                              Model: {summarizeDiff(revision.modelDiff)}
+                            </summary>
+                            <ul class="collapse-content px-0 pb-1 space-y-0.5">
+                              {#each revision.modelDiff.changes as change (`${change.entity}:${change.change}:${change.path}`)}
+                                <li class="font-mono break-all">
+                                  {describeChange(change)}
+                                </li>
+                              {/each}
+                            </ul>
+                          </details>
+                        {:else if !revision.modelDiff.comparable}
+                          <p
+                            class="text-xs text-base-content/60"
+                            data-testid="model-diff-incomparable"
+                          >
+                            {summarizeDiff(revision.modelDiff)}
                           </p>
                         {/if}
                       </div>

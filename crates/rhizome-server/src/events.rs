@@ -16,6 +16,7 @@
 
 use std::time::SystemTime;
 
+use rhizome_core::{ChangeCounts, ModelChange, ModelDiff};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -29,6 +30,9 @@ pub const MAX_PAGE: i64 = 200;
 
 /// Most labels an editing session lists; the rest are counted.
 const MAX_SESSION_LABELS: usize = 8;
+
+/// Most model changes an editing session lists; the rest are counted.
+pub const MAX_SESSION_CHANGES: usize = 12;
 
 /// How a change was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -462,6 +466,9 @@ pub struct EventRecord {
     /// The edit hold the revision was saved under.
     #[serde(skip)]
     pub hold: Option<String>,
+    /// What the revision changed in model terms, for a save.
+    #[serde(skip)]
+    pub model: Option<ModelDiff>,
     /// Kind-specific details.
     pub payload: Value,
 }
@@ -494,6 +501,8 @@ struct EventRow {
     revision: Option<i64>,
     /// See [`EventRecord::hold`].
     hold: Option<String>,
+    /// See [`EventRecord::model`], as stored JSON text.
+    model_diff: Option<String>,
     /// The details as stored JSON text.
     payload: String,
 }
@@ -520,6 +529,10 @@ impl From<EventRow> for EventRecord {
             group: row.group_handle,
             revision: row.revision,
             hold: row.hold,
+            model: row
+                .model_diff
+                .as_deref()
+                .map(|json| crate::model_diffs::from_json(Some(json))),
             payload: serde_json::from_str(&row.payload).unwrap_or_default(),
         }
     }
@@ -573,7 +586,8 @@ pub async fn project_events(
         EventRow,
         r#"SELECT e.id AS "id!", e.at, e.kind, u.handle AS "handle?", u.display_name AS "display_name?",
                   e.via, e.agent AS "agent: bool", e.client, t.name AS "token?", e.project,
-                  g.handle AS "group_handle?", e.revision, r.edit_hold AS "hold?", e.payload
+                  g.handle AS "group_handle?", e.revision, r.edit_hold AS "hold?",
+                  r.model_diff AS "model_diff?", e.payload
            FROM events e
            LEFT JOIN users u ON u.id = e.actor_id
            LEFT JOIN access_tokens t ON t.id = e.token_id
@@ -609,7 +623,8 @@ pub async fn trail(
         EventRow,
         r#"SELECT e.id AS "id!", e.at, e.kind, u.handle AS "handle?", u.display_name AS "display_name?",
                   e.via, e.agent AS "agent: bool", e.client, t.name AS "token?", e.project,
-                  g.handle AS "group_handle?", e.revision, r.edit_hold AS "hold?", e.payload
+                  g.handle AS "group_handle?", e.revision, r.edit_hold AS "hold?",
+                  r.model_diff AS "model_diff?", e.payload
            FROM events e
            LEFT JOIN users u ON u.id = e.actor_id
            LEFT JOIN access_tokens t ON t.id = e.token_id
@@ -652,8 +667,16 @@ pub struct EditSession {
     /// Whether the first save created the project.
     pub created: bool,
     /// What the saves did, from the web app's undo labels and the MCP tools'
-    /// names, oldest first, without repeats, at most a few.
+    /// names, oldest first, without repeats, at most a few. A hint of the
+    /// client: [`EditSession::changes`] is what the server worked out.
     pub labels: Vec<String>,
+    /// What the saves changed in model terms, summed over the session. Worked
+    /// out by the server from the revisions' model diffs, so it covers MCP
+    /// edits and does not depend on the client's hints.
+    pub changes: ChangeCounts,
+    /// The first changes of the session, oldest first, at most
+    /// [`MAX_SESSION_CHANGES`]; `changes` counts them all.
+    pub highlights: Vec<ModelChange>,
     /// The oldest event's id: the cursor to read further back from.
     pub first_event: i64,
     /// The newest event's id.
@@ -742,6 +765,13 @@ pub fn group_activity(records: Vec<EventRecord>) -> Vec<ActivityEntry> {
             session.saves = session.saves.saturating_add(1);
             session.created |= created;
             session.first_event = record.id;
+            if let Some(model) = &record.model {
+                session.changes = session.changes.plus(model.counts());
+                let mut older = model.changes.clone();
+                older.append(&mut session.highlights);
+                older.truncate(MAX_SESSION_CHANGES);
+                session.highlights = older;
+            }
             if let Some(label) = label
                 && !session.labels.contains(&label)
             {
@@ -751,6 +781,14 @@ pub fn group_activity(records: Vec<EventRecord>) -> Vec<ActivityEntry> {
             continue;
         }
         open_hold.clone_from(&record.hold);
+        let (changes, highlights) = record.model.as_ref().map_or_else(
+            || (ChangeCounts::default(), Vec::new()),
+            |model| {
+                let mut highlights = model.changes.clone();
+                highlights.truncate(MAX_SESSION_CHANGES);
+                (model.counts(), highlights)
+            },
+        );
         entries.push(ActivityEntry::Edits(EditSession {
             actor: record.actor,
             via: record.via,
@@ -763,6 +801,8 @@ pub fn group_activity(records: Vec<EventRecord>) -> Vec<ActivityEntry> {
             saves: 1,
             created,
             labels: label.into_iter().collect(),
+            changes,
+            highlights,
             first_event: record.id,
             last_event: record.id,
         }));
@@ -799,6 +839,7 @@ mod tests {
             group: None,
             revision: matches!(kind, Kind::ProjectSaved | Kind::ProjectCreated).then_some(id),
             hold: hold.map(str::to_owned),
+            model: None,
             payload: label.map_or_else(|| json!({}), |label| json!({ "label": label })),
         }
     }

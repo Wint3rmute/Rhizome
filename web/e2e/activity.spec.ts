@@ -53,6 +53,11 @@ test("Overview shows who changed a project, and admins read the audit trail", as
   const feed = page.getByTestId("activity-feed");
   await expect(feed).toContainText("Ada Lovelace created the project");
   await expect(feed).toContainText("rename home");
+  // What changed in model terms comes from the server, not the undo label:
+  // it pairs the renamed system with its old name.
+  await expect(feed.getByTestId("activity-changes").first()).toContainText(
+    "renamed system home to house",
+  );
 
   // The trail names the sign-in, and the command line that made the account.
   await page.goto("/admin/events");

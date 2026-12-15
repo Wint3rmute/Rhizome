@@ -2125,6 +2125,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn revisions_and_the_feed_summarise_model_changes_without_hints() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, app) = database_store_and_app(&tmp).await;
+        let mut ada = Tab::new(&app, "ada");
+        let handle = ada.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        save_main(&mut ada, &project, "system \"q\" {}\n").await;
+        save_main(
+            &mut ada,
+            &project,
+            "system \"q\" {\n  full_name = \"Quad\"\n}\n",
+        )
+        .await;
+
+        let listed = ada.send("GET", &format!("{project}/revisions"), None).await;
+        let listed = body_json(listed).await;
+        assert_eq!(
+            listed["revisions"][0]["modelDiff"],
+            json!({
+                "comparable": true,
+                "changes": [{
+                    "entity": "system",
+                    "path": "q",
+                    "change": "changed",
+                    "fields": ["full_name"]
+                }]
+            })
+        );
+        assert_eq!(
+            listed["revisions"][1]["modelDiff"]["changes"][0]["change"],
+            json!("added")
+        );
+
+        let feed = ada.send("GET", &format!("{project}/activity"), None).await;
+        let feed = body_json(feed).await;
+        let session = &feed["entries"][0];
+        assert_eq!(session["labels"], json!([]), "{feed}");
+        assert_eq!(
+            session["changes"],
+            json!({ "added": 1, "removed": 0, "changed": 1, "renamed": 0 })
+        );
+        assert_eq!(session["highlights"][0]["path"], json!("q"));
+    }
+
+    #[tokio::test]
     async fn folder_mode_has_no_activity_feed() {
         let tmp = data_dir_with_drone();
         let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone/activity").await;

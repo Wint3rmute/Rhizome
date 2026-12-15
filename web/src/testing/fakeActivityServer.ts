@@ -69,6 +69,8 @@ export function fakeSession(
     saves: 14,
     created: false,
     labels: [],
+    changes: { added: 0, removed: 0, changed: 0, renamed: 0 },
+    highlights: [],
     firstEvent: 1,
     lastEvent: 14,
     ...overrides,

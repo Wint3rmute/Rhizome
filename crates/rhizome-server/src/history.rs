@@ -6,6 +6,7 @@
 //! These are the types the [`crate::store::Store`] history methods take and
 //! answer; database mode implements them, folder mode keeps no history.
 
+use rhizome_core::ModelDiff;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -65,6 +66,9 @@ pub struct RevisionInfo {
     /// the MCP `tool`, `files` added, changed and removed, `restoredFrom`.
     /// Empty for revisions saved before the audit trail existed.
     pub details: Value,
+    /// What the save changed in model terms: the systems, components, ports,
+    /// connections and protocols it added, removed, changed or renamed.
+    pub model_diff: ModelDiff,
 }
 
 /// A baseline: a named, frozen revision.

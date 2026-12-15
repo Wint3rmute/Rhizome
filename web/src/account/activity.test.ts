@@ -4,6 +4,8 @@ import {
   actorName,
   describeEvent,
   describeSession,
+  sessionChangeCounts,
+  sessionHighlights,
   eventSentence,
   sessionRevisions,
 } from "./activityText";
@@ -45,6 +47,8 @@ function session(overrides: Partial<EditSession> = {}): EditSession {
     saves: 6,
     created: false,
     labels: [],
+    changes: { added: 0, removed: 0, changed: 0, renamed: 0 },
+    highlights: [],
     firstEvent: 1,
     lastEvent: 6,
     ...overrides,
@@ -211,6 +215,31 @@ describe("activity in words", () => {
     expect(
       describeEvent(event("settings.changed", { embedLinks: false })),
     ).toBe("turned embed links off");
+  });
+
+  it("counts a session's model changes instead of its saves", () => {
+    const changes = { added: 9, removed: 0, changed: 2, renamed: 1 };
+    const highlights = [
+      {
+        entity: "system" as const,
+        path: "quad",
+        change: "renamed" as const,
+        from: "drone",
+      },
+      { entity: "component" as const, path: "esc", change: "added" as const },
+    ];
+    const busy = session({ changes, highlights });
+    expect(describeSession(busy)).toBe("edited the project: 12 changes");
+    expect(
+      describeSession(session({ created: true, changes, highlights })),
+    ).toBe("created the project: 12 changes");
+    expect(sessionChangeCounts(busy)).toBe("9 added, 2 changed, 1 renamed");
+    expect(sessionHighlights(busy)).toEqual({
+      lines: ["renamed system drone to quad", "added component esc"],
+      more: 10,
+    });
+    expect(sessionChangeCounts(session())).toBe("");
+    expect(sessionHighlights(session())).toEqual({ lines: [], more: 0 });
   });
 
   it("sums up an editing session", () => {

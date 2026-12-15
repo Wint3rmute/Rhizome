@@ -49,6 +49,7 @@ use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::events::{self, Event, Kind, Origin};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
+use crate::model_diffs;
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
     FileWriteResult, MutateProjectError, ProjectEntry, ProjectError, ProjectFile, ProjectFileJson,
@@ -139,7 +140,7 @@ type Head = BTreeMap<String, Entry>;
 
 /// A tree about to be saved: path to a file's content, or `None` for a
 /// directory.
-type Tree = BTreeMap<String, Option<String>>;
+type Tree = model_diffs::Tree;
 
 /// Which files a save adds, changes and removes, as the audit trail
 /// records them (directories left out).
@@ -779,10 +780,16 @@ impl DatabaseStore {
         let session_id = actor.and_then(|actor| actor.session_id);
         let token_id = actor.and_then(|actor| actor.token_id);
         let client = actor.and_then(|actor| actor.client.as_deref());
+        // What the save changed in model terms, against the revision before.
+        let model_diff = model_diffs::to_json(&model_diffs::diff_trees(
+            &tree_of(old),
+            tree,
+            &model_diffs::renames_of(&details),
+        ));
         let revision_id = sqlx::query_scalar!(
             "INSERT INTO revisions (project_id, number, author, holder, via, agent, edit_hold, created_at,
-                                    author_id, session_id, token_id, client)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+                                    author_id, session_id, token_id, client, model_diff)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
             project_id,
             number,
             holder.name,
@@ -795,6 +802,7 @@ impl DatabaseStore {
             session_id,
             token_id,
             client,
+            model_diff,
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -2106,7 +2114,7 @@ mod tests {
     }
 
     /// The account behind a holder of `name`.
-    fn actor(name: &str, client: Option<&str>) -> Actor {
+    pub(super) fn actor(name: &str, client: Option<&str>) -> Actor {
         Actor {
             user_id: user_id(name),
             handle: name.to_owned(),

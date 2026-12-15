@@ -5,6 +5,8 @@
     actorName,
     describeEvent,
     describeSession,
+    sessionChangeCounts,
+    sessionHighlights,
     sessionRevisions,
     when,
   } from "../../account/activityText";
@@ -109,6 +111,20 @@
                 <span class="badge badge-sm badge-outline ms-1">agent</span>
               {/if}
             </p>
+            {#if sessionChangeCounts(entry) !== ""}
+              {@const listed = sessionHighlights(entry)}
+              <ul
+                class="mt-1 space-y-0.5 text-sm text-base-content/80"
+                data-testid="activity-changes"
+              >
+                {#each listed.lines as line, index (index)}
+                  <li class="font-mono text-xs break-all">{line}</li>
+                {/each}
+                {#if listed.more > 0}
+                  <li class="text-xs text-muted">and {listed.more} more</li>
+                {/if}
+              </ul>
+            {/if}
             {#if entry.labels.length > 0}
               <p
                 class="mt-1 text-sm text-base-content/80"

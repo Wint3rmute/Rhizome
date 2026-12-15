@@ -781,6 +781,7 @@ impl DatabaseStore {
                     group: None,
                     revision: row.revision,
                     hold: None,
+                    model: None,
                     payload: serde_json::from_str(&row.payload).unwrap_or_default(),
                 },
             })

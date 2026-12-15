@@ -18,6 +18,7 @@ import { identityHeaders } from "../collab/identity";
 import { projectParams } from "../vfs/projectId";
 import type { FetchLike } from "../vfs/vfsStore";
 import { AccountRequestError, reasonOf } from "../account/account";
+import { ModelDiffSchema } from "./modelDiff";
 
 const ActorSchema = z.object({
   handle: z.string(),
@@ -40,6 +41,8 @@ const RevisionSchema = z.object({
   client: z.string().nullable(),
   hold: z.string().nullable(),
   details: z.record(z.string(), z.unknown()),
+  /** What the save changed in model terms, worked out by the server. */
+  modelDiff: ModelDiffSchema,
 });
 
 /** One revision of a project: one save. */

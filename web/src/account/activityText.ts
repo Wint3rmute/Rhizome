@@ -2,6 +2,12 @@
 // project's Overview and the admins' audit trail. Pure, so the wording is
 // unit tested and the components only lay it out.
 import type { AuditEvent, EditSession, EventActor, Via } from "./activity";
+import {
+  changeCount,
+  describeChange,
+  describeCounts,
+  totalChanges,
+} from "../history/modelDiff";
 
 /** Who acted, by name: the account, or what acted for nobody in particular. */
 export function actorName(
@@ -161,10 +167,35 @@ function saves(count: number): string {
   return count === 1 ? "1 save" : `${String(count)} saves`;
 }
 
-/** What an editing session did ("created the project: 3 saves"). */
+/**
+ * What an editing session did ("edited the project: 14 changes"). The count
+ * is the model changes the server worked out from the saves; a session that
+ * changed no model (only views or docs) counts its saves.
+ */
 export function describeSession(session: EditSession): string {
   const what = session.created ? "created the project" : "edited the project";
-  return `${what}: ${saves(session.saves)}`;
+  const changes = totalChanges(session.changes);
+  return `${what}: ${changes > 0 ? changeCount(changes) : saves(session.saves)}`;
+}
+
+/** The session's changes by kind ("9 added, 1 renamed"); "" for none. */
+export function sessionChangeCounts(session: EditSession): string {
+  return describeCounts(session.changes);
+}
+
+/**
+ * The changes a session lists, one sentence each, and how many more it made
+ * than it lists.
+ */
+export function sessionHighlights(session: EditSession): {
+  lines: string[];
+  more: number;
+} {
+  const lines = session.highlights.map(describeChange);
+  return {
+    lines,
+    more: Math.max(0, totalChanges(session.changes) - lines.length),
+  };
 }
 
 /** The revisions an editing session made ("revision 4", "revisions 4 to 9"). */

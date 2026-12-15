@@ -32,6 +32,7 @@ export function fakeRevision(
     client: null,
     hold: "hold-1",
     details: {},
+    modelDiff: { comparable: true, changes: [] },
     ...overrides,
   };
 }

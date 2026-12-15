@@ -61,6 +61,8 @@ pub(crate) mod group_api;
 
 /// A project's revisions and baselines (proposal 0007).
 pub mod history;
+/// What each revision changed in model terms (proposal 0007).
+pub(crate) mod model_diffs;
 pub mod threads;
 
 /// Embed links to one view of a project (proposal 0007).

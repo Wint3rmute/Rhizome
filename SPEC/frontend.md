@@ -540,8 +540,10 @@ handle a username, for users and groups alike. The sharing pages:
 
 **Activity** (database mode, proposal 0007). A project's Overview shows its
 activity feed (`ActivityFeed.svelte`): saves by one person under one lock
-hold read as one editing session ("Ada Lovelace edited the project: 14
-saves", with the undo labels of what they did and the revisions), agents
+hold read as one editing session ("Ada Lovelace edited the project: 3
+components added, 1 port renamed", with the model changes the server worked
+out from the saves, so agents' edits are summarised too, and the undo labels
+of what they did where there are no model changes), agents
 with their client and an `agent` badge, and the renames, moves, visibility
 changes and (for owners) membership changes between them; Show older reads
 further back. Every save tells the server what it did (`vfs/saveHints.ts`):
@@ -553,7 +555,10 @@ save's `hints`.
 **History** (database mode, proposal 0007). `/projects/<ns>/<slug>/history`
 (`HistoryPage.svelte`, linked from Overview) lists every revision, newest
 first, grouped into editing sessions (consecutive saves under one lock
-hold), with what each save did and the files it touched, and the project's
+hold), with what each save did and the files it touched, the model changes
+it made (a summary line that opens into the list of systems, components,
+ports, connections and protocols added, removed, changed or renamed, from
+the revision's `modelDiff`) next to that file list, and the project's
 baselines, which also mark the revision they pin. Every revision offers
 View, Compare with latest and Compare with each baseline; Editors restore
 revisions and create baselines, Owners delete baselines.
