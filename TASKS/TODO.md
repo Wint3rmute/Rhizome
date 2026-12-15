@@ -16,11 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: When creating a new project, let me select the namespace
-
-When "new project" dialogue is opened, allow me to select either my user's
-namespace or one of the groups which I'm in.
-
 # Task: Why example projects are created with "27 saves"
 
 When I create a new quadcopter drone, I see this in activity: "created the

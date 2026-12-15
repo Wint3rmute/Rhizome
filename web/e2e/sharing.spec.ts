@@ -1,5 +1,9 @@
 import type { Browser } from "@playwright/test";
-import { answerAppDialog, createNewProject } from "./helpers";
+import {
+  answerAppDialog,
+  createNewProject,
+  skipTourIfPresent,
+} from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // Sharing in database mode (proposal 0007): private projects open only to
@@ -81,6 +85,36 @@ test("a private project opens only to its members, and follows a rename", async 
 
   await grace.goto("/projects/ada/drone/overview");
   await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
+});
+
+test("a new project can start in a group its owner belongs to", async ({
+  page,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  await page.goto("/groups");
+  const newGroup = page.getByTestId("new-group-form");
+  await newGroup.getByLabel("Username").fill("drone-team");
+  await newGroup.getByLabel("Display name").fill("Drone team");
+  await newGroup.getByRole("button", { name: "Create group" }).click();
+  await expect(page).toHaveURL(/\/groups\/drone-team$/);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  const dialog = page.getByTestId("app-dialog");
+  await expect(dialog.getByTestId("app-dialog-input")).toHaveValue(
+    "Untitled project",
+  );
+  const picker = dialog.getByTestId("app-dialog-choice");
+  await expect(picker.locator("option")).toHaveText([
+    "@ada (your namespace)",
+    "@drone-team (Drone team)",
+  ]);
+  await picker.selectOption("drone-team");
+  await dialog.getByTestId("app-dialog-input").fill("Probe");
+  await dialog.getByTestId("app-dialog-confirm").click();
+  await expect(page).toHaveURL(/\/projects\/drone-team\/probe\/overview$/);
+  await skipTourIfPresent(page);
 });
 
 test("an admin's group owns the projects moved to it, and its members edit them", async ({

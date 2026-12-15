@@ -116,6 +116,29 @@ describe("ServerProjectStore", () => {
     expect(renamed.id).toBe("ada/quad");
   });
 
+  it("creates a project in a namespace picked for this creation", async () => {
+    const server = makeFakeFolderServer();
+    let asked = 0;
+    const store = new ServerProjectStore(BASE, {
+      fetch: server.fetch,
+      now: () => "2024-06-01T00:00:00.000Z",
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      namespace: () => {
+        asked++;
+        return Promise.resolve("ada");
+      },
+    });
+    const project = await store.createProject("Rover", "drone-team");
+    expect(project.id).toBe("drone-team/rover");
+    expect(project.role).toBe("owner");
+    // The chosen namespace replaces the default, so the account is not asked.
+    expect(asked).toBe(0);
+    expect(sent(server)).toEqual(["GET /api/projects/drone-team/rover"]);
+    // A rename before the first save keeps the chosen namespace.
+    const renamed = await store.renameProject(project.id, "Quad");
+    expect(renamed.id).toBe("drone-team/quad");
+  });
+
   it("creates a project here and saves it with its first write", async () => {
     const server = makeFakeFolderServer();
     const store = tab(server);

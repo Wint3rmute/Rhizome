@@ -432,9 +432,10 @@ after `node:fs/promises`) is the only thing pages use; the id-based
 A project's id is its address, `<namespace>/<slug>` (`vfs/projectId`), and
 every project page lives under `/projects/<namespace>/<slug>/…`. In database
 mode a project is created in its creator's namespace, their account's username
-(`/projects/ada/drone/modeling`); browser-only and folder mode keep every
-project in `local` (`/projects/local/drone/modeling`). Ids saved before
-namespaces existed are read as `local/<slug>`.
+(`/projects/ada/drone/modeling`), or in a group they own when picked in the
+new-project dialog; browser-only and folder mode keep every project in `local`
+(`/projects/local/drone/modeling`). Ids saved before namespaces existed are
+read as `local/<slug>`.
 
 At start-up the app asks `GET /api/instance` which mode it runs in. No answer
 (a static build, the Vite dev server, Storybook) means browser-only mode.
@@ -490,8 +491,9 @@ start-up and keeps the account in shared state
 (`account/accountState.svelte.ts`); it reads it again after the first save,
 since a visitor's first change makes their guest account. Creating a project
 makes sure there is an account first (`PATCH /api/me` with `{}`) and creates
-the project in its username's namespace. The lock badge shows the account's
-display name, and renaming there renames the account. The navbar's account
+the project in its username's namespace, or in a group the account owns when
+the new-project dialog's namespace picker chooses one. The lock badge shows the
+account's display name, and renaming there renames the account. The navbar's account
 menu shows the name, `@username` and badges (`admin`, `guest`, `deactivated`,
 `AccountName`), with links to the access tokens page and, for admins, the
 users page, and Sign out for accounts that are not guests. The account pages:

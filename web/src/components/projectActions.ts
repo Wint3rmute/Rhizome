@@ -19,6 +19,9 @@ import { projectArchiveEntries } from "../vfs/export";
 import { createZip } from "../vfs/zip";
 import { downloadBytes } from "../download";
 import { currentInstance } from "../instance";
+import { getAccount, hasAccounts } from "../account/accountState.svelte";
+import { creationNamespaces } from "../account/creationNamespaces";
+import { SharingClient } from "../account/sharing";
 
 // Project creation shared by the landing page and the projects list: both
 // offer "New project" and an example picker, and both must arm the first-run
@@ -59,46 +62,84 @@ export async function tryProjectChange(
   }
 }
 
+interface NewProjectRequest {
+  name: string;
+  namespace?: string;
+}
+
+// The new-project dialog: a name and, when the account may create in more
+// than one namespace (database mode: its own username and the groups it
+// owns), the namespace the project starts in.
+async function promptNewProject(options: {
+  title: string;
+  initial: string;
+  confirmLabel?: string;
+}): Promise<NewProjectRequest | null> {
+  let choices: { value: string; label: string }[] = [];
+  const account = hasAccounts() ? getAccount() : null;
+  if (account !== null) {
+    const groups = await new SharingClient().groups().catch(() => []);
+    choices = creationNamespaces(account, groups).map((namespace) => ({
+      value: namespace.handle,
+      label: namespace.label,
+    }));
+  }
+  const answer = await dialogState.promptChoice({
+    ...options,
+    label: "Project name",
+    confirmLabel: options.confirmLabel ?? "Create project",
+    choiceLabel: "Namespace",
+    choices,
+  });
+  if (answer === null) return null;
+  return {
+    name: answer.text,
+    ...(choices.length > 0 && { namespace: answer.choice }),
+  };
+}
+
 // Shared tail of both creations: the first project ever arms the guided tour
 // to open on arrival, then the new project opens.
 async function createAndOpen(
-  name: string | null,
-  create: (name: string) => Promise<Project>,
+  request: NewProjectRequest | null,
+  create: (name: string, namespace?: string) => Promise<Project>,
 ): Promise<void> {
-  if (!name) return;
+  if (!request?.name) return;
   const firstEver = (await projectStore.listProjects()).length === 0;
   // A project's address is the slug of its name, so a name whose slug is
   // taken (or unusable) is refused by the store — report it and stay here
   // rather than navigating to a project that doesn't exist.
-  const project = await tryProjectChange(() => create(name));
+  const project = await tryProjectChange(() =>
+    create(request.name, request.namespace),
+  );
   if (!project) return;
   if (firstEver) pendTourStart();
   await openProject(project);
 }
 
 export async function createEmptyProject(): Promise<void> {
-  const name = await dialogState.prompt({
+  const request = await promptNewProject({
     title: "New project",
-    label: "Project name",
     initial: "Untitled project",
-    confirmLabel: "Create project",
   });
-  await createAndOpen(name, (name) =>
-    createProjectWithMainFile(name, get_empty_project().main_content),
+  await createAndOpen(request, (name, namespace) =>
+    createProjectWithMainFile(
+      name,
+      get_empty_project().main_content,
+      namespace,
+    ),
   );
 }
 
 export async function createExampleProject(
   example: ExampleProject,
 ): Promise<void> {
-  const name = await dialogState.prompt({
+  const request = await promptNewProject({
     title: "New project from example",
-    label: "Project name",
     initial: example.name,
-    confirmLabel: "Create project",
   });
-  await createAndOpen(name, (name) =>
-    createProjectWithFiles(name, example.files),
+  await createAndOpen(request, (name, namespace) =>
+    createProjectWithFiles(name, example.files, namespace),
   );
 }
 

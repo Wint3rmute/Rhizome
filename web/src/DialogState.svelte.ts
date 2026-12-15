@@ -22,7 +22,31 @@ export interface PromptRequest {
   resolve: (value: string | null) => void;
 }
 
-export type DialogRequest = ConfirmRequest | PromptRequest;
+export interface PromptChoice {
+  value: string;
+  label: string;
+}
+
+/** The answer to a prompt that also asks to pick one of its choices. */
+export interface PromptChoiceAnswer {
+  text: string;
+  choice: string;
+}
+
+export interface ChoicePromptRequest {
+  kind: "choice-prompt";
+  title: string;
+  label: string;
+  initial: string;
+  choiceLabel: string;
+  choices: PromptChoice[];
+  initialChoice: string;
+  confirmLabel: string;
+  resolve: (value: PromptChoiceAnswer | null) => void;
+}
+
+export type DialogRequest =
+  ConfirmRequest | PromptRequest | ChoicePromptRequest;
 
 export class DialogState {
   current = $state<DialogRequest | null>(null);
@@ -64,13 +88,47 @@ export class DialogState {
     });
   }
 
+  /**
+   * Ask for one line of text and one of `choices` (e.g. a project name and
+   * its namespace). Resolves both, or `null` on cancel.
+   */
+  promptChoice(options: {
+    title: string;
+    label: string;
+    initial?: string;
+    choiceLabel: string;
+    choices: PromptChoice[];
+    initialChoice?: string;
+    confirmLabel?: string;
+  }): Promise<PromptChoiceAnswer | null> {
+    this.#cancelCurrent();
+    return new Promise((resolve) => {
+      this.current = {
+        kind: "choice-prompt",
+        title: options.title,
+        label: options.label,
+        initial: options.initial ?? "",
+        choiceLabel: options.choiceLabel,
+        choices: options.choices,
+        initialChoice: options.initialChoice ?? options.choices[0]?.value ?? "",
+        confirmLabel: options.confirmLabel ?? "OK",
+        resolve,
+      };
+    });
+  }
+
   /** Answer the open dialog (DialogHost calls this). */
-  answer(value: boolean | string | null): void {
+  answer(value: boolean | string | PromptChoiceAnswer | null): void {
     const request = this.current;
     if (request === null) return;
     this.current = null;
     if (request.kind === "confirm") request.resolve(value === true);
-    else request.resolve(typeof value === "string" ? value : null);
+    else if (request.kind === "prompt")
+      request.resolve(typeof value === "string" ? value : null);
+    else
+      request.resolve(
+        typeof value === "object" && value !== null ? value : null,
+      );
   }
 
   #cancelCurrent(): void {
