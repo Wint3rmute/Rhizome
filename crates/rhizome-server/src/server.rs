@@ -187,6 +187,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
     Router::new()
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
+        .route("/api/welcome-banner", get(welcome_banner))
         .route("/api/instance", get(instance))
         .route("/api/embed", get(crate::embeds_api::embed))
         .route("/llms.txt", get(llms_txt))
@@ -324,6 +325,20 @@ const GIT_TAG: &str = match option_env!("RHIZOME_GIT_TAG") {
     Some(tag) => tag,
     None => "",
 };
+
+/// Hash on the server so dismissal also works on plain HTTP origins.
+fn welcome_banner_payload(markdown: &str) -> Value {
+    if markdown.trim().is_empty() {
+        return Value::Null;
+    }
+    json!({ "markdown": markdown, "hash": crate::accounts::hash_secret(markdown) })
+}
+
+/// Serves the configured Markdown or JSON null when the banner is disabled.
+async fn welcome_banner() -> Json<Value> {
+    let markdown = std::env::var("RHIZOME_WELCOME_BANNER").unwrap_or_default();
+    Json(welcome_banner_payload(&markdown))
+}
 
 /// Builds the `GET /api/version` payload: the build commit plus the release
 /// tag when built from a tagged commit (omitted otherwise).
@@ -1456,6 +1471,18 @@ mod tests {
         let json: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json, version_payload(GIT_SHA, GIT_TAG));
         assert!(!GIT_SHA.is_empty(), "{GIT_SHA:?}");
+    }
+
+    #[test]
+    fn welcome_banner_ignores_blank_content_and_hashes_exact_markdown() {
+        assert_eq!(welcome_banner_payload(""), Value::Null);
+        assert_eq!(welcome_banner_payload("  \n"), Value::Null);
+        let banner = welcome_banner_payload("**Hello**");
+        assert_eq!(banner["markdown"], "**Hello**");
+        assert_ne!(
+            banner["hash"],
+            welcome_banner_payload("**Hello**\n")["hash"]
+        );
     }
 
     #[test]

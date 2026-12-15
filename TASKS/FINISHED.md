@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Add a configurable welcome banner
+
+- Set `RHIZOME_WELCOME_BANNER` to Markdown before starting the server. Both server modes expose the text and its SHA-256 hash at `GET /api/welcome-banner`. A blank or missing setting disables the banner.
+- The app shows sanitized Markdown below the navbar on load. Dismissal stores the last hash in one local storage key so a changed message appears again.
+- Rust tests cover blank and changed text. Playwright checks the endpoint, Markdown rendering, unsafe links, dismissal across reloads and a changed announcement.
+
 ## Task — Clicking on the project card to enter it no longer works
 
 - Clicking anywhere on a project card opens its overview. The namespace link and Edit, Rename and Delete controls keep their own actions.
