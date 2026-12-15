@@ -304,6 +304,16 @@ export class VfsProjectStore implements ProjectStore {
     return this.query((data) => ops.listNodes(data, projectId));
   }
 
+  writeFiles(
+    projectId: string,
+    entries: { path: string; content?: string }[],
+  ): Promise<void> {
+    return this.mutate((data) => ({
+      data: ops.writeFiles(data, projectId, entries, this.now(), this.newId),
+      value: undefined,
+    }));
+  }
+
   createFile(
     projectId: string,
     parentId: string | null,

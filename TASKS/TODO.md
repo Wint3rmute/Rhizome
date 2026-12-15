@@ -16,12 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Why example projects are created with "27 saves"
-
-When I create a new quadcopter drone, I see this in activity: "created the
-project: 27 saves". Why 27 saves already? Why not just one, for project
-creation?
-
 # Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a

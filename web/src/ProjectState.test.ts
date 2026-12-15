@@ -1,5 +1,9 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { createProjectWithMainFile, projectStore } from "./ProjectState.svelte";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  createProjectWithFiles,
+  createProjectWithMainFile,
+  projectStore,
+} from "./ProjectState.svelte";
 import { openProjectFs } from "./vfs/fs";
 import { initWasmForTests } from "./testing/wasmInit";
 
@@ -24,5 +28,29 @@ describe("createProjectWithMainFile", () => {
         path.split("/").some((segment) => segment.startsWith(".")),
       ),
     ).toEqual([]);
+  });
+
+  it("writes the seed in one batch", async () => {
+    const spy = vi.spyOn(projectStore, "writeFiles");
+    const name = `seed-batch-${String(Date.now())}`;
+    await createProjectWithMainFile(name, 'system "main" {}\n');
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
+
+describe("createProjectWithFiles", () => {
+  it("writes every file in one batch", async () => {
+    const spy = vi.spyOn(projectStore, "writeFiles");
+    const name = `example-batch-${String(Date.now())}`;
+    const project = await createProjectWithFiles(name, [
+      { path: "main.hcl", content: 'system "main" {}\n' },
+      { path: "docs/note.md", content: "# Note\n" },
+    ]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    const fs = openProjectFs(projectStore, project.id);
+    await expect(fs.readFile("main.hcl")).resolves.toBe('system "main" {}\n');
+    await expect(fs.readFile("docs/note.md")).resolves.toBe("# Note\n");
   });
 });

@@ -171,6 +171,27 @@ describe("ServerProjectStore", () => {
     ]);
   });
 
+  it("writes a batch of files in one save", async () => {
+    const server = makeFakeFolderServer();
+    const store = tab(server);
+    const project = await store.createProject("Drone");
+    await store.writeFiles(project.id, [
+      { path: "main.hcl", content: "system {}" },
+      { path: "docs" },
+      { path: "docs/note.md", content: "hi" },
+    ]);
+    const puts = server.calls.filter((call) => call.method === "PUT");
+    expect(puts).toHaveLength(1);
+    expect(JSON.parse(puts[0]?.body ?? "{}")).toEqual({
+      files: [
+        { path: "docs" },
+        { path: "docs/note.md", content: "hi" },
+        { path: "main.hcl", content: "system {}" },
+      ],
+    });
+    expect(server.projects.get("drone")?.version).toBe(1);
+  });
+
   it("versions each write against a freshly read state", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": "a" });

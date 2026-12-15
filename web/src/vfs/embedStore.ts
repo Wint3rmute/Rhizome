@@ -89,6 +89,10 @@ export class EmbedProjectStore implements ProjectStore {
     return readOnly();
   }
 
+  writeFiles(): Promise<void> {
+    return readOnly();
+  }
+
   createFile(): Promise<FsFile> {
     return readOnly();
   }

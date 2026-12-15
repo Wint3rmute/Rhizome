@@ -43,6 +43,16 @@ export interface ProjectStore {
   /** Returns every node belonging to `projectId`, in no particular order. */
   listNodes(projectId: string): Promise<FsNode[]>;
   /**
+   * Writes `entries` into `projectId` as one change: an entry with `content`
+   * is a file (created or overwritten), one without is a directory, and
+   * missing parent directories are created. Persisted once, so seeding a new
+   * project from an example is one save rather than one per file.
+   */
+  writeFiles(
+    projectId: string,
+    entries: { path: string; content?: string }[],
+  ): Promise<void>;
+  /**
    * Creates a file. `parentId` must be `null` (project root) or the id of
    * an existing directory in the same project; rejects otherwise.
    */

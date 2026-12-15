@@ -52,6 +52,12 @@ export interface ProjectFs {
   readFile(path: string): Promise<string>;
   /** Creates the file if it doesn't exist yet; overwrites it if it does. */
   writeFile(path: string, content: string): Promise<void>;
+  /**
+   * Writes several files and directories in one save: entries with `content`
+   * are files (created or overwritten), entries without are directories, and
+   * missing parent directories are created.
+   */
+  writeFiles(entries: { path: string; content?: string }[]): Promise<void>;
   mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
   /** Defaults to listing the project root. */
   readdir(path?: string, options?: { recursive?: boolean }): Promise<Dirent[]>;
@@ -109,6 +115,10 @@ export function openProjectFs(
         );
       }
       await store.updateFileContent(projectId, existing.id, content);
+    },
+
+    async writeFiles(entries) {
+      await store.writeFiles(projectId, entries);
     },
 
     async mkdir(path, options = {}) {

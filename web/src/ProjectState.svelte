@@ -185,8 +185,10 @@
     const project = await projectStore.createProject(name, namespace);
     const fs = openProjectFs(projectStore, project.id);
     const seed = get_empty_project();
-    await fs.writeFile(seed.main_file, content);
-    for (const dir of seed.dirs) await fs.mkdir(dir, { recursive: true });
+    await fs.writeFiles([
+      { path: seed.main_file, content },
+      ...seed.dirs.map((path) => ({ path })),
+    ]);
     return project;
   }
 
@@ -197,16 +199,7 @@
     fs: ReturnType<typeof openProjectFs>,
     files: Array<{ path: string; content: string }>,
   ): Promise<void> {
-    for (const file of files) {
-      const targetPath = file.path;
-
-      const lastSlash = targetPath.lastIndexOf("/");
-      if (lastSlash !== -1) {
-        const dir = targetPath.slice(0, lastSlash);
-        await fs.mkdir(dir, { recursive: true });
-      }
-      await fs.writeFile(targetPath, file.content);
-    }
+    await fs.writeFiles(files);
   }
 
   // Creates a project and writes all supplied files into its virtual filesystem.
