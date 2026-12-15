@@ -172,6 +172,17 @@ export function makeFakeAccountServer(
       server.me = null;
       return new Response(null, { status: 204 });
     }
+    if (path === "/api/auth/link/peek" && method === "POST") {
+      const handle =
+        typeof body.token === "string"
+          ? server.links.get(body.token)
+          : undefined;
+      const user = server.users.find((each) => each.handle === handle);
+      if (user === undefined || user.deactivated) {
+        return refuse(400, "the sign-in link is not valid");
+      }
+      return json({ user, displayName: user.displayName });
+    }
     if (path === "/api/auth/link" && method === "POST") {
       const handle =
         typeof body.token === "string"

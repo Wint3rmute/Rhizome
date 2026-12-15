@@ -108,6 +108,7 @@ test("a sign-in link from the CLI signs a browser in", async ({
   expect(link).toMatch(/^\/sign-in#[0-9a-f]+$/);
 
   await page.goto(link);
+  await expect(page.getByTestId("sign-in-page")).toContainText("@ada");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByTestId("sign-in-page")).toContainText(
     "Signed in as Ada Lovelace",

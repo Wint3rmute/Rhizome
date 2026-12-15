@@ -14,6 +14,7 @@
 //   DELETE /api/me/tokens/{id}      revoke one
 //   POST   /api/auth/logout         sign out
 //   POST   /api/auth/link           sign in with a one-time link
+//   POST   /api/auth/link/peek      who a one-time link signs in, without using it
 //   POST   /api/setup               the first admin, from the setup link
 //   GET    /api/admin/users         every account (admins)
 //   PATCH  /api/admin/users/{handle} deactivate or reactivate (admins)
@@ -164,6 +165,20 @@ export class AccountClient {
   /** Signs out: this browser's session ends. */
   async logout(): Promise<void> {
     await this.send("POST", "/api/auth/logout");
+  }
+
+  /** Who a one-time link signs in as, without using it up. */
+  async peekSignInLink(token: string): Promise<Account> {
+    const { user } = await this.request(
+      "POST",
+      "/api/auth/link/peek",
+      MeSchema,
+      {
+        token,
+      },
+    );
+    if (user === null) throw new AccountRequestError("No account", 500);
+    return user;
   }
 
   /** Signs this browser in with a one-time link's token. */

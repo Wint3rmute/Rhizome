@@ -36,8 +36,9 @@ export const SignIn: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
     await expect(await canvas.findByText("@ada")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
+    await expect(await canvas.findByText(/Signed in as/)).toBeInTheDocument();
     await expect(
       canvas.getByRole("link", { name: "Go to the projects" }),
     ).toBeInTheDocument();
@@ -53,7 +54,6 @@ export const UsedLink: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "the sign-in link is not valid",
     );

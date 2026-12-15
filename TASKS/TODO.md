@@ -16,16 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Sign-in doesn't show who I'm signing in as
-
-Sign-in popup only shows this info:
-
-> Sign in
-> This one-time link signs this browser in. It works once, within 24 hours of being made.
-
-Definition of done: show the @username of the user I'll be signing in as
-immediately on the first popup, not only after i click "sign in".
-
 # Task: When creating a new project, let me select the namespace
 
 When "new project" dialogue is opened, allow me to select either my user's

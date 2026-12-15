@@ -215,6 +215,7 @@ fn account_routes() -> Router<AppState> {
         )
         .route("/api/auth/logout", post(account_api::logout))
         .route("/api/auth/link", post(account_api::use_link))
+        .route("/api/auth/link/peek", post(account_api::peek_link))
         .route("/api/setup", post(account_api::setup))
         .route("/api/admin/users", get(account_api::list_users))
         .route("/api/admin/events", get(activity_api::audit_trail))
@@ -3137,6 +3138,23 @@ mod tests {
             .unwrap();
 
         let mut browser = Tab::new(&app, "browser");
+        let peeked = browser
+            .send(
+                "POST",
+                "/api/auth/link/peek",
+                Some(&json!({ "token": link })),
+            )
+            .await;
+        assert_eq!(peeked.status(), StatusCode::OK);
+        assert_eq!(body_json(peeked).await["user"]["handle"], json!("ada"));
+        let invalid_peek = browser
+            .send(
+                "POST",
+                "/api/auth/link/peek",
+                Some(&json!({ "token": "wrong" })),
+            )
+            .await;
+        assert_eq!(invalid_peek.status(), StatusCode::BAD_REQUEST);
         let signed_in = browser
             .send("POST", "/api/auth/link", Some(&json!({ "token": link })))
             .await;
