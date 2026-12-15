@@ -8,7 +8,7 @@ Completed tasks are listed here, most recent first.
 
 - **New-project dialog (`DialogState.svelte.ts`, `components/DialogHost.svelte`):** `promptChoice` asks for a name plus one of the choices; the New project and New project from example dialogs show a Namespace selector in database mode when the account can create projects in more than one namespace.
 - **Namespaces (`account/creationNamespaces.ts`, `components/projectActions.ts`, `ProjectState.svelte`, `vfs/store.ts`):** the selector offers the account's own username and the groups it owns (the same rule the server checks on creation), and `createProject(name, namespace?)` carries the chosen namespace through to the project's address and first save.
-- **Tests:** Vitest for the namespace choices and the store's namespace override; e2e `sharing.spec.ts` creates a project in a group's namespace after checking the offered options.
+- **Tests:** Vitest for the namespace choices and the store's namespace override; VRT story `Components/DialogHost/NewProjectWithNamespace` captures the dialog in both themes; e2e `sharing.spec.ts` creates a project in a group's namespace after checking the offered options.
 
 ## Task — Sign-in doesn't show who I'm signing in as
 

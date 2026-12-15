@@ -125,6 +125,7 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
 };
 
 const componentTargets: readonly [RegExp, string][] = [
+  [/^components-dialoghost--/, dialog],
   [/^components-settingsmodal--/, dialog],
   [/^components-shortcutshelpmodal--/, '[data-testid="shortcuts-help-box"]'],
   [
