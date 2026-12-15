@@ -44,6 +44,13 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).listNodes(projectId);
   }
 
+  async writeFiles(
+    projectId: string,
+    entries: { path: string; content?: string }[],
+  ): Promise<void> {
+    return (await this.store()).writeFiles(projectId, entries);
+  }
+
   async createFile(
     projectId: string,
     parentId: string | null,

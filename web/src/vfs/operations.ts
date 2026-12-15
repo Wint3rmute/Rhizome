@@ -14,7 +14,7 @@ import {
   type Project,
   ProjectSchema,
 } from "./types";
-import { descendantsOf, wouldCreateCycle } from "./tree";
+import { descendantsOf, splitPath, wouldCreateCycle } from "./tree";
 import { z } from "zod";
 import { DuplicateProjectError, projectSlug } from "./slug";
 import { localProjectId, projectParams } from "./projectId";
@@ -255,6 +255,100 @@ export function renameProject(
 
 export function listNodes(data: VfsData, projectId: string): FsNode[] {
   return data.nodes.filter((n) => n.projectId === projectId);
+}
+
+/** One entry of a batched write: a file when `content` is set, else a directory. */
+export interface FileWrite {
+  path: string;
+  content?: string;
+}
+
+/**
+ * Writes `entries` into `projectId` as one change: an entry with `content` is
+ * a file (created or overwritten), one without is a directory, and missing
+ * parent directories are created along the way. Used to seed a project from
+ * an example in one save instead of one per file.
+ */
+export function writeFiles(
+  data: VfsData,
+  projectId: string,
+  entries: FileWrite[],
+  now: string,
+  newId: () => string,
+): VfsData {
+  findProject(data, projectId); // throws if missing
+  let next = data;
+  for (const entry of entries) {
+    const segments = splitPath(entry.path);
+    const basename = segments[segments.length - 1];
+    if (basename === undefined) {
+      throw new Error(`writeFiles: "${entry.path}" has no path`);
+    }
+    let parentId: string | null = null;
+    for (const segment of segments.slice(0, -1)) {
+      const existing = listNodes(next, projectId).find(
+        (n) => n.parentId === parentId && n.name === segment,
+      );
+      if (existing === undefined) {
+        const created = createDirectory(
+          next,
+          newId(),
+          projectId,
+          parentId,
+          segment,
+          now,
+        );
+        next = created.data;
+        parentId = created.directory.id;
+      } else if (isDirectory(existing)) {
+        parentId = existing.id;
+      } else {
+        throw new Error(
+          `writeFiles: "${entry.path}" has a file at "${segment}", not a directory`,
+        );
+      }
+    }
+    const existing = listNodes(next, projectId).find(
+      (n) => n.parentId === parentId && n.name === basename,
+    );
+    if (entry.content === undefined) {
+      if (existing === undefined) {
+        next = createDirectory(
+          next,
+          newId(),
+          projectId,
+          parentId,
+          basename,
+          now,
+        ).data;
+      } else if (!isDirectory(existing)) {
+        throw new Error(
+          `writeFiles: "${entry.path}" is a file, not a directory`,
+        );
+      }
+    } else if (existing === undefined) {
+      next = createFile(
+        next,
+        newId(),
+        projectId,
+        parentId,
+        basename,
+        entry.content,
+        now,
+      ).data;
+    } else if (isFile(existing)) {
+      next = updateFileContent(
+        next,
+        projectId,
+        existing.id,
+        entry.content,
+        now,
+      );
+    } else {
+      throw new Error(`writeFiles: "${entry.path}" is a directory, not a file`);
+    }
+  }
+  return next;
 }
 
 export function createFile(

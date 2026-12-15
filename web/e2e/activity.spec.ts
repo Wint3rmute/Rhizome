@@ -1,4 +1,9 @@
-import { createNewProject, replaceModel, storedFiles } from "./helpers";
+import {
+  createFromExample,
+  createNewProject,
+  replaceModel,
+  storedFiles,
+} from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // The audit trail in database mode (proposal 0007, task 0007.5): every
@@ -28,6 +33,23 @@ async function signInAsAdmin(
 const MODEL = `system "home" {
 }
 `;
+
+test("creating a project from an example is one save", async ({ page }) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E example creation",
+  );
+  const response = await page.request.get(`/api/projects/${id}/revisions`);
+  expect(response.ok()).toBe(true);
+  const body = (await response.json()) as { revisions: unknown[] };
+  expect(body.revisions).toHaveLength(1);
+
+  await page.goto(`/projects/${id}/overview`);
+  const feed = page.getByTestId("activity-feed");
+  await expect(feed).toContainText("created the project");
+  await expect(feed).not.toContainText("saves");
+});
 
 test("Overview shows who changed a project, and admins read the audit trail", async ({
   page,

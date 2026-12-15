@@ -711,6 +711,16 @@ export class ServerProjectStore implements ProjectStore {
 
   // ── Files ────────────────────────────────────────────────────────────────
 
+  writeFiles(
+    projectId: string,
+    entries: { path: string; content?: string }[],
+  ): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.writeFiles(data, projectId, entries, this.now(), this.newId),
+      value: undefined,
+    }));
+  }
+
   createFile(
     projectId: string,
     parentId: string | null,

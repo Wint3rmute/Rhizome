@@ -9,6 +9,7 @@ import { ServerProjectStore } from "./serverStore";
 import { makeFakeFolderServer } from "../testing/fakeFolderServer";
 import type { ProjectStore } from "./store";
 import { DuplicateProjectError, InvalidProjectNameError } from "./slug";
+import { projectFiles } from "./tree";
 
 export function runProjectStoreContractTests(
   label: string,
@@ -236,6 +237,61 @@ export function runProjectStoreContractTests(
         await expect(
           store.createFile(projectB.id, null, "same.hcl", ""),
         ).resolves.toBeTruthy();
+      });
+    });
+
+    describe("writeFiles", () => {
+      it("writes files and directories, creating missing parents", async () => {
+        const store = makeStore();
+        const project = await store.createProject("p");
+        await store.writeFiles(project.id, [
+          { path: "main.hcl", content: "system {}" },
+          { path: "docs" },
+          { path: "docs/note.md", content: "hi" },
+          { path: "views/main.hcl", content: "view {}" },
+        ]);
+        const nodes = await store.listNodes(project.id);
+        expect(projectFiles(project.id, nodes)).toEqual([
+          { path: "docs" },
+          { path: "docs/note.md", content: "hi" },
+          { path: "main.hcl", content: "system {}" },
+          { path: "views" },
+          { path: "views/main.hcl", content: "view {}" },
+        ]);
+      });
+
+      it("overwrites an existing file and leaves an existing directory alone", async () => {
+        const store = makeStore();
+        const project = await store.createProject("p");
+        await store.createFile(project.id, null, "main.hcl", "old");
+        await store.createDirectory(project.id, null, "docs");
+        await store.writeFiles(project.id, [
+          { path: "main.hcl", content: "new" },
+          { path: "docs" },
+        ]);
+        const nodes = await store.listNodes(project.id);
+        expect(projectFiles(project.id, nodes)).toEqual([
+          { path: "docs" },
+          { path: "main.hcl", content: "new" },
+        ]);
+      });
+
+      it("rejects a path whose parent is a file", async () => {
+        const store = makeStore();
+        const project = await store.createProject("p");
+        await store.createFile(project.id, null, "main.hcl", "");
+        await expect(
+          store.writeFiles(project.id, [
+            { path: "main.hcl/x.hcl", content: "" },
+          ]),
+        ).rejects.toThrow();
+      });
+
+      it("rejects writing to an unknown project", async () => {
+        const store = makeStore();
+        await expect(
+          store.writeFiles("nope", [{ path: "main.hcl", content: "" }]),
+        ).rejects.toThrow();
       });
     });
 
