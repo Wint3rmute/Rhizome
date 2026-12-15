@@ -34,6 +34,7 @@ use crate::history::At;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
+use crate::settings::InstanceSettings;
 use crate::store::{
     FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSnapshot,
     ProjectSummary, ReleaseOutcome, Store,
@@ -148,6 +149,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .route("/api/projects/{namespace}/{slug}/state", get(project_state))
         .merge(history_api::routes())
         .merge(crate::threads_api::routes())
+        .merge(crate::embeds_api::routes())
         .route(
             "/api/projects/{namespace}/{slug}/activity",
             get(activity_api::project_activity),
@@ -182,6 +184,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
         .route("/api/instance", get(instance))
+        .route("/api/embed", get(crate::embeds_api::embed))
         .route("/llms.txt", get(llms_txt))
         .route("/.well-known/ard.json", get(ard_json))
         .merge(projects)
@@ -215,6 +218,10 @@ fn account_routes() -> Router<AppState> {
         .route("/api/setup", post(account_api::setup))
         .route("/api/admin/users", get(account_api::list_users))
         .route("/api/admin/events", get(activity_api::audit_trail))
+        .route(
+            "/api/admin/settings",
+            get(crate::embeds_api::settings).patch(crate::embeds_api::update_settings),
+        )
         .route(
             "/api/admin/users/{handle}",
             axum::routing::patch(account_api::update_user),
@@ -321,12 +328,25 @@ async fn version() -> Json<Value> {
 /// Handles `GET /api/instance`: which mode the server runs in, which
 /// features are on and which login providers exist, so the web app can hide
 /// what the mode lacks. Folder mode has no accounts, history or threads;
-/// database mode has accounts, with guests as the only way in so far.
+/// database mode has accounts, with guests as the only way in so far, and
+/// `embedLinks` while an admin leaves embed links on.
 async fn instance(State(state): State<AppState>) -> Json<Value> {
-    let accounts = state.store.accounts().is_some();
+    let accounts = state.store.accounts();
+    let mut features = Vec::new();
+    if let Some(accounts) = &accounts {
+        features.push("accounts");
+        let settings = accounts.settings().await.unwrap_or_else(|err| {
+            tracing::error!(%err, "failed to read the instance settings");
+            InstanceSettings::default()
+        });
+        if settings.embed_links {
+            features.push("embedLinks");
+        }
+    }
+    let accounts = accounts.is_some();
     Json(json!({
         "mode": state.store.mode(),
-        "features": if accounts { vec!["accounts"] } else { Vec::new() },
+        "features": features,
         "loginProviders": if accounts { vec!["guest"] } else { Vec::new() },
     }))
 }
@@ -636,8 +656,20 @@ async fn read_project_files(
 /// head's) and `files`, each with its `path` and, for files, `content` and
 /// `updatedAt`.
 pub(crate) fn snapshot_json(snapshot: &ProjectSnapshot) -> Map<String, Value> {
-    let files: Vec<Value> = snapshot
-        .files
+    let mut body = Map::new();
+    body.insert(
+        "project".to_owned(),
+        Value::Object(project_json(&snapshot.summary)),
+    );
+    body.insert("version".to_owned(), json!(snapshot.version));
+    body.insert("files".to_owned(), files_json(&snapshot.files));
+    body
+}
+
+/// A tree's entries as reads answer them: each with its `path` and, for
+/// files, `content` and `updatedAt`.
+pub(crate) fn files_json(files: &[storage::ProjectFile]) -> Value {
+    files
         .iter()
         .map(|file| {
             let mut entry = Map::new();
@@ -650,15 +682,7 @@ pub(crate) fn snapshot_json(snapshot: &ProjectSnapshot) -> Map<String, Value> {
             }
             Value::Object(entry)
         })
-        .collect();
-    let mut body = Map::new();
-    body.insert(
-        "project".to_owned(),
-        Value::Object(project_json(&snapshot.summary)),
-    );
-    body.insert("version".to_owned(), json!(snapshot.version));
-    body.insert("files".to_owned(), Value::Array(files));
-    body
+        .collect()
 }
 
 /// The JSON body of a request, or why it is refused: 415 when the request
@@ -2227,6 +2251,150 @@ mod tests {
         assert_eq!(gone.status(), StatusCode::NOT_FOUND);
     }
 
+    /// A `GET` that sends `token` as a bearer token, without a session.
+    async fn bearer_get(app: &Router, uri: &str, token: &str) -> Response {
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn embed_links_show_one_view_of_a_private_project_until_revoked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut ada = admin_tab(&store, &app).await;
+        let project = "/api/projects/ada/drone";
+        let files = json!([
+            { "path": "main.hcl", "content": "system \"q\" {}\n" },
+            { "path": "views" },
+            { "path": "views/drone.hcl", "content": "view \"drone\" {\n  system = \"q\"\n}\n" },
+            { "path": "views/secret.hcl", "content": "view \"secret\" {\n  system = \"q\"\n}\n" },
+            { "path": "docs" },
+            { "path": "docs/q.md", "content": "# Secret\n" },
+        ]);
+        let saved = ada
+            .send(
+                "PUT",
+                &format!("{project}/files"),
+                Some(&json!({ "files": files })),
+            )
+            .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        let private = ada
+            .send("PATCH", project, Some(&json!({ "visibility": "private" })))
+            .await;
+        assert_eq!(private.status(), StatusCode::OK);
+
+        let created = ada
+            .send(
+                "POST",
+                &format!("{project}/embed-links"),
+                Some(&json!({ "view": "drone", "expiresInDays": 30 })),
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created = body_json(created).await;
+        let token = created["token"].as_str().unwrap().to_owned();
+        assert!(token.starts_with("rhz_share_"));
+        let id = created["link"]["id"].as_i64().unwrap();
+        assert_eq!(created["link"]["view"], json!("drone"));
+        assert!(created["link"]["expiresAt"].is_string());
+        let listed = ada
+            .send("GET", &format!("{project}/embed-links"), None)
+            .await;
+        assert_eq!(
+            body_json(listed).await["links"],
+            json!([created["link"].clone()])
+        );
+
+        // The link reads main.hcl and its view, and nothing else.
+        let shown = bearer_get(&app, "/api/embed", &token).await;
+        assert_eq!(shown.status(), StatusCode::OK);
+        assert_eq!(shown.headers()[header::CACHE_CONTROL], "no-store");
+        let shown = body_json(shown).await;
+        assert_eq!(shown["project"]["id"], json!("ada/drone"));
+        assert_eq!(shown["path"], json!("views/drone.hcl"));
+        let paths: Vec<&str> = shown["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["main.hcl", "views/drone.hcl"]);
+        // The token opens nothing else of the project.
+        for route in ["/files", "/state", "/threads", "/embed-links", ""] {
+            let refused = bearer_get(&app, &format!("{project}{route}"), &token).await;
+            assert_eq!(refused.status(), StatusCode::NOT_FOUND, "{route}");
+        }
+        let anonymous = anonymous_get(&app, "/api/embed").await;
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+        // Strangers cannot list or revoke the links.
+        let mut bob = Tab::new(&app, "bob");
+        let _ = bob.handle().await;
+        let hidden = bob
+            .send("GET", &format!("{project}/embed-links"), None)
+            .await;
+        assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+
+        let revoked = ada
+            .send("DELETE", &format!("{project}/embed-links/{id}"), None)
+            .await;
+        assert_eq!(revoked.status(), StatusCode::NO_CONTENT);
+        let stopped = bearer_get(&app, "/api/embed", &token).await;
+        assert_eq!(stopped.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn admins_turn_embed_links_off_in_the_instance_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, app) = database_store_and_app(&tmp).await;
+        let mut ada = admin_tab(&store, &app).await;
+        let read = ada.send("GET", "/api/admin/settings", None).await;
+        assert_eq!(
+            body_json(read).await,
+            json!({ "settings": { "embedLinks": true } })
+        );
+        let mut bob = Tab::new(&app, "bob");
+        let _ = bob.handle().await;
+        let refused = bob
+            .send(
+                "PATCH",
+                "/api/admin/settings",
+                Some(&json!({ "embedLinks": false })),
+            )
+            .await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+
+        let off = ada
+            .send(
+                "PATCH",
+                "/api/admin/settings",
+                Some(&json!({ "embedLinks": false })),
+            )
+            .await;
+        assert_eq!(
+            body_json(off).await,
+            json!({ "settings": { "embedLinks": false } })
+        );
+        let instance = body_json(anonymous_get(&app, "/api/instance").await).await;
+        assert_eq!(instance["features"], json!(["accounts"]));
+        let trail = ada
+            .send("GET", "/api/admin/events?kind=settings.", None)
+            .await;
+        assert_eq!(
+            body_json(trail).await["events"][0]["payload"],
+            json!({ "embedLinks": false })
+        );
+    }
+
     #[tokio::test]
     async fn threads_and_the_inbox_work_over_http() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2323,6 +2491,18 @@ mod tests {
         assert_eq!(threads.status(), StatusCode::NOT_FOUND);
         let state = body_json(anonymous_get(&app, "/api/projects/local/drone/state").await).await;
         assert!(state.get("threads").is_none());
+    }
+
+    #[tokio::test]
+    async fn folder_mode_has_no_embed_links() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        for uri in ["/api/projects/local/drone/embed-links", "/api/embed"] {
+            let response = anonymous_get(&app, uri).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+        let token = bearer_get(&app, "/api/embed", "rhz_share_x").await;
+        assert_eq!(token.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -2630,7 +2810,7 @@ mod tests {
         let response = anonymous_get(&app, "/api/instance").await;
         assert_eq!(
             body_json(response).await,
-            json!({ "mode": "database", "features": ["accounts"], "loginProviders": ["guest"] })
+            json!({ "mode": "database", "features": ["accounts", "embedLinks"], "loginProviders": ["guest"] })
         );
     }
 

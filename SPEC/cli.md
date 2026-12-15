@@ -134,7 +134,8 @@ The server exposes the routes below. The project routes that take a body
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/instance` — `{ mode, features, loginProviders }`. `mode` is
-  `database` or `folder`. In database mode `features` is `["accounts"]` and
+  `database` or `folder`. In database mode `features` is `["accounts"]`,
+  plus `"embedLinks"` while an admin leaves embed links on, and
   `loginProviders` is `["guest"]`; folder mode has neither. The web app reads
   it at start-up and treats no answer as browser-only mode.
 - `GET /api/me` — `{ user, displayName }`. `user` is the signed-in account,
@@ -170,6 +171,11 @@ The server exposes the routes below. The project routes that take a body
   `project.`, …), `limit` is 1 to 200 (50 by default), and `next` is the
   `before` of the following page (`null` on the last). The admin routes
   answer 401 without an account and 403 for one that is not an admin's.
+- `GET /api/admin/settings` — the instance settings, as `{ settings: {
+  embedLinks } }`. `PATCH /api/admin/settings` `{ embedLinks? }` changes the
+  ones it names (recorded as `settings.changed`) and answers them all.
+  Admins only. Turning embed links off stops every embed link and refuses
+  new ones; turning them on again revives them.
 - `GET /api/projects` — every project the caller can see, as
   `{ projects: [...] }`; `?namespace=` keeps one namespace's and `?q=` those
   whose name or slug contains it. Each entry is
@@ -230,6 +236,28 @@ The server exposes the routes below. The project routes that take a body
   once created.
 - `DELETE /api/projects/{namespace}/{slug}/baselines/{slug}` — delete a
   baseline (204); its revision stays. Owners only.
+- `GET /api/projects/{namespace}/{slug}/embed-links` — the project's embed
+  links that are not revoked, newest first, as `{ links: [{ id, view,
+  baseline, creator, createdAt, expiresAt, lastUsedAt }] }`. Editors only.
+- `POST /api/projects/{namespace}/{slug}/embed-links` — `{ view, baseline?,
+  expiresInDays? }` (1 to 366 days; absent means it never expires) makes an
+  embed link to the view with that label (its file's name without folders
+  and `.hcl`), showing the newest revision or the baseline, and answers 201
+  `{ token, link }`. `token` (`rhz_share_` + 64 hex digits) is shown only
+  this once; the server keeps its SHA-256. 404 for a view the state does not
+  have or an unknown baseline, 403 while an admin turned embed links off.
+  Editors only. `DELETE …/embed-links/{id}` revokes one (204). Both are
+  recorded (`embed_link.created`, `embed_link.revoked`).
+- `GET /api/embed` — what the embed link whose token the request sends as
+  `Authorization: Bearer rhz_share_…` shows: `{ project: { id, namespace,
+  slug, name }, view, path, revision, baseline, files }`, where `files`
+  holds `main.hcl` and the view's file (`path`) at the newest revision or
+  the pinned baseline, and nothing else. The token opens no other route.
+  401 when the token is missing, unknown, revoked or expired, its creator is
+  deactivated or no longer an Editor of the project, the project is in the
+  trash, the baseline was deleted or embed links are off; 404 when the view
+  is gone. Answered with `Cache-Control: no-store`; the last use is recorded
+  at most once a minute. 404 in folder mode.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
   (`{ base_revision?, files: [{ path, content? }], hints? }`), creating the
   project when needed. `hints` say what the save did, for the audit trail
@@ -353,14 +381,16 @@ created, a kind and kind-specific details. The kinds are `project.created`,
 save's hints or the MCP tool and its logged actions), `project.renamed`,
 `project.moved`, `project.visibility_changed`, `project.deleted`,
 `project.restored`, `project.purged`, `baseline.created`,
-`baseline.deleted`, `member.role_changed`,
+`baseline.deleted`, `embed_link.created`, `embed_link.revoked`,
+`member.role_changed`,
 `member.removed`, `group.created`, `group.updated`, `group.handle_changed`,
 `group.member_role_changed`, `group.member_removed`, `user.created`,
 `user.renamed`, `user.handle_changed`, `user.deactivated`,
 `user.reactivated`, `auth.login` (with how: guest, sign-in link, setup),
 `auth.login_failed` (a used or unknown sign-in link, a wrong setup link, an
 unknown, expired or revoked access token), `auth.logout`,
-`auth.link_created`, `token.created` and `token.revoked`. Rows are never
+`auth.link_created`, `token.created`, `token.revoked` and
+`settings.changed`. Rows are never
 changed or deleted (the table's triggers refuse it), and they outlive a
 project deleted for good. The `rhizome users` commands are recorded as the
 command line.

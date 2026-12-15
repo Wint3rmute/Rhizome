@@ -63,9 +63,18 @@ pub(crate) mod group_api;
 pub mod history;
 pub mod threads;
 
+/// Embed links to one view of a project (proposal 0007).
+pub mod embeds;
+
+/// Settings an admin changes without a redeploy (proposal 0007).
+pub mod settings;
+
 /// The history and baseline routes of the HTTP API (proposal 0007).
 pub(crate) mod history_api;
 pub(crate) mod threads_api;
+
+/// The embed link and settings routes of the HTTP API (proposal 0007).
+pub(crate) mod embeds_api;
 
 /// The audit trail and the activity feed (proposal 0007).
 pub mod events;

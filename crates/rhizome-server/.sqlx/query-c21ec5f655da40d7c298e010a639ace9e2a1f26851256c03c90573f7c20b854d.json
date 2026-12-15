@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE embed_links SET revoked_at = ?\n             WHERE id = ? AND project_id = ? AND revoked_at IS NULL\n             RETURNING view",
+  "describe": {
+    "columns": [
+      {
+        "name": "view",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "embed_links",
+            "name": "view"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c21ec5f655da40d7c298e010a639ace9e2a1f26851256c03c90573f7c20b854d"
+}

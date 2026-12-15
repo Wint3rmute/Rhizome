@@ -487,7 +487,8 @@ what folder mode answers, always in the `local` namespace.
 | `GET /api/projects/{p}/activity` | the project's activity feed | |
 | `GET`, `POST /api/projects/{p}/threads`, `POST …/threads/{id}/comments`, `PATCH …/threads/{id}`, `PATCH`, `DELETE …/comments/{id}` | threads | |
 | `GET`, `PUT`, `DELETE /api/projects/{p}/members` | project members | |
-| `GET`, `POST`, `DELETE /api/projects/{p}/embed-links` | embed links | |
+| `GET`, `POST /api/projects/{p}/embed-links`, `DELETE …/embed-links/{id}` | embed links | |
+| `GET /api/embed` | what an embed link shows, with its token as a bearer token | |
 | `GET`, `POST /api/groups`, `GET`, `PATCH /api/groups/{handle}`, `…/members` | groups | |
 | `GET /api/handles?q=` | users and groups, for mentions and member pickers | |
 | `GET`, `POST`, `DELETE /api/me/tokens`, `GET`, `PATCH /api/me/notifications` | access tokens, inbox | |
