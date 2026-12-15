@@ -8,6 +8,7 @@
 use tracing::instrument;
 
 pub mod diagnostics;
+pub mod diff;
 pub mod empty_project;
 pub mod examples;
 pub mod model;
@@ -26,6 +27,10 @@ pub const PUBLIC_URL: &str = "https://rhizome.fly.dev";
 
 pub use diagnostics::{
     Diagnostic, DiagnosticCode, Level, ParseWarningLevelError, SourceLocation, WarningLevel,
+};
+pub use diff::{
+    ChangeCounts, ChangeKind, EntityKind, ModelChange, ModelDiff, diff_models,
+    diff_models_with_hints, diff_sources, model_of_sources,
 };
 pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use model::{

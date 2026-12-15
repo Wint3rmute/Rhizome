@@ -107,6 +107,16 @@ pub enum Command {
         #[arg(long, env = "RHIZOME_SENTRY_ENDPOINT", value_parser = rhizome_server::sentry::Endpoint::parse)]
         sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
     },
+    /// Show what changed in the model between two project directories:
+    /// the systems, components, ports, connections and protocols added,
+    /// removed, changed or renamed. Made for reviewing models in pull
+    /// requests, with the base branch checked out next to the branch.
+    Diff {
+        /// The project directory to compare from (must contain main.hcl).
+        before: PathBuf,
+        /// The project directory to compare to (must contain main.hcl).
+        after: PathBuf,
+    },
     /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
     Lsp,
     /// Manage the accounts of a database-mode instance (`rhizome web`
@@ -191,9 +201,10 @@ impl Cli {
             Some(Command::Build { path }) => (CommandKind::Build, path),
             Some(Command::Fmt { path, .. }) => (CommandKind::Fmt, path),
             Some(Command::Watch { path }) => (CommandKind::Watch, path),
-            Some(Command::Web { .. } | Command::Lsp | Command::Users { .. }) | None => {
-                (CommandKind::Build, &self.path)
-            }
+            Some(
+                Command::Web { .. } | Command::Lsp | Command::Users { .. } | Command::Diff { .. },
+            )
+            | None => (CommandKind::Build, &self.path),
         }
     }
 }
@@ -626,6 +637,9 @@ pub fn run(cli: &Cli) -> i32 {
     if matches!(cli.command, Some(Command::Lsp)) {
         return run_lsp(cli);
     }
+    if let Some(Command::Diff { before, after }) = &cli.command {
+        return run_diff(cli, before, after, use_color(cli));
+    }
     if let Some(Command::Users { data_dir, action }) = &cli.command {
         return run_users(data_dir, action);
     }
@@ -687,6 +701,116 @@ fn run_web(
         Ok(()) => 0,
         Err(err) => {
             tracing::error!(err = format!("{err:#}"), "server exited with an error");
+            1
+        }
+    }
+}
+
+// ── diff ──────────────────────────────────────────────────────────────────────
+
+/// The model of the project in `dir`.
+///
+/// # Errors
+///
+/// Returns why when `dir` is no project or its model does not resolve.
+fn load_model(dir: &Path) -> anyhow::Result<rhizome_core::Model> {
+    let sources = load_sources(dir)?;
+    rhizome_core::model_of_sources(&sources).with_context(|| {
+        format!(
+            "the model in {} does not resolve; run `rhizome check` on it",
+            dir.display()
+        )
+    })
+}
+
+/// What changed in the model from the project in `before` to the one in
+/// `after`.
+///
+/// # Errors
+///
+/// Returns why when either directory is no project or has no resolving
+/// model.
+fn diff_projects(before: &Path, after: &Path) -> anyhow::Result<rhizome_core::ModelDiff> {
+    let before = load_model(before)?;
+    let after = load_model(after)?;
+    Ok(rhizome_core::diff_models(&before, &after))
+}
+
+/// The lines `rhizome diff` prints for `diff`: one per changed entity, then
+/// a count.
+fn format_diff(diff: &rhizome_core::ModelDiff, color: bool) -> String {
+    use rhizome_core::ChangeKind;
+    if diff.is_empty() {
+        return "no model changes".to_owned();
+    }
+    let mut lines: Vec<String> = diff
+        .changes
+        .iter()
+        .map(|change| {
+            let entity = change.entity.name();
+            let path = &change.path;
+            let fields = change.fields.join(", ");
+            match change.change {
+                ChangeKind::Added => {
+                    let line = format!("+ {entity} {path}");
+                    if color {
+                        line.green().to_string()
+                    } else {
+                        line
+                    }
+                }
+                ChangeKind::Removed => {
+                    let line = format!("- {entity} {path}");
+                    if color { line.red().to_string() } else { line }
+                }
+                ChangeKind::Changed => {
+                    let line = format!("~ {entity} {path} ({fields})");
+                    if color {
+                        line.yellow().to_string()
+                    } else {
+                        line
+                    }
+                }
+                ChangeKind::Renamed => {
+                    let from = change.from.as_deref().unwrap_or_default();
+                    let also = if fields.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({fields})")
+                    };
+                    let line = format!("> {entity} {from} -> {path}{also}");
+                    if color {
+                        line.yellow().to_string()
+                    } else {
+                        line
+                    }
+                }
+            }
+        })
+        .collect();
+    let counts = diff.counts();
+    lines.push(format!(
+        "{} added, {} removed, {} changed, {} renamed",
+        counts.added, counts.removed, counts.changed, counts.renamed
+    ));
+    lines.join("\n")
+}
+
+/// Run `rhizome diff`: prints the model changes from `before` to `after`,
+/// as JSON with `--json`. Differences are not a failure: the exit code is 1
+/// only when a directory cannot be compared.
+fn run_diff(cli: &Cli, before: &Path, after: &Path, color: bool) -> i32 {
+    match diff_projects(before, after) {
+        Ok(diff) => {
+            if cli.json {
+                print_json(&diff, cli.warning_level);
+            } else {
+                println!("{}", format_diff(&diff, color));
+            }
+            0
+        }
+        Err(err) => {
+            eprintln!("rhizome diff: {err:#}");
             1
         }
     }
@@ -1063,6 +1187,76 @@ mod tests {
         assert_eq!(
             web_mode(Path::new("/data"), Some(Path::new("examples"))),
             Mode::Folder(PathBuf::from("examples"))
+        );
+    }
+
+    #[test]
+    fn parse_diff_subcommand() {
+        let cli = parse_args(&["diff", "base", "head"]);
+        assert_eq!(
+            cli.command,
+            Some(Command::Diff {
+                before: PathBuf::from("base"),
+                after: PathBuf::from("head"),
+            })
+        );
+    }
+
+    /// A project directory holding `main.hcl` with `hcl`.
+    fn project_with(hcl: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("main.hcl"), hcl).unwrap();
+        dir
+    }
+
+    const BATTERY: &str =
+        "component \"battery\" {\n  full_name = \"Battery\"\n  tags = [\"power\"]\n}\n";
+
+    #[test]
+    fn diff_of_a_project_with_itself_is_empty() {
+        let dir = example_dir("drone");
+        let diff = diff_projects(&dir, &dir).unwrap();
+        assert!(diff.comparable && diff.is_empty(), "{diff:?}");
+        assert_eq!(format_diff(&diff, false), "no model changes");
+    }
+
+    #[test]
+    fn diff_lists_added_removed_and_changed_entities() {
+        let before = project_with(BATTERY);
+        let after = project_with(&format!(
+            "{}component \"charger\" {{}}\n",
+            BATTERY.replace("[\"power\"]", "[\"power\", \"main\"]")
+        ));
+        let diff = diff_projects(before.path(), after.path()).unwrap();
+        assert_eq!(
+            format_diff(&diff, false),
+            "~ component battery (tags)\n+ component charger\n\
+             1 added, 0 removed, 1 changed, 0 renamed"
+        );
+        let reversed = diff_projects(after.path(), before.path()).unwrap();
+        assert!(format_diff(&reversed, false).contains("- component charger"));
+    }
+
+    #[test]
+    fn diff_needs_two_projects_whose_models_resolve() {
+        let good = project_with(BATTERY);
+        let empty = tempfile::tempdir().unwrap();
+        let err = diff_projects(good.path(), empty.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("no main.hcl"), "{err:#}");
+        let broken = project_with("component {");
+        let err = diff_projects(good.path(), broken.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("does not resolve"), "{err:#}");
+    }
+
+    #[test]
+    fn run_diff_succeeds_even_when_the_models_differ() {
+        let before = project_with(BATTERY);
+        let after = project_with("");
+        let cli = parse_args(&["diff", "a", "b"]);
+        assert_eq!(run_diff(&cli, before.path(), after.path(), false), 0);
+        assert_eq!(
+            run_diff(&cli, before.path(), Path::new("/nonexistent"), false),
+            1
         );
     }
 
