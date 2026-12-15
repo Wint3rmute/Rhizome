@@ -32,11 +32,13 @@ async function waitHealthy(url: string): Promise<void> {
 
 export const test = base.extend<{
   serverMode: "database" | "folder";
+  welcomeBanner: string;
   dataDir: string;
   serverLog: { text: string };
   rhizome: (...args: string[]) => Promise<string>;
 }>({
   serverMode: ["database", { option: true }],
+  welcomeBanner: ["", { option: true }],
   // eslint-disable-next-line no-empty-pattern
   serverLog: async ({}, use) => {
     await use({ text: "" });
@@ -62,7 +64,11 @@ export const test = base.extend<{
       await rm(dataDir, { recursive: true, force: true });
     }
   },
-  baseURL: async ({ serverMode, dataDir, serverLog }, use, testInfo) => {
+  baseURL: async (
+    { serverMode, dataDir, serverLog, welcomeBanner },
+    use,
+    testInfo,
+  ) => {
     if (!BIN)
       throw new Error("RHIZOME_BIN is unset: run e2e via `just test-e2e`");
     const port = 20_000 + testInfo.parallelIndex * 500 + (started++ % 500);
@@ -72,7 +78,10 @@ export const test = base.extend<{
     const server = spawn(
       BIN,
       ["web", "--addr", `127.0.0.1:${port}`, ...storage],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, RHIZOME_WELCOME_BANNER: welcomeBanner },
+      },
     );
     const collect = (chunk: Buffer) => {
       serverLog.text += chunk.toString();

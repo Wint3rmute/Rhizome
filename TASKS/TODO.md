@@ -42,16 +42,6 @@ access to both of them. Now, when I open the command-K page on the /projects
 side, I see 2 entries "Open Project: drone", no way to figure out which is
 which. Fix it, show full path for the project: "Anne / Drone".
 
-# Task: Add a configurable welcome banner
-
-Add an env var key which would allow me to insert a welcome banner, set by
-the administrator. Backend serves the banner contents as a dedicated endpoint,
-frontend pulls it. The banner shall be markdown-rendered in the app. Banner
-shall auto-display when entering the page. Banner shall be dismissable and
-Frontend shall remember whether the user has dismissed the banner based on the
-hash of banner's contents stored in a single key in localstorage.
-
-
 # Task: After creating a new project, the "edit" button does not show
 
 Steps to reproduce:

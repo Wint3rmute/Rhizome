@@ -134,6 +134,11 @@ The server exposes the routes below. The project routes that take a body
 (415 otherwise); a body that is not the expected JSON is refused with 400.
 
 - `GET /healthz` — liveness probe, returns `ok`
+- `GET /api/welcome-banner` — public in both server modes. Set
+  `RHIZOME_WELCOME_BANNER` to Markdown before starting `rhizome web`.
+  Returns `{ markdown, hash }` with the hex SHA-256 of the original text,
+  or `null` when unset or blank. The app shows the banner on load unless
+  its hash matches the last dismissal in this browser's local storage.
 - `GET /api/instance` — `{ mode, features, loginProviders }`. `mode` is
   `database` or `folder`. In database mode `features` is `["accounts"]`,
   plus `"embedLinks"` while an admin leaves embed links on, and
