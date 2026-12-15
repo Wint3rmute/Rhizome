@@ -575,10 +575,10 @@ export class ServerProjectStore implements ProjectStore {
   // Creating and deleting a project announce themselves on the console, as
   // in VfsProjectStore: those are the moments where the user's data changes
   // shape.
-  async createProject(name: string): Promise<Project> {
+  async createProject(name: string, namespace?: string): Promise<Project> {
     const project = await this.enqueue(async () => {
       const slug = projectSlug(name); // throws InvalidProjectNameError
-      const id = `${await this.namespace()}/${slug}`;
+      const id = `${namespace ?? (await this.namespace())}/${slug}`;
       await this.claim(id, slug, name);
       const now = this.now();
       const created: Project = {

@@ -7,13 +7,21 @@
 
   let request = $derived(dialogState.current);
   let value = $state("");
+  let choice = $state("");
 
   $effect(() => {
-    if (request?.kind === "prompt") value = request.initial;
+    if (request?.kind === "prompt") {
+      value = request.initial;
+    } else if (request?.kind === "choice-prompt") {
+      value = request.initial;
+      choice = request.initialChoice;
+    }
   });
 
   function submit(): void {
     if (request?.kind === "prompt") dialogState.answer(value);
+    else if (request?.kind === "choice-prompt")
+      dialogState.answer({ text: value, choice });
     else dialogState.answer(true);
   }
 </script>
@@ -37,7 +45,7 @@
   <div class="py-4 text-sm">
     {#if request?.kind === "confirm"}
       <p>{request.message}</p>
-    {:else if request?.kind === "prompt"}
+    {:else if request?.kind === "prompt" || request?.kind === "choice-prompt"}
       <FieldLabel for="app-dialog-input">{request.label}</FieldLabel>
       <!-- svelte-ignore a11y_autofocus -->
       <input
@@ -54,6 +62,21 @@
         }}
         data-testid="app-dialog-input"
       />
+      {#if request?.kind === "choice-prompt" && request.choices.length > 1}
+        <div class="mt-3">
+          <FieldLabel for="app-dialog-choice">{request.choiceLabel}</FieldLabel>
+          <select
+            id="app-dialog-choice"
+            class="select w-full"
+            bind:value={choice}
+            data-testid="app-dialog-choice"
+          >
+            {#each request.choices as option (option.value)}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
     {/if}
   </div>
 </Modal>

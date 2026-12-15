@@ -180,8 +180,9 @@
   export async function createProjectWithMainFile(
     name: string,
     content: string,
+    namespace?: string,
   ): Promise<Project> {
-    const project = await projectStore.createProject(name);
+    const project = await projectStore.createProject(name, namespace);
     const fs = openProjectFs(projectStore, project.id);
     const seed = get_empty_project();
     await fs.writeFile(seed.main_file, content);
@@ -212,8 +213,9 @@
   export async function createProjectWithFiles(
     name: string,
     files: Array<{ path: string; content: string }>,
+    namespace?: string,
   ): Promise<Project> {
-    const project = await projectStore.createProject(name);
+    const project = await projectStore.createProject(name, namespace);
     const fs = openProjectFs(projectStore, project.id);
     await populateProjectFiles(fs, files);
     return project;

@@ -28,8 +28,8 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).listProjects();
   }
 
-  async createProject(name: string): Promise<Project> {
-    return (await this.store()).createProject(name);
+  async createProject(name: string, namespace?: string): Promise<Project> {
+    return (await this.store()).createProject(name, namespace);
   }
 
   async renameProject(id: string, name: string): Promise<Project> {

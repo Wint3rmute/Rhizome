@@ -22,10 +22,13 @@ export interface ProjectStore {
   /**
    * Creates a project whose id is `<namespace>/<slug of name>` (see
    * ./projectId and ./slug), so the address is derived, never supplied.
+   * `namespace` overrides the store's default (the account's handle in
+   * database mode) for this creation, so a project can start in a group the
+   * account owns; stores without namespaces ignore it.
    * Rejects with `DuplicateProjectError` when that address is taken, or
    * `InvalidProjectNameError` when the name has nothing usable in it.
    */
-  createProject(name: string): Promise<Project>;
+  createProject(name: string, namespace?: string): Promise<Project>;
   /**
    * Renames a project, re-deriving its slug from the new name (the namespace
    * stays) and carrying every one of its nodes to the new id. Returns the
