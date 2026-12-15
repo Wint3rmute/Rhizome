@@ -19,6 +19,28 @@
   let busy = $state(false);
   let failure = $state<string | null>(null);
   let signedIn = $state<Account | null>(null);
+  let peeked = $state<Account | null>(null);
+  let peeking = $state(false);
+  let peekedToken = $state<string | null>(null);
+
+  $effect(() => {
+    if (token === "" || token === peekedToken) return;
+    peekedToken = token;
+    void peek();
+  });
+
+  async function peek(): Promise<void> {
+    peeking = true;
+    failure = null;
+    try {
+      peeked = await client.peekSignInLink(token);
+    } catch (error) {
+      peeked = null;
+      failure = error instanceof Error ? error.message : String(error);
+    } finally {
+      peeking = false;
+    }
+  }
 
   async function signIn(): Promise<void> {
     if (busy) return;
@@ -53,14 +75,28 @@
             </code>.
           </p>
         {:else}
-          <p class="text-base-content/70">
-            This one-time link signs this browser in. It works once, within 24
-            hours of being made.
-          </p>
+          {#if peeked}
+            <p class="text-base-content/70">
+              This one-time link signs this browser in as
+              <AccountName account={peeked} showHandle />. It works once, within
+              24 hours of being made.
+            </p>
+          {:else if peeking}
+            <p class="text-base-content/70">Checking this one-time link…</p>
+          {:else}
+            <p class="text-base-content/70">
+              This one-time link signs this browser in. It works once, within 24
+              hours of being made.
+            </p>
+          {/if}
           {#if failure}
             <div role="alert" class="alert alert-error text-sm">{failure}</div>
           {/if}
-          <button class="btn btn-primary" onclick={signIn} disabled={busy}>
+          <button
+            class="btn btn-primary"
+            onclick={signIn}
+            disabled={busy || peeking}
+          >
             Sign in
           </button>
         {/if}

@@ -87,6 +87,7 @@ describe("AccountClient", () => {
     const server = makeFakeAccountServer({ users: [fakeAccount("bob")] });
     server.links.set("link-1", "bob");
     const client = clientOf(server);
+    expect((await client.peekSignInLink("link-1")).handle).toBe("bob");
     expect((await client.useSignInLink("link-1")).handle).toBe("bob");
     await expect(client.useSignInLink("link-1")).rejects.toMatchObject({
       status: 400,

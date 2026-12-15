@@ -318,6 +318,35 @@ pub(crate) struct UseLinkRequest {
     token: String,
 }
 
+/// Handles `POST /api/auth/link/peek`: answers who the one-time sign-in link
+/// `token` signs in, without using it up, like `GET /api/me`. 400 when the
+/// link is unknown, used, expired or its account is deactivated.
+pub(crate) async fn peek_link(
+    State(state): State<AppState>,
+    payload: Result<Json<UseLinkRequest>, JsonRejection>,
+) -> Response {
+    let accounts = match accounts_of(&state) {
+        Ok(accounts) => accounts,
+        Err(refused) => return refused.into_response(),
+    };
+    let request = match json_body(payload) {
+        Ok(request) => request,
+        Err((status, message)) => return error_response(status, message),
+    };
+    match accounts.peek_sign_in_link(request.token.trim()).await {
+        Ok(Some(user)) => Json(json!({
+            "user": user_json(&user),
+            "displayName": user.display_name,
+        }))
+        .into_response(),
+        Ok(None) => refusal(
+            StatusCode::BAD_REQUEST,
+            "the sign-in link is not valid: it works once, for 24 hours, and not for a deactivated account",
+        ),
+        Err(err) => account_error_response(&err),
+    }
+}
+
 /// Handles `POST /api/auth/link`: signs the browser in with a one-time
 /// sign-in link from `rhizome users`, ending the session it had, and answers
 /// like `GET /api/me`. 400 when the link is unknown, used, expired or its

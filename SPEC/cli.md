@@ -159,6 +159,9 @@ The server exposes the routes below. The project routes that take a body
 - `POST /api/auth/link` — `{ token }` signs the browser in with a sign-in
   link, answering like `GET /api/me`; 400 for a used, expired or unknown link
   or a deactivated account.
+- `POST /api/auth/link/peek` — `{ token }` answers like `GET /api/me` naming
+  whose sign-in link it is without using it up; 400 for a used, expired or
+  unknown link or a deactivated account.
 - `POST /api/setup` — `{ token, handle, displayName }` creates the first admin
   with the setup link and signs the browser in (201); 403 for a wrong or used
   link, 400 for a bad username or name.

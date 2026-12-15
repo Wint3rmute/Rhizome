@@ -1199,6 +1199,31 @@ impl Accounts {
         Ok(token)
     }
 
+    /// Answers whose sign-in link `token` is without using it up; `None`
+    /// when it is unknown, used, expired or its account is deactivated.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn peek_sign_in_link(&self, token: &str) -> Result<Option<User>, AccountError> {
+        let hash = hash_secret(token);
+        let now = stamp(SystemTime::now());
+        let row = sqlx::query_as!(
+            UserRow,
+            r#"SELECT u.id, u.handle, u.display_name, u.email, u.is_admin AS "is_admin: bool",
+                      u.is_guest AS "is_guest: bool", u.created_at, u.deactivated_at
+               FROM sign_in_links l
+               JOIN users u ON u.id = l.user_id
+               WHERE l.token_hash = ? AND l.used_at IS NULL AND l.expires_at > ?
+                 AND u.deactivated_at IS NULL"#,
+            hash,
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(User::from))
+    }
+
     /// Uses up the sign-in link `token` and answers whose it is; `None` when
     /// it is unknown, used, expired or its account is deactivated.
     ///
@@ -2050,7 +2075,17 @@ mod tests {
             .create_sign_in_link(&ada, &Origin::system())
             .await
             .unwrap();
+        assert_eq!(
+            accounts.peek_sign_in_link(&link).await.unwrap(),
+            Some(ada.clone())
+        );
+        assert_eq!(
+            accounts.peek_sign_in_link(&link).await.unwrap(),
+            Some(ada.clone())
+        );
+        assert_eq!(accounts.peek_sign_in_link("wrong").await.unwrap(), None);
         assert_eq!(accounts.use_sign_in_link(&link).await.unwrap(), Some(ada));
+        assert_eq!(accounts.peek_sign_in_link(&link).await.unwrap(), None);
         assert_eq!(accounts.use_sign_in_link(&link).await.unwrap(), None);
         assert_eq!(accounts.use_sign_in_link("wrong").await.unwrap(), None);
     }

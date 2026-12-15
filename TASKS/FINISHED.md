@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Sign-in doesn't show who I'm signing in as
+
+- **Server (`accounts.rs`, `account_api.rs`):** `peek_sign_in_link` reads whose one-time sign-in link a token is without using it up, refusing unknown, used, expired and deactivated-account links. `POST /api/auth/link/peek` answers like `GET /api/me`, so opening `/sign-in` can name the account before the button is pressed. `SPEC/cli.md` documents the route and the `.sqlx` cache covers the query.
+- **Web (`account.ts`, `SignInLinkPage.svelte`):** `AccountClient.peekSignInLink` and the sign-in page fetch who the link is for as soon as the token is present and show the account's name and `@handle` ("This one-time link signs this browser in as …") before signing in. A used or wrong link reports the server's reason immediately.
+- **Tests:** Rust tests for peeking (repeated peeks keep the link usable, using it ends peeking, wrong tokens refused) and the route; Vitest for the client; stories updated to assert the name appears before the click; e2e `accounts.spec.ts` checks `@ada` is shown before pressing Sign in.
+
 ## Task — 0007.10 Model diff
 
 - **Core (`rhizome-core/src/diff.rs`):** `diff_models(before, after)` compares two resolved models and lists the systems, components, ports, connections and protocols added, removed, changed (with the attributes that differ) or renamed, as a `ModelDiff { comparable, changes: [ModelChange { entity, path, change, from?, fields }] }` with `counts()` and a `Display` per change. `diff_models_with_hints` also takes the `RenameEffect`s a rename operation reported and uses them to pair the old and the new entity (a renamed system carries its components, a renamed component its ports and connection ends, a renamed port its connections); a hint that names nothing is ignored. Entities are matched by label, diagram key, component and port, or scope and connection label. An instance clones its definition, so only the instance's `source` is compared and nothing inside it is listed: a definition's change reads once. `model_of_sources` and `diff_sources` compile the model files (views and docs left out); a side that does not resolve gives an `incomparable` diff.
