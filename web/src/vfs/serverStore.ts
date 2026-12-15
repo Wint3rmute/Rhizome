@@ -545,6 +545,9 @@ export class ServerProjectStore implements ProjectStore {
     const response = await this.fetchImpl(this.projectUrl(projectId), {
       headers: this.headers(),
       redirect: "manual",
+      // The server marks its answers no-store; this also bypasses a 404/410
+      // a browser cached before that was so.
+      cache: "no-store",
     });
     // The old address of a project that moved away is free to take.
     if (response.status === 404 || isRedirect(response)) return "none";

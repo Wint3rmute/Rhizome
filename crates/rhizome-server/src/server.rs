@@ -172,7 +172,11 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             "/api/trash/{namespace}/{slug}/restore",
             post(restore_project),
         )
-        .route_layer(middleware::from_fn_with_state(sessions, sessions::layer));
+        .route_layer(middleware::from_fn_with_state(sessions, sessions::layer))
+        // Responses depend on who is asking and what changed since: a browser
+        // must never cache them (a cached 410 kept an address blocked after
+        // its project was deleted for good).
+        .layer(middleware::map_response(no_store));
     // MCP clients sign in with an access token in database mode.
     let mcp = Router::new()
         .nest_service("/mcp", mcp)
@@ -195,6 +199,17 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .merge(mcp)
         .fallback(get(spa_fallback))
         .with_state(AppState { store, sentry })
+}
+
+/// Marks a response as not cacheable, so the browser always asks the server
+/// again for the per-project and account routes.
+async fn no_store(response: Response) -> Response {
+    let mut response = response;
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
 }
 
 /// The account, group and handle routes, which know who is calling (see
@@ -2769,6 +2784,9 @@ mod tests {
         // Its owners learn it is in the trash; to everyone else it is gone.
         let gone = alice.send("GET", &project, None).await;
         assert_eq!(gone.status(), StatusCode::GONE);
+        // A browser must not reuse a 410 after the project is deleted for
+        // good, or its address stays blocked.
+        assert_eq!(gone.headers()[header::CACHE_CONTROL], "no-store");
         assert_eq!(body_json(gone).await["inTrash"], json!(true));
         let unknown = anonymous_get(&app, &project).await;
         assert_eq!(unknown.status(), StatusCode::NOT_FOUND);

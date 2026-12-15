@@ -1,4 +1,4 @@
-import { answerAppDialog, createNewProject } from "./helpers";
+import { answerAppDialog, createNewProject, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Database mode (the default `rhizome web`) never deletes a project outright:
@@ -33,20 +33,46 @@ test("a deleted project waits in the trash until it is restored", async ({
   await expect(page.getByText("main.hcl").first()).toBeVisible();
 });
 
-test("deleting a project for good frees its address", async ({ page }) => {
-  await createNewProject(page, "Drone");
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Delete" }).click();
-  await answerAppDialog(page);
+test("deleting a project for good frees its address", async ({
+  browser,
+  page,
+}) => {
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  // The default context intercepts Sentry requests, which turns Chromium's
+  // HTTP cache off; a real browser caches the 410 below. This page has no
+  // routes, so it behaves like one.
+  const context = await browser.newContext({
+    baseURL: origin,
+    reducedMotion: "reduce",
+  });
+  const cached = await context.newPage();
+  try {
+    await createNewProject(cached, "Drone");
+    await cached.goto("/projects");
+    await cached.getByRole("button", { name: "Delete" }).click();
+    await answerAppDialog(cached);
 
-  const trash = page.getByTestId("trash");
-  await trash.getByText("Trash (1)").click();
-  await trash.getByRole("button", { name: "Delete for good" }).click();
-  await expect(page.getByTestId("app-dialog")).toContainText("for good");
-  await answerAppDialog(page);
-  await expect(trash).toBeHidden();
+    // Trying the address while the project is in the trash is refused.
+    await cached.getByRole("button", { name: "New project" }).first().click();
+    await answerAppDialog(cached, "Drone");
+    await expect(cached.getByRole("alert")).toContainText("in the trash");
 
-  // A visitor's projects live in their guest account's namespace.
-  const id = await createNewProject(page, "Drone");
-  expect(id).toMatch(/^guest-[0-9a-f]{8}\/drone$/);
+    const trash = cached.getByTestId("trash");
+    await trash.getByText("Trash (1)").click();
+    await trash.getByRole("button", { name: "Delete for good" }).click();
+    await expect(cached.getByTestId("app-dialog")).toContainText("for good");
+    await answerAppDialog(cached);
+    await expect(trash).toBeHidden();
+
+    // The earlier refusal is not remembered: the address is free at once,
+    // without reloading the page.
+    await cached.getByRole("button", { name: "New project" }).first().click();
+    await answerAppDialog(cached, "Drone");
+    await expect(cached).toHaveURL(/\/projects\/guest-[0-9a-f]{8}\/drone\//);
+    // A visitor's projects live in their guest account's namespace.
+    expect(projectIdFromUrl(cached)).toMatch(/^guest-[0-9a-f]{8}\/drone$/);
+  } finally {
+    await context.close();
+  }
 });
