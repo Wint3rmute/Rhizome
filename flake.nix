@@ -29,7 +29,20 @@
           };
 
           rhizome-frontend = pkgs.callPackage ./nix/frontend.nix {
-            src = ./web;
+            # Keep e2e fixtures, VRT baselines and tooling out of the production build.
+            src = pkgs.lib.fileset.toSource {
+              root = ./web;
+              fileset = pkgs.lib.fileset.unions [
+                ./web/package.json
+                ./web/package-lock.json
+                ./web/tsconfig.json
+                ./web/sveltekit.config.ts
+                ./web/vite.config.ts
+                ./web/assets
+                ./web/src
+                ./web/static
+              ];
+            };
             inherit rhizome-wasm-pkg;
           };
 
