@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: show what each revision changed in the model on History and in the activity feed
+- **cli**: compare the models of two project directories with `rhizome diff`
 - **web**: make embed links to a view that work in iframes on other sites, and let admins turn them off
 - **server**: share one view of a private project through embed links that can be revoked
 - **web**: discuss a view in threads pinned to its nodes and connections, with an inbox for mentions and replies
