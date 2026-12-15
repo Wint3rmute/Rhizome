@@ -22,64 +22,30 @@ concurrency:
 # runs locally, without entering the devshell. No per-tool setup actions
 # (rust-toolchain, setup-node, mdbook, wasm-pack installer) remain.
 #
-# The two build jobs (`wasm`, `build`) call `nix build` on their derivation
-# directly: their recipes need no toolchain, so entering the devshell (or even
-# realizing a task closure just to obtain `just`) would only realize its
-# ~2.7 GiB of Playwright browsers, clippy, rustfmt and mdbook. The remaining
-# jobs use the task scripts, each realizing only the toolchain it needs
-# (Node without Rust, and vice versa).
+# The `build` job calls `nix build` on its derivations directly: its recipe
+# needs no toolchain, so entering the devshell (or even realizing a task
+# closure just to obtain `just`) would only realize its ~2.7 GiB of Playwright
+# browsers, clippy, rustfmt and mdbook. The remaining jobs use the task
+# scripts, each realizing only the toolchain it needs (Node without Rust, and
+# vice versa).
 
 permissions:
   contents: read
 
 jobs:
-  # Build the wasm package once, hand it to every job that needs it.
+  # Builds both Rust artifacts once: the wasm package (handed to every
+  # frontend job) and the shipped `rhizome` binary with the frontend embedded
+  # (nix/backend.nix), the same derivation the docker image wraps. e2e tests
+  # run against the binary. This is the only job that builds either (rust.yml
+  # used to build the server a second time).
   #
-  # The derivation only — deliberately neither devshell nor `just` wrapper.
+  # The derivations only — deliberately neither devshell nor `just` wrapper.
   # `just wasm` would work too (it runs the same `nix build` plus the copy
   # tail below), but `just` itself lives in the devshell, so reaching it
   # realizes the whole shared shell first: measured at 1191 paths / ~2.7 GiB
-  # more than this derivation needs (Playwright browsers, clippy, rustfmt,
-  # mdbook — none of which the wasm build touches). Every command below is
-  # base-image coreutils. The same numbers apply to the `build` job.
-  wasm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
-        with:
-          # Upstream Nix: skips the FlakeHub login (private flakes / binary
-          # caches), which this repo never uses — the login's transient
-          # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-
-      - run: nix build .#rhizome-wasm-pkg
-
-      # Mirrors the tail of `just wasm` (see Justfile): the derivation's
-      # output is a read-only store path, so it has to be dereferenced and
-      # made writable to land in the tree the artifact upload reads from.
-      # Nothing under crates/rhizome-wasm/pkg/ is committed (the pkg ships its
-      # own `*` .gitignore, so git hides it), and a fresh checkout has no such
-      # directory at all — hence the mkdir rather than a plain copy.
-      - run: |
-          rm -rf crates/rhizome-wasm/pkg
-          mkdir -p crates/rhizome-wasm/pkg
-          cp -rL result/. crates/rhizome-wasm/pkg/
-          chmod -R u+w crates/rhizome-wasm/pkg
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: rhizome-wasm
-          path: crates/rhizome-wasm/pkg/
-
-  # The shipped `rhizome` binary with the frontend embedded (nix/backend.nix),
-  # the same derivation the docker image wraps. e2e tests run against it.
-  # This is the only job that builds the server (rust.yml used to build it a
-  # second time). It does not wait for `wasm`: the derivation builds its own
-  # wasm inside Nix, so starting right away keeps it off e2e's critical path.
+  # more than these derivations need (Playwright browsers, clippy, rustfmt,
+  # mdbook — none of which the builds touch). Every command below is
+  # base-image coreutils.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -94,6 +60,27 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
+      # The wasm package first: `rhizome-server` embeds the frontend, which
+      # depends on it, so the server build reuses the store path.
+      - run: nix build --out-link result-wasm .#rhizome-wasm-pkg
+
+      # Mirrors the tail of `just wasm` (see Justfile): the derivation's
+      # output is a read-only store path, so it has to be dereferenced and
+      # made writable to land in the tree the artifact upload reads from.
+      # Nothing under crates/rhizome-wasm/pkg/ is committed (the pkg ships its
+      # own `*` .gitignore, so git hides it), and a fresh checkout has no such
+      # directory at all — hence the mkdir rather than a plain copy.
+      - run: |
+          rm -rf crates/rhizome-wasm/pkg
+          mkdir -p crates/rhizome-wasm/pkg
+          cp -rL result-wasm/. crates/rhizome-wasm/pkg/
+          chmod -R u+w crates/rhizome-wasm/pkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
       # The binary is statically linked (musl) and has no store references of
       # its own; the closure is still copied so later jobs can import the exact
       # store path e2e tested.
@@ -103,15 +90,15 @@ jobs:
           # `--impure`. The image job below builds with the same inputs, so it
           # ships the very binary e2e tested.
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure .#rhizome-server
+            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure --out-link result-server .#rhizome-server
           else
-            nix build .#rhizome-server
+            nix build --out-link result-server .#rhizome-server
           fi
-          nix copy --to file://$PWD/server-closure ./result
-          readlink -f result > server-closure/out-path
+          nix copy --to file://$PWD/server-closure ./result-server
+          readlink -f result-server > server-closure/out-path
           # Plain copy of the static binary for the release job (no Nix there).
           mkdir -p release-bin
-          cp -L result/bin/rhizome release-bin/rhizome
+          cp -L result-server/bin/rhizome release-bin/rhizome
 
       - uses: actions/upload-artifact@v7
         with:
@@ -124,7 +111,7 @@ jobs:
           path: release-bin/rhizome
 
   lint:
-    needs: wasm
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -168,7 +155,7 @@ jobs:
   # Split out of `lint` so the long test run doesn't block lint/typecheck.
   # Browsers come from the flake (PLAYWRIGHT_BROWSERS_PATH).
   test:
-    needs: wasm
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -194,7 +181,7 @@ jobs:
   # from the flake (PLAYWRIGHT_BROWSERS_PATH); the HTML report + traces are
   # kept as an artifact for post-failure inspection.
   e2e:
-    needs: [wasm, build]
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -276,7 +263,7 @@ jobs:
   # of `e2e` so a story diff doesn't queue behind the full browser suite. The
   # static diff gallery is kept as an artifact for post-failure inspection.
   visual-regressions:
-    needs: wasm
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
