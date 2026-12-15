@@ -27,6 +27,7 @@
 
 ### Fix
 
+- **web**: let a project's name be reused right after deleting it for good
 - **web**: sign in straight to projects and show a toast
 - **web**: name the account in the sign-in page header
 - **web**: stop showing a sign-in link's account after sign-in fails
