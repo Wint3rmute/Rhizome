@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show who a sign-in link signs in as
 - **web**: show what each revision changed in the model on History and in the activity feed
 - **cli**: compare the models of two project directories with `rhizome diff`
 - **web**: make embed links to a view that work in iframes on other sites, and let admins turn them off
