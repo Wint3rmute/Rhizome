@@ -43,7 +43,7 @@ import { identityHeaders } from "../collab/identity";
 import { takeSaveHints } from "./saveHints";
 
 /** One file or directory as the server lists it (`content` absent: a directory). */
-interface ServerFile {
+export interface ServerFile {
   path: string;
   content?: string;
   updatedAt?: string;
@@ -135,7 +135,7 @@ function parseFiles(raw: unknown): ServerFile[] {
  * unique across the store like every node id (see ./types); parents the
  * listing leaves out are added as directories.
  */
-function nodesOf(project: Project, files: ServerFile[]): FsNode[] {
+export function nodesOf(project: Project, files: ServerFile[]): FsNode[] {
   const nodes: FsNode[] = [];
   const seen = new Set<string>();
   const idOf = (path: string): string => `${project.id}/${path}`;

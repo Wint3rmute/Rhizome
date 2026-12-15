@@ -6,6 +6,11 @@
   const closeIcon = builtin("x");
   import { resolve } from "$app/paths";
   import { copyToClipboard } from "../../../../../clipboard";
+  import EmbedLinksPanel from "../../../../../components/embeds/EmbedLinksPanel.svelte";
+  import { hasAccounts } from "../../../../../account/accountState.svelte";
+  import { getCurrentProject } from "../../../../../ProjectState.svelte";
+  import { currentInstance } from "../../../../../instance";
+  import { viewLabelOf } from "../../../../../embeds/embeds";
 
   let {
     projectId,
@@ -50,6 +55,16 @@
     }
   });
 
+  // Database mode: Editors make embed links, which show this view to anyone
+  // who has one, also of a private project.
+  let canShare = $derived.by(() => {
+    const role = getCurrentProject()?.role;
+    return hasAccounts() && (role === "editor" || role === "owner");
+  });
+  let embedLinksOn = $derived(
+    currentInstance()?.features.includes("embedLinks") ?? false,
+  );
+
   let iframeSnippet = $derived.by(() => {
     return `<iframe src="${fullEmbedUrl}" width="100%" height="500" style="border: 1px solid #ccc; border-radius: 8px;" allowfullscreen></iframe>`;
   });
@@ -75,7 +90,9 @@
 </button>
 
 {#if isModalOpen}
-  <div class="modal modal-open">
+  <!-- z-40: under the app's confirm dialogs (Modal, z-50), which revoking
+       an embed link opens on top of this one. -->
+  <div class="modal modal-open z-40">
     <div
       class="modal-box max-w-lg bg-base-100 border border-base-300 shadow-(--shadow-overlay)"
     >
@@ -97,6 +114,15 @@
       </div>
 
       <div class="flex flex-col gap-4 text-sm">
+        {#if canShare && diagramPath}
+          <EmbedLinksPanel
+            {projectId}
+            view={viewLabelOf(diagramPath)}
+            embedUrl={fullEmbedUrl}
+            enabled={embedLinksOn}
+          />
+          <div class="divider my-0"></div>
+        {/if}
         <!-- Direct URL -->
         <div class="flex flex-col gap-1.5">
           <span class="font-semibold text-xs text-base-content/70">

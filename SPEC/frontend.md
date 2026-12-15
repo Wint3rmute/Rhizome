@@ -506,6 +506,9 @@ users page, and Sign out for accounts that are not guests. The account pages:
   project or group) and through what (web, MCP with its client and token,
   the command line), filtered to one kind (sign-ins, projects, members,
   groups, accounts, tokens), with Show older (`account/activity.ts`).
+- `/admin/settings` (Instance settings, in the account menu for admins):
+  the switch that turns embed links off for the instance
+  (`InstanceSettingsPage.svelte`).
 - `/setup#<token>`: the first admin's username and display name, from the
   one-time link the server prints to its log.
 - `/sign-in#<token>`: signs the browser in with a one-time link from
@@ -584,6 +587,20 @@ completes `@mentions` from the server's handles. The threads are shared state
 Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
 counts unread mentions, replies and new roles, polls every minute, and leads
 to the thread or project. Pins do not show in embeds.
+
+**Embed links** (database mode, proposal 0007). The Embed dialog of
+Explore and Modeling shows Editors the open view's embed links
+(`components/embeds/EmbedLinksPanel.svelte` over `embeds/embeds.ts`): make
+one showing the latest state or a baseline, with an optional expiry; its
+link (`…/embed/<view>#share=rhz_share_…`) and `<iframe>` code are shown
+once; the list shows each link's creator, last use and expiry, and Revoke
+stops it. While an admin turned embed links off the dialog says so. An embed
+page whose fragment carries a token reads only what the link shows: the
+project store becomes `vfs/embedStore.ts`'s read-only `EmbedProjectStore`,
+filled from `GET /api/embed` with the token as a bearer token (no cookie, so
+third-party cookie blocking does not matter), the page shows the link's view
+whatever the URL names, and no lock is polled. A link that does not work
+shows "This embed link does not work" instead of the diagram.
 
 A Viewer's editors stay read-only even while nobody holds the lock: the lock
 poll reads the caller's `role` from the state route, and the lock badge

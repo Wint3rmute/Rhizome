@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — 0007.8 Embed links
+
+- **Schema (migration `0007_embed_links.sql`):** `embed_links` (project, SHA-256 of the token, view label, optional baseline slug, creator, created, expiry, last use, revoked), deleted with their project or creator; `instance_settings` (key, JSON value), so far only `embed_links`.
+- **Store (`embeds.rs`, `database/embeds.rs`, `settings.rs`):** new `Store` methods with folder-mode defaults: `embed_links`, `create_embed_link` (Editors, while embed links are on; checks the view exists at the pinned state; tokens are `rhz_share_` + 64 hex digits, expiry of 1 to 366 days), `revoke_embed_link` (Editors) and `embed_view`, which answers `main.hcl` and the view's file at the newest revision or the baseline. A link stops working when revoked, expired, its creator is deactivated or no longer an Editor, the project is in the trash, its baseline is deleted, or an admin turns embed links off (`Accounts::settings`/`update_settings`). The last use is recorded at most once a minute. `embed_link.created`, `embed_link.revoked` and `settings.changed` join the audit trail.
+- **API (`embeds_api.rs`):** `GET`/`POST …/embed-links`, `DELETE …/embed-links/{id}`, `GET /api/embed` (the token as `Authorization: Bearer`, `Cache-Control: no-store`, 401 for a link that does not work; the token opens no other route), `GET`/`PATCH /api/admin/settings` (admins). `/api/instance` lists `embedLinks` while they are on. Folder mode answers 404.
+- **Web:** `embeds/embeds.ts` (`EmbedLinksClient`, the `#share=` fragment, share URLs, iframe snippets). The Embed dialog shows Editors the view's links (`components/embeds/EmbedLinksPanel.svelte`): create one of the latest state or a baseline with an expiry, its link and `<iframe>` code shown once, last use, Revoke; it sits under the app's confirm dialogs now. An embed page with `#share=` builds the read-only `vfs/embedStore.ts` store from `GET /api/embed`, shows the link's view, polls no lock, and says "This embed link does not work" when it does not. `/admin/settings` (`InstanceSettingsPage.svelte`, Instance settings in the account menu) turns embed links off. The feed words the new events.
+- **Tests:** Rust tests for reading only the view of a private project, newest or baseline, roles, revoking, the creator losing the role or being deactivated, expiry, deleted projects and baselines, the admin switch and last use; HTTP routes (a private view through the token, the token refused everywhere else, strangers, revoking, admin settings, folder mode). Vitest for the client, the helpers and the store against `testing/fakeEmbedServer.ts`; stories with VRT baselines for the panel (just created, turned off) and the settings page; e2e `embed-links.spec.ts` (a private view in a cross-site iframe with nobody signed in, the token reading nothing else, revoking, and the admin switch).
+
+---
+
 ## Task — 0007.7 Threads on views and notifications
 
 - **Schema (migration `0006_threads.sql`):** `threads` (project, view label, anchor kind with its point, node key and fractions or system and connection, last known position, outdated flag, starting revision, author, resolved), `comments` (body, edited, deleted) and `notifications` (user, reason `mention`/`reply`/`member`, the event behind it, read), all deleted with their project or user.

@@ -79,6 +79,12 @@ export function describeEvent(event: AuditEvent): string {
       return `created the baseline "${text(p, "name")}" at revision ${String(p.revision)}`;
     case "baseline.deleted":
       return `deleted the baseline "${text(p, "name")}"`;
+    case "embed_link.created":
+      return `made an embed link to ${text(p, "view", "a view")}${
+        typeof p.baseline === "string" ? ` at the baseline "${p.baseline}"` : ""
+      }`;
+    case "embed_link.revoked":
+      return `revoked an embed link to ${text(p, "view", "a view")}`;
     case "thread.created":
       return `started a thread on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
     case "comment.created":
@@ -133,6 +139,12 @@ export function describeEvent(event: AuditEvent): string {
       return `created the access token "${text(p, "name")}" (${text(p, "scope")})`;
     case "token.revoked":
       return `revoked the access token "${text(p, "name")}"`;
+    case "settings.changed":
+      return p.embedLinks === false
+        ? "turned embed links off"
+        : p.embedLinks === true
+          ? "turned embed links on"
+          : "changed the instance settings";
     default:
       return event.kind;
   }

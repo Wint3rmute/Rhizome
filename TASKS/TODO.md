@@ -194,24 +194,6 @@ https://impeccable.style
 
 ---
 
-## Task — 0007.8 Embed links
-
-Proposal 0007, section "Embed links".
-
-1. Embed links per view, pinned to the latest state or a baseline, with
-   optional expiry; tokens (`rhz_share_…`) stored as hashes.
-2. The embed page reads the token from the URL fragment and sends it as a
-   bearer token; the token reads only `main.hcl` and that view's file at the
-   pinned revision.
-3. Revoking, expiry, the creator losing access or being deactivated, last
-   use tracking, events, and an admin switch that turns embed links off.
-
-**Done when:** a view of a private project renders in a cross-site iframe
-through its embed link, revoking the link stops it, the token cannot read
-anything else, and `just test`, `just lint` and `just build` pass.
-
----
-
 ## Task — 0007.9 Login providers and the admin page
 
 Proposal 0007, sections "Login providers" and "A default deployment that just

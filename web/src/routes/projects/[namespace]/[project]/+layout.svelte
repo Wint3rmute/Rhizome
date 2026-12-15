@@ -10,6 +10,7 @@
   import {
     clearCurrentProject,
     getCurrentProject,
+    getEmbedStore,
     getServerBaseUrl,
     projectStore,
     setCurrentProject,
@@ -30,6 +31,7 @@
   import { movedPath } from "../../../../vfs/projectId";
   import { pinFromSearch, pinQuery } from "../../../../history/history";
   import { projectPin } from "../../../../history/pin.svelte";
+  import { shareTokenFromHash } from "../../../../embeds/embeds";
   import PastStateBanner from "../../../../components/history/PastStateBanner.svelte";
 
   let { data, children }: LayoutProps = $props();
@@ -99,7 +101,7 @@
     setCurrentProject(id).then(async () => {
       // An old address (the project was renamed or moved since): follow it
       // to the same page of the project's new one.
-      if (getCurrentProject() === null && hasAccounts()) {
+      if (getCurrentProject() === null && hasAccounts() && !shared) {
         const target = await new SharingClient().movedTo(id).catch(() => null);
         if (target !== null && loadedId === id) {
           followMove(id, target);
@@ -110,7 +112,8 @@
     });
     // Track this project's lock (a no-op poller for local/memory
     // backends): the badge and every editor's read-only flag follow it.
-    projectLock.start(id, getServerBaseUrl(), trackedFetch);
+    // An embed link's page reads only what its token shows: no lock.
+    if (!shared) projectLock.start(id, getServerBaseUrl(), trackedFetch);
   });
 
   // The app's base path, for rewriting project URLs.
@@ -162,6 +165,12 @@
   // every other project route — but they are chromeless iframe surfaces, not
   // pages you navigate around in, so they drop the status bar.
   let isEmbed = $derived(page.url.pathname.includes("/embed/"));
+  // An embed opened through an embed link (`#share=rhz_share_…`): its
+  // store holds only what the link shows (see vfs/embedStore.ts). Read once:
+  // the token does not change while the page is open.
+  const shared =
+    page.url.pathname.includes("/embed/") &&
+    shareTokenFromHash(page.url.hash) !== null;
 
   let project = $derived(getCurrentProject());
 
@@ -181,6 +190,20 @@
 {#if loading || appliedPin !== pinKey}
   <div class="flex-1 flex items-center justify-center text-base-content/60">
     Loading project…
+  </div>
+{:else if project === null && isEmbed}
+  <!-- The embed covers the navbar like the diagram would: an iframe on
+       another site has nowhere to go back to. -->
+  <div
+    class="fixed inset-0 z-40 flex items-center justify-center bg-base-200 p-4"
+  >
+    <EmptyState
+      icon={builtin("link-2-off")}
+      title="This embed link does not work"
+      description={getEmbedStore() === null
+        ? "You need access to its project to see this view."
+        : "It was revoked or it expired, or the view it shows is gone."}
+    />
   </div>
 {:else if project === null}
   <div class="flex-1 flex items-center justify-center">
