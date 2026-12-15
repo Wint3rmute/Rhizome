@@ -27,6 +27,7 @@
 
 ### Fix
 
+- **web**: stop showing a sign-in link's account after sign-in fails
 - **web**: explain to viewers why they can't create baselines and drop the empty menu on the latest revision
 - **web**: let you manage a project you just created without reloading the page
 - **web**: label the project settings link Edit instead of Share
