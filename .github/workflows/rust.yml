@@ -102,8 +102,9 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#sqlx-prepare -- --check
 
-  # The production server (`.#rhizome-server`) is built once per run, by the
-  # `build` job in app.yml, which hands it to `e2e` as an artifact.
+  # The production server (`.#rhizome-server`) and the wasm package are built
+  # once per run, by the `build` job in app.yml, which hands them to the
+  # downstream jobs as artifacts.
 
 permissions:
   contents: read
