@@ -28,6 +28,7 @@
 
 ### Fix
 
+- **web**: create a project from an example in one save
 - **web**: let a project's name be reused right after deleting it for good
 - **web**: sign in straight to projects and show a toast
 - **web**: name the account in the sign-in page header
