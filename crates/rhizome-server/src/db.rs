@@ -43,6 +43,9 @@ pub async fn open(path: &Path) -> anyhow::Result<SqlitePool> {
         .await
         .with_context(|| format!("failed to open the database at {}", path.display()))?;
     migrate(&pool).await?;
+    crate::model_diffs::backfill(&pool)
+        .await
+        .context("failed to compute the model diffs of earlier revisions")?;
     Ok(pool)
 }
 

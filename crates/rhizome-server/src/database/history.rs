@@ -10,6 +10,7 @@ use crate::accounts::{Actor, is_unique_violation};
 use crate::events::{self, Event, EventActor, Kind, Origin};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
 use crate::locks::Holder;
+use crate::model_diffs;
 use crate::storage;
 use crate::store::{ManageError, ProjectAddress, ProjectSnapshot};
 
@@ -41,6 +42,8 @@ struct RevisionRow {
     display_name: Option<String>,
     /// The save's audit event payload, as stored JSON text.
     payload: Option<String>,
+    /// See [`RevisionInfo::model_diff`], as stored JSON text.
+    model_diff: Option<String>,
 }
 
 impl From<RevisionRow> for RevisionInfo {
@@ -58,6 +61,7 @@ impl From<RevisionRow> for RevisionInfo {
                 .payload
                 .and_then(|payload| serde_json::from_str(&payload).ok())
                 .unwrap_or_else(|| Value::Object(Map::new())),
+            model_diff: model_diffs::from_json(row.model_diff.as_deref()),
         }
     }
 }
@@ -222,7 +226,7 @@ impl DatabaseStore {
             RevisionRow,
             r#"SELECT r.number, r.created_at, r.author, r.via, r.agent AS "agent: bool", r.client,
                       r.edit_hold, u.handle AS "handle?", u.display_name AS "display_name?",
-                      e.payload AS "payload?"
+                      e.payload AS "payload?", r.model_diff AS "model_diff?"
                FROM revisions r
                LEFT JOIN users u ON u.id = r.author_id
                LEFT JOIN events e
@@ -430,7 +434,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::super::tests::{
-        at, content, dir, drone, file, grant, project_kinds, store_with_drone, tab,
+        DEMO_MODEL, actor, agent, at, content, dir, drone, file, grant, project_kinds, store,
+        store_with_drone, tab,
     };
     use super::*;
     use crate::access::Role;
@@ -743,6 +748,158 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// The changes of revision `number` of `project`, as lines.
+    async fn model_changes(
+        store: &DatabaseStore,
+        project: &ProjectAddress,
+        number: i64,
+    ) -> Vec<String> {
+        let revision = store.revision(project, None, number).await.unwrap();
+        assert!(revision.model_diff.comparable, "{revision:?}");
+        revision
+            .model_diff
+            .changes
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn every_revision_stores_what_it_changed_in_model_terms() {
+        let store = drone_at_two().await;
+        assert_eq!(model_changes(&store, &drone(), 1).await, ["added system q"]);
+        // No hints say `q` became `pump`: the system is gone and another new.
+        assert_eq!(
+            model_changes(&store, &drone(), 2).await,
+            ["added system pump", "removed system q"]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_mcp_model_operation_gets_a_summary_with_its_renames() {
+        let store = store().await;
+        let demo = at("demo");
+        store
+            .write_project(
+                &demo,
+                &tab("alice"),
+                None,
+                vec![file("main.hcl", DEMO_MODEL)],
+            )
+            .await
+            .unwrap();
+        let _ = store.release_lock(&demo, &tab("alice")).await.unwrap();
+        store
+            .mutate(
+                &demo,
+                &agent(),
+                rhizome_core::mutation::ModelOp::RenameComponent {
+                    path: "router".to_owned(),
+                    new_label: "gateway".to_owned(),
+                },
+            )
+            .await
+            .unwrap();
+        // The rename effects the operation reported pair the two names; the
+        // instance keeps its label and follows its definition.
+        assert_eq!(
+            model_changes(&store, &demo, 2).await,
+            ["renamed component router to gateway"]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_mcp_file_edit_gets_a_summary_too() {
+        let store = drone_at_two().await;
+        store
+            .create_file(
+                &drone(),
+                &agent(),
+                "main.hcl",
+                "system \"pump\" {}\nsystem \"valve\" {}\n",
+                Some(&storage::file_version("system \"pump\" {}\n")),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            model_changes(&store, &drone(), 3).await,
+            ["added system valve"]
+        );
+    }
+
+    #[tokio::test]
+    async fn earlier_revisions_get_their_diffs_when_the_server_starts() {
+        let store = drone_at_two().await;
+        let before = model_changes(&store, &drone(), 2).await;
+        sqlx::query("UPDATE revisions SET model_diff = NULL")
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        model_diffs::backfill(&store.pool).await.unwrap();
+        assert_eq!(model_changes(&store, &drone(), 1).await, ["added system q"]);
+        assert_eq!(model_changes(&store, &drone(), 2).await, before);
+        let missing: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM revisions WHERE model_diff IS NULL")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(missing, 0);
+    }
+
+    #[tokio::test]
+    async fn the_activity_feed_sums_the_model_changes_of_a_session() {
+        let store = store().await;
+        let project = at("demo");
+        store
+            .write_project(
+                &project,
+                &tab("alice"),
+                None,
+                vec![file("main.hcl", DEMO_MODEL)],
+            )
+            .await
+            .unwrap();
+        // No hints at all: the summary comes from the model diffs.
+        store
+            .write_project(
+                &project,
+                &tab("alice"),
+                Some("1".to_owned()),
+                vec![file(
+                    "main.hcl",
+                    &format!("{DEMO_MODEL}system \"lab\" {{}}\n"),
+                )],
+            )
+            .await
+            .unwrap();
+        let page = events::Page {
+            before: None,
+            limit: 50,
+        };
+        let alice = Some(actor("alice", None));
+        let feed = store
+            .activity(&project, alice.as_ref(), page)
+            .await
+            .unwrap();
+        let events::ActivityEntry::Edits(session) = &feed.entries[0] else {
+            panic!("{feed:?}");
+        };
+        assert_eq!(session.saves, 2);
+        assert_eq!(session.labels, Vec::<String>::new());
+        // Revision 1 added the whole model (8 entities), revision 2 a system.
+        assert_eq!(session.changes.added, 9, "{session:?}");
+        assert_eq!(session.changes.total(), 9);
+        assert_eq!(session.highlights.len(), 9);
+        assert_eq!(
+            session
+                .highlights
+                .last()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("added system lab")
+        );
     }
 
     #[tokio::test]

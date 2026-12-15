@@ -15,6 +15,7 @@ import { identityHeaders } from "../collab/identity";
 import { projectParams } from "../vfs/projectId";
 import type { FetchLike } from "../vfs/vfsStore";
 import { AccountRequestError, reasonOf } from "./account";
+import { ChangeCountsSchema, ModelChangeSchema } from "../history/modelDiff";
 
 const ActorSchema = z.object({
   handle: z.string(),
@@ -60,6 +61,10 @@ const EditsSchema = z.object({
   saves: z.number(),
   created: z.boolean(),
   labels: z.array(z.string()),
+  /** What the saves changed in model terms, summed over the session. */
+  changes: ChangeCountsSchema,
+  /** The first of those changes, oldest first; `changes` counts them all. */
+  highlights: z.array(ModelChangeSchema),
   firstEvent: z.number(),
   lastEvent: z.number(),
 });

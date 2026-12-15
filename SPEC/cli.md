@@ -25,6 +25,7 @@ rhizome <command> [options] [path]
 | `build` | Run `check` + `score` in sequence. Default when no command given.           | `0` if no errors, `1` otherwise |
 | `fmt`   | Canonically format the model `.hcl` files in place (or verify with `--check`). | `0` on success, `1` if files need formatting (with `--check`) or on error |
 | `watch` | Run `build`, then re-run on `.hcl` file changes.                            | `0` on clean exit (Ctrl-C)      |
+| `diff`  | Compare the models of two project directories (see [`diff`](#diff--model-changes)). | `0` on success (also when they differ), `1` if either cannot be compared |
 | `web`   | Serve the web editor over HTTP (frontend + VFS persistence API).            | `0` on clean shutdown, `1` on error |
 | `users` | Manage the accounts of a database-mode instance (see [`users`](#users--accounts)). | `0` on success, `1` on error |
 
@@ -216,11 +217,16 @@ The server exposes the routes below. The project routes that take a body
   newest revision's. Naming both is 400, an unknown revision or baseline 404.
 - `GET /api/projects/{namespace}/{slug}/revisions?before=&limit=` — the
   project's revisions, newest first, as `{ revisions: [{ number, createdAt,
-  author, authorName, via, agent, client, hold, details }], next }`.
+  author, authorName, via, agent, client, hold, details, modelDiff }], next }`.
   `details` is what the save's audit event recorded (`label`, `tool`,
-  `files` added, changed and removed, `restoredFrom`); `next` is the
-  `before` of the next page, or `null`. `GET …/revisions/{n}` answers one.
-  404 in folder mode.
+  `files` added, changed and removed, `restoredFrom`); `modelDiff` is what
+  the save changed in model terms, `{ comparable, changes: [{ entity, path,
+  change, from?, fields? }] }`, worked out by the server when it saves
+  (`rhizome_core::diff_models`, with the rename effects the save reported to
+  pair renamed entities), against the revision before (the empty model for
+  revision 1). `comparable` is `false` when either model does not resolve,
+  and `changes` is then empty. `next` is the `before` of the next page, or
+  `null`. `GET …/revisions/{n}` answers one. 404 in folder mode.
 - `POST /api/projects/{namespace}/{slug}/revisions/{n}/restore` — save
   revision n's content as a new revision (history is never rewritten),
   labelled "Restore revision n", under the caller's lock; answers
@@ -273,8 +279,11 @@ The server exposes the routes below. The project routes that take a body
   project's activity feed for anyone who can read it, newest first, as
   `{ entries, next }`. Consecutive saves by one account under one lock hold
   are one `{ type: "edits", actor, via, agent, client, from, to,
-  firstRevision, lastRevision, saves, created, labels, firstEvent,
-  lastEvent }` entry; every other event is `{ type: "event", ... }` like the
+  firstRevision, lastRevision, saves, created, labels, changes, highlights,
+  firstEvent, lastEvent }` entry, where `changes` counts the model changes
+  of its saves (`{ added, removed, changed, renamed }`, summed from their
+  stored model diffs, so MCP edits count and no client hint is needed) and
+  `highlights` lists the first twelve of them, oldest first; every other event is `{ type: "event", ... }` like the
   audit trail's. Membership changes show to owners only. 404 in folder mode.
 - `GET /api/projects/{namespace}/{slug}/threads` — every thread on the
   project's views, oldest first, as `{ threads: [{ id, view, anchor,
@@ -390,12 +399,51 @@ save's hints or the MCP tool and its logged actions), `project.renamed`,
 `auth.login_failed` (a used or unknown sign-in link, a wrong setup link, an
 unknown, expired or revoked access token), `auth.logout`,
 `auth.link_created`, `token.created`, `token.revoked` and
-`settings.changed`. Rows are never
+`settings.changed`. A save's model diff is not in its event: it is stored
+on the revision itself (`revisions.model_diff`), computed in the same
+transaction, and the server fills it in for revisions saved before it
+existed when it starts. Rows are never
 changed or deleted (the table's triggers refuse it), and they outlive a
 project deleted for good. The `rhizome users` commands are recorded as the
 command line.
 
 Folder mode has no accounts and assumes a trusted environment.
+
+---
+
+## `diff` — Model changes
+
+```
+rhizome diff <before> <after>
+```
+
+Compares the models of two project directories and lists what changed in
+model terms: the systems, components, ports, connections and protocols added,
+removed, changed or renamed. It is made for reviewing a model change in a
+pull request, with the base branch checked out in a second directory (for
+example with `git worktree add ../base origin/main`). Both directories must be
+projects (contain `main.hcl`) whose models resolve; view files and docs do not
+take part.
+
+```
+~ component battery (tags)
++ component charger
+- port battery/power-out
+1 added, 1 removed, 1 changed, 0 renamed
+```
+
+`+` is added, `-` removed, `~` changed (with the attributes that differ) and
+`>` renamed (`> component a -> b`). Entities are matched by name, so from two
+directories alone a rename reads as one entity removed and another added; the
+web server, which sees the rename operations, pairs them. Everything inside an
+instance is a copy of its definition, so a change to a definition is listed
+once, on the definition. With no differences the command prints `no model
+changes`. With `--json` it prints the diff as the server stores it with each
+revision: `{ "comparable": true, "changes": [{ "entity", "path", "change",
+"from"?, "fields"? }] }`.
+
+A difference is not a failure: the exit code is `1` only when a directory has
+no `main.hcl` or its model does not resolve.
 
 ---
 

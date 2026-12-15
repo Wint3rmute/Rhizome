@@ -33,6 +33,14 @@ test("browses, baselines, compares and restores a project's history", async ({
   const rows = page.getByTestId("revision-row");
   await expect(rows.first()).toContainText("latest");
 
+  // The latest save swapped system "one" for "two": the server worked out
+  // what changed in model terms, and it sits next to the files.
+  const model = rows.first().getByTestId("model-diff");
+  await expect(model).toContainText("Model: 1 added, 1 removed");
+  await model.locator("summary").click();
+  await expect(model).toContainText("added system two");
+  await expect(model).toContainText("removed system one");
+
   // The revision before the latest held system "one": name it a baseline.
   const second = rows.nth(1);
   const number = /#(\d+)/.exec((await second.textContent()) ?? "")?.[1] ?? "";

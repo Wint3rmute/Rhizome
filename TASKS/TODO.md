@@ -212,21 +212,3 @@ works".
 **Done when:** an admin can switch from the open default to password, OIDC,
 GitHub or proxy logins without a redeploy, and `just test`, `just lint` and
 `just build` pass.
-
----
-
-## Task — 0007.10 Model diff
-
-Proposal 0007, section "Audit trail and activity".
-
-1. `diff_models(before, after)` in `rhizome-core`: components, systems,
-   connections, ports and protocols added, removed or changed, using rename
-   hints where they exist.
-2. The server stores the diff with each revision and builds activity
-   summaries from it, so MCP file edits get summaries too.
-3. The History page shows the model diff next to the text diff.
-4. A `rhizome diff` CLI command for reviewing models in pull requests.
-
-**Done when:** every revision has a model diff, the activity feed no longer
-depends on client hints for its summaries, `rhizome diff` compares two
-project directories, and `just test`, `just lint` and `just build` pass.

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.number, r.created_at, r.author, r.via, r.agent AS \"agent: bool\", r.client,\n                      r.edit_hold, u.handle AS \"handle?\", u.display_name AS \"display_name?\",\n                      e.payload AS \"payload?\"\n               FROM revisions r\n               LEFT JOIN users u ON u.id = r.author_id\n               LEFT JOIN events e\n                 ON e.project_id = r.project_id AND e.revision = r.number\n                AND e.kind IN ('project.created', 'project.saved')\n               WHERE r.project_id = ?1 AND r.number < ?2\n               ORDER BY r.number DESC LIMIT ?3",
+  "query": "SELECT r.number, r.created_at, r.author, r.via, r.agent AS \"agent: bool\", r.client,\n                      r.edit_hold, u.handle AS \"handle?\", u.display_name AS \"display_name?\",\n                      e.payload AS \"payload?\", r.model_diff AS \"model_diff?\"\n               FROM revisions r\n               LEFT JOIN users u ON u.id = r.author_id\n               LEFT JOIN events e\n                 ON e.project_id = r.project_id AND e.revision = r.number\n                AND e.kind IN ('project.created', 'project.saved')\n               WHERE r.project_id = ?1 AND r.number < ?2\n               ORDER BY r.number DESC LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,17 @@
             "name": "payload"
           }
         }
+      },
+      {
+        "name": "model_diff?",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "revisions",
+            "name": "model_diff"
+          }
+        }
       }
     ],
     "parameters": {
@@ -127,8 +138,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "235506f020ed5465a79baa186e5c09c7643881b1376ad38a11846d786eebe207"
+  "hash": "c6a36d56fe34a645ca7a48e0b0dd44f3ef509ae809e1a05e05f84e27c7fd9692"
 }

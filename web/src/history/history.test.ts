@@ -138,6 +138,25 @@ describe("HistoryClient", () => {
     );
   });
 
+  it("reads what each revision changed in model terms", async () => {
+    const modelDiff = {
+      comparable: true,
+      changes: [
+        { entity: "system" as const, path: "q", change: "added" as const },
+      ],
+    };
+    const server = fakeHistoryServer({
+      revisions: [fakeRevision(2, { modelDiff }), fakeRevision(1)],
+    });
+    const client = new HistoryClient({
+      fetch: server.fetch,
+      headers: () => ({}),
+    });
+    const page = await client.revisions("ada/drone");
+    expect(page.revisions[0]?.modelDiff).toEqual(modelDiff);
+    expect(page.revisions[1]?.modelDiff.changes).toEqual([]);
+  });
+
   it("reads the tree at a past state and restores a revision", async () => {
     const server = fakeHistoryServer({
       revisions,
