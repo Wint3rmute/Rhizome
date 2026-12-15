@@ -34,9 +34,12 @@ let
           [
             ../Cargo.toml
             ../Cargo.lock
-            ../SPEC
-            ../examples
-            # `rhizome-server` embeds these two for /llms.txt.
+            # rhizome-core/build.rs embeds diagnostics and example projects.
+            ../SPEC/diagnostics
+            (lib.fileset.difference ../examples ../examples/README.md)
+          ]
+          # Only the server embeds the book excerpts for /llms.txt.
+          ++ lib.optionals (builtins.elem "rhizome-server" crates) [
             ../book/src/SUMMARY.md
             ../book/src/intro.md
           ]
