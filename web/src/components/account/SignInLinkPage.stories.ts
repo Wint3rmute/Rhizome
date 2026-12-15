@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import SignInLinkPage from "./SignInLinkPage.svelte";
+import { toastState } from "../../ToastState.svelte";
 import { AccountClient } from "../../account/account";
 import {
   fakeAccount,
@@ -78,8 +79,9 @@ export const BeforeSignIn: Story = {
   },
 };
 
-/** Signing in shows who this browser is now. */
+/** Signing in shows a toast and leaves for the projects. */
 export const SignIn: Story = {
+  tags: ["no-vrt"],
   args: {
     token: "link",
     client: client(),
@@ -87,11 +89,25 @@ export const SignIn: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("@ada")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
-    await expect(await canvas.findByText(/Signed in as/)).toBeInTheDocument();
-    await expect(
-      canvas.getByRole("link", { name: "Go to the projects" }),
-    ).toBeInTheDocument();
+    const navigations: unknown[][] = [];
+    const onGoto = (event: Event) => {
+      navigations.push((event as CustomEvent<unknown[]>).detail);
+    };
+    window.addEventListener("storybook:goto", onGoto);
+    try {
+      await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => {
+        void expect(toastState.toasts.map((toast) => toast.message)).toContain(
+          "Signed in as Ada Lovelace",
+        );
+        void expect(navigations).toEqual([["/projects"]]);
+      });
+    } finally {
+      window.removeEventListener("storybook:goto", onGoto);
+      for (const toast of [...toastState.toasts]) {
+        toastState.dismiss(toast.id);
+      }
+    }
   },
 };
 

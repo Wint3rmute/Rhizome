@@ -19,9 +19,10 @@ async function signInAsAdmin(
   const link = (await rhizome("users", "sign-in-link", handle)).trim();
   await page.goto(link);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByTestId("sign-in-page")).toContainText(
-    `Signed in as ${name}`,
-  );
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(
+    page.getByRole("alert").filter({ hasText: `Signed in as ${name}` }),
+  ).toBeVisible();
 }
 
 const MODEL = `system "home" {

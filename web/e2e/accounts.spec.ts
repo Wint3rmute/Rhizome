@@ -110,9 +110,10 @@ test("a sign-in link from the CLI signs a browser in", async ({
   await page.goto(link);
   await expect(page.getByTestId("sign-in-page")).toContainText("@ada");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByTestId("sign-in-page")).toContainText(
-    "Signed in as Ada Lovelace",
-  );
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Signed in as Ada Lovelace" }),
+  ).toBeVisible();
 
   const content = await openAccountMenu(page);
   await expect(content).toContainText("@ada");
