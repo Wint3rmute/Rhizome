@@ -27,6 +27,25 @@ test("a new project is addressed by the slug of its name", async ({ page }) => {
   await expect(page.getByText("Drone System")).toBeVisible();
 });
 
+test("clicking the padding of a project card opens the project", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await answerAppDialog(page, "Drone System");
+  await expect(page).toHaveURL(at("drone-system"));
+  await page.goto("/projects");
+
+  const card = page.getByRole("listitem").filter({ hasText: "Updated" });
+  await expect(card).toBeVisible();
+  // The card must leave its namespace link and management controls clickable.
+  for (const control of await card.locator("a, button").all()) {
+    await control.click({ trial: true });
+  }
+  await card.click({ position: { x: 8, y: 8 } });
+  await expect(page).toHaveURL(/\/drone-system\/overview$/);
+});
+
 test("creating a second project with the same slug is refused", async ({
   page,
 }) => {

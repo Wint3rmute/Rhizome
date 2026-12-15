@@ -1,5 +1,5 @@
 <!-- Rows of projects, as the projects list and a namespace page show them:
-     the name opens the project; in database mode the owner's namespace
+     the card opens the project; in database mode the owner's namespace
      links to its page and badges say who may see it and whether you may
      only view it. Edit, Rename and Delete show only where you may manage
      the project (always outside database mode, where everyone owns
@@ -25,7 +25,7 @@
   {#each projects as project (project.id)}
     {@const params = projectParams(project.id)}
     {@const shared = project.visibility !== undefined}
-    <li class="card flex-row items-center px-4 py-3 gap-4">
+    <li class="card relative flex-row items-center px-4 py-3 gap-4">
       {#snippet badges()}
         {#if project.visibility === "private"}
           <span class="badge badge-sm badge-ghost ml-1">Private</span>
@@ -36,13 +36,15 @@
           <span class="badge badge-sm badge-outline ml-1">View only</span>
         {/if}
       {/snippet}
+      <!-- Stretch the project button over the card. The namespace and
+           management controls sit above it as separate click targets. -->
       {#if shared && showNamespace}
         <!-- "ada / Drone": the owner's namespace links to its page, the
              name opens the project. -->
         <div class="flex-1 min-w-0">
           <div class="flex flex-wrap items-baseline gap-x-1">
             <a
-              class="link link-hover font-mono text-sm text-base-content/60"
+              class="z-10 link link-hover font-mono text-sm text-base-content/60"
               href={resolve("/projects/[namespace]", {
                 namespace: params.namespace,
               })}
@@ -51,7 +53,7 @@
             </a>
             <span class="text-base-content/40">/</span>
             <button
-              class="text-left cursor-pointer font-semibold text-base-content"
+              class="text-left cursor-pointer after:absolute after:inset-0 font-semibold text-base-content"
               onclick={() => openProject(project)}
             >
               {project.name}
@@ -64,7 +66,7 @@
         </div>
       {:else}
         <button
-          class="flex-1 min-w-0 text-left cursor-pointer"
+          class="flex-1 min-w-0 text-left cursor-pointer after:absolute after:inset-0"
           onclick={() => openProject(project)}
         >
           <div class="font-semibold text-base-content">
@@ -79,17 +81,20 @@
       {#if canManage(project)}
         {#if shared}
           <a
-            class="btn btn-ghost btn-sm"
+            class="z-10 btn btn-ghost btn-sm"
             href={resolve("/projects/[namespace]/[project]/settings", params)}
           >
             Edit
           </a>
         {/if}
-        <button class="btn btn-ghost btn-sm" onclick={() => onRename(project)}>
+        <button
+          class="z-10 btn btn-ghost btn-sm"
+          onclick={() => onRename(project)}
+        >
           Rename
         </button>
         <button
-          class="btn btn-ghost btn-sm text-error-ink"
+          class="z-10 btn btn-ghost btn-sm text-error-ink"
           onclick={() => onDelete(project)}
         >
           Delete
