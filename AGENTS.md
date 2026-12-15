@@ -14,17 +14,14 @@ syntax, same as Terraform) that can be version-controlled, diffed, and reviewed
 with or without a GUI. Read `SPEC.md` (and `SPEC/` if needed) for the full
 specification.
 
-Read the 3 most recent finished tasks in `TASKS/FINISHED.md` (newest first) to
-get current project context.
-
 ## Repository Layout
 
 ```
-crates/              – source, split into subcrates
+crates/              – rust source, split into subcrates
 web/                 – SvelteKit web application (the graphical frontend)
 examples/            – example systems
-SPEC.md              – full specification (single file)
-SPEC/                – specification split by topic (cli.md, models.md, …)
+SPEC.md              – full Rhizome compiler specification (single file)
+SPEC/                – specification of Rhizome tooilng split by topic (cli.md, models.md, …)
 TASKS/TODO.md        – ordered implementation tasks
 TASKS/FINISHED.md    – completed tasks (most recent first)
 book/                – the Rhizome book
@@ -33,7 +30,6 @@ media/               – all image/video/vector media: logo + social generators 
                        (tutorials/ scripts, videos/ output); see media/README.md
 nix/                 – task scripts behind every `just` recipe (tasks.nix)
 .github/             – CI workflows
-.claude/skills/      – project skills (e.g. `steward` for driving a PR to green)
 ```
 
 ## Development Workflow
@@ -44,12 +40,9 @@ The user either gives you a direct request or asks you to work on a task from
 1. Analyze the task and make an implementation plan.
 2. Implement it using red/green TDD.
 3. Run `just format`, then `just test`, `just lint`, and `just build` until
-   everything passes. Format first: CI's lint job fails on unformatted files
-   (Prettier), so `just lint` is not green until `just format` has run.
+   everything passes. Format first: CI's lint job fails on unformatted files, so `just lint` is not green until `just format` has run.
 4. For a task from `TODO.md`: move it to `TASKS/FINISHED.md`.
-5. Commit your code, use conventional commits (see
-   [Commit messages are the changelog](#commit-messages-are-the-changelog)),
-   and report that you are finished.
+5. Commit your code, use conventional commits. Commit messages are the changelog.
 6. Before pushing, refresh the changelog (see [Before pushing](#before-pushing)).
 
 ### After opening a PR
@@ -122,12 +115,7 @@ binaries it needs, so e.g. a Rust lint never pulls Node/browsers/mdbook.
 
 **Do not directly call `cargo` or `npm` commands**; use `just` instead. If a
 new recipe is needed, add a script in `nix/tasks.nix` (mirroring the recipe
-name) rather than entering a devshell. A task that compiles Rust adds
-`++ moldInputs` to its `taskInputs` entry: on Linux cargo links with mold
-(`.cargo/config.toml`), so without it the first link fails.
-
-**NEVER USE `npx`.** Use `npm run <script>` (or `npm ci`) inside `web/`. Do not
-use `npx`, `pnpm`, or `yarn`, so the lockfile stays the single source of truth.
+name) rather than entering a devshell.
 
 ## Generated files and Git LFS
 
@@ -182,8 +170,7 @@ manually replayed steps — makes the bug reproducible and quickly fixable.
 
 ## Linting
 
-- All linter (clippy/eslint) warnings must be fixed, never suppressed unless
-  there is a strong reason.
+- All linter (clippy/eslint) warnings must be fixed, never suppressed
 
 ### Rust-specific
 
