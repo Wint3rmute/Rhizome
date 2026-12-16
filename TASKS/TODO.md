@@ -35,13 +35,6 @@ Settings are to be split to 2 separate pages, a `/settings` for "Application Set
 - "Settings" shall be a new element on the project navbar
 - The cogwheel icon on the navbar shall be removed, "Application Settings" shall be a button displayed in the popup which appears when clicking on your username (top-right on navbar)
 
-# Task: Command-K actions shall show the full project path, not just title
-
-Example: I have 2 users, Anne and Bob. Both have a project named `drone`. I have
-access to both of them. Now, when I open the command-K page on the /projects
-side, I see 2 entries "Open Project: drone", no way to figure out which is
-which. Fix it, show full path for the project: "Anne / Drone".
-
 # Task: Brainstorming: Wayfinding and navigational transparency
 
 The new UI added in 0007.X tasks is not consistent with the rest of the

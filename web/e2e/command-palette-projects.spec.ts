@@ -51,7 +51,9 @@ for (const path of ["/", "/projects"]) {
       await page.keyboard.press("Control+k");
       await expect(palette).toBeVisible({ timeout: 500 });
     }).toPass();
-    await option("Open Project: e2e-root-palette").click();
+    await option(
+      `Open Project: ${id.split("/")[0]} / e2e-root-palette`,
+    ).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview`));
   });
 }

@@ -5,6 +5,7 @@
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { cycleThemeItem } from "./actionItems";
 import { resolveIcon } from "../iconHelper";
+import { projectParams } from "../vfs/projectId";
 import type { Project } from "../vfs/types";
 
 export const PROJECTS_GROUP = "Projects";
@@ -26,7 +27,7 @@ export function projectListItems(
   return [
     ...projects.map<PaletteItem>((project) => ({
       id: `command:project:open:${project.id}`,
-      label: `Open Project: ${project.name}`,
+      label: `Open Project: ${projectParams(project.id).namespace} / ${project.name}`,
       icon: resolveIcon("folder-open"),
       group: PROJECTS_GROUP,
       hint: "open project",
