@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, within } from "storybook/test";
+import { projectListItems } from "../../commands/projectListItems";
 import { builtin } from "../../iconHelper";
 import CommandPalette from "./CommandPalette.svelte";
 import type { PaletteItem } from "./commandPalette";
@@ -220,6 +221,27 @@ export const GappedWordsStillFindTheRow: Story = {
     // the user gets of why this row matched.
     const marks = canvas.getAllByText((_, node) => node?.tagName === "MARK");
     await expect(marks.map((m) => m.textContent)).toEqual(["comp", "MPS"]);
+  },
+};
+
+export const ProjectPaths: Story = {
+  args: {
+    title: "Projects",
+    placeholder: "Search projects and commands…",
+    items: projectListItems(
+      ["anne/drone", "bob/drone"].map((id) => ({
+        id,
+        name: "Drone",
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      })),
+      {
+        onOpen: fn(),
+        onCreateEmpty: fn(),
+        onCreateFromExample: fn(),
+        onCycleTheme: fn(),
+      },
+    ),
   },
 };
 
