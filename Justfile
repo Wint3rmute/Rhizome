@@ -100,7 +100,7 @@ coverage:
 # NOTE: `nix build .#` snapshots the git tree, so edits to already-tracked
 # files are picked up but a brand-new source file must be `git add`ed first.
 wasm:
-    nix build .#rhizome-wasm-pkg
+    nix build .#rhizome-wasm
     rm -rf crates/rhizome-wasm/pkg
     mkdir -p crates/rhizome-wasm/pkg
     cp -rL result/. crates/rhizome-wasm/pkg/
@@ -193,10 +193,10 @@ dev: wasm
     nix run .#dev
 
 serve-examples:
-    nix run .#rhizome-server web -- --folder examples
+    nix run .#rhizome web -- --folder examples
 
 serve-web:
-    nix run .#rhizome-server -- web
+    nix run .#rhizome -- web
 
 # Starts a storybook server. If you're an AI, never use this. It will just hang forever.
 # Syncs first for the same reason `build` does.

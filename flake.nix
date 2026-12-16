@@ -22,7 +22,7 @@
           serverPkgs = if pkgs.stdenv.hostPlatform.isLinux then pkgs.pkgsStatic else pkgs;
           serverCraneLib = crane.mkLib serverPkgs;
 
-          rhizome-wasm-pkg = pkgs.callPackage ./nix/wasm.nix {
+          rhizome-wasm = pkgs.callPackage ./nix/wasm.nix {
             inherit craneLib;
             src = rustSrc.narrow [ "rhizome-core" "rhizome-wasm" ];
             inherit (rustSrc) dummy vendorDir;
@@ -43,10 +43,10 @@
                 ./web/static
               ];
             };
-            inherit rhizome-wasm-pkg;
+            inherit rhizome-wasm;
           };
 
-          rhizome-server = serverPkgs.callPackage ./nix/backend.nix {
+          rhizome = serverPkgs.callPackage ./nix/backend.nix {
             craneLib = serverCraneLib;
             src = rustSrc.narrow [ "rhizome-core" "rhizome-lsp" "rhizome-server" "rhizome-cli" ];
             inherit (rustSrc) dummy vendorDir;
@@ -58,13 +58,13 @@
 
           # Linux only: a Darwin binary would not run in the image.
           rhizome-docker = pkgs.callPackage ./nix/docker.nix {
-            inherit rhizome-server;
+            inherit rhizome;
           };
 
           tasks = import ./nix/tasks.nix { inherit pkgs; };
         in
         {
-          inherit rhizome-wasm-pkg rhizome-frontend rhizome-server;
+          inherit rhizome-wasm rhizome-frontend rhizome;
         }
         // tasks.scripts
         // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {

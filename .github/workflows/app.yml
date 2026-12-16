@@ -60,10 +60,10 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      # The wasm package first: `rhizome-server` embeds the frontend, which
+      # The wasm package first: `rhizome` embeds the frontend, which
       # depends on it, so the server build reuses the store path.
       - name: Build WASM
-        run: nix build --out-link result-wasm .#rhizome-wasm-pkg
+        run: nix build --out-link result-wasm .#rhizome-wasm
 
       # Mirrors the tail of `just wasm` (see Justfile): the derivation's
       # output is a read-only store path, so it has to be dereferenced and
@@ -94,20 +94,20 @@ jobs:
           # `--impure`. The image job below builds with the same inputs, so it
           # ships the very binary e2e tested.
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure --out-link result-server .#rhizome-server
+            RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix build --impure --out-link result-rhizome .#rhizome
           else
-            nix build --out-link result-server .#rhizome-server
+            nix build --out-link result-rhizome .#rhizome
           fi
-          nix copy --to file://$PWD/server-closure ./result-server
-          readlink -f result-server > server-closure/out-path
+          nix copy --to file://$PWD/rhizome-closure ./result-rhizome
+          readlink -f result-rhizome > rhizome-closure/out-path
           # Plain copy of the static binary for the release job (no Nix there).
           mkdir -p release-bin
-          cp -L result-server/bin/rhizome release-bin/rhizome
+          cp -L result-rhizome/bin/rhizome release-bin/rhizome
 
       - uses: actions/upload-artifact@v7
         with:
-          name: rhizome-server
-          path: server-closure/
+          name: rhizome
+          path: rhizome-closure/
 
       - uses: actions/upload-artifact@v7
         with:
@@ -205,12 +205,12 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: rhizome-server
-          path: server-closure/
+          name: rhizome
+          path: rhizome-closure/
 
       - run: |
-          out=$(cat server-closure/out-path)
-          nix copy --no-check-sigs --from file://$PWD/server-closure "$out"
+          out=$(cat rhizome-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/rhizome-closure "$out"
           echo "RHIZOME_BIN=$out/bin/rhizome" >> "$GITHUB_ENV"
 
       - run: nix run .#install-web
@@ -246,12 +246,12 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - uses: actions/download-artifact@v8
         with:
-          name: rhizome-server
-          path: server-closure/
+          name: rhizome
+          path: rhizome-closure/
 
       - run: |
-          out=$(cat server-closure/out-path)
-          nix copy --no-check-sigs --from file://$PWD/server-closure "$out"
+          out=$(cat rhizome-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/rhizome-closure "$out"
           echo "RHIZOME_BIN=$out/bin/rhizome" >> "$GITHUB_ENV"
 
       # Installs media/ itself (Playwright pinned to the Nix browsers).
@@ -345,25 +345,25 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
       # Put the exact binary e2e tested into this job's store. `.#rhizome-docker`
-      # wraps `rhizome-server`; with the tested closure already present Nix
+      # wraps `rhizome`; with the tested closure already present Nix
       # uses it as is, instead of fetching from the cache or (on a cache miss,
       # e.g. a throttled GitHub cache) rebuilding it from source, which could
       # differ byte for byte. The check below fails the job if this commit's
-      # `rhizome-server` is not the store path `build` produced and `e2e` ran
+      # `rhizome` is not the store path `build` produced and `e2e` ran
       # (tag pushes evaluate with the same `--impure` `RHIZOME_GIT_TAG`).
       - uses: actions/download-artifact@v8
         with:
-          name: rhizome-server
-          path: server-closure/
+          name: rhizome
+          path: rhizome-closure/
 
       - name: Use the binary e2e tested
         run: |
-          tested=$(cat server-closure/out-path)
-          nix copy --no-check-sigs --from file://$PWD/server-closure "$tested"
+          tested=$(cat rhizome-closure/out-path)
+          nix copy --no-check-sigs --from file://$PWD/rhizome-closure "$tested"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            current=$(RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix eval --impure --raw .#rhizome-server.outPath)
+            current=$(RHIZOME_GIT_TAG="${GITHUB_REF_NAME}" nix eval --impure --raw .#rhizome.outPath)
           else
-            current=$(nix eval --raw .#rhizome-server.outPath)
+            current=$(nix eval --raw .#rhizome.outPath)
           fi
           if [[ "$current" != "$tested" ]]; then
             echo "::error::The image would ship $current, but e2e tested $tested"
@@ -371,7 +371,7 @@ jobs:
           fi
           echo "Shipping the tested binary: $tested"
 
-      # `.#rhizome-docker` wraps that same `rhizome-server` derivation (already
+      # `.#rhizome-docker` wraps that same `rhizome` derivation (already
       # in the store from the step above). Tag pushes use the same `--impure`
       # `RHIZOME_GIT_TAG` build as there.
       - name: Build the image

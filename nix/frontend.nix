@@ -2,7 +2,7 @@
 # `_app/` assets) with `buildNpmPackage`.
 #
 # Stage 2 of the Nix pipeline: consumes the wasm package (stage 1,
-# `rhizome-wasm-pkg`) and feeds `rhizome-server`'s build.rs (stage 3), which embeds
+# `rhizome-wasm`) and feeds `rhizome-server`'s build.rs (stage 3), which embeds
 # `web/build` into the binary.
 #
 # npm dependencies come from `importNpmLock` (reading `web/package-lock.json`),
@@ -14,7 +14,7 @@
   lib,
   buildNpmPackage,
   importNpmLock,
-  rhizome-wasm-pkg,
+  rhizome-wasm,
   src,
 }:
 
@@ -29,8 +29,8 @@ buildNpmPackage {
     packageSourceOverrides = {
       # The real local package, and the `node_modules/rhizome` symlink that
       # points at it.
-      "../crates/rhizome-wasm/pkg" = rhizome-wasm-pkg;
-      "node_modules/rhizome" = rhizome-wasm-pkg;
+      "../crates/rhizome-wasm/pkg" = rhizome-wasm;
+      "node_modules/rhizome" = rhizome-wasm;
     };
   };
   npmConfigHook = importNpmLock.npmConfigHook;

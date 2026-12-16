@@ -1,6 +1,6 @@
 # The OCI image deployed to ghcr.io and Fly.io.
 #
-# Stage 4 of the Nix pipeline: consumes the `rhizome-server` binary (stage 3) and wraps
+# Stage 4 of the Nix pipeline: consumes the `rhizome` binary (stage 3) and wraps
 # it in a container image. This replaces the three-stage Dockerfile, whose
 # frontend/backend stages re-implemented stages 2–3 by hand.
 #
@@ -17,7 +17,7 @@
 {
   lib,
   dockerTools,
-  rhizome-server,
+  rhizome,
 }:
 
 dockerTools.buildLayeredImage {
@@ -27,7 +27,7 @@ dockerTools.buildLayeredImage {
   # The binary and its whole /nix/store closure, plus CA certificates for
   # outbound TLS (mirrors the Dockerfile's `ca-certificates` package).
   contents = [
-    rhizome-server
+    rhizome
     dockerTools.caCertificates
     # Fly provides the SSH server. fakeNss gives root /bin/sh as its login shell.
     dockerTools.fakeNss
