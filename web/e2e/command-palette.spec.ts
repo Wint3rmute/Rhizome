@@ -370,7 +370,7 @@ test("the palette distinguishes application and project settings", async ({
   await expect(palette).toBeVisible();
 
   await page.keyboard.type("settings");
-  await expect(options(page, "Go to Settings")).toHaveCount(1);
+  await expect(options(page, "Go to project settings")).toHaveCount(1);
   await options(page, "Open Application Settings").click();
   await expect(palette).toHaveCount(0);
   await expect(page).toHaveURL(/\/settings$/);

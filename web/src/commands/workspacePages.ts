@@ -26,6 +26,7 @@ export type WorkspacePageId =
 export interface WorkspacePage {
   id: WorkspacePageId;
   label: string;
+  paletteLabel?: string;
   /** Lucide icon, drawn in the palette row and the mobile menu. */
   icon: ResolvedIcon | null;
   /** The guided tour's anchor for this page, for the navbar's spotlight. */
@@ -95,6 +96,7 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
   {
     id: "settings",
     label: "Settings",
+    paletteLabel: "project settings",
     icon: resolveIcon("sliders-horizontal"),
     href: (id: string) =>
       resolve("/projects/[namespace]/[project]/settings", projectParams(id)),
