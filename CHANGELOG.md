@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: show the namespace when creating a project without groups
 - **web**: use user and group display names in Command-K project paths
 - **web**: show full project paths in Command-K
 - **web**: show Edit on new projects without a refresh
