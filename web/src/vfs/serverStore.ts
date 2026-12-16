@@ -586,7 +586,10 @@ export class ServerProjectStore implements ProjectStore {
         name,
         createdAt: now,
         updatedAt: now,
-        ...(this.ownsCreated ? { role: "owner" as const } : {}),
+        // Match the database defaults until the next project listing.
+        ...(this.ownsCreated
+          ? ({ role: "owner", visibility: "public" } as const)
+          : {}),
       };
       this.unsaved.set(id, created);
       this.local.set(id, created);

@@ -109,6 +109,7 @@ describe("ServerProjectStore", () => {
     // Its creator owns it: History and sharing offer their actions before
     // the project list is read again.
     expect(project.role).toBe("owner");
+    expect(project.visibility).toBe("public");
     expect(asked).toBe(1);
     expect(sent(server)).toEqual(["GET /api/projects/ada/drone-system"]);
     // A rename before the first save keeps the namespace.
@@ -131,6 +132,7 @@ describe("ServerProjectStore", () => {
     const project = await store.createProject("Rover", "drone-team");
     expect(project.id).toBe("drone-team/rover");
     expect(project.role).toBe("owner");
+    expect(project.visibility).toBe("public");
     // The chosen namespace replaces the default, so the account is not asked.
     expect(asked).toBe(0);
     expect(sent(server)).toEqual(["GET /api/projects/drone-team/rover"]);
@@ -147,6 +149,7 @@ describe("ServerProjectStore", () => {
       id: "local/drone-system",
       name: "Drone System",
     });
+    expect(project.visibility).toBeUndefined();
     // Only the address is checked: the server lists a project once it
     // holds `main.hcl`, so there is nothing to write yet.
     expect(sent(server)).toEqual(["GET /api/projects/local/drone-system"]);
