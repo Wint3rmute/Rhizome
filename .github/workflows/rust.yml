@@ -16,7 +16,9 @@ concurrency:
 # or a runnable task script (`nix run .#<task>`, see nix/tasks.nix) — the same
 # scripts `just` runs locally, without entering the devshell. No per-tool
 # setup actions (rust-toolchain, setup-node, mdbook, wasm-pack installer)
-# remain.
+# remain. The `msrv` job is the one exception: its task script installs the
+# oldest supported Rust with rustup, since the point is a toolchain older than
+# the Nix-pinned one.
 
 jobs:
   check:
@@ -101,6 +103,21 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#sqlx-prepare -- --check
+
+  # Type-checks everything on the oldest Rust the manifests promise to support
+  # (`rust-version` in Cargo.toml) via the `msrv` task script, which installs
+  # that toolchain with rustup. It fails when a dependency bump or new language
+  # feature needs a newer Rust than the declared floor.
+  msrv:
+    name: msrv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#msrv
 
   # The production server (`.#rhizome-server`) and the wasm package are built
   # once per run, by the `build` job in app.yml, which hands them to the
