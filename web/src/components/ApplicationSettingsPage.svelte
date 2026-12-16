@@ -1,6 +1,5 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import Modal from "./Modal.svelte";
   import { getSelection, setSelection } from "../ThemeState.svelte";
   import type { ThemeSelection } from "../theme";
   import {
@@ -20,16 +19,7 @@
   import { WARNING_LEVELS } from "../rhizome_wasm_wrapper";
   import { resolveIcon } from "../iconHelper";
 
-  let {
-    open = false,
-    onclose = () => {},
-    onstarttour = () => {},
-  }: {
-    open?: boolean;
-    onclose?: () => void;
-    /** Starts the guided tour (provided by the navbar, which owns projects/navigation). */
-    onstarttour?: () => void;
-  } = $props();
+  let { onstarttour }: { onstarttour: () => void } = $props();
 
   const tourIcon = resolveIcon("circle-question-mark");
 
@@ -42,15 +32,12 @@
   ];
 </script>
 
-<Modal
-  {open}
-  {onclose}
-  title="Settings"
-  testid="settings-modal"
-  width="md"
-  closeLabel="Close settings"
->
-  <div class="overflow-y-auto flex-1 py-4 flex flex-col gap-5">
+<div class="flex-1 min-h-0 w-full bg-base-100 overflow-y-auto">
+  <div
+    class="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-6"
+    data-testid="application-settings-page"
+  >
+    <h1 class="text-2xl font-semibold">Application Settings</h1>
     <div class="form-control w-full">
       <label class="label" for="settings-theme">
         <span class="label-text font-medium">Theme</span>
@@ -112,7 +99,8 @@
     <div class="form-control w-full">
       <span class="label-text font-medium">Guided tour</span>
       <p class="mt-1 text-xs text-base-content/60">
-        Walks through every workspace page with the drone example.
+        Explore a project step by step. If you have no projects, the tour
+        creates the drone example.
       </p>
       <button
         type="button"
@@ -127,4 +115,4 @@
       </button>
     </div>
   </div>
-</Modal>
+</div>

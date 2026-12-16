@@ -15,7 +15,13 @@ import { TOUR_TARGETS } from "../tour/tourTargets";
  * routes), which it cannot do if the resolved string is stored instead.
  */
 export type WorkspacePageId =
-  "overview" | "modeling" | "inventory" | "interfaces" | "explore" | "code";
+  | "overview"
+  | "modeling"
+  | "inventory"
+  | "interfaces"
+  | "explore"
+  | "code"
+  | "settings";
 
 export interface WorkspacePage {
   id: WorkspacePageId;
@@ -23,7 +29,7 @@ export interface WorkspacePage {
   /** Lucide icon, drawn in the palette row and the mobile menu. */
   icon: ResolvedIcon | null;
   /** The guided tour's anchor for this page, for the navbar's spotlight. */
-  tour: string;
+  tour?: string;
   href: (projectId: string) => ResolvedPathname;
 }
 
@@ -86,4 +92,18 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     href: (id: string) =>
       resolve("/projects/[namespace]/[project]/code", projectParams(id)),
   },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: resolveIcon("sliders-horizontal"),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/settings", projectParams(id)),
+  },
 ];
+
+// Sharing settings are only available for database projects.
+export function workspacePages(accounts: boolean): readonly WorkspacePage[] {
+  return accounts
+    ? WORKSPACE_PAGES
+    : WORKSPACE_PAGES.filter((page) => page.id !== "settings");
+}

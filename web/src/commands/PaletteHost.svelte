@@ -31,7 +31,7 @@
   import { inventoryEntities, inventoryItems } from "./inventoryItems";
   import { getPaletteRequest } from "./paletteRequest.svelte";
   import { paletteScopeForPath } from "./paletteScope";
-  import { requestSettings } from "./settingsRequest.svelte";
+  import { hasAccounts } from "../account/accountState.svelte";
   import { requestShortcutsHelp } from "./shortcutsHelpRequest.svelte";
   import { WORKSPACE_PAGES } from "./workspacePages";
 
@@ -78,12 +78,12 @@
     ...commandItems((pageId) => {
       const target = WORKSPACE_PAGES.find((page) => page.id === pageId);
       if (target !== undefined) void goto(target.href(projectId));
-    }),
+    }, hasAccounts()),
     projectsListItem(() => {
       void goto(resolve("/projects"));
     }),
     ...actionItems({
-      onOpenSettings: () => requestSettings(),
+      onOpenSettings: () => void goto(resolve("/settings")),
       onShowShortcuts: () => requestShortcutsHelp(),
       onCycleTheme: () => cycleTheme(),
       onToggleDiagnostics: () => requestDiagnosticsPanelToggle(),

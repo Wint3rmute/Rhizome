@@ -129,7 +129,7 @@ export const CommandsAndFilesInOneList: Story = {
     // The global actions ride along: settings and theme are reachable from
     // the keyboard on every scope.
     await expect(
-      await canvas.findByRole("option", { name: "Open settings" }),
+      await canvas.findByRole("option", { name: "Open Application Settings" }),
     ).toBeInTheDocument();
     await expect(
       await canvas.findByRole("option", { name: "Cycle theme" }),
@@ -368,7 +368,9 @@ export const ActionsAfterNavigate: Story = {
     const rows = await canvas.findAllByRole("option");
     await expect(rows[0]).toHaveTextContent("Go to Overview");
     const labels = rows.map((r) => r.textContent);
-    const firstAction = labels.findIndex((t) => t.includes("Open settings"));
+    const firstAction = labels.findIndex((t) =>
+      t.includes("Open Application Settings"),
+    );
     const firstFile = labels.findIndex((t) => t.includes("main.hcl"));
     await expect(firstAction).toBeGreaterThan(0);
     await expect(firstAction).toBeLessThan(firstFile);
@@ -386,7 +388,7 @@ export const FindsSettingsAction: Story = {
     // "preferences" is only in the hint, so this proves the synonym path.
     await userEvent.type(input, "preferences");
     await expect(
-      await canvas.findByRole("option", { name: "Open settings" }),
+      await canvas.findByRole("option", { name: "Open Application Settings" }),
     ).toBeInTheDocument();
   },
 };

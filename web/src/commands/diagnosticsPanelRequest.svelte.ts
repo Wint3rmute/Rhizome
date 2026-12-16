@@ -3,8 +3,8 @@
 //
 // The palette mounts in the project layout while the panel's open state lives
 // inside DiagnosticsStatusBar — no props cross that boundary, so the two
-// rendezvous here, exactly as settings/cinematic requests do (see
-// ./settingsRequest.svelte.ts and ./cinematicRequest.svelte.ts).
+// rendezvous here, exactly as cinematic requests do (see
+// ./cinematicRequest.svelte.ts).
 //
 // There is one bar per open project, so a bare generation bump is the whole
 // request. A bar records the generation it was created at, so a request raised

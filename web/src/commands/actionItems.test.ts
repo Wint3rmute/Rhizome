@@ -5,7 +5,7 @@ import {
 } from "../components/palette/commandPalette";
 import { actionItems, ACTIONS_GROUP } from "./actionItems";
 
-// Row actions reach into the navbar (settings) and ThemeState (theme),
+// Row actions reach into navigation (settings) and ThemeState (theme),
 // which the unit under test must not touch — the callbacks stand in, so
 // what is asserted is what gets offered and what each row says, not what
 // opening settings or cycling the theme does.
@@ -26,7 +26,7 @@ describe("actionItems", () => {
       "command:toggle-diagnostics",
     ]);
     expect(rows().map((i) => i.label)).toEqual([
-      "Open settings",
+      "Open Application Settings",
       "Keyboard shortcuts",
       "Cycle theme",
       "Toggle diagnostics",

@@ -1456,11 +1456,11 @@ body.pane-dragging * {
     }
 
     /* Navbar (Navbar README): the brand in Inter 600; workspace links and
-       the palette/settings cells fill the bar's height. The bar itself is
+       the palette and account cells fill the bar's height. The bar itself is
        36px (`h-9`) with left padding only; its row stretches its items.
        Workspace links are full-height cells (`padding: 0 14px`, no gap):
        hover and the current page flood the whole cell. The palette and
-       settings buttons are full-height cells too, split by a `line`
+       account buttons are full-height cells too, split by a `line`
        hairline on their left (`line-strong` in Netrunner). No accent in
        the navbar. */
     .app-navbar .navbar {
@@ -1534,7 +1534,7 @@ body.pane-dragging * {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    /* Navbar action cells: the palette, settings and hamburger buttons.
+    /* Navbar action cells: the palette, account and hamburger buttons.
        Full-height cells with no outline and no dividers. */
     .nav-cell-btn {
       display: inline-flex;

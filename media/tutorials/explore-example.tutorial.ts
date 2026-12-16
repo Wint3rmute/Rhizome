@@ -17,7 +17,7 @@ tutorial(
         .locator(".tour-root")
         .getByRole("dialog")
         .getByRole("button", { name: "Skip" }),
-      "Skip the guided tour for now. You can restart it from the navbar.",
+      "Skip the guided tour for now. You can restart it from Application Settings.",
     );
     await t.show(
       page.getByTestId("diagnostics-status-bar"),

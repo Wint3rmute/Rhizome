@@ -1,6 +1,6 @@
 // A tiny cross-component signal for starting the project tour.
 //
-// The tour button lives in Navbar (root layout) while the tour itself
+// The tour button lives on the Application Settings page while the tour itself
 // mounts in the project layout — no props cross that boundary, so the two
 // rendezvous here. The request optionally names its target project:
 // a tour host only answers requests aimed at its own project (or

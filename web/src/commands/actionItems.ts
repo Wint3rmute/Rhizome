@@ -1,14 +1,5 @@
-// The palette's action rows: global commands that are not navigation and
-// not files. Offered on every palette scope (modeling / explore / code /
-// inventory) — like the page commands, unlike the files.
-//
-// Opening the settings modal and the keyboard shortcuts help (both owned by
-// the navbar, reached via ./settingsRequest and ./shortcutsHelpRequest), cycling the theme (via ThemeState) and expanding or
-// collapsing the status bar's diagnostics panel (via
-// ./diagnosticsPanelRequest), exporting the project as a zip, plus the
-// modeling-only cinematic toggle. Rows are built here and *acted* by the
-// host — `actionItems` takes the callbacks, because each of them needs a
-// live component graph.
+// Global actions shared by all project pages, plus the modeling-only
+// cinematic toggle. The host supplies navigation and state callbacks.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { resolveIcon } from "../iconHelper";
 
@@ -51,7 +42,7 @@ export function actionItems({
   return [
     {
       id: "command:open-settings",
-      label: "Open settings",
+      label: "Open Application Settings",
       icon: resolveIcon("settings"),
       group: ACTIONS_GROUP,
       // The bare word is on screen already, so the hint carries what it is

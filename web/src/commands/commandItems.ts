@@ -13,12 +13,15 @@
 // and the open project id.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { resolveIcon } from "../iconHelper";
-import { WORKSPACE_PAGES } from "./workspacePages";
+import { workspacePages } from "./workspacePages";
 
 export const NAVIGATE_GROUP = "Navigate";
 
-export function commandItems(onPage: (pageId: string) => void): PaletteItem[] {
-  return WORKSPACE_PAGES.map<PaletteItem>((page) => ({
+export function commandItems(
+  onPage: (pageId: string) => void,
+  accounts: boolean,
+): PaletteItem[] {
+  return workspacePages(accounts).map<PaletteItem>((page) => ({
     id: `command:page:${page.id}`,
     label: `Go to ${page.label}`,
     icon: page.icon,

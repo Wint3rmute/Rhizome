@@ -38,3 +38,14 @@ test("folder mode edits the project directories on disk", async ({
   await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
   await expect(page.getByTestId("trash")).toHaveCount(0);
 });
+
+test("mobile folder mode keeps application settings accessible without an account", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Toggle navigation menu" }).click();
+  await page.getByRole("link", { name: "Application Settings" }).click();
+  await expect(page.getByTestId("application-settings-page")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});

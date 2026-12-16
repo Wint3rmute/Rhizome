@@ -5,45 +5,22 @@ import {
   setUndoTransitionMs,
 } from "../TransitionState.svelte";
 import { setWarningLevel } from "../WarningLevelState.svelte";
-import SettingsModal from "./SettingsModal.svelte";
+import ApplicationSettingsPage from "./ApplicationSettingsPage.svelte";
 
 const meta = {
-  title: "Components/SettingsModal",
-  component: SettingsModal,
+  title: "Components/ApplicationSettingsPage",
+  component: ApplicationSettingsPage,
+  args: { onstarttour: fn() },
   parameters: {
     layout: "fullscreen",
   },
-} satisfies Meta<typeof SettingsModal>;
+} satisfies Meta<typeof ApplicationSettingsPage>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Open: Story = {
-  args: {
-    open: true,
-  },
-};
-
-export const EscapeCloses: Story = {
-  // VRT duplicate of Open (same open modal): no new pixels. Play still runs
-  // in vitest.
-  tags: ["no-vrt"],
-  args: {
-    open: true,
-    onclose: fn(),
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByTestId("settings-modal"),
-    ).toBeInTheDocument();
-    // Focus stays on whatever opened the modal, so this also proves the
-    // window-level handler: a backdrop-only keydown would never fire.
-    await userEvent.keyboard("{Escape}");
-    await expect(args.onclose).toHaveBeenCalled();
-  },
-};
+export const Default: Story = {};
 
 // The settings are module-level state backed by localStorage, shared by every
 // story in the file: each one starts from the defaults.
@@ -89,27 +66,23 @@ async function drag(input: HTMLElement, value: string): Promise<void> {
   await fireEvent.input(input, { target: { value } });
 }
 
-// Component test replacing the e2e "settings modal edits global settings and
-// persists them": the reload half is the state modules' read-on-import, which
-// their unit tests pin; what a browser adds here is the localStorage writes.
 export const EditsAndPersistsSettings: Story = {
   tags: ["no-vrt"],
-  args: { open: true },
   beforeEach: resetSettings,
   afterEach: resetTheme,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const dialog = await canvas.findByTestId("settings-modal");
+    const settings = await canvas.findByTestId("application-settings-page");
 
-    const theme = select(dialog, "#settings-theme");
+    const theme = select(settings, "#settings-theme");
     await userEvent.selectOptions(theme, "dark");
     await expect(stored("THEME")).toBe("dark");
 
-    const level = select(dialog, "#settings-warning-level");
+    const level = select(settings, "#settings-warning-level");
     await userEvent.selectOptions(level, "business");
     await expect(stored("RHIZOME_WARNING_LEVEL")).toBe('"business"');
 
-    const transition = range(dialog, "#settings-transition");
+    const transition = range(settings, "#settings-transition");
     await drag(transition, "1200");
     await expect(
       canvas.getByTestId("settings-transition-value"),
@@ -117,7 +90,7 @@ export const EditsAndPersistsSettings: Story = {
     await expect(stored("RHIZOME_TRANSITION_MS")).toBe("1200");
 
     // Undo/redo has its own duration, separate from view switches.
-    const undo = range(dialog, "#settings-undo-transition");
+    const undo = range(settings, "#settings-undo-transition");
     await expect(undo).toHaveValue("250");
     await drag(undo, "400");
     await expect(
@@ -130,7 +103,6 @@ export const EditsAndPersistsSettings: Story = {
 
 export const ResetRestoresTransitionTime: Story = {
   tags: ["no-vrt"],
-  args: { open: true },
   beforeEach: resetSettings,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -154,7 +126,6 @@ export const ResetRestoresTransitionTime: Story = {
 
 export const StartTourButton: Story = {
   tags: ["no-vrt"],
-  args: { open: true, onstarttour: fn() },
   beforeEach: resetSettings,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -170,13 +141,12 @@ export const StartTourButton: Story = {
 // (the pre-paint script in app.html).
 export const NetrunnerThemeApplies: Story = {
   tags: ["no-vrt"],
-  args: { open: true },
   beforeEach: resetSettings,
   afterEach: resetTheme,
   play: async ({ canvasElement }) => {
     const html = document.documentElement;
     const theme = select(
-      await within(canvasElement).findByTestId("settings-modal"),
+      await within(canvasElement).findByTestId("application-settings-page"),
       "#settings-theme",
     );
     await userEvent.selectOptions(theme, "netrunner");
@@ -195,7 +165,6 @@ export const NetrunnerThemeApplies: Story = {
 // same colour and follow the theme, not just match a literal.
 export const ToolbarColourFollowsTheme: Story = {
   tags: ["no-vrt"],
-  args: { open: true },
   beforeEach: resetSettings,
   afterEach: resetTheme,
   play: async ({ canvasElement }) => {
@@ -207,7 +176,7 @@ export const ToolbarColourFollowsTheme: Story = {
     const ground = () =>
       getComputedStyle(html).getPropertyValue("--bg").trim().toUpperCase();
     const theme = select(
-      await within(canvasElement).findByTestId("settings-modal"),
+      await within(canvasElement).findByTestId("application-settings-page"),
       "#settings-theme",
     );
 
