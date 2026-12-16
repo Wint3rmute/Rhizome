@@ -71,7 +71,7 @@ jobs:
       # Nothing under crates/rhizome-wasm/pkg/ is committed (the pkg ships its
       # own `*` .gitignore, so git hides it), and a fresh checkout has no such
       # directory at all — hence the mkdir rather than a plain copy.
-      - name: Copy WASM to tree
+      - name: Copy WASM package to worktree
         run: |
           rm -rf crates/rhizome-wasm/pkg
           mkdir -p crates/rhizome-wasm/pkg
@@ -87,7 +87,7 @@ jobs:
       # The binary is statically linked (musl) and has no store references of
       # its own; the closure is still copied so later jobs can import the exact
       # store path e2e tested.
-      - name: build Rhizome binary
+      - name: Build Rhizome binary
         run: |
           # Tag pushes bake the release tag into the binary (shown in the UI
           # via `/api/version`): the flake reads `RHIZOME_GIT_TAG`, which needs
