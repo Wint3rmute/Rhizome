@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
+  import { resolve } from "$app/paths";
   import { toastState } from "../../ToastState.svelte";
   import { getAccount } from "../../account/accountState.svelte";
   import type { Account } from "../../account/account";
@@ -69,7 +71,12 @@
     class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="instance-settings-page"
   >
-    <h1 class="text-2xl font-semibold text-base-content">Admin area</h1>
+    <PageTrail
+      href={resolve("/admin")}
+      parent="Admin area"
+      current="Instance settings"
+    />
+    <h1 class="text-2xl font-semibold text-base-content">Instance settings</h1>
     {#if viewer?.isAdmin !== true}
       <div role="alert" class="alert">Only admins can change the settings.</div>
     {:else if current === null}

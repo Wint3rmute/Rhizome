@@ -6,9 +6,7 @@ import { createNewProject } from "./helpers";
 // The mark's placement and theme colour are Navbar stories; what needs the
 // routed app (leaving a project, the name next to the workspace links) is here.
 
-test("the brand link leaves an open project for the projects list", async ({
-  page,
-}) => {
+test("the brand link leaves an open project for home", async ({ page }) => {
   // Leaving a project used to throw route_param_value_invalid: the workspace
   // links resolved `/projects/[namespace]/[project]/…` once more with the
   // project id already gone, and the page hung.
@@ -17,9 +15,9 @@ test("the brand link leaves an open project for the projects list", async ({
   await createNewProject(page, "Brand link");
 
   await page.getByRole("link", { name: "Rhizome", exact: true }).click();
-  await expect(page).toHaveURL(/\/projects\/?$/);
+  await expect(page).toHaveURL(new URL("/", page.url()).href);
   await expect(
-    page.getByRole("heading", { name: "Projects", exact: true }),
+    page.getByRole("heading", { name: "Rhizome", exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -50,9 +48,45 @@ test("inside a project the wordmark gives way to the project name", async ({
   expect(projectBox.x - (logoBox.x + logoBox.width)).toBeLessThan(16);
   expect(projectBox.x + projectBox.width).toBeLessThanOrEqual(overviewBox.x);
 
-  // Back on the projects list, the full lockup returns.
+  // Back at home, the full lockup returns.
   await brand.click();
-  await expect(page).toHaveURL(/\/projects\/?$/);
+  await expect(page).toHaveURL(new URL("/", page.url()).href);
   await expect(brand).toHaveText("Rhizome");
   await expect(project).toHaveCount(0);
+});
+
+test("the sidebar follows project boundaries and stays open across project tabs", async ({
+  page,
+}) => {
+  const sidebar = page.getByRole("navigation", {
+    name: "Application",
+    exact: true,
+  });
+  await createNewProject(page, "Navigation");
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await page
+    .locator("header.app-navbar")
+    .getByRole("link", { name: "Inventory" })
+    .click();
+  await expect(page).toHaveURL(/\/inventory/);
+  await expect(sidebar).toBeVisible();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("link", { name: "Rhizome", exact: true }).click();
+  await expect(sidebar.getByRole("link", { name: "Home" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await sidebar.getByRole("link", { name: "Application settings" }).click();
+  await expect(
+    sidebar.getByRole("link", { name: "Application settings" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByText("Administration")).toHaveCount(0);
+  await sidebar.getByRole("link", { name: "Home" }).click();
+  await page
+    .getByRole("link", { name: /Continue working.*Navigation/ })
+    .click();
+  await expect(page.getByTestId("navbar-project")).toHaveText("Navigation");
+  await expect(sidebar).toBeHidden();
 });

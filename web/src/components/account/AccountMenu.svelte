@@ -13,7 +13,7 @@
   import type { Account } from "../../account/account";
 
   // The navbar's account menu (database mode): who you are, your access
-  // tokens, the users page for admins, and signing out. A visitor without an
+  // tokens, the Admin area for admins, and signing out. A visitor without an
   // account is told that their first change makes a guest account. Opening
   // the menu reads the account again, since any change may have made one.
   interface Props {
@@ -30,8 +30,6 @@
 
   const userIcon = builtin("circle-user");
   const tokenIcon = builtin("key-round");
-  const usersIcon = builtin("users");
-  const trailIcon = builtin("scroll-text");
   const adminIcon = builtin("shield-user");
   const signOutIcon = builtin("log-out");
   const projectsIcon = builtin("folder-open");
@@ -125,7 +123,7 @@
       <li>
         <a href={resolve("/settings")}>
           <Icon icon={builtin("sliders-vertical")} class="w-4 h-4" />
-          Application Settings
+          Application settings
         </a>
       </li>
       <li>
@@ -136,19 +134,7 @@
       </li>
       {#if shown?.isAdmin}
         <li>
-          <a href={resolve("/admin/users")}>
-            <Icon icon={usersIcon} class="w-4 h-4" />
-            Users
-          </a>
-        </li>
-        <li>
-          <a href={resolve("/admin/events")}>
-            <Icon icon={trailIcon} class="w-4 h-4" />
-            Audit trail
-          </a>
-        </li>
-        <li>
-          <a href={resolve("/admin/settings")}>
+          <a href={resolve("/admin")}>
             <Icon icon={adminIcon} class="w-4 h-4" />
             Admin area
           </a>

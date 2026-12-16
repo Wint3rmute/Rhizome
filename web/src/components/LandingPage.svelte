@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Project } from "../vfs/types";
+  import { projectParams } from "../vfs/projectId";
   import Icon from "./Icon.svelte";
   import { ICON_STROKE_FINE, builtin } from "../iconHelper";
 
@@ -21,14 +23,15 @@
   // count is read from the project store on mount.
   let { projectCount = null }: { projectCount?: number | null } = $props();
 
-  let storedCount = $state<number | null>(null);
+  let projects = $state<Project[] | null>(null);
+  let recent = $derived(projects?.[0]);
   let showExamples = $state(false);
 
-  let count = $derived(projectCount ?? storedCount);
+  let count = $derived(projectCount ?? projects?.length ?? null);
 
   $effect(() => {
     if (projectCount === null) {
-      void listProjectsByRecency().then((p) => (storedCount = p.length));
+      void listProjectsByRecency().then((list) => (projects = list));
     }
   });
 
@@ -81,6 +84,22 @@
           pieces, improve your systems completion metrics. All open source, all
           owned by you.
         </p>
+        {#if recent}
+          <a
+            class="flex items-center gap-3 w-full max-w-2xl p-3 border border-line hover:border-line-strong hover:bg-sunken"
+            href={resolve(
+              "/projects/[namespace]/[project]/overview",
+              projectParams(recent.id),
+            )}
+          >
+            <Icon icon={folderIcon} class="size-4 shrink-0" />
+            <span class="text-sm text-muted">Continue working</span>
+            <span class="font-mono text-sm truncate ml-auto">
+              {recent.name}
+            </span>
+            <Icon icon={builtin("chevron-right")} class="size-4 shrink-0" />
+          </a>
+        {/if}
         <!-- A 2x2 grid from `sm` up (start or continue on the top row, learn
              on the bottom row); on phones a single column of full-width
              cards in the same order. -->
@@ -102,7 +121,7 @@
               strokeWidth={ICON_STROKE_FINE}
               class="mb-3 h-6 w-6"
             />
-            <div class="font-semibold text-base-content">Your projects</div>
+            <div class="font-semibold text-base-content">All projects</div>
             <p class="text-xs text-base-content/70 mt-1">{projectsSummary}</p>
           </a>
           <button class={cardClass} onclick={() => (showExamples = true)}>

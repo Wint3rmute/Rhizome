@@ -82,7 +82,19 @@ test("the setup link makes the first admin, who can deactivate accounts", async 
 
   // Another account, made with the CLI while the server runs.
   await rhizome("users", "add", "ada", "--name", "Ada Lovelace");
-  await content.getByRole("link", { name: "Users" }).click();
+  await content.getByRole("link", { name: "Admin area" }).click();
+  const hub = page.getByTestId("admin-area");
+  await expect(
+    hub.getByRole("link", { name: /Manage groups/ }),
+  ).toHaveAttribute("href", "/groups");
+  await expect(hub.getByRole("link", { name: /Audit trail/ })).toHaveAttribute(
+    "href",
+    "/admin/events",
+  );
+  await expect(
+    hub.getByRole("link", { name: /Instance settings/ }),
+  ).toHaveAttribute("href", "/admin/settings");
+  await hub.getByRole("link", { name: /^Users/ }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
   const ada = page.getByTestId("user-row").filter({ hasText: "@ada" });
   await ada.getByRole("button", { name: "Deactivate" }).click();

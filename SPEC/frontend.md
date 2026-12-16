@@ -485,6 +485,17 @@ deleted, which toasts and returns to the project list.
 Every request that changes something also sends `x-rhizome-csrf`, which the
 server requires (`collab/identity.ts`).
 
+**Application navigation.** The navbar brand always links to the home page
+(`/`). Home offers a shortcut to the most recently updated project. All
+projects opens `/projects`, while Your projects opens the signed-in user's
+namespace. The sidebar groups workspace, settings and administrator links,
+highlights the current destination and can be toggled from the navbar.
+On desktop it starts open outside projects and closes on entering a project.
+Switching project tabs preserves the toggle. Below 64rem it opens over the
+page and closes on navigation, Escape or a click on the backdrop.
+Project navigation stays in the navbar. Nested account pages link back to
+their parent through breadcrumbs.
+
 **Accounts** (database mode, proposal 0007; `account/`). When
 `/api/instance` lists the `accounts` feature, the app reads `GET /api/me` at
 start-up and keeps the account in shared state
@@ -496,22 +507,23 @@ the new-project dialog's namespace picker chooses one. The lock badge shows the
 account's display name, and renaming there renames the account. The navbar's account
 menu shows the name, `@username` and badges (`admin`, `guest`, `deactivated`,
 `AccountName`), with links to the access tokens page and, for admins, the
-users page, and Sign out for accounts that are not guests. The account pages:
+Admin area, and Sign out for accounts that are not guests. The account pages:
 
-- `/settings` (Application Settings) opens from the account menu or directly
-  from the navbar in browser and folder modes. It contains the theme, compiler
+- `/settings` (Application settings) opens from the sidebar in every
+  mode and from the account menu in database mode. It contains the theme, compiler
   error level, transition durations and guided tour.
 - `/settings/tokens`: create an access token (name, read or read and write,
   expiry), shown once with a Copy button; list the tokens with their last use
   and expiry; revoke one.
+- `/admin` (Admin area) links to Users, Groups, Audit trail and Instance settings.
 - `/admin/users`: every account with its badges; deactivate (after a
   confirmation) or reactivate any but your own.
-- `/admin/events` (Audit trail, in the account menu for admins): everything
+- `/admin/events` (Audit trail): everything
   recorded on the instance, newest first, with when, who, what, where (the
   project or group) and through what (web, MCP with its client and token,
   the command line), filtered to one kind (sign-ins, projects, members,
   groups, accounts, tokens), with Show older (`account/activity.ts`).
-- `/admin/settings` (Admin area, in the account menu for admins):
+- `/admin/settings` (Instance settings):
   the switch that turns embed links off for the instance
   (`InstanceSettingsPage.svelte`).
 - `/setup#<token>`: the first admin's username and display name, from the

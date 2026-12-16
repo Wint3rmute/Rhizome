@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
+  import { resolve } from "$app/paths";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
   import { copyToClipboard } from "../../clipboard";
@@ -122,6 +124,11 @@
     class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="access-tokens-page"
   >
+    <PageTrail
+      href={resolve("/settings")}
+      parent="Application settings"
+      current="Access tokens"
+    />
     <div>
       <h1 class="text-2xl font-semibold text-base-content">Access tokens</h1>
       <p class="text-base-content/70 mt-2">

@@ -20,10 +20,13 @@ test("the Netrunner theme can be picked and survives a reload", async ({
     .getByTestId("account-menu")
     .getByRole("button", { name: /^Account/ })
     .click();
-  await page.getByRole("link", { name: "Application Settings" }).click();
+  await page
+    .getByTestId("account-menu")
+    .getByRole("link", { name: "Application settings" })
+    .click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(
-    page.getByRole("heading", { name: "Application Settings" }),
+    page.getByRole("heading", { name: "Application settings" }),
   ).toBeVisible();
   await page.locator("select#settings-theme").selectOption("netrunner");
   await expect(html).toHaveAttribute("data-theme", "netrunner");

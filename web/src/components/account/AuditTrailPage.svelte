@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
+  import { resolve } from "$app/paths";
   import { getAccount } from "../../account/accountState.svelte";
   import type { Account } from "../../account/account";
   import { ActivityClient, type AuditEvent } from "../../account/activity";
@@ -104,6 +106,11 @@
     class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="audit-trail-page"
   >
+    <PageTrail
+      href={resolve("/admin")}
+      parent="Admin area"
+      current="Audit trail"
+    />
     <div class="flex flex-wrap items-end justify-between gap-4">
       <h1 class="text-2xl font-semibold text-base-content">Audit trail</h1>
       {#if viewer?.isAdmin === true}

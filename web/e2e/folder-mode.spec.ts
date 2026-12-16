@@ -44,8 +44,10 @@ test("mobile folder mode keeps application settings accessible without an accoun
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/projects");
-  await page.getByRole("button", { name: "Toggle navigation menu" }).click();
-  await page.getByRole("link", { name: "Application Settings" }).click();
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await page.getByRole("link", { name: "Application settings" }).click();
   await expect(page.getByTestId("application-settings-page")).toBeVisible();
-  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Application" }),
+  ).toHaveCount(0);
 });
