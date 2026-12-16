@@ -10,6 +10,9 @@ for (const path of ["/", "/projects"]) {
   test(`Ctrl-K on ${path} opens projects and creates them`, async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("rhizome-username", "Anne Lovelace");
+    });
     const id = await createNewProject(page, "e2e-root-palette");
     await page.goto(path);
     // The chord is live once the page is hydrated; its body is the gate.
@@ -51,9 +54,7 @@ for (const path of ["/", "/projects"]) {
       await page.keyboard.press("Control+k");
       await expect(palette).toBeVisible({ timeout: 500 });
     }).toPass();
-    await option(
-      `Open Project: ${id.split("/")[0]} / e2e-root-palette`,
-    ).click();
+    await option("Open Project: Anne Lovelace / e2e-root-palette").click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview`));
   });
 }

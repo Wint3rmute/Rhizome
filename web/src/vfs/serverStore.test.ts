@@ -2,6 +2,7 @@
 // folder-mode server (../testing/fakeFolderServer). The storage-agnostic
 // rules are store.contract.test.ts's job.
 import { describe, expect, it } from "vitest";
+import type { Project } from "./types";
 import { ServerProjectStore } from "./serverStore";
 import {
   DuplicateProjectError,
@@ -139,6 +140,30 @@ describe("ServerProjectStore", () => {
     // A rename before the first save keeps the chosen namespace.
     const renamed = await store.renameProject(project.id, "Quad");
     expect(renamed.id).toBe("drone-team/quad");
+  });
+
+  it("keeps the listed namespace name after creating and renaming a project", async () => {
+    const server = makeFakeFolderServer();
+    let projects: Project[] = [];
+    const store = new ServerProjectStore(BASE, {
+      namespace: () => Promise.resolve("local"),
+      fetch: (input, init) =>
+        input === BASE + "/api/projects"
+          ? Promise.resolve(Response.json({ projects }))
+          : server.fetch(input, init),
+    });
+    expect(await store.listProjects()).toEqual([]);
+    const created = await store.createProject("Drone");
+    await store.createFile(created.id, null, "main.hcl", "system {}");
+    projects = [{ ...created, namespaceDisplayName: "Anne Lovelace" }];
+    expect((await store.listProjects())[0]?.namespaceDisplayName).toBe(
+      "Anne Lovelace",
+    );
+    const renamed = await store.renameProject(created.id, "Rover");
+    projects = [{ ...renamed, namespaceDisplayName: "Anne Lovelace" }];
+    expect((await store.listProjects())[0]?.namespaceDisplayName).toBe(
+      "Anne Lovelace",
+    );
   });
 
   it("creates a project here and saves it with its first write", async () => {

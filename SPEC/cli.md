@@ -191,7 +191,8 @@ The server exposes the routes below. The project routes that take a body
   `{ id, namespace, slug, name, createdAt, updatedAt }` (`id` is
   `namespace/slug`) plus its lock state: `lockedBy` (the holder's display name
   or `null`), `lockExpiresAt` while held, and `lockedByYou`. In database mode
-  it also has `visibility` and the caller's `role`. No file contents.
+  it also has `visibility`, the caller's `role`, and `namespaceDisplayName`
+  when the user or group has a display name. No file contents.
 - `GET /api/projects/{namespace}/{slug}` — one project's entry with its
   `version` and lock state, 404 when there is none (or the caller cannot see
   it), 410 `{ inTrash }` when it is in the trash, and 308 when it moved.

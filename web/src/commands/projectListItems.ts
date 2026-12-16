@@ -27,7 +27,7 @@ export function projectListItems(
   return [
     ...projects.map<PaletteItem>((project) => ({
       id: `command:project:open:${project.id}`,
-      label: `Open Project: ${projectParams(project.id).namespace} / ${project.name}`,
+      label: `Open Project: ${project.namespaceDisplayName ?? projectParams(project.id).namespace} / ${project.name}`,
       icon: resolveIcon("folder-open"),
       group: PROJECTS_GROUP,
       hint: "open project",

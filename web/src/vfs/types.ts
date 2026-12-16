@@ -69,9 +69,10 @@ export const ProjectSchema = z.object({
   name: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  // Database mode only: the viewer's role and who may see the project. The
+  // Database mode only: the namespace name, viewer role and visibility. The
   // browser-only and folder modes have no accounts: everyone owns
   // everything there.
+  namespaceDisplayName: z.string().optional(),
   role: RoleSchema.optional(),
   visibility: VisibilitySchema.optional(),
 });

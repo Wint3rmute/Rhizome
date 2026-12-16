@@ -229,8 +229,11 @@ export const ProjectPaths: Story = {
     title: "Projects",
     placeholder: "Search projects and commands…",
     items: projectListItems(
-      ["anne/drone", "bob/drone"].map((id) => ({
-        id,
+      [
+        { id: "anne/drone", namespaceDisplayName: "Anne Lovelace" },
+        { id: "flyers/drone", namespaceDisplayName: "Flight Team" },
+      ].map((project) => ({
+        ...project,
         name: "Drone",
         createdAt: "2026-01-01T00:00:00Z",
         updatedAt: "2026-01-01T00:00:00Z",
