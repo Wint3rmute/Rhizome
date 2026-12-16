@@ -10,7 +10,7 @@ describe("commandItems", () => {
   it("omits sharing settings without accounts", () => {
     expect(
       commandItems(() => {}, false).map((item) => item.label),
-    ).not.toContain("Go to Settings");
+    ).not.toContain("Go to project settings");
   });
   it("offers every workspace page, in navbar order", () => {
     expect(rows().map((i) => i.label)).toEqual([
@@ -20,13 +20,13 @@ describe("commandItems", () => {
       "Go to Interfaces",
       "Go to Explore",
       "Go to Code",
-      "Go to Settings",
+      "Go to project settings",
     ]);
   });
 
   it("names the pages after the shared workspace list, so the two cannot drift", () => {
     expect(rows().map((i) => i.label)).toEqual(
-      WORKSPACE_PAGES.map((p) => `Go to ${p.label}`),
+      WORKSPACE_PAGES.map((p) => `Go to ${p.paletteLabel ?? p.label}`),
     );
     expect(rows().map((i) => i.icon)).toEqual(
       WORKSPACE_PAGES.map((p) => p.icon),

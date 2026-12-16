@@ -23,7 +23,7 @@ export function commandItems(
 ): PaletteItem[] {
   return workspacePages(accounts).map<PaletteItem>((page) => ({
     id: `command:page:${page.id}`,
-    label: `Go to ${page.label}`,
+    label: `Go to ${page.paletteLabel ?? page.label}`,
     icon: page.icon,
     group: NAVIGATE_GROUP,
     // The bare word is searchable even though it is not drawn, so
