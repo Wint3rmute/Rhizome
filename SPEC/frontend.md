@@ -498,6 +498,9 @@ menu shows the name, `@username` and badges (`admin`, `guest`, `deactivated`,
 `AccountName`), with links to the access tokens page and, for admins, the
 users page, and Sign out for accounts that are not guests. The account pages:
 
+- `/settings` (Application Settings) opens from the account menu or directly
+  from the navbar in browser and folder modes. It contains the theme, compiler
+  error level, transition durations and guided tour.
 - `/settings/tokens`: create an access token (name, read or read and write,
   expiry), shown once with a Copy button; list the tokens with their last use
   and expiry; revoke one.
@@ -530,7 +533,8 @@ handle a username, for users and groups alike. The sharing pages:
 - `/projects/<username>`: a user's or group's projects that you can see; a
   group's page links to its members.
 - `/projects/<namespace>/<slug>/settings` (Project settings, linked from
-  Overview and the list's Edit): who may see the project (private, internal, public), the users
+  the project navbar, Overview and the list's Edit) controls who may see the
+  project (private, internal, public), the users
   and groups it grants a role to (add by username with suggestions, change a
   role, remove), and moving it to your namespace or a group you own. Anyone
   but an owner sees the visibility, disabled, and why.

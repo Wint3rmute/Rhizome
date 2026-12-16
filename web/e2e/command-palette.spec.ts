@@ -346,7 +346,9 @@ test("opening the palette does not move the browser's own colour", async ({
   expect(open, "root background must not repaint on open").toBe(closed);
 });
 
-test("choosing open settings opens the settings modal", async ({ page }) => {
+test("the palette distinguishes application and project settings", async ({
+  page,
+}) => {
   const id = await createNewProject(page, "E2E palette settings");
   await gotoProject(page, id, "overview");
 
@@ -355,13 +357,14 @@ test("choosing open settings opens the settings modal", async ({ page }) => {
   await expect(palette).toBeVisible();
 
   await page.keyboard.type("settings");
-  await expect(options(page, "Open settings")).toHaveCount(1);
-  await page.keyboard.press("Enter");
-
-  // Selecting closes the palette and opens the same modal the gear button opens.
+  await expect(options(page, "Go to Settings")).toHaveCount(1);
+  await options(page, "Open Application Settings").click();
   await expect(palette).toHaveCount(0);
-  await expect(page.getByTestId("settings-modal")).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByTestId("application-settings-page")).toBeVisible();
+  await page.getByRole("button", { name: "Start the guided tour" }).click();
+  await expect(page.locator(".tour-root").getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
 });
 
 test("choosing cycle theme steps through light, dark, netrunner and notifies", async ({

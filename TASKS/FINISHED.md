@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Settings rework
+
+- Application Settings at `/settings` replaces the navbar cog and popup. Open it from the account menu or directly from the navbar in browser and folder modes.
+- The project navbar’s Settings link opens the same visibility, membership and transfer controls as Edit on the project list. The command palette offers both destinations for database projects.
+- Browser tests cover the account menu, theme persistence, folder navigation on mobile, the project link and starting the tour from Application Settings.
+
 ## Task — Show full project paths in Command-K
 
 - On the home and projects pages, Open Project shows the user or group display name so users can distinguish `Anne Lovelace / Drone` from `Flight Team / Drone`. It falls back to the namespace when no display name is available.

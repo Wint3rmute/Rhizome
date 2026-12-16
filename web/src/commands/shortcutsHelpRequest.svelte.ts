@@ -2,7 +2,7 @@
 //
 // The help modal lives in Navbar (root layout) while the command palette
 // mounts in the project layout — no props cross that boundary, so the two
-// rendezvous here, exactly as settings does (see ./settingsRequest.svelte.ts).
+// rendezvous here.
 // The help is global, so the request is a bare generation bump.
 const request = $state({
   generation: 0,

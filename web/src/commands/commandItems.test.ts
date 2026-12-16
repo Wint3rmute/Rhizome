@@ -4,9 +4,14 @@ import { WORKSPACE_PAGES } from "./workspacePages";
 
 // Row actions are navigation, which is the host's job — the unit under test
 // is what gets offered and what each row says, not where it goes.
-const rows = () => commandItems(() => {});
+const rows = () => commandItems(() => {}, true);
 
 describe("commandItems", () => {
+  it("omits sharing settings without accounts", () => {
+    expect(
+      commandItems(() => {}, false).map((item) => item.label),
+    ).not.toContain("Go to Settings");
+  });
   it("offers every workspace page, in navbar order", () => {
     expect(rows().map((i) => i.label)).toEqual([
       "Go to Overview",
@@ -15,6 +20,7 @@ describe("commandItems", () => {
       "Go to Interfaces",
       "Go to Explore",
       "Go to Code",
+      "Go to Settings",
     ]);
   });
 
@@ -65,7 +71,8 @@ describe("commandItems", () => {
 
   it("calls the host back with the page id", () => {
     const seen: string[] = [];
-    for (const item of commandItems((id) => seen.push(id))) item.action?.();
+    for (const item of commandItems((id) => seen.push(id), true))
+      item.action?.();
     expect(seen).toEqual([
       "overview",
       "modeling",
@@ -73,6 +80,7 @@ describe("commandItems", () => {
       "interfaces",
       "explore",
       "code",
+      "settings",
     ]);
   });
 });

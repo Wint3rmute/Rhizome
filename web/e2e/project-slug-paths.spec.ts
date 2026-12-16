@@ -43,6 +43,15 @@ test("a guest can edit a new project without reloading the list", async ({
   await expect(page).toHaveURL(
     new RegExp(`/projects/${GUEST}/drone-system/settings$`),
   );
+
+  // The navbar opens the same settings as the card's Edit link.
+  const destination = page.url();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.click();
+  await expect(page).toHaveURL(destination);
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("radio", { name: /Private/ })).toBeEnabled();
 });
 
 test("clicking the padding of a project card opens the project", async ({

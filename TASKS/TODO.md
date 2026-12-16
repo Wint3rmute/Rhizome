@@ -26,15 +26,6 @@ to the latest version. This is not good design.
 When asked about this task, see how the current code works and suggest a more
 polished workflow.
 
-# Task: Settings rework
-
-Settings are to be split to 2 separate pages, a `/settings` for "Application Settings" and `/projects/<user/group>/<project-name>/settings` for Project Settings.
-
-- Application Settings shall display what's currently shown in the setings popup. The popup shall be removed.
-- Project Settings shall display what's currently displayed when entering Project -> Edit from the `/projects` page
-- "Settings" shall be a new element on the project navbar
-- The cogwheel icon on the navbar shall be removed, "Application Settings" shall be a button displayed in the popup which appears when clicking on your username (top-right on navbar)
-
 # Task: Brainstorming: Wayfinding and navigational transparency
 
 The new UI added in 0007.X tasks is not consistent with the rest of the

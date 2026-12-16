@@ -2,8 +2,8 @@
 //
 // The palette mounts in the project layout while the cinematic state lives
 // in ModelingPage — no props cross that boundary, so the two rendezvous
-// here, exactly as settings/palette requests do (see
-// ./settingsRequest.svelte.ts and ./paletteRequest.svelte.ts).
+// here, exactly as palette requests do (see
+// ./paletteRequest.svelte.ts).
 //
 // It names its target project, like the palette request: a request left
 // over from a project since left must not ambush the next one opened.

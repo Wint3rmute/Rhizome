@@ -123,6 +123,12 @@
         </li>
       {/if}
       <li>
+        <a href={resolve("/settings")}>
+          <Icon icon={builtin("sliders-vertical")} class="w-4 h-4" />
+          Application Settings
+        </a>
+      </li>
+      <li>
         <a href={resolve("/settings/tokens")}>
           <Icon icon={tokenIcon} class="w-4 h-4" />
           Access tokens

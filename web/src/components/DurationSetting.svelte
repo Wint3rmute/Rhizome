@@ -32,7 +32,7 @@
 </script>
 
 <div class="form-control w-full">
-  <label class="label" for={id}>
+  <label class="label flex flex-wrap justify-between" for={id}>
     <span class="label-text font-medium">{label}</span>
     <span class="label-text-alt tabular-nums" data-testid="{id}-value">
       {format(value)}
@@ -46,7 +46,7 @@
     step="10"
     {value}
     oninput={(e) => onchange(Number(e.currentTarget.value))}
-    class="range range-primary"
+    class="range range-primary w-full mt-2"
     aria-describedby="{id}-help"
   />
   <div class="mt-1 flex items-start justify-between gap-2">

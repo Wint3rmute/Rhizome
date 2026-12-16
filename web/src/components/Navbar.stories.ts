@@ -73,8 +73,8 @@ export const Desktop: Story = {
   },
 };
 
-// The navbar only renders its workspace links, the project title, the tour
-// button and the palette button when a project is open — all of it reads the
+// The navbar only renders its workspace links, the project title
+// and the palette button when a project is open — all of it reads the
 // ProjectState singleton, which no `args` can supply. `beforeEach` seeds it
 // for the test runner.
 //
@@ -83,8 +83,7 @@ export const Desktop: Story = {
 // *after* the story has already rendered — measured, the capture shows a
 // navbar with no project at all. A baseline like that would look like
 // "the project-scoped controls are invisible", which is the opposite of
-// what the component does. (The tour button has always been in the same
-// position; the palette button joins it.)
+// what the component does.
 export const ProjectOpen: Story = {
   tags: ["no-vrt"],
   parameters: {
@@ -93,7 +92,7 @@ export const ProjectOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // Queried by label rather than by role: the button lives in the
-    // `hidden md:flex` row and the test browser's viewport is narrower
+    // `hidden lg:flex` row and the test browser's viewport is narrower
     // than that breakpoint, so it is in the document but not in the
     // accessibility tree here. VRT honours the `viewport` parameter above
     // and captures it where it is visible.
