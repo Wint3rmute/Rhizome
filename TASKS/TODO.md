@@ -42,17 +42,6 @@ access to both of them. Now, when I open the command-K page on the /projects
 side, I see 2 entries "Open Project: drone", no way to figure out which is
 which. Fix it, show full path for the project: "Anne / Drone".
 
-# Task: After creating a new project, the "edit" button does not show
-
-Steps to reproduce:
-
-1. Log in as guest
-2. Create new project
-3. Go back to projects list
-4. Observe presence of "edit" button next to the project (no edit button!)
-5. Refresh the page
-6. Observe again (edit button appears)
-
 # Task: Brainstorming: Wayfinding and navigational transparency
 
 The new UI added in 0007.X tasks is not consistent with the rest of the

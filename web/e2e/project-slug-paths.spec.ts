@@ -1,4 +1,9 @@
-import { answerAppDialog, onAppDialog, projectIdFromUrl } from "./helpers";
+import {
+  answerAppDialog,
+  createNewProject,
+  onAppDialog,
+  projectIdFromUrl,
+} from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // The visitor's guest account, made by their first change.
@@ -25,6 +30,19 @@ test("a new project is addressed by the slug of its name", async ({ page }) => {
     new RegExp(`/projects/${GUEST}/drone-system/(code|overview)`),
   );
   await expect(page.getByText("Drone System")).toBeVisible();
+});
+
+test("a guest can edit a new project without reloading the list", async ({
+  page,
+}) => {
+  await createNewProject(page, "Drone System");
+  await page.getByRole("link", { name: "Rhizome", exact: true }).click();
+
+  const card = page.getByRole("listitem").filter({ hasText: "Drone System" });
+  await card.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${GUEST}/drone-system/settings$`),
+  );
 });
 
 test("clicking the padding of a project card opens the project", async ({

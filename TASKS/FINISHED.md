@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Show Edit immediately after creating a project
+
+- New database projects now have the same owner role and public visibility in the local project list as they do after a refresh. Folder projects keep their existing controls.
+- Store tests cover personal, group and folder projects. Playwright checks that a guest can return to Projects and open Edit without reloading.
+
 ## Task — Add a configurable welcome banner
 
 - Set `RHIZOME_WELCOME_BANNER` to Markdown before starting the server. Both server modes expose the text and its SHA-256 hash at `GET /api/welcome-banner`. A blank or missing setting disables the banner.
