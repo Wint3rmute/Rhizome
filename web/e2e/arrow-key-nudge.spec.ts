@@ -1,28 +1,9 @@
-import { onAppDialog, projectIdFromUrl } from "./helpers";
+import { openNewDiagram } from "./helpers";
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Arrow keys nudge the selection on the Modeling canvas: one step per press,
 // rigidly across a multi-selection, one undo point per press — and never
 // while the user is typing in the inspector.
-
-async function openDiagram(page: Page) {
-  await page.goto("/");
-  const create = page.getByRole("button", { name: "New project" }).first();
-  await expect(create).toBeVisible();
-  await onAppDialog(page, "E2E arrow nudge");
-  await create.click();
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.locator(".tour-root").getByRole("dialog");
-  await expect(tourDialog).toBeVisible();
-  await tourDialog.getByRole("button", { name: "Skip" }).click();
-  await expect(tourDialog).toBeHidden();
-  const id = projectIdFromUrl(page);
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const canvas = page.getByTestId("diagram-canvas");
-  await expect(canvas).toBeVisible();
-  return canvas;
-}
 
 async function createComponent(page: Page, label: string) {
   await page.getByRole("button", { name: "+ Component" }).click();
@@ -70,7 +51,7 @@ async function shiftClickBox(page: Page, box: Rect) {
 test("arrow keys move the selected component one step per press", async ({
   page,
 }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E arrow nudge");
   await createComponent(page, "e2e-nudge");
 
   const label = canvas.getByText("e2e-nudge").first();
@@ -91,7 +72,7 @@ test("arrow keys move the selected component one step per press", async ({
 test("arrow keys move a multi-component selection rigidly", async ({
   page,
 }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E arrow nudge");
   await createComponent(page, "e2e-first");
   // Creating while a node is selected would nest the new one inside it, and a
   // child's moves are clamped to its parent — deselect first so the two are
@@ -135,7 +116,7 @@ test("arrow keys move a multi-component selection rigidly", async ({
 });
 
 test("every arrow press is its own undo point", async ({ page }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E arrow nudge");
   await createComponent(page, "e2e-undo");
   const label = canvas.getByText("e2e-undo").first();
   await clickBox(page, await boxOf(label));
@@ -154,7 +135,7 @@ test("every arrow press is its own undo point", async ({ page }) => {
 });
 
 test("arrow keys move a selected note", async ({ page }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E arrow nudge");
   // Snapping off: a note spawned at the viewport center starts off-grid, and
   // with snapping on the first press would also pull it onto the grid. Off,
   // the step is a plain 10 units — the documented default interval.
@@ -179,7 +160,7 @@ test("arrow keys move a selected note", async ({ page }) => {
 test("arrow keys do not move anything while typing in the inspector", async ({
   page,
 }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E arrow nudge");
   await createComponent(page, "e2e-typing");
   const label = canvas.getByText("e2e-typing").first();
   await clickBox(page, await boxOf(label));

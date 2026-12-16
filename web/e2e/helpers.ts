@@ -69,6 +69,23 @@ export function projectIdFromUrl(page: Page): string {
   return `${namespace}/${slug}`;
 }
 
+async function finishProjectCreation(
+  page: Page,
+  projectName: string,
+): Promise<string> {
+  // The first project's tour mounts after the URL changes. Leaving too soon
+  // can let it redirect the next page back to Overview.
+  const firstProject = (await storedProjectIds(page)).length === 0;
+  await answerAppDialog(page, projectName);
+  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
+  if (firstProject) {
+    const tour = page.locator(".tour-root").getByRole("dialog");
+    await tour.getByRole("button", { name: "Skip" }).click();
+    await expect(tour).toBeHidden();
+  }
+  return projectIdFromUrl(page);
+}
+
 export async function createNewProject(
   page: Page,
   projectName: string,
@@ -77,10 +94,22 @@ export async function createNewProject(
   const create = page.getByRole("button", { name: "New project" }).first();
   await expect(create).toBeVisible();
   await create.click();
-  await answerAppDialog(page, projectName);
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  await skipTourIfPresent(page);
-  return projectIdFromUrl(page);
+  return finishProjectCreation(page, projectName);
+}
+
+export async function openNewDiagram(
+  page: Page,
+  projectName: string,
+): Promise<Locator> {
+  const id = await createNewProject(page, projectName);
+  await page.goto(`/projects/${id}/modeling`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  // The canvas can mount before the initial layout replaces its contents.
+  // View filters appear only once the selected layout has loaded.
+  await expect(page.getByTestId("view-filters")).toBeVisible();
+  const canvas = page.getByTestId("diagram-canvas");
+  await expect(canvas).toBeVisible();
+  return canvas;
 }
 
 export async function createFromExample(
@@ -91,10 +120,7 @@ export async function createFromExample(
   await page.goto("/");
   await page.getByRole("button", { name: "Learn by example" }).click();
   await page.getByRole("button", { name: exampleName }).click();
-  await answerAppDialog(page, projectName);
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  await skipTourIfPresent(page);
-  return projectIdFromUrl(page);
+  return finishProjectCreation(page, projectName);
 }
 
 // The whole tour card must sit inside the viewport on every stop —

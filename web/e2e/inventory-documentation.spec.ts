@@ -1,5 +1,5 @@
-import { onAppDialog, answerAppDialog, projectIdFromUrl } from "./helpers";
-import { expect, test } from "./fixtures";
+import { createNewProject, waitForStored } from "./helpers";
+import { expect, type Page, test } from "./fixtures";
 
 // Inventory → documentation tab: the "Description" tab shows the component's
 // `docs/<label>.md` (rendered Markdown) with a viewer/editor toggle, and
@@ -8,18 +8,8 @@ import { expect, test } from "./fixtures";
 // Editing happens in the app's Monaco editor, so this drives Monaco rather than
 // a textarea: no form value to read, content read off the rendered lines, and
 // typing through the keyboard into the focused editor.
-async function openInventory(page, name = "E2E inventory docs") {
-  await page.goto("/");
-  const create = page.getByRole("button", { name: "New project" }).first();
-  await expect(create).toBeVisible();
-  await create.click();
-  await answerAppDialog(page, name);
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.locator(".tour-root").getByRole("dialog");
-  await expect(tourDialog).toBeVisible();
-  await tourDialog.getByRole("button", { name: "Skip" }).click();
-  await expect(tourDialog).toBeHidden();
-  const id = projectIdFromUrl(page);
+async function openInventory(page: Page) {
+  const id = await createNewProject(page, "E2E inventory docs");
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
@@ -30,6 +20,10 @@ async function openInventory(page, name = "E2E inventory docs") {
   await modal.locator("#new-comp-name").fill("e2e-docs");
   await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
+  // Closing the modal precedes the save. A full navigation can cancel it.
+  await waitForStored(page, (files) =>
+    (files["main.hcl"] ?? "").includes('component "e2e-docs"'),
+  );
 
   await page.goto(`/projects/${id}/inventory`);
   // Systems open by default; the definition lives on the Components tab. Pick
@@ -40,7 +34,7 @@ async function openInventory(page, name = "E2E inventory docs") {
 }
 
 /** The doc editor: its Monaco host, and the rendered lines inside it. */
-function docEditor(page) {
+function docEditor(page: Page) {
   const host = page
     .getByTestId("inventory-doc-editor")
     .locator(".monaco-editor");

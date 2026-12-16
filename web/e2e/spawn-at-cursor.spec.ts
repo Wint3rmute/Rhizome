@@ -1,28 +1,9 @@
-import { onAppDialog, projectIdFromUrl } from "./helpers";
-import { expect, type Locator, type Page, test } from "./fixtures";
+import { openNewDiagram } from "./helpers";
+import { expect, type Locator, test } from "./fixtures";
 
 // Entities spawned by a keyboard shortcut land under the pointer, so a
 // keyboard-driven workflow never has to interleave mouse placement: the
 // pointer is aimed once, then every `C`/`N` drops an entity right there.
-
-async function openDiagram(page: Page) {
-  await page.goto("/");
-  const create = page.getByRole("button", { name: "New project" }).first();
-  await expect(create).toBeVisible();
-  await onAppDialog(page, "E2E spawn cursor");
-  await create.click();
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.locator(".tour-root").getByRole("dialog");
-  await expect(tourDialog).toBeVisible();
-  await tourDialog.getByRole("button", { name: "Skip" }).click();
-  await expect(tourDialog).toBeHidden();
-  const id = projectIdFromUrl(page);
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const canvas = page.getByTestId("diagram-canvas");
-  await expect(canvas).toBeVisible();
-  return canvas;
-}
 
 // A point in the lower-left quadrant of the canvas, as screen coordinates —
 // far from the viewport center, so "placed at the center" and "placed under
@@ -46,7 +27,7 @@ function expectNoteAnchor(
 }
 
 test("N spawns an annotation under the pointer", async ({ page }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E spawn cursor");
   const point = await offCenterPoint(canvas);
   await page.mouse.move(point.x, point.y);
   await page.keyboard.press("n");
@@ -59,7 +40,7 @@ test("N spawns an annotation under the pointer", async ({ page }) => {
 });
 
 test("C spawns a component centered under the pointer", async ({ page }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E spawn cursor");
   const point = await offCenterPoint(canvas);
   await page.mouse.move(point.x, point.y);
   await page.keyboard.press("c");
@@ -81,7 +62,7 @@ test("C spawns a component centered under the pointer", async ({ page }) => {
 test("pointer off the canvas falls back to the viewport center", async ({
   page,
 }) => {
-  const canvas = await openDiagram(page);
+  const canvas = await openNewDiagram(page, "E2E spawn cursor");
   const box = await canvas.boundingBox();
   if (!box) throw new Error("canvas has no bounding box");
   const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

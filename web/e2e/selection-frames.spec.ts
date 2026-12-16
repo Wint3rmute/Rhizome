@@ -97,6 +97,8 @@ test("under reduced motion the selection marks appear without animating", async 
 
   const canvas = page.getByTestId("diagram-canvas");
   const frames = canvas.getByTestId("diagram-selection-frame");
+  // Creation selects the node asynchronously after the modal closes.
+  await expect(frames).toHaveCount(2);
   const box = await canvas.boundingBox();
   if (!box) throw new Error("no canvas box");
   await page.mouse.click(box.x + 60, box.y + box.height - 60);

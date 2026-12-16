@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, waitForStored } from "./helpers";
 
 // Leaving Modeling for another page and coming back (navbar link or the
 // "Go to Modeling" palette row, both of which target the bare page) reopens
@@ -29,6 +29,10 @@ test("modeling remembers the last opened view across pages", async ({
   await createModal.locator("#new-comp-name").fill("e2e-second-view");
   await createModal.getByRole("button", { name: "Create definition" }).click();
   await expect(createModal).toBeHidden();
+  // Closing the modal precedes the save. A full navigation can cancel it.
+  await waitForStored(page, (files) =>
+    (files["main.hcl"] ?? "").includes('component "e2e-second-view"'),
+  );
   await page.goto(`/projects/${id}/inventory/e2e-second-view`);
   await expect(card(page, "e2e-second-view")).toHaveAttribute(
     "aria-pressed",
