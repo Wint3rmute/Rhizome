@@ -143,7 +143,7 @@
         aria-label={sidebarLabel}
         title={sidebarLabel}
         aria-expanded={sidebarOpen}
-        aria-controls={sidebarOpen ? "application-sidebar" : undefined}
+        aria-controls="application-sidebar"
         onclick={() => {
           closeMenu();
           toggleSidebar?.();
