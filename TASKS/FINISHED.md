@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Use Inter on generic buttons
+
+- Generic buttons, including modal actions, use Inter. Button heights, padding and font sizes stay unchanged. Model identifiers keep their monospace styling.
+- Updated the design system and visual baselines.
+
 ## Task — Choose a project's namespace when creating it
 
 - **New-project dialog (`DialogState.svelte.ts`, `components/DialogHost.svelte`):** `promptChoice` asks for a name plus one of the choices; the New project and New project from example dialogs show a Namespace selector in database mode when the account can create projects in more than one namespace.

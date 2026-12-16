@@ -736,9 +736,13 @@
         "displayName": "Body Small",
         "purpose": "Hints, timestamps, tooltips."
       },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Inter for action labels, including modal buttons."
+      },
       "label": {
         "displayName": "Label",
-        "purpose": "Mono: eyebrows, tags, status, table headers; buttons at 13px."
+        "purpose": "Mono: eyebrows, tags, status, table headers."
       },
       "label-sm": {
         "displayName": "Label Small",
@@ -905,7 +909,7 @@
       "refersTo": "button-primary",
       "description": "The one primary action per view: an accent-fill block.",
       "html": "<button class=\"ds-btn ds-btn-primary\">Create project</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-primary { background: var(--accent-fill); border-color: var(--accent-fill-edge); color: var(--on-accent); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-sans, Inter, system-ui, sans-serif); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-primary { background: var(--accent-fill); border-color: var(--accent-fill-edge); color: var(--on-accent); }"
     },
     {
       "name": "Default Button",
@@ -913,7 +917,7 @@
       "refersTo": "button",
       "description": "Secondary actions: a 1.5px ink outline that floods on hover.",
       "html": "<button class=\"ds-btn\">Cancel</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-sans, Inter, system-ui, sans-serif); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } }"
     },
     {
       "name": "Danger Button",
@@ -921,7 +925,7 @@
       "refersTo": "button-danger",
       "description": "Confirms a destruction, naming the object.",
       "html": "<button class=\"ds-btn ds-btn-danger\">Delete drone</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-danger { background: var(--error-solid); border-color: var(--error-solid); color: var(--on-status); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-sans, Inter, system-ui, sans-serif); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-danger { background: var(--error-solid); border-color: var(--error-solid); color: var(--on-status); }"
     },
     {
       "name": "Ghost Button",
@@ -929,7 +933,7 @@
       "refersTo": "button-ghost",
       "description": "Dense toolbars: no outline, hovers to sunken.",
       "html": "<button class=\"ds-btn ds-btn-ghost\">Duplicate</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-ghost { border-color: transparent; } .ds-btn-ghost:hover { background: var(--sunken); border-color: var(--sunken); color: var(--ink); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 0; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 13px; font-family: var(--font-sans, Inter, system-ui, sans-serif); font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; } .ds-btn:hover { background: var(--electric); border-color: var(--electric); color: var(--on-electric); } .ds-btn:active { translate: 1px 1px; } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } .ds-btn:active { translate: none; } } .ds-btn-ghost { border-color: transparent; } .ds-btn-ghost:hover { background: var(--sunken); border-color: var(--sunken); color: var(--ink); }"
     },
     {
       "name": "Status Block",
@@ -982,13 +986,13 @@
   ],
   "narrative": {
     "northStar": "The Engineering Instrument",
-    "overview": "Rhizome looks like a precision tool on an engineer's desk, not a marketing\nproduct. The chrome is greyscale and hairline-built. The user's model supplies\nthe colour, and colour otherwise only reports state. If a screen looks\ncolourful before a model is loaded, something is wrong. Information is dense\nbut calm: 14px body text, 28–36px controls, generous gutters between cards.\n\nTwo typefaces have clear jobs. Inter speaks: titles, sentences, inputs, and the\ndense workspace chrome (pane headers, trees, canvas toolbars). JetBrains Mono,\nuppercase and tracked, labels and acts, like annotation on an engineering\ndrawing. It is the voice of buttons, tags, status blocks and table headers.\nButtons and status are deliberately brutalist blocks: the loudest things on a\nquiet page, so the action and the verdict are found at a glance. Diagrams are\ndrawn like parts in a CAD tool.\n\nLight and dark are equals: each is tuned separately and neither is derived from\nthe other. The app follows the browser unless the user pins a theme. A third,\nopt-in theme, **Netrunner**, puts the same components on black machine\nhousing with acid lime and electric ultramarine. It is never chosen\nautomatically.",
+    "overview": "Rhizome looks like a precision tool on an engineer's desk, not a marketing\nproduct. The chrome is greyscale and hairline-built. The user's model supplies\nthe colour, and colour otherwise only reports state. If a screen looks\ncolourful before a model is loaded, something is wrong. Information is dense\nbut calm: 14px body text, 28–36px controls, generous gutters between cards.\n\nInter is the default for titles, sentences, inputs, buttons and workspace\nchrome (pane headers, trees, canvas toolbars). JetBrains Mono marks tags,\nstatus blocks, table headers and model identifiers.\nButtons and status are deliberately brutalist blocks: the loudest things on a\nquiet page, so the action and the verdict are found at a glance. Diagrams are\ndrawn like parts in a CAD tool.\n\nLight and dark are equals: each is tuned separately and neither is derived from\nthe other. The app follows the browser unless the user pins a theme. A third,\nopt-in theme, **Netrunner**, puts the same components on black machine\nhousing with acid lime and electric ultramarine. It is never chosen\nautomatically.",
     "keyCharacteristics": [
       "Greyscale chrome (`bg`, `surface`, `sunken`, `line`, `ink`, `muted`), with colour reserved for the model and for state.",
       "One `accent` signal per view.",
       "Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.",
       "Square corners everywhere.",
-      "Inter for language, JetBrains Mono for labels and actions.",
+      "Inter for language and actions, JetBrains Mono for labels.",
       "Solid status blocks with near-black text.",
       "CAD-style diagrams: model colour is only ever a 1px line.",
       "Quick, functional motion that stops entirely under reduced motion."
@@ -1016,7 +1020,7 @@
       },
       {
         "name": "The Two Voices Rule",
-        "body": "Inter speaks; mono labels and acts. Mono labels are nouns or states (\"Live\", \"System\", \"Not built\"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.",
+        "body": "Use Inter for actions and mono for labels. Mono labels are nouns or states (\"Live\", \"System\", \"Not built\"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.",
         "section": "typography"
       },
       {

@@ -76,6 +76,11 @@ typography:
     fontSize: "12px"
     fontWeight: 400
     lineHeight: "16px"
+  button:
+    fontFamily: "Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+    lineHeight: "16px"
   label:
     fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
     fontSize: "12px"
@@ -115,7 +120,7 @@ components:
   button:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    typography: "{typography.label}"
+    typography: "{typography.button}"
     rounded: "{rounded.none}"
     padding: "0 16px"
     height: "36px"
@@ -125,19 +130,23 @@ components:
   button-primary:
     backgroundColor: "{colors.accent-fill}"
     textColor: "{colors.on-accent}"
-    typography: "{typography.label}"
+    typography: "{typography.button}"
     rounded: "{rounded.none}"
     padding: "0 16px"
     height: "36px"
   button-danger:
     backgroundColor: "{colors.error-solid}"
     textColor: "{colors.on-status}"
+    typography: "{typography.button}"
     rounded: "{rounded.none}"
+    padding: "0 16px"
     height: "36px"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
+    typography: "{typography.button}"
     rounded: "{rounded.none}"
+    padding: "0 16px"
     height: "36px"
   button-ghost-hover:
     backgroundColor: "{colors.sunken}"
@@ -218,10 +227,9 @@ the colour, and colour otherwise only reports state. If a screen looks
 colourful before a model is loaded, something is wrong. Information is dense
 but calm: 14px body text, 28–36px controls, generous gutters between cards.
 
-Two typefaces have clear jobs. Inter speaks: titles, sentences, inputs, and the
-dense workspace chrome (pane headers, trees, canvas toolbars). JetBrains Mono,
-in sentence case, labels and acts, like annotation on an engineering
-drawing. It is the voice of buttons, tags, status blocks and table headers.
+Inter is the default for titles, sentences, inputs, buttons and workspace
+chrome (pane headers, trees, canvas toolbars). JetBrains Mono marks tags,
+status blocks, table headers and model identifiers.
 Buttons and status are deliberately brutalist blocks: the loudest things on a
 quiet page, so the action and the verdict are found at a glance. Diagrams are
 drawn like parts in a CAD tool.
@@ -237,7 +245,7 @@ automatically.
 - One `accent` signal per view.
 - Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.
 - Square corners everywhere.
-- Inter for language, JetBrains Mono for labels and actions.
+- Inter for language and actions, JetBrains Mono for labels.
 - Solid status blocks with near-black text.
 - CAD-style diagrams: model colour is only ever a 1px line.
 - Quick, functional motion that stops entirely under reduced motion.
@@ -298,15 +306,16 @@ A separate seven-colour palette belongs to the user's model.
 - **Title** (600, 20/28, −0.01em): card, modal and accordion titles.
 - **Title Small** (600, 15/22): panel and section headings inside the app.
 - **Body Large** (400, 17/28): card descriptions and landing copy, set in `muted`.
-- **Body** (400, 14/20): the UI default: menus, inputs, table cells, tree rows, navbar links. Not buttons.
+- **Body** (400, 14/20): the UI default: menus, inputs, table cells, tree rows, navbar links.
 - **Body Small** (400, 12/16): hints, timestamps, tooltips.
-- **Label** (Mono 500, 12/16): eyebrows, tags, status blocks, table headers. Buttons use it at 13px.
+- **Button** (Inter 500, 13/16): default action labels.
+- **Label** (Mono 500, 12/16): eyebrows, tags, status blocks, table headers.
 - **Label Small** (Mono 500, 11/14): canvas meta lines and small counts.
 - **Code** (Mono 13/20): the editor, logs, inline code at 0.875em.
 - **Code Small** (Mono 12/16): diagnostic codes, `file:line`, identifiers.
 
 ### Named Rules
-**The Two Voices Rule.** Inter speaks; mono labels and acts. Mono labels are nouns or states ("Live", "System", "Not built"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.
+**The Two Voices Rule.** Use Inter for actions and mono for labels. Mono labels are nouns or states ("Live", "System", "Not built"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.
 
 **The Identifier Rule.** Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, in their original case wherever they appear.
 
@@ -344,7 +353,7 @@ Square by default. Every container, control, label, tag, status block, checkbox,
 
 ### Buttons
 Brutalist blocks that you find at a glance.
-- **Shape:** square (0), 36px tall, 16px inline padding, mono label at 13px/500, with an optional Lucide icon (stroke 2.5) before it.
+- **Shape:** square (0), 36px tall, 16px inline padding, Inter label at 13px/500, with an optional Lucide icon (stroke 2.5) before it.
 - **Default:** transparent with a 1.5px `ink` outline and `ink` text, for secondary actions (Cancel, Duplicate).
 - **Primary:** an `accent-fill` block with `on-accent` text, one per view (Create project).
 - **Inverse:** an `inverse` block, for strong neutral emphasis where a second primary would be wrong. It hovers to `accent-fill`.
