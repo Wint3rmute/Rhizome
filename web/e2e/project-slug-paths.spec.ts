@@ -32,7 +32,7 @@ test("a new project is addressed by the slug of its name", async ({ page }) => {
   await expect(page.getByText("Drone System")).toBeVisible();
 });
 
-test("a guest can edit a new project without reloading the list", async ({
+test("a guest opens project settings after entering the project", async ({
   page,
 }) => {
   await createNewProject(page, "Drone System");
@@ -40,12 +40,19 @@ test("a guest can edit a new project without reloading the list", async ({
 
   await page.getByRole("link", { name: "All projects", exact: true }).click();
   const card = page.getByRole("listitem").filter({ hasText: "Drone System" });
-  await card.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(card.getByRole("link", { name: "Edit" })).toHaveCount(0);
+  await expect(
+    card.getByRole("button", { name: /^(Rename|Delete)$/ }),
+  ).toHaveCount(0);
+  await card.getByRole("button", { name: /Drone System/i }).click();
+  await page
+    .getByRole("link", { name: "Project settings", exact: true })
+    .click();
   await expect(page).toHaveURL(
     new RegExp(`/projects/${GUEST}/drone-system/settings$`),
   );
 
-  // The navbar opens the same settings as the card's Edit link.
+  // The navbar opens the same settings as the Overview link.
   const destination = page.url();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   const settings = page.getByRole("link", { name: "Settings", exact: true });
@@ -66,7 +73,7 @@ test("clicking the padding of a project card opens the project", async ({
 
   const card = page.getByRole("listitem").filter({ hasText: "Updated" });
   await expect(card).toBeVisible();
-  // The card must leave its namespace link and management controls clickable.
+  // The card must leave its namespace link and project name clickable.
   for (const control of await card.locator("a, button").all()) {
     await control.click({ trial: true });
   }
@@ -94,7 +101,9 @@ test("creating a second project with the same slug is refused", async ({
   // list holds just the one project.
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/projects");
-  await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(1);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Updated" }),
+  ).toHaveCount(1);
   // The card still offers the original project (the toast quotes the refused
   // name too, so target the card's own button).
   await expect(
@@ -109,19 +118,12 @@ test("renaming a project re-addresses it", async ({ page }) => {
   await expect(page).toHaveURL(at("old-name"));
   await skipTour(page);
 
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Rename project" }).click();
   await answerAppDialog(page, "Drone System");
-  await expect(
-    page.getByRole("button", { name: /drone[ -]system/i }),
-  ).toBeVisible();
-
-  // The address follows the name — opening the renamed project lands on the
-  // new slug…
-  await page.getByRole("button", { name: /Drone System/ }).click();
   await expect(page).toHaveURL(at("drone-system"));
 
-  // …and the project's files moved with it rather than being orphaned under
+  // The project's files moved with it rather than being orphaned under
   // the old address.
   await page.goto(`/projects/${projectIdFromUrl(page)}/code`);
   await expect(page.getByText("main.hcl").first()).toBeVisible();

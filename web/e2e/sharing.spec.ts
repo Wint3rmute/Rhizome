@@ -76,12 +76,14 @@ test("a private project opens only to its members, and follows a rename", async 
     grace.getByTestId("lock-badge").getByRole("button", { name: "View only" }),
   ).toBeVisible();
 
+  await expect(
+    grace.getByRole("button", { name: /^(Rename|Delete) project$/ }),
+  ).toHaveCount(0);
   // Ada renames it: the old address leads to the new one.
-  await page.goto("/projects");
-  const row = page.locator("li").filter({ hasText: "Drone" });
-  await row.getByRole("button", { name: "Rename" }).click();
+  await page.goto("/projects/ada/drone/overview");
+  await page.getByRole("button", { name: "Rename project" }).click();
   await answerAppDialog(page, "Quad");
-  await expect(page.getByText("Quad")).toBeVisible();
+  await expect(page).toHaveURL(/\/projects\/ada\/quad\/overview$/);
 
   await grace.goto("/projects/ada/drone/overview");
   await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);

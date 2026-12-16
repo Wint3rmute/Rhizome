@@ -5,6 +5,7 @@ import {
   createProjectWithFiles,
   createProjectWithMainFile,
   projectStore,
+  refreshCurrentProject,
 } from "../ProjectState.svelte";
 import { pendTourStart } from "../tour/tourRequest.svelte";
 import { toastState } from "../ToastState.svelte";
@@ -162,28 +163,38 @@ export async function exportProject(projectId: string): Promise<void> {
 /**
  * Asks for a new name and renames `project`. Renaming re-derives the
  * address, so it can collide exactly like a create does, and the project
- * keeps its old address when it does. Returns whether anything changed.
+ * keeps its old address when it does.
  */
-export async function promptRenameProject(project: Project): Promise<boolean> {
+export async function promptRenameProject(project: Project): Promise<void> {
   const name = await dialogState.prompt({
     title: "Rename project",
     label: "New name",
     initial: project.name,
     confirmLabel: "Rename",
   });
-  if (!name || name === project.name) return false;
-  return (
-    (await tryProjectChange(() =>
-      projectStore.renameProject(project.id, name),
-    )) !== null
+  if (!name || name === project.name) return;
+  const renamed = await tryProjectChange(() =>
+    projectStore.renameProject(project.id, name),
   );
+  if (!renamed) return;
+  if (renamed.id === project.id) {
+    await refreshCurrentProject();
+  } else {
+    await goto(
+      resolve(
+        "/projects/[namespace]/[project]/overview",
+        projectParams(renamed.id),
+      ),
+      { replace: true },
+    );
+  }
 }
 
 /**
  * Asks before deleting `project`, then deletes it: to the trash in database
- * mode, for good elsewhere. Returns whether it was deleted.
+ * mode, for good elsewhere.
  */
-export async function confirmDeleteProject(project: Project): Promise<boolean> {
+export async function confirmDeleteProject(project: Project): Promise<void> {
   const hasTrash = currentInstance()?.mode === "database";
   const confirmed = await dialogState.confirm({
     title: "Delete project",
@@ -193,7 +204,15 @@ export async function confirmDeleteProject(project: Project): Promise<boolean> {
     confirmLabel: "Delete project",
     danger: true,
   });
-  if (!confirmed) return false;
-  await projectStore.deleteProject(project.id);
-  return true;
+  if (!confirmed) return;
+  try {
+    await projectStore.deleteProject(project.id);
+  } catch (error) {
+    toastState.show(
+      error instanceof Error ? error.message : String(error),
+      "error",
+    );
+    return;
+  }
+  await goto(resolve("/projects"), { replace: true });
 }
