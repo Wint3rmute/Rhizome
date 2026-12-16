@@ -1,6 +1,5 @@
 <script lang="ts">
-  import PageTrail from "../PageTrail.svelte";
-  import { resolve } from "$app/paths";
+  import SectionPage from "../SectionPage.svelte";
   import { toastState } from "../../ToastState.svelte";
   import { getAccount } from "../../account/accountState.svelte";
   import type { Account } from "../../account/account";
@@ -66,43 +65,36 @@
   }
 </script>
 
-<div class="flex-1 h-full w-full bg-base-100 overflow-y-auto">
-  <div
-    class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
-    data-testid="instance-settings-page"
-  >
-    <PageTrail
-      href={resolve("/admin")}
-      parent="Admin area"
-      current="Instance settings"
-    />
-    <h1 class="text-2xl font-semibold text-base-content">Instance settings</h1>
-    {#if viewer?.isAdmin !== true}
-      <div role="alert" class="alert">Only admins can change the settings.</div>
-    {:else if current === null}
-      <p class="text-base-content/60">Loading…</p>
-    {:else}
-      <div class="card bg-base-200 p-4">
-        <label class="flex items-start gap-4 cursor-pointer">
-          <div class="flex-1">
-            <span class="font-semibold">Embed links</span>
-            <p class="text-sm text-base-content/70 mt-1">
-              Editors can make links that show one view of a project to anyone
-              who has them, for example in an iframe on a Confluence page. Off,
-              every embed link stops working and no new ones can be made; turned
-              on again, they work again.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            class="toggle toggle-primary mt-1"
-            checked={current.embedLinks}
-            disabled={busy}
-            aria-label="Embed links"
-            onchange={(event) => setEmbedLinks(event.currentTarget.checked)}
-          />
-        </label>
-      </div>
-    {/if}
-  </div>
-</div>
+<SectionPage
+  section="Administration"
+  title="Instance settings"
+  testid="instance-settings-page"
+>
+  {#if viewer?.isAdmin !== true}
+    <div role="alert" class="alert">Only admins can change the settings.</div>
+  {:else if current === null}
+    <p class="text-base-content/60">Loading…</p>
+  {:else}
+    <div class="card bg-base-200 p-4">
+      <label class="flex items-start gap-4 cursor-pointer">
+        <div class="flex-1">
+          <span class="font-semibold">Embed links</span>
+          <p class="text-sm text-base-content/70 mt-1">
+            Editors can make links that show one view of a project to anyone who
+            has them, for example in an iframe on a Confluence page. Off, every
+            embed link stops working and no new ones can be made; turned on
+            again, they work again.
+          </p>
+        </div>
+        <input
+          type="checkbox"
+          class="toggle toggle-primary mt-1"
+          checked={current.embedLinks}
+          disabled={busy}
+          aria-label="Embed links"
+          onchange={(event) => setEmbedLinks(event.currentTarget.checked)}
+        />
+      </label>
+    </div>
+  {/if}
+</SectionPage>

@@ -493,8 +493,9 @@ highlights the current destination and can be toggled from the navbar.
 On desktop it starts open outside projects and closes on entering a project.
 Switching project tabs preserves the toggle. Below 64rem it opens over the
 page and closes on navigation, Escape or a click on the backdrop.
-Project navigation stays in the navbar. Nested account pages link back to
-their parent through breadcrumbs.
+Project navigation stays in the navbar. Account and administration pages share a
+section label, title and content width. The Administration label on detail
+pages links back to Admin area.
 
 **Accounts** (database mode, proposal 0007; `account/`). When
 `/api/instance` lists the `accounts` feature, the app reads `GET /api/me` at
