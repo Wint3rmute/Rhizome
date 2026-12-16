@@ -141,6 +141,14 @@
   );
 </script>
 
+{#snippet activity()}
+  {#if hasAccounts()}
+    <div class="lg:col-span-12">
+      <ActivityFeed {projectId} refreshKey={projectModel.output} />
+    </div>
+  {/if}
+{/snippet}
+
 <div class="flex min-h-0 w-full flex-1 flex-col bg-base-200">
   <div class="flex-1 overflow-y-auto">
     <div
@@ -161,6 +169,7 @@
             {/if}
           </EmptyState>
         </div>
+        {@render activity()}
       {:else}
         <!-- ── Project header ── -->
         {#if title}
@@ -203,9 +212,11 @@
             <ViewGallery {projectId} {views} loaded={viewsLoaded} />
           </div>
 
+          {@render activity()}
+
           <!-- ── What it is made of ── -->
           <section
-            class="card flex h-[34rem] flex-col overflow-hidden lg:col-span-4"
+            class="card flex h-[34rem] flex-col overflow-hidden lg:col-span-4 lg:col-start-9 lg:row-start-1"
             aria-labelledby="overview-components-title"
           >
             <PanelHeader title="Components" id="overview-components-title">
@@ -253,12 +264,6 @@
             />
           </div>
         </div>
-      {/if}
-
-      <!-- ── What happened to it ── -->
-      {#if hasAccounts()}
-        <!-- Database mode keeps every change; the feed reloads after each. -->
-        <ActivityFeed {projectId} refreshKey={projectModel.output} />
       {/if}
 
       <!-- ── Take it with you ── -->

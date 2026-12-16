@@ -49,6 +49,14 @@ test("creating a project from an example is one save", async ({ page }) => {
   const feed = page.getByTestId("activity-feed");
   await expect(feed).toContainText("created the project");
   await expect(feed).not.toContainText("saves");
+
+  const gallery = await page.getByTestId("overview-gallery").boundingBox();
+  const activity = await feed.boundingBox();
+  const completion = await page.locator("#completion-title").boundingBox();
+  if (!gallery || !activity || !completion)
+    throw new Error("Missing overview panels");
+  expect(activity.y).toBeGreaterThanOrEqual(gallery.y + gallery.height);
+  expect(completion.y).toBeGreaterThan(activity.y);
 });
 
 test("Overview shows who changed a project, and admins read the audit trail", async ({
