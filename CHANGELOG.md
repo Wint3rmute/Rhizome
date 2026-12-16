@@ -29,6 +29,7 @@
 
 ### Fix
 
+- **web**: show Edit on new projects without a refresh
 - **web**: open projects by clicking anywhere on the card
 - **web**: use Inter for generic button labels
 - **cli**: restore shell access to Rhizome on Fly.io
