@@ -400,6 +400,9 @@ pub(crate) fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
     let mut project = Map::new();
     project.insert("id".to_owned(), json!(summary.address.to_string()));
     project.insert("namespace".to_owned(), json!(summary.address.namespace));
+    if let Some(name) = &summary.namespace_display_name {
+        project.insert("namespaceDisplayName".to_owned(), json!(name));
+    }
     project.insert("slug".to_owned(), json!(summary.address.slug));
     project.insert("name".to_owned(), json!(summary.name));
     project.insert("createdAt".to_owned(), json!(summary.created_at));
@@ -2670,10 +2673,8 @@ mod tests {
             )
             .await;
         assert_eq!(added.status(), StatusCode::OK);
-        assert_eq!(
-            body_json(added).await["members"].as_array().unwrap().len(),
-            2
-        );
+        let added = body_json(added).await;
+        assert_eq!(added["members"].as_array().unwrap().len(), 2);
 
         // Group owners create the group's projects; members edit them.
         let rover = "/api/projects/crew/rover";
@@ -2681,6 +2682,8 @@ mod tests {
             .send("PUT", &format!("{rover}/files"), Some(&empty_project()))
             .await;
         assert_eq!(saved.status(), StatusCode::OK);
+        let listed = body_json(bob.send("GET", "/api/projects?namespace=crew", None).await).await;
+        assert_eq!(listed["projects"][0]["namespaceDisplayName"], "The Crew");
         alice.send("POST", &format!("{rover}/release"), None).await;
         let refused = bob
             .send(

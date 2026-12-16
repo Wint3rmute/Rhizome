@@ -90,6 +90,8 @@ impl fmt::Display for ProjectAddress {
 /// One project as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSummary {
+    /// User or group display name supplied by database project listings.
+    pub namespace_display_name: Option<String>,
     /// Where the project lives.
     pub address: ProjectAddress,
     /// Its display name.
@@ -771,6 +773,7 @@ where
 fn summary_of(meta: storage::ProjectMeta) -> ProjectSummary {
     ProjectSummary {
         address: ProjectAddress::local(meta.slug),
+        namespace_display_name: None,
         name: meta.name,
         created_at: meta.created_at,
         updated_at: meta.updated_at,

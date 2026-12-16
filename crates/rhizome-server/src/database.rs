@@ -109,6 +109,7 @@ impl ProjectRow {
     fn summary(&self, role: Role) -> ProjectSummary {
         ProjectSummary {
             address: self.address(),
+            namespace_display_name: None,
             name: self.name.clone(),
             created_at: self.created_at.clone(),
             updated_at: self.updated_at.clone(),
@@ -860,17 +861,31 @@ impl Store for DatabaseStore {
 
     async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
         let context = self.context(viewer).await?;
-        let rows = sqlx::query_as!(
-            ProjectRow,
-            "SELECT id, namespace, slug, name, head_revision, created_at, updated_at, deleted_at,
-                    visibility
-             FROM projects WHERE deleted_at IS NULL ORDER BY namespace, slug",
+        let rows = sqlx::query!(
+            r#"SELECT p.id, p.namespace, p.slug, p.name, p.created_at, p.updated_at, p.visibility,
+                      COALESCE(u.display_name, g.display_name) AS "namespace_display_name?"
+               FROM projects p
+               LEFT JOIN users u ON u.handle = p.namespace
+               LEFT JOIN groups g ON g.handle = p.namespace
+               WHERE p.deleted_at IS NULL ORDER BY p.namespace, p.slug"#,
         )
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
-            .iter()
-            .filter_map(|row| Some(row.summary(row.role(&context)?)))
+            .into_iter()
+            .filter_map(|row| {
+                let visibility = Visibility::parse(&row.visibility).unwrap_or(Visibility::Private);
+                let role = context.role(row.id, &row.namespace, visibility)?;
+                Some(ProjectSummary {
+                    address: ProjectAddress::new(&row.namespace, &row.slug),
+                    namespace_display_name: row.namespace_display_name,
+                    name: row.name,
+                    created_at: row.created_at,
+                    updated_at: row.updated_at,
+                    visibility,
+                    role,
+                })
+            })
             .collect())
     }
 
@@ -1132,6 +1147,7 @@ impl Store for DatabaseStore {
         moved.map_err(io)?;
         Ok(ProjectSummary {
             address: target,
+            namespace_display_name: None,
             name: new_slug,
             created_at: row.created_at.clone(),
             updated_at: now,

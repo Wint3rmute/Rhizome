@@ -380,7 +380,7 @@ export class ServerProjectStore implements ProjectStore {
   async listProjects(): Promise<Project[]> {
     const projects = new Map(await this.loadList());
     for (const project of this.local.values())
-      projects.set(project.id, project);
+      projects.set(project.id, { ...projects.get(project.id), ...project });
     return [...projects.values()];
   }
 
@@ -405,14 +405,20 @@ export class ServerProjectStore implements ProjectStore {
     return Promise.resolve();
   }
 
-  invalidate(): void {
+  // Database listings supply the namespace display name that a first save
+  // or rename does not return. Refresh the list without dropping open files.
+  private invalidateList(): void {
     this.list = null;
     this.pendingList = null;
+    this.epoch += 1;
+  }
+
+  invalidate(): void {
+    this.invalidateList();
     for (const id of [...this.loaded.keys()]) {
       if (!this.unsaved.has(id)) this.loaded.delete(id);
     }
     this.pendingLoads.clear();
-    this.epoch += 1;
   }
 
   // ── Saving ───────────────────────────────────────────────────────────────
@@ -519,13 +525,14 @@ export class ServerProjectStore implements ProjectStore {
           throw error;
         }
         next.stored = files;
-        this.unsaved.delete(projectId);
+        if (this.unsaved.delete(projectId) && this.ownsCreated)
+          this.invalidateList();
       }
       const project = data.projects.find((p) => p.id === projectId);
       if (project !== undefined) {
         if (this.local.has(projectId)) this.local.set(projectId, project);
         if (this.list?.has(projectId) === true) {
-          this.list.set(projectId, project);
+          this.list.set(projectId, { ...this.list.get(projectId), ...project });
         }
       }
       return value;
@@ -614,6 +621,7 @@ export class ServerProjectStore implements ProjectStore {
           ? await this.renameOnServer(id, name, slug)
           : await this.renameUnsaved(unsaved, name, slug);
       this.moveCaches(id, renamed);
+      if (unsaved === undefined && this.ownsCreated) this.invalidateList();
       return renamed;
     });
   }

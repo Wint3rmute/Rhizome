@@ -21,12 +21,21 @@ const rows = (projects: Project[] = []) =>
 describe("projectListItems", () => {
   it("distinguishes same-named projects by namespace", () => {
     expect(
-      rows([project("anne/drone", "Drone"), project("bob/drone", "Drone")]).map(
-        (i) => i.label,
-      ),
+      rows([
+        {
+          ...project("anne/drone", "Drone"),
+          namespaceDisplayName: "Anne Lovelace",
+        },
+        {
+          ...project("flyers/drone", "Drone"),
+          namespaceDisplayName: "Flight Team",
+        },
+        project("local/drone", "Drone"),
+      ]).map((i) => i.label),
     ).toEqual([
-      "Open Project: anne / Drone",
-      "Open Project: bob / Drone",
+      "Open Project: Anne Lovelace / Drone",
+      "Open Project: Flight Team / Drone",
+      "Open Project: local / Drone",
       "Create new empty project",
       "Create project from example",
       "Cycle theme",
