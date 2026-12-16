@@ -462,7 +462,7 @@ jobs:
           # Publishing locks the release and its assets.
           gh release edit "$GITHUB_REF_NAME" --draft=false
 
-  deploy:
+  deploy-fly-io:
     # Only the default branch deploys: feature-branch builds are pushed for
     # inspection but must never reach production.
     if: github.ref == 'refs/heads/main'
