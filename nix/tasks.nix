@@ -171,7 +171,8 @@ let
     "video-frames" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-frames-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-renders" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
-    dev = [ nodejs coreutils bash ];
+    dev = taskInputs.serve ++ [ nodejs ];
+    dev-web = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
     serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
   };
@@ -791,10 +792,20 @@ let
       name = "dev";
       runtimeInputs = taskInputs.dev;
       text = ''
-        set -euo pipefail
-        cd web || exit 1
-        ${pkgs.nodejs}/bin/npm ci
-        exec ${pkgs.nodejs}/bin/npm run dev
+        export DEV_WEB="${dev-web}/bin/dev-web"
+      '' + builtins.readFile ./dev.sh;
+    };
+
+    dev-web = write {
+      name = "dev-web";
+      runtimeInputs = taskInputs.dev-web;
+      text = ''
+        cd web
+        npm ci
+        if [[ ! -v RHIZOME_DEV_API ]]; then
+          exec npm run dev -- --host
+        fi
+        exec npm run dev
       '';
     };
 
