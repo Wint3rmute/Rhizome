@@ -62,7 +62,7 @@
         }}
         data-testid="app-dialog-input"
       />
-      {#if request?.kind === "choice-prompt" && request.choices.length > 1}
+      {#if request?.kind === "choice-prompt" && request.choices.length > 0}
         <div class="mt-3">
           <FieldLabel for="app-dialog-choice">{request.choiceLabel}</FieldLabel>
           <select

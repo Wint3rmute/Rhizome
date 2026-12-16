@@ -87,6 +87,21 @@ test("a private project opens only to its members, and follows a rename", async 
   await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
 });
 
+test("a new project shows the personal namespace even without groups", async ({
+  page,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  const dialog = page.getByTestId("app-dialog");
+  const picker = dialog.getByLabel("Namespace");
+  await expect(picker).toBeVisible();
+  await expect(picker.locator("option")).toHaveText(["@ada (your namespace)"]);
+  await expect(picker).toHaveValue("ada");
+  await answerAppDialog(page, "Probe");
+  await expect(page).toHaveURL(/\/projects\/ada\/probe\/overview$/);
+});
+
 test("a new project can start in a group its owner belongs to", async ({
   page,
   rhizome,

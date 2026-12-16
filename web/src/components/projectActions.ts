@@ -67,9 +67,8 @@ interface NewProjectRequest {
   namespace?: string;
 }
 
-// The new-project dialog: a name and, when the account may create in more
-// than one namespace (database mode: its own username and the groups it
-// owns), the namespace the project starts in.
+// In database mode, show the account's own namespace first, followed by
+// any groups it owns.
 async function promptNewProject(options: {
   title: string;
   initial: string;
