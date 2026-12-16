@@ -42,7 +42,10 @@
       hidden
       checked={!desktop.current && sidebarOpen}
     />
-    <div class="drawer-side h-full max-lg:absolute" inert={!sidebarOpen}>
+    <div
+      class="drawer-side h-full max-lg:absolute transition-none *:transition-none"
+      inert={!sidebarOpen}
+    >
       {#if !desktop.current}
         <button
           type="button"
