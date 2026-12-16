@@ -32,6 +32,7 @@
 
 ### Fix
 
+- **web**: show “No projects yet” to personal namespace owners and admins
 - **web**: show the namespace when creating a project without groups
 - **web**: use user and group display names in Command-K project paths
 - **web**: show full project paths in Command-K
