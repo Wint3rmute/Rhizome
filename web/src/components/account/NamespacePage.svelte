@@ -5,6 +5,8 @@
   import { confirmDeleteProject, promptRenameProject } from "../projectActions";
   import { builtin } from "../../iconHelper";
   import { toastState } from "../../ToastState.svelte";
+  import type { Account } from "../../account/account";
+  import { getAccount } from "../../account/accountState.svelte";
   import { SharingClient, type Handle } from "../../account/sharing";
   import type { Project } from "../../vfs/types";
 
@@ -13,6 +15,8 @@
   // its members are managed.
   interface Props {
     namespace: string;
+    /** Who is looking. Absent: the signed-in account. */
+    me?: Account | null;
     /** Talks to the server; a fresh client by default. */
     client?: SharingClient;
     /** What the handle names. Absent: read from the server. */
@@ -23,17 +27,24 @@
 
   let {
     namespace,
+    me = undefined,
     client = new SharingClient(),
     owner = undefined,
     projects = null,
   }: Props = $props();
 
+  let viewer = $derived(me === undefined ? getAccount() : me);
   // svelte-ignore state_referenced_locally
   let localOwner = $state<Handle | null>(owner ?? null);
   // svelte-ignore state_referenced_locally
   let localProjects = $state<Project[]>(projects ?? []);
   // svelte-ignore state_referenced_locally
   let loading = $state(owner === undefined);
+
+  let canSeeAll = $derived(
+    viewer?.isAdmin ||
+      (localOwner?.kind === "user" && viewer?.handle === localOwner.handle),
+  );
 
   async function load(): Promise<void> {
     try {
@@ -115,7 +126,11 @@
       </div>
       {#if localProjects.length === 0}
         <p class="text-base-content/60" data-testid="namespace-empty">
-          No projects you can see.
+          {#if canSeeAll}
+            No projects yet.
+          {:else}
+            No projects you can see.
+          {/if}
         </p>
       {:else}
         <ProjectList

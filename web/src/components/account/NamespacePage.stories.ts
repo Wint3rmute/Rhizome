@@ -104,3 +104,43 @@ export const Unknown: Story = {
     ).toBeInTheDocument();
   },
 };
+
+export const EmptyPersonal: Story = {
+  tags: ["no-vrt"],
+  args: { namespace: "ada", owner: { ...ada, kind: "user" }, me: ada },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("No projects yet."),
+    ).toBeInTheDocument();
+  },
+};
+
+const emptyGroup = {
+  namespace: "drone-team",
+  owner: {
+    kind: "group",
+    handle: "drone-team",
+    displayName: "Drone team",
+    deactivated: false,
+  },
+} as const;
+
+export const EmptyGroupAsAdmin: Story = {
+  tags: ["no-vrt"],
+  args: { ...emptyGroup, me: { ...ada, isAdmin: true } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("No projects yet."),
+    ).toBeInTheDocument();
+  },
+};
+
+export const EmptyGroupAsViewer: Story = {
+  tags: ["no-vrt"],
+  args: { ...emptyGroup, me: ada },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("No projects you can see."),
+    ).toBeInTheDocument();
+  },
+};
