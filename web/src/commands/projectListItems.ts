@@ -1,7 +1,4 @@
-// The palette's rows for the site root and the projects list, where no
-// project is open: open any project, or start a new one. Built here and
-// *acted* by the host (see ./ProjectListPaletteHost.svelte), like the
-// project palette's rows.
+// Commands available anywhere outside a project.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { cycleThemeItem } from "./actionItems";
 import { resolveIcon } from "../iconHelper";

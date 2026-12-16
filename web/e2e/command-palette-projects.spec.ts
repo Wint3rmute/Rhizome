@@ -15,7 +15,8 @@ test("desktop search opens the projects palette outside a project", async ({
   await button.click();
   const palette = page.getByTestId(PALETTE);
   await expect(palette).toContainText("Create new empty project");
-  await page.keyboard.press("Escape");
+  // The keyboard and navbar control the same dialog.
+  await page.keyboard.press("Control+k");
   await expect(palette).toBeHidden();
   await page.setViewportSize({ width: 1023, height: 768 });
   await expect(button).toBeHidden();

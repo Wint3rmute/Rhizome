@@ -12,14 +12,9 @@ import { openProjectFs } from "../vfs/fs";
 import { projectSlug } from "../vfs/slug";
 import { localProjectId } from "../vfs/projectId";
 import { requestPalette } from "./paletteRequest.svelte";
-import PaletteHost from "./PaletteHost.svelte";
+import ProjectPalette from "./ProjectPalette.svelte";
 
-// The host is the only place the two palettes are wired to a real project,
-// a real URL and the keyboard — so these stories drive the real host rather
-// than the shell's fixtures. The listing it offers is the project's actual
-// files, which is the part worth pinning: a file created on the Code page
-// must be switchable to on the next keystroke.
-//
+// Exercise the shared host with real project commands and files.
 // Seeding is lazy and idempotent because top-level await in a story file
 // races the vitest-addon's test registration (see Explore.stories.ts).
 
@@ -86,12 +81,12 @@ async function ensureHostProject(): Promise<void> {
 
 const meta = {
   title: "Commands/PaletteHost",
-  component: PaletteHost,
+  component: ProjectPalette,
   parameters: { layout: "fullscreen" },
   args: { projectId: HOST_PROJECT_ID },
   beforeEach: [ensureHostProject],
   afterEach: [clearCurrentProject],
-} satisfies Meta<typeof PaletteHost>;
+} satisfies Meta<typeof ProjectPalette>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
