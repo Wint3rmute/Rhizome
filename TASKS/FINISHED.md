@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Show full project paths in Command-K
+
+- On the home and projects pages, Open Project shows the namespace and display name so users can distinguish `anne / Drone` from `bob / Drone`.
+- Vitest covers duplicate names across namespaces. Playwright selects the full label and checks the destination on both pages.
+
 ## Task — Show Edit immediately after creating a project
 
 - New database projects now have the same owner role and public visibility in the local project list as they do after a refresh. Folder projects keep their existing controls.

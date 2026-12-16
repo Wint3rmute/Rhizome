@@ -19,12 +19,14 @@ const rows = (projects: Project[] = []) =>
   });
 
 describe("projectListItems", () => {
-  it("offers one open row per project, then the two creation rows", () => {
+  it("distinguishes same-named projects by namespace", () => {
     expect(
-      rows([project("a", "Alpha"), project("b", "Beta")]).map((i) => i.label),
+      rows([project("anne/drone", "Drone"), project("bob/drone", "Drone")]).map(
+        (i) => i.label,
+      ),
     ).toEqual([
-      "Open Project: Alpha",
-      "Open Project: Beta",
+      "Open Project: anne / Drone",
+      "Open Project: bob / Drone",
       "Create new empty project",
       "Create project from example",
       "Cycle theme",
