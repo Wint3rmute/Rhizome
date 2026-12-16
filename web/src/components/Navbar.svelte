@@ -89,6 +89,8 @@
         })),
   );
 
+  const overview = $derived(navLinks.find((link) => link.id === "overview"));
+
   // The current page is `ink` on `sunken` (Navbar README). Modeling and
   // Inventory carry the open view / entity after their base path.
   function isCurrent(href: string): boolean {
@@ -168,10 +170,16 @@
           <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
           {#if !activeProjectId}Rhizome{/if}
         </a>
-        {#if activeProject}
-          <span class="nav-project" data-testid="navbar-project">
+        {#if activeProject && overview}
+          <a
+            href={overview.href}
+            class="nav-project"
+            data-testid="navbar-project"
+            title="Project overview"
+            onclick={closeMenu}
+          >
             <span class="truncate">{activeProject.name}</span>
-          </span>
+          </a>
         {/if}
       </div>
 

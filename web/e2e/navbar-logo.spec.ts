@@ -48,6 +48,11 @@ test("inside a project the wordmark gives way to the project name", async ({
   expect(projectBox.x - (logoBox.x + logoBox.width)).toBeLessThan(16);
   expect(projectBox.x + projectBox.width).toBeLessThanOrEqual(overviewBox.x);
 
+  await header.getByRole("link", { name: "Code", exact: true }).click();
+  await expect(page).toHaveURL(/\/code$/);
+  await header.getByRole("link", { name: "brand-swap" }).click();
+  await expect(page).toHaveURL(/\/brand-swap\/overview$/);
+
   // Back at home, the full lockup returns.
   await brand.click();
   await expect(page).toHaveURL(new URL("/", page.url()).href);

@@ -1480,7 +1480,7 @@ body.pane-dragging * {
     }
     /* Inside a project the brand's wordmark is replaced by the project
        name: same face and weight as the wordmark, set right after the
-       mark. It is the lock-details dropdown trigger, so it is a full-height
+       mark. It links to the project overview in a full-height
        cell like the workspace links, and truncates before it can crowd
        them out. */
     .nav-project {
@@ -1529,6 +1529,10 @@ body.pane-dragging * {
       background-color: var(--sunken);
       font-weight: 500;
     }
+    .nav-project:hover {
+      text-decoration: underline;
+    }
+    .nav-project:focus-visible,
     .nav-link:focus-visible,
     .nav-brand:focus-visible {
       outline: 2px solid var(--accent);
