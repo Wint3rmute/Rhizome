@@ -300,7 +300,7 @@ test("the navbar opens the palette only once, even after resuming the project", 
   await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
   await page.getByRole("button", { name: "Open the go-to palette" }).click();
   await expect(page.getByTestId(PALETTE)).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/`));
 

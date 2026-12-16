@@ -19,7 +19,7 @@
   import { trackedFetch } from "../../../../netActivity";
   import { toastState } from "../../../../ToastState.svelte";
   import ProjectTour from "../../../../tour/ProjectTour.svelte";
-  import PaletteHost from "../../../../commands/PaletteHost.svelte";
+  import ProjectPalette from "../../../../commands/ProjectPalette.svelte";
   import {
     formatPageTitle,
     pageLabelForPath,
@@ -243,7 +243,7 @@
          project layout is also what confines the palettes to a project being
          open, with no check of its own. -->
       {#if !isEmbed}
-        <PaletteHost projectId={data.projectId} />
+        <ProjectPalette projectId={data.projectId} />
       {/if}
     </ProjectModelProvider>
   {/key}

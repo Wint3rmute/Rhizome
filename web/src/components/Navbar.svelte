@@ -62,12 +62,10 @@
     isOpen = $bindable(false),
     sidebarOpen = false,
     toggleSidebar,
-    openProjectsPalette,
     account = undefined,
   }: {
     sidebarOpen?: boolean;
     toggleSidebar?: () => void;
-    openProjectsPalette?: () => void;
     isOpen?: boolean;
     account?: Account | null;
   } = $props();
@@ -208,10 +206,7 @@
     <div class="ml-auto flex items-stretch shrink-0">
       <div class="hidden lg:flex items-stretch">
         <button
-          onclick={() =>
-            activeProject
-              ? requestPalette(activeProject.id)
-              : openProjectsPalette?.()}
+          onclick={() => requestPalette(activeProject?.id ?? null)}
           class="nav-cell-btn px-3"
           title={activeProject
             ? `Go to file or command (${paletteHint})`
