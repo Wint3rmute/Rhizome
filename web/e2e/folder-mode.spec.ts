@@ -31,11 +31,11 @@ test("folder mode edits the project directories on disk", async ({
     await readFile(join(dataDir, "drone", "docs", "quad.md"), "utf8"),
   ).toBe("# Quad\n");
 
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.goto("/projects/local/drone/overview");
+  await page.getByRole("button", { name: "Delete project" }).click();
   await expect(page.getByTestId("app-dialog")).toContainText("can't be undone");
   await answerAppDialog(page);
-  await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByTestId("trash")).toHaveCount(0);
 });
 

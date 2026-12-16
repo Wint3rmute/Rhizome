@@ -9,14 +9,23 @@
   import CompletionBreakdown from "../../../../../components/CompletionBreakdown.svelte";
   import type { CategoryScore } from "../../../../../components/CompletionBreakdown.svelte";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
-  import { projectStore } from "../../../../../ProjectState.svelte";
+  import {
+    getCurrentProject,
+    projectStore,
+  } from "../../../../../ProjectState.svelte";
   import { openProjectFs } from "../../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import { listRenderableViews } from "../explore/renderableViews";
   import OverviewComponentTree from "./OverviewComponentTree.svelte";
   import ViewGallery from "./ViewGallery.svelte";
   import Icon from "../../../../../components/Icon.svelte";
-  import { exportProject } from "../../../../../components/projectActions";
+  import { canManage } from "../../../../../vfs/types";
+  import { projectPin } from "../../../../../history/pin.svelte";
+  import {
+    confirmDeleteProject,
+    exportProject,
+    promptRenameProject,
+  } from "../../../../../components/projectActions";
   import { builtin } from "../../../../../iconHelper";
   import { resolve } from "$app/paths";
   import { hasAccounts } from "../../../../../account/accountState.svelte";
@@ -41,6 +50,8 @@
   let components = $derived(projectModel.components);
   let systems = $derived(projectModel.systems);
   let score = $derived(projectModel.score);
+  // Management acts on the stored project, even when its HCL fails to compile.
+  let storedProject = $derived(getCurrentProject());
   let project = $derived(raw?.project);
   let title = $derived(project?.full_name || project?.name || "");
 
@@ -269,7 +280,26 @@
       <!-- ── Take it with you ── -->
       <!-- Outside the model check: a project that does not compile is
            exactly the one whose files you may want out. -->
-      <footer class="flex justify-end gap-2">
+      <footer class="flex flex-wrap justify-end gap-2">
+        {#if storedProject && storedProject.id === projectId && canManage(storedProject) && !projectPin.pin}
+          {@const current = storedProject}
+          <div class="flex gap-2 mr-auto">
+            <button
+              class="btn btn-outline btn-sm"
+              onclick={() => promptRenameProject(current)}
+            >
+              <Icon icon={builtin("pencil")} class="size-4" />
+              Rename project
+            </button>
+            <button
+              class="btn btn-outline btn-error btn-sm"
+              onclick={() => confirmDeleteProject(current)}
+            >
+              <Icon icon={builtin("trash-2")} class="size-4" />
+              Delete project
+            </button>
+          </div>
+        {/if}
         {#if hasAccounts()}
           <!-- Database mode: every revision and baseline. -->
           <a

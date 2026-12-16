@@ -8,12 +8,12 @@ test("a deleted project waits in the trash until it is restored", async ({
   page,
 }) => {
   const id = await createNewProject(page, "Drone");
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Delete project" }).click();
   await expect(page.getByTestId("app-dialog")).toContainText("trash");
   await answerAppDialog(page);
 
-  await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects$/);
   const trash = page.getByTestId("trash");
   await expect(trash).toContainText("Trash (1)");
 
@@ -49,9 +49,10 @@ test("deleting a project for good frees its address", async ({
   const cached = await context.newPage();
   try {
     await createNewProject(cached, "Drone");
-    await cached.goto("/projects");
-    await cached.getByRole("button", { name: "Delete" }).click();
+    await cached.getByRole("link", { name: "Overview", exact: true }).click();
+    await cached.getByRole("button", { name: "Delete project" }).click();
     await answerAppDialog(cached);
+    await expect(cached).toHaveURL(/\/projects$/);
 
     // Trying the address while the project is in the trash is refused.
     await cached.getByRole("button", { name: "New project" }).first().click();

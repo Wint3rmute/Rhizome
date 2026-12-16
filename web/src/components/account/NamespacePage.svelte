@@ -3,7 +3,6 @@
   import { resolve } from "$app/paths";
   import EmptyState from "../EmptyState.svelte";
   import ProjectList from "../ProjectList.svelte";
-  import { confirmDeleteProject, promptRenameProject } from "../projectActions";
   import { builtin } from "../../iconHelper";
   import { toastState } from "../../ToastState.svelte";
   import type { Account } from "../../account/account";
@@ -69,14 +68,6 @@
       void load();
     }
   });
-
-  async function rename(project: Project): Promise<void> {
-    if (await promptRenameProject(project)) await load();
-  }
-
-  async function remove(project: Project): Promise<void> {
-    if (await confirmDeleteProject(project)) await load();
-  }
 </script>
 
 <div class="flex-1 h-full w-full bg-base-100 overflow-y-auto">
@@ -139,12 +130,7 @@
           {/if}
         </p>
       {:else}
-        <ProjectList
-          projects={localProjects}
-          showNamespace={false}
-          onRename={rename}
-          onDelete={remove}
-        />
+        <ProjectList projects={localProjects} showNamespace={false} />
       {/if}
     {/if}
   </div>

@@ -71,7 +71,6 @@ export const UserProjects: Story = {
     await expect(await canvas.findByText("Compiler")).toBeInTheDocument();
     await expect(canvas.getByText("View only")).toBeInTheDocument();
     await expect(canvas.getByText("Internal")).toBeInTheDocument();
-    // Not hers to rename or delete.
     await expect(canvas.queryByRole("button", { name: "Rename" })).toBeNull();
   },
 };
@@ -89,8 +88,9 @@ export const GroupProjects: Story = {
     ).toHaveAttribute("href", expect.stringContaining("/groups/drone-team"));
     await expect(await canvas.findByText("Rover")).toBeInTheDocument();
     await expect(
-      canvas.getByRole("button", { name: "Rename" }),
-    ).toBeInTheDocument();
+      canvas.queryByRole("button", { name: /^(Rename|Delete)$/ }),
+    ).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
   },
 };
 

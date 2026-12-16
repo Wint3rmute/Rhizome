@@ -8,12 +8,7 @@
   import TipsPanel from "./TipsPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
   import ExamplePickerModal from "./ExamplePickerModal.svelte";
-  import {
-    confirmDeleteProject,
-    createEmptyProject,
-    listProjectsByRecency,
-    promptRenameProject,
-  } from "./projectActions";
+  import { createEmptyProject, listProjectsByRecency } from "./projectActions";
   import TrashPanel from "./TrashPanel.svelte";
   import { projectStore } from "../ProjectState.svelte";
   import { currentInstance } from "../instance";
@@ -26,7 +21,7 @@
   import { getAccount, hasAccounts } from "../account/accountState.svelte";
   import type { BuildInfo as BuildInfoData } from "../buildInfo";
 
-  // The projects list at `/projects`: listing, creation, rename and delete.
+  // The projects list at `/projects`: listing, creation and trash.
   // The landing page lives at `/` (LandingPage.svelte) and links here; this
   // page is the list even when it is empty.
   //
@@ -139,14 +134,6 @@
     // switching between controlled/uncontrolled stays consistent.
     if (projects === null) void refresh();
   });
-
-  async function renameProject(project: Project) {
-    if (await promptRenameProject(project)) await refresh();
-  }
-
-  async function deleteProject(project: Project) {
-    if (await confirmDeleteProject(project)) await refresh();
-  }
 </script>
 
 <div class="flex-1 w-full bg-base-100 overflow-y-auto">
@@ -228,11 +215,7 @@
                   {section.title}
                 </h2>
               {/if}
-              <ProjectList
-                projects={section.projects}
-                onRename={renameProject}
-                onDelete={deleteProject}
-              />
+              <ProjectList projects={section.projects} />
             {/each}
 
             {#if effectiveTrash.length > 0}
