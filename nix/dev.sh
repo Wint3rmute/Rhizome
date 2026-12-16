@@ -3,18 +3,16 @@
 set -m
 exec 2>&1
 
-stop_job() {
-    kill -TERM -- "-$1" 2>/dev/null || true
-    wait "$1" 2>/dev/null || true
-}
-
 cleanup() {
     trap - INT TERM HUP
-    for pid in "${frontend:-}" "${watcher:-}" "${backend:-}"; do
-        if [[ -n "$pid" ]]; then
-            stop_job "$pid"
-        fi
-    done
+    # Let cargo-watch interrupt its own child process group.
+    if [[ -n ${backend:-} ]]; then
+        kill -INT -- "-$backend" 2>/dev/null || true
+    fi
+    if [[ -n ${frontend:-} ]]; then
+        kill -TERM -- "-$frontend" 2>/dev/null || true
+    fi
+    wait
 }
 
 trap cleanup EXIT
@@ -27,44 +25,11 @@ export RHIZOME_ADDR=127.0.0.1:3000
 RHIZOME_DEV_API="http://$RHIZOME_ADDR" "$DEV_WEB" </dev/null &
 frontend=$!
 
-while true; do
-    # Watch only the native dependency tree. Generated WASM and frontend
-    # files must never trigger a backend restart.
-    node -e '
-        const { watch } = require("node:fs");
-        let timer;
-        function changed() {
-            clearTimeout(timer);
-            timer = setTimeout(() => process.exit(0), 150);
-        }
-        watch(".", (_, file) => {
-            if (file === "Cargo.toml" || file === "Cargo.lock") changed();
-        });
-        for (const crate of ["cli", "server", "core", "lsp"]) {
-            watch("crates/rhizome-" + crate, { recursive: true }, changed);
-        }
-    ' &
-    watcher=$!
+# Keep frontend edits and generated WASM out of the Rust rebuild loop.
+cargo watch -w Cargo.toml -w Cargo.lock \
+    -w crates/rhizome-cli -w crates/rhizome-server \
+    -w crates/rhizome-core -w crates/rhizome-lsp \
+    -x 'run -p rhizome-cli -- web --folder examples' </dev/null &
+backend=$!
 
-    cargo run -p rhizome-cli -- web --folder examples &
-    backend=$!
-
-    status=0
-    finished=""
-    wait -n -p finished "$frontend" "$watcher" "$backend" || status=$?
-    if [[ "$finished" == "$backend" && "$status" != 0 ]]; then
-        # Keep Vite alive through compiler errors.
-        backend=""
-        echo "Backend failed. Waiting for a Rust edit to retry."
-        status=0
-        wait -n -p finished "$frontend" "$watcher" || status=$?
-    fi
-    if [[ "$finished" != "$watcher" || "$status" != 0 ]]; then
-        exit "$status"
-    fi
-    watcher=""
-    if [[ -n "$backend" ]]; then
-        stop_job "$backend"
-        backend=""
-    fi
-done
+wait -n "$frontend" "$backend"
