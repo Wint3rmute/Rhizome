@@ -161,3 +161,46 @@ test("an access token lets an MCP client in until it is revoked", async ({
   await expect(page.getByTestId("no-tokens")).toBeVisible();
   expect(await mcpInitialize(page, secret)).toBe(401);
 });
+
+test("account and administration pages keep the same header geometry", async ({
+  page,
+  rhizome,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await rhizome("users", "add", "ada", "--name", "Ada", "--admin");
+  await page.goto((await rhizome("users", "sign-in-link", "ada")).trim());
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+
+  const sidebar = page.getByRole("navigation", {
+    name: "Application",
+    exact: true,
+  });
+  let reference: { x: number; y: number; width: number } | undefined;
+  for (const [section, title] of [
+    ["Account", "Application settings"],
+    ["Account", "Access tokens"],
+    ["Administration", "Admin area"],
+    ["Administration", "Users"],
+    ["Administration", "Audit trail"],
+    ["Administration", "Instance settings"],
+  ] as const) {
+    await sidebar.getByRole("link", { name: title, exact: true }).click();
+    const heading = page.getByRole("heading", {
+      name: title,
+      exact: true,
+      level: 1,
+    });
+    await expect(heading).toBeVisible();
+    const header = page.locator("header").filter({ has: heading });
+    await expect(header).toContainText(section);
+    const geometry = await header.evaluate((el) => {
+      const { x, width } = el.getBoundingClientRect();
+      const y = el.querySelector("h1")?.getBoundingClientRect().y;
+      if (y === undefined) throw new Error("Missing page title");
+      return { x, y, width };
+    });
+    reference ??= geometry;
+    expect(geometry).toEqual(reference);
+  }
+});

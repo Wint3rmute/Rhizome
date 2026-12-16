@@ -1,6 +1,5 @@
 <script lang="ts">
-  import PageTrail from "../PageTrail.svelte";
-  import { resolve } from "$app/paths";
+  import SectionPage from "../SectionPage.svelte";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
   import AccountName from "./AccountName.svelte";
@@ -77,50 +76,43 @@
   }
 </script>
 
-<div class="flex-1 h-full w-full bg-base-100 overflow-y-auto">
-  <div
-    class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
-    data-testid="users-admin-page"
-  >
-    <PageTrail href={resolve("/admin")} parent="Admin area" current="Users" />
-    <h1 class="text-2xl font-semibold text-base-content">Users</h1>
-    {#if viewer?.isAdmin !== true}
-      <div role="alert" class="alert">Only admins can see the accounts.</div>
-    {:else if loading}
-      <p class="text-base-content/60">Loading…</p>
-    {:else}
-      <ul class="space-y-2" data-testid="user-list">
-        {#each list as user (user.handle)}
-          <li
-            class="card bg-base-200 flex-row items-center px-4 py-3 gap-4"
-            data-testid="user-row"
-          >
-            <div class="flex-1 min-w-0">
-              <AccountName account={user} showHandle />
-              <div class="text-xs text-base-content/60 mt-1">
-                Joined {new Date(user.createdAt).toLocaleDateString()}
-              </div>
+<SectionPage section="Administration" title="Users" testid="users-admin-page">
+  {#if viewer?.isAdmin !== true}
+    <div role="alert" class="alert">Only admins can see the accounts.</div>
+  {:else if loading}
+    <p class="text-base-content/60">Loading…</p>
+  {:else}
+    <ul class="space-y-2" data-testid="user-list">
+      {#each list as user (user.handle)}
+        <li
+          class="card bg-base-200 flex-row items-center px-4 py-3 gap-4"
+          data-testid="user-row"
+        >
+          <div class="flex-1 min-w-0">
+            <AccountName account={user} showHandle />
+            <div class="text-xs text-base-content/60 mt-1">
+              Joined {new Date(user.createdAt).toLocaleDateString()}
             </div>
-            {#if user.handle !== viewer.handle}
-              {#if user.deactivated}
-                <button
-                  class="btn btn-ghost btn-sm"
-                  onclick={() => setActive(user, true)}
-                >
-                  Reactivate
-                </button>
-              {:else}
-                <button
-                  class="btn btn-ghost btn-sm text-error-ink"
-                  onclick={() => setActive(user, false)}
-                >
-                  Deactivate
-                </button>
-              {/if}
+          </div>
+          {#if user.handle !== viewer.handle}
+            {#if user.deactivated}
+              <button
+                class="btn btn-ghost btn-sm"
+                onclick={() => setActive(user, true)}
+              >
+                Reactivate
+              </button>
+            {:else}
+              <button
+                class="btn btn-ghost btn-sm text-error-ink"
+                onclick={() => setActive(user, false)}
+              >
+                Deactivate
+              </button>
             {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </div>
-</div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</SectionPage>
