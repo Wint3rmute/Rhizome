@@ -71,6 +71,8 @@ test("the sidebar follows project boundaries and stays open across project tabs"
     .click();
   await expect(page).toHaveURL(/\/inventory/);
   await expect(sidebar).toBeVisible();
+  await expect(page.getByTestId("navbar-project")).toHaveText("Navigation");
+  await expect(sidebar).not.toContainText("Navigation");
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(sidebar).toBeHidden();
   await page.getByRole("link", { name: "Rhizome", exact: true }).click();
