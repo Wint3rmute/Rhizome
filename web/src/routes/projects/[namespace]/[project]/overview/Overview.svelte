@@ -295,7 +295,7 @@
               class="btn btn-outline btn-error btn-sm"
               onclick={() => confirmDeleteProject(current)}
             >
-              <Icon icon={builtin("trash-2")} class="size-4" />
+              <Icon icon={builtin("trash")} class="size-4" />
               Delete project
             </button>
           </div>
