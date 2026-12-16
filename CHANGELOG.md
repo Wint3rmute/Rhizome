@@ -29,6 +29,8 @@
 
 ### Fix
 
+- **web**: use user and group display names in Command-K project paths
+- **web**: show full project paths in Command-K
 - **web**: show Edit on new projects without a refresh
 - **web**: open projects by clicking anywhere on the card
 - **web**: use Inter for generic button labels
