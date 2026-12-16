@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: rename Instance settings to Admin area and show a shield icon
 - **web**: separate application and project settings
 - **web**: show a configurable, dismissible Markdown welcome banner
 - **web**: let new projects start in a chosen namespace
