@@ -119,7 +119,7 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#msrv
 
-  # The production server (`.#rhizome-server`) and the wasm package are built
+  # The production binary (`.#rhizome`) and the wasm package are built
   # once per run, by the `build` job in app.yml, which hands them to the
   # downstream jobs as artifacts.
 

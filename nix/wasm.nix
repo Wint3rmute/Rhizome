@@ -12,7 +12,7 @@
 
 let
   commonArgs = {
-    pname = "rhizome-wasm-pkg";
+    pname = "rhizome-wasm";
     version = "0.1.0";
     inherit src;
     cargoVendorDir = vendorDir;

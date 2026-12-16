@@ -32,7 +32,7 @@ let
   # tutorials). CI passes a prebuilt one; locally it is built here.
   rhizomeBin = ''
     if [ -z "''${RHIZOME_BIN:-}" ]; then
-      RHIZOME_BIN="$(nix build --no-link --print-out-paths .#rhizome-server)/bin/rhizome"
+      RHIZOME_BIN="$(nix build --no-link --print-out-paths .#rhizome)/bin/rhizome"
     fi
     export RHIZOME_BIN
   '';
@@ -424,7 +424,7 @@ let
         '
         # The shipped binary. CI passes a prebuilt one; locally it is built here.
         if [ -z "''${RHIZOME_BIN:-}" ]; then
-          RHIZOME_BIN="$(cd .. && nix build --no-link --print-out-paths .#rhizome-server)/bin/rhizome"
+          RHIZOME_BIN="$(cd .. && nix build --no-link --print-out-paths .#rhizome)/bin/rhizome"
         fi
         export RHIZOME_BIN
         exec ${pkgs.nodejs}/bin/npm run test:e2e
