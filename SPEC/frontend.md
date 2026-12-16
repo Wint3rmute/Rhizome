@@ -511,7 +511,7 @@ users page, and Sign out for accounts that are not guests. The account pages:
   project or group) and through what (web, MCP with its client and token,
   the command line), filtered to one kind (sign-ins, projects, members,
   groups, accounts, tokens), with Show older (`account/activity.ts`).
-- `/admin/settings` (Instance settings, in the account menu for admins):
+- `/admin/settings` (Admin area, in the account menu for admins):
   the switch that turns embed links off for the instance
   (`InstanceSettingsPage.svelte`).
 - `/setup#<token>`: the first admin's username and display name, from the
