@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: show navbar search outside projects on desktop
+- **web**: show project activity directly below the views gallery
 - **web**: open the project overview from the navbar title
 - **web**: add a collapsible application sidebar and an Admin area overview
 - **dev**: run Vite and the auto-reloading Rust server with just dev
@@ -34,6 +36,8 @@
 
 ### Fix
 
+- **web**: clarify which settings the command palette opens
+- **web**: keep the command palette closed when resuming a project
 - **web**: show the open project name only in the navbar
 - **web**: keep account and administration pages aligned when switching views
 - **web**: show “No projects yet” to personal namespace owners and admins
@@ -52,6 +56,11 @@
 - **web**: explain to viewers why they can't create baselines and drop the empty menu on the latest revision
 - **web**: let you manage a project you just created without reloading the page
 - **web**: label the project settings link Edit instead of Share
+
+### Refactor
+
+- **web**: unify Ctrl-K and navbar search behavior across the app
+- **web**: use the DaisyUI drawer for application navigation
 
 ### Perf
 
