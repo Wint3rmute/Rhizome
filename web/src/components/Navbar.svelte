@@ -204,6 +204,10 @@
 
     <!-- Right section: Desktop controls, Mobile hamburger button -->
     <div class="ml-auto flex items-stretch shrink-0">
+      {#if hasAccounts() && (account ?? getAccount()) !== null}
+        <InboxBell />
+      {/if}
+
       <div class="hidden lg:flex items-stretch">
         <button
           onclick={() => requestPalette(activeProject?.id ?? null)}
@@ -228,9 +232,6 @@
 
       <!-- Who you are (database mode), on every width. -->
       {#if showAccount}
-        {#if (account ?? getAccount()) !== null && hasAccounts()}
-          <InboxBell />
-        {/if}
         <AccountMenu {account} />
       {/if}
 
