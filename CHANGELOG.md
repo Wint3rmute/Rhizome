@@ -28,6 +28,7 @@
 
 ### Fix
 
+- **web**: open projects by clicking anywhere on the card
 - **web**: use Inter for generic button labels
 - **cli**: restore shell access to Rhizome on Fly.io
 - **web**: create a project from an example in one save
