@@ -150,3 +150,38 @@ works".
 **Done when:** an admin can switch from the open default to password, OIDC,
 GitHub or proxy logins without a redeploy, and `just test`, `just lint` and
 `just build` pass.
+
+---
+
+## Task — Prometheus-compatible metrics endpoint
+
+Expose Prometheus text-format metrics from `rhizome-server` so Fly.io can scrape
+them (see Fly's `[metrics]` config in `fly.toml`; Fly scrapes every 15s and
+keeps ~15 days). Start from Axum's ready-made Prometheus example
+(`metrics` + `metrics-exporter-prometheus`, or `axum-prometheus` for the
+request middleware) rather than hand-rolling the exposition format.
+
+High-level scope:
+
+- Add a `/metrics` endpoint serving Prometheus text format. Prefer a dedicated
+  internal listener (e.g. `RHIZOME_METRICS_ADDR`, default `0.0.0.0:9091`) so
+  Fly's proxy does not expose it publicly; add the matching `[metrics]` block
+  to `fly.toml` (`port = 9091`, `path = "/metrics"`).
+- Instrument HTTP requests with the standard Axum middleware: request count and
+  latency histogram, labelled by method, route and status (keep cardinality
+  bounded — use the matched route, not raw paths).
+- Publish the SQLite database size as a gauge in bytes, e.g.
+  `rhizome_sqlite_database_size_bytes`, computed from the database pool with
+  `PRAGMA page_count` × `PRAGMA page_size` (consider including the `-wal` file
+  size, since database mode uses WAL). Only emit it in database mode; folder
+  mode has no database.
+- Keep the metric collection cheap and safe on scrape (no blocking the async
+  runtime; handle database errors without failing the whole scrape).
+- Add tests: an in-process router test asserting the endpoint's content type
+  and expected metric names, and a database-mode test asserting the size gauge
+  reflects a temp database.
+
+**Done when:** `rhizome web` serves a valid Prometheus `/metrics` response with
+HTTP request metrics and `rhizome_sqlite_database_size_bytes` in database mode,
+`fly.toml` is configured for Fly scraping, and `just test`, `just lint` and
+`just build` pass.
