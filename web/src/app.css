@@ -1529,9 +1529,6 @@ body.pane-dragging * {
       background-color: var(--sunken);
       font-weight: 500;
     }
-    .nav-project:hover {
-      text-decoration: underline;
-    }
     .nav-project:focus-visible,
     .nav-link:focus-visible,
     .nav-brand:focus-visible {
