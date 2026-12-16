@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: open the project overview from the navbar title
+- **web**: add a collapsible application sidebar and an Admin area overview
 - **dev**: run Vite and the auto-reloading Rust server with just dev
 - **web**: rename Instance settings to Admin area and show a shield icon
 - **web**: separate application and project settings
@@ -32,6 +34,8 @@
 
 ### Fix
 
+- **web**: show the open project name only in the navbar
+- **web**: keep account and administration pages aligned when switching views
 - **web**: show “No projects yet” to personal namespace owners and admins
 - **web**: show the namespace when creating a project without groups
 - **web**: use user and group display names in Command-K project paths
