@@ -37,7 +37,7 @@
     class="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="application-settings-page"
   >
-    <h1 class="text-2xl font-semibold">Application Settings</h1>
+    <h1 class="text-2xl font-semibold">Application settings</h1>
     <div class="form-control w-full">
       <label class="label" for="settings-theme">
         <span class="label-text font-medium">Theme</span>

@@ -9,7 +9,7 @@ import { createNewProject, onAppDialog } from "./helpers";
 const HERO = /Model your system architecture and verify it\./;
 
 function projectsCard(page: Page) {
-  return page.getByRole("link", { name: /Your projects/ });
+  return page.locator("a.card").filter({ hasText: "All projects" });
 }
 
 test("landing offers four ways in, including the projects list", async ({
@@ -29,7 +29,7 @@ test("landing offers four ways in, including the projects list", async ({
   // Nothing created yet: the card says so instead of disappearing.
   await expect(projects).toContainText("No projects yet");
 
-  // A 2x2 grid: New project | Your projects, then example | book.
+  // A 2x2 grid: New project | All projects, then example | book.
   const [a, b, c, d] = await Promise.all(
     [newProject, projects, example, book].map((l) => l.boundingBox()),
   );
@@ -80,8 +80,8 @@ test("landing stays the landing page once projects exist", async ({ page }) => {
   await expect(page.getByRole("button", { name: /kept-around/ })).toBeVisible();
 });
 
-test("navbar logo leads to the projects list", async ({ page }) => {
-  await page.goto("/");
+test("navbar logo returns home from the projects list", async ({ page }) => {
+  await page.goto("/projects");
   await page.getByRole("link", { name: "Rhizome", exact: true }).click();
-  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByText(HERO)).toBeVisible();
 });

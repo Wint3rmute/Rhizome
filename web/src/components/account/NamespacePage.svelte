@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
   import { resolve } from "$app/paths";
   import EmptyState from "../EmptyState.svelte";
   import ProjectList from "../ProjectList.svelte";
@@ -83,6 +84,11 @@
     class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="namespace-page"
   >
+    <PageTrail
+      href={resolve("/projects")}
+      parent="All projects"
+      current={namespace}
+    />
     {#if loading}
       <p class="text-base-content/60">Loading…</p>
     {:else if localOwner === null}

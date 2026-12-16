@@ -54,14 +54,21 @@
   }
 
   // `isOpen` (the mobile menu) is bindable purely as a test seam: the real app
-  // renders `<Navbar />` with no props and reads everything from the shared
+  // supplies the sidebar controls and reads project state from the shared
   // ProjectState singleton below. `account` is one too: stories pass the
   // account the menu shows (null for a visitor), which also shows the menu
   // without a database-mode server.
   let {
     isOpen = $bindable(false),
+    sidebarOpen = false,
+    toggleSidebar,
     account = undefined,
-  }: { isOpen?: boolean; account?: Account | null } = $props();
+  }: {
+    sidebarOpen?: boolean;
+    toggleSidebar?: () => void;
+    isOpen?: boolean;
+    account?: Account | null;
+  } = $props();
 
   // The account menu exists only where accounts do (database mode).
   const showAccount = $derived(account !== undefined || hasAccounts());
@@ -102,7 +109,12 @@
   const closeIcon = builtin("x");
   const menuIcon = builtin("menu");
 
+  let sidebarLabel = $derived(
+    sidebarOpen ? "Collapse sidebar" : "Expand sidebar",
+  );
+
   function toggleMenu() {
+    if (sidebarOpen) toggleSidebar?.();
     isOpen = !isOpen;
   }
 
@@ -118,21 +130,40 @@
   data-tour={TOUR_TARGETS.navbar}
 >
   <div
-    class="navbar h-9 min-h-9 py-0 pl-2 sm:pl-4 pr-0 flex items-stretch justify-between relative"
+    class="navbar h-9 min-h-9 py-0 px-0 flex items-stretch justify-between relative"
   >
     <!-- Left section: Brand + Desktop navigation links -->
     <div class="flex items-stretch gap-2 min-w-0">
+      <button
+        id="sidebar-toggle"
+        type="button"
+        class="nav-cell-btn px-2"
+        aria-label={sidebarLabel}
+        title={sidebarLabel}
+        aria-expanded={sidebarOpen}
+        aria-controls={sidebarOpen ? "application-sidebar" : undefined}
+        onclick={() => {
+          closeMenu();
+          toggleSidebar?.();
+        }}
+      >
+        <Icon
+          icon={builtin(sidebarOpen ? "panel-left-close" : "panel-left-open")}
+          class="size-4"
+          strokeWidth={ICON_STROKE_EMPHASIS}
+        />
+      </button>
       <!-- The brand. With no project open it is the full lockup (mark +
            "Rhizome"); inside a project the wordmark gives way to the
            project's name in the same weight, so the bar says where you are
            in the slot people read first. The mark alone stays the way back
-           to the projects list, still named "Rhizome" for assistive tech. -->
+           home, still named "Rhizome" for assistive tech. -->
       <div class="flex items-stretch min-w-0">
         <a
-          href={resolve("/projects")}
+          href={resolve("/")}
           class="nav-brand shrink-0"
           aria-label={activeProjectId ? "Rhizome" : undefined}
-          title={activeProjectId ? "All projects" : undefined}
+          title="Home"
         >
           <LogoMark class="size-5 sm:size-6" testid="navbar-logo" />
           {#if !activeProjectId}Rhizome{/if}
@@ -197,17 +228,9 @@
           <InboxBell />
         {/if}
         <AccountMenu {account} />
-      {:else}
-        <a
-          class="nav-link hidden lg:inline-flex"
-          href={resolve("/settings")}
-          aria-current={isCurrent(resolve("/settings")) ? "page" : undefined}
-        >
-          Application Settings
-        </a>
       {/if}
 
-      {#if activeProjectId || !showAccount}
+      {#if activeProjectId}
         <button
           type="button"
           class="nav-cell-btn nav-cell-btn--square lg:hidden"
@@ -242,15 +265,6 @@
             </a>
           {/each}
         </div>
-      {/if}
-      {#if !showAccount}
-        <a
-          class="nav-link w-full"
-          href={resolve("/settings")}
-          onclick={closeMenu}
-        >
-          Application Settings
-        </a>
       {/if}
     </nav>
   {/if}

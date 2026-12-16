@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { dialogState } from "../../DialogState.svelte";
@@ -168,6 +169,7 @@
     class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8"
     data-testid="group-page"
   >
+    <PageTrail href={resolve("/groups")} parent="Groups" current={handle} />
     {#if loading}
       <p class="text-base-content/60">Loading…</p>
     {:else if current === null || missing}

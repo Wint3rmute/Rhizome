@@ -21,8 +21,7 @@ const NAVBAR_PROJECT_NAME = "Navbar Story Project";
 // because the meta args below need it at module scope.
 const NAVBAR_PROJECT_ID = localProjectId(projectSlug(NAVBAR_PROJECT_NAME));
 
-// The Navbar reads everything from the shared ProjectState singleton (the app
-// renders `<Navbar />` with no props), so the stories drive that singleton
+// The Navbar reads everything from the shared ProjectState singleton, so the stories drive that singleton
 // rather than injecting fixtures through props: seed the project and make it
 // the active one.
 //

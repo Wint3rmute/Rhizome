@@ -28,7 +28,7 @@ function cards(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   return {
     newProject: canvas.getByRole("button", { name: /New project/ }),
-    projects: canvas.getByRole("link", { name: /Your projects/ }),
+    projects: canvas.getByRole("link", { name: /All projects/ }),
     example: canvas.getByRole("button", { name: /Learn by example/ }),
     book: canvas.getByRole("link", { name: /Read the book/ }),
   };

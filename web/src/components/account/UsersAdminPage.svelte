@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageTrail from "../PageTrail.svelte";
+  import { resolve } from "$app/paths";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
   import AccountName from "./AccountName.svelte";
@@ -80,6 +82,7 @@
     class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
     data-testid="users-admin-page"
   >
+    <PageTrail href={resolve("/admin")} parent="Admin area" current="Users" />
     <h1 class="text-2xl font-semibold text-base-content">Users</h1>
     {#if viewer?.isAdmin !== true}
       <div role="alert" class="alert">Only admins can see the accounts.</div>

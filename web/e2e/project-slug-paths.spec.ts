@@ -38,6 +38,7 @@ test("a guest can edit a new project without reloading the list", async ({
   await createNewProject(page, "Drone System");
   await page.getByRole("link", { name: "Rhizome", exact: true }).click();
 
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
   const card = page.getByRole("listitem").filter({ hasText: "Drone System" });
   await card.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(page).toHaveURL(
