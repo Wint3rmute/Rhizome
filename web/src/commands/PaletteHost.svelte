@@ -29,7 +29,7 @@
   import { requestDiagnosticsPanelToggle } from "./diagnosticsPanelRequest.svelte";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
   import { inventoryEntities, inventoryItems } from "./inventoryItems";
-  import { getPaletteRequest } from "./paletteRequest.svelte";
+  import { takePaletteRequest } from "./paletteRequest.svelte";
   import { paletteScopeForPath } from "./paletteScope";
   import { hasAccounts } from "../account/accountState.svelte";
   import { requestShortcutsHelp } from "./shortcutsHelpRequest.svelte";
@@ -193,15 +193,8 @@
 
   // A palette opened from the navbar's button (the root layout) rather than
   // from the keyboard.
-  let lastHandledRequest = 0;
   $effect(() => {
-    const { generation, projectId: target } = getPaletteRequest();
-    // Recorded even when the request names another project: a host that
-    // mounted afterwards must not pick up a request it was never aimed at.
-    if (generation === lastHandledRequest) return;
-    lastHandledRequest = generation;
-    if (target !== projectId) return;
-    void show();
+    if (takePaletteRequest() === projectId) void show();
   });
 
   // Registered on the capture phase on purpose. Monaco reserves Ctrl/Cmd-K

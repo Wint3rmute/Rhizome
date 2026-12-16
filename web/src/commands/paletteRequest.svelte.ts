@@ -10,20 +10,16 @@
 // It does name its target project, for the same reason the tour's request
 // does: a request left over from a project you have since left must not
 // ambush the next one you open.
-const request = $state({
-  generation: 0,
-  projectId: null as string | null,
-});
+let pendingProjectId = $state<string | null>(null);
 
-export function getPaletteRequest(): {
-  readonly generation: number;
-  readonly projectId: string | null;
-} {
-  return request;
+/** Consume the click once, even if the project layout later remounts. */
+export function takePaletteRequest(): string | null {
+  const target = pendingProjectId;
+  if (target !== null) pendingProjectId = null;
+  return target;
 }
 
 /** Asks a project's palette to open. */
 export function requestPalette(projectId: string): void {
-  request.projectId = projectId;
-  request.generation += 1;
+  pendingProjectId = projectId;
 }
