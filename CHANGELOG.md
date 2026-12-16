@@ -37,6 +37,7 @@
 
 ### Fix
 
+- **web**: open project overviews without a missing delete icon error
 - **web**: clarify which settings the command palette opens
 - **web**: keep the command palette closed when resuming a project
 - **web**: show the open project name only in the navbar
