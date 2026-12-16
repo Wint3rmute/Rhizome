@@ -29,7 +29,7 @@ frontend=$!
 cargo watch -w Cargo.toml -w Cargo.lock \
     -w crates/rhizome-cli -w crates/rhizome-server \
     -w crates/rhizome-core -w crates/rhizome-lsp \
-    -x 'run -p rhizome-cli -- web --folder examples' </dev/null &
+    -x 'run -p rhizome-cli -- web' </dev/null &
 backend=$!
 
 wait -n "$frontend" "$backend"

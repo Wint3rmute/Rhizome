@@ -188,7 +188,7 @@ examples-readme:
 media: wasm
     nix run .#media
 
-# Vite + auto-restarting debug server serving examples. Restart for WASM changes.
+# Vite + auto-restarting SQLite-backed debug server. Restart for WASM changes.
 dev: wasm
     nix run .#dev
 
