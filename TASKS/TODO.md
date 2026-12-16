@@ -16,7 +16,19 @@ How to work on this file:
 
 ---
 
-# Viewing project revisions only works on the overview page
+# Task: Render tag chips in component documentation
+
+Currently, tags are not visible when opening component documentation in the
+Inventory view. They are also not visible when hovering over a component in
+inventory and explore view.
+
+Change this - make tags visible, display tag chips in:
+
+- Component documentation in Inventory, above the markdown-rendered documentation
+- Hover popup, under full name, above markdown-rendered docs
+
+
+# Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a
 nice readable top-bar telling me i'm browsing history. When I change the subpage
