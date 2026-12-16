@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: separate application and project settings
 - **web**: show a configurable, dismissible Markdown welcome banner
 - **web**: let new projects start in a chosen namespace
 - **web**: show who a sign-in link signs in as
