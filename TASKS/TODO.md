@@ -26,14 +26,6 @@ to the latest version. This is not good design.
 When asked about this task, see how the current code works and suggest a more
 polished workflow.
 
-# Get rid of monospace text on generic buttons, also make them smaller
-
-I'm sure this is the case with buttons on popups, but please inspect other
-buttons as well. Start from the impeccable spec - ".impeccable/" and DESIGN.md
-- found any info about monospace buttons text and change it to the default font.
-Separately, find any info about how large the buttons are and make them smaller
-by 20%.
-
 # Task:  Clicking on the project card to enter it no longer works
 
 As in title. Make it possible to just click on the card, clicking on the title

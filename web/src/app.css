@@ -1,6 +1,6 @@
 /* Self-hosted fonts (Latin and the other subsets are split by unicode-range,
    so a page downloads only what it renders). Inter speaks, JetBrains Mono
-   labels and acts: see the design system's Typography section. */
+   labels: see the design system's Typography section. */
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
@@ -561,7 +561,7 @@ body.pane-dragging * {
    working. */
 @layer utilities {
   @layer rhizome {
-    /* Button: square, mono. Default is a 1.5px ink outline;
+    /* Button: square, Inter. Default is a 1.5px ink outline;
        primary, inverse and danger are solid blocks; ghost has no outline.
        Hover floods every button with `electric` (the inverse ink block in
        light and dark, ultramarine in Netrunner). */
@@ -575,7 +575,7 @@ body.pane-dragging * {
       color: var(--btn-fg);
       box-shadow: none;
       background-image: none;
-      font-family: var(--font-mono);
+      font-family: var(--font-sans);
       font-size: 13px;
       font-weight: 500;
       letter-spacing: normal;
@@ -1349,8 +1349,7 @@ body.pane-dragging * {
        A canvas toolbar is a 40px bar on `surface` with a `line` border and
        `shadow-overlay`, whose buttons are full-height cells split by `line`
        hairlines (`line-strong` in Netrunner), labels in Inter 13px at their
-       written case — not the mono button label, where a row of six
-       labels reads as noise next to the drawing. The bar itself
+       written case. The bar itself
        is `h-10` with `items-stretch` in the markup; the cells (every direct
        button/link/text cell and the Snap-to-Grid `join`) fill its height with
        a hairline on their left (none on the first cell). An active toggle
