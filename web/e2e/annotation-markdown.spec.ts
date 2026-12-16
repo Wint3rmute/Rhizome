@@ -1,31 +1,12 @@
-import { onAppDialog, projectIdFromUrl } from "./helpers";
+import { openNewDiagram } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Markdown annotations render as styled SVG (pure <text>/<tspan>, no
 // foreignObject): headings sized+bold, **bold** as font-weight runs,
 // lists with bullet prefixes — never the raw `**` source. Notes are edited
 // through the Inspector sidebar (text + scale), never a canvas pop-up.
-async function openModeling(page, name = "E2E markdown notes") {
-  await page.goto("/");
-  const create = page.getByRole("button", { name: "New project" }).first();
-  await expect(create).toBeVisible();
-  await onAppDialog(page, name);
-  await create.click();
-  await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
-  const tourDialog = page.locator(".tour-root").getByRole("dialog");
-  await expect(tourDialog).toBeVisible();
-  await tourDialog.getByRole("button", { name: "Skip" }).click();
-  await expect(tourDialog).toBeHidden();
-  const id = projectIdFromUrl(page);
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
-  return id;
-}
-
 test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
-  await openModeling(page);
-  const canvas = page.getByTestId("diagram-canvas");
+  const canvas = await openNewDiagram(page, "E2E markdown notes");
 
   await page.getByRole("button", { name: "+ Note" }).click();
   const inspector = page.getByTestId("annotation-inspector");
@@ -79,8 +60,7 @@ test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
 test("double-clicking a note focuses the inspector editor", async ({
   page,
 }) => {
-  await openModeling(page);
-  const canvas = page.getByTestId("diagram-canvas");
+  const canvas = await openNewDiagram(page, "E2E markdown notes");
 
   await page.getByRole("button", { name: "+ Note" }).click();
   const editor = page.getByTestId("annotation-text-input");
@@ -100,8 +80,7 @@ test("double-clicking a note focuses the inspector editor", async ({
 });
 
 test("annotation scale input resizes the rendered note", async ({ page }) => {
-  await openModeling(page);
-  const canvas = page.getByTestId("diagram-canvas");
+  const canvas = await openNewDiagram(page, "E2E markdown notes");
 
   await page.getByRole("button", { name: "+ Note" }).click();
   const scaleInput = page.getByTestId("annotation-scale-input");
