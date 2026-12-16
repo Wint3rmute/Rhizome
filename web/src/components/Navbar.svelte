@@ -62,10 +62,12 @@
     isOpen = $bindable(false),
     sidebarOpen = false,
     toggleSidebar,
+    openProjectsPalette,
     account = undefined,
   }: {
     sidebarOpen?: boolean;
     toggleSidebar?: () => void;
+    openProjectsPalette?: () => void;
     isOpen?: boolean;
     account?: Account | null;
   } = $props();
@@ -205,29 +207,28 @@
     <!-- Right section: Desktop controls, Mobile hamburger button -->
     <div class="ml-auto flex items-stretch shrink-0">
       <div class="hidden lg:flex items-stretch">
-        <!-- The palette's other way in. A shortcut nobody can discover is
-             only a shortcut for the people who wrote it, so the navbar
-             offers the same thing — but only inside a project, which is the
-             only place the palette exists. -->
-        {#if activeProjectId}
-          <button
-            onclick={() => activeProjectId && requestPalette(activeProjectId)}
-            class="nav-cell-btn px-3"
-            title="Go to file or command ({paletteHint})"
-            aria-label="Open the go-to palette"
-            aria-keyshortcuts={ariaKeyShortcuts("palette.open")}
-            type="button"
-          >
-            {#if searchIcon}
-              <Icon
-                icon={searchIcon}
-                class="w-4 h-4"
-                strokeWidth={ICON_STROKE_EMPHASIS}
-              />
-            {/if}
-            <Kbd keys={paletteHint} />
-          </button>
-        {/if}
+        <button
+          onclick={() =>
+            activeProject
+              ? requestPalette(activeProject.id)
+              : openProjectsPalette?.()}
+          class="nav-cell-btn px-3"
+          title={activeProject
+            ? `Go to file or command (${paletteHint})`
+            : `Search projects and commands (${paletteHint})`}
+          aria-label="Open the go-to palette"
+          aria-keyshortcuts={ariaKeyShortcuts("palette.open")}
+          type="button"
+        >
+          {#if searchIcon}
+            <Icon
+              icon={searchIcon}
+              class="w-4 h-4"
+              strokeWidth={ICON_STROKE_EMPHASIS}
+            />
+          {/if}
+          <Kbd keys={paletteHint} />
+        </button>
       </div>
 
       <!-- Who you are (database mode), on every width. -->
