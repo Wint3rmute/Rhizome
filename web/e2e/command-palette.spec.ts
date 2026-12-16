@@ -293,7 +293,9 @@ test("the chord opens the palette over the HCL editor too", async ({
   await expect(page.locator(".quick-input-widget")).toHaveCount(0);
 });
 
-test("the navbar's button opens the palette", async ({ page }) => {
+test("the navbar opens the palette only once, even after resuming the project", async ({
+  page,
+}) => {
   const id = await createNewProject(page, "E2E palette button");
   await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
   await page.getByRole("button", { name: "Open the go-to palette" }).click();
@@ -301,6 +303,17 @@ test("the navbar's button opens the palette", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId(PALETTE)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/`));
+
+  await page.getByRole("link", { name: "Rhizome", exact: true }).click();
+  await page.getByRole("link", { name: /Continue working/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
+  await expect(page.getByTestId("navbar-project")).toHaveText(
+    "E2E palette button",
+  );
+  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Open the go-to palette" }).click();
+  await expect(page.getByTestId(PALETTE)).toBeVisible();
 });
 
 // The root palette (see command-palette-projects.spec.ts) answers Ctrl-K here,
