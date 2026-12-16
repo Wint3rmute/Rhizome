@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: move project management actions from lists into the project overview
 - **web**: show navbar search outside projects on desktop
 - **web**: show project activity directly below the views gallery
 - **web**: open the project overview from the navbar title
