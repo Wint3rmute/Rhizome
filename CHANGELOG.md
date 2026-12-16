@@ -28,6 +28,7 @@
 
 ### Fix
 
+- **web**: use Inter for generic button labels
 - **cli**: restore shell access to Rhizome on Fly.io
 - **web**: create a project from an example in one save
 - **web**: let a project's name be reused right after deleting it for good
