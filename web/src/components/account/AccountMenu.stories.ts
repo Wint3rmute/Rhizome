@@ -54,6 +54,9 @@ export const Admin: Story = {
       content.getByRole("link", { name: "Users" }),
     ).toBeInTheDocument();
     await expect(
+      content.getByRole("link", { name: "Admin area" }),
+    ).toHaveAttribute("href", "/admin/settings");
+    await expect(
       content.getByRole("button", { name: "Sign out" }),
     ).toBeInTheDocument();
   },
