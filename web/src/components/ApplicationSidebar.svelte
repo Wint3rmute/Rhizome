@@ -29,7 +29,7 @@
 <nav
   id="application-sidebar"
   aria-label="Application"
-  class="w-56 max-w-[85vw] shrink-0 overflow-y-auto bg-base-100 border-r border-line py-3 space-y-3 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-20 max-lg:shadow-(--shadow-overlay)"
+  class="w-56 max-w-[85vw] min-h-full bg-base-100 border-r border-line py-3 space-y-3"
 >
   {#each sections as section (section.label)}
     <div>

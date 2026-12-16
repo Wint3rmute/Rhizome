@@ -32,21 +32,30 @@
 <div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">
   <Navbar {sidebarOpen} toggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
   <WelcomeBanner />
-  <div class="relative flex flex-1 min-h-0">
-    {#if sidebarOpen}
+  <div
+    class="drawer flex-1 min-h-0 grid-rows-1"
+    class:drawer-open={desktop.current && sidebarOpen}
+  >
+    <input
+      type="checkbox"
+      class="drawer-toggle"
+      hidden
+      checked={!desktop.current && sidebarOpen}
+    />
+    <div class="drawer-side h-full max-lg:absolute" inert={!sidebarOpen}>
       {#if !desktop.current}
         <button
           type="button"
-          class="absolute inset-0 z-20 bg-scrim"
+          class="drawer-overlay"
           aria-label="Dismiss sidebar"
           title="Dismiss sidebar"
           onclick={() => (sidebarOpen = false)}
         ></button>
       {/if}
       <ApplicationSidebar />
-    {/if}
+    </div>
     <div
-      class="flex flex-col flex-1 min-w-0 min-h-0"
+      class="drawer-content flex flex-col min-h-0"
       inert={!desktop.current && sidebarOpen}
     >
       {@render children()}
