@@ -51,6 +51,14 @@ export default defineConfig(({ mode }) => {
       sveltekit(sveltekitConfig),
     ],
     server: {
+      host: env.RHIZOME_DEV_API ? "127.0.0.1" : undefined,
+      proxy: env.RHIZOME_DEV_API
+        ? {
+            "^/(api|healthz|mcp)(/|[?]|$)": env.RHIZOME_DEV_API,
+            "/llms.txt": env.RHIZOME_DEV_API,
+            "/.well-known/ard.json": env.RHIZOME_DEV_API,
+          }
+        : undefined,
       fs: {
         allow: [".", "../crates/rhizome-wasm/pkg"],
       },

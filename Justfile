@@ -188,9 +188,13 @@ examples-readme:
 media: wasm
     nix run .#media
 
-# Starts a dev server. If you're an AI, never use this. It will just hang forever.
+# Vite + auto-restarting debug server serving examples. Restart for WASM changes.
 dev: wasm
     nix run .#dev
+
+# Vite only, without an API proxy.
+dev-web: wasm
+    nix run .#dev-web
 
 serve-examples:
     nix run .#rhizome web -- --folder examples
