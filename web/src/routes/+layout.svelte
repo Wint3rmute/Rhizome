@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { afterNavigate } from "$app/navigation";
   import { MediaQuery } from "svelte/reactivity";
+  import { getCurrentProject } from "../ProjectState.svelte";
   import ApplicationSidebar from "../components/ApplicationSidebar.svelte";
   import Navbar from "../components/Navbar.svelte";
   import WelcomeBanner from "../components/WelcomeBanner.svelte";
@@ -15,6 +16,7 @@
   // Override the default until we cross a project boundary or resize.
   // Switching between tabs in the same project preserves the user's choice.
   let inProject = $derived(!!page.params.project);
+  let projectsPalette = $state<{ show: () => Promise<void> } | undefined>();
   let sidebarOpen = $derived(desktop.current && !inProject);
   afterNavigate(() => {
     if (!desktop.current) sidebarOpen = false;
@@ -30,7 +32,11 @@
 <svelte:window onkeydown={dismissDrawer} />
 
 <div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">
-  <Navbar {sidebarOpen} toggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
+  <Navbar
+    openProjectsPalette={() => void projectsPalette?.show()}
+    {sidebarOpen}
+    toggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+  />
   <WelcomeBanner />
   <div
     class="drawer flex-1 min-h-0 grid-rows-1"
@@ -64,7 +70,9 @@
       {@render children()}
     </div>
   </div>
-  <ProjectListPaletteHost />
+  {#if !getCurrentProject()}
+    <ProjectListPaletteHost bind:this={projectsPalette} />
+  {/if}
   <ToastContainer />
   <DialogHost />
 </div>
