@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **dev**: run Vite and the auto-reloading Rust server with just dev
 - **web**: rename Instance settings to Admin area and show a shield icon
 - **web**: separate application and project settings
 - **web**: show a configurable, dismissible Markdown welcome banner
