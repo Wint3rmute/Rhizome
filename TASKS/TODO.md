@@ -16,6 +16,14 @@ How to work on this file:
 
 ---
 
+# Task: Debug flakiness of "modeling keeps the open view in the URL path"
+
+This test has been marked as flaky in CICD:
+
+> e2e/view-url-paths.spec.ts:30:1 › modeling keeps the open view in the URL path
+
+Investigate, make it not flaky.
+
 # Task: Render tag chips in component documentation
 
 Currently, tags are not visible when opening component documentation in the
@@ -37,26 +45,6 @@ to the latest version. This is not good design.
 
 When asked about this task, see how the current code works and suggest a more
 polished workflow.
-
-# Task: Brainstorming: Wayfinding and navigational transparency
-
-The new UI added in 0007.X tasks is not consistent with the rest of the
-application in terms of wayfinding and navigational transparency.
-
-Admin area definitely needs a separate page as well, with links to audit trail
-and group management.
-
-Notes from other agent:
-
-> Useful phrase for your description: "The interface provides persistent,
-> hierarchical wayfinding through a context-aware sidebar with active-state
-> highlighting and breadcrumbs."
-
-
-## Task - clean up assets/media/logo/videos generation pipeline
-
-Brainstorm, but in general I want to migrate everything except SVG generation
-into Remotion.
 
 ---
 
@@ -122,16 +110,6 @@ tests do not catch it. 5.58.1 is a large rewrite of the reactivity internals.
 
 **Done when:** `svelte` is a caret range at the latest 5.x, and
 `nix run .#test-e2e` (part of `just test`) passes.
-
----
-
-## Task - Test Humanizer on docs
-
-https://www.skills.sh/blader/humanizer
-
-## Task - Test impeccable on UI
-
-https://impeccable.style
 
 ---
 
