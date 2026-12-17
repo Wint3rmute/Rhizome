@@ -22,10 +22,12 @@
   import {
     getThreadIconSize,
     setThreadIconSize,
+  } from "../threads/iconSize.svelte";
+  import {
     THREAD_ICON_SIZE_DEFAULT,
     THREAD_ICON_SIZE_MIN,
     THREAD_ICON_SIZE_MAX,
-  } from "../threads/iconSize.svelte";
+  } from "../threads/iconSizeSetting";
   import { WARNING_LEVELS } from "../rhizome_wasm_wrapper";
   import { resolveIcon } from "../iconHelper";
 

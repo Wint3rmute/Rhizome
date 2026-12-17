@@ -2,10 +2,7 @@
 
 <script lang="ts">
   import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
-  import {
-    getThreadIconSize,
-    THREAD_ICON_SIZE_DEFAULT,
-  } from "../../threads/iconSize.svelte";
+  import { getThreadIconSize } from "../../threads/iconSize.svelte";
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
   import { threadTitle, type Thread } from "../../threads/threads";
@@ -55,7 +52,8 @@
   }
 
   const radius = $derived(getThreadIconSize() / 2);
-  const scale = $derived(getThreadIconSize() / THREAD_ICON_SIZE_DEFAULT);
+  // The artwork is drawn at a diameter of 36 units, independent of the preference default.
+  const scale = $derived(getThreadIconSize() / 36);
   let badgeWidth = $derived(Math.max(17, String(count).length * 7 + 6) * scale);
   let color = $derived(
     thread.outdated
