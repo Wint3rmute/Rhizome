@@ -34,11 +34,13 @@ export async function captureShots({ url, outdir }) {
   try {
     // reducedMotion cuts diagram transitions, so the frame is final when drawn.
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
-    page.once('dialog', (d) => d.accept('drone'));
     await page.goto(url);
     await page.getByRole('button', { name: 'Learn by example' }).click();
     // The example list scrolls under the modal's footer, so click via the DOM.
     await page.getByRole('button', { name: /Quadcopter Drone/ }).dispatchEvent('click');
+    const dialog = page.getByTestId('app-dialog');
+    await dialog.getByTestId('app-dialog-input').fill('drone');
+    await dialog.getByTestId('app-dialog-confirm').click();
     await page.waitForURL(/\/projects\/[^/]+\/[^/]+\/(code|overview)/);
     const base = page.url().replace(/\/(code|overview).*$/, '');
     for (const [route, out, theme = 'light'] of SHOTS) {
