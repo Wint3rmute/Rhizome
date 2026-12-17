@@ -231,7 +231,7 @@ export async function readZip(
     if (method === 0) {
       content = compressed;
     } else if (method === 8) {
-      content = await inflateRaw(compressed);
+      content = await inflateRaw(compressed, uncompressedSize, name);
     } else {
       throw new Error(
         `zip entry "${name}" uses unsupported compression method ${String(method)}`,
@@ -259,9 +259,27 @@ function findEndOfCentralDirectory(view: DataView): number {
   throw new Error("not a zip archive (no end-of-central-directory record)");
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data.slice()])
+async function inflateRaw(
+  data: Uint8Array,
+  size: number,
+  name: string,
+): Promise<Uint8Array> {
+  // The declared size fits the remaining archive budget. Enforce it as
+  // chunks arrive, since the compressed stream can expand far beyond it.
+  const content = new Uint8Array(size);
+  const reader = new Blob([data.slice()])
     .stream()
-    .pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+    .pipeThrough(new DecompressionStream("deflate-raw"))
+    .getReader();
+  let offset = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return content.subarray(0, offset);
+    if (value.length > size - offset) {
+      await reader.cancel();
+      throw new Error(`zip entry "${name}" exceeds its declared size`);
+    }
+    content.set(value, offset);
+    offset += value.length;
+  }
 }

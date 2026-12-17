@@ -47,6 +47,18 @@ export async function readProjectArchive(
     });
   }
 
+  // Check implicit directories too, regardless of archive order.
+  for (const path of normalized.keys()) {
+    for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+      const parent = path.slice(0, i);
+      if (normalized.get(parent)?.isDir === false) {
+        throw new Error(
+          `zip entry "${parent}" is a file but "${path}" needs a directory`,
+        );
+      }
+    }
+  }
+
   const rootMain = normalized.get("main.hcl");
   if (rootMain?.isDir === true) {
     throw new Error("main.hcl must be a file");

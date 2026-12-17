@@ -210,7 +210,13 @@
   ): Promise<Project> {
     const project = await projectStore.createProject(name, namespace);
     const fs = openProjectFs(projectStore, project.id);
-    await populateProjectFiles(fs, files);
+    try {
+      await populateProjectFiles(fs, files);
+    } catch (error) {
+      // Release the newly claimed name so the user can retry the import.
+      await projectStore.deleteProject(project.id);
+      throw error;
+    }
     return project;
   }
 </script>
