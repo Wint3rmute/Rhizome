@@ -859,6 +859,10 @@ impl Store for DatabaseStore {
         Some(self.accounts.clone())
     }
 
+    fn database_pool(&self) -> Option<&SqlitePool> {
+        Some(&self.pool)
+    }
+
     async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
         let context = self.context(viewer).await?;
         let rows = sqlx::query!(

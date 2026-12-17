@@ -45,11 +45,12 @@ its projects. The server embeds the frontend at compile time (via
 `rhizome-server`'s `build.rs`), so the `rhizome` binary is fully
 self-contained.
 
-| Flag         | Env var            | Default          | Description                                                                 |
-| ------------ | ------------------ | ---------------- | --------------------------------------------------------------------------- |
-| `--addr`     | `RHIZOME_ADDR`     | `127.0.0.1:3000` | Address to bind the HTTP server to                                          |
-| `--data-dir` | `RHIZOME_DATA_DIR` | `rhizome-data`   | Directory holding the database (`rhizome.db`), created on first start       |
-| `--folder`   |                    |                  | Serve this directory in folder mode instead; no database is used            |
+| Flag              | Env var               | Default          | Description                                                                                  |
+| ----------------- | --------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `--addr`          | `RHIZOME_ADDR`        | `127.0.0.1:3000` | Address to bind the HTTP server to                                                           |
+| `--metrics-addr`  | `RHIZOME_METRICS_ADDR` | `0.0.0.0:9091`  | Address to bind the internal Prometheus metrics listener (`GET /metrics`) to; `127.0.0.1:0` picks an ephemeral port |
+| `--data-dir`      | `RHIZOME_DATA_DIR`    | `rhizome-data`   | Directory holding the database (`rhizome.db`), created on first start                        |
+| `--folder`        |                       |                  | Serve this directory in folder mode instead; no database is used                             |
 
 **Database mode** is the default: every project and its whole history live in
 one SQLite database, `<data-dir>/rhizome.db`, created (and migrated) on start.
@@ -132,6 +133,18 @@ account is deactivated.
 The server exposes the routes below. The project routes that take a body
 (`PATCH` and `PUT`) take JSON and require `Content-Type: application/json`
 (415 otherwise); a body that is not the expected JSON is refused with 400.
+
+**Metrics.** A dedicated internal listener (`--metrics-addr`, default
+`0.0.0.0:9091`, not the public app listener) serves Prometheus text format at
+`GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`.
+Every HTTP request of the main app increments `http_requests_total` and
+records into the `http_requests_duration_seconds` histogram, labelled by
+`method`, matched `route` (unmatched SPA paths share the `<unmatched>` value)
+and `status`. In database mode the scrape also sets
+`rhizome_sqlite_database_size_bytes` from the SQLite database's
+`PRAGMA page_count` × `PRAGMA page_size` plus the `-wal` file size; a failed
+lookup is logged and leaves the rest of the scrape intact. Folder mode has no
+database and never emits that gauge.
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/welcome-banner` — public in both server modes. Set

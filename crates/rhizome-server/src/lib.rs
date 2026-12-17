@@ -14,6 +14,9 @@
 /// HTTP server layer: router assembly and handlers.
 pub mod server;
 
+/// Prometheus metrics: HTTP request instrumentation and the scrape endpoint.
+mod metrics;
+
 /// Signal handling for graceful shutdown.
 pub mod signal;
 

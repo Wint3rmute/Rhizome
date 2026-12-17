@@ -249,6 +249,11 @@ pub trait Store: Send + Sync + fmt::Debug {
         None
     }
 
+    /// The SQLite pool, in database mode; folder mode has none.
+    fn database_pool(&self) -> Option<&sqlx::SqlitePool> {
+        None
+    }
+
     /// Every project `viewer` can see, sorted by address.
     async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>>;
 

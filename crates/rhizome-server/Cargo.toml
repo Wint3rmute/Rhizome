@@ -21,6 +21,13 @@ axum = "0.8"
 # Already in the graph through rand/uuid: session tokens (`sessions`).
 getrandom = "0.4"
 mime_guess = "2"
+# `metrics` emits the HTTP request metrics and the SQLite size gauge;
+# `metrics-exporter-prometheus` renders them in the Prometheus text format.
+# The exporter's default `http-listener` and `push-gateway` features are off:
+# the metrics router in `metrics.rs` serves the scrape endpoint itself on the
+# dedicated internal listener.
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 # Already in the graph through url: decodes the `x-rhizome-name` header.
 percent-encoding = "2"
 # reqwest 0.13 defaults its `rustls` feature to the aws-lc-rs provider, whose C

@@ -23,6 +23,10 @@ primary_region = 'fra'
   min_machines_running = 0
   processes = ['app']
 
+[metrics]
+  port = 9091
+  path = '/metrics'
+
 [[vm]]
   memory = '1gb'
   cpu_kind = 'shared'

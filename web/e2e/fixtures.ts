@@ -77,7 +77,14 @@ export const test = base.extend<{
       serverMode === "folder" ? ["--folder", dataDir] : ["--data-dir", dataDir];
     const server = spawn(
       BIN,
-      ["web", "--addr", `127.0.0.1:${port}`, ...storage],
+      [
+        "web",
+        "--addr",
+        `127.0.0.1:${port}`,
+        "--metrics-addr",
+        "127.0.0.1:0",
+        ...storage,
+      ],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, RHIZOME_WELCOME_BANNER: welcomeBanner },
