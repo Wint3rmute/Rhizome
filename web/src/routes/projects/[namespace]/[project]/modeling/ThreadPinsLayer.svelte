@@ -5,11 +5,6 @@
   // per thread, on its node's spot, its connection's label point, or where
   // the server last saw it. An SVG fragment like DiagramCanvas, drawn right
   // after it inside the same camera so pins sit in world space.
-  //
-  // While `placing`, a transparent sheet over the whole canvas takes the
-  // next click instead of the diagram and reports what it landed on: the
-  // innermost node under it (with its box), else a connection near it, else
-  // nothing, plus the world point.
   import {
     computeVisibleConnections,
     connectionLabelPoint,
@@ -23,7 +18,6 @@
   } from "../../../../../threads/threads";
 
   import ThreadPin from "../../../../../components/threads/ThreadPin.svelte";
-  /** What a placing click landed on. */
   export interface PlaceHit {
     at: { x: number; y: number };
     node: { key: string; box: PinBox } | null;
@@ -37,9 +31,8 @@
     previewId,
     onPreview,
     selectedId = null,
-    placing = false,
     onPinClick,
-    onPlace,
+    onCommentMenu,
   }: {
     scene: DiagramScene;
     zoom: number;
@@ -49,10 +42,8 @@
     previewId: number | null;
     onPreview: () => void;
     selectedId?: number | null;
-    /** Take the next click as a new thread's spot. */
-    placing?: boolean;
     onPinClick?: ((id: number) => void) | undefined;
-    onPlace?: ((hit: PlaceHit) => void) | undefined;
+    onCommentMenu?: ((event: MouseEvent, hit: PlaceHit) => void) | undefined;
   } = $props();
 
   const EDGE_REACH = 14;
@@ -118,7 +109,7 @@
   }
 
   /** What the world point `at` lands on. */
-  function hitAt(at: { x: number; y: number }): PlaceHit {
+  export function hitAt(at: { x: number; y: number }): PlaceHit {
     // Nodes are in paint order: the last one containing the point is the
     // innermost drawn on top.
     const node = scene.nodes.findLast(
@@ -156,52 +147,30 @@
     return { at, node: null, connection: edge?.label ?? null };
   }
 
-  /** The world point of a mouse event on an element inside the camera. */
-  function worldPoint(event: MouseEvent): { x: number; y: number } | null {
-    const target = event.currentTarget as SVGGraphicsElement | null;
-    const matrix = target?.getScreenCTM();
-    if (!matrix) return null;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
-      matrix.inverse(),
-    );
-    return { x: point.x, y: point.y };
-  }
-
-  function place(event: MouseEvent): void {
-    event.stopPropagation();
-    event.preventDefault();
-    const at = worldPoint(event);
-    if (at) onPlace?.(hitAt(at));
+  // Explore has no editor menu. Listen on the owning SVG so ordinary
+  // clicks and navigation still reach the diagram beneath the pins.
+  function listen(group: SVGGElement) {
+    const svg = group.ownerSVGElement;
+    if (!svg) return;
+    function menu(event: MouseEvent) {
+      const matrix = group.getScreenCTM();
+      if (!matrix || !onCommentMenu) return;
+      event.preventDefault();
+      const { x, y } = new DOMPoint(
+        event.clientX,
+        event.clientY,
+      ).matrixTransform(matrix.inverse());
+      onCommentMenu(event, hitAt({ x, y }));
+    }
+    svg.addEventListener("contextmenu", menu);
+    return () => svg.removeEventListener("contextmenu", menu);
   }
 </script>
 
-{#if placing}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <rect
-    data-testid="thread-place-sheet"
-    x={-1e6}
-    y={-1e6}
-    width={2e6}
-    height={2e6}
-    fill="transparent"
-    style="cursor: crosshair"
-    onmousedown={(event) => {
-      event.stopPropagation();
-    }}
-    onclick={place}
-  />
-{/if}
-
+{#if onCommentMenu}<g use:listen></g>{/if}
 {#each pins as { thread, point, count } (thread.id)}
   <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
-    <foreignObject
-      x="-24"
-      y="-24"
-      width="48"
-      height="48"
-      pointer-events={placing ? "none" : "auto"}
-    >
+    <foreignObject x="-24" y="-24" width="48" height="48">
       <ThreadPin
         {thread}
         {count}

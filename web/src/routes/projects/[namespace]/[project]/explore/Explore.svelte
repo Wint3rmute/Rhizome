@@ -33,6 +33,7 @@
   import type { DiagramScene } from "../modeling/scene";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
+  import ContextMenu from "../modeling/ContextMenu.svelte";
   import NewThread from "../../../../../components/threads/NewThread.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { projectThreads } from "../../../../../threads/projectThreads.svelte";
@@ -74,6 +75,9 @@
   // Threads on the open view (database mode): pins over the picture and the
   // side panel, behind the toolbar's Threads toggle. `?thread=<id>` (a link
   // from the inbox) opens that thread on its view.
+  let commentMenu = $state<{ x: number; y: number; action: () => void } | null>(
+    null,
+  );
   const threads = new ThreadsUi();
   let viewLabel = $derived(viewLabelOf(selectedDiagramPath));
   let linkedThread = $derived(Number(page.url.searchParams.get("thread")));
@@ -313,7 +317,7 @@
           {gridVisible}
           onOpenDiagram={navigateToDiagram}
           {cinematic}
-          overlay={threads.available && threads.visible
+          overlay={threads.available && (threads.visible || threads.canComment)
             ? threadPins
             : undefined}
         />
@@ -327,17 +331,22 @@
             }
           }
           onzoomtofill={() => viewer?.zoomToFill()}
-        >
-          {#snippet threadAction()}
-            {#if threads.canComment && !threads.sidebar && viewLabel !== null}
-              <NewThread ui={threads} view={viewLabel} />
-            {/if}
-          {/snippet}
-        </DiagramToolbar>
+        />
+        {#if threads.canComment && !threads.sidebar && viewLabel !== null}
+          <NewThread ui={threads} view={viewLabel} />
+        {/if}
       {:else}
         <EmptyHint centered>Select a diagram to explore it.</EmptyHint>
       {/if}
     </div>
+    {#if commentMenu}
+      <ContextMenu
+        x={commentMenu.x}
+        y={commentMenu.y}
+        items={[{ label: "New comment", action: commentMenu.action }]}
+        onclose={() => (commentMenu = null)}
+      />
+    {/if}
     {#if threads.sidebar && viewLabel !== null}
       <ThreadsPanel
         view={viewLabel}
@@ -346,7 +355,6 @@
         canComment={threads.canComment}
         owns={threads.owns}
         bind:selectedId={threads.selectedId}
-        bind:placing={threads.placing}
         bind:pending={threads.pending}
         {thenHref}
         onClose={() => threads.closeSidebar()}
@@ -365,14 +373,23 @@
   system: string;
 })}
   <ThreadPinsLayer
+    onCommentMenu={threads.canComment
+      ? (event, hit) => {
+          commentMenu = {
+            x: event.clientX,
+            y: event.clientY,
+            action: () => threads.place(hit, system),
+          };
+        }
+      : undefined}
     {zoom}
     {scene}
-    threads={projectThreads.threads.filter((t) => t.view === viewLabel)}
+    threads={!threads.visible
+      ? []
+      : projectThreads.threads.filter((t) => t.view === viewLabel)}
     selectedId={threads.selectedId}
-    placing={threads.placing}
     previewId={threads.previewId}
     onPreview={() => (threads.previewId = null)}
     onPinClick={(id) => threads.open(id)}
-    onPlace={(hit) => threads.place(hit, system)}
   />
 {/snippet}

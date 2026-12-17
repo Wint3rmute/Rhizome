@@ -599,13 +599,12 @@ editor (`MonacoDiffEditor.svelte`, themed like the code editor through
 diagram toolbar of Modeling and Explore shows the open view's threads as
 pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
 a connection's label, or at the last known position when outdated). Pins are visible
-by default. The adjacent New thread action lets commenters place a pin and
-write the first comment without opening the sidebar. Only Open in sidebar
+by default. Right-clicking a node, connection or empty spot and choosing New comment
+starts a discussion at that position, even when pins are hidden. Only Open in sidebar
 opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open threads,
 resolved ones behind a toggle, one thread with its replies
 (`ThreadView.svelte`: edit and delete your comments, Resolve or Reopen, As it
-was then opens the view at the thread's starting revision) and New thread,
-which takes the next click on the canvas as the spot. Comments are Markdown
+was then opens the view at the thread's starting revision). Comments are Markdown
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
 completes `@mentions` from the server's handles. The threads are shared state
 (`threads/projectThreads.svelte.ts`), reloaded when the polled state's
