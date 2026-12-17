@@ -366,12 +366,10 @@
 {#snippet threadPins({
   scene,
   system,
-  zoom,
   viewOverlay,
 }: {
   viewOverlay: ViewOverlay;
   scene: DiagramScene;
-  zoom: number;
   system: string;
 })}
   <ThreadPinsLayer
@@ -386,7 +384,6 @@
           };
         }
       : undefined}
-    {zoom}
     {scene}
     visible={threads.visible}
     showResolved={threads.showResolved}

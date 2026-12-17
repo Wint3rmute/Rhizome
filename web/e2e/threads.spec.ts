@@ -78,7 +78,10 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   );
   const pin = page.getByTestId("thread-pin");
   await expect(pin).toHaveCount(1);
-  await expect(pin).toHaveCSS("border-radius", "50%");
+  await expect(page.getByTestId("thread-pin-outline")).toHaveAttribute(
+    "rx",
+    "18",
+  );
   const outline = page.getByTestId("thread-pin-outline");
   const component = page.getByTestId("diagram-node-box").first();
   await expect(outline).toHaveAttribute(
@@ -108,8 +111,8 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
 
   await page.reload();
   const marker = page.getByTestId("thread-pin");
-  await expect(marker).toContainText("AL");
-  await expect(marker.locator("small")).toHaveText("2");
+  await expect(page.getByTestId("thread-pin-initials")).toHaveText("AL");
+  await expect(page.getByTestId("thread-pin-count")).toHaveText("2");
   await marker.click();
   const preview = page.getByTestId("thread-preview");
   await expect(preview).toContainText("Yes, with margin to spare.");
@@ -190,23 +193,22 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).toHaveCount(0);
   await toggle.click();
   await expect(marker).toBeVisible();
-  // Zoom the diagram around the pin. Its outline and button stay fixed in pixels.
+  // The pin and model use the same camera. Zoom about an off-centre
+  // point so the pin must translate as well as scale.
   const canvas = outline.locator("xpath=ancestor::svg[1]");
   const before = await canvas.getAttribute("viewBox");
-  const bounds = await marker.boundingBox();
+  const bounds = await outline.boundingBox();
   if (!bounds) throw new Error("Missing thread pin");
-  await canvas.dispatchEvent("wheel", {
-    deltaY: -100,
-    clientX: bounds.x + bounds.width / 2,
-    clientY: bounds.y + bounds.height / 2,
-  });
+  const clientX = Math.round(bounds.x - 20);
+  const clientY = Math.round(bounds.y - 20);
+  await marker.dispatchEvent("wheel", { deltaY: -100, clientX, clientY });
   await expect(canvas).not.toHaveAttribute("viewBox", before ?? "");
-  await expect
-    .poll(async () => (await outline.boundingBox())?.width)
-    .toBeCloseTo(37, 1);
-  await expect
-    .poll(async () => (await marker.boundingBox())?.width)
-    .toBeCloseTo(36, 1);
+  const after = await outline.boundingBox();
+  if (!after) throw new Error("Missing zoomed pin");
+  expect(after.width).toBeCloseTo(bounds.width * 1.1, 1);
+  expect(after.x).toBeCloseTo(clientX + (bounds.x - clientX) * 1.1, 1);
+  expect(after.y).toBeCloseTo(clientY + (bounds.y - clientY) * 1.1, 1);
+  expect((await marker.boundingBox())?.width).toBeCloseTo(after.width, 1);
 
   // Reverse a fade without losing the pin or opening management.
   await toggle.click();
