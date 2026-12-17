@@ -89,6 +89,9 @@ let
     if [ "$(uname -s)" = Linux ]; then
       # Software WebGL via SwiftShader on ANGLE (plain --gl=swiftshader is a
       # legacy flag modern Chrome ignores, leaving WebGL unavailable).
+      # A Wayland session makes ANGLE request VK_KHR_wayland_surface, which
+      # SwiftShader's Vulkan lacks; hide it so ANGLE takes the headless path.
+      unset WAYLAND_DISPLAY
       EXTRA+=(--gl=swangle)
       if [ -e node_modules/@remotion/compositor-linux-x64-gnu/remotion ]; then
         ln -sf "$PWD/node_modules/@remotion/compositor-linux-x64-gnu/remotion" /tmp/remotion-nix-bin/remotion
