@@ -197,7 +197,7 @@
   // "views/main.hcl") live at the project root under `views/`.
   export async function populateProjectFiles(
     fs: ReturnType<typeof openProjectFs>,
-    files: Array<{ path: string; content: string }>,
+    files: Array<{ path: string; content?: string }>,
   ): Promise<void> {
     await fs.writeFiles(files);
   }
@@ -205,7 +205,7 @@
   // Creates a project and writes all supplied files into its virtual filesystem.
   export async function createProjectWithFiles(
     name: string,
-    files: Array<{ path: string; content: string }>,
+    files: Array<{ path: string; content?: string }>,
     namespace?: string,
   ): Promise<Project> {
     const project = await projectStore.createProject(name, namespace);

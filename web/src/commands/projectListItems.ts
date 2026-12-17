@@ -13,11 +13,13 @@ export function projectListItems(
     onOpen,
     onCreateEmpty,
     onCreateFromExample,
+    onImportProject,
     onCycleTheme,
   }: {
     onOpen: (project: Project) => void;
     onCreateEmpty: () => void;
     onCreateFromExample: () => void;
+    onImportProject: () => void;
     onCycleTheme: () => void;
   },
 ): PaletteItem[] {
@@ -47,6 +49,14 @@ export function projectListItems(
       group: PROJECTS_GROUP,
       hint: "new project example architecture",
       action: onCreateFromExample,
+    },
+    {
+      id: "command:project:import",
+      label: "Import project from zip",
+      icon: resolveIcon("upload"),
+      group: PROJECTS_GROUP,
+      hint: "import zip archive upload restore",
+      action: onImportProject,
     },
     cycleThemeItem(onCycleTheme),
   ];

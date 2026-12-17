@@ -17,6 +17,7 @@ import {
 import type { Project } from "../vfs/types";
 import { openProjectFs } from "../vfs/fs";
 import { projectArchiveEntries } from "../vfs/export";
+import { type ImportedProject, readProjectArchive } from "../vfs/import";
 import { createZip } from "../vfs/zip";
 import { downloadBytes } from "../download";
 import { currentInstance } from "../instance";
@@ -158,6 +159,31 @@ export async function exportProject(projectId: string): Promise<void> {
       "error",
     );
   }
+}
+
+/** Reads a project zip, asks for its name and namespace, and opens it. */
+export async function importProjectFromZip(file: File): Promise<void> {
+  let archive: ImportedProject;
+  try {
+    archive = await readProjectArchive(
+      new Uint8Array(await file.arrayBuffer()),
+      file.name.replace(/\.zip$/i, ""),
+    );
+  } catch (error) {
+    toastState.show(
+      `Import failed: ${error instanceof Error ? error.message : String(error)}`,
+      "error",
+    );
+    return;
+  }
+  const request = await promptNewProject({
+    title: "Import project",
+    initial: archive.name,
+    confirmLabel: "Import project",
+  });
+  await createAndOpen(request, (name, namespace) =>
+    createProjectWithFiles(name, archive.files, namespace),
+  );
 }
 
 /**
