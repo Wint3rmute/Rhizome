@@ -78,6 +78,14 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   );
   const pin = page.getByTestId("thread-pin");
   await expect(pin).toHaveCount(1);
+  await expect(pin).toHaveCSS("border-radius", "50%");
+  const outline = page.getByTestId("thread-pin-outline");
+  const component = page.getByTestId("diagram-node-box").first();
+  await expect(outline).toHaveAttribute(
+    "stroke-width",
+    (await component.getAttribute("stroke-width")) ?? "",
+  );
+  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
   await expect(pin).not.toHaveAttribute("data-outdated");
 
   // Grace's bell counts the mention; it leads to the thread.
