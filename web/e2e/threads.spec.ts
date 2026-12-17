@@ -190,6 +190,24 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).toHaveCount(0);
   await toggle.click();
   await expect(marker).toBeVisible();
+  // Zoom the diagram around the pin. Its outline and button stay fixed in pixels.
+  const canvas = outline.locator("xpath=ancestor::svg[1]");
+  const before = await canvas.getAttribute("viewBox");
+  const bounds = await marker.boundingBox();
+  if (!bounds) throw new Error("Missing thread pin");
+  await canvas.dispatchEvent("wheel", {
+    deltaY: -100,
+    clientX: bounds.x + bounds.width / 2,
+    clientY: bounds.y + bounds.height / 2,
+  });
+  await expect(canvas).not.toHaveAttribute("viewBox", before ?? "");
+  await expect
+    .poll(async () => (await outline.boundingBox())?.width)
+    .toBeCloseTo(37, 1);
+  await expect
+    .poll(async () => (await marker.boundingBox())?.width)
+    .toBeCloseTo(36, 1);
+
   // Reverse a fade without losing the pin or opening management.
   await toggle.click();
   await toggle.click();
