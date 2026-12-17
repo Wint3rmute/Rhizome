@@ -145,6 +145,11 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   );
   await marker.click();
   await expect(preview).toContainText("Resolved");
+  await preview.getByRole("button", { name: "Reopen" }).click();
+  await expect(marker).not.toHaveAttribute("data-resolved");
+  await preview.getByRole("button", { name: "Resolve" }).click();
+  await expect(marker).toHaveAttribute("data-resolved", "true");
+  await expect(panel).toHaveCount(0);
   await marker.click();
   await expect(preview).not.toBeVisible();
   await marker.click({ button: "right" });
