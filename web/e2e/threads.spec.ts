@@ -148,6 +148,10 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await toggle.click();
   await expect(marker).toHaveCount(0);
   await toggle.click();
+  // Reverse a fade without losing the pin or opening management.
+  await toggle.click();
+  await toggle.click();
+  await expect(marker).toBeVisible();
   await expect(panel).toHaveCount(0);
   await marker.click({ button: "right" });
   await page.getByRole("menuitem", { name: "New comment" }).click();

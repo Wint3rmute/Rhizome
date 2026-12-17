@@ -5054,18 +5054,17 @@
           onNoteContextMenu={openAnnotationContextMenu}
           onNoteResizePointerDown={onAnnotationResizeMouseDown}
         />
-        {#if threads.available && (threads.visible || threads.canComment)}
+        {#if threads.available}
           <ThreadPinsLayer
             canComment={threads.canComment}
             opacity={stage.overlay.opacity}
             bind:this={pinLayer}
             zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
-            threads={!threads.visible
-              ? []
-              : projectThreads.threads.filter(
-                  (thread) => thread.view === viewLabelOf(stage.overlay.key),
-                )}
+            visible={threads.visible}
+            threads={projectThreads.threads.filter(
+              (thread) => thread.view === viewLabelOf(stage.overlay.key),
+            )}
             selectedId={threads.selectedId}
             previewId={threads.previewId}
             onPreview={() => (threads.previewId = null)}
