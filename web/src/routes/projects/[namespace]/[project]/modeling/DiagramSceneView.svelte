@@ -62,7 +62,7 @@
     cinematic?: CinematicOptions;
     /** SVG drawn over the diagram inside the same camera (thread pins),
      * given the scene on screen. */
-    overlay?: Snippet<[DiagramScene]> | undefined;
+    overlay?: Snippet<[DiagramScene, number]> | undefined;
   } = $props();
 
   const gridPatterns = buildGraduatedGridPatterns(
@@ -173,6 +173,6 @@
       extrusionOpacity={cinematic.slabOpacity}
       extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
     />
-    {@render overlay?.(stage.shown ? stage.scene : scene)}
+    {@render overlay?.(stage.shown ? stage.scene : scene, stage.camera.zoom)}
   </svg>
 </div>

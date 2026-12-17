@@ -1,0 +1,247 @@
+<script lang="ts">
+  import { when } from "../../account/activityText";
+  import { builtin } from "../../iconHelper";
+  import { threadTitle, type Thread } from "../../threads/threads";
+  import Icon from "../Icon.svelte";
+  import CommentBody from "./CommentBody.svelte";
+
+  const id = $props.id();
+  let {
+    thread,
+    count,
+    selected,
+    onManage,
+  }: {
+    thread: Thread;
+    count: number;
+    selected: boolean;
+    onManage: ((id: number) => void) | undefined;
+  } = $props();
+  let pin: HTMLButtonElement;
+  let panel: HTMLElement;
+  let expanded = $state(false);
+  let initials = $derived.by(() => {
+    const name =
+      thread.author?.displayName.trim() || thread.author?.handle || "?";
+    const words = name.split(/\s+/);
+    return (
+      words.length > 1
+        ? [words[0], words.at(-1)].map((w) => Array.from(w ?? "")[0]).join("")
+        : Array.from(name).slice(0, 2).join("")
+    ).toUpperCase();
+  });
+
+  // A top-layer popover stays legible outside the SVG viewport. Track the
+  // screen position of the moving SVG anchor only while reading a thread.
+  $effect(() => {
+    if (!expanded) return;
+    let frame: number;
+    function follow() {
+      const box = pin.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const left = Math.max(
+        8,
+        Math.min(x - 48, window.innerWidth - panel.offsetWidth - 8),
+      );
+      const above = box.top > window.innerHeight - box.bottom;
+      const room = above ? box.top : window.innerHeight - box.bottom;
+      panel.style.maxHeight = Math.max(100, room - 26) + "px";
+      panel.style.left = left + "px";
+      panel.style.top =
+        (above ? box.top - 18 - panel.offsetHeight : box.bottom + 18) + "px";
+      panel.style.setProperty("--joint", x - left - 1 + "px");
+      panel.classList.toggle("above", above);
+      frame = requestAnimationFrame(follow);
+    }
+    follow();
+    return () => cancelAnimationFrame(frame);
+  });
+  function stop(event: Event) {
+    event.stopPropagation();
+  }
+  function isolate(node: HTMLElement) {
+    const events = ["wheel", "mousedown", "pointerdown"];
+    for (const event of events) node.addEventListener(event, stop);
+    return () => {
+      for (const event of events) node.removeEventListener(event, stop);
+    };
+  }
+</script>
+
+<button
+  bind:this={pin}
+  class="marker"
+  class:selected={selected || expanded}
+  data-testid="thread-pin"
+  data-thread={thread.id}
+  data-outdated={thread.outdated || undefined}
+  data-resolved={thread.resolvedAt !== null || undefined}
+  aria-label={`Thread by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
+  title={threadTitle(thread)}
+  popovertarget={id}
+  use:isolate
+  onclick={stop}
+>
+  {initials}<small>{count}</small>
+</button>
+
+<section
+  bind:this={panel}
+  {id}
+  popover="auto"
+  data-testid="thread-preview"
+  aria-label="Thread discussion"
+  ontoggle={() => {
+    expanded = panel.matches(":popover-open");
+  }}
+  use:isolate
+>
+  {#if expanded}
+    <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
+      <Icon icon={builtin("messages-square")} class="size-4" />
+      <span class="min-w-0 flex-1 truncate">
+        {thread.anchor.kind === "node"
+          ? thread.anchor.node
+          : thread.anchor.kind === "connection"
+            ? thread.anchor.connection
+            : thread.view}
+      </span>
+      {#if thread.outdated}Outdated{/if}
+      {#if thread.resolvedAt !== null}Resolved{/if}
+      <button
+        class="btn btn-ghost btn-square btn-xs"
+        aria-label="Close discussion"
+        popovertarget={id}
+        popovertargetaction="hide"
+      >
+        <Icon icon={builtin("x")} class="size-4" />
+      </button>
+    </header>
+    <div class="overflow-auto overscroll-contain">
+      {#each thread.comments as comment (comment.id)}
+        <article class="px-3 py-2.5">
+          <div class="mb-1 flex justify-between gap-2 text-sm">
+            <strong class="truncate font-semibold">
+              {comment.author?.displayName ?? "Someone"}
+            </strong>
+            <time class="shrink-0 font-mono text-xs text-base-content/70">
+              {when(comment.createdAt)}
+            </time>
+          </div>
+          {#if comment.body === null}<em>Deleted comment</em>{:else}<CommentBody
+              body={comment.body}
+            />{/if}
+        </article>
+      {/each}
+    </div>
+    <footer class="flex justify-end px-2 py-1">
+      <button
+        class="btn btn-ghost btn-xs"
+        onclick={() => {
+          panel.hidePopover();
+          onManage?.(thread.id);
+        }}
+      >
+        Open in sidebar <Icon icon={builtin("arrow-right")} class="size-3" />
+      </button>
+    </footer>
+  {/if}
+</section>
+
+<style>
+  .marker,
+  section {
+    background: var(--surface);
+    color: var(--ink);
+    font: 500 14px/20px var(--font-mono);
+  }
+  .marker {
+    position: absolute;
+    inset: 6px;
+    display: grid;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    cursor: pointer;
+    width: 36px;
+    height: 36px;
+  }
+  .marker[data-resolved]:not(.selected) {
+    opacity: 0.55;
+  }
+  .marker[data-outdated] {
+    color: var(--color-warning);
+  }
+  .marker:hover,
+  .marker.selected {
+    color: var(--accent);
+  }
+  small {
+    position: absolute;
+    bottom: -6px;
+    right: -6px;
+    background: var(--ink);
+    color: var(--surface);
+    outline: 2px solid var(--bg);
+    border-radius: 3px;
+    min-width: 17px;
+    padding: 0 3px;
+    font: 500 11px/17px var(--font-mono);
+  }
+  .selected small {
+    background: var(--accent);
+  }
+  section {
+    cursor: auto;
+    text-align: left;
+    user-select: text;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    width: min(316px, 100vw - 16px);
+    border: 1px solid var(--line-strong);
+    overflow: visible;
+    font: 400 14px/20px var(--font-sans);
+    transform-origin: var(--joint) top;
+  }
+  section:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+  section.above {
+    transform-origin: var(--joint) bottom;
+  }
+  section::before {
+    content: "";
+    position: absolute;
+    left: var(--joint);
+    width: 1px;
+    height: 19px;
+    background: var(--accent);
+    bottom: 100%;
+  }
+  section.above::before {
+    top: 100%;
+    bottom: auto;
+  }
+  header {
+    background: var(--bg);
+    border-bottom: 1px solid var(--line-strong);
+  }
+  article + article,
+  footer {
+    border-top: 1px solid var(--line);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    section:popover-open {
+      animation: expand 150ms ease-out;
+    }
+    @keyframes expand {
+      from {
+        transform: scale(0.88);
+        opacity: 0;
+      }
+    }
+  }
+</style>

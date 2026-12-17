@@ -1,7 +1,7 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-  // Thread pins over a drawn view (proposal 0007, task 0007.7): one bubble
+  // Thread pins over a drawn view (proposal 0007, task 0007.7): one marker
   // per thread, on its node's spot, its connection's label point, or where
   // the server last saw it. An SVG fragment like DiagramCanvas, drawn right
   // after it inside the same camera so pins sit in world space.
@@ -18,11 +18,11 @@
   import { boxesByIndex, layoutScenePorts, type DiagramScene } from "./scene";
   import {
     pinPoint,
-    threadTitle,
     type PinBox,
     type Thread,
   } from "../../../../../threads/threads";
 
+  import ThreadPin from "../../../../../components/threads/ThreadPin.svelte";
   /** What a placing click landed on. */
   export interface PlaceHit {
     at: { x: number; y: number };
@@ -32,6 +32,7 @@
 
   let {
     scene,
+    zoom,
     threads,
     selectedId = null,
     placing = false,
@@ -39,6 +40,7 @@
     onPlace,
   }: {
     scene: DiagramScene;
+    zoom: number;
     /** The view's threads to pin. */
     threads: readonly Thread[];
     /** The open thread, drawn raised. */
@@ -49,23 +51,7 @@
     onPlace?: ((hit: PlaceHit) => void) | undefined;
   } = $props();
 
-  /** World units: the bubble's radius and how near a click finds an edge. */
-  const RADIUS = 11;
   const EDGE_REACH = 14;
-  /** The bubble's centre, up and right of the spot its tail marks. */
-  const CENTRE = RADIUS * 1.1;
-  /** The bubble: a circle whose tail meets the spot at the origin. */
-  const BUBBLE = (() => {
-    const at = (degrees: number) => {
-      const radians = (degrees * Math.PI) / 180;
-      return `${(CENTRE + RADIUS * Math.cos(radians)).toFixed(2)} ${(
-        -CENTRE +
-        RADIUS * Math.sin(radians)
-      ).toFixed(2)}`;
-    };
-    return `M0 0 L${at(105)} A${RADIUS} ${RADIUS} 0 1 0 ${at(165)} Z`;
-  })();
-
   let boxes = $derived(boxesByIndex(scene.nodes));
   let nodeBoxes = $derived(
     new Map(
@@ -204,54 +190,20 @@
 {/if}
 
 {#each pins as { thread, point, count } (thread.id)}
-  {@const selected = thread.id === selectedId}
-  {@const resolved = thread.resolvedAt !== null}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <g
-    data-testid="thread-pin"
-    data-thread={thread.id}
-    data-outdated={thread.outdated ? "true" : undefined}
-    data-resolved={resolved ? "true" : undefined}
-    role="button"
-    tabindex="-1"
-    aria-label={`Thread: ${threadTitle(thread)}`}
-    transform="translate({point.x} {point.y})"
-    style="cursor: pointer; pointer-events: {placing ? 'none' : 'auto'}"
-    opacity={resolved && !selected ? 0.55 : 1}
-    onmousedown={(event) => {
-      event.stopPropagation();
-    }}
-    onclick={(event) => {
-      event.stopPropagation();
-      onPinClick?.(thread.id);
-    }}
-  >
-    <title>{threadTitle(thread)}</title>
-    <!-- A speech bubble: the round head sits above and right of the spot it
-         marks, its tail pointing at it. Fills only, no strokes. -->
-    <path
-      d={BUBBLE}
-      fill={thread.outdated
-        ? "var(--color-warning)"
-        : resolved
-          ? "var(--line-strong)"
-          : "var(--accent)"}
-    />
-    {#if selected}
-      <circle cx={CENTRE} cy={-CENTRE} r={RADIUS * 0.45} fill="var(--bg)" />
-    {:else}
-      <text
-        x={CENTRE}
-        y={-CENTRE}
-        text-anchor="middle"
-        dominant-baseline="central"
-        font-size="10"
-        font-weight="600"
-        fill="var(--bg)"
-        style="pointer-events: none"
-      >
+  <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
+    <foreignObject
+      x="-24"
+      y="-24"
+      width="48"
+      height="48"
+      pointer-events={placing ? "none" : "auto"}
+    >
+      <ThreadPin
+        {thread}
         {count}
-      </text>
-    {/if}
+        selected={thread.id === selectedId}
+        onManage={onPinClick}
+      />
+    </foreignObject>
   </g>
 {/each}

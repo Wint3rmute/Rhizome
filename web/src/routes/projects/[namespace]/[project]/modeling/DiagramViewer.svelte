@@ -96,7 +96,9 @@
     cinematic?: CinematicOptions;
     /** SVG drawn over the read-only picture (thread pins), given the scene
      * on screen and the label of the system the view shows. */
-    overlay?: Snippet<[{ scene: DiagramScene; system: string }]> | undefined;
+    overlay?:
+      | Snippet<[{ scene: DiagramScene; system: string; zoom: number }]>
+      | undefined;
   } = $props();
 
   let sceneView = $state<{ zoomToFill: () => void } | undefined>(undefined);
@@ -346,8 +348,8 @@
   );
 </script>
 
-{#snippet sceneOverlay(scene: DiagramScene)}
-  {@render overlay?.({ scene, system: layout.system ?? "" })}
+{#snippet sceneOverlay(scene: DiagramScene, zoom: number)}
+  {@render overlay?.({ scene, zoom, system: layout.system ?? "" })}
 {/snippet}
 
 <div

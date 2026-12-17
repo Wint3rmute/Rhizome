@@ -5029,6 +5029,7 @@
         />
         {#if threads.visible}
           <ThreadPinsLayer
+            zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
             threads={projectThreads.threads.filter(
               (thread) => thread.view === threadsView,
