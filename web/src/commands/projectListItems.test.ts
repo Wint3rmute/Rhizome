@@ -15,6 +15,7 @@ const rows = (projects: Project[] = []) =>
     onOpen: noop,
     onCreateEmpty: noop,
     onCreateFromExample: noop,
+    onImportProject: noop,
     onCycleTheme: noop,
   });
 
@@ -38,6 +39,7 @@ describe("projectListItems", () => {
       "Open Project: local / Drone",
       "Create new empty project",
       "Create project from example",
+      "Import project from zip",
       "Cycle theme",
     ]);
   });
@@ -46,6 +48,7 @@ describe("projectListItems", () => {
     expect(rows().map((i) => i.id)).toEqual([
       "command:project:new",
       "command:project:example",
+      "command:project:import",
       "command:cycle-theme",
     ]);
   });
@@ -64,18 +67,21 @@ describe("projectListItems", () => {
     const onOpen = vi.fn();
     const onCreateEmpty = vi.fn();
     const onCreateFromExample = vi.fn();
+    const onImportProject = vi.fn();
     const onCycleTheme = vi.fn();
     const alpha = project("a", "Alpha");
     const items = projectListItems([alpha], {
       onOpen,
       onCreateEmpty,
       onCreateFromExample,
+      onImportProject,
       onCycleTheme,
     });
     items.forEach((i) => i.action?.());
     expect(onOpen).toHaveBeenCalledWith(alpha);
     expect(onCreateEmpty).toHaveBeenCalledOnce();
     expect(onCreateFromExample).toHaveBeenCalledOnce();
+    expect(onImportProject).toHaveBeenCalledOnce();
     expect(onCycleTheme).toHaveBeenCalledOnce();
   });
 });

@@ -63,6 +63,9 @@ export const WithProjects: Story = {
     await expect(
       canvas.getByRole("button", { name: "New from example" }),
     ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "Import project" }),
+    ).toBeInTheDocument();
     // Pinned tipIndex renders exactly one tip: the first entry. The tip is
     // Markdown-rendered, so assert on a plain fragment (markup splits the
     // text across elements).
@@ -93,6 +96,9 @@ export const EmptyProjects: Story = {
     ).toBeInTheDocument();
     await expect(
       empty.getByRole("button", { name: "New from example" }),
+    ).toBeInTheDocument();
+    await expect(
+      empty.getByRole("button", { name: "Import project" }),
     ).toBeInTheDocument();
     // The landing hero is not repeated here.
     await expect(
@@ -128,9 +134,13 @@ export const MobileHeaderStacks: Story = {
     const newProject = within(header).getByRole("button", {
       name: "New project",
     });
+    const importProject = within(header).getByRole("button", {
+      name: "Import project",
+    });
 
-    // Both actions belong to the header...
+    // All actions belong to the header...
     await expect(newFromExample).toBeInTheDocument();
+    await expect(importProject).toBeInTheDocument();
     // ...and sit below the heading instead of beside it.
     await expect(newProject.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       heading.getBoundingClientRect().bottom,

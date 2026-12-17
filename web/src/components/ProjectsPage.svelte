@@ -8,7 +8,11 @@
   import TipsPanel from "./TipsPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
   import ExamplePickerModal from "./ExamplePickerModal.svelte";
-  import { createEmptyProject, listProjectsByRecency } from "./projectActions";
+  import {
+    createEmptyProject,
+    importProjectFromZip,
+    listProjectsByRecency,
+  } from "./projectActions";
   import TrashPanel from "./TrashPanel.svelte";
   import { projectStore } from "../ProjectState.svelte";
   import { currentInstance } from "../instance";
@@ -70,6 +74,7 @@
   let localProjects = $state<Project[]>([]);
   let localLoading = $state(true);
   let showExampleModal = $state(false);
+  let importInput = $state<HTMLInputElement | undefined>(undefined);
 
   let effectiveProjects = $derived(projects ?? localProjects);
   let effectiveLoading = $derived(loading ?? localLoading);
@@ -115,6 +120,15 @@
 
   async function restoreProject(project: TrashedProject) {
     await changeTrash(() => trashClient.restore(project.id));
+  }
+
+  async function onImportFile(event: Event) {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file === undefined) return;
+    await importProjectFromZip(file);
   }
 
   async function deleteForGood(project: TrashedProject) {
@@ -165,6 +179,12 @@
                 <div class="flex flex-col gap-2 sm:flex-row">
                   <button
                     class="btn btn-outline"
+                    onclick={() => importInput?.click()}
+                  >
+                    Import project
+                  </button>
+                  <button
+                    class="btn btn-outline"
                     onclick={() => (showExampleModal = true)}
                   >
                     New from example
@@ -187,6 +207,12 @@
                   description="Start a blank model, or pick an example system to learn from."
                 >
                   {#snippet actions()}
+                    <button
+                      class="btn btn-outline"
+                      onclick={() => importInput?.click()}
+                    >
+                      Import project
+                    </button>
                     <button
                       class="btn btn-outline"
                       onclick={() => (showExampleModal = true)}
@@ -240,4 +266,12 @@
   {/if}
 </div>
 
+<input
+  bind:this={importInput}
+  type="file"
+  accept=".zip,application/zip"
+  class="hidden"
+  data-testid="import-project-input"
+  onchange={onImportFile}
+/>
 <ExamplePickerModal bind:open={showExampleModal} />
