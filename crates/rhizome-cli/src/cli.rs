@@ -93,7 +93,7 @@ pub enum Command {
         #[arg(long, env = "RHIZOME_ADDR", default_value = "127.0.0.1:3000")]
         addr: String,
         /// Address to bind the internal Prometheus metrics listener
-        /// (`GET /metrics`) to. Use `127.0.0.1:0` for an ephemeral port.
+        /// (`GET /metrics`) to.
         #[arg(long, env = "RHIZOME_METRICS_ADDR", default_value = "0.0.0.0:9091")]
         metrics_addr: String,
         /// Directory holding the database (`rhizome.db`) every project and
