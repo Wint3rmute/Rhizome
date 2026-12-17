@@ -613,6 +613,8 @@ completes `@mentions` from the server's handles. The threads are shared state
 Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
 counts unread mentions, replies and new roles, polls every minute, and leads
 to the thread or project. Pins do not show in embeds.
+Resolving a thread removes its pin immediately. A direct link to a resolved
+thread still opens the discussion without a pin. Reopening restores the pin.
 Each rounded rectangular pin shows the author's initials and a count of
 non-deleted comments. Clicking it expands a discussion at the pin
 without changing the sidebar selection. Commenters can resolve or reopen the
