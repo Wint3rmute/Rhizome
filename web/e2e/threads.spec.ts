@@ -128,8 +128,18 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
         panel.getBoundingClientRect().top +
         panel.clientTop +
         parseFloat(line.top);
-      return { top, bottom: top + parseFloat(line.height) };
+      return {
+        top,
+        bottom: top + parseFloat(line.height),
+        width: parseFloat(line.width),
+      };
     });
+    const stroke = await outline.evaluate((node) => {
+      const matrix = (node as SVGGraphicsElement).getScreenCTM();
+      if (!matrix) throw new Error("Missing pin transform");
+      return parseFloat(getComputedStyle(node).strokeWidth) * matrix.a;
+    });
+    expect(connector.width).toBeCloseTo(stroke, 1);
     const panelBox = await preview.boundingBox();
     if (!panelBox) throw new Error("Missing thread preview");
     const gap =
