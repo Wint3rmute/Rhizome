@@ -82,7 +82,7 @@
   use:isolate
   onclick={stop}
 >
-  {initials}<small>{count}</small>
+  <span>{initials}</span><small>{count}</small>
 </button>
 
 <section
@@ -156,9 +156,12 @@
     font: 500 14px/20px var(--font-mono);
   }
   .marker {
-    position: absolute;
-    inset: 6px;
+    /* Keep both marks in normal flow. WebKit can paint positioned
+       foreignObject children at the SVG origin instead of the anchor. */
+    margin: 6px;
+    padding: 0;
     display: grid;
+    grid-template: 1fr / 1fr;
     place-items: center;
     border: 1px solid currentColor;
     border-radius: 3px;
@@ -176,10 +179,12 @@
   .marker.selected {
     color: var(--accent);
   }
+  .marker > * {
+    grid-area: 1 / 1;
+  }
   small {
-    position: absolute;
-    bottom: -6px;
-    right: -6px;
+    place-self: end;
+    margin: 0 -6px -6px 0;
     background: var(--ink);
     color: var(--surface);
     outline: 2px solid var(--bg);
