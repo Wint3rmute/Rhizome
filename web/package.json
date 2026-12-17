@@ -25,8 +25,8 @@
     "lint": "svelte-kit sync && eslint . --cache --cache-location .eslintcache --cache-strategy content",
     "eslint": "eslint . --cache --cache-location .eslintcache --cache-strategy content",
     "knip": "knip",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format": "prettier --write --log-level warn .",
+    "format:check": "prettier --check --log-level warn ."
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
