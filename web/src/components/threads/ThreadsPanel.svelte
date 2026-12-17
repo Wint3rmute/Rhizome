@@ -25,6 +25,7 @@
     owns?: boolean;
     /** The open thread. */
     selectedId?: number | null;
+    showResolved?: boolean;
     /** Where the new thread goes, once clicked. */
     pending?: Anchor | null;
     /** A link to the view at a thread's starting revision. */
@@ -40,13 +41,13 @@
     canComment,
     owns = false,
     selectedId = $bindable(null),
+    showResolved = $bindable(false),
     pending = $bindable(null),
     thenHref,
     onClose,
     sharing,
   }: Props = $props();
 
-  let showResolved = $state(false);
   let onView = $derived(threadsOnView(store.threads, view));
   let open = $derived(onView.filter((thread) => thread.resolvedAt === null));
   let listed = $derived(showResolved ? onView : open);

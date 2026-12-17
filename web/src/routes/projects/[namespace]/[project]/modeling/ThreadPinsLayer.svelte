@@ -31,6 +31,7 @@
     scene,
     zoom,
     visible,
+    showResolved,
     opacity,
     threads,
     previewId,
@@ -43,6 +44,7 @@
     scene: DiagramScene;
     zoom: number;
     visible: boolean;
+    showResolved: boolean;
     opacity: number;
     /** The view's threads to pin. */
     threads: readonly Thread[];
@@ -91,12 +93,13 @@
   );
 
   // A direct link may open a resolved discussion. Keep its positioning
-  // anchor only while the linked preview is open, without drawing a pin.
+  // anchor while the preview is open even if resolved pins are hidden.
   let linkedResolved = $state<number | null>(null);
   let pins = $derived(
     threads
       .filter(
         (thread) =>
+          showResolved ||
           thread.resolvedAt === null ||
           thread.id === previewId ||
           thread.id === linkedResolved,
@@ -201,6 +204,7 @@
           <foreignObject x="-24" y="-24" width="48" height="48">
             <ThreadPin
               {thread}
+              {showResolved}
               {count}
               preview={opacity === 1 && previewId === thread.id}
               onPreview={() => {

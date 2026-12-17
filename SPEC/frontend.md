@@ -604,7 +604,7 @@ or closes the discussion list independently of pin visibility. Right-clicking a 
 starts a discussion at that position, even when pins are hidden. Open in sidebar
 opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open
 threads by default. The Show resolved checkbox stays in the footer and adds
-resolved threads to the list. Selecting a thread opens its replies in
+resolved threads to the list and the canvas when pins are enabled. Selecting a thread opens its replies in
 `ThreadView.svelte`, where you can edit or delete your comments, resolve or
 reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
@@ -615,8 +615,8 @@ completes `@mentions` from the server's handles. The threads are shared state
 Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
 counts unread mentions, replies and new roles, polls every minute, and leads
 to the thread or project. Pins do not show in embeds.
-Resolving a thread removes its pin immediately. A direct link to a resolved
-thread still opens the discussion without a pin. Reopening restores the pin.
+Resolved pins are hidden by default and have a dashed outline when shown.
+Direct links still open discussions when their resolved pins are hidden.
 Each rounded rectangular pin shows the author's initials and a count of
 non-deleted comments. Clicking it expands a discussion at the pin
 without changing the sidebar selection. Commenters can resolve or reopen the

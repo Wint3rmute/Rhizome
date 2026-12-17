@@ -5070,6 +5070,7 @@
             zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
             visible={threads.visible}
+            showResolved={threads.showResolved}
             threads={projectThreads.threads.filter(
               (thread) => thread.view === viewLabelOf(stage.overlay.key),
             )}
@@ -5160,6 +5161,7 @@
             canComment={threads.canComment}
             owns={threads.owns}
             bind:selectedId={threads.selectedId}
+            bind:showResolved={threads.showResolved}
             bind:pending={threads.pending}
             thenHref={threadThenHref}
             onClose={() => threads.closeSidebar()}
