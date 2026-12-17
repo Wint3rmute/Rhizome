@@ -16,6 +16,12 @@ How to work on this file:
 
 ---
 
+# Task: Rework the social image headline
+
+- Check your diagrams
+- Check your systems
+- Check your thinking
+
 # Task: Add a delay before components are faded when dragged
 
 TODO: write down more
