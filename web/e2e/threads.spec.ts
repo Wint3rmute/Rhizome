@@ -88,7 +88,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
     "stroke-width",
     (await component.getAttribute("stroke-width")) ?? "",
   );
-  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
+  await expect(outline).toHaveAttribute("stroke", "var(--line-strong)");
   await expect(pin).not.toHaveAttribute("data-outdated");
 
   // Grace's bell counts the mention; it leads to the thread.

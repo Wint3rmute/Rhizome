@@ -60,7 +60,7 @@
       ? "var(--color-warning)"
       : resolved
         ? "var(--muted)"
-        : "var(--accent)",
+        : "var(--line-strong)",
   );
   let anchor: SVGForeignObjectElement;
   let panel: HTMLElement;
@@ -136,7 +136,7 @@
       box={{ x: -radius, y: -radius, width: 2 * radius, height: 2 * radius }}
       rx={radius}
       fill={selected || expanded || hovered
-        ? "var(--accent-tint)"
+        ? "var(--sunken)"
         : "var(--surface)"}
       stroke={color}
       dasharray={resolved ? "3 2" : undefined}
@@ -159,7 +159,7 @@
         height: 17 * scale,
       }}
       rx={8.5 * scale}
-      fill={resolved ? "var(--muted)" : "var(--accent-fill)"}
+      fill={resolved ? "var(--muted)" : "var(--line-strong)"}
       stroke="var(--bg)"
     />
     <text
@@ -167,7 +167,7 @@
       x={14 * scale}
       y={18 * scale}
       font-size={11 * scale}
-      fill={resolved ? "var(--surface)" : "var(--on-accent)"}
+      fill={resolved ? "var(--surface)" : "var(--ink)"}
     >
       {count}
     </text>
@@ -319,7 +319,7 @@
     left: var(--joint);
     width: 1px;
     height: 19px;
-    background: var(--accent);
+    background: var(--line-strong);
     bottom: 100%;
   }
   section.above::before {

@@ -621,10 +621,8 @@ Resolved pins are hidden by default and have a dashed outline when shown.
 Direct links still open discussions when their resolved pins are hidden.
 Circular pins, initials and count badges use the same SVG camera as the model.
 They pan and zoom with components. The discussion popover stays at screen scale.
-Open pins use the
-theme accent for the outline, initials and count badge. Each pin shows
-the author's initials and a count of
-non-deleted comments. Clicking it expands a discussion at the pin
+Open pins use the default component outline color for the ring, initials and
+count badge. The count excludes deleted comments. Clicking it expands a discussion at the pin
 without changing the sidebar selection. Commenters can resolve or reopen the
 thread directly from the pin. Open in sidebar leads to the full
 thread for replies, editing and management.
