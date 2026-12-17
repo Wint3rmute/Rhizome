@@ -103,7 +103,6 @@
             {
               scene: DiagramScene;
               system: string;
-              zoom: number;
               viewOverlay: ViewOverlay;
             },
           ]
@@ -358,12 +357,8 @@
   );
 </script>
 
-{#snippet sceneOverlay(
-  scene: DiagramScene,
-  zoom: number,
-  viewOverlay: ViewOverlay,
-)}
-  {@render overlay?.({ scene, zoom, viewOverlay, system: layout.system ?? "" })}
+{#snippet sceneOverlay(scene: DiagramScene, viewOverlay: ViewOverlay)}
+  {@render overlay?.({ scene, viewOverlay, system: layout.system ?? "" })}
 {/snippet}
 
 <div

@@ -5,8 +5,6 @@
   // per thread, on its node's spot, its connection's label point, or where
   // the server last saw it. An SVG fragment like DiagramCanvas, drawn right
   // after it inside the same camera so pins sit in world space.
-  import Outline from "./primitives/Outline.svelte";
-  import { HAIRLINE } from "./primitives/stroke";
   import { Tween } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
@@ -32,7 +30,6 @@
 
   let {
     scene,
-    zoom,
     visible,
     showResolved,
     opacity,
@@ -45,7 +42,6 @@
     onCommentMenu,
   }: {
     scene: DiagramScene;
-    zoom: number;
     visible: boolean;
     showResolved: boolean;
     opacity: number;
@@ -61,8 +57,6 @@
   } = $props();
 
   const EDGE_REACH = 14;
-  // The outline is centred just outside the 36px button.
-  const radius = 18 + HAIRLINE / 2;
   let boxes = $derived(boxesByIndex(scene.nodes));
   let nodeBoxes = $derived(
     new Map(
@@ -219,48 +213,26 @@
         {@const resolved = thread.resolvedAt !== null}
         {@const resolvedPin = resolved && renderResolved}
         <g
-          transform="translate({point.x} {point.y}) scale({1 / zoom})"
+          transform="translate({point.x} {point.y})"
           opacity={resolvedPin ? resolvedFade.current : 1}
           pointer-events={resolvedPin && !showResolved ? "none" : undefined}
         >
-          {#if !resolved || renderResolved}
-            <Outline
-              testid="thread-pin-outline"
-              box={{
-                x: -radius,
-                y: -radius,
-                width: radius * 2,
-                height: radius * 2,
-              }}
-              rx={radius}
-              fill="var(--surface)"
-              stroke={thread.outdated
-                ? "var(--color-warning)"
-                : resolved
-                  ? "var(--muted)"
-                  : "var(--accent)"}
-              dasharray={resolved ? "3 2" : undefined}
-              style="pointer-events: none"
-            />
-          {/if}
-          <foreignObject x="-24" y="-24" width="48" height="48">
-            <ThreadPin
-              {thread}
-              showResolved={renderResolved}
-              {count}
-              preview={opacity === 1 && previewId === thread.id}
-              onPreview={() => {
-                linkedResolved = thread.resolvedAt === null ? null : thread.id;
-                onPreview();
-              }}
-              onDismiss={() => {
-                if (linkedResolved === thread.id) linkedResolved = null;
-              }}
-              selected={thread.id === selectedId}
-              {canComment}
-              onManage={onPinClick}
-            />
-          </foreignObject>
+          <ThreadPin
+            {thread}
+            showResolved={renderResolved}
+            {count}
+            preview={opacity === 1 && previewId === thread.id}
+            onPreview={() => {
+              linkedResolved = thread.resolvedAt === null ? null : thread.id;
+              onPreview();
+            }}
+            onDismiss={() => {
+              if (linkedResolved === thread.id) linkedResolved = null;
+            }}
+            selected={thread.id === selectedId}
+            {canComment}
+            onManage={onPinClick}
+          />
         </g>
       {/each}
     </g>

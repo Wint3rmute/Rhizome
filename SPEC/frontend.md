@@ -617,7 +617,8 @@ counts unread mentions, replies and new roles, polls every minute, and leads
 to the thread or project. Pins do not show in embeds.
 Resolved pins are hidden by default and have a dashed outline when shown.
 Direct links still open discussions when their resolved pins are hidden.
-Circular pins keep their screen size and 1px hairline at every diagram zoom.
+Circular pins, initials and count badges use the same SVG camera as the model.
+They pan and zoom with components. The discussion popover stays at screen scale.
 Open pins use the
 theme accent for the outline, initials and count badge. Each pin shows
 the author's initials and a count of

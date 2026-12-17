@@ -1,4 +1,7 @@
+<svelte:options namespace="svg" />
+
 <script lang="ts">
+  import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
   import { threadTitle, type Thread } from "../../threads/threads";
@@ -28,6 +31,7 @@
     canComment: boolean;
     onManage: ((id: number) => void) | undefined;
   } = $props();
+  let hovered = $state(false);
   let busy = $state(false);
   let failure = $state<string | null>(null);
   let resolved = $derived(thread.resolvedAt !== null);
@@ -46,7 +50,16 @@
     }
   }
 
-  let anchor: HTMLDivElement;
+  const radius = 18;
+  let badgeWidth = $derived(Math.max(17, String(count).length * 7 + 6));
+  let color = $derived(
+    thread.outdated
+      ? "var(--color-warning)"
+      : resolved
+        ? "var(--muted)"
+        : "var(--accent)",
+  );
+  let anchor: SVGForeignObjectElement;
   let panel: HTMLElement;
   $effect(() => {
     if (preview) {
@@ -95,7 +108,9 @@
     event.stopPropagation();
   }
   function isolate(node: HTMLElement) {
-    const events = ["wheel", "mousedown", "pointerdown"];
+    const events = ["mousedown", "pointerdown"];
+    // Wheel over a pin zooms the canvas. Wheel over comments scrolls them.
+    if (node.matches("[popover]")) events.push("wheel");
     for (const event of events) node.addEventListener(event, stop);
     return () => {
       for (const event of events) node.removeEventListener(event, stop);
@@ -103,11 +118,59 @@
   }
 </script>
 
-<div class="anchor" bind:this={anchor}>
+<!-- The pin is part of the SVG scene. Only the native popover trigger and
+     the discussion use HTML. -->
+{#if !resolved || showResolved}
+  <g
+    aria-hidden="true"
+    pointer-events="none"
+    text-anchor="middle"
+    dominant-baseline="central"
+    font-family="var(--font-mono)"
+    font-weight="500"
+  >
+    <Outline
+      testid="thread-pin-outline"
+      box={{ x: -radius, y: -radius, width: 2 * radius, height: 2 * radius }}
+      rx={radius}
+      fill={selected || expanded || hovered
+        ? "var(--accent-tint)"
+        : "var(--surface)"}
+      stroke={color}
+      dasharray={resolved ? "3 2" : undefined}
+    />
+    <text data-testid="thread-pin-initials" font-size="14" fill={color}>
+      {initials}
+    </text>
+    <Outline
+      box={{ x: 14 - badgeWidth / 2, y: 5.5, width: badgeWidth, height: 17 }}
+      rx={8.5}
+      fill={resolved ? "var(--muted)" : "var(--accent-fill)"}
+      stroke="var(--bg)"
+    />
+    <text
+      data-testid="thread-pin-count"
+      x="14"
+      y="14"
+      font-size="11"
+      fill={resolved ? "var(--surface)" : "var(--on-accent)"}
+    >
+      {count}
+    </text>
+  </g>
+{/if}
+<foreignObject
+  x={-radius}
+  y={-radius}
+  width={2 * radius}
+  height={2 * radius}
+  bind:this={anchor}
+>
   {#if !resolved || showResolved}
     <button
       class="marker"
-      class:selected={selected || expanded}
+      onpointerenter={() => (hovered = true)}
+      onpointerleave={() => (hovered = false)}
       data-testid="thread-pin"
       data-resolved={resolved || undefined}
       data-thread={thread.id}
@@ -118,147 +181,104 @@
       use:isolate
       onclick={stop}
     >
-      <span>{initials}</span><small>{count}</small>
     </button>
   {/if}
-</div>
 
-<section
-  bind:this={panel}
-  {id}
-  popover="auto"
-  data-testid="thread-preview"
-  aria-label="Thread discussion"
-  ontoggle={() => {
-    expanded = panel.matches(":popover-open");
-    if (!expanded) onDismiss();
-  }}
-  use:isolate
->
-  {#if expanded}
-    <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
-      <Icon icon={builtin("messages-square")} class="size-4" />
-      <span class="min-w-0 flex-1 truncate">
-        {thread.anchor.kind === "node"
-          ? thread.anchor.node
-          : thread.anchor.kind === "connection"
-            ? thread.anchor.connection
-            : thread.view}
-      </span>
-      {#if thread.outdated}Outdated{/if}
-      {#if resolved}Resolved{/if}
-      <button
-        class="btn btn-ghost btn-square btn-xs"
-        aria-label="Close discussion"
-        popovertarget={id}
-        popovertargetaction="hide"
-      >
-        <Icon icon={builtin("x")} class="size-4" />
-      </button>
-    </header>
-    <div class="overflow-auto overscroll-contain">
-      {#each thread.comments as comment (comment.id)}
-        <article class="px-3 py-2.5">
-          <div class="mb-1 flex justify-between gap-2 text-sm">
-            <strong class="truncate font-semibold">
-              {comment.author?.displayName ?? "Someone"}
-            </strong>
-            <time class="shrink-0 font-mono text-xs text-base-content/70">
-              {when(comment.createdAt)}
-            </time>
-          </div>
-          {#if comment.body === null}<em>Deleted comment</em>{:else}<CommentBody
-              body={comment.body}
-            />{/if}
-        </article>
-      {/each}
-    </div>
-    {#if failure}
-      <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
-    {/if}
-    <footer class="flex justify-end gap-1 px-2 py-1">
-      {#if canComment}
+  <section
+    bind:this={panel}
+    {id}
+    popover="auto"
+    data-testid="thread-preview"
+    aria-label="Thread discussion"
+    ontoggle={() => {
+      expanded = panel.matches(":popover-open");
+      if (!expanded) onDismiss();
+    }}
+    use:isolate
+  >
+    {#if expanded}
+      <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
+        <Icon icon={builtin("messages-square")} class="size-4" />
+        <span class="min-w-0 flex-1 truncate">
+          {thread.anchor.kind === "node"
+            ? thread.anchor.node
+            : thread.anchor.kind === "connection"
+              ? thread.anchor.connection
+              : thread.view}
+        </span>
+        {#if thread.outdated}Outdated{/if}
+        {#if resolved}Resolved{/if}
+        <button
+          class="btn btn-ghost btn-square btn-xs"
+          aria-label="Close discussion"
+          popovertarget={id}
+          popovertargetaction="hide"
+        >
+          <Icon icon={builtin("x")} class="size-4" />
+        </button>
+      </header>
+      <div class="overflow-auto overscroll-contain">
+        {#each thread.comments as comment (comment.id)}
+          <article class="px-3 py-2.5">
+            <div class="mb-1 flex justify-between gap-2 text-sm">
+              <strong class="truncate font-semibold">
+                {comment.author?.displayName ?? "Someone"}
+              </strong>
+              <time class="shrink-0 font-mono text-xs text-base-content/70">
+                {when(comment.createdAt)}
+              </time>
+            </div>
+            {#if comment.body === null}<em>
+                Deleted comment
+              </em>{:else}<CommentBody body={comment.body} />{/if}
+          </article>
+        {/each}
+      </div>
+      {#if failure}
+        <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
+      {/if}
+      <footer class="flex justify-end gap-1 px-2 py-1">
+        {#if canComment}
+          <button
+            class="btn btn-ghost btn-xs"
+            disabled={busy}
+            onclick={toggleResolved}
+          >
+            <Icon
+              icon={builtin(resolved ? "rotate-ccw" : "check")}
+              class="size-3"
+            />
+            {resolved ? "Reopen" : "Resolve"}
+          </button>
+        {/if}
         <button
           class="btn btn-ghost btn-xs"
-          disabled={busy}
-          onclick={toggleResolved}
+          onclick={() => {
+            panel.hidePopover();
+            onManage?.(thread.id);
+          }}
         >
-          <Icon
-            icon={builtin(resolved ? "rotate-ccw" : "check")}
-            class="size-3"
-          />
-          {resolved ? "Reopen" : "Resolve"}
+          Open in sidebar <Icon icon={builtin("arrow-right")} class="size-3" />
         </button>
-      {/if}
-      <button
-        class="btn btn-ghost btn-xs"
-        onclick={() => {
-          panel.hidePopover();
-          onManage?.(thread.id);
-        }}
-      >
-        Open in sidebar <Icon icon={builtin("arrow-right")} class="size-3" />
-      </button>
-    </footer>
-  {/if}
-</section>
+      </footer>
+    {/if}
+  </section>
+</foreignObject>
 
 <style>
-  .marker,
+  .marker {
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+  }
   section {
     background: var(--surface);
     color: var(--ink);
-    font: 500 14px/20px var(--font-mono);
-  }
-  .anchor {
-    /* Keep both marks in normal flow. WebKit can paint positioned
-       foreignObject children at the SVG origin instead of the anchor. */
-    margin: 6px;
-    width: 36px;
-    height: 36px;
-  }
-  .marker {
-    padding: 0;
-    display: grid;
-    grid-template: 1fr / 1fr;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    color: var(--accent);
-    cursor: pointer;
-    width: 36px;
-    height: 36px;
-  }
-
-  .marker[data-resolved] {
-    color: var(--muted);
-  }
-  .marker[data-resolved] small {
-    background: var(--muted);
-    color: var(--surface);
-  }
-  .marker[data-outdated] {
-    color: var(--color-warning);
-  }
-  .marker:hover,
-  .marker.selected {
-    background: var(--accent-tint);
-  }
-  .marker > * {
-    grid-area: 1 / 1;
-  }
-  small {
-    place-self: end;
-    margin: 0 -4px -4px 0;
-    background: var(--accent-fill);
-    color: var(--on-accent);
-    outline: 2px solid var(--bg);
-    border-radius: 9999px;
-    min-width: 17px;
-    padding: 0 3px;
-    font: 500 11px/17px var(--font-mono);
-  }
-  section {
     cursor: auto;
     text-align: left;
     user-select: text;
