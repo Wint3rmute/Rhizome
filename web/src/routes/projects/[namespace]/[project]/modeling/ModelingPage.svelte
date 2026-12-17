@@ -168,6 +168,7 @@
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import ThreadPinsLayer from "./ThreadPinsLayer.svelte";
+  import NewThread from "../../../../../components/threads/NewThread.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { projectThreads } from "../../../../../threads/projectThreads.svelte";
   import {
@@ -5027,7 +5028,7 @@
           onNoteContextMenu={openAnnotationContextMenu}
           onNoteResizePointerDown={onAnnotationResizeMouseDown}
         />
-        {#if threads.visible}
+        {#if threads.available && threads.visible}
           <ThreadPinsLayer
             zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
@@ -5036,6 +5037,8 @@
             )}
             selectedId={threads.selectedId}
             placing={threads.placing}
+            previewId={threads.previewId}
+            onPreview={() => (threads.previewId = null)}
             onPinClick={(id) => threads.open(id)}
             onPlace={(hit) => threads.place(hit, effectiveSystem)}
           />
@@ -5108,8 +5111,14 @@
             else threads.hide();
           }
         }
-      />
-      {#if threads.visible && threadsView !== null}
+      >
+        {#snippet threadAction()}
+          {#if threads.canComment && !threads.sidebar && threadsView !== null}
+            <NewThread ui={threads} view={threadsView} />
+          {/if}
+        {/snippet}
+      </DiagramToolbar>
+      {#if threads.sidebar && threadsView !== null}
         <div class="absolute inset-y-0 right-0 z-20 flex">
           <ThreadsPanel
             view={threadsView}
@@ -5121,7 +5130,7 @@
             bind:placing={threads.placing}
             bind:pending={threads.pending}
             thenHref={threadThenHref}
-            onClose={() => threads.hide()}
+            onClose={() => threads.closeSidebar()}
           />
         </div>
       {/if}

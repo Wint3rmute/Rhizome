@@ -38,7 +38,8 @@
     onzoomtofill: () => void;
     onaddcomponent?: (() => void) | undefined;
     onaddannotation?: (() => void) | undefined;
-    /** Whether thread pins and the threads panel show. Omit to hide the
+    threadAction?: import("svelte").Snippet;
+    /** Whether thread pins show. Omit to hide the
      * toggle (folder mode has no threads). */
     threadsVisible?: boolean | undefined;
   }
@@ -54,6 +55,7 @@
     onzoomtofill,
     onaddcomponent,
     onaddannotation,
+    threadAction,
     threadsVisible = $bindable(undefined),
   }: Props = $props();
 
@@ -140,6 +142,7 @@
       title="Show the discussion threads pinned on this view"
       ontoggle={() => (threadsVisible = !threadsVisible)}
     />
+    {#if threadsVisible}{@render threadAction?.()}{/if}
   {/if}
   <button
     onclick={onzoomtofill}

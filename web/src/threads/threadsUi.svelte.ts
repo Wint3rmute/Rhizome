@@ -25,8 +25,9 @@ export function viewLabelOf(path: string | null): string | null {
 }
 
 export class ThreadsUi {
-  /** Pins and the panel show. */
-  visible = $state(false);
+  visible = $state(true);
+  sidebar = $state(false);
+  previewId: number | null = $state(null);
   selectedId: number | null = $state(null);
   placing = $state(false);
   pending: Anchor | null = $state(null);
@@ -75,17 +76,29 @@ export class ThreadsUi {
     this.placing = false;
   }
 
-  /** Opens thread `id` (from a pin or a link). */
+  preview(id: number): void {
+    this.visible = true;
+    this.previewId = id;
+  }
+
+  /** Only the explicit sidebar action enters management mode. */
   open(id: number): void {
     this.visible = true;
     this.placing = false;
     this.pending = null;
+    this.sidebar = true;
     this.selectedId = id;
   }
 
   /** Hides pins and the panel. */
   hide(): void {
     this.visible = false;
+    this.previewId = null;
+    this.closeSidebar();
+  }
+
+  closeSidebar(): void {
+    this.sidebar = false;
     this.placing = false;
     this.pending = null;
     this.selectedId = null;
