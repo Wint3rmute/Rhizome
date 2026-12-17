@@ -118,7 +118,10 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
 
   await panel.getByRole("button", { name: "Close threads sidebar" }).click();
   await expect(panel).toHaveCount(0);
-  await expect(marker).toBeVisible();
+  await expect(marker).toHaveCount(0);
+  await page.reload();
+  await expect(battery).toBeVisible();
+  await expect(marker).toHaveCount(0);
 
   // The project's Threads page lists it under its view.
   await page.goto(`/projects/${id}/overview`);
@@ -132,27 +135,27 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   // Ada's own inbox has Grace's reply.
   await expect(page.getByTestId("inbox-unread")).toHaveText("1");
 
-  // Modeling shows the same pin, resolved, behind its own toggle.
+  // A direct link still opens the discussion without a resolved pin.
+  await page.getByTestId("project-thread-row").click();
+  await expect(preview).toContainText("Resolved");
+  await expect(marker).toHaveCount(0);
+  await preview.getByRole("button", { name: "Reopen" }).click();
+  await expect(marker).toBeVisible();
+
   await page.goto(`/projects/${id}/modeling`);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(marker).toBeVisible();
   await toggle.click();
   await expect(marker).toHaveCount(0);
   await toggle.click();
   await expect(panel).toHaveCount(0);
-  await expect(page.getByTestId("thread-pin")).toHaveAttribute(
-    "data-resolved",
-    "true",
-  );
-  await marker.click();
-  await expect(preview).toContainText("Resolved");
-  await preview.getByRole("button", { name: "Reopen" }).click();
-  await expect(marker).not.toHaveAttribute("data-resolved");
-  await preview.getByRole("button", { name: "Resolve" }).click();
-  await expect(marker).toHaveAttribute("data-resolved", "true");
-  await expect(panel).toHaveCount(0);
-  await marker.click();
-  await expect(preview).not.toBeVisible();
   await marker.click({ button: "right" });
   await page.getByRole("menuitem", { name: "New comment" }).click();
   await expect(form).toContainText("battery");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await marker.click();
+  await preview.getByRole("button", { name: "Resolve" }).click();
+  await expect(marker).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
 });

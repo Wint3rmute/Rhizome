@@ -85,12 +85,23 @@
     new Map(edges.map((edge) => [edge.label, edge.point] as const)),
   );
 
+  // A direct link may open a resolved discussion. Keep its positioning
+  // anchor only while the linked preview is open, without drawing a pin.
+  let linkedResolved = $state<number | null>(null);
   let pins = $derived(
-    threads.map((thread) => ({
-      thread,
-      point: pinPoint(thread, nodeBoxes, edgePoints),
-      count: thread.comments.filter((comment) => comment.body !== null).length,
-    })),
+    threads
+      .filter(
+        (thread) =>
+          thread.resolvedAt === null ||
+          thread.id === previewId ||
+          thread.id === linkedResolved,
+      )
+      .map((thread) => ({
+        thread,
+        point: pinPoint(thread, nodeBoxes, edgePoints),
+        count: thread.comments.filter((comment) => comment.body !== null)
+          .length,
+      })),
   );
 
   /** Distance from `p` to the segment `a`–`b`. */
@@ -180,7 +191,13 @@
           {thread}
           {count}
           preview={opacity === 1 && previewId === thread.id}
-          {onPreview}
+          onPreview={() => {
+            linkedResolved = thread.resolvedAt === null ? null : thread.id;
+            onPreview();
+          }}
+          onDismiss={() => {
+            if (linkedResolved === thread.id) linkedResolved = null;
+          }}
           selected={thread.id === selectedId}
           {canComment}
           onManage={onPinClick}

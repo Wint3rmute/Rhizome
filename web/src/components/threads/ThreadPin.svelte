@@ -12,6 +12,7 @@
     count,
     preview,
     onPreview,
+    onDismiss,
     selected,
     canComment,
     onManage,
@@ -20,6 +21,7 @@
     count: number;
     preview: boolean;
     onPreview: () => void;
+    onDismiss: () => void;
     selected: boolean;
     canComment: boolean;
     onManage: ((id: number) => void) | undefined;
@@ -33,6 +35,7 @@
     failure = null;
     try {
       await projectThreads.resolve(thread.id, !resolved);
+      onDismiss();
     } catch (error) {
       failure =
         error instanceof Error ? error.message : "Could not update thread.";
@@ -41,7 +44,7 @@
     }
   }
 
-  let pin: HTMLButtonElement;
+  let anchor: HTMLDivElement;
   let panel: HTMLElement;
   $effect(() => {
     if (preview) {
@@ -67,7 +70,7 @@
     if (!expanded) return;
     let frame: number;
     function follow() {
-      const box = pin.getBoundingClientRect();
+      const box = anchor.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const left = Math.max(
         8,
@@ -98,22 +101,24 @@
   }
 </script>
 
-<button
-  bind:this={pin}
-  class="marker"
-  class:selected={selected || expanded}
-  data-testid="thread-pin"
-  data-thread={thread.id}
-  data-outdated={thread.outdated || undefined}
-  data-resolved={thread.resolvedAt !== null || undefined}
-  aria-label={`Thread by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
-  title={threadTitle(thread)}
-  popovertarget={id}
-  use:isolate
-  onclick={stop}
->
-  <span>{initials}</span><small>{count}</small>
-</button>
+<div class="anchor" bind:this={anchor}>
+  {#if !resolved}
+    <button
+      class="marker"
+      class:selected={selected || expanded}
+      data-testid="thread-pin"
+      data-thread={thread.id}
+      data-outdated={thread.outdated || undefined}
+      aria-label={`Thread by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
+      title={threadTitle(thread)}
+      popovertarget={id}
+      use:isolate
+      onclick={stop}
+    >
+      <span>{initials}</span><small>{count}</small>
+    </button>
+  {/if}
+</div>
 
 <section
   bind:this={panel}
@@ -123,6 +128,7 @@
   aria-label="Thread discussion"
   ontoggle={() => {
     expanded = panel.matches(":popover-open");
+    if (!expanded) onDismiss();
   }}
   use:isolate
 >
@@ -201,10 +207,14 @@
     color: var(--ink);
     font: 500 14px/20px var(--font-mono);
   }
-  .marker {
+  .anchor {
     /* Keep both marks in normal flow. WebKit can paint positioned
        foreignObject children at the SVG origin instead of the anchor. */
     margin: 6px;
+    width: 36px;
+    height: 36px;
+  }
+  .marker {
     padding: 0;
     display: grid;
     grid-template: 1fr / 1fr;
@@ -215,9 +225,7 @@
     width: 36px;
     height: 36px;
   }
-  .marker[data-resolved]:not(.selected) {
-    opacity: 0.55;
-  }
+
   .marker[data-outdated] {
     color: var(--color-warning);
   }
