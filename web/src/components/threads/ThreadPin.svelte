@@ -9,6 +9,7 @@
   const id = $props.id();
   let {
     thread,
+    showResolved,
     count,
     preview,
     onPreview,
@@ -18,6 +19,7 @@
     onManage,
   }: {
     thread: Thread;
+    showResolved: boolean;
     count: number;
     preview: boolean;
     onPreview: () => void;
@@ -102,14 +104,15 @@
 </script>
 
 <div class="anchor" bind:this={anchor}>
-  {#if !resolved}
+  {#if !resolved || showResolved}
     <button
       class="marker"
       class:selected={selected || expanded}
       data-testid="thread-pin"
+      data-resolved={resolved || undefined}
       data-thread={thread.id}
       data-outdated={thread.outdated || undefined}
-      aria-label={`Thread by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
+      aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
       title={threadTitle(thread)}
       popovertarget={id}
       use:isolate
@@ -226,6 +229,13 @@
     height: 36px;
   }
 
+  .marker[data-resolved] {
+    border-style: dashed;
+    color: var(--muted);
+  }
+  .marker[data-resolved]:not(.selected) small {
+    background: var(--muted);
+  }
   .marker[data-outdated] {
     color: var(--color-warning);
   }

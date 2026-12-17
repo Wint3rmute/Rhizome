@@ -354,6 +354,7 @@
         canComment={threads.canComment}
         owns={threads.owns}
         bind:selectedId={threads.selectedId}
+        bind:showResolved={threads.showResolved}
         bind:pending={threads.pending}
         {thenHref}
         onClose={() => threads.closeSidebar()}
@@ -388,6 +389,7 @@
     {zoom}
     {scene}
     visible={threads.visible}
+    showResolved={threads.showResolved}
     threads={projectThreads.threads.filter(
       (t) => t.view === viewLabelOf(viewOverlay.key),
     )}

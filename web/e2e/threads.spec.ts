@@ -115,6 +115,12 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(mine).toContainText("Yes, with margin to spare.");
   await mine.getByRole("button", { name: "Resolve" }).click();
   await expect(mine).toContainText("Resolved");
+  await expect(marker).toHaveCount(0);
+  const showResolved = panel.getByRole("checkbox", { name: "Show resolved" });
+  await showResolved.check();
+  await expect(marker).toHaveAttribute("data-resolved", "true");
+  await showResolved.uncheck();
+  await expect(marker).toHaveCount(0);
 
   await panel.getByRole("button", { name: "Close threads sidebar" }).click();
   await expect(panel).toHaveCount(0);
@@ -186,5 +192,12 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await preview.getByRole("button", { name: "Resolve" }).click();
   await expect(marker).toHaveCount(0);
   await expect(preview).toHaveCount(0);
+  await toggleSidebar();
+  await showResolved.check();
+  await expect(marker).toHaveAttribute("data-resolved", "true");
+  await toggleSidebar();
+  await marker.click();
+  await preview.getByRole("button", { name: "Reopen" }).click();
+  await expect(marker).not.toHaveAttribute("data-resolved");
   await expect(panel).toHaveCount(0);
 });

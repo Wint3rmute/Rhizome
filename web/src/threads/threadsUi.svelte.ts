@@ -27,6 +27,7 @@ export function viewLabelOf(path: string | null): string | null {
 export class ThreadsUi {
   visible = $state(true);
   sidebar = $state(false);
+  showResolved = $state(false);
   previewId: number | null = $state(null);
   selectedId: number | null = $state(null);
   pending: Anchor | null = $state(null);
