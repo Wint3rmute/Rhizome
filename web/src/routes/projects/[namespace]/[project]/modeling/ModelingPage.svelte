@@ -4390,6 +4390,7 @@
         scene,
         fit,
         {
+          viewKey: selectedDiagramPath,
           transition: mode !== "cut",
           moveCamera: mode === "view",
           // Undo/redo and remote edits move nodes within the view: their
@@ -5055,13 +5056,14 @@
         />
         {#if threads.available && (threads.visible || threads.canComment)}
           <ThreadPinsLayer
+            opacity={stage.overlay.opacity}
             bind:this={pinLayer}
             zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
             threads={!threads.visible
               ? []
               : projectThreads.threads.filter(
-                  (thread) => thread.view === threadsView,
+                  (thread) => thread.view === viewLabelOf(stage.overlay.key),
                 )}
             selectedId={threads.selectedId}
             previewId={threads.previewId}

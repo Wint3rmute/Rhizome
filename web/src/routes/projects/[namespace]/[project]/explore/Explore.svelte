@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ViewOverlay } from "../modeling/transition.svelte";
   import { projectParams } from "../../../../../vfs/projectId";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import EmptyState from "../../../../../components/EmptyState.svelte";
@@ -367,12 +368,15 @@
   scene,
   system,
   zoom,
+  viewOverlay,
 }: {
+  viewOverlay: ViewOverlay;
   scene: DiagramScene;
   zoom: number;
   system: string;
 })}
   <ThreadPinsLayer
+    opacity={viewOverlay.opacity}
     onCommentMenu={threads.canComment
       ? (event, hit) => {
           commentMenu = {
@@ -386,7 +390,9 @@
     {scene}
     threads={!threads.visible
       ? []
-      : projectThreads.threads.filter((t) => t.view === viewLabel)}
+      : projectThreads.threads.filter(
+          (t) => t.view === viewLabelOf(viewOverlay.key),
+        )}
     selectedId={threads.selectedId}
     previewId={threads.previewId}
     onPreview={() => (threads.previewId = null)}

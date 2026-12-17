@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ViewOverlay } from "./transition.svelte";
   // Presents a DiagramScene with the shared camera/scene tween. Hosts hand
   // over the scene they want on screen plus a stable `viewKey` for the view
   // being shown; when the key changes, the stage tweens from the currently
@@ -62,7 +63,7 @@
     cinematic?: CinematicOptions;
     /** SVG drawn over the diagram inside the same camera (thread pins),
      * given the scene on screen. */
-    overlay?: Snippet<[DiagramScene, number]> | undefined;
+    overlay?: Snippet<[DiagramScene, number, ViewOverlay]> | undefined;
   } = $props();
 
   const gridPatterns = buildGraduatedGridPatterns(
@@ -123,6 +124,7 @@
       if (stage.settling && presentedKey === viewKey) return;
       const switching = presentedKey !== null && presentedKey !== viewKey;
       stage.show(scene, fit, {
+        viewKey,
         transition: switching,
         moveCamera: presentedKey === null || switching,
       });
@@ -173,6 +175,10 @@
       extrusionOpacity={cinematic.slabOpacity}
       extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
     />
-    {@render overlay?.(stage.shown ? stage.scene : scene, stage.camera.zoom)}
+    {@render overlay?.(
+      stage.shown ? stage.scene : scene,
+      stage.camera.zoom,
+      stage.overlay,
+    )}
   </svg>
 </div>

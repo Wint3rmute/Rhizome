@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ViewOverlay } from "./transition.svelte";
   // Shared read-only diagram session for Explore, embed, and Inventory.
   // Loads the project, compiles it, reads one layout, and draws the doc card.
   // Callers own chrome and, when a node click should navigate, onOpenDiagram.
@@ -97,7 +98,16 @@
     /** SVG drawn over the read-only picture (thread pins), given the scene
      * on screen and the label of the system the view shows. */
     overlay?:
-      | Snippet<[{ scene: DiagramScene; system: string; zoom: number }]>
+      | Snippet<
+          [
+            {
+              scene: DiagramScene;
+              system: string;
+              zoom: number;
+              viewOverlay: ViewOverlay;
+            },
+          ]
+        >
       | undefined;
   } = $props();
 
@@ -348,8 +358,12 @@
   );
 </script>
 
-{#snippet sceneOverlay(scene: DiagramScene, zoom: number)}
-  {@render overlay?.({ scene, zoom, system: layout.system ?? "" })}
+{#snippet sceneOverlay(
+  scene: DiagramScene,
+  zoom: number,
+  viewOverlay: ViewOverlay,
+)}
+  {@render overlay?.({ scene, zoom, viewOverlay, system: layout.system ?? "" })}
 {/snippet}
 
 <div
