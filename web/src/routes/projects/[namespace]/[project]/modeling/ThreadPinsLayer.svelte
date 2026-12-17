@@ -61,6 +61,8 @@
   } = $props();
 
   const EDGE_REACH = 14;
+  // The outline is centred just outside the 36px button.
+  const radius = 18 + HAIRLINE / 2;
   let boxes = $derived(boxesByIndex(scene.nodes));
   let nodeBoxes = $derived(
     new Map(
@@ -214,13 +216,10 @@
       }}
     >
       {#each pins as { thread, point, count } (thread.id)}
-        <!-- Keep the stroke in world space like a component outline. Only
-             the button and its contents cancel the camera zoom. -->
-        {@const radius = 18 / zoom + HAIRLINE / 2}
         {@const resolved = thread.resolvedAt !== null}
         {@const resolvedPin = resolved && renderResolved}
         <g
-          transform="translate({point.x} {point.y})"
+          transform="translate({point.x} {point.y}) scale({1 / zoom})"
           opacity={resolvedPin ? resolvedFade.current : 1}
           pointer-events={resolvedPin && !showResolved ? "none" : undefined}
         >
@@ -244,27 +243,24 @@
               style="pointer-events: none"
             />
           {/if}
-          <g transform="scale({1 / zoom})">
-            <foreignObject x="-24" y="-24" width="48" height="48">
-              <ThreadPin
-                {thread}
-                showResolved={renderResolved}
-                {count}
-                preview={opacity === 1 && previewId === thread.id}
-                onPreview={() => {
-                  linkedResolved =
-                    thread.resolvedAt === null ? null : thread.id;
-                  onPreview();
-                }}
-                onDismiss={() => {
-                  if (linkedResolved === thread.id) linkedResolved = null;
-                }}
-                selected={thread.id === selectedId}
-                {canComment}
-                onManage={onPinClick}
-              />
-            </foreignObject>
-          </g>
+          <foreignObject x="-24" y="-24" width="48" height="48">
+            <ThreadPin
+              {thread}
+              showResolved={renderResolved}
+              {count}
+              preview={opacity === 1 && previewId === thread.id}
+              onPreview={() => {
+                linkedResolved = thread.resolvedAt === null ? null : thread.id;
+                onPreview();
+              }}
+              onDismiss={() => {
+                if (linkedResolved === thread.id) linkedResolved = null;
+              }}
+              selected={thread.id === selectedId}
+              {canComment}
+              onManage={onPinClick}
+            />
+          </foreignObject>
         </g>
       {/each}
     </g>
