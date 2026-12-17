@@ -318,9 +318,7 @@
           {gridVisible}
           onOpenDiagram={navigateToDiagram}
           {cinematic}
-          overlay={threads.available && (threads.visible || threads.canComment)
-            ? threadPins
-            : undefined}
+          overlay={threads.available ? threadPins : undefined}
         />
         <DiagramToolbar
           bind:gridVisible
@@ -389,11 +387,10 @@
       : undefined}
     {zoom}
     {scene}
-    threads={!threads.visible
-      ? []
-      : projectThreads.threads.filter(
-          (t) => t.view === viewLabelOf(viewOverlay.key),
-        )}
+    visible={threads.visible}
+    threads={projectThreads.threads.filter(
+      (t) => t.view === viewLabelOf(viewOverlay.key),
+    )}
     selectedId={threads.selectedId}
     previewId={threads.previewId}
     onPreview={() => (threads.previewId = null)}

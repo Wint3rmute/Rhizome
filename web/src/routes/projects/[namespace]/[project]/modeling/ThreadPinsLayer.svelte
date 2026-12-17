@@ -5,6 +5,9 @@
   // per thread, on its node's spot, its connection's label point, or where
   // the server last saw it. An SVG fragment like DiagramCanvas, drawn right
   // after it inside the same camera so pins sit in world space.
+  import { fade } from "svelte/transition";
+  import { getTransitionMs } from "../../../../../TransitionState.svelte";
+  import { prefersReducedMotion } from "./blend";
   import {
     computeVisibleConnections,
     connectionLabelPoint,
@@ -27,6 +30,7 @@
   let {
     scene,
     zoom,
+    visible,
     opacity,
     threads,
     previewId,
@@ -38,6 +42,7 @@
   }: {
     scene: DiagramScene;
     zoom: number;
+    visible: boolean;
     opacity: number;
     /** The view's threads to pin. */
     threads: readonly Thread[];
@@ -183,26 +188,35 @@
 </script>
 
 {#if onCommentMenu}<g use:listen></g>{/if}
-<g {opacity} pointer-events={opacity < 1 ? "none" : "auto"}>
-  {#each pins as { thread, point, count } (thread.id)}
-    <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
-      <foreignObject x="-24" y="-24" width="48" height="48">
-        <ThreadPin
-          {thread}
-          {count}
-          preview={opacity === 1 && previewId === thread.id}
-          onPreview={() => {
-            linkedResolved = thread.resolvedAt === null ? null : thread.id;
-            onPreview();
-          }}
-          onDismiss={() => {
-            if (linkedResolved === thread.id) linkedResolved = null;
-          }}
-          selected={thread.id === selectedId}
-          {canComment}
-          onManage={onPinClick}
-        />
-      </foreignObject>
+<!-- The view tween and toolbar fade control separate opacity values. -->
+<g {opacity} pointer-events={!visible || opacity < 1 ? "none" : "auto"}>
+  {#if visible}
+    <g
+      transition:fade={{
+        duration: prefersReducedMotion() ? 0 : Math.min(150, getTransitionMs()),
+      }}
+    >
+      {#each pins as { thread, point, count } (thread.id)}
+        <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
+          <foreignObject x="-24" y="-24" width="48" height="48">
+            <ThreadPin
+              {thread}
+              {count}
+              preview={opacity === 1 && previewId === thread.id}
+              onPreview={() => {
+                linkedResolved = thread.resolvedAt === null ? null : thread.id;
+                onPreview();
+              }}
+              onDismiss={() => {
+                if (linkedResolved === thread.id) linkedResolved = null;
+              }}
+              selected={thread.id === selectedId}
+              {canComment}
+              onManage={onPinClick}
+            />
+          </foreignObject>
+        </g>
+      {/each}
     </g>
-  {/each}
+  {/if}
 </g>
