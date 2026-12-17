@@ -125,7 +125,6 @@
     aria-hidden="true"
     pointer-events="none"
     text-anchor="middle"
-    dominant-baseline="central"
     font-family="var(--font-mono)"
     font-weight="500"
   >
@@ -139,7 +138,14 @@
       stroke={color}
       dasharray={resolved ? "3 2" : undefined}
     />
-    <text data-testid="thread-pin-initials" font-size="14" fill={color}>
+    <!-- Uppercase initials and digits sit above the alphabetic baseline.
+         Offset by half the cap height, relative to each label's font size. -->
+    <text
+      data-testid="thread-pin-initials"
+      dy="0.36em"
+      font-size="14"
+      fill={color}
+    >
       {initials}
     </text>
     <Outline
@@ -152,6 +158,7 @@
       data-testid="thread-pin-count"
       x="14"
       y="14"
+      dy="0.36em"
       font-size="11"
       fill={resolved ? "var(--surface)" : "var(--on-accent)"}
     >
