@@ -25,6 +25,8 @@ use rmcp::transport::streamable_http_server::{
 };
 use rust_embed::EmbeddedFile;
 use serde_json::{Map, Value, json};
+use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
+use tracing::Level;
 
 use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
@@ -202,6 +204,11 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .fallback(get(spa_fallback))
         .with_state(AppState { store, sentry })
         .layer(middleware::from_fn(crate::metrics::track_metrics))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
 }
 
 /// Marks a response as not cacheable, so the browser always asks the server
