@@ -134,30 +134,27 @@ let
   # provided `cc` implicitly through stdenv's native build inputs; these
   # `nix run` shells only see what is listed here.
   #
-  # `tikv-jemalloc-sys` (via rhizome-cli) runs an autoconf-style C configure
-  # script that needs `awk` and `make`, which the devshell also got implicitly.
-  jemallocInputs = with pkgs; [ gawk gnumake ];
   taskInputs = with pkgs; {
     bump = [ commitizen git coreutils bash ];
     changelog = [ commitizen git coreutils bash ];
     format = [ cargo rustfmt nodejs coreutils bash ];
-    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ] ++ moldInputs ++ jemallocInputs;
-    doc = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs ++ jemallocInputs;
+    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ] ++ moldInputs;
+    doc = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
     # pinned one.
-    msrv = [ rustup gcc gnugrep gnused coreutils bash ] ++ moldInputs ++ jemallocInputs;
+    msrv = [ rustup gcc gnugrep gnused coreutils bash ] ++ moldInputs;
     "install-web" = [ nodejs coreutils bash ];
-    "test-rust" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs ++ jemallocInputs;
+    "test-rust" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
     "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ] ++ moldInputs;
     "db-diagram" = [ sqlx-cli tbls imagemagick gnused coreutils bash ];
     "examples-readme" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
-    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ] ++ moldInputs ++ jemallocInputs;
-    build = [ cargo rustc lld gcc nodejs coreutils bash ] ++ moldInputs ++ jemallocInputs;
+    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ] ++ moldInputs;
+    build = [ cargo rustc lld gcc nodejs coreutils bash ] ++ moldInputs;
     book = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
     "book-accept" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
     "book-serve" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
@@ -175,10 +172,10 @@ let
     "video-frames" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-frames-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-renders" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
-    dev = taskInputs.serve ++ taskInputs.build ++ jemallocInputs ++ [ cargo-watch ];
+    dev = taskInputs.serve ++ taskInputs.build ++ [ cargo-watch ];
     dev-web = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
-    serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs ++ jemallocInputs;
+    serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
   };
 
   scripts = rec {
