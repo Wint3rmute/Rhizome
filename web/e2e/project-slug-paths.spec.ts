@@ -4,7 +4,7 @@ import {
   onAppDialog,
   projectIdFromUrl,
 } from "./helpers";
-import { expect, type Page, test } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 // The visitor's guest account, made by their first change.
 const GUEST = "guest-[0-9a-f]{8}";
@@ -84,11 +84,8 @@ test("clicking the padding of a project card opens the project", async ({
 test("creating a second project with the same slug is refused", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  await answerAppDialog(page, "Drone System");
+  await createNewProject(page, "Drone System");
   await expect(page).toHaveURL(at("drone-system"));
-  await skipTour(page);
 
   // Same slug, different name — refused, with the contested address spelled
   // out so the user knows which name to change.
@@ -112,11 +109,8 @@ test("creating a second project with the same slug is refused", async ({
 });
 
 test("renaming a project re-addresses it", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  await answerAppDialog(page, "Old Name");
+  await createNewProject(page, "Old Name");
   await expect(page).toHaveURL(at("old-name"));
-  await skipTour(page);
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: "Rename project" }).click();
@@ -128,11 +122,3 @@ test("renaming a project re-addresses it", async ({ page }) => {
   await page.goto(`/projects/${projectIdFromUrl(page)}/code`);
   await expect(page.getByText("main.hcl").first()).toBeVisible();
 });
-
-async function skipTour(page: Page) {
-  const tour = page.locator(".tour-root").getByRole("dialog");
-  if (await tour.isVisible()) {
-    await tour.getByRole("button", { name: "Skip" }).click();
-    await expect(tour).toBeHidden();
-  }
-}

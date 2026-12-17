@@ -8,10 +8,8 @@ import { createFromExample, createNewProject } from "./helpers";
 
 const PALETTE = "command-palette";
 
-// The chord is registered when the project layout mounts its host, which is
-// after SvelteKit finishes hydrating — so `page.goto` resolving is not
-// enough. The navbar's project links appear in the same render pass as the
-// host, so they are the honest gate.
+// The navbar can appear before the project has loaded. The status bar
+// mounts alongside ProjectPalette, once the project model is available.
 async function gotoProject(
   page: Page,
   id: string,
@@ -19,6 +17,7 @@ async function gotoProject(
 ): Promise<void> {
   await page.goto(`/projects/${id}/${path}`);
   await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(page.getByTestId("diagnostics-status-bar")).toBeVisible();
 }
 
 /** Opens the palette once the page's shortcut is live and its rows loaded. */
