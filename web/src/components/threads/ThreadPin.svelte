@@ -2,6 +2,10 @@
 
 <script lang="ts">
   import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
+  import {
+    getThreadIconSize,
+    THREAD_ICON_SIZE_DEFAULT,
+  } from "../../threads/iconSize.svelte";
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
   import { threadTitle, type Thread } from "../../threads/threads";
@@ -50,8 +54,9 @@
     }
   }
 
-  const radius = 18;
-  let badgeWidth = $derived(Math.max(17, String(count).length * 7 + 6));
+  const radius = $derived(getThreadIconSize() / 2);
+  const scale = $derived(getThreadIconSize() / THREAD_ICON_SIZE_DEFAULT);
+  let badgeWidth = $derived(Math.max(17, String(count).length * 7 + 6) * scale);
   let color = $derived(
     thread.outdated
       ? "var(--color-warning)"
@@ -142,24 +147,28 @@
          Offset by half the cap height, relative to each label's font size. -->
     <text
       data-testid="thread-pin-initials"
-      dy="0.36em"
-      font-size="14"
+      y={5 * scale}
+      font-size={14 * scale}
       fill={color}
     >
       {initials}
     </text>
     <Outline
-      box={{ x: 14 - badgeWidth / 2, y: 5.5, width: badgeWidth, height: 17 }}
-      rx={8.5}
+      box={{
+        x: 14 * scale - badgeWidth / 2,
+        y: 5.5 * scale,
+        width: badgeWidth,
+        height: 17 * scale,
+      }}
+      rx={8.5 * scale}
       fill={resolved ? "var(--muted)" : "var(--accent-fill)"}
       stroke="var(--bg)"
     />
     <text
       data-testid="thread-pin-count"
-      x="14"
-      y="14"
-      dy="0.36em"
-      font-size="11"
+      x={14 * scale}
+      y={18 * scale}
+      font-size={11 * scale}
       fill={resolved ? "var(--surface)" : "var(--on-accent)"}
     >
       {count}

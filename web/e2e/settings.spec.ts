@@ -41,3 +41,17 @@ test("the Netrunner theme can be picked and survives a reload", async ({
   await expect(html).toHaveAttribute("data-theme", "netrunner");
   await expect(page.locator("select#settings-theme")).toHaveValue("netrunner");
 });
+
+test("thread icon size survives a reload and resets to the default", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const slider = page.getByRole("slider", { name: /Thread icon size/ });
+  await expect(slider).toHaveValue("36");
+  await slider.press("End");
+  await expect(slider).toHaveValue("72");
+  await page.reload();
+  await expect(slider).toHaveValue("72");
+  await page.getByTestId("settings-thread-icon-size-reset").click();
+  await expect(slider).toHaveValue("36");
+});

@@ -17,7 +17,15 @@
     TRANSITION_MS_DEFAULT,
     UNDO_TRANSITION_MS_DEFAULT,
   } from "../TransitionState.svelte";
-  import DurationSetting from "./DurationSetting.svelte";
+  import RangeSetting from "./RangeSetting.svelte";
+  import { TRANSITION_MS_MIN, TRANSITION_MS_MAX } from "../transitionSetting";
+  import {
+    getThreadIconSize,
+    setThreadIconSize,
+    THREAD_ICON_SIZE_DEFAULT,
+    THREAD_ICON_SIZE_MIN,
+    THREAD_ICON_SIZE_MAX,
+  } from "../threads/iconSize.svelte";
   import { WARNING_LEVELS } from "../rhizome_wasm_wrapper";
   import { resolveIcon } from "../iconHelper";
 
@@ -32,6 +40,22 @@
     // Opt-in only: "Auto" never picks it.
     { value: "netrunner", label: "Netrunner (dark)" },
   ];
+  function formatDuration(ms: number): string {
+    if (ms <= 0) return "Instant (no animation)";
+    if (ms < 1000) return `${String(ms)} ms`;
+    const seconds = (ms / 1000)
+      .toFixed(2)
+      .replace(/0+$/, "")
+      .replace(/\.$/, "");
+    return `${seconds} s (${String(ms)} ms)`;
+  }
+
+  const durationRange = {
+    min: TRANSITION_MS_MIN,
+    max: TRANSITION_MS_MAX,
+    step: 10,
+    format: formatDuration,
+  };
 </script>
 
 <SectionPage
@@ -77,7 +101,8 @@
     </p>
   </div>
 
-  <DurationSetting
+  <RangeSetting
+    {...durationRange}
     id="settings-transition"
     label="View transition time"
     hint="Switching between views. 0 is instant, 3000 is 3 seconds. Honors reduced-motion."
@@ -86,13 +111,26 @@
     onchange={setTransitionMs}
   />
 
-  <DurationSetting
+  <RangeSetting
+    {...durationRange}
     id="settings-undo-transition"
     label="Undo/redo transition time"
     hint="Nodes moving back or forward on undo and redo, and on edits from others."
     value={getUndoTransitionMs()}
     defaultValue={UNDO_TRANSITION_MS_DEFAULT}
     onchange={setUndoTransitionMs}
+  />
+
+  <RangeSetting
+    id="settings-thread-icon-size"
+    label="Thread icon size"
+    hint="Diameter in diagram units. Thread icons zoom with the diagram in Modeling and Explore."
+    min={THREAD_ICON_SIZE_MIN}
+    max={THREAD_ICON_SIZE_MAX}
+    format={(value) => String(value)}
+    value={getThreadIconSize()}
+    defaultValue={THREAD_ICON_SIZE_DEFAULT}
+    onchange={setThreadIconSize}
   />
 
   <div class="divider my-0"></div>

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // One duration slider in Settings: a label with the current value, a
-  // range from instant to 3 seconds, a hint, and a reset to the default.
-  import { TRANSITION_MS_MAX, TRANSITION_MS_MIN } from "../transitionSetting";
-
   let {
     id,
+    min,
+    max,
+    step = 1,
+    format,
     label,
     hint,
     value,
@@ -13,22 +13,16 @@
   }: {
     /** The input's id; also prefixes the value and reset test ids. */
     id: string;
+    min: number;
+    max: number;
+    step?: number;
+    format: (value: number) => string;
     label: string;
     hint: string;
     value: number;
     defaultValue: number;
-    onchange: (ms: number) => void;
+    onchange: (value: number) => void;
   } = $props();
-
-  function format(ms: number): string {
-    if (ms <= 0) return "Instant (no animation)";
-    if (ms < 1000) return `${String(ms)} ms`;
-    const seconds = (ms / 1000)
-      .toFixed(2)
-      .replace(/0+$/, "")
-      .replace(/\.$/, "");
-    return `${seconds} s (${String(ms)} ms)`;
-  }
 </script>
 
 <div class="form-control w-full">
@@ -41,12 +35,13 @@
   <input
     {id}
     type="range"
-    min={TRANSITION_MS_MIN}
-    max={TRANSITION_MS_MAX}
-    step="10"
+    {min}
+    {max}
+    {step}
     {value}
     oninput={(e) => onchange(Number(e.currentTarget.value))}
     class="range range-primary w-full mt-2"
+    aria-valuetext={format(value)}
     aria-describedby="{id}-help"
   />
   <div class="mt-1 flex items-start justify-between gap-2">
