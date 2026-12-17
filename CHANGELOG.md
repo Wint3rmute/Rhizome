@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **server**: log HTTP requests with tracing
 - **server**: serve Prometheus metrics on an internal listener
 - **web**: move project management actions from lists into the project overview
 - **web**: show navbar search outside projects on desktop
