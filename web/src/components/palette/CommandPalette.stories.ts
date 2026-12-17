@@ -242,6 +242,7 @@ export const ProjectPaths: Story = {
         onOpen: fn(),
         onCreateEmpty: fn(),
         onCreateFromExample: fn(),
+        onImportProject: fn(),
         onCycleTheme: fn(),
       },
     ),
