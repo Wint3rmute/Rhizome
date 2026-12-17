@@ -53,7 +53,6 @@
   let selected = $derived(
     store.threads.find((thread) => thread.id === selectedId) ?? null,
   );
-  let resolvedCount = $derived(onView.length - open.length);
 
   function cancelNew(): void {
     pending = null;
@@ -183,16 +182,14 @@
     {/if}
   </div>
 
-  {#if resolvedCount > 0 && selected === null && pending === null}
-    <footer class="border-t border-line px-3 py-2">
-      <label class="label cursor-pointer gap-2 text-xs">
-        <input
-          type="checkbox"
-          class="toggle toggle-xs"
-          bind:checked={showResolved}
-        />
-        Show {resolvedCount} resolved
-      </label>
-    </footer>
-  {/if}
+  <footer class="shrink-0 border-t border-line px-3 py-2">
+    <label class="label cursor-pointer gap-2 text-xs">
+      <input
+        type="checkbox"
+        class="checkbox checkbox-xs"
+        bind:checked={showResolved}
+      />
+      Show resolved
+    </label>
+  </footer>
 </aside>
