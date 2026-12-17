@@ -28,4 +28,25 @@ tutorial(
       "Open Modeling to work on the system's diagrams.",
     );
   },
+  async (page) => {
+    // Keep the new guest's name stable in both the navbar and Activity.
+    await page.route("**/api/me", (route) =>
+      route.request().method() === "PATCH"
+        ? route.continue({ postData: JSON.stringify({ displayName: "Ada" }) })
+        : route.continue(),
+    );
+    // Preserve the server's real change list, but date the recorded session
+    // consistently across local renders and CI.
+    await page.route("**/api/projects/*/*/activity", async (route) => {
+      const response = await route.fetch();
+      const feed = await response.json();
+      for (const entry of feed.entries) {
+        if (entry.type === "edits" && entry.created) {
+          entry.from = entry.to = "2026-01-15T12:00:00Z";
+        }
+      }
+      await route.fulfill({ response, json: feed });
+    });
+    await page.goto("/");
+  },
 );
