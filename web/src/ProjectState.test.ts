@@ -40,6 +40,27 @@ describe("createProjectWithMainFile", () => {
 });
 
 describe("createProjectWithFiles", () => {
+  it("releases the project name if the first write fails", async () => {
+    const name = `retry-${String(Date.now())}`;
+    const files = [{ path: "main.hcl", content: "" }];
+    const write = vi
+      .spyOn(projectStore, "writeFiles")
+      .mockRejectedValueOnce(new Error("save failed"));
+    try {
+      await expect(createProjectWithFiles(name, files)).rejects.toThrow(
+        "save failed",
+      );
+    } finally {
+      write.mockRestore();
+    }
+    expect(await projectStore.listProjects()).not.toContainEqual(
+      expect.objectContaining({ name }),
+    );
+    await expect(createProjectWithFiles(name, files)).resolves.toMatchObject({
+      name,
+    });
+  });
+
   it("writes every file in one batch", async () => {
     const spy = vi.spyOn(projectStore, "writeFiles");
     const name = `example-batch-${String(Date.now())}`;

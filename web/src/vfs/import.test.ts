@@ -70,6 +70,19 @@ describe("readProjectArchive", () => {
     await expect(readProjectArchive(zip, "x")).rejects.toThrow(/UTF-8/);
   });
 
+  it("rejects files used as ancestor directories in either order", async () => {
+    const entries = [
+      { path: "p/main.hcl", content: "" },
+      { path: "p/docs", content: "" },
+      { path: "p/docs/sub/notes.md", content: "" },
+    ];
+    for (const files of [entries, [...entries].reverse()]) {
+      await expect(readProjectArchive(createZip(files), "x")).rejects.toThrow(
+        /p\/docs.*file/,
+      );
+    }
+  });
+
   it("rejects duplicate entries", async () => {
     const zip = createZip([
       { path: "main.hcl", content: "" },

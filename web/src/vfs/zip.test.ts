@@ -3,7 +3,9 @@ import { crc32, createZip, readZip } from "./zip";
 
 // Reads a store-only zip back through its central directory — the part
 // unzip tools trust — so the test checks what an extractor would see.
-function readZip(bytes: Uint8Array): { path: string; content: string }[] {
+function readStoredEntries(
+  bytes: Uint8Array,
+): { path: string; content: string }[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const eocd = bytes.length - 22;
   expect(view.getUint32(eocd, true)).toBe(0x06054b50);
@@ -47,20 +49,20 @@ describe("createZip", () => {
       { path: "homelab/main.hcl", content: 'system "Homelab" {}\n' },
       { path: "homelab/views/ovh.hcl", content: "# zażółć\n" },
     ]);
-    expect(readZip(zip)).toEqual([
+    expect(readStoredEntries(zip)).toEqual([
       { path: "homelab/main.hcl", content: 'system "Homelab" {}\n' },
       { path: "homelab/views/ovh.hcl", content: "# zażółć\n" },
     ]);
   });
 
   it("stores a directory entry as a trailing-slash path with no data", () => {
-    expect(readZip(createZip([{ path: "homelab/docs/" }]))).toEqual([
+    expect(readStoredEntries(createZip([{ path: "homelab/docs/" }]))).toEqual([
       { path: "homelab/docs/", content: "" },
     ]);
   });
 
   it("is a valid empty archive with no entries", () => {
-    expect(readZip(createZip([]))).toEqual([]);
+    expect(readStoredEntries(createZip([]))).toEqual([]);
   });
 });
 
@@ -136,6 +138,16 @@ describe("readZip", () => {
       expect(new TextDecoder().decode(content)).toBe('system "Homelab" {}\n');
     }
     expect(entries[1]?.content).toBeUndefined();
+  });
+
+  it("stops inflation when output exceeds the declared size", async () => {
+    const zip = await createDeflatedZip("main.hcl", "x".repeat(128 * 1024));
+    const view = new DataView(zip.buffer);
+    const central = view.getUint32(zip.length - 6, true);
+    view.setUint32(central + 24, 1, true);
+    await expect(readZip(zip, { maxTotalBytes: 1 })).rejects.toThrow(
+      /exceeds its declared size/,
+    );
   });
 
   it("reads deflated entries", async () => {
