@@ -133,7 +133,10 @@ test("interfaces takes the highlighted suggestion on Enter and remembers the fil
   await expect(page.getByTestId("filter-chip")).toHaveText(/tag:control/);
   // ...and a trip to another page and back.
   await page.getByRole("link", { name: "Overview" }).click();
-  await page.getByRole("link", { name: "Interfaces" }).click();
+  await page
+    .locator("header.app-navbar")
+    .getByRole("link", { name: "Interfaces", exact: true })
+    .click();
   await expect(page.getByTestId("filter-chip")).toHaveText(/tag:control/);
 
   // Removing it is remembered too.
