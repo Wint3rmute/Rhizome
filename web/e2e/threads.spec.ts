@@ -57,23 +57,22 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
     name: /battery, no detailed view/i,
   });
   await expect(battery).toBeVisible();
-  await page
-    .getByRole("button", { name: "Threads", exact: true, pressed: false })
-    .click();
   const panel = page.getByTestId("threads-panel");
-  await expect(panel.getByTestId("no-threads")).toBeVisible();
-  await panel.getByTestId("new-thread").click();
-  await expect(panel.getByTestId("placing-hint")).toBeVisible();
+  const toggle = page.getByRole("button", { name: "Threads", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toHaveCount(0);
+  await page.getByTestId("new-thread").click();
+  await expect(page.getByTestId("placing-hint")).toBeVisible();
   const box = await battery.boundingBox();
   if (!box) throw new Error("battery has no box");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const form = panel.getByTestId("new-thread-form");
+  const form = page.getByTestId("new-thread-form");
   await expect(form).toContainText("battery");
   await form
     .getByLabel("Comment")
     .fill("Is this big enough for 20 minutes, @grace?");
   await form.getByRole("button", { name: "Start thread" }).click();
-  await expect(panel.getByTestId("thread-view")).toContainText(
+  await expect(page.getByTestId("thread-preview")).toContainText(
     "Is this big enough for 20 minutes",
   );
   const pin = page.getByTestId("thread-pin");
@@ -89,6 +88,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(item).toContainText("Ada Lovelace mentioned you");
   await item.click();
   await expect(grace).toHaveURL(new RegExp(`/projects/${id}/explore`));
+  await grace.getByRole("button", { name: "Open in sidebar" }).click();
   const thread = grace.getByTestId("thread-view");
   await expect(thread).toContainText("Is this big enough for 20 minutes");
 
@@ -98,9 +98,6 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(thread.getByTestId("thread-comment")).toHaveCount(2);
 
   await page.reload();
-  await page
-    .getByRole("button", { name: "Threads", exact: true, pressed: false })
-    .click();
   const marker = page.getByTestId("thread-pin");
   await expect(marker).toContainText("AL");
   await expect(marker.locator("small")).toHaveText("2");
@@ -118,6 +115,10 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await mine.getByRole("button", { name: "Resolve" }).click();
   await expect(mine).toContainText("Resolved");
 
+  await panel.getByRole("button", { name: "Close threads sidebar" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(marker).toBeVisible();
+
   // The project's Threads page lists it under its view.
   await page.goto(`/projects/${id}/overview`);
   await page.getByRole("link", { name: "Threads" }).click();
@@ -132,10 +133,11 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
 
   // Modeling shows the same pin, resolved, behind its own toggle.
   await page.goto(`/projects/${id}/modeling`);
-  await page
-    .getByRole("button", { name: "Threads", exact: true, pressed: false })
-    .click();
-  await expect(page.getByTestId("threads-panel")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(marker).toHaveCount(0);
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("thread-pin")).toHaveAttribute(
     "data-resolved",
     "true",

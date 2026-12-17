@@ -598,8 +598,10 @@ editor (`MonacoDiffEditor.svelte`, themed like the code editor through
 **Threads** (database mode, proposal 0007). A Threads toggle in the
 diagram toolbar of Modeling and Explore shows the open view's threads as
 pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
-a connection's label, or at the last known position when outdated) and the
-side panel (`components/threads/ThreadsPanel.svelte`): the open threads,
+a connection's label, or at the last known position when outdated). Pins are visible
+by default. The adjacent New thread action lets commenters place a pin and
+write the first comment without opening the sidebar. Only Open in sidebar
+opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open threads,
 resolved ones behind a toggle, one thread with its replies
 (`ThreadView.svelte`: edit and delete your comments, Resolve or Reopen, As it
 was then opens the view at the thread's starting revision) and New thread,

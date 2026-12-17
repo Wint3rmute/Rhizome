@@ -34,6 +34,8 @@
     scene,
     zoom,
     threads,
+    previewId,
+    onPreview,
     selectedId = null,
     placing = false,
     onPinClick,
@@ -44,6 +46,8 @@
     /** The view's threads to pin. */
     threads: readonly Thread[];
     /** The open thread, drawn raised. */
+    previewId: number | null;
+    onPreview: () => void;
     selectedId?: number | null;
     /** Take the next click as a new thread's spot. */
     placing?: boolean;
@@ -201,6 +205,8 @@
       <ThreadPin
         {thread}
         {count}
+        preview={previewId === thread.id}
+        {onPreview}
         selected={thread.id === selectedId}
         onManage={onPinClick}
       />

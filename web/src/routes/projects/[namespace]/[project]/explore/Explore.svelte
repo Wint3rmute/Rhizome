@@ -33,6 +33,7 @@
   import type { DiagramScene } from "../modeling/scene";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
+  import NewThread from "../../../../../components/threads/NewThread.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { projectThreads } from "../../../../../threads/projectThreads.svelte";
   import {
@@ -79,7 +80,7 @@
 
   $effect(() => {
     if (Number.isInteger(linkedThread) && linkedThread > 0) {
-      threads.open(linkedThread);
+      threads.preview(linkedThread);
     }
   });
 
@@ -91,7 +92,7 @@
 
   // A linked thread on another view: open that view.
   $effect(() => {
-    const id = threads.selectedId;
+    const id = threads.previewId;
     if (id === null || !projectThreads.loaded) return;
     const thread = projectThreads.threads.find((t) => t.id === id);
     if (!thread || thread.view === viewLabel) return;
@@ -312,7 +313,9 @@
           {gridVisible}
           onOpenDiagram={navigateToDiagram}
           {cinematic}
-          overlay={threads.visible ? threadPins : undefined}
+          overlay={threads.available && threads.visible
+            ? threadPins
+            : undefined}
         />
         <DiagramToolbar
           bind:gridVisible
@@ -324,12 +327,18 @@
             }
           }
           onzoomtofill={() => viewer?.zoomToFill()}
-        />
+        >
+          {#snippet threadAction()}
+            {#if threads.canComment && !threads.sidebar && viewLabel !== null}
+              <NewThread ui={threads} view={viewLabel} />
+            {/if}
+          {/snippet}
+        </DiagramToolbar>
       {:else}
         <EmptyHint centered>Select a diagram to explore it.</EmptyHint>
       {/if}
     </div>
-    {#if threads.visible && viewLabel !== null}
+    {#if threads.sidebar && viewLabel !== null}
       <ThreadsPanel
         view={viewLabel}
         store={projectThreads}
@@ -340,7 +349,7 @@
         bind:placing={threads.placing}
         bind:pending={threads.pending}
         {thenHref}
-        onClose={() => threads.hide()}
+        onClose={() => threads.closeSidebar()}
       />
     {/if}
   {/if}
@@ -361,6 +370,8 @@
     threads={projectThreads.threads.filter((t) => t.view === viewLabel)}
     selectedId={threads.selectedId}
     placing={threads.placing}
+    previewId={threads.previewId}
+    onPreview={() => (threads.previewId = null)}
     onPinClick={(id) => threads.open(id)}
     onPlace={(hit) => threads.place(hit, system)}
   />

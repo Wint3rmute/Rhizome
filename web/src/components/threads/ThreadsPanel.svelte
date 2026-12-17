@@ -98,7 +98,7 @@
     {#if onClose}
       <button
         class="btn btn-ghost btn-xs btn-square"
-        aria-label="Hide threads"
+        aria-label="Close threads sidebar"
         onclick={onClose}
       >
         <Icon icon={builtin("x")} class="h-4 w-4" />

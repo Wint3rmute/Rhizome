@@ -9,16 +9,26 @@
   let {
     thread,
     count,
+    preview,
+    onPreview,
     selected,
     onManage,
   }: {
     thread: Thread;
     count: number;
+    preview: boolean;
+    onPreview: () => void;
     selected: boolean;
     onManage: ((id: number) => void) | undefined;
   } = $props();
   let pin: HTMLButtonElement;
   let panel: HTMLElement;
+  $effect(() => {
+    if (preview) {
+      panel.showPopover();
+      onPreview();
+    }
+  });
   let expanded = $state(false);
   let initials = $derived.by(() => {
     const name =
