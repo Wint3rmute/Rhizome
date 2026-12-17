@@ -248,9 +248,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).toBeVisible();
   // The pin and model use the same camera. Zoom about an off-centre
   // point so the pin must translate as well as scale.
-  const canvas = outline.locator(
-    `xpath=ancestor::*[local-name()="svg"][1]`,
-  );
+  const canvas = outline.locator(`xpath=ancestor::*[local-name()="svg"][1]`);
   const before = await canvas.getAttribute("viewBox");
   const bounds = await outline.boundingBox();
   if (!bounds) throw new Error("Missing thread pin");
