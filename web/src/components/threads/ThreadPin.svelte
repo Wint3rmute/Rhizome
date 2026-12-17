@@ -71,6 +71,7 @@
     }
   });
   let expanded = $state(false);
+  let placedAbove = $state(false);
   let initials = $derived.by(() => {
     const name =
       thread.author?.displayName.trim() || thread.author?.handle || "?";
@@ -95,13 +96,13 @@
         Math.min(x - 48, window.innerWidth - panel.offsetWidth - 8),
       );
       const above = box.top > window.innerHeight - box.bottom;
+      placedAbove = above;
       const room = above ? box.top : window.innerHeight - box.bottom;
       panel.style.maxHeight = Math.max(100, room - 26) + "px";
       panel.style.left = left + "px";
       panel.style.top =
         (above ? box.top - 18 - panel.offsetHeight : box.bottom + 18) + "px";
       panel.style.setProperty("--joint", x - left - 1 + "px");
-      panel.classList.toggle("above", above);
       frame = requestAnimationFrame(follow);
     }
     follow();
@@ -200,6 +201,7 @@
 
   <section
     bind:this={panel}
+    class:above={placedAbove}
     {id}
     popover="auto"
     data-testid="thread-preview"

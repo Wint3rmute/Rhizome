@@ -119,6 +119,25 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await marker.click();
   const preview = page.getByTestId("thread-preview");
   await expect(preview).toContainText("Yes, with margin to spare.");
+  await expect(async () => {
+    const pinBox = await marker.boundingBox();
+    if (!pinBox) throw new Error("Missing thread pin");
+    const connector = await preview.evaluate((panel) => {
+      const line = getComputedStyle(panel, "::before");
+      const top =
+        panel.getBoundingClientRect().top +
+        panel.clientTop +
+        parseFloat(line.top);
+      return { top, bottom: top + parseFloat(line.height) };
+    });
+    const panelBox = await preview.boundingBox();
+    if (!panelBox) throw new Error("Missing thread preview");
+    const gap =
+      panelBox.y < pinBox.y
+        ? pinBox.y - connector.bottom
+        : connector.top - (pinBox.y + pinBox.height);
+    expect(Math.abs(gap)).toBeLessThan(2);
+  }).toPass();
   await expect(page.getByTestId("thread-view")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(preview).not.toBeVisible();
