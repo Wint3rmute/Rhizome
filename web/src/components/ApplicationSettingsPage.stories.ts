@@ -5,6 +5,7 @@ import {
   setUndoTransitionMs,
 } from "../TransitionState.svelte";
 import { setWarningLevel } from "../WarningLevelState.svelte";
+import { resetThreadIconSize } from "../threads/iconSize.svelte";
 import ApplicationSettingsPage from "./ApplicationSettingsPage.svelte";
 
 const meta = {
@@ -36,6 +37,7 @@ function resetSettings(): void {
   setWarningLevel("component");
   setTransitionMs(800);
   setUndoTransitionMs(250);
+  resetThreadIconSize();
   localStorage.clear();
 }
 

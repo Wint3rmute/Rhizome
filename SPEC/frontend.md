@@ -513,7 +513,7 @@ Admin area, and Sign out for accounts that are not guests. The account pages:
 - `/settings` (Application settings) opens from the sidebar in every
   mode and from the account menu in database mode. It contains the theme, compiler
   error level, transition durations, thread icon size and guided tour.
-  Thread icon size sets the pin diameter in diagram units (16–72, default 36)
+  Thread icon size sets the pin diameter in diagram units (16–72, default 20)
   for both Modeling and Explore. It is saved locally in `RHIZOME_THREAD_ICON_SIZE`.
 - `/settings/tokens`: create an access token (name, read or read and write,
   expiry), shown once with a Copy button; list the tokens with their last use

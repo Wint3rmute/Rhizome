@@ -80,7 +80,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(pin).toHaveCount(1);
   await expect(page.getByTestId("thread-pin-outline")).toHaveAttribute(
     "rx",
-    "18",
+    "10",
   );
   const outline = page.getByTestId("thread-pin-outline");
   const component = page.getByTestId("diagram-node-box").first();
@@ -112,11 +112,9 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await page.reload();
   const marker = page.getByTestId("thread-pin");
   await expect(page.getByTestId("thread-pin-initials")).toHaveText("AL");
-  await expect(page.getByTestId("thread-pin-initials")).toHaveAttribute(
-    "y",
-    "5",
-  );
-  await expect(page.getByTestId("thread-pin-count")).toHaveAttribute("y", "18");
+  const initials = page.getByTestId("thread-pin-initials");
+  expect(Number(await initials.getAttribute("y"))).toBeCloseTo(2.78);
+  await expect(page.getByTestId("thread-pin-count")).toHaveAttribute("y", "10");
   await expect(page.getByTestId("thread-pin-count")).toHaveText("2");
   await marker.click();
   const preview = page.getByTestId("thread-preview");
