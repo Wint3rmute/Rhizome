@@ -15,6 +15,7 @@ import {
 import { setAccount } from "../../../../../account/accountState.svelte";
 import { setInstance } from "../../../../../instance";
 import { projectThreads } from "../../../../../threads/projectThreads.svelte";
+import type { Thread } from "../../../../../threads/threads";
 import { fakeAccount } from "../../../../../testing/fakeAccountServer";
 import {
   GRACE,
@@ -113,20 +114,52 @@ const OVERVIEW_THREAD = fakeThread(
   },
 );
 
+// A thread with a short discussion, opened in the Explore VRT so the expanded
+// pin popover (comments, authors, actions) is captured over the diagram.
+const EXPANDED_THREAD = fakeThread(
+  1,
+  "overview",
+  [
+    fakeComment(1, "Is the **battery** big enough for 20 minutes?", {
+      author: GRACE,
+    }),
+    fakeComment(2, "I think so: 5000 mAh at ~12 A average."),
+    fakeComment(3, "Let's measure it on the bench first.", { author: GRACE }),
+  ],
+  {
+    anchor: {
+      kind: "node",
+      node: "demo-system/battery",
+      fx: 0.85,
+      fy: 0.2,
+      x: 167.5,
+      y: 98,
+    },
+  },
+);
+
 // Explore only shows thread pins in database mode; seed the instance, account
 // and thread list so the VRT captures the pin.
-function seedThreads(): () => void {
+function seedThreadsWith(threads: Thread[]): () => void {
   setInstance({ mode: "database", features: ["accounts"], loginProviders: [] });
   setAccount(fakeAccount("ada", { displayName: "Ada Lovelace" }));
   projectThreads.reset();
   projectThreads.projectId = SEEDED_PROJECT_ID;
-  projectThreads.threads = [OVERVIEW_THREAD];
+  projectThreads.threads = threads;
   projectThreads.loaded = true;
   return () => {
     projectThreads.reset();
     setAccount(null);
     setInstance(null);
   };
+}
+
+function seedThreads(): () => void {
+  return seedThreadsWith([OVERVIEW_THREAD]);
+}
+
+function seedExpandedThread(): () => void {
+  return seedThreadsWith([EXPANDED_THREAD]);
 }
 
 async function ensureManyDiagramsProject(): Promise<Project> {
@@ -178,6 +211,34 @@ export const Desktop: Story = {
     ).not.toBeChecked();
     // The seeded thread's pin sits on the overview diagram.
     await expect(await canvas.findByTestId("thread-pin")).toBeVisible();
+  },
+};
+
+export const ExpandedThread: Story = {
+  parameters: {
+    viewport: { defaultViewport: "responsive" },
+  },
+  loaders: [ensureSeededProject],
+  beforeEach: seedExpandedThread,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Clicking the pin opens its discussion popover over the diagram.
+    await userEvent.click(await canvas.findByTestId("thread-pin"));
+    const preview = await canvas.findByTestId("thread-preview");
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveTextContent("demo-system/battery");
+    await expect(preview).toHaveTextContent(
+      "Is the battery big enough for 20 minutes?",
+    );
+    await expect(preview).toHaveTextContent(
+      "I think so: 5000 mAh at ~12 A average.",
+    );
+    await expect(preview).toHaveTextContent(
+      "Let's measure it on the bench first.",
+    );
+    await expect(
+      within(preview).getByRole("button", { name: /Resolve/ }),
+    ).toBeVisible();
   },
 };
 
