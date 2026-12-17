@@ -86,7 +86,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** The open threads of the view; the resolved one waits behind the toggle. */
+/** The open threads of the view; the resolved one waits behind the checkbox. */
 export const List: Story = {
   args: {
     view: "main",
@@ -102,7 +102,9 @@ export const List: Story = {
       expect(canvas.getAllByTestId("thread-row")).toHaveLength(2),
     );
     await expect(canvas.getByText("Outdated")).toBeVisible();
-    await expect(canvas.getByText("Show 1 resolved")).toBeVisible();
+    await expect(
+      canvas.getByRole("checkbox", { name: "Show resolved" }),
+    ).not.toBeChecked();
   },
 };
 
@@ -114,7 +116,9 @@ export const WithResolved: Story = {
     await waitFor(() =>
       expect(canvas.getAllByTestId("thread-row")).toHaveLength(2),
     );
-    await userEvent.click(canvas.getByLabelText("Show 1 resolved"));
+    await userEvent.click(
+      canvas.getByRole("checkbox", { name: "Show resolved" }),
+    );
     await expect(canvas.getAllByTestId("thread-row")).toHaveLength(3);
     await expect(canvas.getByText("Resolved")).toBeVisible();
   },
@@ -198,6 +202,9 @@ export const ReadOnlyEmpty: Story = {
         "No threads on this view yet.",
       ),
     );
+    await expect(
+      canvas.getByRole("checkbox", { name: "Show resolved" }),
+    ).toBeVisible();
     await expect(canvas.queryByTestId("new-thread")).toBeNull();
   },
 };

@@ -602,10 +602,11 @@ a connection's label, or at the last known position when outdated). Pins are vis
 by default. In Modeling only, the Ctrl-K action Toggle threads sidebar opens
 or closes the discussion list independently of pin visibility. Right-clicking a node, connection or empty spot and choosing New comment
 starts a discussion at that position, even when pins are hidden. Open in sidebar
-opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open threads,
-resolved ones behind a toggle, one thread with its replies
-(`ThreadView.svelte`: edit and delete your comments, Resolve or Reopen, As it
-was then opens the view at the thread's starting revision). Comments are Markdown
+opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open
+threads by default. The Show resolved checkbox stays in the footer and adds
+resolved threads to the list. Selecting a thread opens its replies in
+`ThreadView.svelte`, where you can edit or delete your comments, resolve or
+reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
 completes `@mentions` from the server's handles. The threads are shared state
 (`threads/projectThreads.svelte.ts`), reloaded when the polled state's
