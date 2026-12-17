@@ -40,6 +40,7 @@
 
 ### Fix
 
+- **web**: limit ZIP decompression and release project names after failed imports
 - **web**: open project overviews without a missing delete icon error
 - **web**: clarify which settings the command palette opens
 - **web**: keep the command palette closed when resuming a project
