@@ -31,6 +31,7 @@
     getTransitionMs,
     getUndoTransitionMs,
   } from "../../../../../TransitionState.svelte";
+  import { getShowThreadsRequest } from "../../../../../commands/showThreadsRequest.svelte";
   import { getCinematicRequest } from "../../../../../commands/cinematicRequest.svelte";
   import {
     handleLockLost,
@@ -588,6 +589,13 @@
   // panel at its right edge, behind the toolbar's Threads toggle.
   // Commenting never takes the lock.
   const threads = new ThreadsUi();
+  let lastShowThreads = getShowThreadsRequest();
+  $effect(() => {
+    const request = getShowThreadsRequest();
+    if (!request || request === lastShowThreads) return;
+    lastShowThreads = request;
+    if (request.projectId === projectId) threads.visible = true;
+  });
   let threadsView = $derived(viewLabelOf(selectedDiagramPath));
   $effect(() => {
     // Re-read when the poll's thread cursor moves.

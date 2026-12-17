@@ -1,5 +1,5 @@
 // Global actions shared by all project pages, plus the modeling-only
-// cinematic toggle. The host supplies navigation and state callbacks.
+// diagram actions. The host supplies navigation and state callbacks.
 import type { PaletteItem } from "../components/palette/commandPalette";
 import { resolveIcon } from "../iconHelper";
 
@@ -26,6 +26,7 @@ export function actionItems({
   onCycleTheme,
   onToggleDiagnostics,
   onToggleCinematic,
+  onShowThreads,
   onExportProject,
 }: {
   onOpenSettings: () => void;
@@ -36,6 +37,7 @@ export function actionItems({
   /** Offered only on the modeling page, where the state lives. Omit
    * everywhere else and the row stays out of the palette. */
   onToggleCinematic?: (() => void) | undefined;
+  onShowThreads?: (() => void) | undefined;
   /** Downloads the open project's files as a zip. */
   onExportProject?: (() => void) | undefined;
 }): PaletteItem[] {
@@ -86,6 +88,18 @@ export function actionItems({
             action: () => {
               onExportProject();
             },
+          },
+        ]
+      : []),
+    ...(onShowThreads !== undefined
+      ? [
+          {
+            id: "command:show-threads",
+            label: "Show threads",
+            icon: resolveIcon("messages-square"),
+            group: ACTIONS_GROUP,
+            hint: "comments discussion pins",
+            action: onShowThreads,
           },
         ]
       : []),

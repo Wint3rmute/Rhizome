@@ -599,7 +599,8 @@ editor (`MonacoDiffEditor.svelte`, themed like the code editor through
 diagram toolbar of Modeling and Explore shows the open view's threads as
 pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
 a connection's label, or at the last known position when outdated). Pins are visible
-by default. Right-clicking a node, connection or empty spot and choosing New comment
+by default. In Modeling only, the Ctrl-K action Show threads turns the pins
+on without opening the sidebar. Right-clicking a node, connection or empty spot and choosing New comment
 starts a discussion at that position, even when pins are hidden. Only Open in sidebar
 opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open threads,
 resolved ones behind a toggle, one thread with its replies
