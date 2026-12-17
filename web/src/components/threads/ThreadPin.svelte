@@ -2,6 +2,7 @@
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
   import { threadTitle, type Thread } from "../../threads/threads";
+  import { projectThreads } from "../../threads/projectThreads.svelte";
   import Icon from "../Icon.svelte";
   import CommentBody from "./CommentBody.svelte";
 
@@ -12,6 +13,7 @@
     preview,
     onPreview,
     selected,
+    canComment,
     onManage,
   }: {
     thread: Thread;
@@ -19,8 +21,26 @@
     preview: boolean;
     onPreview: () => void;
     selected: boolean;
+    canComment: boolean;
     onManage: ((id: number) => void) | undefined;
   } = $props();
+  let busy = $state(false);
+  let failure = $state<string | null>(null);
+  let resolved = $derived(thread.resolvedAt !== null);
+
+  async function toggleResolved() {
+    busy = true;
+    failure = null;
+    try {
+      await projectThreads.resolve(thread.id, !resolved);
+    } catch (error) {
+      failure =
+        error instanceof Error ? error.message : "Could not update thread.";
+    } finally {
+      busy = false;
+    }
+  }
+
   let pin: HTMLButtonElement;
   let panel: HTMLElement;
   $effect(() => {
@@ -117,7 +137,7 @@
             : thread.view}
       </span>
       {#if thread.outdated}Outdated{/if}
-      {#if thread.resolvedAt !== null}Resolved{/if}
+      {#if resolved}Resolved{/if}
       <button
         class="btn btn-ghost btn-square btn-xs"
         aria-label="Close discussion"
@@ -144,7 +164,23 @@
         </article>
       {/each}
     </div>
-    <footer class="flex justify-end px-2 py-1">
+    {#if failure}
+      <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
+    {/if}
+    <footer class="flex justify-end gap-1 px-2 py-1">
+      {#if canComment}
+        <button
+          class="btn btn-ghost btn-xs"
+          disabled={busy}
+          onclick={toggleResolved}
+        >
+          <Icon
+            icon={builtin(resolved ? "rotate-ccw" : "check")}
+            class="size-3"
+          />
+          {resolved ? "Reopen" : "Resolve"}
+        </button>
+      {/if}
       <button
         class="btn btn-ghost btn-xs"
         onclick={() => {

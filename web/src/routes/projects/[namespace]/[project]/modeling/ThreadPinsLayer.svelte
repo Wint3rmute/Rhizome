@@ -32,6 +32,7 @@
     previewId,
     onPreview,
     selectedId = null,
+    canComment,
     onPinClick,
     onCommentMenu,
   }: {
@@ -44,6 +45,7 @@
     previewId: number | null;
     onPreview: () => void;
     selectedId?: number | null;
+    canComment: boolean;
     onPinClick?: ((id: number) => void) | undefined;
     onCommentMenu?: ((event: MouseEvent, hit: PlaceHit) => void) | undefined;
   } = $props();
@@ -180,6 +182,7 @@
           preview={opacity === 1 && previewId === thread.id}
           {onPreview}
           selected={thread.id === selectedId}
+          {canComment}
           onManage={onPinClick}
         />
       </foreignObject>

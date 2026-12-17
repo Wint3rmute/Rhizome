@@ -5056,6 +5056,7 @@
         />
         {#if threads.available && (threads.visible || threads.canComment)}
           <ThreadPinsLayer
+            canComment={threads.canComment}
             opacity={stage.overlay.opacity}
             bind:this={pinLayer}
             zoom={editor_state.view.zoom}

@@ -376,6 +376,7 @@
   system: string;
 })}
   <ThreadPinsLayer
+    canComment={threads.canComment}
     opacity={viewOverlay.opacity}
     onCommentMenu={threads.canComment
       ? (event, hit) => {
