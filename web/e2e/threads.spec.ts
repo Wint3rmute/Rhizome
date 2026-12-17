@@ -128,6 +128,9 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await showResolved.check();
   await expect(marker).toHaveAttribute("data-resolved", "true");
   await showResolved.uncheck();
+  await showResolved.check();
+  await expect(marker).toHaveCount(1);
+  await showResolved.uncheck();
   await expect(marker).toHaveCount(0);
 
   await panel.getByRole("button", { name: "Close threads sidebar" }).click();

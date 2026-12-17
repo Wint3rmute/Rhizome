@@ -7,6 +7,7 @@
   // after it inside the same camera so pins sit in world space.
   import Outline from "./primitives/Outline.svelte";
   import { HAIRLINE } from "./primitives/stroke";
+  import { Tween } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import { prefersReducedMotion } from "./blend";
@@ -94,6 +95,17 @@
     new Map(edges.map((edge) => [edge.label, edge.point] as const)),
   );
 
+  function fadeDuration() {
+    return prefersReducedMotion() ? 0 : Math.min(150, getTransitionMs());
+  }
+
+  // Animate the filter, not changes to individual threads. Keep both the
+  // outline and button mounted until the last frame of the fade-out.
+  const resolvedFade = Tween.of<number>(() => (showResolved ? 1 : 0), {
+    duration: (from, to) => fadeDuration() * Math.abs(to - from),
+  });
+  let renderResolved = $derived(showResolved || resolvedFade.current > 0);
+
   // A direct link may open a resolved discussion. Keep its positioning
   // anchor while the preview is open even if resolved pins are hidden.
   let linkedResolved = $state<number | null>(null);
@@ -101,7 +113,7 @@
     threads
       .filter(
         (thread) =>
-          showResolved ||
+          renderResolved ||
           thread.resolvedAt === null ||
           thread.id === previewId ||
           thread.id === linkedResolved,
@@ -198,7 +210,7 @@
   {#if visible}
     <g
       transition:fade={{
-        duration: prefersReducedMotion() ? 0 : Math.min(150, getTransitionMs()),
+        duration: fadeDuration(),
       }}
     >
       {#each pins as { thread, point, count } (thread.id)}
@@ -206,8 +218,13 @@
              the button and its contents cancel the camera zoom. -->
         {@const radius = 18 / zoom + HAIRLINE / 2}
         {@const resolved = thread.resolvedAt !== null}
-        <g transform="translate({point.x} {point.y})">
-          {#if !resolved || showResolved}
+        {@const resolvedPin = resolved && renderResolved}
+        <g
+          transform="translate({point.x} {point.y})"
+          opacity={resolvedPin ? resolvedFade.current : 1}
+          pointer-events={resolvedPin && !showResolved ? "none" : undefined}
+        >
+          {#if !resolved || renderResolved}
             <Outline
               testid="thread-pin-outline"
               box={{
@@ -231,7 +248,7 @@
             <foreignObject x="-24" y="-24" width="48" height="48">
               <ThreadPin
                 {thread}
-                {showResolved}
+                showResolved={renderResolved}
                 {count}
                 preview={opacity === 1 && previewId === thread.id}
                 onPreview={() => {
