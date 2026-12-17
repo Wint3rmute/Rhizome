@@ -12,6 +12,15 @@ import {
   CROSS_LEVEL_SYSTEM_DIAGRAMS,
   CROSS_LEVEL_SYSTEM_HCL,
 } from "../../../../../testing/cross_level_fixture";
+import { setAccount } from "../../../../../account/accountState.svelte";
+import { setInstance } from "../../../../../instance";
+import { projectThreads } from "../../../../../threads/projectThreads.svelte";
+import { fakeAccount } from "../../../../../testing/fakeAccountServer";
+import {
+  GRACE,
+  fakeComment,
+  fakeThread,
+} from "../../../../../testing/fakeThreadsServer";
 import { openProjectFs } from "../../../../../vfs/fs";
 import {
   type DiagramLayout,
@@ -82,6 +91,44 @@ async function ensureSeededProject(): Promise<Project> {
   return ensureProjectWithDiagrams(SEEDED_PROJECT_NAME, seededDiagramsMap);
 }
 
+// A thread on the overview view, pinned to the battery's top-right corner, so
+// the Explore VRT shows the thread indicator over a real diagram.
+const OVERVIEW_THREAD = fakeThread(
+  1,
+  "overview",
+  [
+    fakeComment(1, "Is the battery big enough for 20 minutes?", {
+      author: GRACE,
+    }),
+  ],
+  {
+    anchor: {
+      kind: "node",
+      node: "demo-system/battery",
+      fx: 0.85,
+      fy: 0.2,
+      x: 167.5,
+      y: 98,
+    },
+  },
+);
+
+// Explore only shows thread pins in database mode; seed the instance, account
+// and thread list so the VRT captures the pin.
+function seedThreads(): () => void {
+  setInstance({ mode: "database", features: ["accounts"], loginProviders: [] });
+  setAccount(fakeAccount("ada", { displayName: "Ada Lovelace" }));
+  projectThreads.reset();
+  projectThreads.projectId = SEEDED_PROJECT_ID;
+  projectThreads.threads = [OVERVIEW_THREAD];
+  projectThreads.loaded = true;
+  return () => {
+    projectThreads.reset();
+    setAccount(null);
+    setInstance(null);
+  };
+}
+
 async function ensureManyDiagramsProject(): Promise<Project> {
   return ensureProjectWithDiagrams(MANY_DIAGRAMS_PROJECT_NAME, manyDiagramsMap);
 }
@@ -120,6 +167,7 @@ export const Desktop: Story = {
     viewport: { defaultViewport: "responsive" },
   },
   loaders: [ensureSeededProject],
+  beforeEach: seedThreads,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // The Viewer (cinematic) panel is re-used from modeling/ in the explore
@@ -128,6 +176,8 @@ export const Desktop: Story = {
     await expect(
       within(panel).getByTestId("viewer-cinematic-toggle"),
     ).not.toBeChecked();
+    // The seeded thread's pin sits on the overview diagram.
+    await expect(await canvas.findByTestId("thread-pin")).toBeVisible();
   },
 };
 
