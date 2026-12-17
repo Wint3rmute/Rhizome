@@ -146,10 +146,10 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   const palette = page.getByTestId("command-palette");
   const search = palette.getByTestId("command-palette-input");
   await page.keyboard.press("Control+k");
-  await search.fill("Show threads");
-  await expect(palette.getByText("Show threads", { exact: true })).toHaveCount(
-    0,
-  );
+  await search.fill("Toggle threads sidebar");
+  await expect(
+    palette.getByText("Toggle threads sidebar", { exact: true }),
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await page.goto(`/projects/${id}/modeling`);
@@ -157,10 +157,21 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).toBeVisible();
   await toggle.click();
   await expect(marker).toHaveCount(0);
-  await page.keyboard.press("Control+k");
-  await search.fill("Show threads");
-  await palette.getByText("Show threads", { exact: true }).click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  async function toggleSidebar() {
+    await page.keyboard.press("Control+k");
+    await search.fill("Toggle threads sidebar");
+    await palette
+      .getByTestId("command-palette-option")
+      .filter({ hasText: "Toggle threads sidebar" })
+      .click();
+  }
+  await toggleSidebar();
+  await expect(panel).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggleSidebar();
+  await expect(panel).toHaveCount(0);
+  await expect(marker).toHaveCount(0);
+  await toggle.click();
   await expect(marker).toBeVisible();
   // Reverse a fade without losing the pin or opening management.
   await toggle.click();

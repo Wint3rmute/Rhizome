@@ -59,7 +59,7 @@ export class ThreadsUi {
   /** Reads the project's threads when shown, again when the poll says so. */
   sync(projectId: string | null): void {
     if (
-      (!this.visible && !this.pending) ||
+      (!this.visible && !this.sidebar && !this.pending) ||
       projectId === null ||
       !this.available
     )
@@ -84,7 +84,7 @@ export class ThreadsUi {
     this.previewId = id;
   }
 
-  /** Only the explicit sidebar action enters management mode. */
+  /** Open a specific thread from its pin. */
   open(id: number): void {
     this.visible = true;
     this.pending = null;
@@ -92,10 +92,19 @@ export class ThreadsUi {
     this.selectedId = id;
   }
 
-  /** Hides pins and the panel. */
-  hide(): void {
+  toggleSidebar(): void {
+    if (this.sidebar) this.closeSidebar();
+    else this.sidebar = true;
+  }
+
+  /** Hide pins independently of the discussion list. */
+  hidePins(): void {
     this.visible = false;
     this.previewId = null;
+  }
+
+  hide(): void {
+    this.hidePins();
     this.closeSidebar();
   }
 
