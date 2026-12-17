@@ -25,6 +25,15 @@ export class ProjectThreads {
     this.client = client;
   }
 
+  /** Clears the list so a story or test can seed it directly. */
+  reset(): void {
+    this.projectId = null;
+    this.threads = [];
+    this.loaded = false;
+    this.error = null;
+    this.cursor = null;
+  }
+
   /**
    * Reads `projectId`'s threads when they are not loaded yet or `cursor`
    * moved since. Never throws: a failure lands in `error`.
