@@ -108,6 +108,7 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
 /// it, so an edit through MCP and an edit through the web contend on the
 /// same per-project locks (proposal 0004).
 pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> Router {
+    crate::metrics::handle();
     let mcp_store = Arc::clone(&store);
     let mcp = StreamableHttpService::new(
         move || Ok(RhizomeMcp::new(Arc::clone(&mcp_store))),
@@ -200,6 +201,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         .merge(mcp)
         .fallback(get(spa_fallback))
         .with_state(AppState { store, sentry })
+        .layer(middleware::from_fn(crate::metrics::track_metrics))
 }
 
 /// Marks a response as not cacheable, so the browser always asks the server
@@ -1375,20 +1377,30 @@ async fn print_setup_link(accounts: &crate::accounts::Accounts, addr: &str) -> a
     Ok(())
 }
 
-/// Opens `mode`'s store, binds a [`TcpListener`](tokio::net::TcpListener)
-/// to `addr` and serves the router over the store until a termination
-/// signal arrives.
+/// Opens `mode`'s store, binds the HTTP listener to `addr` and the internal
+/// Prometheus metrics listener to `metrics_addr`, and serves both until a
+/// termination signal arrives.
+///
+/// The metrics endpoint lives on its own listener so a reverse proxy in front
+/// of `addr` does not expose it publicly.
 ///
 /// # Errors
 ///
-/// Returns an error if the store cannot be opened, the listener cannot bind
-/// to `addr`, or serving fails after bind.
-pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> anyhow::Result<()> {
+/// Returns an error if the store cannot be opened, either listener cannot
+/// bind to its address, or serving fails after bind.
+pub async fn run(
+    addr: &str,
+    metrics_addr: &str,
+    mode: Mode,
+    sentry: Option<sentry::Endpoint>,
+) -> anyhow::Result<()> {
     let store = mode.store().await?;
     if let Some(accounts) = store.accounts() {
         print_setup_link(&accounts, addr).await?;
     }
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    let metrics_listener = tokio::net::TcpListener::bind(metrics_addr).await?;
+    let metrics = crate::metrics::router(Arc::clone(&store));
     match &mode {
         Mode::Folder(folder) => {
             tracing::info!(%addr, folder = %folder.display(), mode = "folder", "rhizome web listening");
@@ -1398,9 +1410,17 @@ pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> an
             tracing::info!(%addr, database = %database.display(), mode = "database", "rhizome web listening");
         }
     }
+    let metrics_addr = metrics_listener.local_addr()?;
+    tracing::info!(%metrics_addr, "rhizome metrics listening");
     if sentry.is_none() {
         sentry::warn_not_forwarded();
     }
+
+    let metrics_server = tokio::spawn(async move {
+        if let Err(err) = axum::serve(metrics_listener, metrics).await {
+            tracing::error!(?err, "metrics server failed");
+        }
+    });
 
     // Wait for a termination signal (SIGINT / SIGTERM) and then shut the
     // server down gracefully. Running as PID 1 (the container's init), the
@@ -1408,9 +1428,11 @@ pub async fn run(addr: &str, mode: Mode, sentry: Option<sentry::Endpoint>) -> an
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
     let shutdown = crate::signal::shutdown_signal();
-    axum::serve(listener, app_with_store(store, sentry))
+    let result = axum::serve(listener, app_with_store(store, sentry))
         .with_graceful_shutdown(shutdown)
-        .await?;
+        .await;
+    metrics_server.abort();
+    result?;
     Ok(())
 }
 

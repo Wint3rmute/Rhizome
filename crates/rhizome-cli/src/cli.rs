@@ -92,6 +92,10 @@ pub enum Command {
         /// Address to bind the HTTP server to.
         #[arg(long, env = "RHIZOME_ADDR", default_value = "127.0.0.1:3000")]
         addr: String,
+        /// Address to bind the internal Prometheus metrics listener
+        /// (`GET /metrics`) to. Use `127.0.0.1:0` for an ephemeral port.
+        #[arg(long, env = "RHIZOME_METRICS_ADDR", default_value = "0.0.0.0:9091")]
+        metrics_addr: String,
         /// Directory holding the database (`rhizome.db`) every project and
         /// its history live in. Created on first start.
         #[arg(long, env = "RHIZOME_DATA_DIR", default_value = "rhizome-data")]
@@ -623,6 +627,7 @@ fn unified_diff(filename: &str, old: &str, new: &str) -> String {
 pub fn run(cli: &Cli) -> i32 {
     if let Some(Command::Web {
         addr,
+        metrics_addr,
         data_dir,
         folder,
         sentry_endpoint,
@@ -630,6 +635,7 @@ pub fn run(cli: &Cli) -> i32 {
     {
         return run_web(
             addr,
+            metrics_addr,
             web_mode(data_dir, folder.as_deref()),
             sentry_endpoint.clone(),
         );
@@ -686,6 +692,7 @@ fn web_mode(data_dir: &Path, folder: Option<&Path>) -> rhizome_server::server::M
 /// Run the HTTP server (the `rhizome web` subcommand).
 fn run_web(
     addr: &str,
+    metrics_addr: &str,
     mode: rhizome_server::server::Mode,
     sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
 ) -> i32 {
@@ -697,7 +704,12 @@ fn run_web(
         }
     };
 
-    match runtime.block_on(rhizome_server::server::run(addr, mode, sentry_endpoint)) {
+    match runtime.block_on(rhizome_server::server::run(
+        addr,
+        metrics_addr,
+        mode,
+        sentry_endpoint,
+    )) {
         Ok(()) => 0,
         Err(err) => {
             tracing::error!(err = format!("{err:#}"), "server exited with an error");
@@ -1148,17 +1160,39 @@ mod tests {
     #[test]
     fn parse_web_subcommand() {
         let cli = parse_args(&["web"]);
-        let Some(Command::Web { addr, data_dir, .. }) = &cli.command else {
+        let Some(Command::Web {
+            addr,
+            metrics_addr,
+            data_dir,
+            ..
+        }) = &cli.command
+        else {
             panic!("expected Web subcommand");
         };
         assert_eq!(addr, "127.0.0.1:3000");
+        assert_eq!(metrics_addr, "0.0.0.0:9091");
         assert_eq!(data_dir, &PathBuf::from("rhizome-data"));
 
-        let cli = parse_args(&["web", "--addr", "0.0.0.0:8080", "--data-dir", "/data"]);
-        let Some(Command::Web { addr, data_dir, .. }) = &cli.command else {
+        let cli = parse_args(&[
+            "web",
+            "--addr",
+            "0.0.0.0:8080",
+            "--metrics-addr",
+            "127.0.0.1:9092",
+            "--data-dir",
+            "/data",
+        ]);
+        let Some(Command::Web {
+            addr,
+            metrics_addr,
+            data_dir,
+            ..
+        }) = &cli.command
+        else {
             panic!("expected Web subcommand");
         };
         assert_eq!(addr, "0.0.0.0:8080");
+        assert_eq!(metrics_addr, "127.0.0.1:9092");
         assert_eq!(data_dir, &PathBuf::from("/data"));
     }
 

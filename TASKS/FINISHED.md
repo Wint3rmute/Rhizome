@@ -4,6 +4,13 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Prometheus-compatible metrics endpoint
+
+- **Server (`metrics.rs`, `server.rs`, `store.rs`, `database.rs`):** a dedicated internal listener (`RHIZOME_METRICS_ADDR` / `--metrics-addr`, default `0.0.0.0:9091`) serves `GET /metrics` with Prometheus text format and `text/plain; version=0.0.4; charset=utf-8`, so the public app listener does not expose it. The main router records `http_requests_total` and `http_requests_duration_seconds` labelled by `method`, matched `route` (unmatched SPA paths share `<unmatched>`) and `status`. In database mode a scrape sets `rhizome_sqlite_database_size_bytes` from `PRAGMA page_count` × `PRAGMA page_size` plus the `-wal` file size; a failed lookup is logged without failing the scrape. Folder mode never emits the gauge.
+- **Fly & tooling:** `fly.toml` has the matching `[metrics]` block (`port = 9091`, `path = "/metrics"`); the e2e fixture, tutorial server and dev server pick an ephemeral metrics port so parallel instances do not collide; `--metrics-addr` is documented in `SPEC/cli.md`.
+- **Tests:** server tests cover the scrape content type and metric names, matched-route cardinality, folder mode omitting the database gauge, the database size gauge including WAL data, and a closed database not failing the scrape; CLI tests cover the new flag and its default.
+- **Nix:** Rust task scripts carry `gawk` and `gnumake` for `tikv-jemalloc-sys`'s configure script.
+
 ## Task — Settings rework
 
 - Application Settings at `/settings` replaces the navbar cog and popup. Open it from the account menu or directly from the navbar in browser and folder modes.

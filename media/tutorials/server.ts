@@ -38,7 +38,15 @@ export const test = base.extend({
     const dataDir = await mkdtemp(join(tmpdir(), "rhizome-tutorial-"));
     const server = spawn(
       BIN,
-      ["web", "--addr", `127.0.0.1:${port}`, "--data-dir", dataDir],
+      [
+        "web",
+        "--addr",
+        `127.0.0.1:${port}`,
+        "--metrics-addr",
+        "127.0.0.1:0",
+        "--data-dir",
+        dataDir,
+      ],
       { stdio: "ignore" },
     );
     try {
