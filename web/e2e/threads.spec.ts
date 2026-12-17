@@ -61,11 +61,12 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   const toggle = page.getByRole("button", { name: "Threads", exact: true });
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(panel).toHaveCount(0);
-  await page.getByTestId("new-thread").click();
-  await expect(page.getByTestId("placing-hint")).toBeVisible();
   const box = await battery.boundingBox();
   if (!box) throw new Error("battery has no box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    button: "right",
+  });
+  await page.getByRole("menuitem", { name: "New comment" }).click();
   const form = page.getByTestId("new-thread-form");
   await expect(form).toContainText("battery");
   await form
@@ -146,4 +147,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(preview).toContainText("Resolved");
   await marker.click();
   await expect(preview).not.toBeVisible();
+  await marker.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "New comment" }).click();
+  await expect(form).toContainText("battery");
 });

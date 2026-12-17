@@ -1,8 +1,6 @@
 <script lang="ts">
   // The side panel next to a view with its threads shown (Modeling and
-  // Explore): the view's threads, open ones first, one of them opened, and
-  // starting a new one: "New thread" arms the canvas, the next click there
-  // sets `pending`, and the box under it opens the thread.
+  // Explore): list, management and comments started from the context menu.
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
@@ -27,8 +25,6 @@
     owns?: boolean;
     /** The open thread. */
     selectedId?: number | null;
-    /** The canvas takes the next click as a new thread's spot. */
-    placing?: boolean;
     /** Where the new thread goes, once clicked. */
     pending?: Anchor | null;
     /** A link to the view at a thread's starting revision. */
@@ -44,7 +40,6 @@
     canComment,
     owns = false,
     selectedId = $bindable(null),
-    placing = $bindable(false),
     pending = $bindable(null),
     thenHref,
     onClose,
@@ -60,14 +55,7 @@
   );
   let resolvedCount = $derived(onView.length - open.length);
 
-  function startPlacing(): void {
-    selectedId = null;
-    pending = null;
-    placing = true;
-  }
-
   function cancelNew(): void {
-    placing = false;
     pending = null;
   }
 </script>
@@ -84,17 +72,6 @@
         {open.length}
       </span>
     </h2>
-    {#if canComment}
-      <button
-        class="btn btn-primary btn-xs"
-        data-testid="new-thread"
-        disabled={placing}
-        onclick={startPlacing}
-      >
-        <Icon icon={builtin("message-square-plus")} class="h-3.5 w-3.5" />
-        New thread
-      </button>
-    {/if}
     {#if onClose}
       <button
         class="btn btn-ghost btn-xs btn-square"
@@ -113,15 +90,7 @@
       </div>
     {/if}
 
-    {#if placing && pending === null}
-      <div
-        class="alert alert-info alert-soft text-sm"
-        data-testid="placing-hint"
-      >
-        <span>Click a node, a connection or an empty spot on the view.</span>
-        <button class="btn btn-ghost btn-xs" onclick={cancelNew}>Cancel</button>
-      </div>
-    {:else if pending !== null}
+    {#if pending !== null}
       <div class="flex flex-col gap-2" data-testid="new-thread-form">
         <p class="text-xs text-base-content/60">
           {pending.kind === "node"
@@ -175,7 +144,7 @@
           ? "No threads on this view yet."
           : "Every thread here is resolved."}
         {#if canComment && onView.length === 0}
-          Start one to discuss a node, a connection or a spot with others.
+          Right-click the diagram and choose New comment.
         {/if}
       </p>
     {:else}

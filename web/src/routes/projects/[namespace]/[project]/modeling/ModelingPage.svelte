@@ -3018,6 +3018,25 @@
     contextMenu = null;
   }
 
+  let pinLayer: ReturnType<typeof ThreadPinsLayer> | undefined;
+  function commentItems(
+    event: MouseEvent,
+    connection?: string,
+  ): ContextMenuItem[] {
+    if (!threads.canComment || !pinLayer || threadsView === null) return [];
+    const at = svgPoint(root_svg, event.clientX, event.clientY);
+    const hit =
+      connection === undefined
+        ? pinLayer.hitAt(at)
+        : { at, node: null, connection };
+    return [
+      {
+        label: "New comment",
+        action: () => threads.place(hit, effectiveSystem),
+      },
+    ];
+  }
+
   function openNodeContextMenu(event: MouseEvent, index: number): void {
     event.stopPropagation();
     event.preventDefault();
@@ -3034,6 +3053,7 @@
       x: event.clientX,
       y: event.clientY,
       items: [
+        ...commentItems(event),
         ...(readonly
           ? []
           : [
@@ -3093,20 +3113,22 @@
     focusCanvas();
     if (!selectedAnnotations.has(index)) selectAnnotation(index);
     selectedConnection = null;
-    // The only row deletes: frozen while someone else holds the project,
-    // so there is no menu at all (selection above still lands).
-    if (readonly) return;
+    const comments = commentItems(event);
+    if (readonly && !comments.length) return;
     contextMenu = {
       x: event.clientX,
       y: event.clientY,
-      items: [
-        {
-          label: "Delete",
-          shortcut: shortcutHint("modeling.delete"),
-          dangerous: true,
-          action: () => deleteSelectedAnnotations(),
-        },
-      ],
+      items: readonly
+        ? comments
+        : [
+            ...comments,
+            {
+              label: "Delete",
+              shortcut: shortcutHint("modeling.delete"),
+              dangerous: true,
+              action: () => deleteSelectedAnnotations(),
+            },
+          ],
     };
   }
 
@@ -3116,19 +3138,21 @@
     focusCanvas();
     selectedConnection = label;
     clearSelection();
-    // The only row hides: frozen while someone else holds the project,
-    // so there is no menu at all (selection above still lands).
-    if (readonly) return;
+    const comments = commentItems(event, label);
+    if (readonly && !comments.length) return;
     contextMenu = {
       x: event.clientX,
       y: event.clientY,
-      items: [
-        {
-          label: "Hide",
-          shortcut: shortcutHint("modeling.delete"),
-          action: () => hideConnection(label),
-        },
-      ],
+      items: readonly
+        ? comments
+        : [
+            ...comments,
+            {
+              label: "Hide",
+              shortcut: shortcutHint("modeling.delete"),
+              action: () => hideConnection(label),
+            },
+          ],
     };
   }
 
@@ -3145,6 +3169,7 @@
       x: event.clientX,
       y: event.clientY,
       items: [
+        ...commentItems(event),
         ...(readonly
           ? []
           : [
@@ -5028,19 +5053,20 @@
           onNoteContextMenu={openAnnotationContextMenu}
           onNoteResizePointerDown={onAnnotationResizeMouseDown}
         />
-        {#if threads.available && threads.visible}
+        {#if threads.available && (threads.visible || threads.canComment)}
           <ThreadPinsLayer
+            bind:this={pinLayer}
             zoom={editor_state.view.zoom}
             scene={stage.settling ? stage.scene : editorScene}
-            threads={projectThreads.threads.filter(
-              (thread) => thread.view === threadsView,
-            )}
+            threads={!threads.visible
+              ? []
+              : projectThreads.threads.filter(
+                  (thread) => thread.view === threadsView,
+                )}
             selectedId={threads.selectedId}
-            placing={threads.placing}
             previewId={threads.previewId}
             onPreview={() => (threads.previewId = null)}
             onPinClick={(id) => threads.open(id)}
-            onPlace={(hit) => threads.place(hit, effectiveSystem)}
           />
         {/if}
       </svg>
@@ -5111,13 +5137,10 @@
             else threads.hide();
           }
         }
-      >
-        {#snippet threadAction()}
-          {#if threads.canComment && !threads.sidebar && threadsView !== null}
-            <NewThread ui={threads} view={threadsView} />
-          {/if}
-        {/snippet}
-      </DiagramToolbar>
+      />
+      {#if threads.canComment && !threads.sidebar && threadsView !== null}
+        <NewThread ui={threads} view={threadsView} />
+      {/if}
       {#if threads.sidebar && threadsView !== null}
         <div class="absolute inset-y-0 right-0 z-20 flex">
           <ThreadsPanel
@@ -5127,7 +5150,6 @@
             canComment={threads.canComment}
             owns={threads.owns}
             bind:selectedId={threads.selectedId}
-            bind:placing={threads.placing}
             bind:pending={threads.pending}
             thenHref={threadThenHref}
             onClose={() => threads.closeSidebar()}

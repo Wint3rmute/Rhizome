@@ -29,7 +29,6 @@ export class ThreadsUi {
   sidebar = $state(false);
   previewId: number | null = $state(null);
   selectedId: number | null = $state(null);
-  placing = $state(false);
   pending: Anchor | null = $state(null);
 
   /** Whether this instance has threads at all (database mode). */
@@ -59,11 +58,16 @@ export class ThreadsUi {
 
   /** Reads the project's threads when shown, again when the poll says so. */
   sync(projectId: string | null): void {
-    if (!this.visible || projectId === null || !this.available) return;
+    if (
+      (!this.visible && !this.pending) ||
+      projectId === null ||
+      !this.available
+    )
+      return;
     void projectThreads.load(projectId, projectLock.threadsCursor);
   }
 
-  /** Takes a placing click on a view over `system` as the new thread's spot. */
+  /** Uses a right-click on a view over `system` as the new thread's spot. */
   place(hit: PlacedHit, system: string): void {
     this.pending = anchorAt(
       hit.at,
@@ -73,7 +77,6 @@ export class ThreadsUi {
           ? { kind: "connection", system, connection: hit.connection }
           : null,
     );
-    this.placing = false;
   }
 
   preview(id: number): void {
@@ -84,7 +87,6 @@ export class ThreadsUi {
   /** Only the explicit sidebar action enters management mode. */
   open(id: number): void {
     this.visible = true;
-    this.placing = false;
     this.pending = null;
     this.sidebar = true;
     this.selectedId = id;
@@ -99,7 +101,6 @@ export class ThreadsUi {
 
   closeSidebar(): void {
     this.sidebar = false;
-    this.placing = false;
     this.pending = null;
     this.selectedId = null;
   }
