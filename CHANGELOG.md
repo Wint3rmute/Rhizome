@@ -2,6 +2,18 @@
 
 ### Feat
 
+- **web**: drag your thread pins between components and the canvas
+- **web**: fade resolved pins when toggling Show resolved
+- **web**: show circular thread pins with accent-colored component outlines
+- **web**: show resolved pins alongside resolved sidebar threads
+- **web**: keep Show resolved available at the bottom of the threads sidebar
+- **web**: show thread pins from the Modeling command palette
+- **web**: fade diagram pins when toggling Threads
+- **web**: resolve and reopen threads directly on the diagram
+- **web**: fade thread pins when switching diagram views
+- **web**: start a discussion by right-clicking the diagram
+- **web**: show thread pins by default and open the sidebar on demand
+- **web**: read discussions directly from diagram pins
 - **web**: import projects from zip archives
 - **server**: log HTTP requests with tracing
 - **server**: serve Prometheus metrics on an internal listener
@@ -40,6 +52,17 @@
 
 ### Fix
 
+- **web**: match thread connector width to diagram outlines
+- **web**: point thread popups above the pin down toward it
+- **web**: match thread pins to the default component outline color
+- **web**: default thread icons to 20 diagram units
+- **web**: center thread pin labels and let users adjust icon size
+- **web**: center initials and counts in diagram thread pins
+- **web**: pan and zoom thread pins with the diagram
+- **web**: keep thread pins the same size when zooming diagrams
+- **web**: toggle the threads sidebar from the Modeling command palette
+- **web**: hide resolved thread pins until the discussion reopens
+- **web**: keep thread indicators at their diagram anchors
 - **web**: limit ZIP decompression and release project names after failed imports
 - **web**: open project overviews without a missing delete icon error
 - **web**: clarify which settings the command palette opens
