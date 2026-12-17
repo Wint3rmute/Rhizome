@@ -263,7 +263,15 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   expect(after.width).toBeCloseTo(bounds.width * 1.1, 1);
   expect(after.x).toBeCloseTo(clientX + (bounds.x - clientX) * 1.1, 1);
   expect(after.y).toBeCloseTo(clientY + (bounds.y - clientY) * 1.1, 1);
-  expect((await marker.boundingBox())?.width).toBeCloseTo(after.width, 1);
+  const stroke = await outline.evaluate((node) => {
+    const matrix = (node as SVGGraphicsElement).getScreenCTM();
+    if (!matrix) throw new Error("Missing pin transform");
+    return parseFloat(getComputedStyle(node).strokeWidth) * matrix.a;
+  });
+  expect((await marker.boundingBox())?.width).toBeCloseTo(
+    after.width - stroke,
+    1,
+  );
 
   // Reverse a fade without losing the pin or opening management.
   await toggle.click();
