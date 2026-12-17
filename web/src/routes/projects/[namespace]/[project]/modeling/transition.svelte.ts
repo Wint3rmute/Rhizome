@@ -7,11 +7,20 @@ import {
   type Camera,
   emptyScene,
   frameAt,
+  fadeInAt,
+  fadeOutAt,
   prefersReducedMotion,
   type Tween,
 } from "./blend";
 import type { DiagramScene } from "./scene";
 import { getTransitionMs } from "../../../../../TransitionState.svelte";
+
+export interface ViewOverlay {
+  key: string | null;
+  opacity: number;
+}
+
+const OVERLAY_FADE = 0.2;
 
 export function createDiagramTransition() {
   // Raw, not deep state: every frame replaces the whole scene and camera, and
@@ -22,6 +31,11 @@ export function createDiagramTransition() {
   let settling = $state(false);
   let shown = $state(false);
   let tween: Tween | null = null;
+  // Keep the outgoing view's pins until they have faded completely.
+  // Retargeting starts from the opacity actually visible on screen.
+  let overlay = $state.raw<ViewOverlay>({ key: null, opacity: 1 });
+  let outgoing: ViewOverlay | null = null;
+  let destination: string | null = null;
   let raf = 0;
   let onCamera: ((camera: Camera) => void) | undefined;
 
@@ -43,6 +57,20 @@ export function createDiagramTransition() {
   function tick(now: number): void {
     if (!tween) return;
     const frame = frameAt(tween, now);
+    if (outgoing) {
+      const raw = (now - tween.startedAt) / tween.duration;
+      overlay =
+        raw < OVERLAY_FADE
+          ? {
+              key: outgoing.key,
+              opacity: outgoing.opacity * fadeOutAt(raw, OVERLAY_FADE),
+            }
+          : {
+              key: destination,
+              opacity: frame.done ? 1 : fadeInAt(raw, OVERLAY_FADE),
+            };
+      if (frame.done) outgoing = null;
+    }
     publish(frame.scene, frame.camera, tween.moveCamera);
     if (frame.done) {
       tween = null;
@@ -57,6 +85,7 @@ export function createDiagramTransition() {
     next: DiagramScene,
     nextCamera: Camera | null,
     opts: {
+      viewKey?: string | null;
       transition: boolean;
       moveCamera: boolean;
       /** Camera actually on screen. The stage's own camera is stale if the host panned or fitted without going through `show`. */
@@ -85,6 +114,10 @@ export function createDiagramTransition() {
         durationMs: opts.durationMs ?? untrack(() => getTransitionMs()),
       },
     );
+    const key = opts.viewKey === undefined ? destination : opts.viewKey;
+    outgoing = result.settling && key !== destination ? overlay : null;
+    destination = key;
+    if (!outgoing) overlay = { key, opacity: 1 };
     tween = result.tween;
     settling = result.settling;
     shown = true;
@@ -94,6 +127,9 @@ export function createDiagramTransition() {
   }
 
   return {
+    get overlay() {
+      return overlay;
+    },
     get scene() {
       return scene;
     },

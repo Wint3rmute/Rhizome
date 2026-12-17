@@ -27,6 +27,7 @@
   let {
     scene,
     zoom,
+    opacity,
     threads,
     previewId,
     onPreview,
@@ -36,6 +37,7 @@
   }: {
     scene: DiagramScene;
     zoom: number;
+    opacity: number;
     /** The view's threads to pin. */
     threads: readonly Thread[];
     /** The open thread, drawn raised. */
@@ -168,17 +170,19 @@
 </script>
 
 {#if onCommentMenu}<g use:listen></g>{/if}
-{#each pins as { thread, point, count } (thread.id)}
-  <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
-    <foreignObject x="-24" y="-24" width="48" height="48">
-      <ThreadPin
-        {thread}
-        {count}
-        preview={previewId === thread.id}
-        {onPreview}
-        selected={thread.id === selectedId}
-        onManage={onPinClick}
-      />
-    </foreignObject>
-  </g>
-{/each}
+<g {opacity} pointer-events={opacity < 1 ? "none" : "auto"}>
+  {#each pins as { thread, point, count } (thread.id)}
+    <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
+      <foreignObject x="-24" y="-24" width="48" height="48">
+        <ThreadPin
+          {thread}
+          {count}
+          preview={opacity === 1 && previewId === thread.id}
+          {onPreview}
+          selected={thread.id === selectedId}
+          onManage={onPinClick}
+        />
+      </foreignObject>
+    </g>
+  {/each}
+</g>

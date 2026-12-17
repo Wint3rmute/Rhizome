@@ -146,12 +146,12 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-export function fadeOutAt(raw: number): number {
-  return 1 - clamp01(raw / FADE_WINDOW);
+export function fadeOutAt(raw: number, fraction = FADE_WINDOW): number {
+  return 1 - clamp01(raw / fraction);
 }
 
-export function fadeInAt(raw: number): number {
-  return clamp01((raw - (1 - FADE_WINDOW)) / FADE_WINDOW);
+export function fadeInAt(raw: number, fraction = FADE_WINDOW): number {
+  return clamp01((raw - (1 - fraction)) / fraction);
 }
 
 // Everything about a from → to blend that does not depend on the tween's
