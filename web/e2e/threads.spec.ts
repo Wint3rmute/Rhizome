@@ -101,7 +101,18 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await page
     .getByRole("button", { name: "Threads", exact: true, pressed: false })
     .click();
-  await page.getByTestId("thread-pin").click();
+  const marker = page.getByTestId("thread-pin");
+  await expect(marker).toContainText("AL");
+  await expect(marker.locator("small")).toHaveText("2");
+  await marker.click();
+  const preview = page.getByTestId("thread-preview");
+  await expect(preview).toContainText("Yes, with margin to spare.");
+  await expect(page.getByTestId("thread-view")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(preview).not.toBeVisible();
+  await marker.click();
+  await preview.getByRole("button", { name: "Open in sidebar" }).click();
+  await expect(preview).not.toBeVisible();
   const mine = page.getByTestId("thread-view");
   await expect(mine).toContainText("Yes, with margin to spare.");
   await mine.getByRole("button", { name: "Resolve" }).click();
@@ -129,4 +140,8 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
     "data-resolved",
     "true",
   );
+  await marker.click();
+  await expect(preview).toContainText("Resolved");
+  await marker.click();
+  await expect(preview).not.toBeVisible();
 });

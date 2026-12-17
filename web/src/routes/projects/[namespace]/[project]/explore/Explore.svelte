@@ -349,11 +349,14 @@
 {#snippet threadPins({
   scene,
   system,
+  zoom,
 }: {
   scene: DiagramScene;
+  zoom: number;
   system: string;
 })}
   <ThreadPinsLayer
+    {zoom}
     {scene}
     threads={projectThreads.threads.filter((t) => t.view === viewLabel)}
     selectedId={threads.selectedId}
