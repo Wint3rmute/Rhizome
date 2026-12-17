@@ -31,7 +31,7 @@
     getTransitionMs,
     getUndoTransitionMs,
   } from "../../../../../TransitionState.svelte";
-  import { getShowThreadsRequest } from "../../../../../commands/showThreadsRequest.svelte";
+  import { getThreadsSidebarRequest } from "../../../../../commands/threadsSidebarRequest.svelte";
   import { getCinematicRequest } from "../../../../../commands/cinematicRequest.svelte";
   import {
     handleLockLost,
@@ -589,12 +589,12 @@
   // panel at its right edge, behind the toolbar's Threads toggle.
   // Commenting never takes the lock.
   const threads = new ThreadsUi();
-  let lastShowThreads = getShowThreadsRequest();
+  let lastThreadsSidebarRequest = getThreadsSidebarRequest();
   $effect(() => {
-    const request = getShowThreadsRequest();
-    if (!request || request === lastShowThreads) return;
-    lastShowThreads = request;
-    if (request.projectId === projectId) threads.visible = true;
+    const request = getThreadsSidebarRequest();
+    if (!request || request === lastThreadsSidebarRequest) return;
+    lastThreadsSidebarRequest = request;
+    if (request.projectId === projectId) untrack(() => threads.toggleSidebar());
   });
   let threadsView = $derived(viewLabelOf(selectedDiagramPath));
   $effect(() => {
@@ -5144,7 +5144,7 @@
           () => (threads.available ? threads.visible : undefined),
           (visible) => {
             if (visible) threads.visible = true;
-            else threads.hide();
+            else threads.hidePins();
           }
         }
       />

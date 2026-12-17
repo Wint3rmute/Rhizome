@@ -12,7 +12,7 @@
   import type { Dirent } from "../vfs/fs";
   import { exportProject } from "../components/projectActions";
   import { actionItems } from "./actionItems";
-  import { requestShowThreads } from "./showThreadsRequest.svelte";
+  import { requestThreadsSidebarToggle } from "./threadsSidebarRequest.svelte";
   import { requestCinematicToggle } from "./cinematicRequest.svelte";
   import { commandItems, projectsListItem } from "./commandItems";
   import { requestDiagnosticsPanelToggle } from "./diagnosticsPanelRequest.svelte";
@@ -75,9 +75,9 @@
       onCycleTheme: () => cycleTheme(),
       onToggleDiagnostics: () => requestDiagnosticsPanelToggle(),
       onExportProject: () => void exportProject(projectId),
-      onShowThreads:
+      onToggleThreadsSidebar:
         onModelingPage && hasAccounts()
-          ? () => requestShowThreads(projectId)
+          ? () => requestThreadsSidebarToggle(projectId)
           : undefined,
       onToggleCinematic: onModelingPage
         ? () => requestCinematicToggle(projectId)

@@ -26,7 +26,7 @@ export function actionItems({
   onCycleTheme,
   onToggleDiagnostics,
   onToggleCinematic,
-  onShowThreads,
+  onToggleThreadsSidebar,
   onExportProject,
 }: {
   onOpenSettings: () => void;
@@ -37,7 +37,7 @@ export function actionItems({
   /** Offered only on the modeling page, where the state lives. Omit
    * everywhere else and the row stays out of the palette. */
   onToggleCinematic?: (() => void) | undefined;
-  onShowThreads?: (() => void) | undefined;
+  onToggleThreadsSidebar?: (() => void) | undefined;
   /** Downloads the open project's files as a zip. */
   onExportProject?: (() => void) | undefined;
 }): PaletteItem[] {
@@ -91,15 +91,15 @@ export function actionItems({
           },
         ]
       : []),
-    ...(onShowThreads !== undefined
+    ...(onToggleThreadsSidebar !== undefined
       ? [
           {
-            id: "command:show-threads",
-            label: "Show threads",
+            id: "command:toggle-threads-sidebar",
+            label: "Toggle threads sidebar",
             icon: resolveIcon("messages-square"),
             group: ACTIONS_GROUP,
-            hint: "comments discussion pins",
-            action: onShowThreads,
+            hint: "comments discussions panel",
+            action: onToggleThreadsSidebar,
           },
         ]
       : []),
