@@ -2975,7 +2975,6 @@ dependencies = [
  "cfg-if",
 ]
 
-
 [[package]]
 name = "tinystr"
 version = "0.8.5"
@@ -3115,6 +3114,7 @@ dependencies = [
  "tower",
  "tower-layer",
  "tower-service",
+ "tracing",
  "url",
 ]
 
