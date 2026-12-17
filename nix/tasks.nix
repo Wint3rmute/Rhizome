@@ -171,7 +171,7 @@ let
     "video-frames" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-frames-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
     "video-renders" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
-    dev = taskInputs.serve ++ [ cargo-watch ];
+    dev = taskInputs.serve ++ taskInputs.build ++ [ cargo-watch ];
     dev-web = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
     serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
