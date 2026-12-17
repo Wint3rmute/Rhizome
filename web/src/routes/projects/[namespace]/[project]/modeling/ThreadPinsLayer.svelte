@@ -5,6 +5,8 @@
   // per thread, on its node's spot, its connection's label point, or where
   // the server last saw it. An SVG fragment like DiagramCanvas, drawn right
   // after it inside the same camera so pins sit in world space.
+  import Outline from "./primitives/Outline.svelte";
+  import { HAIRLINE } from "./primitives/stroke";
   import { fade } from "svelte/transition";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import { prefersReducedMotion } from "./blend";
@@ -200,25 +202,52 @@
       }}
     >
       {#each pins as { thread, point, count } (thread.id)}
-        <g transform="translate({point.x} {point.y}) scale({1 / zoom})">
-          <foreignObject x="-24" y="-24" width="48" height="48">
-            <ThreadPin
-              {thread}
-              {showResolved}
-              {count}
-              preview={opacity === 1 && previewId === thread.id}
-              onPreview={() => {
-                linkedResolved = thread.resolvedAt === null ? null : thread.id;
-                onPreview();
+        <!-- Keep the stroke in world space like a component outline. Only
+             the button and its contents cancel the camera zoom. -->
+        {@const radius = 18 / zoom + HAIRLINE / 2}
+        {@const resolved = thread.resolvedAt !== null}
+        <g transform="translate({point.x} {point.y})">
+          {#if !resolved || showResolved}
+            <Outline
+              testid="thread-pin-outline"
+              box={{
+                x: -radius,
+                y: -radius,
+                width: radius * 2,
+                height: radius * 2,
               }}
-              onDismiss={() => {
-                if (linkedResolved === thread.id) linkedResolved = null;
-              }}
-              selected={thread.id === selectedId}
-              {canComment}
-              onManage={onPinClick}
+              rx={radius}
+              fill="var(--surface)"
+              stroke={thread.outdated
+                ? "var(--color-warning)"
+                : resolved
+                  ? "var(--muted)"
+                  : "var(--accent)"}
+              dasharray={resolved ? "3 2" : undefined}
+              style="pointer-events: none"
             />
-          </foreignObject>
+          {/if}
+          <g transform="scale({1 / zoom})">
+            <foreignObject x="-24" y="-24" width="48" height="48">
+              <ThreadPin
+                {thread}
+                {showResolved}
+                {count}
+                preview={opacity === 1 && previewId === thread.id}
+                onPreview={() => {
+                  linkedResolved =
+                    thread.resolvedAt === null ? null : thread.id;
+                  onPreview();
+                }}
+                onDismiss={() => {
+                  if (linkedResolved === thread.id) linkedResolved = null;
+                }}
+                selected={thread.id === selectedId}
+                {canComment}
+                onManage={onPinClick}
+              />
+            </foreignObject>
+          </g>
         </g>
       {/each}
     </g>

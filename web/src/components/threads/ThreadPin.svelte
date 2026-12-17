@@ -222,43 +222,41 @@
     display: grid;
     grid-template: 1fr / 1fr;
     place-items: center;
-    border: 1px solid currentColor;
-    border-radius: 3px;
+    border: 0;
+    border-radius: 50%;
+    color: var(--accent);
     cursor: pointer;
     width: 36px;
     height: 36px;
   }
 
   .marker[data-resolved] {
-    border-style: dashed;
     color: var(--muted);
   }
-  .marker[data-resolved]:not(.selected) small {
+  .marker[data-resolved] small {
     background: var(--muted);
+    color: var(--surface);
   }
   .marker[data-outdated] {
     color: var(--color-warning);
   }
   .marker:hover,
   .marker.selected {
-    color: var(--accent);
+    background: var(--accent-tint);
   }
   .marker > * {
     grid-area: 1 / 1;
   }
   small {
     place-self: end;
-    margin: 0 -6px -6px 0;
-    background: var(--ink);
-    color: var(--surface);
+    margin: 0 -4px -4px 0;
+    background: var(--accent-fill);
+    color: var(--on-accent);
     outline: 2px solid var(--bg);
-    border-radius: 3px;
+    border-radius: 9999px;
     min-width: 17px;
     padding: 0 3px;
     font: 500 11px/17px var(--font-mono);
-  }
-  .selected small {
-    background: var(--accent);
   }
   section {
     cursor: auto;
