@@ -1417,6 +1417,16 @@ impl Store for DatabaseStore {
         self.add_reply(project, holder, thread, &body).await
     }
 
+    async fn move_thread(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        thread: i64,
+        anchor: crate::threads::Anchor,
+    ) -> Result<Thread, ManageError> {
+        self.set_anchor(project, holder, thread, anchor).await
+    }
+
     async fn resolve_thread(
         &self,
         project: &ProjectAddress,

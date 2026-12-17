@@ -178,10 +178,11 @@ describe("notifications", () => {
   });
 });
 
-describe("ThreadsClient", () => {
-  const client = (server = fakeThreadsServer()) =>
-    new ThreadsClient({ fetch: server.fetch, headers: () => ({}) });
+function client(server = fakeThreadsServer()) {
+  return new ThreadsClient({ fetch: server.fetch, headers: () => ({}) });
+}
 
+describe("ThreadsClient", () => {
   it("starts, replies to, resolves, edits and deletes", async () => {
     const server = fakeThreadsServer();
     const api = client(server);
@@ -252,6 +253,27 @@ describe("ProjectThreads", () => {
     expect(store.threads).toHaveLength(2);
     await store.load("ada/drone", 6);
     expect(server.requests).toHaveLength(3);
+  });
+
+  it("moves a thread without replacing its discussion or resolution", async () => {
+    const server = fakeThreadsServer({
+      threads: [
+        fakeThread(1, "main", [fakeComment(1, "hi")], {
+          resolvedAt,
+          outdated: true,
+        }),
+      ],
+    });
+    const store = new ProjectThreads(client(server));
+    await store.load("ada/drone");
+    const anchor = { kind: "point" as const, x: -10, y: 80 };
+    await store.move(1, anchor);
+    expect(store.threads[0]).toMatchObject({
+      anchor,
+      resolvedAt,
+      outdated: false,
+      comments: [{ body: "hi" }],
+    });
   });
 
   it("keeps a failure as an error", async () => {

@@ -6,14 +6,18 @@
   import { getThreadIconSize } from "../../threads/iconSize.svelte";
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
-  import { threadTitle, type Thread } from "../../threads/threads";
+  import { toastState } from "../../ToastState.svelte";
+  import { threadTitle, type Anchor, type Thread } from "../../threads/threads";
   import { projectThreads } from "../../threads/projectThreads.svelte";
   import Icon from "../Icon.svelte";
   import CommentBody from "./CommentBody.svelte";
 
+  type Point = { x: number; y: number };
   const id = $props.id();
   let {
     thread,
+    point,
+    onDrop,
     showResolved,
     count,
     preview,
@@ -24,6 +28,8 @@
     onManage,
   }: {
     thread: Thread;
+    point: Point;
+    onDrop: ((at: Point) => Anchor) | undefined;
     showResolved: boolean;
     count: number;
     preview: boolean;
@@ -112,6 +118,123 @@
     follow();
     return () => cancelAnimationFrame(frame);
   });
+  // The untransformed group shares the diagram camera. Keep the grab
+  // offset in world units so grabbing the edge never jumps to the centre.
+  let plane: SVGGElement;
+  let moving = $state<Point | null>(null);
+  const position = $derived(moving ?? point);
+  let saving = $state(false);
+  let suppressClick = false;
+
+  function dragPin(button: HTMLButtonElement) {
+    let grab: {
+      id: number;
+      startX: number;
+      startY: number;
+      dx: number;
+      dy: number;
+    } | null = null;
+    function world(event: PointerEvent) {
+      const matrix = plane.getScreenCTM();
+      return matrix
+        ? new DOMPoint(event.clientX, event.clientY).matrixTransform(
+            matrix.inverse(),
+          )
+        : null;
+    }
+    function start(event: PointerEvent) {
+      if (!event.isPrimary || event.button !== 0 || grab) return;
+      suppressClick = false;
+      if (!onDrop || saving) return;
+      const at = world(event);
+      if (!at) return;
+      button.setPointerCapture(event.pointerId);
+      window.addEventListener("keydown", escape, true);
+      grab = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        dx: point.x - at.x,
+        dy: point.y - at.y,
+      };
+    }
+    function move(event: PointerEvent) {
+      if (!grab || grab.id !== event.pointerId) return;
+      if (
+        !moving &&
+        Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY) < 4
+      )
+        return;
+      const at = world(event);
+      if (!at) return;
+      if (!moving && expanded) panel.hidePopover();
+      suppressClick = true;
+      moving = { x: at.x + grab.dx, y: at.y + grab.dy };
+    }
+    function cancel() {
+      if (!grab) return;
+      window.removeEventListener("keydown", escape, true);
+      const pointerId = grab.id;
+      grab = null;
+      moving = null;
+      if (button.hasPointerCapture(pointerId))
+        button.releasePointerCapture(pointerId);
+    }
+    function finish(event: PointerEvent) {
+      if (!grab || grab.id !== event.pointerId) return;
+      move(event);
+      window.removeEventListener("keydown", escape, true);
+      grab = null;
+      if (!moving) return;
+      const rect = plane.ownerSVGElement?.getBoundingClientRect();
+      if (
+        !onDrop ||
+        !rect ||
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        moving = null;
+        return;
+      }
+      saving = true;
+      void projectThreads
+        .move(thread.id, onDrop(moving))
+        .catch((error: unknown) => {
+          toastState.show(
+            error instanceof Error ? error.message : "Could not move thread.",
+            "error",
+          );
+        })
+        .finally(() => {
+          moving = null;
+          saving = false;
+        });
+    }
+    function escape(event: KeyboardEvent) {
+      if (grab && event.key === "Escape") {
+        event.stopPropagation();
+        suppressClick = true;
+        cancel();
+      }
+    }
+    button.addEventListener("pointerdown", start);
+    button.addEventListener("pointermove", move);
+    button.addEventListener("pointerup", finish);
+    button.addEventListener("lostpointercapture", cancel);
+    button.addEventListener("pointercancel", cancel);
+    return {
+      destroy() {
+        cancel();
+        button.removeEventListener("pointerdown", start);
+        button.removeEventListener("pointermove", move);
+        button.removeEventListener("pointerup", finish);
+        button.removeEventListener("lostpointercapture", cancel);
+        button.removeEventListener("pointercancel", cancel);
+      },
+    };
+  }
   function stop(event: Event) {
     event.stopPropagation();
   }
@@ -120,170 +243,192 @@
     // Wheel over a pin zooms the canvas. Wheel over comments scrolls them.
     if (node.matches("[popover]")) events.push("wheel");
     for (const event of events) node.addEventListener(event, stop);
-    return () => {
-      for (const event of events) node.removeEventListener(event, stop);
+    return {
+      destroy() {
+        for (const event of events) node.removeEventListener(event, stop);
+      },
     };
   }
 </script>
 
-<!-- The pin is part of the SVG scene. Only the native popover trigger and
+<g bind:this={plane}>
+  <g transform="translate({position.x} {position.y})">
+    <!-- The pin is part of the SVG scene. Only the native popover trigger and
      the discussion use HTML. -->
-{#if !resolved || showResolved}
-  <g
-    aria-hidden="true"
-    pointer-events="none"
-    text-anchor="middle"
-    font-family="var(--font-mono)"
-    font-weight="500"
-  >
-    <Outline
-      testid="thread-pin-outline"
-      box={{ x: -radius, y: -radius, width: 2 * radius, height: 2 * radius }}
-      rx={radius}
-      fill={selected || expanded || hovered
-        ? "var(--sunken)"
-        : "var(--surface)"}
-      stroke={color}
-      dasharray={resolved ? "3 2" : undefined}
-    />
-    <!-- Uppercase initials and digits sit above the alphabetic baseline.
+    {#if !resolved || showResolved}
+      <g
+        aria-hidden="true"
+        pointer-events="none"
+        text-anchor="middle"
+        font-family="var(--font-mono)"
+        font-weight="500"
+      >
+        <Outline
+          testid="thread-pin-outline"
+          box={{
+            x: -radius,
+            y: -radius,
+            width: 2 * radius,
+            height: 2 * radius,
+          }}
+          rx={radius}
+          fill={selected || expanded || hovered
+            ? "var(--sunken)"
+            : "var(--surface)"}
+          stroke={color}
+          dasharray={resolved ? "3 2" : undefined}
+        />
+        <!-- Uppercase initials and digits sit above the alphabetic baseline.
          Offset by half the cap height, relative to each label's font size. -->
-    <text
-      data-testid="thread-pin-initials"
-      y={5 * scale}
-      font-size={14 * scale}
-      fill={color}
-    >
-      {initials}
-    </text>
-    <Outline
-      box={{
-        x: 14 * scale - badgeWidth / 2,
-        y: 5.5 * scale,
-        width: badgeWidth,
-        height: 17 * scale,
-      }}
-      rx={8.5 * scale}
-      fill={resolved ? "var(--muted)" : "var(--line-strong)"}
-      stroke="var(--bg)"
-    />
-    <text
-      data-testid="thread-pin-count"
-      x={14 * scale}
-      y={18 * scale}
-      font-size={11 * scale}
-      fill={resolved ? "var(--surface)" : "var(--ink)"}
-    >
-      {count}
-    </text>
-  </g>
-{/if}
-<foreignObject
-  x={-radius}
-  y={-radius}
-  width={2 * radius}
-  height={2 * radius}
-  bind:this={anchor}
->
-  {#if !resolved || showResolved}
-    <button
-      class="marker"
-      onpointerenter={() => (hovered = true)}
-      onpointerleave={() => (hovered = false)}
-      data-testid="thread-pin"
-      data-resolved={resolved || undefined}
-      data-thread={thread.id}
-      data-outdated={thread.outdated || undefined}
-      aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
-      title={threadTitle(thread)}
-      popovertarget={id}
-      use:isolate
-      onclick={stop}
-    >
-    </button>
-  {/if}
-
-  <section
-    bind:this={panel}
-    class:above={placedAbove}
-    {id}
-    popover="auto"
-    data-testid="thread-preview"
-    aria-label="Thread discussion"
-    ontoggle={() => {
-      expanded = panel.matches(":popover-open");
-      if (!expanded) onDismiss();
-    }}
-    use:isolate
-  >
-    {#if expanded}
-      <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
-        <Icon icon={builtin("messages-square")} class="size-4" />
-        <span class="min-w-0 flex-1 truncate">
-          {thread.anchor.kind === "node"
-            ? thread.anchor.node
-            : thread.anchor.kind === "connection"
-              ? thread.anchor.connection
-              : thread.view}
-        </span>
-        {#if thread.outdated}Outdated{/if}
-        {#if resolved}Resolved{/if}
-        <button
-          class="btn btn-ghost btn-square btn-xs"
-          aria-label="Close discussion"
-          popovertarget={id}
-          popovertargetaction="hide"
+        <text
+          data-testid="thread-pin-initials"
+          y={5 * scale}
+          font-size={14 * scale}
+          fill={color}
         >
-          <Icon icon={builtin("x")} class="size-4" />
-        </button>
-      </header>
-      <div class="overflow-auto overscroll-contain">
-        {#each thread.comments as comment (comment.id)}
-          <article class="px-3 py-2.5">
-            <div class="mb-1 flex justify-between gap-2 text-sm">
-              <strong class="truncate font-semibold">
-                {comment.author?.displayName ?? "Someone"}
-              </strong>
-              <time class="shrink-0 font-mono text-xs text-base-content/70">
-                {when(comment.createdAt)}
-              </time>
-            </div>
-            {#if comment.body === null}<em>
-                Deleted comment
-              </em>{:else}<CommentBody body={comment.body} />{/if}
-          </article>
-        {/each}
-      </div>
-      {#if failure}
-        <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
-      {/if}
-      <footer class="flex justify-end gap-1 px-2 py-1">
-        {#if canComment}
-          <button
-            class="btn btn-ghost btn-xs"
-            disabled={busy}
-            onclick={toggleResolved}
-          >
-            <Icon
-              icon={builtin(resolved ? "rotate-ccw" : "check")}
-              class="size-3"
-            />
-            {resolved ? "Reopen" : "Resolve"}
-          </button>
-        {/if}
+          {initials}
+        </text>
+        <Outline
+          box={{
+            x: 14 * scale - badgeWidth / 2,
+            y: 5.5 * scale,
+            width: badgeWidth,
+            height: 17 * scale,
+          }}
+          rx={8.5 * scale}
+          fill={resolved ? "var(--muted)" : "var(--line-strong)"}
+          stroke="var(--bg)"
+        />
+        <text
+          data-testid="thread-pin-count"
+          x={14 * scale}
+          y={18 * scale}
+          font-size={11 * scale}
+          fill={resolved ? "var(--surface)" : "var(--ink)"}
+        >
+          {count}
+        </text>
+      </g>
+    {/if}
+    <foreignObject
+      x={-radius}
+      y={-radius}
+      width={2 * radius}
+      height={2 * radius}
+      bind:this={anchor}
+    >
+      {#if !resolved || showResolved}
         <button
-          class="btn btn-ghost btn-xs"
-          onclick={() => {
-            panel.hidePopover();
-            onManage?.(thread.id);
+          class="marker"
+          class:movable={!!onDrop}
+          class:dragging={!!moving}
+          data-anchor={thread.anchor.kind}
+          use:dragPin
+          onpointerenter={() => (hovered = true)}
+          onpointerleave={() => (hovered = false)}
+          data-testid="thread-pin"
+          data-resolved={resolved || undefined}
+          data-thread={thread.id}
+          data-outdated={thread.outdated || undefined}
+          aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
+          title={threadTitle(thread)}
+          popovertarget={id}
+          use:isolate
+          onclick={(event) => {
+            event.stopPropagation();
+            if (suppressClick && event.detail !== 0) event.preventDefault();
+            suppressClick = false;
           }}
         >
-          Open in sidebar <Icon icon={builtin("arrow-right")} class="size-3" />
         </button>
-      </footer>
-    {/if}
-  </section>
-</foreignObject>
+      {/if}
+
+      <section
+        bind:this={panel}
+        class:above={placedAbove}
+        {id}
+        popover="auto"
+        data-testid="thread-preview"
+        aria-label="Thread discussion"
+        ontoggle={() => {
+          expanded = panel.matches(":popover-open");
+          if (!expanded) onDismiss();
+        }}
+        use:isolate
+      >
+        {#if expanded}
+          <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
+            <Icon icon={builtin("messages-square")} class="size-4" />
+            <span class="min-w-0 flex-1 truncate">
+              {thread.anchor.kind === "node"
+                ? thread.anchor.node
+                : thread.anchor.kind === "connection"
+                  ? thread.anchor.connection
+                  : thread.view}
+            </span>
+            {#if thread.outdated}Outdated{/if}
+            {#if resolved}Resolved{/if}
+            <button
+              class="btn btn-ghost btn-square btn-xs"
+              aria-label="Close discussion"
+              popovertarget={id}
+              popovertargetaction="hide"
+            >
+              <Icon icon={builtin("x")} class="size-4" />
+            </button>
+          </header>
+          <div class="overflow-auto overscroll-contain">
+            {#each thread.comments as comment (comment.id)}
+              <article class="px-3 py-2.5">
+                <div class="mb-1 flex justify-between gap-2 text-sm">
+                  <strong class="truncate font-semibold">
+                    {comment.author?.displayName ?? "Someone"}
+                  </strong>
+                  <time class="shrink-0 font-mono text-xs text-base-content/70">
+                    {when(comment.createdAt)}
+                  </time>
+                </div>
+                {#if comment.body === null}<em>
+                    Deleted comment
+                  </em>{:else}<CommentBody body={comment.body} />{/if}
+              </article>
+            {/each}
+          </div>
+          {#if failure}
+            <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
+          {/if}
+          <footer class="flex justify-end gap-1 px-2 py-1">
+            {#if canComment}
+              <button
+                class="btn btn-ghost btn-xs"
+                disabled={busy}
+                onclick={toggleResolved}
+              >
+                <Icon
+                  icon={builtin(resolved ? "rotate-ccw" : "check")}
+                  class="size-3"
+                />
+                {resolved ? "Reopen" : "Resolve"}
+              </button>
+            {/if}
+            <button
+              class="btn btn-ghost btn-xs"
+              onclick={() => {
+                panel.hidePopover();
+                onManage?.(thread.id);
+              }}
+            >
+              Open in sidebar <Icon
+                icon={builtin("arrow-right")}
+                class="size-3"
+              />
+            </button>
+          </footer>
+        {/if}
+      </section>
+    </foreignObject>
+  </g>
+</g>
 
 <style>
   .marker {
@@ -295,6 +440,13 @@
     width: 100%;
     height: 100%;
     background: transparent;
+  }
+  .marker.movable {
+    cursor: grab;
+    touch-action: none;
+  }
+  .marker.dragging {
+    cursor: grabbing;
   }
   section {
     background: var(--surface);

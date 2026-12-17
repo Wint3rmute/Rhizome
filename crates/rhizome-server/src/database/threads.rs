@@ -511,6 +511,61 @@ impl DatabaseStore {
             .ok_or_else(|| no_thread(project, thread))
     }
 
+    /// See [`crate::store::Store::move_thread`].
+    pub(super) async fn set_anchor(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        thread: i64,
+        anchor: Anchor,
+    ) -> Result<Thread, ManageError> {
+        let anchor = checked_anchor(anchor)?;
+        let _writing = self.writer.lock().await;
+        let (row, _, actor) = self.commenting(project, holder).await?;
+        let (x, y) = anchor.position();
+        let kind = anchor.kind();
+        let (node, fx, fy) = match &anchor {
+            Anchor::Point { .. } => (None, None, None),
+            Anchor::Node { node, fx, fy, .. } => (Some(node.as_str()), Some(*fx), Some(*fy)),
+            Anchor::Connection { .. } => {
+                return Err(ManageError::Invalid(
+                    "drop a thread on a node or a point".to_owned(),
+                ));
+            }
+        };
+        let mut tx = self.pool.begin().await.map_err(io)?;
+        let view = sqlx::query_scalar!(
+            "UPDATE threads SET anchor = ?, x = ?, y = ?, node = ?, fx = ?, fy = ?,
+                                system = NULL, connection = NULL, outdated = 0
+             WHERE project_id = ? AND id = ? AND author_id = ? RETURNING view",
+            kind,
+            x,
+            y,
+            node,
+            fx,
+            fy,
+            row.id,
+            thread,
+            actor.user_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(io)?
+        .ok_or_else(|| ManageError::Forbidden("only its author can move a thread".to_owned()))?;
+        let event = Event::new(Kind::ThreadMoved)
+            .project(row.id, project)
+            .with("thread", thread)
+            .with("view", view.as_str());
+        events::record(&mut tx, &Origin::of(holder), event)
+            .await
+            .map_err(io)?;
+        tx.commit().await.map_err(io)?;
+        self.find_thread(row.id, thread)
+            .await
+            .map_err(io)?
+            .ok_or_else(|| no_thread(project, thread))
+    }
+
     /// See [`crate::store::Store::resolve_thread`].
     pub(super) async fn set_resolved(
         &self,
@@ -1178,6 +1233,43 @@ mod tests {
             inbox.notifications.iter().map(|n| n.reason).collect(),
             inbox.unread,
         )
+    }
+
+    #[tokio::test]
+    async fn only_the_thread_author_can_reanchor_even_when_an_owner_asks() {
+        let store = store_with_drone().await;
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        let started = store
+            .create_thread(&drone(), &tab("bob"), on_main("Move me"))
+            .await
+            .unwrap();
+        let node = Anchor::Node {
+            node: "battery".to_owned(),
+            fx: 0.25,
+            fy: 0.75,
+            x: 25.0,
+            y: 75.0,
+        };
+        assert!(matches!(
+            store
+                .move_thread(&drone(), &tab("alice"), started.id, node.clone())
+                .await,
+            Err(ManageError::Forbidden(_))
+        ));
+        let moved = store
+            .move_thread(&drone(), &tab("bob"), started.id, node.clone())
+            .await
+            .unwrap();
+        assert_eq!(moved.anchor, node);
+        let point = Anchor::Point { x: -15.0, y: 42.0 };
+        let moved = store
+            .move_thread(&drone(), &tab("bob"), started.id, point.clone())
+            .await
+            .unwrap();
+        assert_eq!(moved.anchor, point);
+        assert_eq!(moved.comments, started.comments);
+        assert_eq!(moved.revision, started.revision);
+        assert!(!moved.outdated);
     }
 
     #[tokio::test]

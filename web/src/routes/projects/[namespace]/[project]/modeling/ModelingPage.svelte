@@ -3026,7 +3026,7 @@
     contextMenu = null;
   }
 
-  let pinLayer: ReturnType<typeof ThreadPinsLayer> | undefined;
+  let pinLayer = $state<ReturnType<typeof ThreadPinsLayer>>();
   function commentItems(
     event: MouseEvent,
     connection?: string,
@@ -5064,6 +5064,7 @@
         />
         {#if threads.available}
           <ThreadPinsLayer
+            me={threads.me}
             canComment={threads.canComment}
             opacity={stage.overlay.opacity}
             bind:this={pinLayer}

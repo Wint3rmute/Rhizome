@@ -83,6 +83,10 @@ export class ProjectThreads {
     return this.change((id) => this.client.reply(id, thread, body));
   }
 
+  move(thread: number, anchor: Anchor): Promise<Thread> {
+    return this.change((id) => this.client.move(id, thread, anchor));
+  }
+
   resolve(thread: number, resolved: boolean): Promise<Thread> {
     return this.change((id) => this.client.resolve(id, thread, resolved));
   }

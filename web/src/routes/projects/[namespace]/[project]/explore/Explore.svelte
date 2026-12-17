@@ -373,6 +373,7 @@
   system: string;
 })}
   <ThreadPinsLayer
+    me={threads.me}
     canComment={threads.canComment}
     opacity={viewOverlay.opacity}
     onCommentMenu={threads.canComment
