@@ -193,6 +193,12 @@ export function fakeThreadsServer(
       );
     }
     if (resource === "threads" && thread && method === "PATCH") {
+      if (body.anchor)
+        return replace({
+          ...thread,
+          anchor: body.anchor as Anchor,
+          outdated: false,
+        });
       const resolved = body.resolved === true;
       return replace({
         ...thread,

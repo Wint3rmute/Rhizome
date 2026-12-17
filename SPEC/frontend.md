@@ -620,7 +620,10 @@ to the thread or project. Pins do not show in embeds.
 Resolved pins are hidden by default and have a dashed outline when shown.
 Direct links still open discussions when their resolved pins are hidden.
 Circular pins, initials and count badges use the same SVG camera as the model.
-They pan and zoom with components. The discussion popover stays at screen scale.
+They pan and zoom with components. Only the original author can drag a pin.
+Dropping it inside a component anchors it to that relative spot on the
+innermost component. Elsewhere it stays at the dropped diagram coordinates,
+including when dropped near a connection. Escape cancels the drag. The discussion popover stays at screen scale.
 Open pins use the default component outline color for the ring, initials and
 count badge. The count excludes deleted comments. Clicking it expands a discussion at the pin
 without changing the sidebar selection. Commenters can resolve or reopen the

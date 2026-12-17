@@ -114,13 +114,22 @@ async fn reply(
 
 /// The body of `PATCH …/threads/{thread}`.
 #[derive(Debug, serde::Deserialize)]
-struct ThreadUpdate {
-    /// Resolve (`true`) or reopen (`false`) it.
-    resolved: bool,
+#[serde(untagged, deny_unknown_fields)]
+enum ThreadUpdate {
+    /// Resolve or reopen a thread.
+    Resolve {
+        /// Whether the thread should be resolved.
+        resolved: bool,
+    },
+    /// Move a thread on its view.
+    Move {
+        /// The replacement point or node on this view.
+        anchor: crate::threads::Anchor,
+    },
 }
 
 /// Handles `PATCH /api/projects/{namespace}/{slug}/threads/{thread}`:
-/// resolves or reopens a thread. Answers the thread.
+/// moves, resolves or reopens a thread. Answers the thread.
 async fn update_thread(
     State(state): State<AppState>,
     Path((namespace, slug, thread)): Path<(String, String, i64)>,
@@ -132,11 +141,22 @@ async fn update_thread(
         Ok(update) => update,
         Err((status, message)) => return error_response(status, message),
     };
-    match state
-        .store
-        .resolve_thread(&address, &caller.holder(), thread, update.resolved)
-        .await
-    {
+    let holder = caller.holder();
+    let result = match update {
+        ThreadUpdate::Resolve { resolved } => {
+            state
+                .store
+                .resolve_thread(&address, &holder, thread, resolved)
+                .await
+        }
+        ThreadUpdate::Move { anchor } => {
+            state
+                .store
+                .move_thread(&address, &holder, thread, anchor)
+                .await
+        }
+    };
+    match result {
         Ok(thread) => Json(thread).into_response(),
         Err(err) => manage_error_response(err),
     }

@@ -16,6 +16,7 @@
   } from "./geometry";
   import { boxesByIndex, layoutScenePorts, type DiagramScene } from "./scene";
   import {
+    anchorAt,
     pinPoint,
     type PinBox,
     type Thread,
@@ -37,6 +38,7 @@
     previewId,
     onPreview,
     selectedId = null,
+    me,
     canComment,
     onPinClick,
     onCommentMenu,
@@ -51,6 +53,7 @@
     previewId: number | null;
     onPreview: () => void;
     selectedId?: number | null;
+    me: string | null;
     canComment: boolean;
     onPinClick?: ((id: number) => void) | undefined;
     onCommentMenu?: ((event: MouseEvent, hit: PlaceHit) => void) | undefined;
@@ -141,8 +144,7 @@
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
 
-  /** What the world point `at` lands on. */
-  export function hitAt(at: { x: number; y: number }): PlaceHit {
+  function nodeAt(at: { x: number; y: number }): PlaceHit["node"] {
     // Nodes are in paint order: the last one containing the point is the
     // innermost drawn on top.
     const node = scene.nodes.findLast(
@@ -152,9 +154,20 @@
         at.y >= box.y &&
         at.y <= box.y + box.height,
     );
-    if (node) {
-      return { at, node: { key: node.id, box: node.box }, connection: null };
-    }
+    return node ? { key: node.id, box: node.box } : null;
+  }
+
+  // Dragging off a component leaves the pin at the exact drop position,
+  // even when a connection passes nearby.
+  function dropAnchor(at: { x: number; y: number }) {
+    const node = nodeAt(at);
+    return anchorAt(at, node ? { kind: "node", ...node } : null);
+  }
+
+  /** What the world point `at` lands on. */
+  export function hitAt(at: { x: number; y: number }): PlaceHit {
+    const node = nodeAt(at);
+    if (node) return { at, node, connection: null };
     const edge = edges.find(({ a, b, orientation }) => {
       const knee =
         orientation === "horizontal" ? { x: b.x, y: a.y } : { x: a.x, y: b.y };
@@ -196,7 +209,7 @@
       onCommentMenu(event, hitAt({ x, y }));
     }
     svg.addEventListener("contextmenu", menu);
-    return () => svg.removeEventListener("contextmenu", menu);
+    return { destroy: () => svg.removeEventListener("contextmenu", menu) };
   }
 </script>
 
@@ -213,12 +226,19 @@
         {@const resolved = thread.resolvedAt !== null}
         {@const resolvedPin = resolved && renderResolved}
         <g
-          transform="translate({point.x} {point.y})"
           opacity={resolvedPin ? resolvedFade.current : 1}
           pointer-events={resolvedPin && !showResolved ? "none" : undefined}
         >
           <ThreadPin
             {thread}
+            {point}
+            onDrop={canComment &&
+            me !== null &&
+            thread.author?.handle === me &&
+            visible &&
+            opacity === 1
+              ? dropAnchor
+              : undefined}
             showResolved={renderResolved}
             {count}
             preview={opacity === 1 && previewId === thread.id}

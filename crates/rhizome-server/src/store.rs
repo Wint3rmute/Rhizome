@@ -553,6 +553,17 @@ pub trait Store: Send + Sync + fmt::Debug {
         Err(ManageError::Unsupported)
     }
 
+    /// Replaces a pin's anchor on the same view. Only the thread author can move it.
+    async fn move_thread(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _thread: i64,
+        _anchor: crate::threads::Anchor,
+    ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
     /// Resolves or reopens thread `thread`. Answers the thread.
     async fn resolve_thread(
         &self,

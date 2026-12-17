@@ -4,7 +4,7 @@
 //   GET    /api/projects/{p}/threads                    every thread, oldest first
 //   POST   /api/projects/{p}/threads                    start one on a view
 //   POST   /api/projects/{p}/threads/{id}/comments      reply
-//   PATCH  /api/projects/{p}/threads/{id}               resolve or reopen
+//   PATCH  /api/projects/{p}/threads/{id}               move, resolve or reopen
 //   PATCH  /api/projects/{p}/comments/{id}              edit your comment
 //   DELETE /api/projects/{p}/comments/{id}              delete a comment
 //   GET    /api/me/notifications?before=&limit=         the inbox, newest first
@@ -178,6 +178,12 @@ export class ThreadsClient {
   reply(projectId: string, id: number, body: string): Promise<Thread> {
     const url = `${this.projectPath(projectId)}/threads/${String(id)}/comments`;
     return this.send("POST", url, ThreadSchema, { body });
+  }
+
+  /** Re-anchor a thread on its current diagram. */
+  move(projectId: string, id: number, anchor: Anchor): Promise<Thread> {
+    const url = `${this.projectPath(projectId)}/threads/${String(id)}`;
+    return this.send("PATCH", url, ThreadSchema, { anchor });
   }
 
   /** Resolves or reopens thread `id`. */

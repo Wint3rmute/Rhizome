@@ -91,6 +91,26 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(outline).toHaveAttribute("stroke", "var(--line-strong)");
   await expect(pin).not.toHaveAttribute("data-outdated");
 
+  // Moving the pin off the battery detaches it. Reload before dragging
+  // back so this also checks that the new world position was saved.
+  await page.keyboard.press("Escape");
+  async function dragTo(x: number, y: number) {
+    await pin.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  }
+  const stage = await page.locator("svg.diagram-stage").boundingBox();
+  if (!stage) throw new Error("Missing diagram");
+  await dragTo(stage.x + 16, stage.y + stage.height / 2);
+  await expect(pin).toHaveAttribute("data-anchor", "point");
+  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
+  await page.reload();
+  await expect(pin).toHaveAttribute("data-anchor", "point");
+  await dragTo(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(pin).toHaveAttribute("data-anchor", "node");
+  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
+
   // Grace's bell counts the mention; it leads to the thread.
   await grace.goto(`/projects/${id}/overview`);
   const inbox = grace.getByTestId("inbox");
@@ -101,6 +121,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await item.click();
   await expect(grace).toHaveURL(new RegExp(`/projects/${id}/explore`));
   await grace.getByRole("button", { name: "Open in sidebar" }).click();
+  await expect(grace.getByTestId("thread-pin")).toHaveCSS("cursor", "pointer");
   const thread = grace.getByTestId("thread-view");
   await expect(thread).toContainText("Is this big enough for 20 minutes");
 

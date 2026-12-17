@@ -319,7 +319,9 @@ database and never emits that gauge.
   who can read the project; 404 in folder mode.
 - `POST /api/projects/{namespace}/{slug}/threads` — `{ view, anchor, body }`
   starts a thread on a view (201, the thread), recording the revision it was
-  started on. `PATCH …/threads/{id}` `{ resolved }` resolves or reopens it;
+  started on. `PATCH …/threads/{id}` accepts either `{ resolved }` to resolve
+  or reopen, or `{ anchor }` to move the pin on the same view. Only the thread
+  author may move it, to a point or node. The original revision is retained.
   `POST …/threads/{id}/comments` `{ body }` replies (201). `PATCH
   …/comments/{id}` `{ body }` edits your own comment, `DELETE …/comments/{id}`
   deletes yours (Owners delete any); both answer the thread. Bodies are
@@ -330,7 +332,7 @@ database and never emits that gauge.
   can read the project. Saves move anchors with renames (the web's `renames`
   and `moved` hints, MCP renames) in the same transaction and mark threads
   outdated or current again. Thread and comment changes are recorded as
-  `thread.created`, `thread.resolved`, `thread.reopened`, `comment.created`,
+  `thread.created`, `thread.moved`, `thread.resolved`, `thread.reopened`, `comment.created`,
   `comment.edited` and `comment.deleted` events.
 - `GET /api/me/notifications?before=&limit=` — the caller's inbox, newest
   first, as `{ notifications: [{ id, reason, read, event }], unread, next }`;

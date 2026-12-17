@@ -157,6 +157,8 @@ pub enum Kind {
     EmbedLinkRevoked,
     /// Someone started a thread on a view.
     ThreadCreated,
+    /// The author moved a thread pin.
+    ThreadMoved,
     /// A thread was resolved.
     ThreadResolved,
     /// A resolved thread was reopened.
@@ -225,6 +227,7 @@ impl Kind {
             Self::EmbedLinkCreated => "embed_link.created",
             Self::EmbedLinkRevoked => "embed_link.revoked",
             Self::ThreadCreated => "thread.created",
+            Self::ThreadMoved => "thread.moved",
             Self::ThreadResolved => "thread.resolved",
             Self::ThreadReopened => "thread.reopened",
             Self::CommentCreated => "comment.created",

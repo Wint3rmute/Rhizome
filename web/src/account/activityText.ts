@@ -99,6 +99,8 @@ export function describeEvent(event: AuditEvent): string {
       return "edited a comment";
     case "comment.deleted":
       return "deleted a comment";
+    case "thread.moved":
+      return `moved a thread on ${text(p, "view", "a view")}`;
     case "thread.resolved":
       return `resolved a thread on ${text(p, "view", "a view")}`;
     case "thread.reopened":
