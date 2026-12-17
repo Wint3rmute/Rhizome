@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
+  import { HAIRLINE } from "../../routes/projects/[namespace]/[project]/modeling/primitives/stroke";
   import { getThreadIconSize } from "../../threads/iconSize.svelte";
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
@@ -103,6 +104,9 @@
       panel.style.top =
         (above ? box.top - 18 - panel.offsetHeight : box.bottom + 18) + "px";
       panel.style.setProperty("--joint", x - left - 1 + "px");
+      // The popover uses screen pixels, the outline uses diagram units.
+      const zoom = box.width / (2 * radius);
+      panel.style.setProperty("--joint-width", HAIRLINE * zoom + "px");
       frame = requestAnimationFrame(follow);
     }
     follow();
@@ -319,7 +323,8 @@
     content: "";
     position: absolute;
     left: var(--joint);
-    width: 1px;
+    width: var(--joint-width);
+    transform: translateX(-50%);
     height: 19px;
     background: var(--line-strong);
     bottom: 100%;
