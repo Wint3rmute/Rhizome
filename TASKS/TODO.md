@@ -59,11 +59,22 @@ connection identity, final diagnostic codes and Explore removal.
 
 ---
 
-# Task: Rework the social image headline
+# Task: Thorough architectural review of the threads/comments systen
 
-- Check your diagrams
-- Check your systems
-- Check your thinking
+As in title, recenrly added major feature was the possibility to add
+threads/comments to projects. This affected both frontend and backend, some a
+thorough review is in order. Focus on idiomatic Rust/Typescript architecture,
+locate code which is duplicated and could be grouped together. Search for
+security flaws or other logical inconsistencies.
+
+
+# Task: Thorough architectural review of the "flows" system
+
+As in title, recenrly added major feature was the possibility to model processes using "Flows", see proposal 0008. This affected both frontend and backend, some a
+thorough review is in order. Focus on idiomatic Rust/Typescript architecture,
+locate code which is duplicated and could be grouped together. Search for
+security flaws or other logical inconsistencies.
+
 
 # Task: Debug flakiness of "modeling keeps the open view in the URL path"
 
