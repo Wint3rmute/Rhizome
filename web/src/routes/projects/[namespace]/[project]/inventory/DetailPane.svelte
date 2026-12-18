@@ -403,18 +403,17 @@
                 Add documentation
               </button>
             {:else}
-              <div class="flex items-center justify-between mb-2">
-                <span class="panel-section-title"> Documentation </span>
+              <div class="flex items-center gap-2 mb-2">
+                <DocumentationTags tags={definition.tags} inline />
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm"
+                  class="btn btn-ghost btn-sm ml-auto shrink-0"
                   data-testid="inventory-doc-edit-button"
                   onclick={startDocEdit}
                 >
                   Edit
                 </button>
               </div>
-              <DocumentationTags tags={definition.tags} />
               <Markdown content={docContent} />
             {/if}
           </div>

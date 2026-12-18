@@ -394,7 +394,16 @@ export const DocumentationTab: Story = {
     const canvas = within(canvasElement);
     // The deep link opens battery with its tags before the Markdown heading.
     const viewer = await canvas.findByTestId("inventory-doc-viewer");
-    await expect(viewer).toHaveTextContent(/Power\s*Li-ion\s*Battery/);
+    await expect(viewer).not.toHaveTextContent("Documentation");
+    await expect(viewer).toHaveTextContent(/Power\s*Li-ion\s*Edit\s*Battery/);
+    const chip = within(viewer).getByText("Power").getBoundingClientRect();
+    const edit = within(viewer)
+      .getByRole("button", { name: "Edit" })
+      .getBoundingClientRect();
+    await expect(chip.right).toBeLessThan(edit.left);
+    await expect(
+      Math.abs(chip.top + chip.height / 2 - edit.top - edit.height / 2),
+    ).toBeLessThan(1);
     await expect(canvas.getByRole("heading", { name: "Battery" })).toBeTruthy();
 
     // "Edit" swaps the rendered doc for the app's editor — the same Monaco
