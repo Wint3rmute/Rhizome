@@ -235,7 +235,8 @@
           <h2 class="text-lg font-semibold">Members</h2>
           {#if list.length === 0}
             <p class="text-base-content/60" data-testid="no-members">
-              Nobody has a role here besides the namespace's owners.
+              No explicit project grants. Namespace roles and instance admins
+              still have access.
             </p>
           {:else}
             <ul class="space-y-2" data-testid="member-list">

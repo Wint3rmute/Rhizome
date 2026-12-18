@@ -1,3 +1,9 @@
+## Unreleased
+
+### Feat
+
+- **web**: let admins manage every project
+
 ## 0.21.0 (2026-12-18)
 
 ### Feat

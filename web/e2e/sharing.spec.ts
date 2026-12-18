@@ -7,9 +7,9 @@ import {
 import { expect, type Page, test } from "./fixtures";
 
 // Sharing in database mode (proposal 0007): private projects open only to
-// the people and groups they grant a role, Viewers read without taking the
-// lock, groups own projects, and an old address keeps leading to a project
-// after a rename or a move.
+// their members and instance admins, Viewers read without taking the lock,
+// groups own projects, and an old address keeps leading to a project after a
+// rename or a move.
 
 type Rhizome = (...args: string[]) => Promise<string>;
 
@@ -44,7 +44,7 @@ async function otherPerson(browser: Browser, baseURL: string): Promise<Page> {
   return context.newPage();
 }
 
-test("a private project opens only to its members, and follows a rename", async ({
+test("a private project opens only to its members and admins, and follows a rename", async ({
   page,
   browser,
   baseURL,
@@ -181,4 +181,62 @@ test("an admin's group owns the projects moved to it, and its members edit them"
   await expect(
     grace.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
   ).toBeVisible();
+});
+
+test("an admin has owner options on another user's private project", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  const id = await createNewProject(grace, "Drone");
+  expect(id).toBe("grace/drone");
+  await grace.goto(`/projects/${id}/settings`);
+  const visibilitySaved = grace.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/projects/${id}`) &&
+      response.request().method() === "PATCH",
+  );
+  await grace.getByRole("radio", { name: /Private/ }).check();
+  expect((await visibilitySaved).ok()).toBe(true);
+  await expect(grace.getByRole("radio", { name: /Private/ })).toBeChecked();
+  await grace.goto("/projects");
+
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  await page.goto(`/projects/${id}/settings`);
+  await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
+  await expect(page.getByTestId("no-members")).toContainText(
+    "Namespace roles and instance admins",
+  );
+  await page.goto(`/projects/${id}/overview`);
+  await expect(
+    page.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Rename project" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete project" }).click();
+  await answerAppDialog(page);
+  await expect(page).toHaveURL(/\/projects$/);
+  const trash = page.getByTestId("trash");
+  await expect(trash).toContainText("Trash (1)");
+  await trash.getByText("Trash (1)").click();
+  await trash.getByRole("button", { name: "Restore" }).click();
+  await expect(trash).toBeHidden();
+
+  await page.goto(`/projects/${id}/overview`);
+  await page.getByRole("button", { name: "Delete project" }).click();
+  await answerAppDialog(page);
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(trash).toContainText("Trash (1)");
+  await trash.getByText("Trash (1)").click();
+  await trash.getByRole("button", { name: "Delete for good" }).click();
+  await answerAppDialog(page);
+  await expect(trash).toBeHidden();
+
+  await grace.goto(`/projects/${id}/overview`);
+  await expect(grace.getByText("Project not found")).toBeVisible();
 });

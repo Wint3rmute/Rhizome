@@ -120,12 +120,13 @@ account is deactivated.
   visibility and members, renames, moves and deletes it). Their role is the
   highest of: Owner in their own namespace, what the project grants them or
   a group they are in, and their role in the group that owns it. Instance
-  admins are at least Viewers everywhere.
-- *Visibility.* A project is `private` (only the people it gives a role),
-  `internal` (also every signed-in account, guests included, as Viewers) or
-  `public` (also anyone, as Viewers). New projects are public. A project the
-  caller cannot read answers 404, as if it did not exist; a change their role
-  does not allow answers 403. The same check guards the HTTP routes and MCP.
+  admins are Owners of every project, including projects in the trash.
+- *Visibility.* A project is `private` (namespace roles, explicit project
+  grants, and instance admins), `internal` (also every signed-in account,
+  guests included, as Viewers) or `public` (also anyone, as Viewers).
+  Visibility never lowers an instance admin's Owner role. New projects are
+  public. A project the caller cannot read answers 404, as if it did not
+  exist; a change their role does not allow answers 403. The same check guards the HTTP routes and MCP.
 - *Redirects.* Renaming or moving a project, or renaming a user's or group's
   username, leaves the old address behind: reads there answer 308 to the new
   one (`Location` plus `{ movedTo }`), until a project takes the address.
