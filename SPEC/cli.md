@@ -136,15 +136,7 @@ The server exposes the routes below. The project routes that take a body
 
 **Metrics.** A dedicated internal listener (`--metrics-addr`, default
 `0.0.0.0:9091`, not the public app listener) serves Prometheus text format at
-`GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`.
-Every HTTP request of the main app increments `http_requests_total` and
-records into the `http_requests_duration_seconds` histogram, labelled by
-`method`, matched `route` (unmatched SPA paths share the `<unmatched>` value)
-and `status`. In database mode the scrape also sets
-`rhizome_sqlite_database_size_bytes` from the SQLite database's
-`PRAGMA page_count` × `PRAGMA page_size` plus the `-wal` file size; a failed
-lookup is logged and leaves the rest of the scrape intact. Folder mode has no
-database and never emits that gauge.
+`GET /metrics`.
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/welcome-banner` — public in both server modes. Set
