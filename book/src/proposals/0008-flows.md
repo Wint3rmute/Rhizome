@@ -28,13 +28,13 @@ has a markdown comment describing what happens during the step. Additionally,
 steps may select the elements of the view to be highlighted when the step is
 active - both components and connections can be highlighted.
 
-### Writing a Flow
+### Creating a Flow
 
-In the app, open **Flows** in the project and choose **New Flow**. Give it
+In the app, open **Flows** in the project Navbar and choose **New Flow**. Give it
 a name and pick the first view. If the project has no views yet, the app
 offers to create one in Modeling.
 
-The editor shows an ordered list of steps, the selected view and the
+The editor's left pane shows an ordered list of steps, the selected view and the
 current step's title and Markdown description. Click an instance or a
 connection on the canvas to highlight it. Click it again to remove it.
 The same step can highlight several things. **Clear highlights** gives
@@ -50,6 +50,26 @@ Picking a connection here edits the step. Moving a department, changing a
 filter or adding an annotation still happens in Modeling. Opening the
 view there and coming back shows the new diagram in every step that uses it.
 
+![Flows User Interface breakdown](./0008-flows-ui.excalidraw.png)
+
+### Explore removal
+
+Removing **Explore** is an intentional part of this proposal, as shown in the
+UI sketch. The Explore navbar entry, command-palette command and workspace are
+removed; **Flows** takes the navbar slot. The old route remains only as a
+compatibility redirect.
+
+Modeling remains the workspace for freely opening, panning and zooming views.
+Its read-only mode takes over Explore's diagram browsing, documentation cards,
+detail-view navigation, cinematic controls, embed action and view threads.
+Inventory remains the full component-documentation browser. Flow playback does
+not duplicate these capabilities.
+
+Existing `/projects/<namespace>/<project>/explore?diagram=<view>` links redirect
+to `/projects/<namespace>/<project>/modeling/<view>`. The redirect preserves
+`revision`, `baseline` and `thread` query parameters; an unknown or deleted view
+uses Modeling's normal fallback. Embed and Inventory links are unaffected. This
+supersedes the Explore-specific history and thread behavior described in 0007.
 
 ### Project files
 
@@ -155,27 +175,8 @@ ones and offers to replace or remove each one.
 ### Reading a Flow
 
 Open a Flow to start at its first step. The diagram takes the available
-canvas space. A panel alongside it shows the view name, step number,
+canvas space. A panel on the top-right shows the view name, step number,
 title and rendered commentary.
-
-
-
-```text
- From customer request to release                              Exit
- ┌─ Engineering department internal structure ───┬──────────────────┐
- │                                               │ Step 4 of 5      │
- │              Platform team                    │                  │
- │                                               │ Engineering      │
- │                                               │ reviews the      │
- │  Frontend team ━━━ code review ━━▶ Backend team │ change           │
- │                                               │                  │
- │                                               │ The frontend team│
- │                                               │ adds an Export   │
- │                                               │ button. …        │
- └───────────────────────────────────────────────┴──────────────────┘
-  Previous                       All steps                     Next
-```
-
 
 **Previous** and **Next** move one step at a time. The left and right
 arrow keys do the same when focus is outside a text field. **All steps**
@@ -250,6 +251,8 @@ A Flow stores no coordinates, screenshots or copies of view filters.
 Projects without a `flows/` directory compile and format as before.
 The existing `process` tag and the `processes-only` view in Software
 House keep their meaning. A tag says nothing about the order of steps.
+Removing Explore changes only the web UI, not project files; existing embed
+and Inventory links remain valid.
 
 
 ## Alternatives
@@ -282,3 +285,6 @@ House keep their meaning. A tag says nothing about the order of steps.
    and back, checking that the saved views stay byte-for-byte unchanged.
 4. Add authoring, selection, preview and rename handling. Test creating a
    Flow, reordering steps, undoing an edit and reopening the saved project.
+5. Remove Explore and redirect its links. Move any read-only capabilities not
+   already available in Modeling, and test diagram, revision, baseline and
+   thread links.
