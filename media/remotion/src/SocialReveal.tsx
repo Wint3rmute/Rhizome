@@ -14,8 +14,8 @@ import { Video } from "@remotion/media";
 // Same staging, not a 1:1 match: the gradient fades in, the mark grows in
 // place and "Rhizome" rises letter by letter, the whole intro freezes on its
 // settled end frame and docks to the upper left, the two app screenshots
-// slide up from the bottom (back first, then front), and the tagline fades
-// in as a bullet list below. No SVG crossfade: the clip's end frame already is the lockup.
+// slide up from the bottom (back first, then front), and the motto fades
+// in below. No SVG crossfade: the clip's end frame already is the lockup.
 
 const W = 2560;
 const H = 1280;
@@ -131,14 +131,8 @@ const Shot: React.FC<{
   );
 };
 
-// The bullets under the logo. Each entry is one bullet point.
 // Dark ink, a shade lighter than the logo's pure black (#000).
-const BULLET_COLOR = "#262626";
-const BULLETS: string[] = [
-  "Check your systems",
-  "Check your diagrams",
-  "Check your thinking",
-];
+const TEXT_COLOR = "#262626";
 
 // Fade-and-rise shared by the text under the lockup.
 const useTextIn = () => {
@@ -188,34 +182,28 @@ const Caption: React.FC = () => {
   );
 };
 
-const Bullets: React.FC = () => {
+// Small motto under the caption.
+const Motto: React.FC = () => {
   const { opacity, rise } = useTextIn();
   return (
-    <ul
+    <div
       style={{
         position: "absolute",
         left: 141,
         top: 680,
-        width: 900,
-        margin: 0,
-        paddingLeft: 48,
-        listStyleType: "disc",
+        whiteSpace: "nowrap",
         fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 60,
+        fontSize: 44,
         lineHeight: 1.25,
-        fontWeight: 300,
+        fontWeight: 400,
         letterSpacing: "-0.4px",
-        color: BULLET_COLOR,
+        color: TEXT_COLOR,
         opacity,
         translate: rise,
       }}
     >
-      {BULLETS.map((text) => (
-        <li key={text} style={{ marginBottom: 16 }}>
-          {text}
-        </li>
-      ))}
-    </ul>
+      One model. Every engineering perspective
+    </div>
   );
 };
 
@@ -227,7 +215,7 @@ export const SocialRevealCard: React.FC = () => {
       <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
       <Caption />
-      <Bullets />
+      <Motto />
     </AbsoluteFill>
   );
 };
