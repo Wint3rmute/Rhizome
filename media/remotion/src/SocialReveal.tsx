@@ -132,10 +132,12 @@ const Shot: React.FC<{
 };
 
 // The bullets under the logo. Each entry is one bullet point.
-const BULLETS: string[] = [
-  "Check your systems",
-  "Check your diagrams",
-  "Check your thinking",
+// Colours are the DESIGN.md model palette (model-blue, model-teal,
+// model-violet), so each bullet reads as a model element.
+const BULLETS: { text: string; color: string }[] = [
+  { text: "Check your systems", color: "#2769c6" },
+  { text: "Check your diagrams", color: "#007b87" },
+  { text: "Check your thinking", color: "#7b50b9" },
 ];
 
 // Fade-and-rise shared by the text under the lockup.
@@ -201,15 +203,15 @@ const Bullets: React.FC = () => {
         fontFamily: "Inter, system-ui, sans-serif",
         fontSize: 60,
         lineHeight: 1.25,
-        fontWeight: 500,
+        fontWeight: 300,
         letterSpacing: "-0.4px",
         color: "#111",
         opacity,
         translate: rise,
       }}
     >
-      {BULLETS.map((text) => (
-        <li key={text} style={{ marginBottom: 16 }}>
+      {BULLETS.map(({ text, color }) => (
+        <li key={text} style={{ marginBottom: 16, color }}>
           {text}
         </li>
       ))}
