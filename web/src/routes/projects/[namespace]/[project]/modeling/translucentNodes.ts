@@ -10,6 +10,8 @@
 // group is untouched, so view transitions keep their own clock.
 /** Ghost fill: the dragged/resized body obstructs less. */
 export const TRANSLUCENT_NODE_OPACITY = 0.3;
+/** Keep short drags opaque. Resizing still fades immediately. */
+export const DRAG_FADE_DELAY_MS = 500;
 /** Fade time each way, matching the gesture's feel. */
 export const TRANSLUCENT_TRANSITION_MS = 200;
 

@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Add a delay before components are faded when dragged
+
+- Dragged components and their ancestors stay opaque for 500 ms. Resizing still fades immediately.
+- Playwright checks the opacity immediately before and at the delay threshold.
+
 ## Task — Prometheus-compatible metrics endpoint
 
 - **Server (`metrics.rs`, `server.rs`, `store.rs`, `database.rs`):** a dedicated internal listener (`RHIZOME_METRICS_ADDR` / `--metrics-addr`, default `0.0.0.0:9091`) serves `GET /metrics` with Prometheus text format and `text/plain; version=0.0.4; charset=utf-8`, so the public app listener does not expose it. The main router records `http_requests_total` and `http_requests_duration_seconds` labelled by `method`, matched `route` (unmatched SPA paths share `<unmatched>`) and `status`. In database mode a scrape sets `rhizome_sqlite_database_size_bytes` from `PRAGMA page_count` × `PRAGMA page_size` plus the `-wal` file size; a failed lookup is logged without failing the scrape. Folder mode never emits the gauge.
