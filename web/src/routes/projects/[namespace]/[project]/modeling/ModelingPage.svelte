@@ -213,7 +213,7 @@
   } from "./grid";
   import GridPatterns from "./primitives/GridPatterns.svelte";
   import { nodeTopLeftAt, pickSpawnAnchor } from "./spawnPlacement";
-  import { translucentNodeIds } from "./translucentNodes";
+  import { DRAG_FADE_DELAY_MS, translucentNodeIds } from "./translucentNodes";
   import {
     readLastView,
     rememberLastView,
@@ -2448,11 +2448,25 @@
 
   let interaction: Interaction = $state({ type: "idle" });
 
-  // Bodies being move/resized go half-transparent (200ms fade both ways),
-  // so the canvas behind them stays readable while matching their size.
-  // Ancestors fade too: a parent body would otherwise hide the grid lines
-  // the gesture is aligning to.
-  let dragGhostIds = $derived(translucentNodeIds(interaction, parentOf));
+  // Start one timer per drag. Releasing or cancelling clears it before
+  // a short gesture can fade the selection or its ancestors.
+  let dragFadeReady = $state(false);
+  $effect(() => {
+    if (interaction.type !== "dragging") return;
+    const timer = setTimeout(() => {
+      dragFadeReady = true;
+    }, DRAG_FADE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      dragFadeReady = false;
+    };
+  });
+
+  let dragGhostIds = $derived(
+    interaction.type === "dragging" && !dragFadeReady
+      ? new Set<number>()
+      : translucentNodeIds(interaction, parentOf),
+  );
 
   let marqueeBox: Box | null = $derived.by(() => {
     const current = interaction;

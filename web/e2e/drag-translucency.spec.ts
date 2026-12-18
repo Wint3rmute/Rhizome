@@ -54,7 +54,7 @@ async function clickBox(page: Page, box: Rect) {
   await page.mouse.click(point.x, point.y);
 }
 
-test("a dragged component fades while dragged and back", async ({ page }) => {
+test("only sustained drags fade a component", async ({ page }) => {
   const canvas = await openDiagram(page);
   await createComponent(page, "e2e-ghost");
 
@@ -63,12 +63,25 @@ test("a dragged component fades while dragged and back", async ({ page }) => {
   const body = canvas.getByTestId("diagram-node-box").first();
   await expect(body).not.toHaveAttribute("fill-opacity", "0.3");
 
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  // End a short drag and start another before the first timer would fire.
+  const first = centerOf(await boxOf(label));
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 40, first.y);
+  await page.clock.fastForward(250);
+  expect(await body.getAttribute("fill-opacity")).not.toBe("0.3");
+  await page.mouse.up();
+
   const from = centerOf(await boxOf(label));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 80, from.y + 40, { steps: 5 });
 
-  // Mid-gesture (button still down) the body carries the ghost opacity.
+  await page.clock.fastForward(499);
+  expect(await body.getAttribute("fill-opacity")).not.toBe("0.3");
+  await page.clock.fastForward(1);
   await expect(body).toHaveAttribute("fill-opacity", "0.3");
 
   await page.mouse.up();

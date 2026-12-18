@@ -22,10 +22,6 @@ How to work on this file:
 - Check your systems
 - Check your thinking
 
-# Task: Add a delay before components are faded when dragged
-
-TODO: write down more
-
 # Task: Debug flakiness of "modeling keeps the open view in the URL path"
 
 This test has been marked as flaky in CICD:
