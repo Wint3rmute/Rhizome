@@ -5,11 +5,38 @@ import {
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
+  parse_flows as wasm_parse_flows,
   parse_views as wasm_parse_views,
+  serialize_flows as wasm_serialize_flows,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
 import type { ModelAction } from "./actionLog";
+
+export interface FlowHighlight {
+  /** Instance paths, written like a view's node labels. */
+  instances: string[];
+  /** Owner path followed by the connection label. */
+  connections: string[];
+}
+
+export interface FlowStep {
+  label: string;
+  full_name: string;
+  /** Project-local label of the view this step opens. */
+  view: string;
+  /** Markdown commentary for this step. */
+  description: string;
+  highlight?: FlowHighlight | null;
+}
+
+export interface FlowDefinition {
+  label: string;
+  full_name: string;
+  description: string;
+  /** Steps in reading order. */
+  steps: FlowStep[];
+}
 
 export interface NodeLayout {
   component: string;
@@ -143,6 +170,14 @@ export function apply_model_op(
   op: unknown,
 ): ApplyModelOpResult {
   return wasm_apply_model_op(filename, content, op) as ApplyModelOpResult;
+}
+
+export function serialize_flows(flows: FlowDefinition[]): string {
+  return wasm_serialize_flows(flows);
+}
+
+export function parse_flows(hcl: string): FlowDefinition[] {
+  return wasm_parse_flows(hcl) as FlowDefinition[];
 }
 
 export function serialize_views(views: ViewDefinition[]): string {

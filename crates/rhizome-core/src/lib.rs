@@ -36,14 +36,18 @@ pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
-    FieldId, FontSize, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project,
-    Protocol, ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
+    FieldId, FlowDefinition, FlowHighlight, FlowStep, FontSize, Message, MessageId, Model,
+    NodeLayout, Port, PortId, PortLayout, Project, Protocol, ProtocolId, SourceLine, System,
+    SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
     LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_views, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
-pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
+pub use serialize::{
+    FlowParseError, ViewParseError, parse_flows, parse_views, serialize_flows, serialize_model,
+    serialize_views,
+};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -143,6 +147,30 @@ pub fn is_view_source(filename: &str) -> bool {
         .any(|component| component.as_os_str() == "views")
 }
 
+/// Returns `true` for project-relative direct `flows/*.hcl` children.
+///
+/// Absolute paths and paths prefixed with a project directory are deliberately
+/// rejected: without the project root, an ancestor named `flows` cannot safely
+/// be distinguished from the project's own Flow directory. Directory walkers
+/// strip their root before calling this classifier.
+#[must_use]
+pub fn is_flow_source(filename: &str) -> bool {
+    let path = Path::new(filename);
+    if path.extension().and_then(|extension| extension.to_str()) != Some("hcl") {
+        return false;
+    }
+
+    let mut names: Vec<&std::ffi::OsStr> = Vec::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::Normal(name) => names.push(name),
+            std::path::Component::CurDir => {}
+            _ => return false,
+        }
+    }
+    matches!(names.as_slice(), [first, _file] if *first == "flows")
+}
+
 /// Returns `true` when `filename` names a component documentation file.
 ///
 /// Doc files live under a `docs/` directory and end in `.md` (e.g.
@@ -187,22 +215,30 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 /// Parse, merge, resolve, and validate all `sources`.
 ///
 /// Compilation happens in two phases:
-/// 1. The system model sources (`main.hcl`, i.e. anything that is
-///    not a view file) are parsed, merged, resolved and validated exactly as
-///    before. When this phase produces hard errors, phase 2 is skipped.
-/// 2. Each view file (`views/*.hcl`) is parsed
-///    and validated independently against the resolved model. View errors are
-///    appended to the result but never clear the model, so one bad view file
-///    cannot hide the others or the model itself.
+/// 1. The system model sources (`main.hcl`) are parsed, merged, resolved and
+///    validated. When this phase produces hard errors, phase 2 is skipped.
+/// 2. Each view file (`views/*.hcl`) is parsed and validated independently
+///    against the resolved model. View errors are appended to the result but
+///    never clear the model, so one bad view file cannot hide the others or
+///    the model itself.
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
 ///
 /// Doc files (`docs/*.md`) are never parsed: their label keys are extracted
 /// and checked against component definitions (W018) once the model resolves.
+/// Flow files (`flows/*.hcl`) are excluded here and loaded separately through
+/// [`parse_flows`]; their dedicated diagnostics are a later implementation
+/// slice.
 #[instrument(skip(sources), fields(source_count = sources.len()))]
 pub fn compile(sources: &[Source]) -> CompileResult {
-    let (docs_sources, rest): (Vec<&Source>, Vec<&Source>) = sources
+    // Flow files have their own parser and do not participate in model
+    // compilation yet. Filter them first so they cannot affect model merging,
+    // diagnostics, or project-name inference.
+    let (_flow_sources, rest): (Vec<&Source>, Vec<&Source>) = sources
         .iter()
+        .partition(|source| is_flow_source(&source.filename));
+    let (docs_sources, rest): (Vec<&Source>, Vec<&Source>) = rest
+        .into_iter()
         .partition(|source| is_docs_source(&source.filename));
     let doc_keys: std::collections::HashSet<String> = docs_sources
         .iter()
@@ -270,7 +306,7 @@ pub fn compile_with_warning_level(
 pub fn canonical_model_text(sources: &[Source]) -> Option<String> {
     let model_sources: Vec<Source> = sources
         .iter()
-        .filter(|source| !is_view_source(&source.filename))
+        .filter(|source| !is_view_source(&source.filename) && !is_flow_source(&source.filename))
         .cloned()
         .collect();
     let result = compile(&model_sources);
@@ -444,6 +480,10 @@ mod tests {
             .filter(|entry| {
                 entry.file_type().is_file()
                     && entry.path().extension().is_some_and(|ext| ext == "hcl")
+                    && !entry
+                        .path()
+                        .strip_prefix(dir)
+                        .is_ok_and(|path| crate::is_flow_source(&path.to_string_lossy()))
             })
             .map(|entry| Source {
                 filename: entry.path().to_string_lossy().into_owned(),

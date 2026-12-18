@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryProjectStore } from "./vfsStore";
 import { openProjectFs, type ProjectFs } from "./fs";
-import { isProjectSource, readProjectSources } from "./compile";
+import { isFlowSource, isProjectSource, readProjectSources } from "./compile";
 import { populateProjectFiles } from "../ProjectState.svelte";
 
 let store: InMemoryProjectStore;
@@ -129,6 +129,40 @@ describe("readProjectSources", () => {
     expect(sources.map((s) => s.filename).toSorted()).toEqual([
       "main.hcl",
       "views/main.hcl",
+    ]);
+  });
+});
+
+describe("Flow discovery", () => {
+  it("loads direct flows/*.hcl children without changing the core source predicate", async () => {
+    await fs.writeFiles([
+      { path: "main.hcl", content: 'system "drone" {}' },
+      { path: "flows/mission.hcl", content: 'flow "mission" {}' },
+      { path: "flows/nested/ignored.hcl", content: 'flow "ignored" {}' },
+      { path: "flows/notes.md", content: "not HCL" },
+    ]);
+
+    const sources = await readProjectSources(fs);
+    expect(sources.map((source) => source.filename).toSorted()).toEqual([
+      "flows/mission.hcl",
+      "main.hcl",
+    ]);
+    expect(isFlowSource("flows/mission.hcl")).toBe(true);
+    expect(isFlowSource("flows/nested/ignored.hcl")).toBe(false);
+    expect(isFlowSource("flows/notes.md")).toBe(false);
+    expect(isFlowSource("../flows/mission.hcl")).toBe(false);
+    expect(isProjectSource("flows/mission.hcl")).toBe(false);
+  });
+
+  it("leaves source loading unchanged when a project has no flows/", async () => {
+    await fs.writeFiles([
+      { path: "main.hcl", content: 'system "drone" {}' },
+      { path: "views/overview.hcl", content: 'view "overview" {}' },
+    ]);
+
+    expect(await readProjectSources(fs)).toEqual([
+      { filename: "main.hcl", content: 'system "drone" {}' },
+      { filename: "views/overview.hcl", content: 'view "overview" {}' },
     ]);
   });
 });

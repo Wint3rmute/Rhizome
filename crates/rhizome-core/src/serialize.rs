@@ -4,23 +4,24 @@
 //!
 //! # Guarantees
 //!
-//! 1. **Determinism**: Sibling entities (systems, components, ports, connections,
-//!    messages, fields, views, nodes) are serialized in sorted order by label,
-//!    ensuring identical output across runs.
+//! 1. **Determinism**: Model/view siblings are serialized in sorted order by
+//!    label. Flow blocks are sorted too, but Flow steps and highlight entries
+//!    deliberately retain their declared order.
 //! 2. **Round-trip stability (Idempotency)**:
 //!    - `serialize_model(compile(serialize_model(model))) == serialize_model(model)`
 //!    - `serialize_views(parse_views(serialize_views(views))) == serialize_views(views)`
-//! 3. **Pure model & view separation**: architectural entities are serialized into
-//!    system model files, while view definitions and visual layout coordinates are
-//!    serialized into individual `views/<label>.hcl` files (one view per file).
+//!    - `serialize_flows(parse_flows(serialize_flows(flows))) == serialize_flows(flows)`
+//! 3. **Pure model, view & Flow separation**: architectural entities are
+//!    serialized into system model files, views into `views/<label>.hcl`, and
+//!    ordered tours into independent `flows/<label>.hcl` files.
 
 use std::fmt::Write as _;
 
 use crate::model::{
     Annotation, BorderStyle, Component, ComponentKind, ComponentParent, Connection,
-    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FontSize, Message, Model,
-    NodeLayout, Port, PortLayout, Project, Protocol, SourceLine, System, ViewDefinition,
-    ViewFilterDefinition,
+    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FlowDefinition, FlowHighlight,
+    FlowStep, FontSize, Message, Model, NodeLayout, Port, PortLayout, Project, Protocol,
+    SourceLine, System, ViewDefinition, ViewFilterDefinition,
 };
 use anyhow::Context;
 use hcl::edit::Span as _;
@@ -1081,6 +1082,333 @@ fn parse_view(
     })
 }
 
+// ── Flow Parsing and Serialization ────────────────────────────────────────────
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawFlowAttrs {
+    full_name: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawStepAttrs {
+    full_name: Option<String>,
+    view: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawHighlightAttrs {
+    instances: Option<Vec<String>>,
+    connections: Option<Vec<String>>,
+}
+
+/// Returns Markdown with literal template markers decoded and the line ending
+/// belonging to a heredoc's closing delimiter removed. The edit expression
+/// distinguishes heredocs from quoted strings, whose intentional trailing
+/// newline and already-decoded markers are left untouched.
+fn markdown_description(
+    block: &hcl::edit::structure::Block,
+    parsed: Option<String>,
+) -> Option<String> {
+    let attribute = block
+        .body
+        .attributes()
+        .find(|attribute| attribute.has_key("description"))?;
+    let hcl::edit::expr::Expression::HeredocTemplate(_) = &attribute.value else {
+        return parsed;
+    };
+
+    // Unlike quoted strings, hcl-rs keeps heredoc marker escapes in the
+    // deserialized value. Decode those markers without re-encoding the edit
+    // template, then remove only the delimiter's line ending.
+    let parsed = parsed?;
+    let mut text = hcl_primitives::template::unescape_markers(&parsed).into_owned();
+    if text.ends_with('\n') {
+        text.pop();
+        if text.ends_with('\r') {
+            text.pop();
+        }
+    }
+    Some(text)
+}
+
+/// A Flow file that does not parse, with the 1-based line of the offending
+/// block when known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowParseError {
+    /// What went wrong.
+    pub message: String,
+    /// Line of the error in the parsed text.
+    pub line: Option<u32>,
+}
+
+impl std::fmt::Display for FlowParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FlowParseError {}
+
+fn flow_error(line: SourceLine) -> impl Fn(anyhow::Error) -> FlowParseError {
+    move |error| FlowParseError {
+        message: format!("{error:#}"),
+        line: line.0,
+    }
+}
+
+fn flow_block_label(block: &hcl::edit::structure::Block, what: &str) -> anyhow::Result<String> {
+    if block.labels.len() != 1 {
+        anyhow::bail!("{what} block must have exactly one label");
+    }
+    block_label(block, what)
+}
+
+/// Parses Flow HCL into independent [`FlowDefinition`] values.
+///
+/// Steps and highlight entries stay in source order. Reference resolution,
+/// filename checks, duplicate-step diagnostics and visibility validation are
+/// deliberately left to the later Flow diagnostics pass.
+///
+/// # Errors
+///
+/// Returns a [`FlowParseError`] for invalid HCL, unknown attributes or blocks,
+/// invalid labels, or more than one `highlight` block in a step.
+pub fn parse_flows(hcl_str: &str) -> Result<Vec<FlowDefinition>, FlowParseError> {
+    let body = hcl::edit::parser::parse_body(hcl_str).map_err(|error| FlowParseError {
+        message: format!("failed to parse HCL for flows: {error}"),
+        line: u32::try_from(error.location().line()).ok(),
+    })?;
+
+    if let Some(attribute) = body.attributes().next() {
+        let line = attribute.span().and_then(|span| {
+            let newlines = hcl_str.get(..span.start)?.matches('\n').count();
+            u32::try_from(newlines.saturating_add(1)).ok()
+        });
+        return Err(FlowParseError {
+            message: format!(
+                "unexpected top-level attribute '{}' in Flow file",
+                attribute.key.as_str()
+            ),
+            line,
+        });
+    }
+
+    let mut flows = Vec::new();
+    for block in body.blocks() {
+        let line = block_line(hcl_str, block);
+        if block.ident.as_str() != "flow" {
+            return Err(FlowParseError {
+                message: format!(
+                    "unexpected top-level block '{}' in Flow file; expected 'flow'",
+                    block.ident.as_str()
+                ),
+                line: line.0,
+            });
+        }
+        flows.push(parse_flow(hcl_str, block)?);
+    }
+    Ok(flows)
+}
+
+fn parse_flow(
+    text: &str,
+    block: &hcl::edit::structure::Block,
+) -> Result<FlowDefinition, FlowParseError> {
+    let line = block_line(text, block);
+    let label = flow_block_label(block, "flow").map_err(flow_error(line))?;
+    let body: hcl::Body = block.body.clone().into();
+    let attrs: RawFlowAttrs =
+        view_attrs(&body, "failed to deserialize Flow attributes").map_err(flow_error(line))?;
+
+    let mut steps = Vec::new();
+    for child in block.body.blocks() {
+        let child_line = block_line(text, child);
+        match child.ident.as_str() {
+            "step" => steps.push(parse_step(text, child)?),
+            other => {
+                return Err(FlowParseError {
+                    message: format!("unexpected block type '{other}' inside flow `{label}`"),
+                    line: child_line.0,
+                });
+            }
+        }
+    }
+
+    Ok(FlowDefinition {
+        label,
+        full_name: attrs.full_name.unwrap_or_default(),
+        description: markdown_description(block, attrs.description).unwrap_or_default(),
+        steps,
+    })
+}
+
+fn parse_step(text: &str, block: &hcl::edit::structure::Block) -> Result<FlowStep, FlowParseError> {
+    let line = block_line(text, block);
+    let label = flow_block_label(block, "step").map_err(flow_error(line))?;
+    let body: hcl::Body = block.body.clone().into();
+    let attrs: RawStepAttrs =
+        view_attrs(&body, "failed to deserialize step attributes").map_err(flow_error(line))?;
+
+    let mut highlight = None;
+    for child in block.body.blocks() {
+        let child_line = block_line(text, child);
+        match child.ident.as_str() {
+            "highlight" => {
+                if highlight.is_some() {
+                    return Err(FlowParseError {
+                        message: format!("step `{label}` has more than one highlight block"),
+                        line: child_line.0,
+                    });
+                }
+                highlight = Some(parse_highlight(text, child)?);
+            }
+            other => {
+                return Err(FlowParseError {
+                    message: format!("unexpected block type '{other}' inside step `{label}`"),
+                    line: child_line.0,
+                });
+            }
+        }
+    }
+
+    Ok(FlowStep {
+        label,
+        full_name: attrs.full_name.unwrap_or_default(),
+        view: attrs.view.unwrap_or_default(),
+        description: markdown_description(block, attrs.description).unwrap_or_default(),
+        highlight,
+    })
+}
+
+fn parse_highlight(
+    text: &str,
+    block: &hcl::edit::structure::Block,
+) -> Result<FlowHighlight, FlowParseError> {
+    let line = block_line(text, block);
+    if !block.labels.is_empty() {
+        return Err(FlowParseError {
+            message: "highlight block does not take a label".to_owned(),
+            line: line.0,
+        });
+    }
+    if let Some(child) = block.body.blocks().next() {
+        return Err(FlowParseError {
+            message: format!(
+                "unexpected block type '{}' inside highlight",
+                child.ident.as_str()
+            ),
+            line: block_line(text, child).0,
+        });
+    }
+
+    let body: hcl::Body = block.body.clone().into();
+    let attrs: RawHighlightAttrs = view_attrs(&body, "failed to deserialize highlight attributes")
+        .map_err(flow_error(line))?;
+    Ok(FlowHighlight {
+        instances: attrs.instances.unwrap_or_default(),
+        connections: attrs.connections.unwrap_or_default(),
+    })
+}
+
+fn escape_flow_string(value: &str) -> String {
+    escape_string(hcl_primitives::template::escape_markers(value).as_ref())
+}
+
+fn format_flow_string_list(items: &[String]) -> String {
+    let escaped: Vec<String> = items.iter().map(|item| escape_flow_string(item)).collect();
+    format!("[{}]", escaped.join(", "))
+}
+
+/// Serializes Flows into canonical HCL. Flow blocks are sorted by label, while
+/// steps and highlight entries retain their declared order.
+#[must_use]
+pub fn serialize_flows(flows: &[FlowDefinition]) -> String {
+    let mut out = String::new();
+    let mut sorted_flows: Vec<&FlowDefinition> = flows.iter().collect();
+    sorted_flows.sort_by(|a, b| a.label.cmp(&b.label));
+
+    for (index, flow) in sorted_flows.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        serialize_flow(&mut out, flow);
+    }
+    out
+}
+
+fn serialize_flow(out: &mut String, flow: &FlowDefinition) {
+    let _ = writeln!(out, "flow {} {{", escape_flow_string(&flow.label));
+    if !flow.full_name.is_empty() {
+        let _ = writeln!(
+            out,
+            "  full_name   = {}",
+            escape_flow_string(&flow.full_name)
+        );
+    }
+    if !flow.description.is_empty() {
+        let _ = writeln!(
+            out,
+            "  description = {}",
+            escape_flow_string(&flow.description)
+        );
+    }
+    for step in &flow.steps {
+        out.push('\n');
+        serialize_flow_step(out, step);
+    }
+    out.push_str("}\n");
+}
+
+fn serialize_flow_step(out: &mut String, step: &FlowStep) {
+    let _ = writeln!(out, "  step {} {{", escape_flow_string(&step.label));
+    if !step.full_name.is_empty() {
+        let _ = writeln!(
+            out,
+            "    full_name   = {}",
+            escape_flow_string(&step.full_name)
+        );
+    }
+    if !step.view.is_empty() {
+        let _ = writeln!(out, "    view        = {}", escape_flow_string(&step.view));
+    }
+    if !step.description.is_empty() {
+        let _ = writeln!(
+            out,
+            "    description = {}",
+            escape_flow_string(&step.description)
+        );
+    }
+    if let Some(highlight) = &step.highlight {
+        out.push('\n');
+        serialize_flow_highlight(out, highlight);
+    }
+    out.push_str("  }\n");
+}
+
+fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight) {
+    out.push_str("    highlight {\n");
+    if !highlight.instances.is_empty() {
+        let _ = writeln!(
+            out,
+            "      instances   = {}",
+            format_flow_string_list(&highlight.instances)
+        );
+    }
+    if !highlight.connections.is_empty() {
+        let _ = writeln!(
+            out,
+            "      connections = {}",
+            format_flow_string_list(&highlight.connections)
+        );
+    }
+    out.push_str("    }\n");
+}
+
 // ── Shared formatting helpers ─────────────────────────────────────────────────
 
 fn escape_string(s: &str) -> String {
@@ -1127,6 +1455,10 @@ mod tests {
             .filter(|entry| {
                 entry.file_type().is_file()
                     && entry.path().extension().is_some_and(|ext| ext == "hcl")
+                    && !entry
+                        .path()
+                        .strip_prefix(dir)
+                        .is_ok_and(|path| crate::is_flow_source(&path.to_string_lossy()))
             })
             .map(|entry| Source {
                 filename: entry.path().to_string_lossy().into_owned(),
