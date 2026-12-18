@@ -11,8 +11,8 @@
 //!   Owners, members get the group's default role;
 //! - what the project grants them, directly or through one of their groups;
 //! - [`Role::Viewer`][viewer] when the project's [`Visibility`][visibility]
-//!   lets them see it, or when they are an instance admin, who can see every
-//!   project.
+//!   lets them see it;
+//! - [`Role::Owner`][owner] when they are an instance admin.
 //!
 //! [`AccessContext`][context] holds what one person's roles depend on, read
 //! once per request; [`AccessContext::role`][role] is the one rule both the
@@ -172,7 +172,8 @@ pub struct Person {
     pub id: i64,
     /// Their handle, which is also their namespace.
     pub handle: String,
-    /// Whether they are an instance admin.
+    /// Whether they are an instance admin, and therefore Owner of every
+    /// project.
     pub is_admin: bool,
 }
 
@@ -214,7 +215,7 @@ impl AccessContext {
             return seen;
         };
         let own = (person.handle == namespace).then_some(Role::Owner);
-        let admin = person.is_admin.then_some(Role::Viewer);
+        let admin = person.is_admin.then_some(Role::Owner);
         [
             seen,
             own,
@@ -327,16 +328,13 @@ mod tests {
     }
 
     #[test]
-    fn admins_see_every_project_but_do_not_edit_it() {
+    fn admins_are_owners_of_every_project() {
         let mut admin = ada();
         if let Some(person) = admin.person.as_mut() {
             person.is_admin = true;
         }
         assert!(admin.is_admin());
-        assert_eq!(
-            admin.role(7, "bob", Visibility::Private),
-            Some(Role::Viewer)
-        );
+        assert_eq!(admin.role(7, "bob", Visibility::Private), Some(Role::Owner));
         assert!(!ada().is_admin());
     }
 }

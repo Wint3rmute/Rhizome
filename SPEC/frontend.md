@@ -541,7 +541,8 @@ groups' projects and Other projects you can see, each row named
 `<namespace> / <name>` with the namespace linking to its page, a Private or
 Internal badge, and View only for a Viewer. Project rows open the project.
 The Overview footer offers Rename project and Delete project to owners
-(`canManage`) on the current revision. The account menu links to your
+(`canManage`) on the current revision. Instance admins are Owners everywhere,
+so they see these controls on every project. The account menu links to your
 namespace, Groups, Application settings, Access tokens and, for admins,
 Admin area. The UI calls a handle a username for users and groups alike.
 The sharing pages:
