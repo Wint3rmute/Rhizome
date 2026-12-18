@@ -15,7 +15,7 @@ import { Video } from "@remotion/media";
 // place and "Rhizome" rises letter by letter, the whole intro freezes on its
 // settled end frame and docks to the upper left, the two app screenshots
 // slide up from the bottom (back first, then front), and the tagline fades
-// in below. No SVG crossfade: the clip's end frame already is the lockup.
+// in as a bullet list below. No SVG crossfade: the clip's end frame already is the lockup.
 
 const W = 2560;
 const H = 1280;
@@ -131,56 +131,56 @@ const Shot: React.FC<{
   );
 };
 
-const Tagline: React.FC = () => {
+// The bullets under the logo. Each entry is one bullet point.
+const BULLETS: string[] = [
+  "Check your systems",
+  "Check your diagrams",
+  "Check your thinking",
+];
+
+const Bullets: React.FC = () => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [TEXT_START, TEXT_END], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const rise = interpolate(frame, [TEXT_START, TEXT_END], ["0px 24px", "0px 0px"], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(0.16, 1, 0.3, 1),
-  });
+  const rise = interpolate(
+    frame,
+    [TEXT_START, TEXT_END],
+    ["0px 24px", "0px 0px"],
+    {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
+    },
+  );
   return (
-    <>
-      <div
-        style={{
-          position: "absolute",
-          left: 120,
-          top: 600,
-          width: 940,
-          fontFamily: "Inter, system-ui, sans-serif",
-          fontSize: 60,
-          lineHeight: 1.25,
-          fontWeight: 500,
-          letterSpacing: "-0.4px",
-          color: "#111",
-          opacity,
-          translate: rise,
-        }}
-      >
-        System architecture,
-        <br />
-        modeled as code.
-      </div>
-      <div
-        style={{
-          position: "absolute",
-          left: 120,
-          top: 800,
-          fontFamily: "Inter, system-ui, sans-serif",
-          fontSize: 32,
-          fontWeight: 400,
-          color: "#3b3f45",
-          opacity,
-          translate: rise,
-        }}
-      >
-        System models · Derived diagrams · Source of truth
-      </div>
-    </>
+    <ul
+      style={{
+        position: "absolute",
+        left: 120,
+        top: 600,
+        width: 940,
+        margin: 0,
+        paddingLeft: 48,
+        listStyleType: "disc",
+        fontFamily: "Inter, system-ui, sans-serif",
+        fontSize: 60,
+        lineHeight: 1.25,
+        fontWeight: 500,
+        letterSpacing: "-0.4px",
+        color: "#111",
+        opacity,
+        translate: rise,
+      }}
+    >
+      {BULLETS.map((text) => (
+        <li key={text} style={{ marginBottom: 16 }}>
+          {text}
+        </li>
+      ))}
+    </ul>
   );
 };
 
@@ -191,7 +191,7 @@ export const SocialRevealCard: React.FC = () => {
       <IntroClip />
       <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
-      <Tagline />
+      <Bullets />
     </AbsoluteFill>
   );
 };
