@@ -138,7 +138,8 @@ const BULLETS: string[] = [
   "Check your thinking",
 ];
 
-const Bullets: React.FC = () => {
+// Fade-and-rise shared by the text under the lockup.
+const useTextIn = () => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [TEXT_START, TEXT_END], [0, 1], {
     extrapolateLeft: "clamp",
@@ -155,12 +156,44 @@ const Bullets: React.FC = () => {
       easing: Easing.bezier(0.16, 1, 0.3, 1),
     },
   );
+  return { opacity, rise };
+};
+
+// Bold line under the lockup. Its font size is tuned so the text spans the
+// same width as the lockup above it (x 144 to 943 in the 2560px frame).
+const CAPTION_FONT_SIZE = 78;
+const Caption: React.FC = () => {
+  const { opacity, rise } = useTextIn();
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 141,
+        top: 563,
+        whiteSpace: "nowrap",
+        fontFamily: "Inter, system-ui, sans-serif",
+        fontSize: CAPTION_FONT_SIZE,
+        lineHeight: 1.25,
+        fontWeight: 700,
+        letterSpacing: "-0.4px",
+        color: "#111",
+        opacity,
+        translate: rise,
+      }}
+    >
+      Architecture Modeler
+    </div>
+  );
+};
+
+const Bullets: React.FC = () => {
+  const { opacity, rise } = useTextIn();
   return (
     <ul
       style={{
         position: "absolute",
         left: 141,
-        top: 600,
+        top: 680,
         width: 900,
         margin: 0,
         paddingLeft: 48,
@@ -191,6 +224,7 @@ export const SocialRevealCard: React.FC = () => {
       <IntroClip />
       <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
+      <Caption />
       <Bullets />
     </AbsoluteFill>
   );
