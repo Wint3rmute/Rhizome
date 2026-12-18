@@ -1,6 +1,7 @@
 <script lang="ts">
   // The side panel next to a view with its threads shown (Modeling and
   // Explore): list, management and comments started from the context menu.
+  import PanelHeader from "../PanelHeader.svelte";
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
@@ -65,23 +66,25 @@
   aria-label="Threads"
   data-testid="threads-panel"
 >
-  <header class="flex items-center gap-2 border-b border-line px-3 py-2">
-    <Icon icon={builtin("messages-square")} class="h-4 w-4" />
-    <h2 class="flex-1 text-sm font-semibold">
-      Threads <span class="font-normal text-base-content/60">
-        {open.length}
-      </span>
-    </h2>
-    {#if onClose}
-      <button
-        class="btn btn-ghost btn-xs btn-square"
-        aria-label="Close threads sidebar"
-        onclick={onClose}
-      >
-        <Icon icon={builtin("x")} class="h-4 w-4" />
-      </button>
-    {/if}
-  </header>
+  <PanelHeader title="Threads" inset="pane">
+    {#snippet leading()}
+      <Icon icon={builtin("messages-square")} class="h-4 w-4" />
+    {/snippet}
+    {#snippet meta()}
+      <span class="text-sm text-base-content/60">{open.length}</span>
+    {/snippet}
+    {#snippet actions()}
+      {#if onClose}
+        <button
+          class="btn btn-ghost btn-xs btn-square"
+          aria-label="Close threads sidebar"
+          onclick={onClose}
+        >
+          <Icon icon={builtin("x")} class="h-4 w-4" />
+        </button>
+      {/if}
+    {/snippet}
+  </PanelHeader>
 
   <div class="flex-1 overflow-y-auto p-3">
     {#if store.error !== null}

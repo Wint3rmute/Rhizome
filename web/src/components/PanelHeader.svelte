@@ -15,6 +15,7 @@
     inset = "card",
     bordered = true,
     class: className = "",
+    leading,
     meta,
     actions,
     ...rest
@@ -25,6 +26,7 @@
     inset?: "pane" | "card";
     bordered?: boolean;
     class?: string;
+    leading?: Snippet;
     meta?: Snippet;
     actions?: Snippet;
   } & Omit<HTMLAttributes<HTMLElement>, "class" | "title" | "id"> = $props();
@@ -36,6 +38,7 @@
     : ''} {className}"
   {...rest}
 >
+  {@render leading?.()}
   <svelte:element
     this={`h${level}`}
     {id}
