@@ -159,9 +159,9 @@ const Bullets: React.FC = () => {
     <ul
       style={{
         position: "absolute",
-        left: 120,
+        left: 141,
         top: 600,
-        width: 940,
+        width: 900,
         margin: 0,
         paddingLeft: 48,
         listStyleType: "disc",
