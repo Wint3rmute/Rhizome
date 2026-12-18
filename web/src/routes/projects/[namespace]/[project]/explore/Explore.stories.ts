@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import init from "rhizome";
 import type { Project } from "../../../../../vfs/types";
 import { projectSlug } from "../../../../../vfs/slug";
@@ -225,7 +225,8 @@ export const ExpandedThread: Story = {
     // Clicking the pin opens its discussion popover over the diagram.
     await userEvent.click(await canvas.findByTestId("thread-pin"));
     const preview = await canvas.findByTestId("thread-preview");
-    await expect(preview).toBeVisible();
+    // The popover starts its opening animation at zero opacity.
+    await waitFor(() => expect(preview).toBeVisible());
     await expect(preview).toHaveTextContent("demo-system/battery");
     await expect(preview).toHaveTextContent(
       "Is the battery big enough for 20 minutes?",
