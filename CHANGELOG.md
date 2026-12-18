@@ -52,6 +52,7 @@
 
 ### Fix
 
+- **web**: keep components opaque during short drags
 - **web**: align the Threads and Components sidebar headers
 - **web**: match thread connector width to diagram outlines
 - **web**: point thread popups above the pin down toward it
