@@ -46,7 +46,7 @@ others alone. The author can reorder, duplicate and delete steps. A copy
 gets a fresh label. **Preview** starts at the selected step and returns
 to it on exit.
 
-Picking a connection here edits the step. Moving a department, changing a
+Picking a connection here edits the step. Moving a component, changing a
 filter or adding an annotation still happens in Modeling. Opening the
 view there and coming back shows the new diagram in every step that uses it.
 
@@ -74,62 +74,78 @@ supersedes the Explore-specific history and thread behavior described in 0007.
 ### Project files
 
 Each file under `flows/` holds one `flow` block. Its label matches the
-filename, as for views. Here is `flows/feature-delivery.hcl` for
-`examples/software-house/`.
-
+filename, as for views. Here is `flows/mission-signal-check.hcl` for
+`examples/drone/`.
 
 ```hcl
-flow "feature-delivery" {
-  full_name   = "From customer request to release"
-  description = "Follow a change that passes QA on the first attempt."
+flow "mission-signal-check" {
+  full_name   = "Drone mission signal check"
+  description = "Follow control, sensor and video links across the drone systems."
 
   step "overview" {
-    full_name   = "Who is involved?"
-    view        = "org-chart"
-    description = "Sales, Product, Engineering and QA all take part."
+    full_name   = "Drone and ground station"
+    view        = "mission"
+    description = "The mission system contains the drone and its operator's ground station."
   }
 
-  step "feedback" {
-    full_name   = "A customer asks for CSV export"
-    view        = "processes-only"
-    description = "Sales passes the request to Product."
+  step "control-link" {
+    full_name   = "The operator sends a control command"
+    view        = "mission"
+    description = "The transmitter sends the command to the drone's radio receiver."
 
     highlight {
-      connections = ["acme-software/customer-feedback"]
+      connections = ["mission/drone-control"]
     }
   }
 
-  step "planning" {
-    full_name   = "Product schedules the work"
-    view        = "processes-only"
-    description = "Product puts CSV export in the next sprint backlog."
+  step "receiver-control" {
+    full_name   = "The receiver commands the flight controller"
+    view        = "quadcopter"
+    description = "The radio receiver passes the pilot's commands to the flight controller."
 
     highlight {
-      instances   = ["acme-software/engineering"]
-      connections = ["acme-software/sprint-planning"]
+      connections = ["quadcopter/drone/rc-link"]
     }
   }
 
-  step "review" {
-    full_name   = "Engineering reviews the change"
-    view        = "engineering-teams"
+  step "motor-output" {
+    full_name   = "The flight controller drives the ESC"
+    view        = "quadcopter"
+    description = "The flight controller sends DShot motor commands to the ESC."
+
+    highlight {
+      connections = ["quadcopter/drone/motor-control"]
+    }
+  }
+
+  step "sensor-input" {
+    full_name   = "The MCU reads the sensors"
+    view        = "flight-controller"
     description = <<-MD
-      The frontend team adds an **Export** button.
-      The backend team checks that the request includes the active filters.
+      The MCU reads the **IMU** over SPI.
+      It reads the **barometer** over I2C.
     MD
 
     highlight {
-      connections = ["acme-software/engineering/code-review"]
+      instances   = [
+        "quadcopter/drone/flight-controller/mcu",
+        "quadcopter/drone/flight-controller/imu",
+        "quadcopter/drone/flight-controller/barometer",
+      ]
+      connections = [
+        "quadcopter/drone/flight-controller/spi-imu",
+        "quadcopter/drone/flight-controller/i2c-baro",
+      ]
     }
   }
 
-  step "sign-off" {
-    full_name   = "QA approves the release"
-    view        = "processes-only"
-    description = "QA verifies the exported rows and gives Product the go-ahead."
+  step "video-output" {
+    full_name   = "The ground station displays video"
+    view        = "ground-control"
+    description = "The ground station PC sends the video feed to the FPV goggles."
 
     highlight {
-      connections = ["acme-software/release-sign-off"]
+      connections = ["ground-control/video-downlink"]
     }
   }
 }
@@ -142,10 +158,10 @@ with their steps on reorder. Both `flow` and `step` take an optional
 name when `full_name` is absent.
 
 Every step names its `view` explicitly. The value is the project-local
-view label. Moving `review` to the front of the example or opening it
-directly still takes the reader to `engineering-teams`. The view supplies
-the system, so a Flow can also move between views of different systems
-in the same project.
+view label. Moving `sensor-input` to the front of the example or opening it
+directly still takes the reader to `flight-controller`. The view supplies
+the system, so this Flow also moves between the `mission`, `quadcopter` and
+`ground-control` systems in the same project.
 
 ### What gets highlighted
 
@@ -157,15 +173,39 @@ A step has at most one `highlight` block. Both lists default to empty.
 | `connections` | The path to the owner followed by the connection label |
 
 Both paths start with the view's system label. In the example,
-`customer-feedback` belongs to the system and `code-review` belongs to
-the instance of Engineering. If the same component occurs twice, the
-author can point at just one occurrence and its internal connections.
+`mission/drone-control` belongs to the `mission` system, while
+`quadcopter/drone/flight-controller/spi-imu` belongs to that flight-controller
+instance. If the same component occurs twice, the author can point at just one
+occurrence and its internal connections.
 
 The app resolves these references against the model and then looks for
 their representation in the view. A connection drawn through projected
 ports still represents the same connection. Highlight its visible route.
 If the view hides the connection altogether, leave the view as the author
 drew it and tell them which highlight is missing.
+
+For a concrete projection case, `views/mission-projected.hcl` can place only
+the two top-level instances:
+
+```hcl
+view "mission-projected" {
+  system = "mission"
+
+  node "mission/drone" {
+    x = 100
+    y = 900
+  }
+
+  node "mission/ground-station" {
+    x = 300
+    y = 900
+  }
+}
+```
+
+A step using this view can highlight `mission/drone-control`. Its transmitter
+and radio-receiver endpoints project onto the visible ground-station and drone
+ancestors, so the reader sees one route between those two nodes.
 
 
 Switching a step to another view keeps the references so the author can
@@ -187,18 +227,18 @@ jumps directly to any step. The last step offers **Finish**. Escape or
   instances, emphasize selected connections and dim the rest. Leave
   endpoint labels readable so the reader can follow a handoff.
 - On the same view keep the camera still if the next highlights already
-  fit. For example, going from feedback to planning can just move the
-  emphasis from one line to another.
+  fit. For example, going from receiver-control to motor-output can just move
+  the emphasis from one line to another.
 - On a view change load the saved layout and frame the new targets.
   Readers can pan and zoom. Playback never writes the camera position,
   selection or emphasis back to the view.
 
 
 **Copy link** uses the Flow and step labels, for example
-`/projects/acme/software-house/flows/feature-delivery/review`. Inserting
-a step before review leaves the link working. If the step has since been
-deleted, show the Flow's step list with an explanation. The link grants
-the same access as opening the project.
+`/projects/acme/drone-system/flows/mission-signal-check/sensor-input`.
+Inserting a step before sensor-input leaves the link working. If the step has
+since been deleted, show the Flow's step list with an explanation. The link
+grants the same access as opening the project.
 
 ### Saving and sharing
 
@@ -243,16 +283,16 @@ in all three cases.
 ## Scoring and views
 
 The completion score and the view format stay as they are. Writing a
-second tour of Engineering adds no detail to the component itself.
+second tour of the flight controller adds no detail to the component itself.
 A Flow stores no coordinates, screenshots or copies of view filters.
 
 ## Compatibility
 
 Projects without a `flows/` directory compile and format as before.
-The existing `process` tag and the `processes-only` view in Software
-House keep their meaning. A tag says nothing about the order of steps.
-Removing Explore changes only the web UI, not project files; existing embed
-and Inventory links remain valid.
+The drone example's existing views, tags and system boundaries keep their
+meaning. Flow steps add reading order without changing connection direction,
+tags or filters. Removing Explore changes only the web UI, not project files;
+existing embed and Inventory links remain valid.
 
 
 ## Alternatives
@@ -262,10 +302,10 @@ and Inventory links remain valid.
 - Ordered annotations on a view make a short tour easy but give it no
   natural home once the tour visits a second view.
 - Deriving the steps from connections misses work done inside one
-  department. It also cannot tell us whether QA found a bug this time.
+  component. It also cannot tell us whether a sensor check passed.
 - Branches, loops and execution rules would make the reader choose a
   path through a workflow. For now an author can write a second Flow
-  showing the failed QA check and the return to Engineering.
+  showing a failed sensor check and the return to the MCU.
 
 ## Open questions
 
@@ -281,8 +321,11 @@ and Inventory links remain valid.
    round-trip the example, including a reorder that changes reading order.
 2. Resolve references and check visibility. Document the diagnostics in
    `SPEC/diagnostics/` and test missing, hidden and projected connections.
-3. Add read-only playback and step links. Exercise the trip into Engineering
-   and back, checking that the saved views stay byte-for-byte unchanged.
+   Add `mission-projected` and verify that `mission/drone-control` highlights
+   its projected route between the drone and ground station.
+3. Add read-only playback and step links. Exercise the trip from mission to
+   quadcopter, flight-controller and ground-control and back, checking that
+   the saved views stay byte-for-byte unchanged.
 4. Add authoring, selection, preview and rename handling. Test creating a
    Flow, reordering steps, undoing an edit and reopening the saved project.
 5. Remove Explore and redirect its links. Move any read-only capabilities not
