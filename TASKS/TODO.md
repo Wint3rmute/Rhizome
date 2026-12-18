@@ -16,14 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Debug flakiness of "modeling keeps the open view in the URL path"
-
-This test has been marked as flaky in CICD:
-
-> e2e/view-url-paths.spec.ts:30:1 › modeling keeps the open view in the URL path
-
-Investigate, make it not flaky.
-
 # Task: Render tag chips in component documentation
 
 Currently, tags are not visible when opening component documentation in the
