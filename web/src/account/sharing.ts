@@ -339,7 +339,8 @@ export const VISIBILITIES: {
   {
     visibility: "private",
     label: "Private",
-    description: "Only the people and groups below, and the namespace's owners",
+    description:
+      "Namespace owners and members, the people and groups below, and instance admins",
   },
   {
     visibility: "internal",

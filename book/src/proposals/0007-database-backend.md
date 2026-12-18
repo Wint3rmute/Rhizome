@@ -198,12 +198,14 @@ A person's effective role is the highest of their direct grant, their groups'
 grants and their role in the owning group. In their own namespace they are
 Owner.
 
-Visibility is `private` (members only), `internal` (every signed-in account,
-guests included, can view) or `public` (anyone can view, but anonymous
-visitors cannot comment).
+Visibility is `private` (namespace roles, explicit project grants, and
+instance admins), `internal` (every signed-in account, guests included, can
+view) or `public` (anyone can view, but anonymous visitors cannot comment).
+Apart from an admin's implicit Owner role, visibility grants only Viewer
+access.
 
 The instance has two roles, admin and member. Admins manage instance settings
-and users and can see every project.
+and users and are Owners of every project.
 
 One `authorize(actor, project, action)` check sits in the storage layer, and
 both HTTP and MCP use it, so their rules cannot drift apart.
