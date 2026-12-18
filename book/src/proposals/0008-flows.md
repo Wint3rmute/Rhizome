@@ -6,40 +6,27 @@
 
 ## Motivation
 
-How does a feature get from a customer request to a release?
+Rhizome lacks process modeling capabilities. It shows the structure of the
+system from different perspectives, but it cannot show how a process (or a
+**flow**) is realised by the system.
 
-The Software House example already has most of what we need to explain
-this. Sales passes feedback to Product, Product plans a sprint with
-Engineering and QA signs off on the release. One view shows the handoffs
-between departments.
-
-```hcl
-view "processes-only" {
-  full_name = "All cross-department processes"
-  system    = "acme-software"
-
-  filter {
-    include_tags  = ["process"]
-    show_messages = true
-  }
-}
-```
-
-
-Where do we start reading the diagram? When do we switch to
-`engineering-teams` to see who reviews the change? On returning to the
-first view, do we follow the bug report or the release sign-off?
 
 Today the person giving the tour switches views, points at a connection
 and explains what happens next. To leave the same tour for somebody else
 they have to write down the directions or take a series of screenshots.
-The first time somebody moves a department, the screenshots are out of date.
 
 A **Flow** saves that tour in the project. Each step opens an existing
 view, explains what happens and can draw attention to part of the diagram.
 Several Flows can tell different stories on the same views.
 
 ## Design
+
+### What is a Flow?
+
+A Flow is a series of steps. Each step is assigned to a specific system view and
+has a markdown comment describing what happens during the step. Additionally,
+steps may select the elements of the view to be highlighted when the step is
+active - both components and connections can be highlighted.
 
 ### Writing a Flow
 
@@ -104,13 +91,13 @@ flow "feature-delivery" {
   }
 
   step "review" {
-    full_name = "Engineering reviews the change"
-    view      = "engineering-teams"
+    full_name   = "Engineering reviews the change"
+    view        = "engineering-teams"
     description = <<-MD
       The frontend team adds an **Export** button.
       The backend team checks that the request includes the active filters.
     MD
-    
+
     highlight {
       connections = ["acme-software/engineering/code-review"]
     }
