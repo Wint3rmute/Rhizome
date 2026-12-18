@@ -8,8 +8,10 @@
 //! The database mode also publishes `rhizome_sqlite_database_size_bytes`,
 //! computed on scrape from `PRAGMA page_count` × `PRAGMA page_size` plus the
 //! size of the write-ahead log (`<database>-wal`), because SQLite in WAL mode
-//! keeps freshly committed pages there until a checkpoint. Folder mode has no
-//! database and therefore never sets the gauge.
+//! keeps freshly committed pages there until a checkpoint. It publishes
+//! `rhizome_sqlite_table_size_bytes` per table from SQLite's `dbstat` virtual
+//! table, excluding indexes. Folder mode has no database and therefore never
+//! sets these gauges.
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Instant;
@@ -38,6 +40,9 @@ const HTTP_REQUESTS_DURATION_SECONDS: &str = "http_requests_duration_seconds";
 /// Gauge of the SQLite database size in bytes, emitted in database mode only.
 const DATABASE_SIZE_METRIC: &str = "rhizome_sqlite_database_size_bytes";
 
+/// Gauge of each SQLite table's size in bytes, labelled by table name.
+const TABLE_SIZE_METRIC: &str = "rhizome_sqlite_table_size_bytes";
+
 /// Route label for requests that did not match a registered route (the SPA
 /// fallback). Keeping them in one series keeps the metric cardinality bounded.
 const UNMATCHED_ROUTE: &str = "<unmatched>";
@@ -54,8 +59,8 @@ const DURATION_BUCKETS: &[f64] = &[
 /// The process-wide Prometheus recorder handle, installed on first use.
 static HANDLE: OnceLock<PrometheusHandle> = OnceLock::new();
 
-/// Serializes the database gauge update with rendering the scrape payload, so
-/// a scrape always reports the size from its own database lookup.
+/// Serializes the database gauge updates with rendering the scrape payload, so
+/// a scrape always reports the sizes from its own database lookup.
 static SCRAPE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Installs the global Prometheus recorder once and returns its handle.
@@ -106,6 +111,11 @@ fn describe() {
         metrics::Unit::Bytes,
         "The size of the SQLite database in bytes, including the write-ahead log."
     );
+    metrics::describe_gauge!(
+        TABLE_SIZE_METRIC,
+        metrics::Unit::Bytes,
+        "The size of each SQLite table in bytes, excluding indexes and the write-ahead log."
+    );
 }
 
 /// Records one HTTP request through the metrics facade.
@@ -151,27 +161,39 @@ pub(crate) fn router(store: Arc<dyn Store>) -> Router {
         })
 }
 
-/// Handles `GET /metrics`: refreshes the database size gauge (in database
-/// mode, ignoring a failed lookup without failing the scrape) and renders the
+/// Handles `GET /metrics`: refreshes the database size gauges (in database
+/// mode, ignoring failed lookups without failing the scrape) and renders the
 /// Prometheus text exposition.
 async fn scrape(State(state): State<MetricsState>) -> Response {
-    let database_size = if let Some(pool) = state.store.database_pool() {
+    let (database_size, table_sizes) = if let Some(pool) = state.store.database_pool() {
         let pool = pool.clone();
-        match sqlite_database_size_bytes(&pool).await {
+        let database_size = match sqlite_database_size_bytes(&pool).await {
             Ok(bytes) => Some(bytes),
             Err(err) => {
                 tracing::warn!(?err, "failed to read the SQLite database size for metrics");
                 None
             }
-        }
+        };
+        let table_sizes = match sqlite_table_size_bytes(&pool).await {
+            Ok(sizes) => sizes,
+            Err(err) => {
+                tracing::warn!(?err, "failed to read the SQLite table sizes for metrics");
+                Vec::new()
+            }
+        };
+        (database_size, table_sizes)
     } else {
-        None
+        (None, Vec::new())
     };
 
-    // Keep the gauge update and render atomic with respect to other scrapes.
+    // Keep the gauge updates and render atomic with respect to other scrapes.
     let guard = SCRAPE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(bytes) = database_size {
         metrics::gauge!(DATABASE_SIZE_METRIC).set(bytes_to_f64(bytes));
+    }
+    for (table, bytes) in table_sizes {
+        let labels = [("table", table)];
+        metrics::gauge!(TABLE_SIZE_METRIC, &labels).set(bytes_to_f64(bytes));
     }
     state.handle.run_upkeep();
     let body = state.handle.render();
@@ -200,6 +222,30 @@ async fn sqlite_database_size_bytes(pool: &SqlitePool) -> anyhow::Result<u64> {
         .ok_or_else(|| anyhow::anyhow!("SQLite database size overflows u64"))?;
     let wal_bytes = sqlite_wal_size_bytes(pool).await.unwrap_or_default();
     Ok(database_bytes.saturating_add(wal_bytes))
+}
+
+/// The size of every application table's b-tree in bytes, excluding indexes.
+async fn sqlite_table_size_bytes(pool: &SqlitePool) -> anyhow::Result<Vec<(String, u64)>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT sqlite_schema.name, COALESCE(SUM(dbstat.pgsize), 0)
+         FROM sqlite_schema
+         LEFT JOIN dbstat ON dbstat.name = sqlite_schema.name
+         WHERE sqlite_schema.type = 'table'
+           AND sqlite_schema.name NOT GLOB 'sqlite_*'
+         GROUP BY sqlite_schema.name
+         ORDER BY sqlite_schema.name",
+    )
+    .fetch_all(pool)
+    .await
+    .context("failed to read SQLite table sizes")?;
+
+    rows.into_iter()
+        .map(|(table, bytes)| {
+            let bytes = u64::try_from(bytes)
+                .with_context(|| format!("SQLite table size is negative for {table}"))?;
+            Ok((table, bytes))
+        })
+        .collect()
 }
 
 /// The size of the database's `-wal` file in bytes, if the database is file
@@ -258,6 +304,12 @@ mod tests {
         })
     }
 
+    fn table_gauge_value(body: &str, table: &str) -> Option<f64> {
+        let prefix = format!("rhizome_sqlite_table_size_bytes{{table=\"{table}\"}} ");
+        body.lines()
+            .find_map(|line| line.strip_prefix(&prefix)?.trim().parse::<f64>().ok())
+    }
+
     #[tokio::test]
     async fn metrics_endpoint_serves_prometheus_text_and_database_size() {
         // Folder mode has no database, so the scrape carries no size gauge.
@@ -279,6 +331,7 @@ mod tests {
         assert!(content_type.starts_with("text/plain"), "{content_type}");
         let body = body_text(response).await;
         assert!(!body.contains(DATABASE_SIZE_METRIC), "{body}");
+        assert!(!body.contains("rhizome_sqlite_table_size_bytes"), "{body}");
 
         // The main app records requests under their matched route, not the raw
         // path, and groups unmatched SPA paths into one series.
@@ -321,6 +374,14 @@ mod tests {
         let body = body_text(response).await;
         let size = gauge_value(&body, DATABASE_SIZE_METRIC).unwrap();
         assert!(size >= 200_000.0, "{body}");
+        assert!(table_gauge_value(&body, "projects").is_some(), "{body}");
+        assert!(table_gauge_value(&body, "revisions").is_some(), "{body}");
+        let blobs = table_gauge_value(&body, "blobs").unwrap();
+        assert!(blobs >= 200_000.0, "{body}");
+        assert!(
+            table_gauge_value(&body, "projects_deleted_at").is_none(),
+            "{body}"
+        );
     }
 
     #[tokio::test]
