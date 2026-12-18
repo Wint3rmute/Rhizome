@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **server**: expose per-table SQLite size metrics
 - **web**: show tag chips in component documentation and diagram previews
 - **web**: drag your thread pins between components and the canvas
 - **web**: fade resolved pins when toggling Show resolved
