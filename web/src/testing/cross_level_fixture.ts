@@ -19,6 +19,7 @@ protocol "spi" {
 }
 
 component "battery" {
+  tags = ["Power", "Li-ion"]
   full_name = "Main power source"
   leaf        = true
 

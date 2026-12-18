@@ -11,6 +11,7 @@
   // header, width and hide/restore rail — this component only owns the tabs and
   // their content. The Description tab edits `docs/<label>.md` in the app's
   // `MonacoEditor`, the same component the Code page uses for these very files.
+  import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
   import MonacoEditor from "../../../../../components/MonacoEditor.svelte";
   import ComponentStyleFields from "../../../../../components/ComponentStyleFields.svelte";
@@ -388,6 +389,7 @@
             {#if docContent === undefined}
               <EmptyHint>Loading documentation…</EmptyHint>
             {:else if docContent === null}
+              <DocumentationTags tags={definition.tags} />
               <EmptyHint>
                 No documentation yet — write it here; it is stored as
                 <code class="inline-code">docs/{definition.label}.md</code>.
@@ -412,6 +414,7 @@
                   Edit
                 </button>
               </div>
+              <DocumentationTags tags={definition.tags} />
               <Markdown content={docContent} />
             {/if}
           </div>

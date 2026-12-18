@@ -4,6 +4,11 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Render tag chips in component documentation
+
+- Inventory shows the selected component’s tags above its Markdown. Inventory and Explore diagrams show the same chips beneath the full name on hover, even when the component has no documentation file.
+- Storybook checks the order of the chips and documentation in both views.
+
 ## Task — Add a delay before components are faded when dragged
 
 - Dragged components and their ancestors stay opaque for 500 ms. Resizing still fades immediately.

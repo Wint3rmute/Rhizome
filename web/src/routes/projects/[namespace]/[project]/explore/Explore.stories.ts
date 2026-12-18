@@ -316,6 +316,9 @@ export const HoverDocHeader: Story = {
 
     const tooltip = await canvas.findByTestId("explore-doc-tooltip");
     const tooltipQueries = within(tooltip);
+    await expect(tooltip).toHaveTextContent(
+      /Main power source\s*Power\s*Li-ion\s*Stores charge/,
+    );
     await expect(
       tooltipQueries.getByRole("heading", {
         name: "Main power source",

@@ -59,6 +59,7 @@ protocol "spare" {
 }
 
 component "battery" {
+  tags = ["Power", "Li-ion"]
   full_name = "Main power source with a full name"
   leaf        = true
 
@@ -391,9 +392,9 @@ export const DocumentationTab: Story = {
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // battery is opened by the deep link; its seeded docs/battery.md renders
-    // as Markdown in the Description tab (read-only here — e2e covers save).
-    await canvas.findByTestId("inventory-doc-viewer");
+    // The deep link opens battery with its tags before the Markdown heading.
+    const viewer = await canvas.findByTestId("inventory-doc-viewer");
+    await expect(viewer).toHaveTextContent(/Power\s*Li-ion\s*Battery/);
     await expect(canvas.getByRole("heading", { name: "Battery" })).toBeTruthy();
 
     // "Edit" swaps the rendered doc for the app's editor — the same Monaco

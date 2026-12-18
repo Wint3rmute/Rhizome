@@ -30,18 +30,6 @@ This test has been marked as flaky in CICD:
 
 Investigate, make it not flaky.
 
-# Task: Render tag chips in component documentation
-
-Currently, tags are not visible when opening component documentation in the
-Inventory view. They are also not visible when hovering over a component in
-inventory and explore view.
-
-Change this - make tags visible, display tag chips in:
-
-- Component documentation in Inventory, above the markdown-rendered documentation
-- Hover popup, under full name, above markdown-rendered docs
-
-
 # Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a
