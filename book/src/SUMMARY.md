@@ -23,3 +23,4 @@
 - [0005 Projected Connections](proposals/0005-projected-connections.md)
 - [0006 Proxy Ports and Delegation](proposals/0006-proxy-ports.md)
 - [0007 Database, Accounts, Collaboration](proposals/0007-database-backend.md)
+- [0008 Flow Modeling](proposals/0008-flows.md)
