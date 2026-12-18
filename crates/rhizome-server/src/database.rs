@@ -3222,17 +3222,37 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn admins_see_every_project_but_do_not_edit_it() {
+    async fn admins_are_owners_of_every_project() {
         let store = store_with_drone().await;
         make(&store, &drone(), Visibility::Private).await;
         let carol = actor("carol", None);
         let listed = store.list_projects(Some(&carol)).await.unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].role, Role::Viewer);
+        assert_eq!(listed[0].role, Role::Owner);
         assert!(matches!(
             store.acquire_lock(&drone(), &tab("carol")).await,
-            Ok(LockOutcome::Forbidden(_))
+            Ok(LockOutcome::Held { .. })
         ));
+        let op = rhizome_core::mutation::ModelOp::AddSystem {
+            label: "admin-edit".to_owned(),
+            full_name: String::new(),
+        };
+        store.mutate(&drone(), &tab("carol"), op).await.unwrap();
+        let _ = store.release_lock(&drone(), &tab("carol")).await.unwrap();
+        store
+            .set_visibility(&drone(), &tab("carol"), Visibility::Internal)
+            .await
+            .unwrap();
+
+        store.delete_project(&drone(), &tab("carol")).await.unwrap();
+        let trashed = store.trashed_projects(Some(&carol)).await.unwrap();
+        assert_eq!(trashed.len(), 1);
+        assert_eq!(trashed[0].summary.role, Role::Owner);
+        store.restore_project(&drone(), Some(&carol)).await.unwrap();
+        store.delete_project(&drone(), &tab("carol")).await.unwrap();
+        store.purge_project(&drone(), Some(&carol)).await.unwrap();
+        assert_eq!(store.trashed_projects(Some(&carol)).await.unwrap(), []);
+        assert_eq!(blob_count(&store).await, 0);
     }
 
     #[tokio::test]
