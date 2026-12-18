@@ -11,12 +11,9 @@
   import { toastState } from "../../../../../ToastState.svelte";
   import { type Dirent, openProjectFs } from "../../../../../vfs/fs";
   import { componentKeyAt, componentKeyIndex } from "../../../../../modelKeys";
+  import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
-  import {
-    type ProjectDoc,
-    readProjectDocs,
-    withFullNameHeader,
-  } from "../explore/docs";
+  import { type ProjectDoc, readProjectDocs } from "../explore/docs";
   import {
     findComponentDiagram,
     linkedComponentIndexes,
@@ -291,9 +288,11 @@
   let hoveredDoc = $derived.by(() => {
     if (hoveredIndex === null) return null;
     const component = components[hoveredIndex];
-    const doc = docsByLabel.get(component?.label ?? "") ?? null;
-    if (doc === null) return null;
-    return withFullNameHeader(doc, component?.full_name ?? "");
+    if (!component) return null;
+    const content = docsByLabel.get(component.label);
+    const tags = component.tags;
+    if (content === undefined && !tags.length) return null;
+    return { fullName: component.full_name.trim(), tags, content };
   });
 
   function onnodeclick(index: number) {
@@ -410,7 +409,15 @@
         style="max-height: {popupPlacement.maxHeight}px;"
         data-testid="explore-doc-tooltip"
       >
-        <Markdown content={hoveredDoc} />
+        {#if hoveredDoc.fullName}
+          <div class="prose prose-sm max-w-none text-base-content mb-2">
+            <h1>{hoveredDoc.fullName}</h1>
+          </div>
+        {/if}
+        <DocumentationTags tags={hoveredDoc.tags} />
+        {#if hoveredDoc.content}
+          <Markdown content={hoveredDoc.content} />
+        {/if}
       </div>
     </div>
   {/if}
