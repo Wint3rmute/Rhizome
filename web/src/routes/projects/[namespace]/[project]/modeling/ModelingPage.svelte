@@ -2462,11 +2462,11 @@
     };
   });
 
-  let dragGhostIds = $derived(
-    interaction.type === "dragging" && !dragFadeReady
-      ? new Set<number>()
-      : translucentNodeIds(interaction, parentOf),
-  );
+  let dragGhostIds = $derived.by(() => {
+    if (interaction.type === "dragging" && !dragFadeReady)
+      return new Set<number>();
+    return translucentNodeIds(interaction, parentOf);
+  });
 
   let marqueeBox: Box | null = $derived.by(() => {
     const current = interaction;
