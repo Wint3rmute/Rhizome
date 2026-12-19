@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { createNewProject, storedFiles } from "./helpers";
+import { createNewProject, storedFiles, waitForStored } from "./helpers";
 
 // The two halves of the inspector write to two different files, and that is
 // invisible until you look for it: edit a color and a text alignment, reopen
@@ -146,6 +146,10 @@ test("the Inventory Style tab writes to the model, not the view", async ({
 }) => {
   const id = await openInspector(page, "E2E inventory style write");
   await page.locator("#comp-color-input").selectOption("teal");
+  // The style edit saves asynchronously; navigating reloads the model.
+  await waitForStored(page, (files) =>
+    /color\s+= "teal"/.test(files["main.hcl"] ?? ""),
+  );
 
   await page.goto(`/projects/${id}/inventory/e2e-scopes`);
   const pane = page.getByTestId("inventory-detail-pane");
