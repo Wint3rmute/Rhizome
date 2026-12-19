@@ -803,7 +803,10 @@ pub(crate) fn parse_dir(dir: &std::path::Path) -> anyhow::Result<RawFile> {
             e.file_type().is_file()
                 && e.path().extension().is_some_and(|ext| ext == "hcl")
                 && !crate::is_view_source(&e.path().to_string_lossy())
-                && !crate::is_flow_source(&e.path().to_string_lossy())
+                && !e
+                    .path()
+                    .strip_prefix(dir)
+                    .is_ok_and(|path| crate::is_flow_source(&path.to_string_lossy()))
         })
         .map(|e| e.path().to_path_buf())
         .collect();

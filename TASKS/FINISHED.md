@@ -6,10 +6,10 @@ Completed tasks are listed here, most recent first.
 
 ## Task — 0008.1 Prototype Flow file loading
 
-- **Core (`rhizome-core`):** `FlowDefinition`, `FlowStep` and `FlowHighlight` models; `parse_flows` and `serialize_flows` handle `flow`, ordered `step`, `highlight`, Markdown descriptions (including heredocs), view references and instance/connection highlight lists. `compile` ignores Flow sources until Flow diagnostics land, so projects without `flows/` behave as before.
+- **Core (`rhizome-core`):** `FlowDefinition`, `FlowStep` and `FlowHighlight` models; `parse_flows` and `serialize_flows` handle `flow`, ordered `step`, `highlight`, Markdown descriptions (including heredocs), view references and instance/connection highlight lists. Parsing rejects unknown attributes/blocks, extra labels and malformed highlights with line numbers. Serialization escapes HCL template markers so Markdown round-trips literally. `compile` ignores Flow sources until Flow diagnostics land, so projects without `flows/` behave as before.
 - **Fixtures (`examples/drone`):** `flows/mission-signal-check.hcl` and `views/mission-projected.hcl` from proposal 0008.
 - **Web (`web`):** `parse_flows`/`serialize_flows` through WASM; `flows/*.hcl` discovered by browser project storage (`isProjectSource`/`isFlowSource`); `ProjectModel.flows` exposes parsed Flows and follows reloads/drafts while malformed flow files never hide the model.
-- **Tests:** Rust parser/serializer and drone round-trip tests; Vitest for WASM round-trip, storage discovery, compile ignoring Flows, and `ProjectModel` load/reload/reopen with step order and references intact.
+- **Tests:** dedicated `crates/rhizome-core/tests/flows.rs` integration coverage for strict parsing, marker-safe round-trips, source classification and compile isolation; a WASM integration test for the JS boundary; Vitest for storage discovery, compile ignoring Flows, and `ProjectModel` load/reload/reopen with step order and references intact.
 
 ## Task — Render tag chips in component documentation
 

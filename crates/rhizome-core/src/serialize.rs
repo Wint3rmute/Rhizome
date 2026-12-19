@@ -822,11 +822,11 @@ pub fn serialize_flows(flows: &[FlowDefinition]) -> String {
 }
 
 fn serialize_single_flow(out: &mut String, flow: &FlowDefinition) {
-    let _ = writeln!(out, "flow {} {{", escape_string(&flow.label));
+    let _ = writeln!(out, "flow {} {{", escape_flow_string(&flow.label));
 
     let full_name = !flow.full_name.is_empty();
     if full_name {
-        write_flow_attr(out, "  ", "full_name", &escape_string(&flow.full_name));
+        write_flow_attr(out, "  ", "full_name", &escape_flow_string(&flow.full_name));
     }
     let description = !flow.description.is_empty();
     if description {
@@ -849,15 +849,20 @@ fn serialize_single_flow(out: &mut String, flow: &FlowDefinition) {
 }
 
 fn serialize_flow_step(out: &mut String, step: &FlowStep) {
-    let _ = writeln!(out, "  step {} {{", escape_string(&step.label));
+    let _ = writeln!(out, "  step {} {{", escape_flow_string(&step.label));
 
     let full_name = !step.full_name.is_empty();
     if full_name {
-        write_flow_attr(out, "    ", "full_name", &escape_string(&step.full_name));
+        write_flow_attr(
+            out,
+            "    ",
+            "full_name",
+            &escape_flow_string(&step.full_name),
+        );
     }
     let view = !step.view.is_empty();
     if view {
-        write_flow_attr(out, "    ", "view", &escape_string(&step.view));
+        write_flow_attr(out, "    ", "view", &escape_flow_string(&step.view));
     }
     let description = !step.description.is_empty();
     if description {
@@ -881,7 +886,7 @@ fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight) {
             out,
             "      ",
             "instances",
-            &format_string_list(&highlight.instances),
+            &format_flow_string_list(&highlight.instances),
         );
     }
     if !highlight.connections.is_empty() {
@@ -889,7 +894,7 @@ fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight) {
             out,
             "      ",
             "connections",
-            &format_string_list(&highlight.connections),
+            &format_flow_string_list(&highlight.connections),
         );
     }
     out.push_str("    }\n");
@@ -901,10 +906,24 @@ fn write_flow_attr(out: &mut String, indent: &str, key: &str, value: &str) {
     let _ = writeln!(out, "{indent}{key:<11} = {value}");
 }
 
+/// Escapes a Flow string for HCL, including literal template markers so
+/// `${...}` and `%{...}` survive a parse/serialize round trip.
+fn escape_flow_string(value: &str) -> String {
+    escape_string(hcl_primitives::template::escape_markers(value).as_ref())
+}
+
+/// Formats a Flow string list with template-marker-safe entries.
+fn format_flow_string_list(items: &[String]) -> String {
+    let escaped: Vec<String> = items.iter().map(|item| escape_flow_string(item)).collect();
+    format!("[{}]", escaped.join(", "))
+}
+
 /// Writes a Markdown description: a heredoc when the text is multi-line and
 /// ends with a newline (so it round-trips exactly and stays readable), and a
-/// quoted string otherwise.
+/// quoted string otherwise. Template markers are escaped in both forms.
 fn write_flow_markdown(out: &mut String, indent: &str, key: &str, value: &str) {
+    let value = hcl_primitives::template::escape_markers(value);
+    let value = value.as_ref();
     if value.contains('\n') && value.ends_with('\n') && !value.contains('\r') {
         let mut delimiter = "MD".to_owned();
         while value.lines().any(|line| line.trim() == delimiter) {
@@ -1231,6 +1250,27 @@ struct RawFlowHighlightAttrs {
     connections: Option<Vec<String>>,
 }
 
+/// Returns a Markdown description with literal template markers decoded.
+///
+/// hcl-rs already decodes `$${...}` / `%%{...}` in quoted strings, but keeps
+/// those escapes in heredoc values. The heredoc's trailing newline is kept so
+/// [`serialize_flows`] can emit a heredoc again.
+fn markdown_description(
+    block: &hcl::edit::structure::Block,
+    parsed: Option<String>,
+) -> Option<String> {
+    let attribute = block
+        .body
+        .attributes()
+        .find(|attribute| attribute.has_key("description"))?;
+    let hcl::edit::expr::Expression::HeredocTemplate(_) = &attribute.value else {
+        return parsed;
+    };
+
+    let parsed = parsed?;
+    Some(hcl_primitives::template::unescape_markers(&parsed).into_owned())
+}
+
 /// A flows file that does not parse, with the 1-based line it failed at when
 /// known (the syntax error, or the block that does not read as a flow).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1258,21 +1298,54 @@ impl std::error::Error for FlowParseError {}
 ///
 /// # Errors
 ///
-/// Returns a [`FlowParseError`] if the HCL cannot be parsed, a block does not
-/// read as a flow (e.g. a `flow` or `step` block is missing its label or has
-/// an unknown attribute), or a step declares more than one `highlight` block.
+/// Returns a [`FlowParseError`] if the HCL cannot be parsed, a Flow file has
+/// top-level attributes or non-`flow` blocks, a block does not read as a flow
+/// (e.g. a `flow` or `step` block does not have exactly one label or has an
+/// unknown attribute), a `highlight` block has a label or child blocks, or a
+/// step declares more than one `highlight` block.
 pub fn parse_flows(hcl_str: &str) -> Result<Vec<FlowDefinition>, FlowParseError> {
     let body = hcl::edit::parser::parse_body(hcl_str).map_err(|e| FlowParseError {
         message: format!("failed to parse HCL for flows: {e}"),
         line: u32::try_from(e.location().line()).ok(),
     })?;
+
+    if let Some(attribute) = body.attributes().next() {
+        let line = attribute.span().and_then(|span| {
+            let newlines = hcl_str.get(..span.start)?.matches('\n').count();
+            u32::try_from(newlines.saturating_add(1)).ok()
+        });
+        return Err(FlowParseError {
+            message: format!(
+                "unexpected top-level attribute '{}' in Flow file",
+                attribute.key.as_str()
+            ),
+            line,
+        });
+    }
+
     let mut flows = Vec::new();
     for block in body.blocks() {
-        if block.ident.as_str() == "flow" {
-            flows.push(parse_flow(hcl_str, block)?);
+        let line = block_line(hcl_str, block);
+        if block.ident.as_str() != "flow" {
+            return Err(FlowParseError {
+                message: format!(
+                    "unexpected top-level block '{}' in Flow file; expected 'flow'",
+                    block.ident.as_str()
+                ),
+                line: line.0,
+            });
         }
+        flows.push(parse_flow(hcl_str, block)?);
     }
     Ok(flows)
+}
+
+/// The label of a `flow` or `step` block, which must have exactly one.
+fn flow_block_label(block: &hcl::edit::structure::Block, what: &str) -> anyhow::Result<String> {
+    if block.labels.len() != 1 {
+        anyhow::bail!("{what} block must have exactly one label");
+    }
+    block_label(block, what)
 }
 
 /// Parse one `flow` block. Errors carry the line of the innermost block that
@@ -1288,22 +1361,29 @@ fn parse_flow(
             line: line.0,
         }
     };
-    let label = block_label(block, "flow").map_err(at(line))?;
+    let label = flow_block_label(block, "flow").map_err(at(line))?;
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowAttrs =
         view_attrs(&body, "failed to deserialize flow attributes").map_err(at(line))?;
 
     let mut steps = Vec::new();
     for child in block.body.blocks() {
-        if child.ident.as_str() == "step" {
-            steps.push(parse_flow_step(text, child)?);
+        let child_line = block_line(text, child);
+        match child.ident.as_str() {
+            "step" => steps.push(parse_flow_step(text, child)?),
+            other => {
+                return Err(FlowParseError {
+                    message: format!("unexpected block type '{other}' inside flow `{label}`"),
+                    line: child_line.0,
+                });
+            }
         }
     }
 
     Ok(FlowDefinition {
         label,
         full_name: attrs.full_name.unwrap_or_default(),
-        description: attrs.description.unwrap_or_default(),
+        description: markdown_description(block, attrs.description).unwrap_or_default(),
         steps,
         line,
     })
@@ -1321,21 +1401,30 @@ fn parse_flow_step(
             line: line.0,
         }
     };
-    let label = block_label(block, "step").map_err(at(line))?;
+    let label = flow_block_label(block, "step").map_err(at(line))?;
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowStepAttrs =
         view_attrs(&body, "failed to deserialize step attributes").map_err(at(line))?;
 
     let mut highlight: Option<FlowHighlight> = None;
     for child in block.body.blocks() {
-        if child.ident.as_str() == "highlight" {
-            if highlight.is_some() {
+        let child_line = block_line(text, child);
+        match child.ident.as_str() {
+            "highlight" => {
+                if highlight.is_some() {
+                    return Err(FlowParseError {
+                        message: format!("step {label:?} has more than one highlight block"),
+                        line: child_line.0,
+                    });
+                }
+                highlight = Some(parse_flow_highlight(text, child)?);
+            }
+            other => {
                 return Err(FlowParseError {
-                    message: format!("step {label:?} has more than one highlight block"),
-                    line: block_line(text, child).0,
+                    message: format!("unexpected block type '{other}' inside step `{label}`"),
+                    line: child_line.0,
                 });
             }
-            highlight = Some(parse_flow_highlight(text, child)?);
         }
     }
 
@@ -1343,7 +1432,7 @@ fn parse_flow_step(
         label,
         full_name: attrs.full_name.unwrap_or_default(),
         view: attrs.view.unwrap_or_default(),
-        description: attrs.description.unwrap_or_default(),
+        description: markdown_description(block, attrs.description).unwrap_or_default(),
         highlight,
         line,
     })
@@ -1361,6 +1450,22 @@ fn parse_flow_highlight(
             line: line.0,
         }
     };
+    if !block.labels.is_empty() {
+        return Err(FlowParseError {
+            message: "highlight block does not take a label".to_owned(),
+            line: line.0,
+        });
+    }
+    if let Some(child) = block.body.blocks().next() {
+        return Err(FlowParseError {
+            message: format!(
+                "unexpected block type '{}' inside highlight",
+                child.ident.as_str()
+            ),
+            line: block_line(text, child).0,
+        });
+    }
+
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowHighlightAttrs =
         view_attrs(&body, "failed to deserialize highlight attributes").map_err(at(line))?;
@@ -1417,6 +1522,10 @@ mod tests {
             .filter(|entry| {
                 entry.file_type().is_file()
                     && entry.path().extension().is_some_and(|ext| ext == "hcl")
+                    && !entry
+                        .path()
+                        .strip_prefix(dir)
+                        .is_ok_and(|path| crate::is_flow_source(&path.to_string_lossy()))
             })
             .map(|entry| Source {
                 filename: entry.path().to_string_lossy().into_owned(),
@@ -2842,197 +2951,5 @@ system "main" {
         );
         let reparsed = parse_views(&serialized).expect("reparse");
         assert_eq!(reparsed, views, "hidden=false round trip must be stable");
-    }
-
-    // ── flows (proposal 0008) ─────────────────────────────────────────────
-
-    #[test]
-    fn flow_parse_and_roundtrip_preserves_step_order_and_highlights() {
-        let hcl = r#"flow "mission-signal-check" {
-  full_name   = "Drone mission signal check"
-  description = "Follow links across the drone systems."
-
-  step "overview" {
-    full_name   = "Drone and ground station"
-    view        = "mission"
-    description = "The mission system contains the drone and the ground station."
-  }
-
-  step "sensor-input" {
-    full_name   = "The MCU reads the sensors"
-    view        = "flight-controller"
-    description = <<-MD
-      The MCU reads the **IMU** over SPI.
-      It reads the **barometer** over I2C.
-    MD
-
-    highlight {
-      instances   = [
-        "quadcopter/drone/flight-controller/mcu",
-        "quadcopter/drone/flight-controller/barometer",
-      ]
-      connections = ["quadcopter/drone/flight-controller/spi-imu"]
-    }
-  }
-
-  step "video-output" {
-    view = "ground-control"
-
-    highlight {
-      connections = ["ground-control/video-downlink"]
-    }
-  }
-}
-"#;
-
-        let flows = parse_flows(hcl).expect("flow HCL should parse");
-        assert_eq!(flows.len(), 1);
-        let flow = &flows[0];
-        assert_eq!(flow.label, "mission-signal-check");
-        assert_eq!(flow.full_name, "Drone mission signal check");
-        assert_eq!(flow.description, "Follow links across the drone systems.");
-        assert_eq!(
-            flow.steps
-                .iter()
-                .map(|step| step.label.as_str())
-                .collect::<Vec<_>>(),
-            ["overview", "sensor-input", "video-output"],
-            "step order must be preserved"
-        );
-        assert_eq!(flow.steps[0].view, "mission");
-        assert!(flow.steps[0].highlight.is_none());
-
-        let sensor = &flow.steps[1];
-        assert_eq!(
-            sensor.description,
-            "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n"
-        );
-        let sensor_highlight = sensor.highlight.as_ref().expect("highlight parsed");
-        assert_eq!(
-            sensor_highlight.instances,
-            [
-                "quadcopter/drone/flight-controller/mcu",
-                "quadcopter/drone/flight-controller/barometer",
-            ]
-        );
-        assert_eq!(
-            sensor_highlight.connections,
-            ["quadcopter/drone/flight-controller/spi-imu"]
-        );
-
-        let serialized = serialize_flows(&flows);
-        assert!(serialized.contains("flow \"mission-signal-check\" {"));
-        assert!(serialized.contains("description = <<-MD"));
-        let again = parse_flows(&serialized).expect("serialized flows should parse");
-        assert_eq!(
-            again, flows,
-            "flow round trip must keep every field and step order"
-        );
-        assert_eq!(
-            serialize_flows(&again),
-            serialized,
-            "flow serialization must be idempotent"
-        );
-    }
-
-    #[test]
-    fn test_example_drone_flow_roundtrip() {
-        let drone_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drone");
-        let flow_path = drone_dir.join("flows/mission-signal-check.hcl");
-        let content = fs::read_to_string(&flow_path).expect("drone flow fixture should exist");
-        let flows = parse_flows(&content).expect("drone flow should parse");
-        assert_eq!(flows.len(), 1);
-        let flow = &flows[0];
-        assert_eq!(flow.label, "mission-signal-check");
-        assert_eq!(
-            flow.steps
-                .iter()
-                .map(|step| step.label.as_str())
-                .collect::<Vec<_>>(),
-            [
-                "overview",
-                "control-link",
-                "receiver-control",
-                "motor-output",
-                "sensor-input",
-                "video-output",
-            ]
-        );
-        assert_eq!(flow.steps[0].view, "mission");
-        assert_eq!(flow.steps[4].view, "flight-controller");
-        assert_eq!(flow.steps[5].view, "ground-control");
-        let sensor = flow.steps[4].highlight.as_ref().expect("sensor highlight");
-        assert_eq!(sensor.instances.len(), 3);
-        assert_eq!(
-            sensor.instances[0],
-            "quadcopter/drone/flight-controller/mcu"
-        );
-        assert_eq!(
-            sensor.connections,
-            [
-                "quadcopter/drone/flight-controller/spi-imu",
-                "quadcopter/drone/flight-controller/i2c-baro",
-            ]
-        );
-
-        let serialized = serialize_flows(&flows);
-        let again = parse_flows(&serialized).expect("reserialized drone flow should parse");
-        assert_eq!(again, flows);
-        assert_eq!(serialize_flows(&again), serialized);
-
-        // The companion projected view fixture parses and round-trips too.
-        let view_path = drone_dir.join("views/mission-projected.hcl");
-        let view_content = fs::read_to_string(&view_path).expect("projected view fixture exists");
-        let views = parse_views(&view_content).expect("mission-projected should parse");
-        assert_eq!(views.len(), 1);
-        assert_eq!(views[0].label, "mission-projected");
-        assert_eq!(views[0].nodes.len(), 2);
-    }
-
-    #[test]
-    fn flow_missing_view_parses_as_empty_for_later_diagnostics() {
-        let flows = parse_flows("flow \"f\" {\n  step \"s\" {}\n}\n").expect("parse");
-        assert_eq!(flows[0].steps[0].view, "");
-    }
-
-    #[test]
-    fn flow_unknown_attribute_and_duplicate_highlight_are_errors() {
-        let err = parse_flows("flow \"f\" { typo = 1 }").expect_err("unknown attr");
-        assert!(err.message.contains("typo"), "{err}");
-        assert_eq!(err.line, Some(1));
-
-        let err = parse_flows(
-            "flow \"f\" {\n  step \"s\" {\n    highlight {}\n    highlight {}\n  }\n}\n",
-        )
-        .expect_err("duplicate highlight");
-        assert!(err.message.contains("highlight"), "{err}");
-        assert_eq!(err.line, Some(4));
-    }
-
-    #[test]
-    fn flow_without_highlight_roundtrips_and_empty_highlight_is_kept() {
-        let hcl = r#"flow "plain" {
-  step "only" {
-    view = "mission"
-  }
-}
-"#;
-        let flows = parse_flows(hcl).expect("parse");
-        assert!(flows[0].steps[0].highlight.is_none());
-        let serialized = serialize_flows(&flows);
-        assert_eq!(
-            serialized,
-            "flow \"plain\" {\n  step \"only\" {\n    view        = \"mission\"\n  }\n}\n"
-        );
-        assert_eq!(parse_flows(&serialized).expect("reparse"), flows);
-
-        let with_empty = parse_flows("flow \"f\" {\n  step \"s\" {\n    highlight {}\n  }\n}\n")
-            .expect("empty highlight parses");
-        assert_eq!(
-            with_empty[0].steps[0].highlight,
-            Some(FlowHighlight::default())
-        );
-        let serialized = serialize_flows(&with_empty);
-        assert_eq!(parse_flows(&serialized).expect("reparse"), with_empty);
     }
 }

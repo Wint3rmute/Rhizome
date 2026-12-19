@@ -147,17 +147,31 @@ pub fn is_view_source(filename: &str) -> bool {
         .any(|component| component.as_os_str() == "views")
 }
 
-/// Returns `true` when `filename` names a Flow source file.
+/// Returns `true` for project-relative direct `flows/*.hcl` children.
 ///
-/// Flow files live under a `flows/` directory (`flows/*.hcl`). Flow parsing
-/// and reference validation are still being built (proposal 0008), so
-/// [`compile`] currently leaves them out of the system-model phase rather
-/// than reporting them as unknown top-level blocks.
+/// Absolute paths and paths prefixed with a project directory are deliberately
+/// rejected: without the project root, an ancestor named `flows` cannot safely
+/// be distinguished from the project's own Flow directory. Directory walkers
+/// strip their root before calling this classifier. Flow parsing and reference
+/// validation are still being built (proposal 0008), so [`compile`] leaves
+/// them out of the system-model phase rather than reporting them as unknown
+/// top-level blocks.
 #[must_use]
 pub fn is_flow_source(filename: &str) -> bool {
-    Path::new(filename)
-        .components()
-        .any(|component| component.as_os_str() == "flows")
+    let path = Path::new(filename);
+    if path.extension().and_then(|extension| extension.to_str()) != Some("hcl") {
+        return false;
+    }
+
+    let mut names: Vec<&std::ffi::OsStr> = Vec::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::Normal(name) => names.push(name),
+            std::path::Component::CurDir => {}
+            _ => return false,
+        }
+    }
+    matches!(names.as_slice(), [first, _file] if *first == "flows")
 }
 
 /// Returns `true` when `filename` names a component documentation file.
@@ -470,6 +484,10 @@ mod tests {
             .filter(|entry| {
                 entry.file_type().is_file()
                     && entry.path().extension().is_some_and(|ext| ext == "hcl")
+                    && !entry
+                        .path()
+                        .strip_prefix(dir)
+                        .is_ok_and(|path| is_flow_source(&path.to_string_lossy()))
             })
             .map(|entry| Source {
                 filename: entry.path().to_string_lossy().into_owned(),
@@ -800,14 +818,19 @@ system "sys2" {
     }
 
     #[test]
-    fn is_flow_source_classifies_files_under_flows() {
+    fn is_flow_source_classifies_direct_flow_children_only() {
         assert!(is_flow_source("flows/mission-signal-check.hcl"));
-        assert!(is_flow_source(
-            "examples/drone/flows/mission-signal-check.hcl"
-        ));
+        assert!(is_flow_source("./flows/mission-signal-check.hcl"));
         assert!(!is_flow_source("flows.hcl"));
         assert!(!is_flow_source("main.hcl"));
         assert!(!is_flow_source("views/overview.hcl"));
+        assert!(!is_flow_source("views/flows/overview.hcl"));
+        assert!(!is_flow_source("flows/nested/mission.hcl"));
+        assert!(!is_flow_source("flows/mission.md"));
+        assert!(!is_flow_source(
+            "examples/drone/flows/mission-signal-check.hcl"
+        ));
+        assert!(!is_flow_source("/tmp/flows/project/main.hcl"));
         assert!(!is_flow_source("examples/drone/main.hcl"));
     }
 
