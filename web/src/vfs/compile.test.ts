@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryProjectStore } from "./vfsStore";
 import { openProjectFs, type ProjectFs } from "./fs";
-import { isProjectSource, readProjectSources } from "./compile";
+import { isFlowSource, isProjectSource, readProjectSources } from "./compile";
 import { populateProjectFiles } from "../ProjectState.svelte";
 
 let store: InMemoryProjectStore;
@@ -28,13 +28,37 @@ describe("readProjectSources", () => {
     ]);
   });
 
+  it("includes flows/ .hcl files in the project sources", async () => {
+    await fs.mkdir("flows", { recursive: true });
+    await fs.writeFile(
+      "flows/mission-signal-check.hcl",
+      'flow "mission-signal-check" {}',
+    );
+    await fs.writeFile("main.hcl", 'system "drone" {}');
+
+    const sources = await readProjectSources(fs);
+    expect(
+      sources.toSorted((a, b) => a.filename.localeCompare(b.filename)),
+    ).toEqual([
+      {
+        filename: "flows/mission-signal-check.hcl",
+        content: 'flow "mission-signal-check" {}',
+      },
+      { filename: "main.hcl", content: 'system "drone" {}' },
+    ]);
+  });
+
   it("ignores .hcl files that are not part of the project", async () => {
     await fs.mkdir("components");
     await fs.mkdir("nested/views", { recursive: true });
+    await fs.mkdir("nested/flows", { recursive: true });
     await fs.writeFile("components/imu.hcl", 'component "imu" {}');
     await fs.writeFile("system.hcl", 'system "old" {}');
     await fs.writeFile("nested/main.hcl", 'system "nested" {}');
     await fs.writeFile("nested/views/v.hcl", 'view "v" {}');
+    await fs.writeFile("nested/flows/f.hcl", 'flow "f" {}');
+    await fs.mkdir("flows", { recursive: true });
+    await fs.writeFile("flows/notes.md", "# not a flow");
     await fs.writeFile("main.hcl", 'system "drone" {}');
 
     expect(await readProjectSources(fs)).toEqual([
@@ -134,11 +158,13 @@ describe("readProjectSources", () => {
 });
 
 describe("isProjectSource", () => {
-  it("accepts the marker, views/ .hcl files and docs/ .md files", () => {
+  it("accepts the marker, views/ and flows/ .hcl files and docs/ .md files", () => {
     for (const path of [
       "main.hcl",
       "views/overview.hcl",
       "views/nested/overview.hcl",
+      "flows/mission-signal-check.hcl",
+      "flows/nested/flow.hcl",
       "docs/motor.md",
       "docs/sub/bar.md",
     ]) {
@@ -151,9 +177,12 @@ describe("isProjectSource", () => {
       "system.hcl",
       "project.hcl",
       "views.hcl",
+      "flows.hcl",
       "components/imu.hcl",
       "sub/main.hcl",
       "sub/views/v.hcl",
+      "sub/flows/f.hcl",
+      "flows/notes.md",
       "views/notes.md",
       "docs/motor.hcl",
       "README.md",
@@ -162,5 +191,17 @@ describe("isProjectSource", () => {
     ]) {
       expect(isProjectSource(path), path).toBe(false);
     }
+  });
+});
+
+describe("isFlowSource", () => {
+  it("matches only .hcl files directly under flows/", () => {
+    expect(isFlowSource("flows/mission-signal-check.hcl")).toBe(true);
+    expect(isFlowSource("flows/nested/flow.hcl")).toBe(true);
+    expect(isFlowSource("flows/notes.md")).toBe(false);
+    expect(isFlowSource("views/mission.hcl")).toBe(false);
+    expect(isFlowSource("sub/flows/f.hcl")).toBe(false);
+    expect(isFlowSource("flows.hcl")).toBe(false);
+    expect(isFlowSource("flows/../escape.hcl")).toBe(false);
   });
 });

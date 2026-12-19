@@ -20,8 +20,12 @@ import type { CompileResultJS } from "rhizome";
 import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectStore } from "./ProjectState.svelte";
-import { compile_system } from "./rhizome_wasm_wrapper";
-import { readProjectSources, type Source } from "./vfs/compile";
+import {
+  compile_system,
+  parse_flows,
+  type FlowDefinition,
+} from "./rhizome_wasm_wrapper";
+import { isFlowSource, readProjectSources, type Source } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
 
 export class ProjectModel {
@@ -71,6 +75,22 @@ export class ProjectModel {
       ? undefined
       : (this.model.to_js() as RawModelPayload),
   );
+
+  /** Parsed Flows discovered in `flows/*.hcl` project sources. A malformed
+   * flow file is skipped here until compiler Flow diagnostics land (0008);
+   * it must never hide the model or the other Flows. */
+  flows = $derived.by((): FlowDefinition[] => {
+    const flows: FlowDefinition[] = [];
+    for (const source of this.sources) {
+      if (!isFlowSource(source.filename)) continue;
+      try {
+        flows.push(...parse_flows(source.content));
+      } catch {
+        // Invalid flow HCL: leave it for the future diagnostics pass.
+      }
+    }
+    return flows;
+  });
 
   private openedFor: string | null = null;
 
