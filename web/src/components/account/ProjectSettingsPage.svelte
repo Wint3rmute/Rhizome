@@ -4,7 +4,16 @@
   import { resolve } from "$app/paths";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
-  import { getAccount } from "../../account/accountState.svelte";
+  import { getAccount, hasAccounts } from "../../account/accountState.svelte";
+  import { getCurrentProject } from "../../ProjectState.svelte";
+  import { projectPin } from "../../history/pin.svelte";
+  import { builtin } from "../../iconHelper";
+  import Icon from "../Icon.svelte";
+  import {
+    confirmDeleteProject,
+    exportProject,
+    promptRenameProject,
+  } from "../projectActions";
   import {
     ROLES,
     SharingClient,
@@ -36,6 +45,8 @@
     myHandle?: string | null;
     /** The caller's groups, the other transfer targets. Absent: read. */
     groups?: Group[] | null;
+    /** Show the sharing sections. Absent: only where accounts exist. */
+    sharing?: boolean;
   }
 
   let {
@@ -45,7 +56,20 @@
     members = null,
     myHandle = undefined,
     groups = null,
+    sharing = undefined,
   }: Props = $props();
+
+  // Sharing (visibility, members, moving) is database mode only; the general
+  // actions below work for every project, folder mode included.
+  let showSharing = $derived(sharing ?? hasAccounts());
+  // Management acts on the stored project, even when its HCL fails to compile.
+  let storedProject = $derived(getCurrentProject());
+  let general = $derived(
+    storedProject !== null && storedProject.id === projectId
+      ? storedProject
+      : null,
+  );
+  const downloadIcon = builtin("download");
 
   // svelte-ignore state_referenced_locally
   let current = $state<Project | null>(project);
@@ -54,7 +78,7 @@
   // svelte-ignore state_referenced_locally
   let myGroups = $state<Group[]>(groups ?? []);
   // svelte-ignore state_referenced_locally
-  let loading = $state(project === null);
+  let loading = $state(project === null && (sharing ?? hasAccounts()));
   let busy = $state(false);
 
   let handle = $derived(
@@ -100,7 +124,7 @@
   }
 
   $effect(() => {
-    if (project === null) void load();
+    if (project === null && showSharing) void load();
   });
 
   async function run(action: string, step: () => Promise<void>) {
@@ -191,7 +215,40 @@
     <h1 class="text-2xl font-semibold text-base-content">Project settings</h1>
     <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
   </div>
-  {#if loading}
+  <section class="space-y-3" data-testid="general-settings">
+    <h2 class="text-lg font-semibold">General</h2>
+    <div class="flex flex-wrap gap-2">
+      {#if general && canManage(general) && !projectPin.pin}
+        <button
+          class="btn btn-outline btn-sm"
+          onclick={() => promptRenameProject(general)}
+        >
+          <Icon icon={builtin("pencil")} class="size-4" />
+          Rename project
+        </button>
+      {/if}
+      <button
+        class="btn btn-outline btn-sm"
+        title="Download all project files as a zip"
+        onclick={() => exportProject(projectId)}
+      >
+        <Icon icon={downloadIcon} class="size-4" />
+        Export project as zip
+      </button>
+      {#if general && canManage(general) && !projectPin.pin}
+        <button
+          class="btn btn-outline btn-error btn-sm"
+          onclick={() => confirmDeleteProject(general)}
+        >
+          <Icon icon={builtin("trash")} class="size-4" />
+          Delete project
+        </button>
+      {/if}
+    </div>
+  </section>
+  {#if !showSharing}
+    <!-- Folder mode: nobody to share with. -->
+  {:else if loading}
     <p class="text-base-content/60">Loading…</p>
   {:else if current === null}
     <div role="alert" class="alert">This project could not be loaded.</div>

@@ -76,11 +76,12 @@ test("a private project opens only to its members and admins, and follows a rena
     grace.getByTestId("lock-badge").getByRole("button", { name: "View only" }),
   ).toBeVisible();
 
+  await grace.goto("/projects/ada/drone/settings");
   await expect(
     grace.getByRole("button", { name: /^(Rename|Delete) project$/ }),
   ).toHaveCount(0);
   // Ada renames it: the old address leads to the new one.
-  await page.goto("/projects/ada/drone/overview");
+  await page.goto("/projects/ada/drone/settings");
   await page.getByRole("button", { name: "Rename project" }).click();
   await answerAppDialog(page, "Quad");
   await expect(page).toHaveURL(/\/projects\/ada\/quad\/overview$/);
@@ -214,6 +215,7 @@ test("an admin has owner options on another user's private project", async ({
   await expect(
     page.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
   ).toBeVisible();
+  await page.goto(`/projects/${id}/settings`);
   await expect(
     page.getByRole("button", { name: "Rename project" }),
   ).toBeVisible();
@@ -227,7 +229,7 @@ test("an admin has owner options on another user's private project", async ({
   await trash.getByRole("button", { name: "Restore" }).click();
   await expect(trash).toBeHidden();
 
-  await page.goto(`/projects/${id}/overview`);
+  await page.goto(`/projects/${id}/settings`);
   await page.getByRole("button", { name: "Delete project" }).click();
   await answerAppDialog(page);
   await expect(page).toHaveURL(/\/projects$/);

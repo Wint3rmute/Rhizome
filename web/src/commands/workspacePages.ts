@@ -102,10 +102,3 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
       resolve("/projects/[namespace]/[project]/settings", projectParams(id)),
   },
 ];
-
-// Sharing settings are only available for database projects.
-export function workspacePages(accounts: boolean): readonly WorkspacePage[] {
-  return accounts
-    ? WORKSPACE_PAGES
-    : WORKSPACE_PAGES.filter((page) => page.id !== "settings");
-}

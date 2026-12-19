@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
-// "Export project as zip" at the bottom of the Overview page downloads every project file as a zip whose
+// "Export project as zip" on the project's Settings page downloads every project file as a zip whose
 // single top-level folder is the project's slug, so it unpacks straight into
 // the repository's `examples/<name>/`.
 
@@ -20,13 +20,13 @@ function zipEntryNames(bytes: Buffer): string[] {
   return names;
 }
 
-test("Export on the Overview page downloads the project as a zip", async ({
+test("Export on the Settings page downloads the project as a zip", async ({
   page,
 }) => {
   const id = await createFromExample(page, /homelab/i, "e2e-export");
   // A visitor's projects live in their guest account's namespace.
   expect(id).toMatch(/^guest-[0-9a-f]{8}\/e2e-export$/);
-  await page.goto(`/projects/${id}/overview`);
+  await page.goto(`/projects/${id}/settings`);
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export project as zip" }).click();
