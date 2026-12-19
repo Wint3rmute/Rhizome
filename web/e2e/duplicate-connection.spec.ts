@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { confirmNewConnection, createNewProject, storedFiles } from "./helpers";
+import {
+  createNewProject,
+  openSeededConnections,
+  storedFiles,
+} from "./helpers";
 
 // Two connections with the same name: the dialog must refuse the second one
 // with a message instead of letting it through (or worse, replacing the
@@ -11,41 +15,14 @@ test("a duplicate connection name is refused in the dialog", async ({
 }) => {
   const id = await createNewProject(page, "E2E duplicate connection");
 
-  // Three components on the default view: the creation modal places each
-  // one, so all three are drawn and connectable without touching the tree.
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const canvasBox = await page.getByTestId("diagram-canvas").boundingBox();
-  if (!canvasBox) throw new Error("no canvas box");
-  // Clicking empty canvas clears the selection — and creating with a node
-  // selected would parent the new component under it instead of placing a
-  // flat sibling. The corner is safely away from the viewport-center spawn.
-  // Bottom-left: toasts stack at the top right (the "Created definition"
-  // one lingers for 5s), so a click down here stays clear of them.
-  const emptySpot = {
-    x: canvasBox.x + 60,
-    y: canvasBox.y + canvasBox.height - 60,
-  };
-  for (const name of ["conn-a", "conn-b", "conn-c"]) {
-    await page.mouse.click(emptySpot.x, emptySpot.y);
-    await page.getByRole("button", { name: "+ Component" }).click();
-    const modal = page.getByTestId("create-component-modal");
-    await expect(modal).toBeVisible();
-    await modal.locator("#new-comp-name").fill(name);
-    await modal.getByRole("button", { name: "Create definition" }).click();
-    await expect(modal).toBeHidden();
-    // The server build creates asynchronously and selects the new node when
-    // it lands. Wait for it: one landing during the nudges below steals the
-    // selection, so the arrow presses meant for one node move another and
-    // the nodes end up stacked, sending the connection drags to the wrong
-    // target.
-    await expect(
-      page
-        .getByTestId("diagram-canvas")
-        .getByText(name, { exact: true })
-        .first(),
-    ).toBeVisible();
-  }
+  // Three placed components and a first connection, seeded: the drag below
+  // is what the test is about.
+  await openSeededConnections(
+    page,
+    id,
+    ["conn-a", "conn-b", "conn-c"],
+    [{ name: "test-connection", from: "conn-a", to: "conn-b" }],
+  );
 
   const canvas = page.getByTestId("diagram-canvas");
 
@@ -65,18 +42,6 @@ test("a duplicate connection name is refused in the dialog", async ({
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   }
 
-  // Fresh components stack on the same spot: select each via its tree row
-  // and nudge it aside with the arrow keys.
-  const nudges = ["ArrowRight", "ArrowDown", "ArrowLeft"];
-  let nudge = 0;
-  for (const name of ["conn-a", "conn-b", "conn-c"]) {
-    await treeRow(name).click();
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press(nudges[nudge % nudges.length]!);
-    }
-    nudge++;
-  }
-
   async function dragConnect(from: string, to: string): Promise<void> {
     // Side handles render on the selected node only: selecting via the
     // tree row makes them the only handles on the canvas.
@@ -94,19 +59,6 @@ test("a duplicate connection name is refused in the dialog", async ({
     await page.mouse.move(end.x, end.y, { steps: 8 });
     await page.mouse.up();
   }
-
-  await dragConnect("conn-a", "conn-b");
-  await confirmNewConnection(page, "test-connection");
-  await expect
-    .poll(
-      async () => {
-        const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
-        return model.includes('connection "test-connection"');
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(true);
 
   // The same name for a second connection: refused with a message naming
   // the clash, Create stays disabled, and the model keeps exactly the first

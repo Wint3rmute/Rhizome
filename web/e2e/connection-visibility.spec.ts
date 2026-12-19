@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import {
-  confirmNewConnection,
   createNewProject,
+  openSeededConnections,
   storedFiles,
   viewFile,
 } from "./helpers";
@@ -15,107 +15,17 @@ test("hiding a connection removes it from the canvas and survives reload", async
 }) => {
   const id = await createNewProject(page, "E2E connection visibility");
 
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const canvasBox = await page.getByTestId("diagram-canvas").boundingBox();
-  if (!canvasBox) throw new Error("no canvas box");
-  // Bottom-left: toasts stack at the top right (the "Created definition"
-  // one lingers for 5s), so a click down here stays clear of them.
-  const emptySpot = {
-    x: canvasBox.x + 60,
-    y: canvasBox.y + canvasBox.height - 60,
-  };
-  for (const name of ["vis-a", "vis-b", "vis-c"]) {
-    await page.mouse.click(emptySpot.x, emptySpot.y);
-    await page.getByRole("button", { name: "+ Component" }).click();
-    const modal = page.getByTestId("create-component-modal");
-    await expect(modal).toBeVisible();
-    await modal.locator("#new-comp-name").fill(name);
-    await modal.getByRole("button", { name: "Create definition" }).click();
-    await expect(modal).toBeHidden();
-    // The server build creates asynchronously and selects the new node when
-    // it lands. Wait for it, or the next iteration's click on empty canvas
-    // deselects too early and the next component nests inside this one
-    // (a delegation connection, which ignores the hidden flag).
-    await expect(
-      page
-        .getByTestId("diagram-canvas")
-        .getByText(name, { exact: true })
-        .first(),
-    ).toBeVisible();
-  }
+  await openSeededConnections(
+    page,
+    id,
+    ["vis-a", "vis-b", "vis-c"],
+    [
+      { name: "link-ab", from: "vis-a", to: "vis-b" },
+      { name: "link-bc", from: "vis-c", to: "vis-b" },
+    ],
+  );
 
   const canvas = page.getByTestId("diagram-canvas");
-  const treeRow = (name: string) =>
-    page
-      .getByTestId("modeling-pane-right")
-      .getByRole("button", { name, exact: true });
-
-  async function nodeCenter(name: string): Promise<{ x: number; y: number }> {
-    const box = await canvas
-      .getByText(name, { exact: true })
-      .first()
-      .boundingBox();
-    if (!box) throw new Error(`no box for ${name}`);
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  }
-
-  const nudges = ["ArrowRight", "ArrowDown", "ArrowLeft"];
-  let nudge = 0;
-  for (const name of ["vis-a", "vis-b", "vis-c"]) {
-    await treeRow(name).click();
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press(nudges[nudge % nudges.length]!);
-    }
-    nudge++;
-  }
-
-  async function dragConnect(
-    from: string,
-    to: string,
-    name: string,
-  ): Promise<void> {
-    await treeRow(from).click();
-    const handle = canvas.getByTestId("diagram-side-handle").first();
-    await expect(handle).toBeVisible();
-    const handleBox = await handle.boundingBox();
-    if (!handleBox) throw new Error(`no handle box for ${from}`);
-    const end = await nodeCenter(to);
-    await page.mouse.move(
-      handleBox.x + handleBox.width / 2,
-      handleBox.y + handleBox.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 8 });
-    await page.mouse.up();
-    await confirmNewConnection(page, name);
-  }
-
-  await dragConnect("vis-a", "vis-b", "link-ab");
-  await expect
-    .poll(
-      async () => {
-        const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
-        return model.includes('connection "link-ab"');
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(true);
-  // Both connections land on vis-b (the down-nudged node): drops on it hit
-  // the canvas, while drops near the top edge can land under the floating
-  // toolbar and never start the gesture.
-  await dragConnect("vis-c", "vis-b", "link-bc");
-  await expect
-    .poll(
-      async () => {
-        const files = await storedFiles(page);
-        const model = files["main.hcl"] ?? files["main.hcl"] ?? "";
-        return model.includes('connection "link-bc"');
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(true);
 
   // Both connections are drawn and listed, checked.
   await expect(canvas.getByTestId("diagram-edge")).toHaveCount(2);
@@ -214,72 +124,13 @@ test("Delete on a selected connection hides it instead of removing it", async ({
 }) => {
   const id = await createNewProject(page, "E2E connection delete hides");
 
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const canvasBox = await page.getByTestId("diagram-canvas").boundingBox();
-  if (!canvasBox) throw new Error("no canvas box");
-  // Bottom-left: toasts stack at the top right (the "Created definition"
-  // one lingers for 5s), so a click down here stays clear of them.
-  const emptySpot = {
-    x: canvasBox.x + 60,
-    y: canvasBox.y + canvasBox.height - 60,
-  };
-  for (const name of ["hide-a", "hide-b"]) {
-    await page.mouse.click(emptySpot.x, emptySpot.y);
-    await page.getByRole("button", { name: "+ Component" }).click();
-    const modal = page.getByTestId("create-component-modal");
-    await expect(modal).toBeVisible();
-    await modal.locator("#new-comp-name").fill(name);
-    await modal.getByRole("button", { name: "Create definition" }).click();
-    await expect(modal).toBeHidden();
-    // The server build creates asynchronously and selects the new node when
-    // it lands. Wait for it, or the next iteration's click on empty canvas
-    // deselects too early and the next component nests inside this one
-    // (a delegation connection, which ignores the hidden flag).
-    await expect(
-      page
-        .getByTestId("diagram-canvas")
-        .getByText(name, { exact: true })
-        .first(),
-    ).toBeVisible();
-  }
-
-  const canvas = page.getByTestId("diagram-canvas");
-  const treeRow = (name: string) =>
-    page
-      .getByTestId("modeling-pane-right")
-      .getByRole("button", { name, exact: true });
-
-  async function nodeCenter(name: string): Promise<{ x: number; y: number }> {
-    const box = await canvas
-      .getByText(name, { exact: true })
-      .first()
-      .boundingBox();
-    if (!box) throw new Error(`no box for ${name}`);
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  }
-
-  // Spread the two components apart so the drag-connect drop lands cleanly.
-  await treeRow("hide-a").click();
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
-  await treeRow("hide-b").click();
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
-
-  await treeRow("hide-a").click();
-  const handle = canvas.getByTestId("diagram-side-handle").first();
-  await expect(handle).toBeVisible();
-  const handleBox = await handle.boundingBox();
-  if (!handleBox) throw new Error("no handle box");
-  const end = await nodeCenter("hide-b");
-  await page.mouse.move(
-    handleBox.x + handleBox.width / 2,
-    handleBox.y + handleBox.height / 2,
+  await openSeededConnections(
+    page,
+    id,
+    ["hide-a", "hide-b"],
+    [{ name: "link-hide", from: "hide-a", to: "hide-b" }],
   );
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  await page.mouse.up();
-  await confirmNewConnection(page, "link-hide");
-
+  const canvas = page.getByTestId("diagram-canvas");
   const row = page.getByTestId("connection-row-link-hide");
   await expect(row).toBeVisible();
   await expect(canvas.getByTestId("diagram-edge")).toHaveCount(1);

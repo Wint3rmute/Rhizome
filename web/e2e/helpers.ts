@@ -311,3 +311,57 @@ export async function seedView(
 ): Promise<void> {
   await seedFile(page, projectId, `views/${name}`, content);
 }
+
+/**
+ * Opens the Modeling view of project `id` (from `createNewProject`) whose
+ * model already holds the given instances and connections, every instance
+ * placed. A faster stand-in for creating components and drag-connecting them
+ * through the UI, for specs about what happens to existing connections. Each
+ * connection runs from `<from>/out` to `<to>/in`.
+ */
+export async function openSeededConnections(
+  page: Page,
+  id: string,
+  instances: string[],
+  connections: { name: string; from: string; to: string }[],
+): Promise<void> {
+  const model = [
+    'component "box" {',
+    "  leaf = true",
+    '  port "out" {}',
+    '  port "in" {}',
+    "}",
+    "",
+    'system "home" {',
+    ...instances.map((name) => `  instance "${name}" { source = "box" }`),
+    ...connections.flatMap((c) => [
+      "",
+      `  connection "${c.name}" {`,
+      `    from = "${c.from}/out"`,
+      `    to   = "${c.to}/in"`,
+      "  }",
+    ]),
+    "}",
+    "",
+  ].join("\n");
+  await replaceModel(page, model);
+  await seedView(page, id, "main.hcl", 'view "main" {\n  system = "home"\n}\n');
+  await page.goto(`/projects/${id}/modeling/main.hcl`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  const tree = page.getByTestId("modeling-pane-right");
+  for (const name of instances) {
+    await tree
+      .locator("li")
+      .filter({ has: page.getByRole("button", { name, exact: true }) })
+      .last()
+      .getByRole("checkbox")
+      .first()
+      .check();
+  }
+  // Spread the nodes so edges and their labels do not sit on top of them.
+  for (const [i, name] of instances.entries()) {
+    await tree.getByRole("button", { name, exact: true }).click();
+    const key = i % 2 === 0 ? "ArrowLeft" : "ArrowRight";
+    for (let n = 0; n < 12; n++) await page.keyboard.press(key);
+  }
+}

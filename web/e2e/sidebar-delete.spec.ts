@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "./fixtures";
 import {
-  confirmNewConnection,
   createNewProject,
+  openSeededConnections,
   replaceModel,
   storedFiles,
   answerAppDialog,
@@ -77,83 +77,18 @@ test("trash on a component row removes the instance from the model after confirm
     .toBe(false);
 });
 
-// Creates two components, spreads them apart, and drag-connects them with a
-// connection named `label`. Returns the connection's sidebar row.
-async function linkTwoComponents(
-  page: Page,
-  [from, to]: [string, string],
-  label: string,
-) {
-  const canvas = page.getByTestId("diagram-canvas");
-  const canvasBox = await canvas.boundingBox();
-  if (!canvasBox) throw new Error("no canvas box");
-  // Bottom-left: toasts stack at the top right (the "Created definition"
-  // one lingers for 5s), so a click down here stays clear of them.
-  const emptySpot = {
-    x: canvasBox.x + 60,
-    y: canvasBox.y + canvasBox.height - 60,
-  };
-  for (const name of [from, to]) {
-    await page.mouse.click(emptySpot.x, emptySpot.y);
-    await createComponent(page, name);
-  }
-
-  const tree = page.getByTestId("modeling-pane-right");
-  const treeRow = (name: string) =>
-    tree.getByRole("button", { name, exact: true });
-
-  async function nodeCenter(name: string): Promise<{ x: number; y: number }> {
-    const box = await canvas
-      .getByText(name, { exact: true })
-      .first()
-      .boundingBox();
-    if (!box) throw new Error(`no box for ${name}`);
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  }
-
-  // Spread the two nodes apart so the drag-connect drop lands cleanly.
-  await treeRow(from).click();
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
-  await treeRow(to).click();
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
-
-  await treeRow(from).click();
-  const handle = canvas.getByTestId("diagram-side-handle").first();
-  await expect(handle).toBeVisible();
-  const handleBox = await handle.boundingBox();
-  if (!handleBox) throw new Error("no handle box");
-  const end = await nodeCenter(to);
-  await page.mouse.move(
-    handleBox.x + handleBox.width / 2,
-    handleBox.y + handleBox.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  await page.mouse.up();
-  await confirmNewConnection(page, label);
-
-  const row = page.getByTestId(`connection-row-${label}`);
-  await expect(row).toBeVisible();
-  await expect
-    .poll(
-      async () => (await modelText(page)).includes(`connection "${label}"`),
-      {
-        timeout: 10_000,
-      },
-    )
-    .toBe(true);
-  return row;
-}
-
 test("trash on a connection row removes the connection from the model after confirm", async ({
   page,
 }) => {
-  await openModeling(page, "E2E sidebar delete connection");
-  const row = await linkTwoComponents(
+  const id = await createNewProject(page, "E2E sidebar delete connection");
+  await openSeededConnections(
     page,
+    id,
     ["trash-b", "trash-c"],
-    "link-trash",
+    [{ name: "link-trash", from: "trash-b", to: "trash-c" }],
   );
+  const row = page.getByTestId("connection-row-link-trash");
+  await expect(row).toBeVisible();
 
   // Cancel: the connection stays.
   await row.hover();
@@ -188,8 +123,16 @@ test("trash on a connection row removes the connection from the model after conf
 test("deleting a component that has a connection removes both, without a refusal", async ({
   page,
 }) => {
-  await openModeling(page, "E2E sidebar delete linked component");
-  await linkTwoComponents(page, ["trash-d", "trash-e"], "link-de");
+  const id = await createNewProject(
+    page,
+    "E2E sidebar delete linked component",
+  );
+  await openSeededConnections(
+    page,
+    id,
+    ["trash-d", "trash-e"],
+    [{ name: "link-de", from: "trash-d", to: "trash-e" }],
+  );
 
   const tree = page.getByTestId("modeling-pane-right");
   // The component's own row (not its whole <li>, which also holds its
