@@ -106,7 +106,13 @@
       height: viewportHeight,
     });
     untrack(() => {
-      stage.show(current, fit, { transition: false, moveCamera: true });
+      // Glide with the same transition the view switches use (it cuts
+      // under reduced motion or a zero transition time).
+      stage.show(current, fit, {
+        transition: true,
+        moveCamera: true,
+        fromCamera: untrack(() => stage.camera),
+      });
     });
   }
 
