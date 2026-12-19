@@ -20,6 +20,7 @@
     type CinematicOptions,
   } from "./cinematic";
   import type { DiagramNode, DiagramScene } from "./scene";
+  import type { Box } from "./geometry";
   import { createDiagramTransition } from "./transition.svelte";
   import {
     buildGraduatedGridPatterns,
@@ -38,6 +39,7 @@
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
     overlay,
+    focus,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -64,7 +66,28 @@
     /** SVG drawn over the diagram inside the same camera (thread pins),
      * given the scene on screen. */
     overlay?: Snippet<[DiagramScene, ViewOverlay]> | undefined;
+    /**
+     * What the camera should frame, for a host that points at part of the
+     * view (Flow playback): `null` frames the whole scene. Set, it also
+     * reframes within one view, but only when the target is not already in
+     * sight, so moving between targets that fit keeps the camera still.
+     * Omitted (every other host), a view is framed once, on arrival.
+     */
+    focus?: Box | null | undefined;
   } = $props();
+
+  /** Whether `box` lies wholly inside what the camera shows. */
+  function inSight(box: Box): boolean {
+    const { x, y, zoom } = stage.camera;
+    const width = viewportWidth / zoom;
+    const height = viewportHeight / zoom;
+    return (
+      box.x >= x &&
+      box.y >= y &&
+      box.x + box.width <= x + width &&
+      box.y + box.height <= y + height
+    );
+  }
 
   const gridPatterns = buildGraduatedGridPatterns(
     GRID_GRADUATIONS,
@@ -113,20 +136,29 @@
     // — and mark the key as presented — so the real first present later
     // wouldn't move the camera. Wait for the first meaningful scene instead.
     if (scene.nodes.length === 0 && scene.notes.length === 0) return;
-    const bounds = sceneBounds(scene);
+    const bounds = focus ?? sceneBounds(scene);
     const fit = bounds
       ? fitCamera(bounds, { width: viewportWidth, height: viewportHeight })
       : null;
+    // Read here so a scene that changed mid-tween is shown once it settles
+    // (the tween itself ends on the scene it started towards).
+    const settling = stage.settling;
     // show() writes the stage. Don't let that write resubscribe this effect.
     // A scene update for the view already on screen must not cancel a tween
     // that started because the key changed.
     untrack(() => {
-      if (stage.settling && presentedKey === viewKey) return;
+      if (settling && presentedKey === viewKey) return;
       const switching = presentedKey !== null && presentedKey !== viewKey;
+      const reframe =
+        focus !== undefined &&
+        !switching &&
+        presentedKey !== null &&
+        bounds !== null &&
+        !inSight(bounds);
       stage.show(scene, fit, {
         viewKey,
         transition: switching,
-        moveCamera: presentedKey === null || switching,
+        moveCamera: presentedKey === null || switching || reframe,
       });
       presentedKey = viewKey;
     });

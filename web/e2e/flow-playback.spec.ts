@@ -1,0 +1,185 @@
+import { expect, test, type Page } from "./fixtures";
+import { createFromExample, seedFile, storedFiles } from "./helpers";
+
+// Read-only Flow playback (proposal 0008, step 3): the drone's
+// mission-signal-check Flow walks the mission, quadcopter, flight-controller
+// and ground-control views and back, a second Flow exercises a projected
+// route and a missing target, step links open by label, and nothing the
+// reader does writes a view.
+
+const PROJECTED_FLOW = `flow "projected-check" {
+  full_name = "Projected control link"
+
+  step "projected" {
+    full_name   = "One route between drone and ground station"
+    view        = "mission-projected"
+    description = "The control link drawn between the **visible** ancestors."
+
+    highlight {
+      connections = ["mission/drone-control", "mission/no-such-link"]
+    }
+  }
+}
+`;
+
+/** The connections the current step emphasizes, by label. */
+function highlightedEdges(page: Page) {
+  return page
+    .getByTestId("diagram-edge")
+    .filter({ has: page.locator('path[stroke="var(--accent)"]') });
+}
+
+async function expectStep(
+  page: Page,
+  step: { n: number; title: string; view: string; edges: string[] },
+): Promise<void> {
+  const panel = page.getByTestId("flow-step-panel");
+  await expect(panel.getByTestId("flow-step-count")).toHaveText(
+    `Step ${String(step.n)} of 6`,
+  );
+  await expect(panel.getByTestId("flow-step-title")).toHaveText(step.title);
+  await expect(panel.getByTestId("flow-step-view")).toHaveText(
+    `View: ${step.view}`,
+  );
+  const edges = highlightedEdges(page);
+  await expect(edges).toHaveCount(step.edges.length);
+  for (const label of step.edges) {
+    await expect(edges.filter({ hasText: label })).toHaveCount(1);
+  }
+  await expect(panel.getByTestId("flow-missing-targets")).toHaveCount(0);
+}
+
+function views(files: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(files).filter(([path]) => path.startsWith("views/")),
+  );
+}
+
+test("plays the drone Flow without touching its views", async ({ page }) => {
+  const id = await createFromExample(page, /Quadcopter Drone/, "E2E flows");
+  await seedFile(page, id, "flows/projected-check.hcl", PROJECTED_FLOW);
+  const before = views(await storedFiles(page));
+  expect(Object.keys(before)).toContain("views/mission-projected.hcl");
+
+  // The Flows page lists each Flow with its steps.
+  await page.goto(`/projects/${id}/flows`);
+  const card = page.getByRole("region", { name: "Drone mission signal check" });
+  await expect(card.getByRole("link")).toHaveCount(7);
+  await card.getByRole("link", { name: "Play", exact: true }).click();
+  await expect(page).toHaveURL(/\/flows\/mission-signal-check\/overview$/);
+
+  const panel = page.getByTestId("flow-step-panel");
+  await expectStep(page, {
+    n: 1,
+    title: "Drone and ground station",
+    view: "mission",
+    edges: [],
+  });
+  await expect(panel.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+  // The controls sit above the step text, so they never move with it.
+  const next = panel.getByRole("button", { name: "Next" });
+  const firstNext = await next.boundingBox();
+  await next.click();
+  await expectStep(page, {
+    n: 2,
+    title: "The operator sends a control command",
+    view: "mission",
+    edges: ["drone-control"],
+  });
+
+  // Arrow keys step too, when focus is outside a text field.
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/\/receiver-control$/);
+  await expectStep(page, {
+    n: 3,
+    title: "The receiver commands the flight controller",
+    view: "quadcopter",
+    edges: ["rc-link"],
+  });
+
+  await page.keyboard.press("ArrowRight");
+  await expectStep(page, {
+    n: 4,
+    title: "The flight controller drives the ESC",
+    view: "quadcopter",
+    edges: ["motor-control"],
+  });
+
+  await panel.getByRole("button", { name: "Next" }).click();
+  await expectStep(page, {
+    n: 5,
+    title: "The MCU reads the sensors",
+    view: "flight-controller",
+    edges: ["spi-imu", "i2c-baro"],
+  });
+  // The step's Markdown renders.
+  await expect(panel.locator("strong", { hasText: "IMU" })).toBeVisible();
+  expect(await next.boundingBox()).toEqual(firstNext);
+
+  await panel.getByRole("button", { name: "Next" }).click();
+  await expectStep(page, {
+    n: 6,
+    title: "The ground station displays video",
+    view: "ground-control",
+    edges: ["video-downlink"],
+  });
+  await expect(panel.getByRole("button", { name: "Finish" })).toBeVisible();
+
+  // And back: one step with the keyboard, then All steps to the start.
+  await page.keyboard.press("ArrowLeft");
+  await expectStep(page, {
+    n: 5,
+    title: "The MCU reads the sensors",
+    view: "flight-controller",
+    edges: ["spi-imu", "i2c-baro"],
+  });
+  await panel.getByRole("button", { name: "All steps" }).click();
+  await panel.getByRole("link", { name: /Drone and ground station/ }).click();
+  await expectStep(page, {
+    n: 1,
+    title: "Drone and ground station",
+    view: "mission",
+    edges: [],
+  });
+
+  // Exit returns to where the Flow was opened.
+  await panel.getByRole("button", { name: "Exit" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
+
+  // A step link opens that step directly.
+  await page.goto(`/projects/${id}/flows/mission-signal-check/sensor-input`);
+  await expectStep(page, {
+    n: 5,
+    title: "The MCU reads the sensors",
+    view: "flight-controller",
+    edges: ["spi-imu", "i2c-baro"],
+  });
+
+  // A deleted step offers the Flow's steps instead.
+  await page.goto(`/projects/${id}/flows/mission-signal-check/gone`);
+  const missingStep = page.getByTestId("flow-step-missing");
+  await expect(missingStep).toContainText("no step “gone”");
+  await missingStep
+    .getByRole("link", { name: /The ground station displays video/ })
+    .click();
+  await expect(page).toHaveURL(/\/video-output$/);
+
+  // A projected route is highlighted between the visible ancestors, and a
+  // missing target is reported without blocking the step.
+  await page.goto(`/projects/${id}/flows/projected-check/projected`);
+  await expect(panel.getByTestId("flow-step-view")).toHaveText(
+    "View: mission-projected",
+  );
+  await expect(highlightedEdges(page)).toHaveCount(1);
+  await expect(highlightedEdges(page)).toContainText("drone-control");
+  const missing = panel.getByTestId("flow-missing-targets");
+  await expect(missing.locator("li")).toHaveCount(1);
+  await expect(missing).toContainText(
+    "mission/no-such-link does not exist in this view's system",
+  );
+  await expect(panel.getByRole("button", { name: "Finish" })).toBeVisible();
+
+  // Playback never writes a view.
+  expect(views(await storedFiles(page))).toEqual(before);
+});
