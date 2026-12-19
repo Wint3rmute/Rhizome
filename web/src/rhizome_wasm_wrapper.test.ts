@@ -7,8 +7,10 @@ import {
   compile_system,
   get_empty_project,
   get_example_projects,
+  parse_flows,
   parse_views,
   serialize_model,
+  serialize_flows,
   serialize_views,
   WARNING_LEVELS,
   type WarningLevel,
@@ -100,6 +102,47 @@ system "quad" {
 
     const views2 = parse_views(serialized);
     expect(views2).toEqual(views);
+  });
+
+  it("parses and round-trips ordered Flow HCL", () => {
+    const hcl = `flow "mission-signal-check" {
+  description = "Follow control and sensor links."
+
+  step "overview" {
+    view = "mission"
+  }
+
+  step "sensor-input" {
+    view = "flight-controller"
+    description = <<-MD
+      The MCU reads the **IMU**.
+    MD
+    highlight {
+      instances = ["quadcopter/drone/flight-controller/mcu"]
+      connections = ["quadcopter/drone/flight-controller/spi-imu"]
+    }
+  }
+}`;
+
+    const flows = parse_flows(hcl);
+    expect(flows).toHaveLength(1);
+    expect(flows[0]?.label).toBe("mission-signal-check");
+    expect(flows[0]?.steps?.map((step) => step.label)).toEqual([
+      "overview",
+      "sensor-input",
+    ]);
+    expect(flows[0]?.steps?.[1]?.highlight?.connections).toEqual([
+      "quadcopter/drone/flight-controller/spi-imu",
+    ]);
+
+    const serialized = serialize_flows(flows);
+    expect(parse_flows(serialized)).toEqual(flows);
+
+    const result = compile_system([
+      { filename: "main.hcl", content: 'system "mission" {}' },
+      { filename: "flows/mission-signal-check.hcl", content: hcl },
+    ]);
+    expect(result.flows()).toEqual(flows);
   });
 
   it("exposes the rhizome-core empty-project seed layout", () => {
@@ -353,6 +396,16 @@ system "demo" {
     expect(apollo).toBeDefined();
     expect(apollo?.name).toBe("Apollo 11 Mission Stack");
     expect(apollo?.files.length).toBeGreaterThanOrEqual(1);
+
+    const drone = examples.find((e) => e.id === "drone");
+    expect(
+      drone?.files.some(
+        (file) => file.path === "flows/mission-signal-check.hcl",
+      ),
+    ).toBe(true);
+    expect(
+      drone?.files.some((file) => file.path === "views/mission-projected.hcl"),
+    ).toBe(true);
   });
 
   describe("warning levels", () => {

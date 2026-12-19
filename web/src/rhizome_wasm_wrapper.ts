@@ -5,8 +5,10 @@ import {
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
+  parse_flows as wasm_parse_flows,
   parse_views as wasm_parse_views,
   serialize_model as wasm_serialize_model,
+  serialize_flows as wasm_serialize_flows,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
 import type { ModelAction } from "./actionLog";
@@ -61,6 +63,26 @@ export interface ViewDefinition {
   nodes?: NodeLayout[];
   connections?: ConnectionLayout[];
   annotations?: Annotation[];
+}
+
+export interface FlowHighlight {
+  instances?: string[];
+  connections?: string[];
+}
+
+export interface FlowStep {
+  label: string;
+  full_name?: string;
+  view: string;
+  description?: string;
+  highlight?: FlowHighlight;
+}
+
+export interface FlowDefinition {
+  label: string;
+  full_name?: string;
+  description?: string;
+  steps?: FlowStep[];
 }
 
 /**
@@ -151,6 +173,14 @@ export function serialize_views(views: ViewDefinition[]): string {
 
 export function parse_views(hcl: string): ViewDefinition[] {
   return wasm_parse_views(hcl) as ViewDefinition[];
+}
+
+export function serialize_flows(flows: FlowDefinition[]): string {
+  return wasm_serialize_flows(flows);
+}
+
+export function parse_flows(hcl: string): FlowDefinition[] {
+  return wasm_parse_flows(hcl) as FlowDefinition[];
 }
 
 /** Applies a rename's view effects to one view file: bindings, `node` keys,

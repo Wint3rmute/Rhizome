@@ -14,6 +14,27 @@ beforeEach(async () => {
 });
 
 describe("readProjectSources", () => {
+  it("includes Flow files under flows/", async () => {
+    await fs.mkdir("flows");
+    await fs.writeFile(
+      "flows/demo.hcl",
+      'flow "demo" { step "start" { view = "main" } }',
+    );
+    await fs.writeFile("main.hcl", 'system "drone" {}');
+
+    expect(
+      (await readProjectSources(fs)).toSorted((a, b) =>
+        a.filename.localeCompare(b.filename),
+      ),
+    ).toEqual([
+      {
+        filename: "flows/demo.hcl",
+        content: 'flow "demo" { step "start" { view = "main" } }',
+      },
+      { filename: "main.hcl", content: 'system "drone" {}' },
+    ]);
+  });
+
   it("reads main.hcl and views/ files with their path as filename", async () => {
     await fs.mkdir("views");
     await fs.writeFile("views/overview.hcl", 'view "overview" {}');
@@ -134,11 +155,13 @@ describe("readProjectSources", () => {
 });
 
 describe("isProjectSource", () => {
-  it("accepts the marker, views/ .hcl files and docs/ .md files", () => {
+  it("accepts the marker, views/ and flows/ .hcl files and docs/ .md files", () => {
     for (const path of [
       "main.hcl",
       "views/overview.hcl",
       "views/nested/overview.hcl",
+      "flows/mission.hcl",
+      "flows/nested/mission.hcl",
       "docs/motor.md",
       "docs/sub/bar.md",
     ]) {

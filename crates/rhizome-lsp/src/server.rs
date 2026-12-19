@@ -180,6 +180,7 @@ impl Server {
         let result = if sources.is_empty() {
             rhizome_core::CompileResult {
                 model: None,
+                flows: Vec::new(),
                 diagnostics: Vec::new(),
             }
         } else {

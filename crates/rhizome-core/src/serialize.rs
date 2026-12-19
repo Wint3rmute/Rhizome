@@ -18,9 +18,9 @@ use std::fmt::Write as _;
 
 use crate::model::{
     Annotation, BorderStyle, Component, ComponentKind, ComponentParent, Connection,
-    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FontSize, Message, Model,
-    NodeLayout, Port, PortLayout, Project, Protocol, SourceLine, System, ViewDefinition,
-    ViewFilterDefinition,
+    ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FlowDefinition, FlowHighlight,
+    FlowStep, FontSize, Message, Model, NodeLayout, Port, PortLayout, Project, Protocol,
+    SourceLine, System, ViewDefinition, ViewFilterDefinition,
 };
 use anyhow::Context;
 use hcl::edit::Span as _;
@@ -1081,6 +1081,198 @@ fn parse_view(
     })
 }
 
+// ── Flows and Playback Serialization ──────────────────────────────────────
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawFlowAttrs {
+    full_name: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawFlowStepAttrs {
+    full_name: Option<String>,
+    view: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawFlowHighlightAttrs {
+    instances: Option<Vec<String>>,
+    connections: Option<Vec<String>>,
+}
+
+/// A Flow file that cannot be parsed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowParseError {
+    /// What went wrong.
+    pub message: String,
+    /// Line of the error in the parsed text.
+    pub line: Option<u32>,
+}
+
+impl std::fmt::Display for FlowParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FlowParseError {}
+
+/// Parses all `flow` blocks in a `flows/<label>.hcl` source.
+///
+/// # Errors
+///
+/// Returns a [`FlowParseError`] when the HCL is invalid or a Flow block cannot
+/// be read.
+#[must_use = "the parsed flows should be used"]
+pub fn parse_flows(hcl_str: &str) -> Result<Vec<FlowDefinition>, FlowParseError> {
+    let body = hcl::edit::parser::parse_body(hcl_str).map_err(|e| FlowParseError {
+        message: format!("failed to parse HCL for flows: {e}"),
+        line: u32::try_from(e.location().line()).ok(),
+    })?;
+
+    let mut flows = Vec::new();
+    for block in body.blocks() {
+        if block.ident.as_str() != "flow" {
+            continue;
+        }
+        let flow_line = block_line(hcl_str, block);
+        let at = |line: SourceLine| {
+            move |e: anyhow::Error| FlowParseError {
+                message: format!("{e:#}"),
+                line: line.0,
+            }
+        };
+        let label = block_label(block, "flow").map_err(at(flow_line))?;
+        let flow_body: hcl::Body = block.body.clone().into();
+        let attrs: RawFlowAttrs = view_attrs(&flow_body, "failed to deserialize Flow attributes")
+            .map_err(at(flow_line))?;
+
+        let mut steps = Vec::new();
+        for child in block.body.blocks() {
+            if child.ident.as_str() != "step" {
+                continue;
+            }
+            let step_line = block_line(hcl_str, child);
+            let step_label = block_label(child, "step").map_err(at(step_line))?;
+            let step_body: hcl::Body = child.body.clone().into();
+            let attrs: RawFlowStepAttrs =
+                view_attrs(&step_body, "failed to deserialize Flow step attributes")
+                    .map_err(at(step_line))?;
+
+            let mut highlight = None;
+            for highlight_block in child.body.blocks() {
+                if highlight_block.ident.as_str() != "highlight" {
+                    continue;
+                }
+                let highlight_body: hcl::Body = highlight_block.body.clone().into();
+                let attrs: RawFlowHighlightAttrs = view_attrs(
+                    &highlight_body,
+                    "failed to deserialize Flow highlight attributes",
+                )
+                .map_err(at(block_line(hcl_str, highlight_block)))?;
+                highlight = Some(FlowHighlight {
+                    instances: attrs.instances.unwrap_or_default(),
+                    connections: attrs.connections.unwrap_or_default(),
+                });
+            }
+
+            steps.push(FlowStep {
+                label: step_label,
+                full_name: attrs.full_name.unwrap_or_default(),
+                view: attrs.view.unwrap_or_default(),
+                description: attrs.description.unwrap_or_default(),
+                highlight,
+                line: step_line,
+            });
+        }
+
+        flows.push(FlowDefinition {
+            label,
+            full_name: attrs.full_name.unwrap_or_default(),
+            description: attrs.description.unwrap_or_default(),
+            steps,
+            line: flow_line,
+        });
+    }
+
+    Ok(flows)
+}
+
+/// Serializes Flow definitions as canonical HCL without changing step order.
+#[must_use]
+pub fn serialize_flows(flows: &[FlowDefinition]) -> String {
+    let mut out = String::new();
+    let mut sorted_flows: Vec<&FlowDefinition> = flows.iter().collect();
+    sorted_flows.sort_by(|a, b| a.label.cmp(&b.label));
+
+    for (flow_index, flow) in sorted_flows.iter().enumerate() {
+        if flow_index > 0 {
+            out.push('\n');
+        }
+        let _ = writeln!(out, "flow {} {{", escape_string(&flow.label));
+        if !flow.full_name.is_empty() {
+            let _ = writeln!(out, "  full_name = {}", escape_string(&flow.full_name));
+        }
+        if !flow.description.is_empty() {
+            serialize_markdown_attr(&mut out, "  ", "description", &flow.description);
+        }
+
+        for step in &flow.steps {
+            out.push('\n');
+            let _ = writeln!(out, "  step {} {{", escape_string(&step.label));
+            if !step.full_name.is_empty() {
+                let _ = writeln!(out, "    full_name = {}", escape_string(&step.full_name));
+            }
+            if !step.view.is_empty() {
+                let _ = writeln!(out, "    view = {}", escape_string(&step.view));
+            }
+            if !step.description.is_empty() {
+                serialize_markdown_attr(&mut out, "    ", "description", &step.description);
+            }
+            if let Some(highlight) = &step.highlight {
+                out.push('\n');
+                out.push_str("    highlight {\n");
+                if !highlight.instances.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "      instances = {}",
+                        format_string_list(&highlight.instances)
+                    );
+                }
+                if !highlight.connections.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "      connections = {}",
+                        format_string_list(&highlight.connections)
+                    );
+                }
+                out.push_str("    }\n");
+            }
+            out.push_str("  }\n");
+        }
+        out.push_str("}\n");
+    }
+
+    out
+}
+
+fn serialize_markdown_attr(out: &mut String, indent: &str, key: &str, value: &str) {
+    if value.contains('\n') {
+        let _ = writeln!(out, "{indent}{key} = <<-MD");
+        for line in value.lines() {
+            let _ = writeln!(out, "{indent}  {line}");
+        }
+        let _ = writeln!(out, "{indent}MD");
+    } else {
+        let _ = writeln!(out, "{indent}{key} = {}", escape_string(value));
+    }
+}
+
 // ── Shared formatting helpers ─────────────────────────────────────────────────
 
 fn escape_string(s: &str) -> String {
@@ -1119,6 +1311,76 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use walkdir::WalkDir;
+
+    #[test]
+    fn flow_roundtrip_preserves_step_order_and_references() {
+        let hcl = r#"flow "mission-signal-check" {
+  full_name   = "Drone mission signal check"
+  description = "Follow control, sensor and video links across the drone systems."
+
+  step "overview" {
+    full_name   = "Drone and ground station"
+    view        = "mission"
+    description = "The mission system contains the drone and its operator's ground station."
+  }
+
+  step "sensor-input" {
+    full_name = "The MCU reads the sensors"
+    view      = "flight-controller"
+    description = <<-MD
+      The MCU reads the **IMU** over SPI.
+      It reads the **barometer** over I2C.
+    MD
+
+    highlight {
+      instances = [
+        "quadcopter/drone/flight-controller/mcu",
+        "quadcopter/drone/flight-controller/imu",
+      ]
+      connections = ["quadcopter/drone/flight-controller/spi-imu"]
+    }
+  }
+
+  step "control-link" {
+    full_name = "The operator sends a control command"
+    view      = "mission"
+
+    highlight {
+      connections = ["mission/drone-control"]
+    }
+  }
+}
+"#;
+
+        let parsed = parse_flows(hcl).expect("Flow HCL should parse");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].label, "mission-signal-check");
+        assert_eq!(
+            parsed[0]
+                .steps
+                .iter()
+                .map(|step| step.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["overview", "sensor-input", "control-link"]
+        );
+        assert_eq!(
+            parsed[0].steps[1]
+                .highlight
+                .as_ref()
+                .unwrap()
+                .instances
+                .len(),
+            2
+        );
+        assert_eq!(
+            parsed[0].steps[1].highlight.as_ref().unwrap().connections,
+            vec!["quadcopter/drone/flight-controller/spi-imu"]
+        );
+
+        let serialized = serialize_flows(&parsed);
+        let reparsed = parse_flows(&serialized).expect("serialized Flow should parse");
+        assert_eq!(reparsed, parsed);
+    }
 
     fn compile_dir(dir: &Path) -> CompileResult {
         let mut sources: Vec<Source> = WalkDir::new(dir)

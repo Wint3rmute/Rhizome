@@ -296,7 +296,11 @@ pub fn diff_models_with_hints(
 pub fn model_of_sources(sources: &[Source]) -> Option<Model> {
     let model_sources: Vec<Source> = sources
         .iter()
-        .filter(|source| !is_view_source(&source.filename) && !is_docs_source(&source.filename))
+        .filter(|source| {
+            !is_view_source(&source.filename)
+                && !crate::is_flow_source(&source.filename)
+                && !is_docs_source(&source.filename)
+        })
         .cloned()
         .collect();
     if model_sources.is_empty() {

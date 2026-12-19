@@ -14,14 +14,15 @@ language for defining system architectures at various levels of abstraction.
 ## 1. Project Structure
 
 A project is a directory whose root holds the system model, `main.hcl`; view
-definitions live under `views/*.hcl` and component documentation under
-`docs/*.md` (one Markdown file per component, e.g. `component "plane"` ->
-`docs/plane.md`).
+definitions live under `views/*.hcl`, Flow walkthroughs live under
+`flows/*.hcl`, and component documentation under `docs/*.md` (one Markdown file
+per component, e.g. `component "plane"` -> `docs/plane.md`).
 
 ```
 project/
 ├── main.hcl        # system model (project marker)
 ├── docs/*.md       # component documentation
+├── flows/*.hcl     # ordered, read-only project walkthroughs
 └── views/*.hcl     # system views
 ```
 
@@ -34,8 +35,8 @@ complete model round-trips to HCL without cross-file resolution.
 A directory is a project if and only if it directly contains `main.hcl` (the
 **project marker**). Subdirectories and parent directories are never searched
 and no other file name (including `system.hcl`) is accepted. Only `main.hcl`,
-`.hcl` files under `views/` and `.md` files under `docs/` belong to the
-project; any other file under the root, nested `main.hcl` included, is
+`.hcl` files under `views/` and `flows/`, and `.md` files under `docs/` belong
+to the project; any other file under the root, nested `main.hcl` included, is
 ignored.
 
 ---

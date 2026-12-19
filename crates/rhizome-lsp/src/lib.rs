@@ -200,6 +200,7 @@ pub(crate) fn compile_model_with_overlay_for_tests(
     if sources.is_empty() {
         return rhizome_core::CompileResult {
             model: None,
+            flows: Vec::new(),
             diagnostics: Vec::new(),
         };
     }
