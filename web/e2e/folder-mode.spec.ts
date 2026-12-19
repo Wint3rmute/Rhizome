@@ -31,7 +31,7 @@ test("folder mode edits the project directories on disk", async ({
     await readFile(join(dataDir, "drone", "docs", "quad.md"), "utf8"),
   ).toBe("# Quad\n");
 
-  await page.goto("/projects/local/drone/overview");
+  await page.goto("/projects/local/drone/settings");
   await page.getByRole("button", { name: "Delete project" }).click();
   await expect(page.getByTestId("app-dialog")).toContainText("can't be undone");
   await answerAppDialog(page);

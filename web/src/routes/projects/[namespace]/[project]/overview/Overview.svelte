@@ -9,33 +9,15 @@
   import CompletionBreakdown from "../../../../../components/CompletionBreakdown.svelte";
   import type { CategoryScore } from "../../../../../components/CompletionBreakdown.svelte";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
-  import {
-    getCurrentProject,
-    projectStore,
-  } from "../../../../../ProjectState.svelte";
+  import { projectStore } from "../../../../../ProjectState.svelte";
   import { openProjectFs } from "../../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import { listRenderableViews } from "../modeling/renderableViews";
   import OverviewComponentTree from "./OverviewComponentTree.svelte";
   import ViewGallery from "./ViewGallery.svelte";
-  import Icon from "../../../../../components/Icon.svelte";
-  import { canManage } from "../../../../../vfs/types";
-  import { projectPin } from "../../../../../history/pin.svelte";
-  import {
-    confirmDeleteProject,
-    exportProject,
-    promptRenameProject,
-  } from "../../../../../components/projectActions";
   import { builtin } from "../../../../../iconHelper";
-  import { resolve } from "$app/paths";
   import { hasAccounts } from "../../../../../account/accountState.svelte";
-  import { projectParams } from "../../../../../vfs/projectId";
   import ActivityFeed from "../../../../../components/account/ActivityFeed.svelte";
-
-  const downloadIcon = builtin("download");
-  const settingsIcon = builtin("settings-2");
-  const historyIcon = builtin("rotate-ccw-clock");
-  const threadsIcon = builtin("messages-square");
 
   let { projectId }: { projectId: string } = $props();
 
@@ -50,8 +32,6 @@
   let components = $derived(projectModel.components);
   let systems = $derived(projectModel.systems);
   let score = $derived(projectModel.score);
-  // Management acts on the stored project, even when its HCL fails to compile.
-  let storedProject = $derived(getCurrentProject());
   let project = $derived(raw?.project);
   let title = $derived(project?.full_name || project?.name || "");
 
@@ -276,74 +256,6 @@
           </div>
         </div>
       {/if}
-
-      <!-- ── Take it with you ── -->
-      <!-- Outside the model check: a project that does not compile is
-           exactly the one whose files you may want out. -->
-      <footer class="flex flex-wrap justify-end gap-2">
-        {#if storedProject && storedProject.id === projectId && canManage(storedProject) && !projectPin.pin}
-          {@const current = storedProject}
-          <div class="flex gap-2 mr-auto">
-            <button
-              class="btn btn-outline btn-sm"
-              onclick={() => promptRenameProject(current)}
-            >
-              <Icon icon={builtin("pencil")} class="size-4" />
-              Rename project
-            </button>
-            <button
-              class="btn btn-outline btn-error btn-sm"
-              onclick={() => confirmDeleteProject(current)}
-            >
-              <Icon icon={builtin("trash")} class="size-4" />
-              Delete project
-            </button>
-          </div>
-        {/if}
-        {#if hasAccounts()}
-          <!-- Database mode: every revision and baseline. -->
-          <a
-            class="btn btn-outline btn-sm"
-            href={resolve(
-              "/projects/[namespace]/[project]/history",
-              projectParams(projectId),
-            )}
-          >
-            <Icon icon={historyIcon} class="h-4 w-4" />
-            History
-          </a>
-          <!-- Database mode: every discussion on the project's views. -->
-          <a
-            class="btn btn-outline btn-sm"
-            href={resolve(
-              "/projects/[namespace]/[project]/threads",
-              projectParams(projectId),
-            )}
-          >
-            <Icon icon={threadsIcon} class="h-4 w-4" />
-            Threads
-          </a>
-          <!-- Database mode: who may see and edit the project. -->
-          <a
-            class="btn btn-outline btn-sm"
-            href={resolve(
-              "/projects/[namespace]/[project]/settings",
-              projectParams(projectId),
-            )}
-          >
-            <Icon icon={settingsIcon} class="h-4 w-4" />
-            Project settings
-          </a>
-        {/if}
-        <button
-          class="btn btn-outline btn-sm"
-          title="Download all project files as a zip"
-          onclick={() => exportProject(projectId)}
-        >
-          <Icon icon={downloadIcon} class="h-4 w-4" />
-          Export project as zip
-        </button>
-      </footer>
     </div>
   </div>
 </div>

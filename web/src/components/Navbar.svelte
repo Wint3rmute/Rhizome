@@ -10,7 +10,7 @@
   } from "../ProjectState.svelte";
   import { builtin, resolveIcon, ICON_STROKE_EMPHASIS } from "../iconHelper";
   import { TOUR_TARGETS } from "../tour/tourTargets";
-  import { workspacePages } from "../commands/workspacePages";
+  import { WORKSPACE_PAGES } from "../commands/workspacePages";
   import { requestPalette } from "../commands/paletteRequest.svelte";
   import { paletteShortcutHint } from "./palette/commandPalette";
   import {
@@ -24,6 +24,7 @@
   import ShortcutsHelpModal from "./ShortcutsHelpModal.svelte";
   import AccountMenu from "./account/AccountMenu.svelte";
   import InboxBell from "./threads/InboxBell.svelte";
+  import { projectParams } from "../vfs/projectId";
   import { getAccount, hasAccounts } from "../account/accountState.svelte";
   import type { Account } from "../account/account";
   import { pinSearch } from "../history/history";
@@ -83,7 +84,7 @@
   let navLinks = $derived(
     activeProjectId === null
       ? []
-      : workspacePages(showAccount).map((link) => ({
+      : WORKSPACE_PAGES.map((link) => ({
           ...link,
           href: `${link.href(activeProjectId)}${pinSearch(projectPin.pin)}` as ResolvedPathname,
         })),
@@ -109,6 +110,28 @@
     ),
   );
   const closeIcon = builtin("x");
+  const historyIcon = builtin("rotate-ccw-clock");
+  const threadsIcon = builtin("messages-square");
+
+  // History and Threads are database mode only (every revision and baseline;
+  // every discussion on the project's views). Resolved once per project id,
+  // like `navLinks`.
+  let projectTools = $derived(
+    activeProjectId === null || !hasAccounts()
+      ? []
+      : [
+          {
+            label: "History",
+            icon: historyIcon,
+            href: `${resolve("/projects/[namespace]/[project]/history", projectParams(activeProjectId))}${pinSearch(projectPin.pin)}` as ResolvedPathname,
+          },
+          {
+            label: "Threads",
+            icon: threadsIcon,
+            href: `${resolve("/projects/[namespace]/[project]/threads", projectParams(activeProjectId))}${pinSearch(projectPin.pin)}` as ResolvedPathname,
+          },
+        ],
+  );
   const menuIcon = builtin("menu");
 
   let sidebarLabel = $derived(
@@ -204,6 +227,21 @@
 
     <!-- Right section: Desktop controls, Mobile hamburger button -->
     <div class="ml-auto flex items-stretch shrink-0">
+      {#each projectTools as tool (tool.label)}
+        <a
+          href={tool.href}
+          class="nav-cell-btn px-2.5"
+          title={tool.label}
+          aria-label={tool.label}
+          aria-current={isCurrent(tool.href) ? "page" : undefined}
+        >
+          <Icon
+            icon={tool.icon}
+            class="size-4"
+            strokeWidth={ICON_STROKE_EMPHASIS}
+          />
+        </a>
+      {/each}
       {#if hasAccounts() && (account ?? getAccount()) !== null}
         <InboxBell />
       {/if}

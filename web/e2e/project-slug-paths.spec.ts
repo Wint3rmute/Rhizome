@@ -112,7 +112,7 @@ test("renaming a project re-addresses it", async ({ page }) => {
   await createNewProject(page, "Old Name");
   await expect(page).toHaveURL(at("old-name"));
 
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Rename project" }).click();
   await answerAppDialog(page, "Drone System");
   await expect(page).toHaveURL(at("drone-system"));

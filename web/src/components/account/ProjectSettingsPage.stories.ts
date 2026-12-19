@@ -59,7 +59,7 @@ const meta = {
   title: "Components/Account/ProjectSettingsPage",
   component: ProjectSettingsPage,
   parameters: { layout: "fullscreen" },
-  args: { projectId: "ada/drone", myHandle: "ada" },
+  args: { projectId: "ada/drone", myHandle: "ada", sharing: true },
 } satisfies Meta<typeof ProjectSettingsPage>;
 
 export default meta;
@@ -109,5 +109,17 @@ export const NotAnOwner: Story = {
     await expect(await canvas.findByTestId("not-an-owner")).toBeInTheDocument();
     await expect(canvas.getByRole("radio", { name: /Private/ })).toBeDisabled();
     await expect(canvas.queryByTestId("member-list")).toBeNull();
+  },
+};
+
+/** Folder mode: no accounts, so only the general actions remain. */
+export const FolderMode: Story = {
+  args: { sharing: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("button", { name: "Export project as zip" }),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByText("Who can see it")).toBeNull();
   },
 };

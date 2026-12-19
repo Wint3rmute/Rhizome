@@ -65,7 +65,7 @@
     ...commandItems((pageId) => {
       const target = WORKSPACE_PAGES.find((page) => page.id === pageId);
       if (target !== undefined) void goto(target.href(projectId));
-    }, hasAccounts()),
+    }),
     projectsListItem(() => {
       void goto(resolve("/projects"));
     }),
