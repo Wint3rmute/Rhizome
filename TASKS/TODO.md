@@ -26,6 +26,14 @@ layout edits. Today every page makes its own `TransactionManager`
 
 - Keep one `TransactionManager` per open project, alive while the user moves
   between Modeling, Inventory and Flows, and give every page that one.
+- Today's entries close over page state: Modeling's `snapshotDiagram()`
+  copies the open view's in-memory maps, and the history is cleared on every
+  view switch (`resetUndoHistory`). An entry that outlives its page must
+  restore files instead: record the text of each file it changed, before and
+  after, and have `undo`/`redo` write those files. A page that is open
+  re-reads a file when the history writes it (Modeling reloads the open view
+  if its file changed). Leave the layout-only `diagramHistory` (drag and
+  resize ticks) per view if moving it costs too much, and record that choice.
 - Ctrl+Z/Ctrl+Shift+Z undo and redo the most recent edit, whichever page it
   came from. Undoing an edit made on another page may mean writing a file the
   current page does not show, and that is fine.
@@ -61,6 +69,11 @@ player. Renaming or deleting a view in Modeling's diagram list breaks
 - Before deleting a view, the confirmation dialog lists the Flows and steps
   that use it (Flow name, step title). The delete stays allowed. The player
   already shows those steps with a placeholder.
+- Deleting an instance or connection (Modeling, Inventory, MCP) lists the
+  steps that highlight it in the same way. The delete leaves the reference in
+  the Flow file, so the step shows it as missing and the editor can remove it.
+  One shared helper finds the steps that use a view, instance or connection,
+  for both dialogs.
 - e2e: rename `drone-control` and the `quadcopter` view in the drone example,
   play `mission-signal-check` with no missing targets, undo, and check that
   the Flow file is byte-for-byte what it was.
@@ -95,6 +108,15 @@ Editor:
   and deleted. Changing one step's view leaves the others alone.
 - **Preview** opens the player at the current step, and Exit returns to the
   editor.
+- Step labels: a new step gets a label made from its title (or `step-<n>`),
+  made unique within the Flow. Editing the title later keeps the label, so
+  step links stay valid.
+- The Flow itself: rename its display name, and delete it (with a
+  confirmation) from the editor or the list. Its label, file name and links
+  stay as created.
+- Editing follows the view editor's rules in database mode: Viewers get the
+  read-only editor, and a write refused for a lock goes through the same
+  lock-loss path as Modeling.
 - Broken references are fixable: a missing target is listed on its step with
   a remove button, and a missing view shows the placeholder plus the view
   picker.
