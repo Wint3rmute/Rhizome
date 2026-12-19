@@ -4,7 +4,6 @@
   import { builtin } from "../iconHelper";
 
   const folderIcon = builtin("folder-open");
-  import ScrollingBackground from "./ScrollingBackground.svelte";
   import TipsPanel from "./TipsPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
   import ExamplePickerModal from "./ExamplePickerModal.svelte";
@@ -150,118 +149,109 @@
   });
 </script>
 
-<div class="flex-1 w-full bg-base-100 overflow-y-auto">
+<div
+  class="flex-1 min-h-0 w-full bg-base-100 overflow-y-auto [scrollbar-gutter:stable]"
+>
   {#if effectiveLoading}
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-10">
       <p class="text-base-content/60">Loading…</p>
     </div>
   {:else}
-    <div class="relative min-h-[70vh]">
-      <!-- Scrolling screenshot background fills the space around the list. -->
-      <ScrollingBackground />
-
-      <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <!-- Solid card holding the projects list, same style as the landing
-               hero card, sitting on top of the scrolling background. -->
-        <div class="card shadow-(--shadow-overlay) min-h-[100vh]">
-          <div class="card-body p-6 sm:p-8 flex flex-col grow">
-            <!-- Stacks below `sm` so the actions sit under the heading
-                   instead of overflowing a narrow viewport; `sm:flex-row`
-                   restores the original side-by-side layout. -->
-            <div
-              class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6"
+    <div
+      class="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-6"
+      data-testid="projects-page"
+    >
+      <!-- Stacks below `sm` so the actions sit under the heading
+             instead of overflowing a narrow viewport; `sm:flex-row`
+             restores the original side-by-side layout. -->
+      <div
+        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <h1 class="text-2xl font-semibold text-base-content">Projects</h1>
+        <!-- While the list is empty its empty state offers these
+             same actions, so the header leaves them out rather than
+             showing every button twice. -->
+        {#if effectiveProjects.length > 0}
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <button
+              class="btn btn-outline"
+              onclick={() => importInput?.click()}
             >
-              <h1 class="text-2xl font-semibold text-base-content">Projects</h1>
-              <!-- While the list is empty its empty state offers these
-                   same actions, so the header leaves them out rather than
-                   showing every button twice. -->
-              {#if effectiveProjects.length > 0}
-                <div class="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    class="btn btn-outline"
-                    onclick={() => importInput?.click()}
-                  >
-                    Import project
-                  </button>
-                  <button
-                    class="btn btn-outline"
-                    onclick={() => (showExampleModal = true)}
-                  >
-                    New from example
-                  </button>
-                  <button class="btn btn-primary" onclick={createEmptyProject}>
-                    New project
-                  </button>
-                </div>
-              {/if}
-            </div>
-
-            {#if effectiveProjects.length === 0}
-              <!-- The list's own empty state (the landing page is at `/`):
-                   says so, and starts a project right here. -->
-              <div class="flex justify-center px-6 py-12">
-                <EmptyState
-                  testid="projects-empty"
-                  icon={folderIcon}
-                  title="No projects yet"
-                  description="Start a blank model, or pick an example system to learn from."
-                >
-                  {#snippet actions()}
-                    <button
-                      class="btn btn-outline"
-                      onclick={() => importInput?.click()}
-                    >
-                      Import project
-                    </button>
-                    <button
-                      class="btn btn-outline"
-                      onclick={() => (showExampleModal = true)}
-                    >
-                      New from example
-                    </button>
-                    <button
-                      class="btn btn-primary"
-                      onclick={createEmptyProject}
-                    >
-                      New project
-                    </button>
-                  {/snippet}
-                </EmptyState>
-              </div>
-            {/if}
-
-            {#each sections as section, index (section.title)}
-              {#if section.title !== null}
-                <h2
-                  class="text-sm font-semibold text-base-content/70 mb-2 {index >
-                  0
-                    ? 'mt-6'
-                    : ''}"
-                >
-                  {section.title}
-                </h2>
-              {/if}
-              <ProjectList projects={section.projects} />
-            {/each}
-
-            {#if effectiveTrash.length > 0}
-              <TrashPanel
-                projects={effectiveTrash}
-                onRestore={restoreProject}
-                onDeleteForGood={deleteForGood}
-              />
-            {/if}
-
-            <!-- mt-auto pushes the divider + tips to the bottom of the
-                   full-height card, so on short lists the panel rests at the
-                   viewport bottom (where sticky then holds it during scroll)
-                   instead of floating mid-card. -->
-            <div class="divider mt-auto"></div>
-            <TipsPanel index={tipIndex} />
-            <BuildInfo {buildInfo} />
+              Import project
+            </button>
+            <button
+              class="btn btn-outline"
+              onclick={() => (showExampleModal = true)}
+            >
+              New from example
+            </button>
+            <button class="btn btn-primary" onclick={createEmptyProject}>
+              New project
+            </button>
           </div>
-        </div>
+        {/if}
       </div>
+
+      {#if effectiveProjects.length === 0}
+        <!-- The list's own empty state (the landing page is at `/`):
+             says so, and starts a project right here. -->
+        <div class="flex justify-center px-6 py-12">
+          <EmptyState
+            testid="projects-empty"
+            icon={folderIcon}
+            title="No projects yet"
+            description="Start a blank model, or pick an example system to learn from."
+          >
+            {#snippet actions()}
+              <button
+                class="btn btn-outline"
+                onclick={() => importInput?.click()}
+              >
+                Import project
+              </button>
+              <button
+                class="btn btn-outline"
+                onclick={() => (showExampleModal = true)}
+              >
+                New from example
+              </button>
+              <button
+                class="btn btn-primary"
+                onclick={createEmptyProject}
+              >
+                New project
+              </button>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {/if}
+
+      {#each sections as section, index (section.title)}
+        {#if section.title !== null}
+          <h2
+            class="text-sm font-semibold text-base-content/70 mb-2 {index >
+            0
+              ? 'mt-6'
+              : ''}"
+          >
+            {section.title}
+          </h2>
+        {/if}
+        <ProjectList projects={section.projects} />
+      {/each}
+
+      {#if effectiveTrash.length > 0}
+        <TrashPanel
+          projects={effectiveTrash}
+          onRestore={restoreProject}
+          onDeleteForGood={deleteForGood}
+        />
+      {/if}
+
+
+      <div class="divider"></div>
+      <TipsPanel index={tipIndex} />
+      <BuildInfo {buildInfo} />
     </div>
   {/if}
 </div>
