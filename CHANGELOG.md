@@ -12,6 +12,7 @@
 
 ### Fix
 
+- **web**: style the projects page like the other sidebar pages
 - **web**: overlay mobile navigation above page content
 
 ## 0.21.0 (2026-12-18)
