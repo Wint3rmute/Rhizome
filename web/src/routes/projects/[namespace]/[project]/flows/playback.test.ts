@@ -1,0 +1,182 @@
+import init, { type ModelJS } from "rhizome";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  compile_system,
+  get_example_projects,
+  parse_flows,
+  type FlowStep,
+} from "../../../../../rhizome_wasm_wrapper";
+import {
+  buildFlowScene,
+  connectionRef,
+  flowModelOf,
+  flowViewOf,
+  isTargetShown,
+  missingReason,
+  missingTargets,
+  resolveStep,
+  stepIndexOf,
+  viewLayoutsOf,
+} from "./playback";
+import { isProjectSource } from "../../../../../vfs/compile";
+
+let sources: { filename: string; content: string }[] = [];
+let model: ModelJS | undefined;
+
+beforeAll(async () => {
+  const wasmPath = path.resolve(
+    __dirname,
+    "../../../../../../../crates/rhizome-wasm/pkg/rhizome_wasm_bg.wasm",
+  );
+  await init({ module_or_path: await fs.readFile(wasmPath) });
+  const drone = get_example_projects().find((e) => e.id === "drone");
+  sources = (drone?.files ?? [])
+    .filter((file) => isProjectSource(file.path))
+    .map((file) => ({ filename: file.path, content: file.content }));
+  model = compile_system(sources).model();
+});
+
+function play(step: FlowStep) {
+  const layout = viewLayoutsOf(sources).get(step.view ?? "");
+  if (!layout) throw new Error(`no view ${String(step.view)}`);
+  const view = flowViewOf(layout, model);
+  const flowModel = flowModelOf(model);
+  const resolved = resolveStep(step, flowModel, view);
+  return { resolved, ...buildFlowScene(resolved, flowModel, view) };
+}
+
+function droneFlow() {
+  const file = sources.find((s) => s.filename.startsWith("flows/"));
+  const flow = parse_flows(file?.content ?? "")[0];
+  if (!flow) throw new Error("no drone flow");
+  return flow;
+}
+
+describe("Flow playback", () => {
+  it("addresses connections by owner path and label", () => {
+    const refs = flowModelOf(model).connections.map(connectionRef);
+    expect(refs).toContain("mission/drone-control");
+    expect(refs).toContain("quadcopter/drone/flight-controller/spi-imu");
+  });
+
+  it("resolves every drone Flow highlight to a drawn target", () => {
+    for (const step of droneFlow().steps ?? []) {
+      const { resolved } = play(step);
+      expect(missingTargets(resolved), step.label).toEqual([]);
+    }
+  });
+
+  it("frames the whole view for a step without highlights", () => {
+    const overview = droneFlow().steps?.[0];
+    if (!overview) throw new Error("no first step");
+    const { scene, focus } = play(overview);
+    expect(focus).toBeNull();
+    expect(scene.nodes.some((node) => node.selected)).toBe(false);
+    expect(scene.edges.some((edge) => edge.selected)).toBe(false);
+  });
+
+  it("emphasizes a direct connection and leaves the rest as drawn", () => {
+    const { resolved, scene, focus } = play({
+      label: "control-link",
+      view: "mission",
+      highlight: { connections: ["mission/drone-control"] },
+    });
+    expect(resolved.connections).toEqual([
+      { kind: "connection", ref: "mission/drone-control", status: "direct" },
+    ]);
+    const selected = scene.edges.filter((edge) => edge.selected);
+    expect(selected.map((edge) => edge.label)).toEqual(["drone-control"]);
+    // Nothing else is dimmed: the view is drawn as saved.
+    expect(scene.edges.every((edge) => edge.opacity === undefined)).toBe(true);
+    expect(scene.nodes.every((node) => node.opacity === undefined)).toBe(true);
+    // The camera frames both ends of the route.
+    for (const edge of selected) {
+      for (const end of [edge.from, edge.to]) {
+        const box = scene.nodes.find((node) => node.index === end)?.box;
+        expect(box).toBeDefined();
+        if (!box || !focus) throw new Error("no frame");
+        expect(box.x).toBeGreaterThanOrEqual(focus.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(focus.x + focus.width);
+      }
+    }
+  });
+
+  it("highlights the projected route when the ends are not placed", () => {
+    const { resolved, scene } = play({
+      label: "projected",
+      view: "mission-projected",
+      highlight: { connections: ["mission/drone-control"] },
+    });
+    expect(resolved.connections[0]?.status).toBe("projected");
+    const keys = flowModelOf(model).keys;
+    const edges = scene.edges.filter((e) => e.selected);
+    expect(edges.map((e) => e.label)).toEqual(["drone-control"]);
+    const ends = edges.flatMap((e) => [keys[e.from], keys[e.to]]);
+    expect(ends.sort()).toEqual(["mission/drone", "mission/ground-station"]);
+  });
+
+  it("outlines selected instances", () => {
+    const { scene } = play({
+      label: "sensor-input",
+      view: "flight-controller",
+      highlight: { instances: ["quadcopter/drone/flight-controller/imu"] },
+    });
+    const keys = flowModelOf(model).keys;
+    const selected = scene.nodes.filter((node) => node.selected);
+    expect(selected.map((node) => keys[node.index])).toEqual([
+      "quadcopter/drone/flight-controller/imu",
+    ]);
+  });
+
+  it("reports missing and unplaced targets without blocking the rest", () => {
+    const { resolved, scene } = play({
+      label: "mixed",
+      view: "mission-projected",
+      highlight: {
+        instances: [
+          "mission/drone/radio-rx",
+          "mission/no-such-thing",
+          "quadcopter/drone",
+        ],
+        connections: ["mission/drone-control", "mission/no-such-link"],
+      },
+    });
+    const missing = missingTargets(resolved);
+    expect(missing.map((t) => [t.ref, t.status, missingReason(t)])).toEqual([
+      ["mission/drone/radio-rx", "hidden", "is not placed in this view"],
+      [
+        "mission/no-such-thing",
+        "missing",
+        "does not exist in this view's system",
+      ],
+      ["quadcopter/drone", "missing", "does not exist in this view's system"],
+      [
+        "mission/no-such-link",
+        "missing",
+        "does not exist in this view's system",
+      ],
+    ]);
+    // The resolvable target still draws.
+    expect(resolved.connections.filter(isTargetShown)).toHaveLength(1);
+    expect(scene.edges.filter((edge) => edge.selected)).toHaveLength(1);
+  });
+
+  it("shows the whole view when no target is shown", () => {
+    const { scene, focus } = play({
+      label: "lost",
+      view: "mission",
+      highlight: { connections: ["mission/gone"] },
+    });
+    expect(focus).toBeNull();
+    expect(scene.edges.some((edge) => edge.selected)).toBe(false);
+  });
+
+  it("finds steps by label and opens the first step by default", () => {
+    const flow = droneFlow();
+    expect(stepIndexOf(flow, undefined)).toBe(0);
+    expect(stepIndexOf(flow, "sensor-input")).toBe(4);
+    expect(stepIndexOf(flow, "deleted-step")).toBeUndefined();
+  });
+});

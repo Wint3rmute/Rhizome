@@ -18,6 +18,9 @@ describe("pageLabelForPath", () => {
     expect(pageLabelForPath("/projects/local/drone/code")).toBe("Code");
     expect(pageLabelForPath("/projects/local/drone/history")).toBe("History");
     expect(pageLabelForPath("/projects/local/drone/threads")).toBe("Threads");
+    expect(
+      pageLabelForPath("/projects/local/drone/flows/mission/overview"),
+    ).toBe("Flows");
   });
 
   it("returns null off project pages and for unknown segments", () => {
