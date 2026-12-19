@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { createNewProject } from "./helpers";
+import { createNewProject, openNewDiagram } from "./helpers";
 
 // Outside a project the navbar brand is the logo mark followed by the
 // "Rhizome" wordmark; inside one the wordmark gives way to the project name.
@@ -96,4 +96,49 @@ test("the sidebar follows project boundaries and stays open across project tabs"
     .click();
   await expect(page.getByTestId("navbar-project")).toHaveText("Navigation");
   await expect(sidebar).toBeHidden();
+});
+
+test("mobile navigation overlays the canvas without moving it", async ({
+  page,
+}) => {
+  // Below lg the navbar uses its mobile menu, while Modeling remains available
+  // above DesktopOnly's sm breakpoint.
+  await page.setViewportSize({ width: 800, height: 800 });
+  const canvas = await openNewDiagram(page, "Mobile navbar overlay");
+  const toggle = page.getByRole("button", { name: "Toggle navigation menu" });
+  await expect(toggle).toBeVisible();
+
+  const before = await canvas.boundingBox();
+  if (!before) throw new Error("canvas should be laid out");
+
+  await toggle.click();
+  const menu = page.locator("header.app-navbar > nav");
+  await expect(menu).toBeVisible();
+
+  const after = await canvas.boundingBox();
+  const menuBox = await menu.boundingBox();
+  if (!after || !menuBox) {
+    throw new Error("menu and canvas should be laid out");
+  }
+
+  for (const key of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(after[key] - before[key])).toBeLessThanOrEqual(1);
+  }
+
+  // The menu must actually cover the canvas, not merely leave its box unchanged.
+  const left = Math.max(after.x, menuBox.x);
+  const right = Math.min(after.x + after.width, menuBox.x + menuBox.width);
+  const top = Math.max(after.y, menuBox.y);
+  const bottom = Math.min(after.y + after.height, menuBox.y + menuBox.height);
+  expect(right).toBeGreaterThan(left);
+  expect(bottom).toBeGreaterThan(top);
+
+  const menuCoversCanvas = await menu.evaluate(
+    (element, point) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit !== null && element.contains(hit);
+    },
+    { x: (left + right) / 2, y: (top + bottom) / 2 },
+  );
+  expect(menuCoversCanvas).toBe(true);
 });

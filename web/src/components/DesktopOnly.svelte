@@ -26,8 +26,8 @@
   <div class="flex-1 flex items-center justify-center p-4">
     <EmptyState
       icon={monitorIcon}
-      title={`${page} is not available on mobile`}
-      description={`${page} will not work on a mobile phone. Please use a computer.`}
+      title={`${page} is not available on this screen size`}
+      description="Please switch to a wide-screen device."
     />
   </div>
 {/if}
