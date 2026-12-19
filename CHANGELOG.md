@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: play project Flows step by step on their views
 - **web**: load Flow files from projects
 - **core**: parse and format Flow files
 - **web**: let admins manage every project
