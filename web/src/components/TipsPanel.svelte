@@ -58,7 +58,7 @@
     "Drag from a color-coded **port handle** to another port or component box to wire a connection with live preview and instant system verification feedback.",
     "Select a connection to pin its start side (**Auto**/**Top**/**Right**/**Bottom**/**Left**), or drag from a selected component's directional handles to start wiring.",
     "Hit **Auto layout** to force-arrange the selection (or everything when nothing is selected).",
-    "In **Explore**, click a linked node to drill into its detail view, then use **Back/Forward** buttons in your browser to climb back out.",
+    "Open **Flows** to play a saved tour of the system step by step: the arrow keys move between steps, and **Copy link** shares the step you are on.",
     "A `W012` warning means a top-level component is never used in any of your system models — either instantiate it or delete the dead definition.",
     "Child components stay clamped inside their parent components when you drag or resize.",
     "The **Modeling** sidebar mirrors the component hierarchy — expand it, check nodes onto the canvas, or click a label to inspect it.",

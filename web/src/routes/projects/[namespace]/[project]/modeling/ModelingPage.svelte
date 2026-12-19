@@ -64,10 +64,7 @@
     renameOpenView,
     unfollowRenames,
   } from "./renames";
-  import {
-    type DetailViewTarget,
-    detailViewTarget,
-  } from "../explore/navigation";
+  import { type DetailViewTarget, detailViewTarget } from "./navigation";
   import DiagramToolbar from "./DiagramToolbar.svelte";
   import ContextMenu, { type ContextMenuItem } from "./ContextMenu.svelte";
   import AnnotationInspector from "./AnnotationInspector.svelte";
@@ -601,6 +598,25 @@
     // Re-read when the poll's thread cursor moves.
     void projectLock.threadsCursor;
     threads.sync(projectId);
+  });
+
+  // `?thread=<id>` (a link from the inbox or the Threads page, or an old
+  // Explore link redirected here) previews that thread, on its own view.
+  let linkedThread = $derived(Number(page.url.searchParams.get("thread")));
+  $effect(() => {
+    if (Number.isInteger(linkedThread) && linkedThread > 0) {
+      threads.preview(linkedThread);
+    }
+  });
+  $effect(() => {
+    const id = threads.previewId;
+    if (id === null || !projectThreads.loaded || !viewListReady) return;
+    const thread = projectThreads.threads.find((t) => t.id === id);
+    if (!thread || thread.view === threadsView) return;
+    const entry = diagramEntries.find(
+      (candidate) => viewLabelOf(candidate.path) === thread.view,
+    );
+    if (entry) untrack(() => selectView(entry.path));
   });
 
   /** The open view as it was at `revision`. */

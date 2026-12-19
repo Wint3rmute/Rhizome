@@ -389,14 +389,14 @@ function articled(role: string): string {
 }
 
 /**
- * Where a notification leads, within a project: the thread on Explore
- * (`explore?thread=<id>`, which opens its view) or the project's overview.
+ * Where a notification leads, within a project: the thread in Modeling
+ * (`modeling?thread=<id>`, which opens its view) or the project's overview.
  * Null for a notification about no project.
  */
 export function notificationTarget(notification: InboxNotification): {
   namespace: string;
   project: string;
-  page: "explore" | "overview";
+  page: "modeling" | "overview";
   thread: number | null;
 } | null {
   const { event } = notification;
@@ -407,6 +407,6 @@ export function notificationTarget(notification: InboxNotification): {
   const project = event.project.slice(slash + 1);
   const thread = event.payload.thread;
   return typeof thread === "number"
-    ? { namespace, project, page: "explore", thread }
+    ? { namespace, project, page: "modeling", thread }
     : { namespace, project, page: "overview", thread: null };
 }

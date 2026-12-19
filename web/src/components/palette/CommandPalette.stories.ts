@@ -24,7 +24,7 @@ const ITEMS: PaletteItem[] = [
     group: "Navigate",
     icon: "📦",
   },
-  { id: "cmd:explore", label: "Go to Explore", group: "Navigate", icon: "🧭" },
+  { id: "cmd:flows", label: "Go to Flows", group: "Navigate", icon: "🧭" },
   { id: "cmd:code", label: "Go to Code", group: "Navigate", icon: "📝" },
   {
     id: "file:system",
@@ -84,8 +84,8 @@ const GLYPH_ITEMS: PaletteItem[] = [
     icon: builtin("boxes"),
   },
   {
-    id: "cmd:explore",
-    label: "Go to Explore",
+    id: "cmd:flows",
+    label: "Go to Flows",
     group: "Navigate",
     // No glyph (`null`). The slot is still drawn, so this row's label starts
     // where the others' do — included here rather than left out because a
@@ -123,7 +123,7 @@ export const TextAndSvgGlyphsShareOneSlot: Story = {
     const option = (name: RegExp) => canvas.findByRole("option", { name });
     const modeling = await option(/^go to modeling\b/i);
     const inventory = await option(/^go to inventory\b/i);
-    const explore = await option(/^go to explore\b/i);
+    const flows = await option(/^go to flows\b/i);
     const battery = await option(/^go to component battery\b/i);
     const motor = await option(/^go to component motor\b/i);
     const rotor = await option(/^go to component rotor\b/i);
@@ -158,9 +158,9 @@ export const TextAndSvgGlyphsShareOneSlot: Story = {
     await expect(drawnIn(icon(rotor))).toBe(drawnIn(rotor));
     // The row with no glyph keeps the slot and draws nothing in it, rather
     // than losing the slot (ragged edge) or being given a stand-in glyph.
-    await expect(slot(explore)?.children).toHaveLength(0);
+    await expect(slot(flows)?.children).toHaveLength(0);
     // Same slot width on every row, which is the claim the picture is making.
-    for (const row of [modeling, inventory, explore, battery, motor, rotor]) {
+    for (const row of [modeling, inventory, flows, battery, motor, rotor]) {
       await expect(slot(row)).toHaveClass("w-5");
     }
 
@@ -399,11 +399,9 @@ export const ClickRunsTheAction: Story = {
   tags: ["no-vrt"],
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(
-      canvas.getByRole("option", { name: /go to explore/i }),
-    );
+    await userEvent.click(canvas.getByRole("option", { name: /go to flows/i }));
     await expect(args.onselect).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "cmd:explore" }),
+      expect.objectContaining({ id: "cmd:flows" }),
     );
   },
 };

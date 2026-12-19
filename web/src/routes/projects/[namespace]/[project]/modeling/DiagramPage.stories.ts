@@ -13,8 +13,7 @@ import { modelingPanes } from "./panes";
 
 // Deterministic project ids so story args can be built synchronously at
 // module scope while the async seeding runs lazily from loaders (top-level
-// await in story files races the vitest-addon's test registration — see
-// Explore.stories.ts).
+// await in story files races the vitest-addon's test registration).
 const BROKEN_PROJECT_NAME = "Broken diagram story";
 const LONG_ERROR_PROJECT_NAME = "Long error diagram story";
 // A project's id is `local/` plus the slug of its name (see vfs/projectId), so

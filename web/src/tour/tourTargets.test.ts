@@ -10,7 +10,6 @@ describe("TOUR_TARGETS", () => {
       "diagramToolbar",
       "diagramSidebar",
       "inventory",
-      "explore",
       "editor",
     ] as const) {
       expect(keys).toContain(key);

@@ -514,7 +514,7 @@ Admin area, and Sign out for accounts that are not guests. The account pages:
   mode and from the account menu in database mode. It contains the theme, compiler
   error level, transition durations, thread icon size and guided tour.
   Thread icon size sets the pin diameter in diagram units (16–72, default 20)
-  for both Modeling and Explore. It is saved locally in `RHIZOME_THREAD_ICON_SIZE`.
+  in Modeling. It is saved locally in `RHIZOME_THREAD_ICON_SIZE`.
 - `/settings/tokens`: create an access token (name, read or read and write,
   expiry), shown once with a Copy button; list the tokens with their last use
   and expiry; revoke one.
@@ -599,7 +599,7 @@ editor (`MonacoDiffEditor.svelte`, themed like the code editor through
 `components/monacoTheme.ts`) against the page's own state on the right.
 
 **Threads** (database mode, proposal 0007). A Threads toggle in the
-diagram toolbar of Modeling and Explore shows the open view's threads as
+diagram toolbar of Modeling shows the open view's threads as
 pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
 a connection's label, or at the last known position when outdated). Pins are visible
 by default. In Modeling only, the Ctrl-K action Toggle threads sidebar opens
@@ -613,7 +613,7 @@ reopen the thread, or use As it was then to see the starting revision. Comments 
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
 completes `@mentions` from the server's handles. The threads are shared state
 (`threads/projectThreads.svelte.ts`), reloaded when the polled state's
-`threads` cursor moves; `?thread=<id>` on Explore opens a thread on its view.
+`threads` cursor moves; `?thread=<id>` on Modeling opens a thread on its view.
 `/projects/<ns>/<slug>/threads` (`ProjectThreadsPage.svelte`, linked from
 Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
 counts unread mentions, replies and new roles, polls every minute, and leads
@@ -632,7 +632,7 @@ thread directly from the pin. Open in sidebar leads to the full
 thread for replies, editing and management.
 
 **Embed links** (database mode, proposal 0007). The Embed dialog of
-Explore and Modeling shows Editors the open view's embed links
+Modeling shows Editors the open view's embed links
 (`components/embeds/EmbedLinksPanel.svelte` over `embeds/embeds.ts`): make
 one showing the latest state or a baseline, with an optional expiry; its
 link (`…/embed/<view>#share=rhz_share_…`) and `<iframe>` code are shown

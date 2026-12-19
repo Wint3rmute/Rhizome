@@ -2,7 +2,7 @@ import type { DiagramLayout } from "../routes/projects/[namespace]/[project]/mod
 
 // Shared story fixture: a small system with sibling and non-sibling
 // cross-level connections, plus per-diagram layouts. Used by the
-// DiagramViewer and Explore stories to seed deterministic projects.
+// DiagramViewer stories to seed deterministic projects.
 export const CROSS_LEVEL_SYSTEM_HCL = `project {
   name    = "cross-level-demo"
   version = "0.1.0"

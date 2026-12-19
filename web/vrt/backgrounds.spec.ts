@@ -5,9 +5,8 @@ import { answerAppDialog, projectIdFromUrl } from "../e2e/helpers";
 // (`src/components/ScrollingBackground.svelte`, consumed by
 // `ProjectsPage.svelte`). Modeling, overview and code editor views of the
 // `apollo-11` example (matching the previous hand-taken set) plus the drone
-// `main` view in Explore with cinematic tilt on — the only Explore-only
-// feature, so background_4 reads as 3D instead of a fourth flat Apollo
-// diagram.
+// `quadcopter` view in Modeling with cinematic tilt on, so background_4
+// reads as 3D instead of a fourth flat Apollo diagram.
 //
 // Runs in the standard VRT flow: `just vrt` diffs the live page against the
 // baselines in `vrt/__screenshots__/backgrounds-*` (light theme, 0.02
@@ -211,21 +210,15 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "light" });
   await settleThemeEarly(page);
   const id = await createDrone(page, "VRT backgrounds drone 4");
-  await page.goto(`${APP_URL}/projects/${id}/explore?diagram=quadcopter.hcl`);
-  const sidebar = page.getByTestId("explore-pane-left");
-  await expect(sidebar).toBeVisible();
-  await expect(
-    sidebar.getByRole("button", { name: "quadcopter.hcl" }),
-  ).toHaveAttribute("aria-current", "true");
-  // Cinematic tilt is Explore's whole point over Modeling/Overview: enable
-  // it so the capture reads as 3D extruded slabs, not a fourth flat diagram.
+  await page.goto(`${APP_URL}/projects/${id}/modeling/quadcopter.hcl`);
+  // Cinematic tilt makes the capture read as 3D extruded slabs, not a
+  // fourth flat diagram.
   const toggle = page.getByTestId("viewer-cinematic-toggle");
   await expect(toggle).toBeEnabled();
   await toggle.check();
   await expect(toggle).toBeChecked();
-  const canvas = page.getByTestId("explore-canvas");
-  const stage = canvas.locator("svg").first();
-  await expect(stage).toHaveClass(/diagram-cinematic/);
+  const canvas = page.getByTestId("diagram-canvas");
+  await expect(canvas).toHaveClass(/diagram-cinematic/);
   await expect(canvas.getByTestId("diagram-node-slab").first()).toBeVisible();
   await stabilise(page);
   await expect(page).toHaveScreenshot(snapshotFile, { fullPage: true });

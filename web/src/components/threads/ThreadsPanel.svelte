@@ -1,6 +1,6 @@
 <script lang="ts">
   // The side panel next to a view with its threads shown (Modeling and
-  // Explore): list, management and comments started from the context menu.
+  // Modeling): list, management and comments started from the context menu.
   import PanelHeader from "../PanelHeader.svelte";
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";

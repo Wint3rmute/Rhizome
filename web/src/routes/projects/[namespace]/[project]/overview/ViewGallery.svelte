@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Overview's view gallery: a read-only, flat 2D picture of each
   // defined view, cycling on its own. The picture is the shared read-only
-  // DiagramViewer (the same scene Explore draws, tweening between views).
+  // DiagramViewer (the same read-only scene embeds draw, tweening between views).
   // Prev/next and play/pause move it by hand, and "Open view" takes the
   // shown view to Modeling.
   //

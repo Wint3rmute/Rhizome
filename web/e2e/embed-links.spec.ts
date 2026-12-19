@@ -99,10 +99,10 @@ test("an embed link shows a private view in a cross-site iframe until revoked", 
   await private_.check();
   await expect(private_).toBeChecked();
 
-  // Ada makes an embed link to the drone view from Explore.
-  await page.goto(`/projects/${id}/explore`);
+  // Ada makes an embed link to the drone view from Modeling.
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
   await page
-    .getByTestId("explore-pane-left")
+    .getByTestId("modeling-pane-right")
     .getByRole("button", { name: /embed diagram/i })
     .click();
   const url = await makeLink(page);

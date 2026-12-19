@@ -74,7 +74,7 @@ export interface ComponentData {
 /**
  * Ports for read-only scenes, keyed by arena index: the model's port data
  * with per-view outline spots and shown-port flags (`visiblePorts`) applied.
- * Drives labels and edge anchoring in Explore, Inventory, embeds, and the
+ * Drives labels and edge anchoring in Inventory, embeds, and the
  * book example — the same placement and visibility the editor shows, minus
  * the dots (no interactivity there).
  */

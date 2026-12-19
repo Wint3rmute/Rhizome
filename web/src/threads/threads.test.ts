@@ -166,7 +166,7 @@ describe("notifications", () => {
     expect(notificationTarget(fakeNotification(1, "mention"))).toEqual({
       namespace: "ada",
       project: "drone",
-      page: "explore",
+      page: "modeling",
       thread: 1,
     });
     expect(notificationTarget(fakeNotification(2, "member"))).toEqual({

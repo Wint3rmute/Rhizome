@@ -19,8 +19,8 @@ export const TOUR_TARGETS = {
   navInventory: "nav-inventory",
   /** Navbar link to the Interfaces page. */
   navInterfaces: "nav-interfaces",
-  /** Navbar link to the Explore page (tour preview stops). */
-  navExplore: "nav-explore",
+  /** Navbar link to the Flows page. */
+  navFlows: "nav-flows",
   /** Navbar link to the Code page (tour preview stops). */
   navCode: "nav-code",
   /** Overview view gallery: top of the page, mounted for every compiled model. */
@@ -33,8 +33,6 @@ export const TOUR_TARGETS = {
   diagramSidebar: "diagrams-sidebar",
   /** Inventory filter tabs (above the list). */
   inventory: "inventory-list",
-  /** Explore diagrams sidebar (file tree + embed button). */
-  explore: "explore-diagrams",
   /** Editor pane header (shows the open file). */
   editor: "editor-pane",
 } as const;

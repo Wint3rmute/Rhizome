@@ -12,8 +12,6 @@ export function pageLabelForPath(pathname: string): string | null {
   if (segment === null) return null;
   if (segment === "history") return "History";
   if (segment === "threads") return "Threads";
-  // Not in the navbar until Flows replace Explore (proposal 0008).
-  if (segment === "flows") return "Flows";
   return WORKSPACE_PAGES.find((page) => page.id === segment)?.label ?? null;
 }
 

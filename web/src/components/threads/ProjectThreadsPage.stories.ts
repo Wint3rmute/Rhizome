@@ -10,7 +10,7 @@ import {
 } from "../../testing/fakeThreadsServer";
 
 // Every thread of a project, grouped by view, over a fake database-mode
-// server. Each row leads to its thread on Explore.
+// server. Each row leads to its thread in Modeling.
 const threads = [
   fakeThread(1, "main", [
     fakeComment(1, "Is the battery big enough?", { author: GRACE }),
@@ -54,7 +54,7 @@ export const Default: Story = {
     await expect(canvas.getAllByTestId("project-thread-row")).toHaveLength(3);
     await expect(
       canvas.getAllByTestId("project-thread-row")[0],
-    ).toHaveAttribute("href", expect.stringContaining("explore?thread=1"));
+    ).toHaveAttribute("href", expect.stringContaining("modeling?thread=1"));
     await userEvent.click(canvas.getByLabelText("Show 1 resolved"));
     await expect(canvas.getAllByTestId("project-thread-row")).toHaveLength(4);
   },

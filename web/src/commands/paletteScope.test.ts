@@ -3,7 +3,7 @@ import { paletteScopeForPath } from "./paletteScope";
 
 describe("paletteScopeForPath", () => {
   it("offers only diagrams on the pages that draw them", () => {
-    // Modeling and Explore are both "which diagram?", so on those pages a
+    // Modeling is "which diagram?", so on that page a
     // file row would be a row that opens text where the user wanted a
     // canvas.
     expect(paletteScopeForPath("/projects/local/p/modeling")).toEqual({
@@ -11,10 +11,6 @@ describe("paletteScopeForPath", () => {
       inventory: false,
     });
     expect(paletteScopeForPath("/projects/local/p/modeling/main.hcl")).toEqual({
-      files: "views",
-      inventory: false,
-    });
-    expect(paletteScopeForPath("/projects/local/p/explore")).toEqual({
       files: "views",
       inventory: false,
     });
@@ -61,7 +57,6 @@ describe("paletteScopeForPath", () => {
     for (const path of [
       "/projects/local/p/code",
       "/projects/local/p/modeling",
-      "/projects/local/p/explore",
       "/projects/local/p/overview",
       "/projects/local/p/embed/main.hcl",
       "/",

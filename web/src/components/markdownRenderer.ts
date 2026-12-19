@@ -1,5 +1,5 @@
 // A thin wrapper around `marked` configured for rendering user-authored
-// Markdown docs in the Explore hover popups.
+// Markdown docs in the diagram hover popups.
 //
 // XSS note: marked does NOT sanitize by default — its `html()` renderer passes
 // raw HTML through verbatim, and the rendered output is injected via

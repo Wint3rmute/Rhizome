@@ -1,4 +1,4 @@
-// What a page showing a view's threads keeps (Modeling and Explore): whether
+// What a page showing a view's threads keeps (Modeling): whether
 // pins show, the open thread, and a new thread being placed. Each page makes
 // one; the threads themselves are the shared `projectThreads`.
 import { getAccount, hasAccounts } from "../account/accountState.svelte";

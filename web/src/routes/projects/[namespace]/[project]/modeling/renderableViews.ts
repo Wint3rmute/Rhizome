@@ -1,10 +1,6 @@
-// The views that have a picture to show: Explore's diagram list and the
-// Overview gallery both read it.
+// The views that have a picture to show: the Overview gallery reads it.
 import type { Dirent, ProjectFs } from "../../../../../vfs/fs";
-import {
-  readDiagramLayoutFile,
-  VIEW_LAYOUT_DIR,
-} from "../modeling/persistence";
+import { readDiagramLayoutFile, VIEW_LAYOUT_DIR } from "./persistence";
 
 /**
  * The `views/*.hcl` files with at least one placed node, in directory order.

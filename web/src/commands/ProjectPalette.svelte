@@ -86,7 +86,7 @@
     ...fileItems(entries, scope).map<PaletteItem>((item) => ({
       ...item,
       action: () => openFile(item.label),
-      // Named for what is actually listed, since on Modeling and Explore that
+      // Named for what is actually listed, since on Modeling that
       // is diagrams and nothing else. The `none` scope produces no rows at
       // all, so there is no heading to name there.
       group: scope.files === "views" ? VIEWS_GROUP : FILES_GROUP,

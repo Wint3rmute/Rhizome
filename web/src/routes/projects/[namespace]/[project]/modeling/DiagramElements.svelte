@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Read-only adapter over DiagramCanvas. Kept so Explore, Inventory, the book
+  // Read-only adapter over DiagramCanvas. Kept so Inventory, the book
   // example, and the embed view do not have to assemble a scene themselves.
   // The interactive modeling page builds its own scene and renders
   // DiagramCanvas directly.
