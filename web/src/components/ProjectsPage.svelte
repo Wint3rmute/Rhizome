@@ -174,13 +174,13 @@
         {#if effectiveProjects.length > 0}
           <div class="flex flex-col gap-2 sm:flex-row">
             <button
-              class="btn btn-outline"
+              class="btn btn-ghost"
               onclick={() => importInput?.click()}
             >
               Import project
             </button>
             <button
-              class="btn btn-outline"
+              class="btn btn-ghost"
               onclick={() => (showExampleModal = true)}
             >
               New from example
@@ -249,7 +249,6 @@
       {/if}
 
 
-      <div class="divider"></div>
       <TipsPanel index={tipIndex} />
       <BuildInfo {buildInfo} />
     </div>
