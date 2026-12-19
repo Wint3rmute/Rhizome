@@ -1,3 +1,13 @@
+## Unreleased
+
+### Feat
+
+- **server**: expose per-table SQLite size metrics
+
+### Fix
+
+- **web**: overlay mobile navigation above page content
+
 ## 0.21.0 (2026-12-18)
 
 ### Feat
