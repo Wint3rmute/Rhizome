@@ -12,6 +12,7 @@
 
 ### Fix
 
+- **web**: give every sidebar page the same content width
 - **web**: quieter projects page with muted tips and lighter secondary actions
 - **web**: style the projects page like the other sidebar pages
 - **web**: overlay mobile navigation above page content
