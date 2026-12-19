@@ -1096,6 +1096,30 @@ pub fn parse_views(hcl: &str) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(&views).map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// Serializes an array of [`rhizome_core::FlowDefinition`] JS objects into canonical HCL for a flow file (`flows/<label>.hcl`).
+///
+/// # Errors
+///
+/// Returns a `JsError` if the JS value does not match the `FlowDefinition` schema.
+#[wasm_bindgen]
+pub fn serialize_flows(flows: JsValue) -> Result<String, JsError> {
+    let flows: Vec<rhizome_core::FlowDefinition> =
+        serde_wasm_bindgen::from_value(flows).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(rhizome_core::serialize_flows(&flows))
+}
+
+/// Parses an HCL string representing a flow file (`flows/<label>.hcl`) into an array of [`rhizome_core::FlowDefinition`] JS objects.
+///
+/// # Errors
+///
+/// Returns a `JsError` if the HCL is invalid or serialization fails.
+#[wasm_bindgen]
+pub fn parse_flows(hcl: &str) -> Result<JsValue, JsError> {
+    let flows = rhizome_core::parse_flows(hcl)
+        .map_err(|e| JsError::new(&format!("failed to parse flows HCL: {e}")))?;
+    serde_wasm_bindgen::to_value(&flows).map_err(|e| JsError::new(&e.to_string()))
+}
+
 // ── Example projects ──────────────────────────────────────────────────────────
 
 /// A source file in an embedded example project.

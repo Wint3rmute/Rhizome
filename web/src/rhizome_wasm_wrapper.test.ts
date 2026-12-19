@@ -7,7 +7,9 @@ import {
   compile_system,
   get_empty_project,
   get_example_projects,
+  parse_flows,
   parse_views,
+  serialize_flows,
   serialize_model,
   serialize_views,
   WARNING_LEVELS,
@@ -353,6 +355,66 @@ system "demo" {
     expect(apollo).toBeDefined();
     expect(apollo?.name).toBe("Apollo 11 Mission Stack");
     expect(apollo?.files.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("round-trips the drone Flow through WASM with step order and references", () => {
+    const drone = get_example_projects().find((e) => e.id === "drone");
+    const flowFile = drone?.files.find(
+      (file) => file.path === "flows/mission-signal-check.hcl",
+    );
+    expect(flowFile?.content).toContain('flow "mission-signal-check"');
+
+    const flows = parse_flows(flowFile?.content ?? "");
+    expect(flows).toHaveLength(1);
+    const flow = flows[0];
+    expect(flow?.label).toBe("mission-signal-check");
+    expect(flow?.steps?.map((step) => step.label)).toEqual([
+      "overview",
+      "control-link",
+      "receiver-control",
+      "motor-output",
+      "sensor-input",
+      "video-output",
+    ]);
+    expect(flow?.steps?.[4]?.view).toBe("flight-controller");
+    expect(flow?.steps?.[4]?.description).toBe(
+      "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n",
+    );
+    expect(flow?.steps?.[4]?.highlight?.instances).toEqual([
+      "quadcopter/drone/flight-controller/mcu",
+      "quadcopter/drone/flight-controller/imu",
+      "quadcopter/drone/flight-controller/barometer",
+    ]);
+    expect(flow?.steps?.[4]?.highlight?.connections).toEqual([
+      "quadcopter/drone/flight-controller/spi-imu",
+      "quadcopter/drone/flight-controller/i2c-baro",
+    ]);
+
+    const serialized = serialize_flows(flows);
+    expect(serialized).toContain("description = <<-MD");
+    const reparsed = parse_flows(serialized);
+    expect(reparsed).toEqual(flows);
+    expect(serialize_flows(reparsed)).toBe(serialized);
+  });
+
+  it("compiles a project containing Flow files without model diagnostics", () => {
+    const result = compile_system([
+      { filename: "main.hcl", content: 'system "mission" {}\n' },
+      {
+        filename: "flows/mission-signal-check.hcl",
+        content:
+          'flow "mission-signal-check" {\n  step "overview" {\n    view = "mission"\n  }\n}\n',
+      },
+    ]);
+    expect(result.error_count()).toBe(0);
+    expect(
+      result
+        .diagnostics()
+        .filter(
+          (d) => d.code === "W015" || (d.file ?? "").startsWith("flows/"),
+        ),
+    ).toEqual([]);
+    expect(result.model()).toBeDefined();
   });
 
   describe("warning levels", () => {
