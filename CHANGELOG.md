@@ -6,6 +6,10 @@
 - **core**: parse and format Flow files
 - **server**: expose per-table SQLite size metrics
 
+### Fix
+
+- **core**: reject malformed Flow files
+
 ## 0.21.0 (2026-12-18)
 
 ### Feat
