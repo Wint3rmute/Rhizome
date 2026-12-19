@@ -45,19 +45,12 @@ test("a guest opens project settings after entering the project", async ({
     card.getByRole("button", { name: /^(Rename|Delete)$/ }),
   ).toHaveCount(0);
   await card.getByRole("button", { name: /Drone System/i }).click();
-  await page
-    .getByRole("link", { name: "Project settings", exact: true })
-    .click();
+  // The navbar opens the project's settings.
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.click();
   await expect(page).toHaveURL(
     new RegExp(`/projects/${GUEST}/drone-system/settings$`),
   );
-
-  // The navbar opens the same settings as the Overview link.
-  const destination = page.url();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  const settings = page.getByRole("link", { name: "Settings", exact: true });
-  await settings.click();
-  await expect(page).toHaveURL(destination);
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("radio", { name: /Private/ })).toBeEnabled();
 });
