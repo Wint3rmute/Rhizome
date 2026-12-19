@@ -180,7 +180,7 @@
       </div>
     </div>
   {:else}
-    <div class="absolute inset-0">
+    <div class="flow-stage absolute inset-0">
       {#if flowScene}
         <DiagramSceneView
           scene={flowScene.scene}
@@ -207,7 +207,7 @@
     <section
       data-testid="flow-step-panel"
       aria-label="Flow step"
-      class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 right-4 z-10 w-96 max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
+      class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-96 max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
     >
       <!-- Controls first: they stay put however long the step text is. -->
       <div
@@ -230,7 +230,7 @@
         >
           {isLast ? "Finish" : "Next"}
         </button>
-        <div class="dropdown dropdown-end" class:dropdown-open={allStepsOpen}>
+        <div class="dropdown" class:dropdown-open={allStepsOpen}>
           <button
             type="button"
             class="btn btn-sm btn-ghost"
@@ -313,3 +313,32 @@
     </section>
   {/if}
 </div>
+
+<style>
+  /* The step's highlights pulse so the eye finds them on a busy view. The
+     animation sits on the strokes inside the selection frames, not on the
+     frames, whose own transition fades them in and out. */
+  .flow-stage :global([data-testid="diagram-selection-frame"] > *),
+  .flow-stage
+    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
+  .flow-stage
+    :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+    animation: flow-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes -global-flow-pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flow-stage :global([data-testid="diagram-selection-frame"] > *),
+    .flow-stage
+      :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
+    .flow-stage
+      :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+      animation: none;
+    }
+  }
+</style>
