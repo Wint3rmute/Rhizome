@@ -2,11 +2,14 @@
 
 ### Feat
 
+- **web**: load Flow files from projects
+- **core**: parse and format Flow files
 - **server**: expose per-table SQLite size metrics
 
 ### Fix
 
 - **web**: overlay mobile navigation above page content
+- **core**: reject malformed Flow files
 
 ## 0.21.0 (2026-12-18)
 
