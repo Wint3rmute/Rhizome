@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
-import { createNewProject, answerAppDialog } from "./helpers";
+import { createNewProject, answerAppDialog, waitForStored } from "./helpers";
 
 // The open view (Modeling) and the inspected entity (Inventory) are part of
 // the URL path, so either can be shared as a link and the browser's back /
@@ -17,6 +17,10 @@ async function createDefinition(page: Page, label: string): Promise<void> {
   await modal.locator("#new-comp-name").fill(label);
   await modal.getByRole("button", { name: "Create definition" }).click();
   await expect(modal).toBeHidden();
+  // Closing the modal precedes the save. A full navigation can cancel it.
+  await waitForStored(page, (files) =>
+    (files["main.hcl"] ?? "").includes(`component "${label}"`),
+  );
 }
 
 function diagramsTree(page: Page) {
