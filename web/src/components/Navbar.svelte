@@ -128,7 +128,7 @@
 <svelte:window onkeydown={onWindowKeydown} />
 
 <header
-  class="app-navbar bg-chrome text-on-chrome border-b-(length:--chrome-edge-width) border-(--chrome-edge) w-full shrink-0 z-30"
+  class="app-navbar bg-chrome text-on-chrome border-b-(length:--chrome-edge-width) border-(--chrome-edge) relative w-full shrink-0 z-30"
   data-tour={TOUR_TARGETS.navbar}
 >
   <div
@@ -249,10 +249,10 @@
     </div>
   </div>
 
-  <!-- Mobile expandable vertical menu -->
+  <!-- Mobile vertical menu: overlay the page instead of resizing it. -->
   {#if isOpen}
     <nav
-      class="lg:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
+      class="absolute inset-x-0 top-full lg:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
     >
       {#if activeProjectId}
         <div class="flex flex-col gap-1">
