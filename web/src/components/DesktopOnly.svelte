@@ -27,7 +27,7 @@
     <EmptyState
       icon={monitorIcon}
       title={`${page} is not available on this screen size`}
-      description={`Please switch to a wide-screen device.`}
+      description="Please switch to a wide-screen device."
     />
   </div>
 {/if}
