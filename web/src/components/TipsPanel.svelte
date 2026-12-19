@@ -69,9 +69,7 @@
 </script>
 
 <script lang="ts">
-  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
-  import { resolveIcon } from "../iconHelper";
 
   interface Props {
     // Which tip to show. `null` (or absent) means "uncontrolled": pick one
@@ -82,27 +80,15 @@
 
   let { index = null }: Props = $props();
 
-  // Star glyph, resolved through the shared Lucide helper.
-  let starIcon = $derived(resolveIcon("star"));
-
   // Computed once, at init — never re-rolled on re-render, so the tip cannot
   // reshuffle mid-session.
   let randomIndex = Math.floor(Math.random() * tips.length);
   let tip = $derived(tips[(index ?? randomIndex) % tips.length] ?? "");
 </script>
 
-<section
-  aria-label="Tips"
-  class="alert alert-warning alert-soft text-base-content shadow-sm"
->
-  {#if starIcon}
-    <Icon
-      icon={starIcon}
-      class="w-5 h-5 shrink-0 self-start mt-0.5 text-warning-ink"
-    />
-  {/if}
-  <div class="min-w-0">
-    <h2 class="font-semibold">Tips</h2>
-    <Markdown content={tip} />
-  </div>
+<!-- Quiet by design: a tip is a footnote, not a banner. The single accent
+     stays on the page's primary action. -->
+<section aria-label="Tips" class="text-sm text-base-content/70 space-y-1">
+  <h2 class="font-mono text-label text-muted">Tips</h2>
+  <Markdown content={tip} />
 </section>
