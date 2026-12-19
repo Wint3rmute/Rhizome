@@ -855,6 +855,67 @@ pub struct ViewFilterDefinition {
     pub line: SourceLine,
 }
 
+// ── Flow definitions (proposal 0008) ──────────────────────────────────────────
+
+/// A Flow definition: an ordered tour through a project's views.
+///
+/// A Flow lives in its own file under `flows/<label>.hcl` (one `flow` block
+/// per file). The order of [`steps`](Self::steps) is the reading order and is
+/// preserved by parsing and serialization.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowDefinition {
+    /// Unique flow identifier; also the file's label.
+    pub label: String,
+    /// Full official name, expanding abbreviations.
+    #[serde(default)]
+    pub full_name: String,
+    /// Markdown commentary for the whole flow.
+    #[serde(default)]
+    pub description: String,
+    /// Ordered steps of the flow.
+    #[serde(default)]
+    pub steps: Vec<FlowStep>,
+    /// Line of the `flow` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
+}
+
+/// One step of a Flow: a view to open and optional highlights.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowStep {
+    /// Unique step identifier within its flow.
+    pub label: String,
+    /// Full official name, expanding abbreviations.
+    #[serde(default)]
+    pub full_name: String,
+    /// Project-local label of the view this step opens.
+    #[serde(default)]
+    pub view: String,
+    /// Markdown commentary rendered while the step is active.
+    #[serde(default)]
+    pub description: String,
+    /// Optional highlight block selecting elements of the view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<FlowHighlight>,
+    /// Line of the `step` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
+}
+
+/// The elements a Flow step highlights in its view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowHighlight {
+    /// Instance paths (same notation as a view's `node` label).
+    #[serde(default)]
+    pub instances: Vec<String>,
+    /// Connection paths: owner path followed by the connection label.
+    #[serde(default)]
+    pub connections: Vec<String>,
+    /// Line of the `highlight` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
+}
+
 // Diagnostic types live in their own module; re-export here so existing
 // intra-crate imports (e.g. `use crate::model::Diagnostic`) keep working.
 pub use crate::diagnostics::{Diagnostic, DiagnosticCode};

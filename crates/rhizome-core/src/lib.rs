@@ -36,14 +36,18 @@ pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
-    FieldId, FontSize, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project,
-    Protocol, ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
+    FieldId, FlowDefinition, FlowHighlight, FlowStep, FontSize, Message, MessageId, Model,
+    NodeLayout, Port, PortId, PortLayout, Project, Protocol, ProtocolId, SourceLine, System,
+    SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
     LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_views, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
-pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
+pub use serialize::{
+    FlowParseError, ViewParseError, parse_flows, parse_views, serialize_flows, serialize_model,
+    serialize_views,
+};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -143,6 +147,19 @@ pub fn is_view_source(filename: &str) -> bool {
         .any(|component| component.as_os_str() == "views")
 }
 
+/// Returns `true` when `filename` names a Flow source file.
+///
+/// Flow files live under a `flows/` directory (`flows/*.hcl`). Flow parsing
+/// and reference validation are still being built (proposal 0008), so
+/// [`compile`] currently leaves them out of the system-model phase rather
+/// than reporting them as unknown top-level blocks.
+#[must_use]
+pub fn is_flow_source(filename: &str) -> bool {
+    Path::new(filename)
+        .components()
+        .any(|component| component.as_os_str() == "flows")
+}
+
 /// Returns `true` when `filename` names a component documentation file.
 ///
 /// Doc files live under a `docs/` directory and end in `.md` (e.g.
@@ -188,12 +205,14 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 ///
 /// Compilation happens in two phases:
 /// 1. The system model sources (`main.hcl`, i.e. anything that is
-///    not a view file) are parsed, merged, resolved and validated exactly as
-///    before. When this phase produces hard errors, phase 2 is skipped.
+///    not a view or flow file) are parsed, merged, resolved and validated
+///    exactly as before. When this phase produces hard errors, phase 2 is
+///    skipped.
 /// 2. Each view file (`views/*.hcl`) is parsed
 ///    and validated independently against the resolved model. View errors are
 ///    appended to the result but never clear the model, so one bad view file
-///    cannot hide the others or the model itself.
+///    cannot hide the others or the model itself. Flow files (`flows/*.hcl`)
+///    are parsed separately through [`parse_flows`] and ignored here for now.
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
 ///
@@ -208,9 +227,16 @@ pub fn compile(sources: &[Source]) -> CompileResult {
         .iter()
         .filter_map(|source| doc_key_for(&source.filename))
         .collect();
-    let (view_sources, model_sources): (Vec<&Source>, Vec<&Source>) = rest
+    let (view_sources, rest): (Vec<&Source>, Vec<&Source>) = rest
         .into_iter()
         .partition(|source| is_view_source(&source.filename));
+    // Flow files are parsed through `parse_flows`; compiler diagnostics for
+    // them are a later slice (proposal 0008), so they do not enter the model
+    // phase yet.
+    let model_sources: Vec<&Source> = rest
+        .into_iter()
+        .filter(|source| !is_flow_source(&source.filename))
+        .collect();
 
     let mut result = compile_model_sources(&model_sources, &doc_keys);
 
@@ -270,7 +296,7 @@ pub fn compile_with_warning_level(
 pub fn canonical_model_text(sources: &[Source]) -> Option<String> {
     let model_sources: Vec<Source> = sources
         .iter()
-        .filter(|source| !is_view_source(&source.filename))
+        .filter(|source| !is_view_source(&source.filename) && !is_flow_source(&source.filename))
         .cloned()
         .collect();
     let result = compile(&model_sources);
@@ -771,6 +797,54 @@ system "sys2" {
         assert!(!is_view_source("main.hcl"));
         assert!(!is_view_source("examples/drone/main.hcl"));
         assert!(!is_view_source("diagrams.hcl"));
+    }
+
+    #[test]
+    fn is_flow_source_classifies_files_under_flows() {
+        assert!(is_flow_source("flows/mission-signal-check.hcl"));
+        assert!(is_flow_source(
+            "examples/drone/flows/mission-signal-check.hcl"
+        ));
+        assert!(!is_flow_source("flows.hcl"));
+        assert!(!is_flow_source("main.hcl"));
+        assert!(!is_flow_source("views/overview.hcl"));
+        assert!(!is_flow_source("examples/drone/main.hcl"));
+    }
+
+    #[test]
+    fn compile_ignores_flow_files_without_diagnostics() {
+        let sources = vec![
+            model_source(SINGLE_SYSTEM),
+            Source {
+                filename: "flows/mission-signal-check.hcl".to_string(),
+                content: "flow \"mission-signal-check\" {\n  step \"start\" { view = \"s\" }\n}\n"
+                    .to_string(),
+            },
+        ];
+        let result = compile(&sources);
+        assert!(
+            result.model.is_some(),
+            "a flow file must not block the model"
+        );
+        assert!(
+            result.diagnostics.iter().all(|d| !d.is_error()),
+            "flow files must not produce model errors: {:?}",
+            codes(&result)
+        );
+        assert!(
+            result.diagnostics.iter().all(|d| {
+                d.code != DiagnosticCode::W015
+                    && !d.message.contains("flows/")
+                    && !d
+                        .file
+                        .as_ref()
+                        .is_some_and(|file| file.to_string_lossy().contains("flows"))
+            }),
+            "flow files must not produce model diagnostics yet: {:?}",
+            result.diagnostics
+        );
+        let canonical = canonical_model_text(&sources).expect("model compiles");
+        assert!(canonical.contains("system \"s\""), "{canonical}");
     }
 
     // ── docs sources (W018) ────────────────────────────────────────────
