@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageShell from "../PageShell.svelte";
   import PageTrail from "../PageTrail.svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -164,153 +165,144 @@
   }
 </script>
 
-<div class="flex-1 h-full w-full bg-base-100 overflow-y-auto">
-  <div
-    class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8"
-    data-testid="group-page"
-  >
-    <PageTrail href={resolve("/groups")} parent="Groups" current={handle} />
-    {#if loading}
-      <p class="text-base-content/60">Loading…</p>
-    {:else if current === null || missing}
-      <div role="alert" class="alert">
-        No group has the username "{handle}".
-      </div>
-    {:else}
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-        <h1 class="text-2xl font-semibold text-base-content">
-          {current.displayName}
-        </h1>
-        <span class="font-mono text-sm text-base-content/60">
-          @{current.handle}
-        </span>
-        <div class="ml-auto flex gap-2">
-          <a
+<PageShell testid="group-page">
+  <PageTrail href={resolve("/groups")} parent="Groups" current={handle} />
+  {#if loading}
+    <p class="text-base-content/60">Loading…</p>
+  {:else if current === null || missing}
+    <div role="alert" class="alert">
+      No group has the username "{handle}".
+    </div>
+  {:else}
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+      <h1 class="text-2xl font-semibold text-base-content">
+        {current.displayName}
+      </h1>
+      <span class="font-mono text-sm text-base-content/60">
+        @{current.handle}
+      </span>
+      <div class="ml-auto flex gap-2">
+        <a
+          class="btn btn-ghost btn-sm"
+          href={resolve("/projects/[namespace]", {
+            namespace: current.handle,
+          })}
+        >
+          Projects
+        </a>
+        {#if owns}
+          <button class="btn btn-ghost btn-sm" disabled={busy} onclick={rename}>
+            Rename
+          </button>
+          <button
             class="btn btn-ghost btn-sm"
-            href={resolve("/projects/[namespace]", {
-              namespace: current.handle,
-            })}
+            disabled={busy}
+            onclick={changeHandle}
           >
-            Projects
-          </a>
-          {#if owns}
-            <button
-              class="btn btn-ghost btn-sm"
-              disabled={busy}
-              onclick={rename}
-            >
-              Rename
-            </button>
-            <button
-              class="btn btn-ghost btn-sm"
-              disabled={busy}
-              onclick={changeHandle}
-            >
-              Change username
-            </button>
-          {/if}
-        </div>
+            Change username
+          </button>
+        {/if}
       </div>
+    </div>
 
+    <section class="space-y-3">
+      <h2 class="text-lg font-semibold">Members' role on its projects</h2>
+      <label class="flex items-center gap-3">
+        <select
+          class="select select-sm w-auto"
+          aria-label="Default role"
+          value={current.defaultRole}
+          disabled={!owns || busy}
+          onchange={(event) =>
+            void setDefaultRole(event.currentTarget.value as Role)}
+        >
+          {#each ROLES.filter((option) => option.role !== "owner") as option (option.role)}
+            <option value={option.role}>{option.label}</option>
+          {/each}
+        </select>
+        <span class="text-sm text-base-content/60">
+          Owners of the group always own its projects.
+        </span>
+      </label>
+    </section>
+
+    {#if current.members !== undefined}
       <section class="space-y-3">
-        <h2 class="text-lg font-semibold">Members' role on its projects</h2>
-        <label class="flex items-center gap-3">
-          <select
-            class="select select-sm w-auto"
-            aria-label="Default role"
-            value={current.defaultRole}
-            disabled={!owns || busy}
-            onchange={(event) =>
-              void setDefaultRole(event.currentTarget.value as Role)}
-          >
-            {#each ROLES.filter((option) => option.role !== "owner") as option (option.role)}
-              <option value={option.role}>{option.label}</option>
-            {/each}
-          </select>
-          <span class="text-sm text-base-content/60">
-            Owners of the group always own its projects.
-          </span>
-        </label>
-      </section>
-
-      {#if current.members !== undefined}
-        <section class="space-y-3">
-          <h2 class="text-lg font-semibold">Members</h2>
-          <ul class="space-y-2" data-testid="group-member-list">
-            {#each current.members as member (member.user.handle)}
-              <li
-                class="card bg-base-200 flex-row items-center px-4 py-3 gap-4"
-                data-testid="group-member-row"
-              >
-                <div class="flex-1 min-w-0">
-                  <AccountName account={member.user} showHandle />
-                </div>
-                {#if owns}
-                  <select
-                    class="select select-sm w-auto"
-                    aria-label={`Role of ${member.user.handle}`}
-                    value={member.role}
-                    disabled={busy}
-                    onchange={(event) =>
-                      void setRole(
-                        member,
-                        event.currentTarget.value as GroupRole,
-                      )}
-                  >
-                    <option value="owner">Owner</option>
-                    <option value="member">Member</option>
-                  </select>
-                {:else}
-                  <span class="badge badge-sm badge-outline">
-                    {member.role}
-                  </span>
-                {/if}
-                {#if owns || member.user.handle === me}
-                  <button
-                    class="btn btn-ghost btn-sm text-error-ink"
-                    disabled={busy}
-                    onclick={() => void remove(member)}
-                  >
-                    {member.user.handle === me ? "Leave" : "Remove"}
-                  </button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-          {#if owns}
-            <form
-              class="card bg-base-200 p-4 flex flex-col sm:flex-row sm:items-end gap-3"
-              onsubmit={add}
-              data-testid="add-group-member-form"
+        <h2 class="text-lg font-semibold">Members</h2>
+        <ul class="space-y-2" data-testid="group-member-list">
+          {#each current.members as member (member.user.handle)}
+            <li
+              class="card bg-base-200 flex-row items-center px-4 py-3 gap-4"
+              data-testid="group-member-row"
             >
-              <label class="form-control flex-1">
-                <span class="label-text text-sm mb-1">Username</span>
-                <input
-                  class="input input-sm w-full font-mono"
-                  bind:value={newMember}
-                  placeholder="username"
-                  autocomplete="off"
-                  required
-                />
-              </label>
-              <label class="form-control">
-                <span class="label-text text-sm mb-1">Role</span>
-                <select class="select select-sm" bind:value={newMemberRole}>
-                  <option value="member">Member</option>
+              <div class="flex-1 min-w-0">
+                <AccountName account={member.user} showHandle />
+              </div>
+              {#if owns}
+                <select
+                  class="select select-sm w-auto"
+                  aria-label={`Role of ${member.user.handle}`}
+                  value={member.role}
+                  disabled={busy}
+                  onchange={(event) =>
+                    void setRole(
+                      member,
+                      event.currentTarget.value as GroupRole,
+                    )}
+                >
                   <option value="owner">Owner</option>
+                  <option value="member">Member</option>
                 </select>
-              </label>
-              <button
-                class="btn btn-primary btn-sm"
-                type="submit"
-                disabled={busy}
-              >
-                Add
-              </button>
-            </form>
-          {/if}
-        </section>
-      {/if}
+              {:else}
+                <span class="badge badge-sm badge-outline">
+                  {member.role}
+                </span>
+              {/if}
+              {#if owns || member.user.handle === me}
+                <button
+                  class="btn btn-ghost btn-sm text-error-ink"
+                  disabled={busy}
+                  onclick={() => void remove(member)}
+                >
+                  {member.user.handle === me ? "Leave" : "Remove"}
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        {#if owns}
+          <form
+            class="card bg-base-200 p-4 flex flex-col sm:flex-row sm:items-end gap-3"
+            onsubmit={add}
+            data-testid="add-group-member-form"
+          >
+            <label class="form-control flex-1">
+              <span class="label-text text-sm mb-1">Username</span>
+              <input
+                class="input input-sm w-full font-mono"
+                bind:value={newMember}
+                placeholder="username"
+                autocomplete="off"
+                required
+              />
+            </label>
+            <label class="form-control">
+              <span class="label-text text-sm mb-1">Role</span>
+              <select class="select select-sm" bind:value={newMemberRole}>
+                <option value="member">Member</option>
+                <option value="owner">Owner</option>
+              </select>
+            </label>
+            <button
+              class="btn btn-primary btn-sm"
+              type="submit"
+              disabled={busy}
+            >
+              Add
+            </button>
+          </form>
+        {/if}
+      </section>
     {/if}
-  </div>
-</div>
+  {/if}
+</PageShell>

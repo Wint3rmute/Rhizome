@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dialogState } from "../DialogState.svelte";
+  import PageShell from "./PageShell.svelte";
   import EmptyState from "./EmptyState.svelte";
   import { builtin } from "../iconHelper";
 
@@ -149,35 +150,59 @@
   });
 </script>
 
-<div
-  class="flex-1 min-h-0 w-full bg-base-100 overflow-y-auto [scrollbar-gutter:stable]"
->
-  {#if effectiveLoading}
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-10">
-      <p class="text-base-content/60">Loading…</p>
-    </div>
-  {:else}
-    <div
-      class="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-6"
-      data-testid="projects-page"
-    >
-      <!-- Stacks below `sm` so the actions sit under the heading
+{#if effectiveLoading}
+  <PageShell>
+    <p class="text-base-content/60">Loading…</p>
+  </PageShell>
+{:else}
+  <PageShell testid="projects-page">
+    <!-- Stacks below `sm` so the actions sit under the heading
              instead of overflowing a narrow viewport; `sm:flex-row`
              restores the original side-by-side layout. -->
-      <div
-        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <h1 class="text-2xl font-semibold text-base-content">Projects</h1>
-        <!-- While the list is empty its empty state offers these
+    <div
+      class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <h1 class="text-2xl font-semibold text-base-content">Projects</h1>
+      <!-- While the list is empty its empty state offers these
              same actions, so the header leaves them out rather than
              showing every button twice. -->
-        {#if effectiveProjects.length > 0}
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <button class="btn btn-ghost" onclick={() => importInput?.click()}>
+      {#if effectiveProjects.length > 0}
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <button class="btn btn-ghost" onclick={() => importInput?.click()}>
+            Import project
+          </button>
+          <button
+            class="btn btn-ghost"
+            onclick={() => (showExampleModal = true)}
+          >
+            New from example
+          </button>
+          <button class="btn btn-primary" onclick={createEmptyProject}>
+            New project
+          </button>
+        </div>
+      {/if}
+    </div>
+
+    {#if effectiveProjects.length === 0}
+      <!-- The list's own empty state (the landing page is at `/`):
+             says so, and starts a project right here. -->
+      <div class="flex justify-center px-6 py-12">
+        <EmptyState
+          testid="projects-empty"
+          icon={folderIcon}
+          title="No projects yet"
+          description="Start a blank model, or pick an example system to learn from."
+        >
+          {#snippet actions()}
+            <button
+              class="btn btn-outline"
+              onclick={() => importInput?.click()}
+            >
               Import project
             </button>
             <button
-              class="btn btn-ghost"
+              class="btn btn-outline"
               onclick={() => (showExampleModal = true)}
             >
               New from example
@@ -185,67 +210,36 @@
             <button class="btn btn-primary" onclick={createEmptyProject}>
               New project
             </button>
-          </div>
-        {/if}
+          {/snippet}
+        </EmptyState>
       </div>
+    {/if}
 
-      {#if effectiveProjects.length === 0}
-        <!-- The list's own empty state (the landing page is at `/`):
-             says so, and starts a project right here. -->
-        <div class="flex justify-center px-6 py-12">
-          <EmptyState
-            testid="projects-empty"
-            icon={folderIcon}
-            title="No projects yet"
-            description="Start a blank model, or pick an example system to learn from."
-          >
-            {#snippet actions()}
-              <button
-                class="btn btn-outline"
-                onclick={() => importInput?.click()}
-              >
-                Import project
-              </button>
-              <button
-                class="btn btn-outline"
-                onclick={() => (showExampleModal = true)}
-              >
-                New from example
-              </button>
-              <button class="btn btn-primary" onclick={createEmptyProject}>
-                New project
-              </button>
-            {/snippet}
-          </EmptyState>
-        </div>
+    {#each sections as section, index (section.title)}
+      {#if section.title !== null}
+        <h2
+          class="text-sm font-semibold text-base-content/70 mb-2 {index > 0
+            ? 'mt-6'
+            : ''}"
+        >
+          {section.title}
+        </h2>
       {/if}
+      <ProjectList projects={section.projects} />
+    {/each}
 
-      {#each sections as section, index (section.title)}
-        {#if section.title !== null}
-          <h2
-            class="text-sm font-semibold text-base-content/70 mb-2 {index > 0
-              ? 'mt-6'
-              : ''}"
-          >
-            {section.title}
-          </h2>
-        {/if}
-        <ProjectList projects={section.projects} />
-      {/each}
+    {#if effectiveTrash.length > 0}
+      <TrashPanel
+        projects={effectiveTrash}
+        onRestore={restoreProject}
+        onDeleteForGood={deleteForGood}
+      />
+    {/if}
 
-      {#if effectiveTrash.length > 0}
-        <TrashPanel
-          projects={effectiveTrash}
-          onRestore={restoreProject}
-          onDeleteForGood={deleteForGood}
-        />
-      {/if}
-
-      <TipsPanel index={tipIndex} />
-      <BuildInfo {buildInfo} />
-    </div>
-  {/if}
-</div>
+    <TipsPanel index={tipIndex} />
+    <BuildInfo {buildInfo} />
+  </PageShell>
+{/if}
 
 <input
   bind:this={importInput}

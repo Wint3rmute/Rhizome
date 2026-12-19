@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageShell from "../PageShell.svelte";
   import PageTrail from "../PageTrail.svelte";
   import { resolve } from "$app/paths";
   import EmptyState from "../EmptyState.svelte";
@@ -70,68 +71,63 @@
   });
 </script>
 
-<div class="flex-1 h-full w-full bg-base-100 overflow-y-auto">
-  <div
-    class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6"
-    data-testid="namespace-page"
-  >
-    <PageTrail
-      href={resolve("/projects")}
-      parent="All projects"
-      current={namespace}
-    />
-    {#if loading}
-      <p class="text-base-content/60">Loading…</p>
-    {:else if localOwner === null}
-      <div class="flex justify-center py-12">
-        <EmptyState
-          icon={builtin("user-x")}
-          title="Nobody here"
-          description={`No user or group has the username "${namespace}".`}
-        >
-          {#snippet actions()}
-            <a href={resolve("/projects")} class="btn btn-primary">
-              All projects
-            </a>
-          {/snippet}
-        </EmptyState>
-      </div>
-    {:else}
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 class="text-2xl font-semibold text-base-content">
-          {localOwner.displayName}
-        </h1>
-        <span class="font-mono text-sm text-base-content/60">
-          @{localOwner.handle}
-        </span>
-        <span class="badge badge-sm badge-ghost">
-          {localOwner.kind === "group" ? "group" : "user"}
-        </span>
-        {#if localOwner.deactivated}
-          <span class="badge badge-sm badge-warning badge-outline">
-            deactivated
-          </span>
-        {/if}
-        {#if localOwner.kind === "group"}
-          <a
-            class="btn btn-ghost btn-sm ml-auto"
-            href={resolve("/groups/[handle]", { handle: localOwner.handle })}
-          >
-            Group members
+<PageShell testid="namespace-page">
+  <PageTrail
+    href={resolve("/projects")}
+    parent="All projects"
+    current={namespace}
+  />
+  {#if loading}
+    <p class="text-base-content/60">Loading…</p>
+  {:else if localOwner === null}
+    <div class="flex justify-center py-12">
+      <EmptyState
+        icon={builtin("user-x")}
+        title="Nobody here"
+        description={`No user or group has the username "${namespace}".`}
+      >
+        {#snippet actions()}
+          <a href={resolve("/projects")} class="btn btn-primary">
+            All projects
           </a>
-        {/if}
-      </div>
-      {#if localProjects.length === 0}
-        <p class="text-base-content/60" data-testid="namespace-empty">
-          {#if canSeeAll}
-            No projects yet.
-          {:else}
-            No projects you can see.
-          {/if}
-        </p>
-      {:else}
-        <ProjectList projects={localProjects} showNamespace={false} />
+        {/snippet}
+      </EmptyState>
+    </div>
+  {:else}
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h1 class="text-2xl font-semibold text-base-content">
+        {localOwner.displayName}
+      </h1>
+      <span class="font-mono text-sm text-base-content/60">
+        @{localOwner.handle}
+      </span>
+      <span class="badge badge-sm badge-ghost">
+        {localOwner.kind === "group" ? "group" : "user"}
+      </span>
+      {#if localOwner.deactivated}
+        <span class="badge badge-sm badge-warning badge-outline">
+          deactivated
+        </span>
       {/if}
+      {#if localOwner.kind === "group"}
+        <a
+          class="btn btn-ghost btn-sm ml-auto"
+          href={resolve("/groups/[handle]", { handle: localOwner.handle })}
+        >
+          Group members
+        </a>
+      {/if}
+    </div>
+    {#if localProjects.length === 0}
+      <p class="text-base-content/60" data-testid="namespace-empty">
+        {#if canSeeAll}
+          No projects yet.
+        {:else}
+          No projects you can see.
+        {/if}
+      </p>
+    {:else}
+      <ProjectList projects={localProjects} showNamespace={false} />
     {/if}
-  </div>
-</div>
+  {/if}
+</PageShell>
