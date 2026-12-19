@@ -12,6 +12,7 @@
 
 ### Fix
 
+- **web**: quieter projects page with muted tips and lighter secondary actions
 - **web**: style the projects page like the other sidebar pages
 - **web**: overlay mobile navigation above page content
 
