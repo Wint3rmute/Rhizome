@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Replace Explore with Flows (proposal 0008, step 5)
+
+- **Navbar and palette:** Flows takes Explore's slot ("Go to Flows"); the guided tour drops its Explore stops.
+- **Removed:** the Explore page, its stories, panes and VRT baselines, and the `setInstance` story seam only it used. Its shared helpers (`docs.ts`, `navigation.ts`, `renderableViews.ts`) moved to `modeling/`, where DiagramViewer, Modeling and the Overview gallery use them.
+- **Old links:** `/explore?diagram=<view>` redirects to `/modeling/<view>`, keeping `revision`, `baseline` and `thread` (`explore/redirect.ts`). Inbox and Threads-page links open Modeling, which now previews `?thread=<id>` on its own view.
+- **Flow player:** the step controls sit above the step text, so they never move between steps.
+- **Tests:** e2e for the redirect and the navbar entry; threads, embed links, note links, toolbar and tour specs moved off Explore; the background_4 capture now tilts Modeling's quadcopter view.
+- **Not moved:** Explore's hover documentation cards. Inventory still shows component documentation.
+
 ## Task — 0008.2 Prototype read-only Flow playback
 
 - **Web (`web`):** a Flows page (`/projects/<ns>/<project>/flows`) lists each Flow and its steps; `/flows/<flow>/<step>` plays one step at a time with a top-right panel (Flow name, step count, title, view, rendered Markdown), Previous/Next (Finish on the last step), All steps, Copy link and Exit. Arrow keys step outside text fields; Escape and Exit return to the page the Flow was opened from, or the Flows list after a deep link. Links name steps by label and keep a pinned revision; an unknown step shows the Flow's steps with an explanation. Not in the navbar yet: Flows take Explore's slot when Explore is removed (0008.5).
