@@ -224,8 +224,7 @@ jumps directly to any step. The last step offers **Finish**. Escape or
 **Exit** returns to where the reader opened the Flow.
 
 - With no highlights, fit the whole view. Otherwise outline the selected
-  instances, emphasize selected connections and dim the rest. Leave
-  endpoint labels readable so the reader can follow a handoff.
+  instances and emphasize selected connections.
 - On the same view keep the camera still if the next highlights already
   fit. For example, going from receiver-control to motor-output can just move
   the emphasis from one line to another.
