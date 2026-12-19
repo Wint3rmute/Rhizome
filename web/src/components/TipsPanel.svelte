@@ -46,13 +46,12 @@
         "modeling.cycle-alignment",
         "modeling.cycle-border",
         "modeling.cycle-color",
-        "modeling.cycle-font",
       ] as const
     )
       .map(key)
       .join(
         "/",
-      )} keys to cycle its text alignment, border style, color, and font (also settable as \`color\`/\`border\`/\`font\` in HCL).`,
+      )} keys to cycle its text alignment, border style, and color (also settable as \`color\`/\`border\` in HCL).`,
     "Select a node to edit name, tags, leaf status, ports, messages, and fields in the **Node Inspector** while the completion score updates live.",
     "**Double-click** empty canvas to create a component at your cursor, and drag a node onto another to reparent it.",
     "Drag from a color-coded **port handle** to another port or component box to wire a connection with live preview and instant system verification feedback.",

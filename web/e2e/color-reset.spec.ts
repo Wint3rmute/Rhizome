@@ -145,27 +145,3 @@ test("pressing c cycles colors back to Default", async ({ page }) => {
   await expect(canvas.locator(amberStroke)).toBeHidden();
   await expect(canvas.locator(defaultStroke).first()).toBeVisible();
 });
-
-test("pressing f cycles fonts back to Unstyled", async ({ page }) => {
-  await openDiagram(page, "E2E font cycle");
-  await createComponent(page, "e2e-fcycle");
-
-  const canvas = page.getByTestId("diagram-canvas");
-  const node = canvas.getByText("e2e-fcycle").first();
-  const box = await node.boundingBox();
-  if (!box) throw new Error("created node has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByTestId("node-inspector")).toBeVisible();
-
-  const boldText = 'text[font-weight="bold"]';
-
-  await page.locator("#comp-font-input").selectOption("bold");
-  await expect(canvas.locator(boldText).first()).toBeVisible();
-
-  // bold -> italic -> underline -> unstyled.
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.keyboard.press("f");
-  await page.keyboard.press("f");
-  await page.keyboard.press("f");
-  await expect(canvas.locator(boldText)).toBeHidden();
-});

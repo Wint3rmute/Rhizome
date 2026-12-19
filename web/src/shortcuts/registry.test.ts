@@ -165,14 +165,15 @@ describe("matchShortcut", () => {
     expect(idFor(key("g"), "modeling")).toBe("modeling.toggle-grid");
   });
 
-  it("splits C, F and S on whether something is selected", () => {
+  it("splits C and S on whether something is selected", () => {
     expect(idFor(key("c"), "modeling")).toBe("modeling.new-component");
     expect(idFor(key("c"), "modeling", { selection: ONE_NODE })).toBe(
       "modeling.cycle-color",
     );
     expect(idFor(key("f"), "modeling")).toBe("modeling.zoom-to-fill");
+    // F always frames the diagram, selected node or not.
     expect(idFor(key("f"), "modeling", { selection: ONE_NODE })).toBe(
-      "modeling.cycle-font",
+      "modeling.zoom-to-fill",
     );
     // S cycles the font size of a selected node; with no node it does nothing.
     expect(idFor(key("s"), "modeling")).toBe(null);
