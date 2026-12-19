@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: load Flow files from projects
+- **core**: parse and format Flow files
 - **web**: let admins manage every project
 - **server**: expose per-table SQLite size metrics
 
