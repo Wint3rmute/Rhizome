@@ -16,26 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: 0008.1 — Prototype Flow file loading
-
-First vertical slice of proposal 0008, using `examples/drone/` and
-`flows/mission-signal-check.hcl`.
-
-1. Add the minimal Flow data model and HCL parser for `flow`, `step`,
-   `highlight`, Markdown descriptions, view references and highlight lists.
-   Preserve step order and round-trip the drone example.
-2. Discover `flows/*.hcl` in browser-mode project storage and expose the parsed
-   Flows to the web app. Add the drone Flow and `mission-projected` view as
-   fixtures.
-3. Keep projects without `flows/` unchanged.
-
-**Done when:** the drone Flow survives load/reload and parser round-trip with
-its step order and references intact, and `just test`, `just lint` and
-`just build` pass.
-
-**Out of scope:** authoring UI, folder/database/revision integration and final
-compiler diagnostics.
-
 # Task: 0008.2 — Prototype read-only Flow playback
 
 Build on 0008.1 without removing Explore.

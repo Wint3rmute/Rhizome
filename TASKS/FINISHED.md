@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Prototype Flow file loading (0008.1)
+
+- Added an independent Flow HCL model, parser and canonical serializer for `flow`, `step` and `highlight`, preserving step order, view/highlight references, Markdown and literal HCL template markers through round-trips.
+- Browser mode discovers direct `flows/*.hcl` children and exposes parsed Flows through `ProjectModel` across load, reload and drafts. Malformed files are isolated, and projects without `flows/` keep their existing behavior.
+- Added the drone `mission-signal-check` Flow and `mission-projected` view fixtures. Nine core Flow integration tests plus WASM and localStorage-backed reload tests cover ordering, references, round-trips and persistence.
+
 ## Task — Render tag chips in component documentation
 
 - Inventory shows the selected component’s tags above its Markdown. Inventory and Explore diagrams show the same chips beneath the full name on hover, even when the component has no documentation file.

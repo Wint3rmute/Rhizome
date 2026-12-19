@@ -801,6 +801,56 @@ const fn default_annotation_scale() -> f64 {
     1.0
 }
 
+/// A named, ordered tour through a project's existing views.
+///
+/// Flows are independent project files, like views, rather than entities in the
+/// resolved system [`Model`]. References stay as written until the dedicated
+/// Flow resolution and diagnostics pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowDefinition {
+    /// Unique Flow identifier, matching its `flows/<label>.hcl` filename.
+    pub label: String,
+    /// Optional display title; the label is used when this is empty.
+    #[serde(default)]
+    pub full_name: String,
+    /// Optional Markdown commentary for the whole Flow.
+    #[serde(default)]
+    pub description: String,
+    /// Steps in reading order. This vector is never sorted or deduplicated.
+    #[serde(default)]
+    pub steps: Vec<FlowStep>,
+}
+
+/// One step in a [`FlowDefinition`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowStep {
+    /// Step identifier, stable when steps are reordered.
+    pub label: String,
+    /// Optional display title; the label is used when this is empty.
+    #[serde(default)]
+    pub full_name: String,
+    /// Project-local label of the view this step opens.
+    #[serde(default)]
+    pub view: String,
+    /// Markdown commentary for this step.
+    #[serde(default)]
+    pub description: String,
+    /// Optional instance and connection references to emphasize.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<FlowHighlight>,
+}
+
+/// View elements a [`FlowStep`] asks the reader to focus on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowHighlight {
+    /// Instance paths, written like a view's `node` labels.
+    #[serde(default)]
+    pub instances: Vec<String>,
+    /// Owner path followed by the connection label.
+    #[serde(default)]
+    pub connections: Vec<String>,
+}
+
 /// A view definition containing filter and layout metadata (nodes, connections, annotations).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ViewDefinition {
