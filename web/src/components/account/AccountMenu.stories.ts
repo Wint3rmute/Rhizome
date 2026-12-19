@@ -29,7 +29,7 @@ async function openMenu(canvasElement: HTMLElement): Promise<HTMLElement> {
   return content;
 }
 
-/** An admin sees the Admin area and can sign out. */
+/** An admin sees the same menu as anyone else and can sign out. */
 export const Admin: Story = {
   args: {
     account: fakeAccount("mateusz", {
@@ -51,8 +51,8 @@ export const Admin: Story = {
       content.getByRole("link", { name: "Access tokens" }),
     ).toBeInTheDocument();
     await expect(
-      content.getByRole("link", { name: "Admin area" }),
-    ).toHaveAttribute("href", "/admin");
+      content.queryByRole("link", { name: "Admin area" }),
+    ).toBeNull();
     await expect(
       content.getByRole("button", { name: "Sign out" }),
     ).toBeInTheDocument();

@@ -9,22 +9,10 @@ function link(label: string, icon: string, href: ResolvedPathname) {
 
 export function adminPages() {
   return [
-    {
-      ...link("Users", "users", resolve("/admin/users")),
-      description: "Review accounts and manage access.",
-    },
-    {
-      ...link("Manage groups", "users-round", resolve("/groups")),
-      description: "Create groups and manage memberships.",
-    },
-    {
-      ...link("Audit trail", "scroll-text", resolve("/admin/events")),
-      description: "Review sign-ins and changes across the instance.",
-    },
-    {
-      ...link("Instance settings", "settings-2", resolve("/admin/settings")),
-      description: "Control embed links for all projects.",
-    },
+    link("Users", "users", resolve("/admin/users")),
+    link("Manage groups", "users-round", resolve("/groups")),
+    link("Audit trail", "scroll-text", resolve("/admin/events")),
+    link("Instance settings", "settings-2", resolve("/admin/settings")),
   ];
 }
 
@@ -58,7 +46,6 @@ export function applicationSections(accounts: boolean, viewer: Account | null) {
     sections.push({
       label: "Administration",
       links: [
-        link("Admin area", "shield-user", resolve("/admin")),
         // Groups already has a single home in Workspace.
         ...adminPages().filter((item) => item.href !== resolve("/groups")),
       ],

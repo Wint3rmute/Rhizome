@@ -494,8 +494,7 @@ On desktop it starts open outside projects and closes on entering a project.
 Switching project tabs preserves the toggle. Below 64rem it opens over the
 page and closes on navigation, Escape or a click on the backdrop.
 Project navigation stays in the navbar. Account and administration pages share a
-section label, title and content width. The Administration label on detail
-pages links back to Admin area.
+section label, title and content width.
 
 **Accounts** (database mode, proposal 0007; `account/`). When
 `/api/instance` lists the `accounts` feature, the app reads `GET /api/me` at
@@ -507,8 +506,9 @@ the project in its username's namespace, or in a group the account owns when
 the new-project dialog's namespace picker chooses one. The lock badge shows the
 account's display name, and renaming there renames the account. The navbar's account
 menu shows the name, `@username` and badges (`admin`, `guest`, `deactivated`,
-`AccountName`), with links to the access tokens page and, for admins, the
-Admin area, and Sign out for accounts that are not guests. The account pages:
+`AccountName`), with links to the access tokens page, and Sign out for
+accounts that are not guests. The sidebar's Administration section links admins
+to Users, Audit trail and Instance settings. The account pages:
 
 - `/settings` (Application settings) opens from the sidebar in every
   mode and from the account menu in database mode. It contains the theme, compiler
@@ -518,7 +518,6 @@ Admin area, and Sign out for accounts that are not guests. The account pages:
 - `/settings/tokens`: create an access token (name, read or read and write,
   expiry), shown once with a Copy button; list the tokens with their last use
   and expiry; revoke one.
-- `/admin` (Admin area) links to Users, Groups, Audit trail and Instance settings.
 - `/admin/users`: every account with its badges; deactivate (after a
   confirmation) or reactivate any but your own.
 - `/admin/events` (Audit trail): everything
@@ -543,8 +542,7 @@ Internal badge, and View only for a Viewer. Project rows open the project.
 The Overview footer offers Rename project and Delete project to owners
 (`canManage`) on the current revision. Instance admins are Owners everywhere,
 so they see these controls on every project. The account menu links to your
-namespace, Groups, Application settings, Access tokens and, for admins,
-Admin area. The UI calls a handle a username for users and groups alike.
+namespace, Groups, Application settings and Access tokens. The UI calls a handle a username for users and groups alike.
 The sharing pages:
 
 - `/projects/<username>`: a user's or group's projects that you can see; a

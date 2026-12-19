@@ -18,9 +18,9 @@ export const Administrator: Story = {
     await expect(
       nav.getByRole("link", { name: "Your projects" }),
     ).toHaveAttribute("href", "/projects/ada");
-    await expect(nav.getByRole("link", { name: "Admin area" })).toHaveAttribute(
+    await expect(nav.getByRole("link", { name: "Users" })).toHaveAttribute(
       "href",
-      "/admin",
+      "/admin/users",
     );
     await expect(
       nav.getByRole("link", { name: "Instance settings" }),
