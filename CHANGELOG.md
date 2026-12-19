@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: replace Explore with Flows in the navbar
 - **web**: play project Flows step by step on their views
 - **web**: load Flow files from projects
 - **core**: parse and format Flow files
