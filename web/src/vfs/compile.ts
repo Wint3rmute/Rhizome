@@ -20,7 +20,7 @@ export interface Source {
 }
 
 // Reads the project's files — `main.hcl`, `.hcl` files under `views/` and
-// Markdown files under `docs/` — into the `Source[]` shape the compiler
+// `flows/`, and Markdown files under `docs/` — into the `Source[]` shape the compiler
 // accepts, using each file's path as its `filename` so compiler diagnostics
 // point at a real, human-meaningful path instead of a synthetic placeholder.
 // Any other file (a stray `.hcl`, a nested project) is not part of the
@@ -30,6 +30,9 @@ export interface Source {
 // classifies them by path and validates each one independently (E016/E006/
 // W016), exactly like the CLI and book preprocessor. View errors never clear
 // the resolved model, so the model and canvas keep working.
+//
+// Flow files under `flows/` are parsed independently and exposed alongside
+// the model through the shared compile result.
 //
 // Doc files under `docs/` are never parsed — the compiler checks their
 // presence by filename only (W018) — but they must be included so the check
@@ -50,13 +53,14 @@ export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
 
 /// Mirrors `rhizome_core::is_project_source`: a path relative to the project
 /// root names a project file when it is the marker at the root, an `.hcl`
-/// file under `views/`, or a `.md` file under `docs/`. Kept in sync by hand —
-/// the compiler is the authority, this only decides which files to hand it.
+/// file under `views/` or `flows/`, or a `.md` file under `docs/`. Kept in sync
+/// by hand — the compiler is the authority, this only decides which files to hand it.
 export function isProjectSource(path: string): boolean {
   const segments = path.split("/").filter((s) => s !== "" && s !== ".");
   if (segments.length === 0 || segments.includes("..")) return false;
   if (segments.length === 1) return segments[0] === PROJECT_MARKER;
   if (segments[0] === "views") return path.endsWith(".hcl");
+  if (segments[0] === "flows") return path.endsWith(".hcl");
   if (segments[0] === "docs") return path.endsWith(".md");
   return false;
 }

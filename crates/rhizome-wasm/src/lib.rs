@@ -1096,6 +1096,28 @@ pub fn parse_views(hcl: &str) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(&views).map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// Serializes Flow definitions into canonical HCL.
+///
+/// # Errors
+/// Returns a `JsError` if the JavaScript value does not match the Flow schema.
+#[wasm_bindgen]
+pub fn serialize_flows(flows: JsValue) -> Result<String, JsError> {
+    let flows: Vec<rhizome_core::FlowDefinition> =
+        serde_wasm_bindgen::from_value(flows).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(rhizome_core::serialize_flows(&flows))
+}
+
+/// Parses HCL from a `flows/<label>.hcl` file into Flow definitions.
+///
+/// # Errors
+/// Returns a `JsError` if the HCL is invalid or serialization fails.
+#[wasm_bindgen]
+pub fn parse_flows(hcl: &str) -> Result<JsValue, JsError> {
+    let flows = rhizome_core::parse_flows(hcl)
+        .map_err(|e| JsError::new(&format!("failed to parse flows HCL: {e}")))?;
+    serde_wasm_bindgen::to_value(&flows).map_err(|e| JsError::new(&e.to_string()))
+}
+
 // ── Example projects ──────────────────────────────────────────────────────────
 
 /// A source file in an embedded example project.
@@ -1193,6 +1215,7 @@ pub fn get_empty_project() -> Result<JsValue, JsError> {
 pub struct CompileResultJS {
     diagnostics: Vec<rhizome_core::Diagnostic>,
     model: Option<rhizome_core::Model>,
+    flows: Vec<rhizome_core::FlowDefinition>,
 }
 
 #[wasm_bindgen]
@@ -1211,6 +1234,7 @@ impl CompileResultJS {
         Ok(Self {
             diagnostics: result.diagnostics,
             model: result.model,
+            flows: result.flows,
         })
     }
 
@@ -1244,7 +1268,16 @@ impl CompileResultJS {
         Ok(Self {
             diagnostics: result.diagnostics,
             model: result.model,
+            flows: result.flows,
         })
+    }
+
+    /// Returns parsed ordered Flow definitions.
+    ///
+    /// # Errors
+    /// Returns a `JsError` if the definitions cannot be serialized.
+    pub fn flows(&self) -> Result<JsValue, JsError> {
+        serde_wasm_bindgen::to_value(&self.flows).map_err(|e| JsError::new(&e.to_string()))
     }
 
     /// Returns all diagnostics (errors and warnings) as typed wrappers.

@@ -88,7 +88,8 @@ mod tests {
                     content: f.content.to_owned(),
                 })
                 .collect();
-            let model = compile(&sources)
+            let compiled = compile(&sources);
+            let model = compiled
                 .model
                 .unwrap_or_else(|| panic!("{} should compile", p.id));
             assert_eq!(model.project.full_name.as_deref(), Some(p.name), "{}", p.id);
@@ -98,6 +99,38 @@ mod tests {
                 "{}",
                 p.id
             );
+            if p.id == "drone" {
+                let flow = compiled
+                    .flows
+                    .iter()
+                    .find(|flow| flow.label == "mission-signal-check")
+                    .expect("drone example Flow should be available");
+                assert_eq!(
+                    flow.steps
+                        .iter()
+                        .map(|step| step.label.as_str())
+                        .collect::<Vec<_>>(),
+                    [
+                        "overview",
+                        "control-link",
+                        "receiver-control",
+                        "motor-output",
+                        "sensor-input",
+                        "video-output",
+                    ]
+                );
+                let flow_file = p
+                    .files
+                    .iter()
+                    .find(|file| file.path == "flows/mission-signal-check.hcl")
+                    .expect("drone Flow file should be embedded");
+                let parsed = crate::parse_flows(flow_file.content).expect("parse drone Flow");
+                assert_eq!(
+                    crate::parse_flows(&crate::serialize_flows(&parsed))
+                        .expect("round-trip drone Flow"),
+                    parsed
+                );
+            }
         }
     }
 

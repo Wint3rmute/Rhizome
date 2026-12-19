@@ -14,13 +14,18 @@
 // It deliberately does NOT own project metadata (that stays in
 // ProjectState.svelte, which Navbar — outside this context tree — still
 // reads) nor diagram layouts/docs (pages read those from `fs` themselves).
+// Parsed Flows are part of the shared compiler output and follow source
+// reloads and unsaved editor drafts like diagnostics do.
 import { createContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { CompileResultJS } from "rhizome";
 import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectStore } from "./ProjectState.svelte";
-import { compile_system } from "./rhizome_wasm_wrapper";
+import {
+  compile_system,
+  type FlowDefinition,
+} from "./rhizome_wasm_wrapper";
 import { readProjectSources, type Source } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
 
@@ -59,6 +64,9 @@ export class ProjectModel {
   });
 
   model = $derived(this.output?.model());
+  flows = $derived(
+    (this.output?.flows() as FlowDefinition[] | undefined) ?? [],
+  );
   diagnostics = $derived(this.output?.diagnostics() ?? []);
   errors = $derived(this.diagnostics.filter((d) => d.level === "Error"));
   warnings = $derived(this.diagnostics.filter((d) => d.level !== "Error"));

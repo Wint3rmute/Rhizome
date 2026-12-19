@@ -855,6 +855,58 @@ pub struct ViewFilterDefinition {
     pub line: SourceLine,
 }
 
+/// A read-only, ordered walkthrough of a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowDefinition {
+    /// Unique Flow identifier, matching the `flows/<label>.hcl` filename.
+    pub label: String,
+    /// Optional display name.
+    #[serde(default)]
+    pub full_name: String,
+    /// Optional Markdown description of the Flow.
+    #[serde(default)]
+    pub description: String,
+    /// Ordered reading sequence.
+    #[serde(default)]
+    pub steps: Vec<FlowStep>,
+    /// Line of the `flow` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
+}
+
+/// One step in a Flow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowStep {
+    /// Unique step identifier within the Flow.
+    pub label: String,
+    /// Optional display name.
+    #[serde(default)]
+    pub full_name: String,
+    /// Project-local view label.
+    #[serde(default)]
+    pub view: String,
+    /// Optional Markdown commentary.
+    #[serde(default)]
+    pub description: String,
+    /// Optional targets emphasized by this step.
+    #[serde(default)]
+    pub highlight: Option<FlowHighlight>,
+    /// Line of the `step` block, for diagnostics.
+    #[serde(skip)]
+    pub line: SourceLine,
+}
+
+/// The model targets emphasized by a Flow step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FlowHighlight {
+    /// Instance paths to emphasize.
+    #[serde(default)]
+    pub instances: Vec<String>,
+    /// Connection paths to emphasize.
+    #[serde(default)]
+    pub connections: Vec<String>,
+}
+
 // Diagnostic types live in their own module; re-export here so existing
 // intra-crate imports (e.g. `use crate::model::Diagnostic`) keep working.
 pub use crate::diagnostics::{Diagnostic, DiagnosticCode};

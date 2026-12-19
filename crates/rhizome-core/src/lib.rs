@@ -36,14 +36,18 @@ pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
-    FieldId, FontSize, Message, MessageId, Model, NodeLayout, Port, PortId, PortLayout, Project,
-    Protocol, ProtocolId, SourceLine, System, SystemId, ViewDefinition, ViewFilterDefinition,
+    FieldId, FlowDefinition, FlowHighlight, FlowStep, FontSize, Message, MessageId, Model,
+    NodeLayout, Port, PortId, PortLayout, Project, Protocol, ProtocolId, SourceLine, System,
+    SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
     LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_views, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
-pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
+pub use serialize::{
+    FlowParseError, ViewParseError, parse_flows, parse_views, serialize_flows, serialize_model,
+    serialize_views,
+};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -64,6 +68,8 @@ pub struct Source {
 pub struct CompileResult {
     /// The fully-resolved model, if no hard errors were encountered.
     pub model: Option<Model>,
+    /// Ordered walkthroughs parsed from `flows/*.hcl`.
+    pub flows: Vec<FlowDefinition>,
     /// All diagnostics (errors and warnings) produced during compilation.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -74,9 +80,10 @@ pub struct CompileResult {
 /// only if it directly contains this file (see SPEC.md §1.1).
 pub const PROJECT_MARKER: &str = "main.hcl";
 
-/// Returns `true` when `relative` — a path **relative to the project root** —
-/// is a file that belongs to the project: the [`PROJECT_MARKER`] at the root,
-/// an `.hcl` file under `views/`, or an `.md` file under `docs/`.
+/// Returns whether `relative` names a project file.
+///
+/// Project files are the [`PROJECT_MARKER`] at the root, `.hcl` files under
+/// `views/` or `flows/`, and `.md` files under `docs/`.
 ///
 /// Every loader (CLI, LSP, server, book) filters its directory walk through
 /// this predicate, so stray `.hcl` files elsewhere under the root (a
@@ -97,6 +104,7 @@ pub fn is_project_source(relative: &Path) -> bool {
     match names.as_slice() {
         [only] => *only == PROJECT_MARKER,
         [first, ..] if *first == "views" => extension == Some("hcl"),
+        [first, ..] if *first == "flows" => extension == Some("hcl"),
         [first, ..] if *first == "docs" => extension == Some("md"),
         _ => false,
     }
@@ -104,17 +112,17 @@ pub fn is_project_source(relative: &Path) -> bool {
 
 /// Every project file on disk under `root`, as `root`-joined paths sorted for
 /// a deterministic compile order: the [`PROJECT_MARKER`] (when it exists),
-/// `views/**.hcl` and `docs/**.md`.
+/// `views/**.hcl`, `flows/**.hcl` and `docs/**.md`.
 ///
 /// This is the one directory walk behind the CLI, the language server and
-/// the book. Only the `views/` and `docs/` trees are descended into, and
+/// the book. Only the `views/`, `flows/` and `docs/` trees are descended into, and
 /// every candidate passes [`is_project_source`]. Dotfiles, dot-directories
 /// and symlinks are skipped. A missing marker is not an error here: callers
 /// decide what that means (the CLI refuses, the LSP overlays open buffers).
 #[must_use]
 pub fn project_files(root: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = vec![root.join(PROJECT_MARKER)];
-    for subdir in ["views", "docs"] {
+    for subdir in ["views", "flows", "docs"] {
         files.extend(
             walkdir::WalkDir::new(root.join(subdir))
                 .into_iter()
@@ -141,6 +149,17 @@ pub fn is_view_source(filename: &str) -> bool {
     Path::new(filename)
         .components()
         .any(|component| component.as_os_str() == "views")
+}
+
+/// Returns `true` when `filename` names a Flow source file.
+///
+/// Flow files live under a `flows/` directory and are parsed independently
+/// from the system model.
+#[must_use]
+pub fn is_flow_source(filename: &str) -> bool {
+    Path::new(filename)
+        .components()
+        .any(|component| component.as_os_str() == "flows")
 }
 
 /// Returns `true` when `filename` names a component documentation file.
@@ -186,14 +205,16 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 
 /// Parse, merge, resolve, and validate all `sources`.
 ///
-/// Compilation happens in two phases:
+/// Compilation happens in three parts:
 /// 1. The system model sources (`main.hcl`, i.e. anything that is
-///    not a view file) are parsed, merged, resolved and validated exactly as
+///    not a view or Flow file) are parsed, merged, resolved and validated exactly as
 ///    before. When this phase produces hard errors, phase 2 is skipped.
 /// 2. Each view file (`views/*.hcl`) is parsed
 ///    and validated independently against the resolved model. View errors are
 ///    appended to the result but never clear the model, so one bad view file
 ///    cannot hide the others or the model itself.
+/// 3. Each Flow file (`flows/*.hcl`) is parsed independently; its ordered
+///    definitions are included in the result for application playback.
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
 ///
@@ -208,11 +229,30 @@ pub fn compile(sources: &[Source]) -> CompileResult {
         .iter()
         .filter_map(|source| doc_key_for(&source.filename))
         .collect();
+    let (flow_sources, rest): (Vec<&Source>, Vec<&Source>) = rest
+        .into_iter()
+        .partition(|source| is_flow_source(&source.filename));
     let (view_sources, model_sources): (Vec<&Source>, Vec<&Source>) = rest
         .into_iter()
         .partition(|source| is_view_source(&source.filename));
 
+    let mut flows = Vec::new();
+    let mut flow_diagnostics = Vec::new();
+    for source in flow_sources {
+        match serialize::parse_flows(&source.content) {
+            Ok(parsed) => flows.extend(parsed),
+            Err(e) => flow_diagnostics.push(Diagnostic {
+                code: DiagnosticCode::E000,
+                file: Some(PathBuf::from(&source.filename)),
+                line: e.line,
+                message: format!("{}: {e}", source.filename),
+            }),
+        }
+    }
+
     let mut result = compile_model_sources(&model_sources, &doc_keys);
+    result.flows = flows;
+    result.diagnostics.extend(flow_diagnostics);
 
     let phase_one_ok =
         result.model.is_some() && !result.diagnostics.iter().any(Diagnostic::is_error);
@@ -270,7 +310,11 @@ pub fn compile_with_warning_level(
 pub fn canonical_model_text(sources: &[Source]) -> Option<String> {
     let model_sources: Vec<Source> = sources
         .iter()
-        .filter(|source| !is_view_source(&source.filename))
+        .filter(|source| {
+            !is_view_source(&source.filename)
+                && !is_flow_source(&source.filename)
+                && !is_docs_source(&source.filename)
+        })
         .cloned()
         .collect();
     let result = compile(&model_sources);
@@ -300,6 +344,7 @@ fn compile_model_sources(
             Err(e) => {
                 return CompileResult {
                     model: None,
+                    flows: Vec::new(),
                     diagnostics: vec![e.into()],
                 };
             }
@@ -314,6 +359,7 @@ fn compile_model_sources(
         if let Err(e) = parse::merge_into(&mut merged, file, path) {
             return CompileResult {
                 model: None,
+                flows: Vec::new(),
                 diagnostics: vec![e.into()],
             };
         }
@@ -322,6 +368,7 @@ fn compile_model_sources(
     if validate_single_system_model(&system_files, &mut pre_diagnostics) {
         return CompileResult {
             model: None,
+            flows: Vec::new(),
             diagnostics: pre_diagnostics,
         };
     }
@@ -341,6 +388,7 @@ fn compile_model_sources(
             pre_diagnostics.extend(validate::validate_docs(&model, doc_keys));
             CompileResult {
                 model: Some(model),
+                flows: Vec::new(),
                 diagnostics: pre_diagnostics,
             }
         }
@@ -348,6 +396,7 @@ fn compile_model_sources(
             pre_diagnostics.append(&mut diagnostics);
             CompileResult {
                 model: None,
+                flows: Vec::new(),
                 diagnostics: pre_diagnostics,
             }
         }
@@ -676,12 +725,14 @@ system "sys2" {
     // ── source classification ────────────────────────────────────────────
 
     #[test]
-    fn project_sources_are_the_marker_views_and_docs_only() {
+    fn project_sources_include_flows_alongside_views_and_docs() {
         for yes in [
             "main.hcl",
             "./main.hcl",
             "views/overview.hcl",
             "views/nested/overview.hcl",
+            "flows/mission.hcl",
+            "flows/nested/mission.hcl",
             "docs/motor.md",
             "docs/sub/bar.md",
         ] {
@@ -694,6 +745,7 @@ system "sys2" {
             "components/sensor.hcl",
             "sub/main.hcl",
             "sub/views/overview.hcl",
+            "sub/flows/mission.hcl",
             "views/notes.md",
             "docs/motor.hcl",
             "README.md",
@@ -707,7 +759,7 @@ system "sys2" {
     }
 
     #[test]
-    fn project_files_walks_marker_views_and_docs_sorted() {
+    fn project_files_walks_marker_views_flows_and_docs_sorted() {
         let dir =
             std::env::temp_dir().join(format!("rhizome-project-files-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -720,6 +772,10 @@ system "sys2" {
             ("views/.hidden.hcl", ""),
             ("docs/x.md", ""),
             ("docs/x.hcl", ""),
+            ("flows/z.hcl", ""),
+            ("flows/a.hcl", ""),
+            ("flows/notes.md", ""),
+            ("flows/.hidden.hcl", ""),
             ("other.hcl", ""),
             ("nested/main.hcl", ""),
         ] {
@@ -741,6 +797,8 @@ system "sys2" {
             names,
             [
                 "docs/x.md",
+                "flows/a.hcl",
+                "flows/z.hcl",
                 "main.hcl",
                 "views/a.hcl",
                 "views/b.hcl",
@@ -771,6 +829,35 @@ system "sys2" {
         assert!(!is_view_source("main.hcl"));
         assert!(!is_view_source("examples/drone/main.hcl"));
         assert!(!is_view_source("diagrams.hcl"));
+    }
+
+    #[test]
+    fn compile_exposes_parsed_flows_and_reports_malformed_flow_sources() {
+        let model = model_source("system \"mission\" {}");
+        let flow = Source {
+            filename: "flows/mission.hcl".to_owned(),
+            content: r#"flow "tour" {
+  step "start" {
+    view = "mission"
+  }
+}"#
+            .to_owned(),
+        };
+        let compiled = compile(&[model.clone(), flow]);
+        assert_eq!(compiled.flows.len(), 1);
+        assert_eq!(compiled.flows[0].label, "tour");
+        assert_eq!(compiled.flows[0].steps[0].label, "start");
+
+        let invalid = Source {
+            filename: "flows/broken.hcl".to_owned(),
+            content: "flow {".to_owned(),
+        };
+        let compiled = compile(&[model, invalid]);
+        assert_eq!(compiled.flows.len(), 0);
+        assert!(compiled.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::E000
+                && diagnostic.file.as_deref() == Some(Path::new("flows/broken.hcl"))
+        }));
     }
 
     // ── docs sources (W018) ────────────────────────────────────────────

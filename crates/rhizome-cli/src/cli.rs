@@ -13,7 +13,8 @@ use clap::{Parser, Subcommand};
 use rhizome_server::events::Origin;
 
 use rhizome_core::{
-    Diagnostic, DiagnosticCode, Source, WarningLevel, is_view_source, serialize_model,
+    Diagnostic, DiagnosticCode, Source, WarningLevel, is_flow_source, is_view_source,
+    serialize_model,
 };
 
 // ── CLI argument types ───────────────────────────────────────────────────────
@@ -582,12 +583,12 @@ struct FormattedProject {
 }
 
 /// Compile a project's system model and produce its canonical (formatted)
-/// projection. View files are excluded from compilation entirely.
+/// projection. View and Flow files are excluded from compilation entirely.
 fn format_project(path: &Path) -> Option<FormattedProject> {
     let sources: Vec<Source> = load_sources(path)
         .ok()?
         .into_iter()
-        .filter(|source| !is_view_source(&source.filename))
+        .filter(|source| !is_view_source(&source.filename) && !is_flow_source(&source.filename))
         .collect();
     let result = rhizome_core::compile(&sources);
     if result.diagnostics.iter().any(Diagnostic::is_error) || result.model.is_none() {
@@ -1723,6 +1724,27 @@ system "s" {
             std::fs::read_to_string(dir.path().join("views/overview.hcl")).unwrap(),
             diagram,
             "fmt must not touch diagram files"
+        );
+    }
+
+    #[test]
+    fn fmt_ignores_flow_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("flows")).expect("mkdir flows");
+        let flow = "this is not valid Flow HCL";
+        std::fs::write(dir.path().join("flows/tour.hcl"), flow).expect("write Flow");
+        std::fs::write(
+            dir.path().join("main.hcl"),
+            "system \"s\" { full_name = \"d\" }\n",
+        )
+        .expect("write system");
+
+        let cli = parse_args(&["fmt", dir.path().to_str().unwrap(), "--no-color"]);
+        assert_eq!(run(&cli), 0, "fmt should not read or validate Flow files");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("flows/tour.hcl")).unwrap(),
+            flow,
+            "fmt must not touch Flow files"
         );
     }
 
