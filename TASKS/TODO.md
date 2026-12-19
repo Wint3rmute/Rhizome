@@ -16,29 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: 0008.2 — Prototype read-only Flow playback
-
-Build on 0008.1 without removing Explore.
-
-1. Add a Flows page with a step list, rendered Markdown, Previous/Next, All
-   steps, Exit and label-based step links.
-2. Resolve each step's existing view and highlights. Reuse
-   `connectionProjection.ts` for direct, projected, hidden and omitted routes;
-   show missing targets without blocking navigation.
-3. Frame targets on view changes and keep playback from writing camera,
-   selection, emphasis or layout back to views.
-
-**Done when:** an e2e test plays the drone Flow from mission to quadcopter,
-flight-controller and ground-control and back, exercises direct and projected
-highlights and a missing target, opens a step deep link, and verifies saved
-views stay byte-for-byte unchanged. `just test`, `just lint` and `just build`
-pass.
-
-**Out of scope:** authoring/reordering UI, rename propagation, repeated-instance
-connection identity, final diagnostic codes and Explore removal.
-
----
-
 # Task: Thorough architectural review of the threads/comments systen
 
 As in title, recenrly added major feature was the possibility to add
