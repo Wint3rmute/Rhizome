@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: let admins manage every project
 - **server**: expose per-table SQLite size metrics
 
 ### Fix
