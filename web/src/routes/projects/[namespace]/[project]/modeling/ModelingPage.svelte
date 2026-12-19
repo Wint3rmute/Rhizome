@@ -199,9 +199,7 @@
     type BorderStyle,
     COLOR_OPTIONS,
     type ComponentColor,
-    type ComponentFont,
     DEFAULT_COLOR,
-    DEFAULT_FONT,
   } from "./visuals";
   import {
     buildGraduatedGridPatterns,
@@ -2077,7 +2075,6 @@
     "modeling.cycle-alignment": () => cycleSelectedAttribute("t"),
     "modeling.cycle-border": () => cycleSelectedAttribute("b"),
     "modeling.cycle-color": () => cycleSelectedAttribute("c"),
-    "modeling.cycle-font": () => cycleSelectedAttribute("f"),
     "modeling.cycle-font-size": () => cycleSelectedFontSize(),
     // The selected notes and/or component, or the selected connection
     // (never part of a mixed selection).
@@ -2271,13 +2268,13 @@
   function focusCanvas() {
     // Every canvas mousedown below calls preventDefault (needed to suppress
     // text selection while dragging), which also kills the browser's implicit
-    // focus move — so focus explicitly. The Delete and t/b/c/f shortcuts
+    // focus move — so focus explicitly. The Delete and t/b/c shortcuts
     // require canvas focus, and without this a mouse user could select a node
     // yet never trigger them.
     root_svg?.focus({ preventScroll: true });
   }
 
-  // The ordered value sets the t/b/c/f shortcuts cycle through, matching the
+  // The ordered value sets the t/b/c shortcuts cycle through, matching the
   // choices offered by the component inspector. The first entry is the
   // "unset" value (undefined), so cycling starts from the default.
   const TEXT_ALIGN_CYCLE: TextAlign[] = ["center", "top-center", "top-left"];
@@ -2286,12 +2283,6 @@
   // explicit default, so keyboard cycling can always return there — never
   // undefined, never stuck on the last value.
   const COLOR_CYCLE: ComponentColor[] = [DEFAULT_COLOR, ...COLOR_OPTIONS];
-  const FONT_CYCLE: ComponentFont[] = [
-    DEFAULT_FONT,
-    "bold",
-    "italic",
-    "underline",
-  ];
 
   // Returns the next value after `current` in `cycle`, wrapping around to the
   // first. `current` may be undefined (the unset state).
@@ -2300,7 +2291,7 @@
     return cycle[(idx + 1) % cycle.length] as T;
   }
 
-  // Cycles the selected component's attribute on the t/b/c/f shortcuts.
+  // Cycles the selected component's attribute on the t/b/c shortcuts.
   // Only fires when exactly one node is selected and the canvas has focus.
   function cycleSelectedAttribute(key: string) {
     if (primarySelected === null || primarySelected === undefined) return;
@@ -2311,7 +2302,7 @@
       setSelectedTextAlign(next);
       return;
     }
-    if (key !== "b" && key !== "c" && key !== "f") return;
+    if (key !== "b" && key !== "c") return;
 
     // Each press picks its next value from the model *after* the previous
     // press landed. A save is asynchronous on the server build, so reading
@@ -2332,15 +2323,13 @@
       const patch: Partial<ComponentData> =
         key === "b"
           ? { border: nextInCycle(BORDER_CYCLE, comp.border) }
-          : key === "c"
-            ? { color: nextInCycle(COLOR_CYCLE, comp.color) }
-            : { font: nextInCycle(FONT_CYCLE, comp.font) };
+          : { color: nextInCycle(COLOR_CYCLE, comp.color) };
       await handleUpdateSelectedComponent(patch, target).catch(
         reportDiagramError,
       );
     });
   }
-  // Tail of the queued t/b/c/f cycle presses (see cycleSelectedAttribute).
+  // Tail of the queued t/b/c cycle presses (see cycleSelectedAttribute).
   let cycleQueue: Promise<void> = Promise.resolve();
 
   // How far one arrow press moves the selection, in world units: the active

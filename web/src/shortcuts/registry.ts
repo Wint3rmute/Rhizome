@@ -244,15 +244,6 @@ export const SHORTCUTS = [
     mutates: true,
   },
   {
-    id: "modeling.cycle-font",
-    scope: "modeling",
-    section: "Node style",
-    chords: [k("f")],
-    label: "Cycle font",
-    when: NODE_SELECTED,
-    mutates: true,
-  },
-  {
     id: "modeling.cycle-font-size",
     scope: "modeling",
     section: "Node style",
@@ -284,7 +275,6 @@ export const SHORTCUTS = [
     section: "Canvas",
     chords: [k("f")],
     label: "Zoom to fill",
-    when: NO_NODE_SELECTED,
   },
   {
     id: "modeling.reset-view",
