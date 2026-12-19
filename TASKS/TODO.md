@@ -16,6 +16,95 @@ How to work on this file:
 
 ---
 
+# Task: 0008.4 — Shared project undo history
+
+Proposal 0008 says Flow editing follows "the same undo and save behavior as
+editing views", and Flow edits must share one history with the model and
+layout edits. Today every page makes its own `TransactionManager`
+(`ModelingPage.svelte`'s `unifiedHistory` and `Inventory.svelte`'s
+`renameHistory`), so moving to another page loses the undo stack.
+
+- Keep one `TransactionManager` per open project, alive while the user moves
+  between Modeling, Inventory and Flows, and give every page that one.
+- Ctrl+Z/Ctrl+Shift+Z undo and redo the most recent edit, whichever page it
+  came from. Undoing an edit made on another page may mean writing a file the
+  current page does not show, and that is fine.
+- Drop the history when the project closes, or when a pinned revision or
+  baseline opens (pinned pages are read-only).
+- e2e: rename an instance in Inventory, open Modeling, undo, and check that
+  the rename is reverted.
+
+# Task: 0008.5 — Keep Flows in step with renames and deletions
+
+Flow steps name three things:
+- a view, by label (`view = "quadcopter"`);
+- instances, by key (`system/a/b`);
+- connections, by `scope/label`.
+
+Today a rename in Modeling or Inventory goes through `followRenames`
+(`modeling/renames.ts`). It rewrites every `views/*.hcl` and doc file with
+`apply_renames_to_views` (rhizome-core `mutation/rename.rs`), and keeps the old
+text so `unfollowRenames` can put it back on undo. `flows/*.hcl` is not part
+of that loop, so after a rename a step's highlight shows up as missing in the
+player. Renaming or deleting a view in Modeling's diagram list breaks
+`view =` the same way.
+
+- In rhizome-core, add `apply_renames_to_flows(hcl, renames)` next to
+  `apply_renames_to_views`, and expose it through WASM. It applies the same
+  `RenameEffect`s to step `instances` and `connections`, and returns `None`
+  when nothing changed. Unit-test instance, reparent and connection renames,
+  plus a Flow file with comments.
+- Have `followRenames`/`unfollowRenames` cover `flows/*.hcl` too, so one undo
+  reverts the model, the views and the Flows together.
+- Renaming a view rewrites `view =` in every step that names it, in the same
+  undoable edit.
+- Before deleting a view, the confirmation dialog lists the Flows and steps
+  that use it (Flow name, step title). The delete stays allowed. The player
+  already shows those steps with a placeholder.
+- e2e: rename `drone-control` and the `quadcopter` view in the drone example,
+  play `mission-signal-check` with no missing targets, undo, and check that
+  the Flow file is byte-for-byte what it was.
+
+# Task: 0008.6 — Flow editor
+
+Follow "Creating a Flow" in `book/src/proposals/0008-flows.md`. Needs 0008.4
+and 0008.5.
+
+Routes:
+- `flows`: the list (exists). Add **New Flow** (name plus first view; with no
+  views, offer to create one in Modeling) and an **Edit** link on each card.
+- `flows/<flow>/play/<step>`: the player. Move it from `flows/<flow>/<step>`,
+  and redirect old step links.
+- `flows/<flow>/edit`: the editor.
+
+Saving: every edit swaps the whole `flows/<flow>.hcl` file. Build the Flow in
+the editor and get canonical HCL from a new rhizome-core function (via WASM),
+which keeps step order and Markdown and skips defaults. Each edit is one
+`Transaction` on the shared history whose `do` writes the new text and whose
+`undo` writes the old. Comments inside a Flow file may be lost on the first
+edit. Say so in the Flows docs.
+
+Editor:
+- Left pane: the ordered steps (reorder by drag and by keyboard), then the
+  current step's title, view picker and Markdown description.
+- Canvas: the step's view, rendered read-only like the player, with layout,
+  filters and annotations unchanged. Clicking an instance or connection
+  toggles its highlight. **Clear highlights** shows the whole view.
+- **Add step** inserts after the current step with the same view and empty
+  text and highlights. Steps can be duplicated (the copy gets a fresh label)
+  and deleted. Changing one step's view leaves the others alone.
+- **Preview** opens the player at the current step, and Exit returns to the
+  editor.
+- Broken references are fixable: a missing target is listed on its step with
+  a remove button, and a missing view shows the placeholder plus the view
+  picker.
+- Pinned revisions and baselines open the editor read-only, with no edits.
+- e2e: create a Flow, add, reorder and delete steps, toggle highlights, undo
+  and redo, reload, and check the saved file and the played order. Check that
+  the views stay byte-for-byte unchanged.
+
+Not in scope yet: MCP tools for Flows.
+
 # Task: Thorough architectural review of the threads/comments systen
 
 As in title, recenrly added major feature was the possibility to add
