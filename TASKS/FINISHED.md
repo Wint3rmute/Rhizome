@@ -4,6 +4,13 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — 0008.2 Prototype read-only Flow playback
+
+- **Web (`web`):** a Flows page (`/projects/<ns>/<project>/flows`) lists each Flow and its steps; `/flows/<flow>/<step>` plays one step at a time with a top-right panel (Flow name, step count, title, view, rendered Markdown), Previous/Next (Finish on the last step), All steps, Copy link and Exit. Arrow keys step outside text fields; Escape and Exit return to the page the Flow was opened from, or the Flows list after a deep link. Links name steps by label and keep a pinned revision; an unknown step shows the Flow's steps with an explanation. Not in the navbar yet: Flows take Explore's slot when Explore is removed (0008.5).
+- **Resolution (`flows/playback.ts`):** highlights resolve against the compiled model and the step's view through `connectionProjection.ts`: direct and projected routes are emphasized, hidden/omitted/missing targets are listed under "Not shown in this view" without blocking navigation, and a missing view shows a placeholder. Highlighted instances are outlined and the rest of the view is drawn as saved (no dimming; proposal 0008 no longer asks for it). Views are read from the in-memory sources, so playback never writes a file.
+- **Camera (`DiagramSceneView`):** an optional `focus` frames a step's targets on a view change and reframes within a view only when the targets are out of sight; a scene change that lands mid-tween is shown once the tween settles.
+- **Tests:** Vitest against the compiled drone example (direct, projected, hidden, missing, whole-view fallback, step lookup); Playwright plays the drone Flow from mission through quadcopter, flight-controller and ground-control and back, a seeded projected Flow with a missing target, step deep links, a deleted step, and checks every `views/*.hcl` file is byte-for-byte unchanged.
+
 ## Task — 0008.1 Prototype Flow file loading
 
 - **Core (`rhizome-core`):** `FlowDefinition`, `FlowStep` and `FlowHighlight` models; `parse_flows` and `serialize_flows` handle `flow`, ordered `step`, `highlight`, Markdown descriptions (including heredocs), view references and instance/connection highlight lists. Parsing rejects unknown attributes/blocks, extra labels and malformed highlights with line numbers. Serialization escapes HCL template markers so Markdown round-trips literally. `compile` ignores Flow sources until Flow diagnostics land, so projects without `flows/` behave as before.
