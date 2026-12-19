@@ -182,7 +182,7 @@ const Caption: React.FC = () => {
   );
 };
 
-// Small motto under the caption.
+// Small motto under the caption, sized to end where the lockup and caption do.
 const Motto: React.FC = () => {
   const { opacity, rise } = useTextIn();
   return (
@@ -193,7 +193,7 @@ const Motto: React.FC = () => {
         top: 680,
         whiteSpace: "nowrap",
         fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 44,
+        fontSize: 40.5,
         lineHeight: 1.25,
         fontWeight: 400,
         letterSpacing: "-0.4px",
