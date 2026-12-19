@@ -13,7 +13,7 @@
   import type { Account } from "../../account/account";
 
   // The navbar's account menu (database mode): who you are, your access
-  // tokens, the Admin area for admins, and signing out. A visitor without an
+  // tokens, and signing out. A visitor without an
   // account is told that their first change makes a guest account. Opening
   // the menu reads the account again, since any change may have made one.
   interface Props {
@@ -30,7 +30,6 @@
 
   const userIcon = builtin("circle-user");
   const tokenIcon = builtin("key-round");
-  const adminIcon = builtin("shield-user");
   const signOutIcon = builtin("log-out");
   const projectsIcon = builtin("folder-open");
   const groupsIcon = builtin("users-round");
@@ -132,14 +131,6 @@
           Access tokens
         </a>
       </li>
-      {#if shown?.isAdmin}
-        <li>
-          <a href={resolve("/admin")}>
-            <Icon icon={adminIcon} class="w-4 h-4" />
-            Admin area
-          </a>
-        </li>
-      {/if}
     </ul>
     {#if shown && !shown.isGuest}
       <ul class={group}>
