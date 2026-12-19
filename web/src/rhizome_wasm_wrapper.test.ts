@@ -7,7 +7,9 @@ import {
   compile_system,
   get_empty_project,
   get_example_projects,
+  parse_flows,
   parse_views,
+  serialize_flows,
   serialize_model,
   serialize_views,
   WARNING_LEVELS,
@@ -100,6 +102,58 @@ system "quad" {
 
     const views2 = parse_views(serialized);
     expect(views2).toEqual(views);
+  });
+
+  it("parses and serializes the drone Flow with ordered steps and references", async () => {
+    const hcl = await fs.readFile(
+      path.resolve(
+        __dirname,
+        "../../examples/drone/flows/mission-signal-check.hcl",
+      ),
+      "utf8",
+    );
+
+    const flows = parse_flows(hcl);
+    expect(flows).toHaveLength(1);
+    expect(flows[0]?.label).toBe("mission-signal-check");
+    expect(flows[0]?.steps.map((step) => step.label)).toEqual([
+      "overview",
+      "control-link",
+      "receiver-control",
+      "motor-output",
+      "sensor-input",
+      "video-output",
+    ]);
+    expect(flows[0]?.steps.map((step) => step.view)).toEqual([
+      "mission",
+      "mission",
+      "quadcopter",
+      "quadcopter",
+      "flight-controller",
+      "ground-control",
+    ]);
+    expect(flows[0]?.steps[0]?.highlight).toBeUndefined();
+    expect(flows[0]?.steps[1]?.highlight?.connections).toEqual([
+      "mission/drone-control",
+    ]);
+    expect(flows[0]?.steps[4]?.description).toBe(
+      "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.",
+    );
+    expect(flows[0]?.steps[4]?.highlight).toEqual({
+      instances: [
+        "quadcopter/drone/flight-controller/mcu",
+        "quadcopter/drone/flight-controller/imu",
+        "quadcopter/drone/flight-controller/barometer",
+      ],
+      connections: [
+        "quadcopter/drone/flight-controller/spi-imu",
+        "quadcopter/drone/flight-controller/i2c-baro",
+      ],
+    });
+
+    const serialized = serialize_flows(flows);
+    expect(parse_flows(serialized)).toEqual(flows);
+    expect(serialize_flows(parse_flows(serialized))).toBe(serialized);
   });
 
   it("exposes the rhizome-core empty-project seed layout", () => {
@@ -353,6 +407,16 @@ system "demo" {
     expect(apollo).toBeDefined();
     expect(apollo?.name).toBe("Apollo 11 Mission Stack");
     expect(apollo?.files.length).toBeGreaterThanOrEqual(1);
+
+    const drone = examples.find((example) => example.id === "drone");
+    expect(
+      drone?.files.some(
+        (file) => file.path === "flows/mission-signal-check.hcl",
+      ),
+    ).toBe(true);
+    expect(
+      drone?.files.some((file) => file.path === "views/mission-projected.hcl"),
+    ).toBe(true);
   });
 
   describe("warning levels", () => {

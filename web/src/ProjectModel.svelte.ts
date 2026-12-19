@@ -20,11 +20,19 @@ import type { CompileResultJS } from "rhizome";
 import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectStore } from "./ProjectState.svelte";
-import { compile_system } from "./rhizome_wasm_wrapper";
-import { readProjectSources, type Source } from "./vfs/compile";
+import {
+  compile_system,
+  parse_flows,
+  type FlowDefinition,
+} from "./rhizome_wasm_wrapper";
+import { isFlowSource, readProjectSources, type Source } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
+import type { ProjectStore } from "./vfs/store";
 
 export class ProjectModel {
+  /** Uses the app-wide store by default; tests can supply an isolated backend. */
+  constructor(private readonly store: ProjectStore = projectStore) {}
+
   /** The project this model is bound to; null before `open`. */
   projectId = $state<string | null>(null);
   /** The project's filesystem facade, or null before `open`. */
@@ -47,6 +55,21 @@ export class ProjectModel {
       const draft = this.drafts.get(source.filename);
       return draft === undefined ? source : { ...source, content: draft };
     });
+  });
+
+  /** Parsed Flows from direct `flows/*.hcl` children, in source order. */
+  flows = $derived.by((): FlowDefinition[] => {
+    const flows: FlowDefinition[] = [];
+    for (const source of this.sources) {
+      if (!isFlowSource(source.filename)) continue;
+      try {
+        flows.push(...parse_flows(source.content));
+      } catch {
+        // Flow diagnostics are a later slice. A malformed file must not hide
+        // the system model or other valid Flows in the meantime.
+      }
+    }
+    return flows;
   });
 
   output = $derived.by((): CompileResultJS | null => {
@@ -87,7 +110,7 @@ export class ProjectModel {
       return;
     }
     this.ready = false;
-    const fs = openProjectFs(projectStore, id);
+    const fs = openProjectFs(this.store, id);
     this.fs = fs;
     try {
       const loaded = await readProjectSources(fs);

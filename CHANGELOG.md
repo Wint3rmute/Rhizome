@@ -1,3 +1,10 @@
+## Unreleased
+
+### Feat
+
+- load Flow files in browser projects
+- **server**: expose per-table SQLite size metrics
+
 ## 0.21.0 (2026-12-18)
 
 ### Feat
