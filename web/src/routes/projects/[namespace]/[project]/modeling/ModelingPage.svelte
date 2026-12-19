@@ -4467,7 +4467,7 @@
   // calls this to frame freshly loaded views, and an unprompted "Zoomed to
   // fill" on every open would be noise. Explicit user zooms go through
   // zoomToFillExplicit below, which announces itself in the activity hint.
-  function zoomToFill() {
+  function zoomToFill(animate = false) {
     const nodeBoxes = renderOrder
       .map((index) => nodeBox(index))
       .filter(
@@ -4482,6 +4482,31 @@
       width: canvas_width,
       height: canvas_height,
     });
+    if (animate) {
+      // Glide with the view transition. Nodes stay put: show() gets the scene
+      // already on screen, so only the camera tweens.
+      untrack(() => {
+        stage.show(
+          editorScene,
+          fit,
+          {
+            transition: true,
+            moveCamera: true,
+            fromCamera: {
+              x: editor_state.view.x,
+              y: editor_state.view.y,
+              zoom: editor_state.view.zoom,
+            },
+          },
+          (next) => {
+            editor_state.view.x = next.x;
+            editor_state.view.y = next.y;
+            editor_state.view.zoom = next.zoom;
+          },
+        );
+      });
+      return;
+    }
     editor_state.view.zoom = fit.zoom;
     editor_state.view.x = fit.x;
     editor_state.view.y = fit.y;
@@ -4491,7 +4516,7 @@
   // context-menu row all funnel here. Announces itself in the activity hint;
   // the silent zoomToFill above is for the page's own load framing.
   function zoomToFillExplicit() {
-    zoomToFill();
+    zoomToFill(true);
     flashActivity("Zoomed to fill");
   }
 
