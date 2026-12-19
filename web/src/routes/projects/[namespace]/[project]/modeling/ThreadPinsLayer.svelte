@@ -193,7 +193,7 @@
     return { at, node: null, connection: edge?.label ?? null };
   }
 
-  // Explore has no editor menu. Listen on the owning SVG so ordinary
+  // A read-only host has no editor menu. Listen on the owning SVG so ordinary
   // clicks and navigation still reach the diagram beneath the pins.
   function listen(group: SVGGElement) {
     const svg = group.ownerSVGElement;

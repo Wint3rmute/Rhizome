@@ -57,8 +57,6 @@ for (const source of ["example", "empty"] as const) {
       "Modeling: selection & inspector",
       "Up next: Inventory",
       "Inventory",
-      "Up next: Explore",
-      "Explore",
       "Up next: Code",
       "Code",
       "You're set 🚀",

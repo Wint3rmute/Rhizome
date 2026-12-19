@@ -20,11 +20,6 @@ function page(projectId: string, page: string): ResolvedPathname {
         ...projectParams(projectId),
         label: "",
       });
-    case "explore":
-      return resolve(
-        "/projects/[namespace]/[project]/explore",
-        projectParams(projectId),
-      );
     case "code":
       return resolve(
         "/projects/[namespace]/[project]/code",
@@ -48,7 +43,7 @@ export function tourSteps(projectId: string): OnboardingStep[] {
       id: "tour-welcome",
       title: "Welcome to Rhizome 👋",
       description: `This tour walks a project through every workspace page —
-        navigation, overview, modeling, inventory, explore and code. With no
+        navigation, overview, modeling, inventory and code. With no
         project open, the tour button opens your first project, or creates an
         example when the list is empty.`,
       href: page(projectId, "overview"),
@@ -132,31 +127,13 @@ export function tourSteps(projectId: string): OnboardingStep[] {
       href: page(projectId, "inventory"),
     },
     {
-      id: "tour-explore-preview",
-      title: "Up next: Explore",
-      description: `Explore is for reading component documentation and
-        clicking through diagrams interactively.`,
-      target: "navExplore",
-      placement: "bottom",
-      href: page(projectId, "inventory"),
-    },
-    {
-      id: "tour-explore",
-      title: "Explore",
-      description: `Read the component documentation and click through
-        diagrams interactively — each click brings the next diagram.`,
-      target: "explore",
-      placement: "right",
-      href: page(projectId, "explore"),
-    },
-    {
       id: "tour-editor-preview",
       title: "Up next: Code",
       description: `And Code is the HCL model itself, live-compiled on every
         keystroke.`,
       target: "navCode",
       placement: "bottom",
-      href: page(projectId, "explore"),
+      href: page(projectId, "inventory"),
     },
     {
       id: "tour-editor",

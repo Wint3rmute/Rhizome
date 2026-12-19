@@ -44,22 +44,6 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     hide: `${toolbar}, [data-testid="activity-hint"]`,
   },
   "pages-diagrams-modeling-panes--panes-open-by-default": { themes: LIGHT },
-  "pages-explore--desktop": { themes: LIGHT },
-  // Only the diagram and the expanded thread popover: the canvas region
-  // excludes the sidebar, and the floating toolbar would sit over the grid.
-  "pages-explore--expanded-thread": {
-    themes: BOTH,
-    target: '[data-testid="explore-canvas"]',
-    hide: toolbar,
-  },
-  "pages-explore--hover-doc-header": {
-    themes: BOTH,
-    // The whole diagram canvas, not just the tooltip: a tight crop around
-    // the popup truncated the battery node label ("batter…") and was
-    // unreadable. The tooltip renders inside the canvas container.
-    target: '[data-testid="explore-canvas"]',
-  },
-  "pages-explore--mobile-no-embed": { themes: BOTH },
   "pages-interfaces--default": { themes: BOTH },
   "pages-interfaces--warning-detail": { themes: LIGHT },
   "pages-interfaces--no-protocol-specified": { themes: LIGHT },

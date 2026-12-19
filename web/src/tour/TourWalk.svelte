@@ -4,7 +4,6 @@
   import Overview from "../routes/projects/[namespace]/[project]/overview/Overview.svelte";
   import ModelingPage from "../routes/projects/[namespace]/[project]/modeling/ModelingPage.svelte";
   import Inventory from "../routes/projects/[namespace]/[project]/inventory/Inventory.svelte";
-  import Explore from "../routes/projects/[namespace]/[project]/explore/Explore.svelte";
   import CodePage from "../routes/projects/[namespace]/[project]/code/CodePage.svelte";
   import { tourSteps } from "./Tour";
 
@@ -14,7 +13,7 @@
   // `href`s are stripped: the story iframe is not the SvelteKit app, so a
   // `goto` on step change would navigate the preview away.
   export type TourWalkPage =
-    "navbar" | "overview" | "modeling" | "inventory" | "explore" | "code";
+    "navbar" | "overview" | "modeling" | "inventory" | "code";
 
   interface Props {
     /** Which real page to mount underneath the tour card. */
@@ -51,8 +50,6 @@
       <ModelingPage {projectId} />
     {:else if page === "inventory"}
       <Inventory {projectId} />
-    {:else if page === "explore"}
-      <Explore {projectId} />
     {:else}
       <CodePage {projectId} />
     {/if}

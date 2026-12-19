@@ -16,7 +16,7 @@ import ProjectPalette from "./ProjectPalette.svelte";
 
 // Exercise the shared host with real project commands and files.
 // Seeding is lazy and idempotent because top-level await in a story file
-// races the vitest-addon's test registration (see Explore.stories.ts).
+// races the vitest-addon's test registration.
 
 const HOST_PROJECT_NAME = "Palette Host Story Project";
 // Derived the way the app derives it (vfs/slug), so seeding can look the
@@ -154,7 +154,7 @@ export const CommandsComeFirst: Story = {
   },
 };
 
-// Modeling and Explore both draw diagrams, so there the palette offers
+// Modeling draws diagrams, so there the palette offers
 // diagrams and nothing else: a row for the system file would open text
 // where the user asked for a canvas.
 export const DiagramsOnlyOnModeling: Story = {
@@ -185,7 +185,7 @@ export const DiagramsOnlyOnModeling: Story = {
 };
 
 // Code is about files, so it lists all of them: the root system file as well
-// as the views (which Modeling and Explore list alone).
+// as the views (which Modeling lists alone).
 export const CodeOffersEveryFile: Story = {
   tags: ["no-vrt"],
   args: { pathname: "/projects/local/p/code" },

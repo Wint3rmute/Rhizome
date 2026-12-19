@@ -2,8 +2,8 @@ import { onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, test } from "./fixtures";
 
 // Embed mode drill-down: nodes with a matching detail view navigate within
-// the embed route (back/forward friendly); nodes without one toast — the
-// same feedback Explore shows. No worked example ships a label-named
+// the embed route (back/forward friendly); nodes without one toast. No
+// worked example ships a label-named
 // detail view, so the test creates one via Inventory first.
 async function openDiagram(page, name = "E2E embed navigation") {
   await page.goto("/");

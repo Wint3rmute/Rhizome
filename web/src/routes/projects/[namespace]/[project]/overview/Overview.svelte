@@ -15,7 +15,7 @@
   } from "../../../../../ProjectState.svelte";
   import { openProjectFs } from "../../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
-  import { listRenderableViews } from "../explore/renderableViews";
+  import { listRenderableViews } from "../modeling/renderableViews";
   import OverviewComponentTree from "./OverviewComponentTree.svelte";
   import ViewGallery from "./ViewGallery.svelte";
   import Icon from "../../../../../components/Icon.svelte";

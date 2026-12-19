@@ -15,7 +15,7 @@ function file(name: string): Dirent {
   };
 }
 
-describe("Explore diagram navigation", () => {
+describe("diagram navigation", () => {
   it("matches a component label to an HCL diagram", () => {
     const engine = file("engine.hcl");
     expect(findComponentDiagram([engine], "engine", "drone/engine")).toBe(

@@ -126,7 +126,7 @@
   <RangeSetting
     id="settings-thread-icon-size"
     label="Thread icon size"
-    hint="Diameter in diagram units. Thread icons zoom with the diagram in Modeling and Explore."
+    hint="Diameter in diagram units. Thread icons zoom with the diagram in Modeling."
     min={THREAD_ICON_SIZE_MIN}
     max={THREAD_ICON_SIZE_MAX}
     format={(value) => String(value)}

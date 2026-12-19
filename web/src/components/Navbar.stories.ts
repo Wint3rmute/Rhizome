@@ -13,7 +13,7 @@ import { paletteShortcutHint } from "./palette/commandPalette";
 
 // Deterministic project id so seeding can stay lazy (and out of module
 // scope — top-level await in story files races the vitest-addon's test
-// registration; see Explore.stories.ts), while staying idempotent across
+// registration), while staying idempotent across
 // module re-evaluations.
 const NAVBAR_PROJECT_NAME = "Navbar Story Project";
 // A project's id is `local/` plus the slug of its name (see vfs/projectId), so

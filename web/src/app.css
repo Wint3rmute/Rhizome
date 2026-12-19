@@ -463,7 +463,7 @@ body {
   color: var(--muted);
 }
 
-/* Explore doc popup: a floating card, so prose is set at the app's own scale
+/* Diagram doc popup (DiagramViewer): a floating card, so prose is set at the app's own scale
    (Title for the component name, Title Small for sections, Body 14/20 for
    text) instead of the typography plugin's article scale, which would make a
    hover card taller than the diagram it annotates. Unlayered, like the prose

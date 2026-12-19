@@ -73,12 +73,6 @@ export function currentInstance(): Instance | null {
   return detected;
 }
 
-/** Test/story seam: replaces the detected instance (null forgets it). */
-export function setInstance(instance: Instance | null): void {
-  detected = instance;
-  detection = instance === null ? null : Promise.resolve(instance);
-}
-
 /** Whether the page talks to a server (folder or database mode). */
 export function isServerInstance(instance: Instance | null): boolean {
   return instance !== null && instance.mode !== "browser";

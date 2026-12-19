@@ -1,7 +1,7 @@
 // What the palette offers, given which page you are standing on.
 //
 // One palette, but not one fixed list: the *file* section narrows to the
-// thing the page is actually about. On Modeling and Explore, which are both
+// thing the page is actually about. On Modeling, which is
 // "which diagram?", a row for `main.hcl` would open text where the user
 // asked for a canvas. On Inventory, which is about the model's definitions,
 // the files drop out entirely — the page switches and the definitions are
@@ -37,7 +37,7 @@ export interface PaletteScope {
   inventory: boolean;
 }
 
-const VIEWS_PAGES = new Set(["modeling", "explore"]);
+const VIEWS_PAGES = new Set(["modeling"]);
 
 export function paletteScopeForPath(pathname: string): PaletteScope {
   const subpage = projectSubpage(pathname) ?? "";

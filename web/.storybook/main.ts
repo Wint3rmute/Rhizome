@@ -33,7 +33,7 @@ export default {
     // compile plugin normally supplies via Vite's `define` — and that plugin is
     // exactly what `@storybook/sveltekit` removes, since the preview is not
     // the app. Without it any story touching `resolve()` (Navbar, Inventory,
-    // Explore, …) dies on a ReferenceError when that module is evaluated.
+    // Modeling, …) dies on a ReferenceError when that module is evaluated.
     //
     // `undefined` is the honest value: the payload carries only `base` and
     // `assets`, and both already resolve to empty in a Storybook build.

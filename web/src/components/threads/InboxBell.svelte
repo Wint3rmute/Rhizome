@@ -75,8 +75,14 @@
     const target = notificationTarget(notification);
     if (target === null) return null;
     const params = { namespace: target.namespace, project: target.project };
-    if (target.page === "explore" && target.thread !== null) {
-      const base = resolve("/projects/[namespace]/[project]/explore", params);
+    if (target.page === "modeling" && target.thread !== null) {
+      const base = resolve(
+        "/projects/[namespace]/[project]/modeling/[...view]",
+        {
+          ...params,
+          view: "",
+        },
+      );
       return `${base}?thread=${String(target.thread)}` as ResolvedPathname;
     }
     return resolve("/projects/[namespace]/[project]/overview", params);

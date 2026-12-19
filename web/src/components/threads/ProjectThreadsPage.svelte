@@ -1,7 +1,7 @@
 <script lang="ts">
   // Every thread of a project, by view (proposal 0007, task 0007.7). Threads
   // whose view was deleted stay reachable here; each row opens the thread on
-  // its view in Explore.
+  // its view in Modeling.
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import EmptyState from "../EmptyState.svelte";
@@ -46,10 +46,10 @@
   );
 
   function threadHref(id: number): ResolvedPathname {
-    const base = resolve(
-      "/projects/[namespace]/[project]/explore",
-      projectParams(projectId),
-    );
+    const base = resolve("/projects/[namespace]/[project]/modeling/[...view]", {
+      ...projectParams(projectId),
+      view: "",
+    });
     return `${base}?thread=${String(id)}` as ResolvedPathname;
   }
 </script>
@@ -92,7 +92,7 @@
         title={store.threads.length === 0
           ? "No threads yet"
           : "Every thread is resolved"}
-        description="Turn on Threads in the toolbar of Modeling or Explore to discuss a node, a connection or a spot on a view."
+        description="Turn on Threads in the Modeling toolbar to discuss a node, a connection or a spot on a view."
       />
     {:else}
       {#each groups as group (group.view)}

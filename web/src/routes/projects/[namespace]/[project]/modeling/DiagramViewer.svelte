@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ViewOverlay } from "./transition.svelte";
-  // Shared read-only diagram session for Explore, embed, and Inventory.
+  // Shared read-only diagram session for embed, Inventory and the Overview gallery.
   // Loads the project, compiles it, reads one layout, and draws the doc card.
   // Callers own chrome and, when a node click should navigate, onOpenDiagram.
   import type { ComponentJS, ConnectionJS } from "rhizome";
@@ -13,11 +13,8 @@
   import { componentKeyAt, componentKeyIndex } from "../../../../../modelKeys";
   import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
-  import { type ProjectDoc, readProjectDocs } from "../explore/docs";
-  import {
-    findComponentDiagram,
-    linkedComponentIndexes,
-  } from "../explore/navigation";
+  import { type ProjectDoc, readProjectDocs } from "./docs";
+  import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import {
     type Annotation,
     type DiagramLayout,
@@ -84,9 +81,9 @@
     whenEmpty?: Snippet | undefined;
     /** Shown when `views/<diagramPath>` does not exist. Omit to treat that as an empty layout. */
     whenMissing?: Snippet | undefined;
-    /** Picture to draw. Omit for the read-only static view (Explore). */
+    /** Picture to draw. Omit for the read-only static view (Inventory, embeds). */
     children?: Snippet<[DiagramView]> | undefined;
-    /** Whether the background grid is drawn. Explore and inventory bind this to their minimal toolbar. */
+    /** Whether the background grid is drawn. Inventory binds this to their minimal toolbar. */
     gridVisible?: boolean;
     /** Cinematic tilt, forwarded to the scene view. Defaults off so
      * inventory, embed and book previews keep their flat picture; explore

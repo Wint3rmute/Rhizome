@@ -3,7 +3,7 @@ import { createFromExample } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // Threads on views and the inbox in database mode (proposal 0007, task
-// 0007.7): a thread pinned to a node on Explore, a mention that reaches the
+// 0007.7): a thread pinned to a node in Modeling, a mention that reaches the
 // other person's inbox, their reply from the thread the inbox leads to, and
 // the project's list of every thread.
 
@@ -51,11 +51,11 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await signIn(grace, rhizome, "grace", "Grace Hopper");
   const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
 
-  // Ada shows the threads on Explore and pins one to the battery.
-  await page.goto(`/projects/${id}/explore`);
-  const battery = page.getByRole("link", {
-    name: /battery, no detailed view/i,
-  });
+  // Ada shows the threads in Modeling and pins one to the battery.
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
+  const battery = page
+    .locator('[data-testid="diagram-node"][data-node-id$="/battery"]')
+    .first();
   await expect(battery).toBeVisible();
   const panel = page.getByTestId("threads-panel");
   const toggle = page.getByRole("button", { name: "Threads", exact: true });
@@ -100,7 +100,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
     await page.mouse.move(x, y, { steps: 8 });
     await page.mouse.up();
   }
-  const stage = await page.locator("svg.diagram-stage").boundingBox();
+  const stage = await page.getByTestId("diagram-canvas").boundingBox();
   if (!stage) throw new Error("Missing diagram");
   await dragTo(stage.x + 16, stage.y + stage.height / 2);
   await expect(pin).toHaveAttribute("data-anchor", "point");
@@ -119,7 +119,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   const item = inbox.getByTestId("inbox-item");
   await expect(item).toContainText("Ada Lovelace mentioned you");
   await item.click();
-  await expect(grace).toHaveURL(new RegExp(`/projects/${id}/explore`));
+  await expect(grace).toHaveURL(new RegExp(`/projects/${id}/modeling`));
   await grace.getByRole("button", { name: "Open in sidebar" }).click();
   await expect(grace.getByTestId("thread-pin")).toHaveCSS("cursor", "pointer");
   const thread = grace.getByTestId("thread-view");
@@ -218,12 +218,6 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await page.keyboard.press("Escape");
   const palette = page.getByTestId("command-palette");
   const search = palette.getByTestId("command-palette-input");
-  await page.keyboard.press("Control+k");
-  await search.fill("Toggle threads sidebar");
-  await expect(
-    palette.getByText("Toggle threads sidebar", { exact: true }),
-  ).toHaveCount(0);
-  await page.keyboard.press("Escape");
 
   await page.goto(`/projects/${id}/modeling`);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");

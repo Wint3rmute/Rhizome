@@ -38,9 +38,9 @@ async function droneWithLinkedNote(page: Page, name: string): Promise<string> {
   return id;
 }
 
-test("explore opens a note link in a new tab", async ({ page }) => {
-  const id = await droneWithLinkedNote(page, "E2E explore note link");
-  await page.goto(`/projects/${id}/explore`);
+test("a read-only diagram opens a note link in a new tab", async ({ page }) => {
+  const id = await droneWithLinkedNote(page, "E2E embed note link");
+  await page.goto(`/projects/${id}/embed/drone.hcl`);
 
   const link = page.getByTestId("annotation-link");
   await expect(link).toHaveAttribute("href", TARGET);
@@ -51,7 +51,7 @@ test("explore opens a note link in a new tab", async ({ page }) => {
   await link.click();
   await expect(await popup).toHaveURL(TARGET);
   // The diagram itself stays where it was.
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}/explore`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/embed/drone.hcl`));
 });
 
 test("modeling opens a note link only on Ctrl/Cmd+click", async ({ page }) => {

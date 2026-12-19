@@ -117,7 +117,7 @@ describe("fileItems", () => {
   });
 
   it("narrows to the diagrams when the scope is views", () => {
-    // Modeling and Explore ask "which diagram?", so a row for the system
+    // Modeling asks "which diagram?", so a row for the system
     // file or a doc would open text where the user wanted a canvas.
     expect(fileItems(ENTRIES, VIEWS).map((i) => i.label)).toEqual([
       "views/drone/engine.hcl",

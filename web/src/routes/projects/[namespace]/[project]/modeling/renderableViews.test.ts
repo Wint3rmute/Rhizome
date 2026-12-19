@@ -8,7 +8,7 @@ import {
   emptyDiagramLayout,
   VIEW_LAYOUT_DIR,
   writeDiagramLayoutFile,
-} from "../modeling/persistence";
+} from "./persistence";
 import { listRenderableViews } from "./renderableViews";
 
 beforeAll(async () => {

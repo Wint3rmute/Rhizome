@@ -13,7 +13,7 @@ import {
   fakeThreadsServer,
 } from "../../testing/fakeThreadsServer";
 
-// The threads of the open view, beside the Modeling or Explore canvas, over a
+// The threads of the open view, beside the Modeling canvas, over a
 // fake database-mode server: the list (open first, resolved behind a toggle),
 // one thread with its replies, and a new thread being started.
 const threads = [

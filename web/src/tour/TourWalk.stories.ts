@@ -22,13 +22,12 @@ import { modelingPanes } from "../routes/projects/[namespace]/[project]/modeling
 import { inventoryPanes } from "../routes/projects/[namespace]/[project]/inventory/panes";
 
 // One story per guided-tour stop, each mounting the real workspace page
-// the stop spotlights (Navbar, Overview, Modeling, Inventory, Explore,
-// Code) with the real `OnboardingTour` started at that step — so VRT
+// the stop spotlights (Navbar, Overview, Modeling, Inventory, Code) with the real `OnboardingTour` started at that step — so VRT
 // screenshots pin the genuine card, spotlight, placement and progress
 // per step, not a mock.
 //
 // Seeding is lazy and idempotent because top-level await in a story file
-// races the vitest-addon's test registration (see Explore.stories.ts).
+// races the vitest-addon's test registration.
 // The loader also sets the ProjectState singleton's current project, so
 // the Navbar renders its workspace links (its `data-tour` anchors) —
 /// `beforeEach`/`afterEach` drive the same singleton the app does.
@@ -37,7 +36,7 @@ const WALK_PROJECT_ID = localProjectId(projectSlug(WALK_PROJECT_NAME));
 
 // Small but complete: a named project (so the overview header renders),
 // two leaf components with ports, one system wiring them, and one view
-// placing both nodes (so the modeling canvas and Explore have content).
+// placing both nodes (so the modeling canvas has content).
 const WALK_HCL = `project {
   name    = "tour-walk-demo"
   version = "0.1.0"
@@ -236,11 +235,6 @@ export const Inventory: Story = stepStory(
   "tour-inventory",
   "Inventory",
 );
-export const ExplorePreview: Story = {
-  ...stepStory("overview", "tour-explore-preview", "Up next: Explore"),
-  tags: ["no-vrt"],
-};
-export const Explore: Story = stepStory("explore", "tour-explore", "Explore");
 export const CodePreview: Story = {
   ...stepStory("overview", "tour-editor-preview", "Up next: Code"),
   tags: ["no-vrt"],
@@ -268,8 +262,6 @@ export const AllStepsCovered: Story = {
       "tour-diagrams-sidebar",
       "tour-inventory-preview",
       "tour-inventory",
-      "tour-explore",
-      "tour-explore-preview",
       "tour-editor-preview",
       "tour-editor",
       "tour-done",

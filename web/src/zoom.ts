@@ -1,4 +1,4 @@
-// Zoom limits of every diagram canvas (modeling, explore, inventory, embeds).
+// Zoom limits of every diagram canvas (modeling, flows, inventory, embeds).
 // The single source of truth: wheel, pinch, toolbar and fit-to-view clamping
 // all read these, so editing a value here changes them all, live under HMR.
 //
