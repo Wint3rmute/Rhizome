@@ -193,7 +193,7 @@ const Motto: React.FC = () => {
         top: 680,
         whiteSpace: "nowrap",
         fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 40.5,
+        fontSize: 40,
         lineHeight: 1.25,
         fontWeight: 400,
         letterSpacing: "-0.4px",
@@ -202,7 +202,7 @@ const Motto: React.FC = () => {
         translate: rise,
       }}
     >
-      One model. Every engineering perspective
+      One model. Every engineering perspective.
     </div>
   );
 };
