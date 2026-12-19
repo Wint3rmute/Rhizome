@@ -71,11 +71,16 @@ function lerpBox(from: Box, to: Box, t: number): Box {
   };
 }
 
+// x/y is the viewport's top-left corner in diagram units, so the centre on
+// screen is x + width / zoom / 2. Lerping zoom and x/y independently bends the
+// centre's path (a pure zoom with a fixed centre would first drift the corner
+// up-left). Lerping the visible size (1 / zoom) keeps the centre on a straight
+// line between the two cameras' centres, for any viewport size.
 export function blendCamera(from: Camera, to: Camera, t: number): Camera {
   return {
     x: lerp(from.x, to.x, t),
     y: lerp(from.y, to.y, t),
-    zoom: lerp(from.zoom, to.zoom, t),
+    zoom: 1 / lerp(1 / from.zoom, 1 / to.zoom, t),
   };
 }
 

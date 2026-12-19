@@ -531,10 +531,28 @@ describe("camera", () => {
     expect(fitted.y).toBeCloseTo(50 - 400 / fitted.zoom / 2);
   });
 
-  it("lerps the camera", () => {
-    expect(
-      blendCamera({ x: 0, y: 0, zoom: 1 }, { x: 100, y: 40, zoom: 2 }, 0.5),
-    ).toEqual({ x: 50, y: 20, zoom: 1.5 });
+  it("blends the camera and hits both endpoints", () => {
+    const from = { x: 0, y: 0, zoom: 1 };
+    const to = { x: 100, y: 40, zoom: 2 };
+    expect(blendCamera(from, to, 0)).toEqual(from);
+    expect(blendCamera(from, to, 1)).toEqual(to);
+  });
+
+  it("keeps a pure zoom centred while blending (no corner drift)", () => {
+    // Same centre on screen at both ends, only the zoom differs.
+    const width = 800;
+    const height = 600;
+    const centre = { x: 500, y: 300 };
+    const at = (zoom: number) => ({
+      zoom,
+      x: centre.x - width / zoom / 2,
+      y: centre.y - height / zoom / 2,
+    });
+    for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+      const cam = blendCamera(at(0.2), at(1), t);
+      expect(cam.x + width / cam.zoom / 2).toBeCloseTo(centre.x);
+      expect(cam.y + height / cam.zoom / 2).toBeCloseTo(centre.y);
+    }
   });
 
   it("bounds include notes as well as nodes", () => {
