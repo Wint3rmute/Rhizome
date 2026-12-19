@@ -173,10 +173,7 @@
              showing every button twice. -->
         {#if effectiveProjects.length > 0}
           <div class="flex flex-col gap-2 sm:flex-row">
-            <button
-              class="btn btn-ghost"
-              onclick={() => importInput?.click()}
-            >
+            <button class="btn btn-ghost" onclick={() => importInput?.click()}>
               Import project
             </button>
             <button
@@ -215,10 +212,7 @@
               >
                 New from example
               </button>
-              <button
-                class="btn btn-primary"
-                onclick={createEmptyProject}
-              >
+              <button class="btn btn-primary" onclick={createEmptyProject}>
                 New project
               </button>
             {/snippet}
@@ -229,8 +223,7 @@
       {#each sections as section, index (section.title)}
         {#if section.title !== null}
           <h2
-            class="text-sm font-semibold text-base-content/70 mb-2 {index >
-            0
+            class="text-sm font-semibold text-base-content/70 mb-2 {index > 0
               ? 'mt-6'
               : ''}"
           >
@@ -247,7 +240,6 @@
           onDeleteForGood={deleteForGood}
         />
       {/if}
-
 
       <TipsPanel index={tipIndex} />
       <BuildInfo {buildInfo} />
