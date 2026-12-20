@@ -120,6 +120,6 @@ export const FolderMode: Story = {
     await expect(
       await canvas.findByRole("button", { name: "Export project as zip" }),
     ).toBeInTheDocument();
-    await expect(canvas.queryByText("Who can see it")).toBeNull();
+    await expect(canvas.queryByText("Visibility")).toBeNull();
   },
 };

@@ -208,9 +208,7 @@ test("an admin has owner options on another user's private project", async ({
   await signIn(page, rhizome, "ada", "Ada Lovelace", true);
   await page.goto(`/projects/${id}/settings`);
   await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
-  await expect(page.getByTestId("no-members")).toContainText(
-    "Namespace roles and instance admins",
-  );
+  await expect(page.getByTestId("add-member-form")).toBeVisible();
   await page.goto(`/projects/${id}/overview`);
   await expect(
     page.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
