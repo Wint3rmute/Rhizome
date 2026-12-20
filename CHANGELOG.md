@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: move History and Threads to the navbar and project actions to Settings
 - **web**: pulse a Flow step's highlights and dock its controls top-left
 - **web**: replace Explore with Flows in the navbar
 - **web**: play project Flows step by step on their views
