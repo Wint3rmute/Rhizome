@@ -43,6 +43,7 @@
     viewportCap,
   } from "../../../../../components/modular_ui/viewport";
   import { flowPanes } from "./panes";
+  import { safeGetItem, safeSetItem } from "../../../../../safeStorage";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import FlowHighlightPane from "./FlowHighlightPane.svelte";
   import FlowSidebar from "./FlowSidebar.svelte";
@@ -288,7 +289,13 @@
     })}?revision=${String(revision)}`;
   }
 
-  // Component documentation by the cursor, as in Modeling's viewer.
+  // Component documentation by the cursor, as in Modeling's viewer, unless
+  // the reader turned it off in the Flow list (remembered across reloads).
+  const DOC_POPUPS_KEY = "rhizome-flows-doc-popups";
+  let docPopups = $state(safeGetItem(DOC_POPUPS_KEY) !== "false");
+  $effect(() => {
+    safeSetItem(DOC_POPUPS_KEY, String(docPopups));
+  });
   let docs = $state<ProjectDoc[]>([]);
   $effect(() => {
     const fs = projectModel.fs;
@@ -631,6 +638,7 @@
         {views}
         search={keptSearch}
         {threads}
+        bind:docPopups
         playHref={(label) => playHref(label)}
         onCreated={(label) => onNavigate(editHref(label, undefined), false)}
         onDeleted={(label) => {
@@ -762,7 +770,7 @@
             {/snippet}
           </DiagramSceneView>
           <DocHoverCard
-            doc={hoveredDoc}
+            doc={docPopups ? hoveredDoc : null}
             at={hovered}
             container={stageSize}
           />
