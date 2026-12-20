@@ -10,6 +10,7 @@
   import { threadTitle, type Anchor, type Thread } from "../../threads/threads";
   import { projectThreads } from "../../threads/projectThreads.svelte";
   import Icon from "../Icon.svelte";
+  import { HOVER_REST_MS } from "../hoverRest";
   import CommentBody from "./CommentBody.svelte";
 
   type Point = { x: number; y: number };
@@ -72,17 +73,22 @@
     }
   });
   let expanded = $state(false);
-  // Hovering a pin opens its discussion; leaving the pin and the discussion
-  // closes it again, unless a click (or keyboard) opened or kept it open.
+  // Resting the pointer on a pin (HOVER_REST_MS) opens its discussion;
+  // leaving the pin and the discussion closes it again, unless a click (or
+  // keyboard) opened or kept it open.
   let pinned = false;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   const HOVER_CLOSE_MS = 200;
+  /** (Re)starts the rest timer: any pointer movement on the pin restarts it. */
   function hoverIn(event: PointerEvent) {
     if (event.pointerType === "touch") return;
     clearTimeout(hoverTimer);
-    if (expanded || moving) return;
-    pinned = false;
-    panel.showPopover();
+    if (expanded || moving || event.buttons !== 0) return;
+    hoverTimer = setTimeout(() => {
+      if (expanded || moving) return;
+      pinned = false;
+      panel.showPopover();
+    }, HOVER_REST_MS);
   }
   function hoverOut(event: PointerEvent) {
     if (event.pointerType === "touch") return;
@@ -191,6 +197,7 @@
     }
     function start(event: PointerEvent) {
       if (!event.isPrimary || event.button !== 0 || grab) return;
+      clearTimeout(hoverTimer);
       suppressClick = false;
       if (!onDrop || saving) return;
       const at = world(event);
@@ -378,6 +385,7 @@
             hovered = true;
             hoverIn(event);
           }}
+          onpointermove={hoverIn}
           onpointerleave={(event) => {
             hovered = false;
             hoverOut(event);
@@ -404,6 +412,7 @@
 
       <section
         bind:this={panel}
+        class="popup"
         class:above={placedAbove}
         {id}
         popover="auto"
@@ -423,7 +432,7 @@
         use:isolate
       >
         {#if expanded}
-          <header class="flex items-center gap-2 px-3 py-1 font-mono text-xs">
+          <header class="popup-header">
             <Icon icon={builtin("messages-square")} class="size-4" />
             <span class="min-w-0 flex-1 truncate">
               {thread.anchor.kind === "node"
@@ -514,25 +523,20 @@
   .marker.dragging {
     cursor: grabbing;
   }
+  /* The shell (surface, border, header, width) is `popup` in app.css,
+     shared with the documentation popup. */
   section {
-    background: var(--surface);
-    color: var(--ink);
     cursor: auto;
-    text-align: left;
     user-select: text;
     position: fixed;
     inset: auto;
     margin: 0;
     padding: 0;
-    width: min(316px, 100vw - 16px);
-    border: 1px solid var(--line-strong);
     overflow: visible;
-    font: 400 14px/20px var(--font-sans);
     transform-origin: var(--joint) top;
   }
-  section:popover-open {
-    display: flex;
-    flex-direction: column;
+  section:not(:popover-open) {
+    display: none;
   }
   section.above {
     transform-origin: var(--joint) bottom;
@@ -550,10 +554,6 @@
   section.above::before {
     top: 100%;
     bottom: auto;
-  }
-  header {
-    background: var(--bg);
-    border-bottom: 1px solid var(--line-strong);
   }
   article + article,
   footer {

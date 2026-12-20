@@ -4,8 +4,15 @@
   // Sits 12px below-right of the cursor, flips to the other side when it
   // would cross the container's edge, and caps its height to the container
   // so a long doc is clipped instead of cut off. Never takes the pointer.
+  // It opens once the pointer has rested on a component for HOVER_REST_MS,
+  // then follows the pointer while it stays on that component. Its shell
+  // (`popup` in app.css) is the comment-thread popup's too.
+  import { untrack } from "svelte";
+  import { builtin } from "../iconHelper";
   import DocumentationTags from "./DocumentationTags.svelte";
+  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
+  import { HOVER_REST_MS } from "./hoverRest";
 
   export interface HoverDoc {
     fullName: string;
@@ -24,6 +31,25 @@
     /** The container's size in pixels. */
     container: { w: number; h: number };
   } = $props();
+
+  // The doc on screen: set once the pointer rests, kept while it moves
+  // within the same component, dropped when it leaves.
+  let shown = $state<HoverDoc | null>(null);
+  $effect(() => {
+    const next = doc;
+    if (next === null || at === null) {
+      shown = null;
+      return;
+    }
+    const current = untrack(() => shown);
+    if (current !== null && current.fullName === next.fullName) {
+      shown = next;
+      return;
+    }
+    shown = null;
+    const timer = setTimeout(() => (shown = next), HOVER_REST_MS);
+    return () => clearTimeout(timer);
+  });
 
   const OFFSET = 12;
   const MARGIN = 8;
@@ -44,27 +70,29 @@
   });
 </script>
 
-{#if doc && at}
+{#if shown && at}
   <div
     bind:clientWidth={size.w}
     bind:clientHeight={size.h}
-    class="absolute z-30 w-88 max-w-[calc(100%-1rem)] pointer-events-none"
+    class="absolute z-30 max-w-[calc(100%-1rem)] pointer-events-none"
     style="left: {placement.left}px; top: {placement.top}px;"
   >
-    <div
-      class="doc-popup card border-line-strong shadow-(--shadow-overlay) overflow-hidden p-4"
+    <section
+      class="popup doc-popup"
       style="max-height: {placement.maxHeight}px;"
       data-testid="component-doc-tooltip"
+      aria-label="Component documentation"
     >
-      {#if doc.fullName}
-        <div class="prose prose-sm max-w-none text-base-content mb-2">
-          <h1>{doc.fullName}</h1>
-        </div>
-      {/if}
-      <DocumentationTags tags={doc.tags} />
-      {#if doc.content}
-        <Markdown content={doc.content} />
-      {/if}
-    </div>
+      <header class="popup-header">
+        <Icon icon={builtin("book-open")} class="size-4" />
+        <span class="min-w-0 flex-1 truncate">{shown.fullName}</span>
+      </header>
+      <div class="popup-body overflow-hidden">
+        <DocumentationTags tags={shown.tags} />
+        {#if shown.content}
+          <Markdown content={shown.content} />
+        {/if}
+      </div>
+    </section>
   </div>
 {/if}
