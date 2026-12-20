@@ -224,9 +224,11 @@
 
   let allStepsOpen = $state(false);
 
-  // The step card floats over the canvas's left edge: the camera frames the
-  // step's targets right of it (plus the card's 1rem inset each side).
+  // The step card floats over the canvas's top-left corner: the camera
+  // frames the step's targets beside or below it, whichever shows them
+  // larger (the card's 1rem inset counts as covered too).
   let cardWidth = $state(0);
+  let cardHeight = $state(0);
   const CARD_MARGIN = 16;
 
   // The side panes' widths and hidden flags, shared shape with Modeling,
@@ -571,7 +573,12 @@
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
-            coveredLeft={cardWidth > 0 ? cardWidth + 2 * CARD_MARGIN : 0}
+            covered={cardWidth > 0
+              ? {
+                  width: cardWidth + 2 * CARD_MARGIN,
+                  height: cardHeight + 2 * CARD_MARGIN,
+                }
+              : undefined}
           />
         {:else}
           <div
@@ -594,6 +601,7 @@
 
       <section
         bind:clientWidth={cardWidth}
+        bind:clientHeight={cardHeight}
         data-testid="flow-step-panel"
         aria-label="Flow step"
         class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-[30rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"

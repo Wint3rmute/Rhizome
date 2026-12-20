@@ -102,6 +102,62 @@ export function fitCamera(
   };
 }
 
+/** A rectangle of the viewport, in screen pixels. */
+export interface ScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The part of the viewport to frame `bounds` in when a panel floats over its
+ * top-left corner (`covered`, in screen pixels): the strip beside the panel
+ * or the one below it, whichever shows `bounds` larger. The whole viewport
+ * when nothing is covered or neither strip has room.
+ */
+export function openRegion(
+  viewport: { width: number; height: number },
+  covered: { width: number; height: number } | null | undefined,
+  bounds: Box | null,
+): ScreenRect {
+  const full = { left: 0, top: 0, ...viewport };
+  if (!covered || covered.width <= 0 || covered.height <= 0 || !bounds) {
+    return full;
+  }
+  const beside = {
+    left: covered.width,
+    top: 0,
+    width: viewport.width - covered.width,
+    height: viewport.height,
+  };
+  const below = {
+    left: 0,
+    top: covered.height,
+    width: viewport.width,
+    height: viewport.height - covered.height,
+  };
+  const scale = (r: ScreenRect): number =>
+    r.width <= 0 || r.height <= 0
+      ? 0
+      : Math.min(
+          r.width / Math.max(bounds.width, 1),
+          r.height / Math.max(bounds.height, 1),
+        );
+  const best = scale(beside) >= scale(below) ? beside : below;
+  return scale(best) > 0 ? best : full;
+}
+
+/** {@link fitCamera} framing `bounds` inside `region` of the viewport. */
+export function fitCameraIn(bounds: Box, region: ScreenRect): Camera {
+  const fit = fitCamera(bounds, region);
+  return {
+    ...fit,
+    x: fit.x - region.left / fit.zoom,
+    y: fit.y - region.top / fit.zoom,
+  };
+}
+
 export function sceneBounds(scene: DiagramScene): Box | null {
   const boxes = [
     ...scene.nodes.map((node) => node.box),
