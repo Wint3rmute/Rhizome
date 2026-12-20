@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: remove the Admin area page, the sidebar already links to its pages
 - **web**: move History and Threads to the navbar and project actions to Settings
 - **web**: pulse a Flow step's highlights and dock its controls top-left
 - **web**: replace Explore with Flows in the navbar
