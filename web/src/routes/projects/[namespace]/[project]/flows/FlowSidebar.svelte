@@ -4,7 +4,8 @@
   // once on the right. New Flow asks for a name and the first view and opens
   // it in edit mode. Each Flow's ⋯ menu copies its link or deletes it (with
   // a confirmation, and undo brings it back). A toggle below the search
-  // shows or hides comment-thread pins on the played views.
+  // shows or hides comment-thread pins on the played views, another the
+  // components' documentation popups.
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -31,6 +32,7 @@
     views,
     search,
     threads,
+    docPopups = $bindable(true),
     playHref,
     onCreated,
     onDeleted,
@@ -45,6 +47,8 @@
     search: string;
     /** The page's comment threads: the toggle shows or hides their pins. */
     threads: ThreadsUi;
+    /** Whether hovering a component shows its documentation. */
+    docPopups?: boolean;
     playHref: (flow: string) => ResolvedPathname;
     /** A new Flow was written: open it for editing. */
     onCreated: (flow: string) => void;
@@ -151,23 +155,34 @@
       </button>
     {/if}
   </div>
-  {#if threads.available}
+  <div class="flex flex-col gap-1">
+    {#if threads.available}
+      <label class="label text-sm gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          class="toggle toggle-sm"
+          data-testid="flow-threads-toggle"
+          bind:checked={
+            () => threads.visible,
+            (visible) => {
+              if (visible) threads.visible = true;
+              else threads.hidePins();
+            }
+          }
+        />
+        Show comment threads
+      </label>
+    {/if}
     <label class="label text-sm gap-2 cursor-pointer">
       <input
         type="checkbox"
         class="toggle toggle-sm"
-        data-testid="flow-threads-toggle"
-        bind:checked={
-          () => threads.visible,
-          (visible) => {
-            if (visible) threads.visible = true;
-            else threads.hidePins();
-          }
-        }
+        data-testid="flow-docs-toggle"
+        bind:checked={docPopups}
       />
-      Show comment threads
+      Show documentation popups
     </label>
-  {/if}
+  </div>
   <div class="flex-1 min-h-0 overflow-y-auto">
     {#if !projectModel.ready}
       <EmptyHint>Loading…</EmptyHint>
