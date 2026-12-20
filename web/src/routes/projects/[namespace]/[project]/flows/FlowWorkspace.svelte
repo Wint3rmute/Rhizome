@@ -305,7 +305,9 @@
       cancelled = true;
     };
   });
-  let docsByLabel = $derived(new Map(docs.map((doc) => [doc.key, doc.content])));
+  let docsByLabel = $derived(
+    new Map(docs.map((doc) => [doc.key, doc.content])),
+  );
   let stageEl = $state<HTMLDivElement | null>(null);
   let stageSize = $state({ w: 0, h: 0 });
   let hovered = $state<{ index: number; x: number; y: number } | null>(null);
@@ -336,7 +338,45 @@
 
   let cardWidth = $state(0);
   let cardHeight = $state(0);
+  let cardEl = $state<HTMLElement | null>(null);
+  // While the camera glides, highlights wait (see the styles below).
+  let cameraMoving = $state(false);
   const CARD_MARGIN = 16;
+
+  // What the canvas shows and frames, handed over in one go: a new step's
+  // card resizes right after it renders, and a camera told about the step
+  // before the card's new size would glide twice (once for each). So wait
+  // for the DOM, measure the card, then pass the step with its size.
+  let framed = $state.raw<{
+    scene: NonNullable<typeof flowScene>["scene"];
+    focus: NonNullable<typeof flowScene>["focus"];
+    viewKey: string | null;
+    zoom: number;
+  } | null>(null);
+  $effect(() => {
+    const next = flowScene
+      ? {
+          scene: flowScene.scene,
+          focus: flowScene.focus,
+          viewKey: step?.view ?? null,
+          zoom: zoomDragging
+            ? (step?.zoom ?? 1)
+            : (zoomPreview ?? step?.zoom ?? 1),
+        }
+      : null;
+    let live = true;
+    void tick().then(() => {
+      if (!live) return;
+      if (cardEl) {
+        cardWidth = cardEl.clientWidth;
+        cardHeight = cardEl.clientHeight;
+      }
+      framed = next;
+    });
+    return () => {
+      live = false;
+    };
+  });
 
   // The side panes' widths and hidden flags, shared shape with Modeling,
   // Inventory and Code, persisted across reloads.
@@ -680,21 +720,20 @@
         </div>
       </div>
     {:else}
-      <div class="flow-stage absolute inset-0">
-        {#if flowScene}
+      <div class="flow-stage absolute inset-0" class:revealing={cameraMoving}>
+        {#if flowScene && framed}
           <DiagramSceneView
-            scene={flowScene.scene}
-            focus={flowScene.focus}
-            viewKey={step.view ?? null}
+            scene={framed.scene}
+            focus={framed.focus}
+            viewKey={framed.viewKey}
             gridVisible
             linkNodes={canEdit}
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
             {onNodeHover}
-            zoom={zoomDragging
-              ? (step.zoom ?? 1)
-              : (zoomPreview ?? step.zoom ?? 1)}
+            zoom={framed.zoom}
+            bind:moving={cameraMoving}
             covered={cardWidth > 0
               ? {
                   width: cardWidth + 2 * CARD_MARGIN,
@@ -747,6 +786,7 @@
       </div>
 
       <section
+        bind:this={cardEl}
         bind:clientWidth={cardWidth}
         bind:clientHeight={cardHeight}
         data-testid="flow-step-panel"
@@ -1012,21 +1052,51 @@
 <style>
   /* The step's highlights pulse so the eye finds them on a busy view:
      instances in their spotlight frame, connections along their route. The
-     spotlight dims less than a route, so the frame never fades out. Each
-     highlight first fades in over 500ms as it appears (after a view switch
-     or a step change), then pulses. */
+     spotlight dims less than a route, so the frame never fades out. While
+     the camera glides they stay hidden (connections in their plain colour);
+     1s after it lands they fade in over 500ms, then pulse. */
   .flow-stage :global(.diagram-spotlight) {
     animation:
-      flow-fade-in 500ms ease-out,
-      flow-spotlight 1.4s ease-in-out 500ms infinite;
+      flow-fade-in 500ms ease-out 1s backwards,
+      flow-spotlight 1.4s ease-in-out 1.5s infinite;
   }
   .flow-stage
-    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
+    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]) {
+    animation:
+      flow-route-in 500ms ease-out 1s backwards,
+      flow-pulse 1.4s ease-in-out 1.5s infinite;
+  }
   .flow-stage
     :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
     animation:
-      flow-fade-in 500ms ease-out,
-      flow-pulse 1.4s ease-in-out 500ms infinite;
+      flow-head-in 500ms ease-out 1s backwards,
+      flow-pulse 1.4s ease-in-out 1.5s infinite;
+  }
+  .flow-stage.revealing :global(.diagram-spotlight) {
+    animation: none;
+    opacity: 0;
+  }
+  .flow-stage.revealing
+    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]) {
+    animation: none;
+    stroke: var(--line-strong);
+  }
+  .flow-stage.revealing
+    :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+    animation: none;
+    fill: var(--line-strong);
+  }
+
+  @keyframes -global-flow-route-in {
+    from {
+      stroke: var(--line-strong);
+    }
+  }
+
+  @keyframes -global-flow-head-in {
+    from {
+      fill: var(--line-strong);
+    }
   }
 
   @keyframes -global-flow-fade-in {
