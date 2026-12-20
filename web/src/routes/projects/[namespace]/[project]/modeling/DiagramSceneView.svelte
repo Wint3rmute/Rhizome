@@ -189,7 +189,8 @@
         !inSight(bounds);
       stage.show(scene, fit, {
         viewKey,
-        transition: switching,
+        // A reframe within one view glides there too, rather than jumping.
+        transition: switching || reframe,
         moveCamera: presentedKey === null || switching || reframe,
       });
       presentedKey = viewKey;
