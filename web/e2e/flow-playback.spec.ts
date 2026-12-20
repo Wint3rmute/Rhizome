@@ -141,7 +141,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
     view: "ground-control",
     edges: ["video-downlink"],
   });
-  await expect(panel.getByRole("button", { name: "Finish" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Finished" })).toBeDisabled();
 
   // And back: one step with the keyboard, then All steps to the start.
   await page.keyboard.press("ArrowLeft");
@@ -197,7 +197,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   await expect(missing).toContainText(
     "mission/no-such-link does not exist in this view's system",
   );
-  await expect(panel.getByRole("button", { name: "Finish" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Finished" })).toBeDisabled();
 
   // Playback never writes a view.
   expect(views(await storedFiles(page))).toEqual(before);
