@@ -256,8 +256,10 @@
   // frames the step's targets beside or below it, whichever shows them
   // larger (the card's 1rem inset counts as covered too).
   // The zoom slider's value while it moves, until the saved step has it;
-  // dropped when the step changes.
+  // dropped when the step changes. The camera only follows once the slider
+  // is let go (`zoomDragging` false), so a drag doesn't zoom at every tick.
   let zoomPreview = $state<number | null>(null);
+  let zoomDragging = $state(false);
   let zoomPreviewStep: string | undefined;
   $effect(() => {
     const saved = step?.zoom ?? 1;
@@ -265,6 +267,7 @@
     if (label !== zoomPreviewStep || zoomPreview === saved) {
       zoomPreviewStep = label;
       zoomPreview = null;
+      zoomDragging = false;
     }
   });
 
@@ -689,7 +692,9 @@
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
             {onNodeHover}
-            zoom={zoomPreview ?? step.zoom ?? 1}
+            zoom={zoomDragging
+              ? (step.zoom ?? 1)
+              : (zoomPreview ?? step.zoom ?? 1)}
             covered={cardWidth > 0
               ? {
                   width: cardWidth + 2 * CARD_MARGIN,
@@ -980,6 +985,7 @@
         onView={(label) => patchStep("change step view", { view: label })}
         zoom={zoomPreview ?? step.zoom ?? 1}
         onZoom={(value, done) => {
+          zoomDragging = !done;
           if (!done) {
             zoomPreview = value;
             return;
