@@ -11,6 +11,7 @@
 - [Protocols, Ports & Messages](07_protocols.md)
 - [Completion Scoring](08_scoring.md)
 - [CLI Reference](09_cli.md)
+- [Flows](10_flows.md)
 
 # Proposals
 
