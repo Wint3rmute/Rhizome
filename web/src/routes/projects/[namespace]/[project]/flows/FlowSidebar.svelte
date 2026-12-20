@@ -3,7 +3,8 @@
   // search box, inside the page's left Pane. Picking a Flow plays it at
   // once on the right. New Flow asks for a name and the first view and opens
   // it in edit mode. Each Flow's ⋯ menu copies its link or deletes it (with
-  // a confirmation, and undo brings it back).
+  // a confirmation, and undo brings it back). A toggle below the search
+  // shows or hides comment-thread pins on the played views.
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -15,6 +16,7 @@
   import Tag from "../../../../../components/Tag.svelte";
   import { builtin } from "../../../../../iconHelper";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
+  import type { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import { projectParams } from "../../../../../vfs/projectId";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import NewFlowModal from "./NewFlowModal.svelte";
@@ -28,6 +30,7 @@
     readonly,
     views,
     search,
+    threads,
     playHref,
     onCreated,
     onDeleted,
@@ -40,6 +43,8 @@
     views: readonly string[];
     /** Query kept on links (a pinned revision), with `?`. */
     search: string;
+    /** The page's comment threads: the toggle shows or hides their pins. */
+    threads: ThreadsUi;
     playHref: (flow: string) => ResolvedPathname;
     /** A new Flow was written: open it for editing. */
     onCreated: (flow: string) => void;
@@ -146,6 +151,23 @@
       </button>
     {/if}
   </div>
+  {#if threads.available}
+    <label class="label text-sm gap-2 cursor-pointer">
+      <input
+        type="checkbox"
+        class="toggle toggle-sm"
+        data-testid="flow-threads-toggle"
+        bind:checked={
+          () => threads.visible,
+          (visible) => {
+            if (visible) threads.visible = true;
+            else threads.hidePins();
+          }
+        }
+      />
+      Show comment threads
+    </label>
+  {/if}
   <div class="flex-1 min-h-0 overflow-y-auto">
     {#if !projectModel.ready}
       <EmptyHint>Loading…</EmptyHint>
