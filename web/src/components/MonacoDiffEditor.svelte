@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as monaco from "monaco-editor";
+  import "./monacoWorker";
   import { untrack } from "svelte";
   import { surfaceTheme, themeData } from "./monacoTheme";
 
