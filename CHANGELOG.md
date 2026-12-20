@@ -30,6 +30,7 @@
 
 ### Fix
 
+- **web**: draw the documentation popup's line as thick as a comment popup's
 - **web**: move the camera once per Flow step and fade highlights in a second after it lands
 - **web**: frame each Flow step the same way whether you step forwards or backwards
 - **web**: stop Flow steps replaying their transition in a loop
