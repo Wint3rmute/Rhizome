@@ -25,6 +25,7 @@
 
 ### Fix
 
+- **web**: frame each Flow step the same way whether you step forwards or backwards
 - **web**: stop Flow steps replaying their transition in a loop
 - **web**: end a Flow on a disabled Finished button instead of leaving it
 - **web**: glide the camera between Flow steps on the same view
