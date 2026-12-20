@@ -606,8 +606,8 @@ starts a discussion at that position, even when pins are hidden. Open in sidebar
 opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open
 threads by default. The Show resolved checkbox stays in the footer and adds
 resolved threads to the list and the canvas when pins are enabled. Selecting a thread opens its replies in
-`ThreadView.svelte`, where you can edit or delete your comments, resolve or
-reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
+`ThreadView.svelte`, where you can edit your comments (owners and admins can also delete
+any comment), resolve or reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
 completes `@mentions` from the server's handles. The threads are shared state
 (`threads/projectThreads.svelte.ts`), reloaded when the polled state's

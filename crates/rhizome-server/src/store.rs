@@ -587,7 +587,8 @@ pub trait Store: Send + Sync + fmt::Debug {
         Err(ManageError::Unsupported)
     }
 
-    /// Deletes comment `comment`. Its author and the project's owners can.
+    /// Deletes comment `comment`. Only the project's owners (and instance
+    /// admins) can.
     /// Answers its thread.
     async fn delete_comment(
         &self,
@@ -595,6 +596,19 @@ pub trait Store: Send + Sync + fmt::Debug {
         _holder: &Holder,
         _comment: i64,
     ) -> Result<Thread, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Deletes one entry of the project's activity feed, and the inbox
+    /// entries pointing at it. Only the project's owners and instance
+    /// admins can; saves cannot be deleted. Records that it happened, never
+    /// what the entry said.
+    async fn delete_activity_event(
+        &self,
+        _project: &ProjectAddress,
+        _holder: &Holder,
+        _event: i64,
+    ) -> Result<(), ManageError> {
         Err(ManageError::Unsupported)
     }
 

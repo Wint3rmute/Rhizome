@@ -290,6 +290,10 @@ The server exposes the routes below. The project routes that take a body
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
   directory is ever touched.
+- `DELETE /api/projects/{namespace}/{slug}/activity/{event}` — removes one
+  feed entry and the inbox entries pointing at it. Owners (and admins) only;
+  saves answer 400. Records an `admin.event_deleted` event holding only the
+  deleted entry's id and kind, never what it said.
 - `GET /api/projects/{namespace}/{slug}/activity?before=&limit=` — the
   project's activity feed for anyone who can read it, newest first, as
   `{ entries, next }`. Consecutive saves by one account under one lock hold
@@ -317,7 +321,9 @@ The server exposes the routes below. The project routes that take a body
   author may move it, to a point or node. The original revision is retained.
   `POST …/threads/{id}/comments` `{ body }` replies (201). `PATCH
   …/comments/{id}` `{ body }` edits your own comment, `DELETE …/comments/{id}`
-  deletes yours (Owners delete any); both answer the thread. Bodies are
+  deletes any comment, for Owners (and so instance admins) only; both answer
+  the thread. Events never carry a comment's old text; deleting a comment also
+  removes its text from the events that quoted it. Bodies are
   Markdown, at most 10 000 characters. Anyone signed in who can read the
   project may comment, except guests on a public project that grants them
   no role; commenting never takes the lock. `@handle` mentions of users and

@@ -251,3 +251,49 @@ describe("activity in words", () => {
     expect(sessionRevisions(session({ firstRevision: 9 }))).toBe("revision 9");
   });
 });
+
+describe("ActivityClient.deleteEvent", () => {
+  it("sends DELETE for the entry", async () => {
+    const calls: { url: string; method: string | undefined }[] = [];
+    const client = new ActivityClient({
+      fetch: (input, init) => {
+        calls.push({
+          url:
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url,
+          method: init?.method,
+        });
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+      headers: () => ({}),
+    });
+    await client.deleteEvent("ada/drone", 7);
+    expect(calls).toEqual([
+      { url: "/api/projects/ada/drone/activity/7", method: "DELETE" },
+    ]);
+  });
+
+  it("surfaces a refusal", async () => {
+    const client = new ActivityClient({
+      fetch: () =>
+        Promise.resolve(
+          Response.json({ message: "only owners" }, { status: 403 }),
+        ),
+      headers: () => ({}),
+    });
+    await expect(client.deleteEvent("ada/drone", 7)).rejects.toBeInstanceOf(
+      AccountRequestError,
+    );
+  });
+});
+
+describe("describeEvent for deleted entries", () => {
+  it("names the kind, not the content", () => {
+    expect(
+      describeEvent(event("admin.event_deleted", { kind: "thread.created" })),
+    ).toBe("deleted an activity entry (thread.created)");
+  });
+});

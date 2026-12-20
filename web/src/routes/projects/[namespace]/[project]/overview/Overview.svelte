@@ -17,6 +17,7 @@
   import ViewGallery from "./ViewGallery.svelte";
   import { builtin } from "../../../../../iconHelper";
   import { hasAccounts } from "../../../../../account/accountState.svelte";
+  import { projectLock } from "../../../../../collab/projectLock.svelte";
   import ActivityFeed from "../../../../../components/account/ActivityFeed.svelte";
 
   let { projectId }: { projectId: string } = $props();
@@ -135,7 +136,11 @@
 {#snippet activity()}
   {#if hasAccounts()}
     <div class="lg:col-span-12">
-      <ActivityFeed {projectId} refreshKey={projectModel.output} />
+      <ActivityFeed
+        {projectId}
+        refreshKey={projectModel.output}
+        canDelete={projectLock.role === "owner"}
+      />
     </div>
   {/if}
 {/snippet}

@@ -157,6 +157,10 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             "/api/projects/{namespace}/{slug}/activity",
             get(activity_api::project_activity),
         )
+        .route(
+            "/api/projects/{namespace}/{slug}/activity/{event}",
+            axum::routing::delete(activity_api::delete_event),
+        )
         .route("/api/projects/{namespace}/{slug}/lock", post(acquire_lock))
         .route(
             "/api/projects/{namespace}/{slug}/heartbeat",

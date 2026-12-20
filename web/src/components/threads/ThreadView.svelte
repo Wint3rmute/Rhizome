@@ -1,6 +1,6 @@
 <script lang="ts">
   // One thread, opened: its comments oldest first, who wrote them and when,
-  // edit and delete for your own comments (owners delete any), resolve or
+  // edit for your own comments, delete for owners and admins, resolve or
   // reopen, and a reply box.
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
@@ -16,7 +16,7 @@
     me: string | null;
     /** Whether they may comment here. */
     canComment: boolean;
-    /** Whether they own the project (delete any comment). */
+    /** Whether they own the project or are an instance admin (delete comments). */
     owns?: boolean;
     onReply: (body: string) => Promise<void>;
     onResolve: (resolved: boolean) => Promise<void>;
@@ -45,6 +45,17 @@
   let editing = $state<number | null>(null);
   let busy = $state(false);
   let resolved = $derived(thread.resolvedAt !== null);
+
+  let failure = $state<string | null>(null);
+
+  async function remove(comment: number): Promise<void> {
+    failure = null;
+    try {
+      await onDelete(comment);
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  }
 
   async function toggleResolved(): Promise<void> {
     busy = true;
@@ -124,12 +135,14 @@
                   Edit
                 </button>
               {/if}
-              <button
-                class="link link-hover text-base-content/60"
-                onclick={() => void onDelete(comment.id)}
-              >
-                Delete
-              </button>
+              {#if owns}
+                <button
+                  class="link link-hover text-base-content/60"
+                  onclick={() => void remove(comment.id)}
+                >
+                  Delete
+                </button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -153,6 +166,10 @@
       </li>
     {/each}
   </ol>
+
+  {#if failure !== null}
+    <p role="alert" class="text-sm text-error">{failure}</p>
+  {/if}
 
   {#if canComment}
     <CommentComposer

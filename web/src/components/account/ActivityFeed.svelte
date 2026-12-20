@@ -22,12 +22,15 @@
     client?: ActivityClient;
     /** Changes whenever the project may have changed: the feed reloads. */
     refreshKey?: unknown;
+    /** Whether the viewer may delete entries: owners and instance admins. */
+    canDelete?: boolean;
   }
 
   let {
     projectId,
     client = new ActivityClient(),
     refreshKey,
+    canDelete = false,
   }: Props = $props();
 
   let entries = $state<ActivityEntry[]>([]);
@@ -73,6 +76,25 @@
     }
   }
 
+  /** The entry whose delete button was pressed once, awaiting confirmation. */
+  let confirming = $state<number | null>(null);
+  let deleteFailure = $state<string | null>(null);
+
+  async function remove(id: number): Promise<void> {
+    if (confirming !== id) {
+      confirming = id;
+      return;
+    }
+    confirming = null;
+    deleteFailure = null;
+    try {
+      await client.deleteEvent(projectId, id);
+      entries = entries.filter((e) => e.type === "edits" || e.id !== id);
+    } catch (error) {
+      deleteFailure = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   /** A stable key for an entry. */
   function keyOf(entry: ActivityEntry): string {
     return entry.type === "edits"
@@ -94,6 +116,9 @@
   {:else if entries.length === 0}
     <p class="px-4 py-3 text-sm text-muted">Nothing has happened yet.</p>
   {:else}
+    {#if deleteFailure !== null}
+      <p role="alert" class="px-4 py-2 text-sm text-error">{deleteFailure}</p>
+    {/if}
     <ul class="divide-y divide-line" data-testid="activity-entries">
       {#each entries as entry (keyOf(entry))}
         <li class="px-4 py-3" data-testid="activity-entry">
@@ -150,7 +175,20 @@
               </span>
               {describeEvent(entry)}
             </p>
-            <p class="mt-1 text-xs text-muted tabular-nums">{when(entry.at)}</p>
+            <p
+              class="mt-1 flex items-center gap-2 text-xs text-muted tabular-nums"
+            >
+              {when(entry.at)}
+              {#if canDelete}
+                <button
+                  class="link link-hover"
+                  data-testid="activity-delete"
+                  onclick={() => void remove(entry.id)}
+                >
+                  {confirming === entry.id ? "Confirm delete" : "Delete"}
+                </button>
+              {/if}
+            </p>
           {/if}
         </li>
       {/each}
