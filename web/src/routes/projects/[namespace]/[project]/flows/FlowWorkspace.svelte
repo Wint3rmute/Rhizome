@@ -803,15 +803,27 @@
 <style>
   /* The step's highlights pulse so the eye finds them on a busy view:
      instances in their spotlight frame, connections along their route. The
-     spotlight dims less than a route, so the frame never fades out. */
+     spotlight dims less than a route, so the frame never fades out. Each
+     highlight first fades in over 500ms as it appears (after a view switch
+     or a step change), then pulses. */
   .flow-stage :global(.diagram-spotlight) {
-    animation: flow-spotlight 1.4s ease-in-out infinite;
+    animation:
+      flow-fade-in 500ms ease-out,
+      flow-spotlight 1.4s ease-in-out 500ms infinite;
   }
   .flow-stage
     :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
   .flow-stage
     :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
-    animation: flow-pulse 1.4s ease-in-out infinite;
+    animation:
+      flow-fade-in 500ms ease-out,
+      flow-pulse 1.4s ease-in-out 500ms infinite;
+  }
+
+  @keyframes -global-flow-fade-in {
+    from {
+      opacity: 0;
+    }
   }
 
   @keyframes -global-flow-pulse {

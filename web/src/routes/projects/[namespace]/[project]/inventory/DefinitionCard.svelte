@@ -5,7 +5,7 @@
   // icon name does.
   import Tag from "../../../../../components/Tag.svelte";
   import StatusBadge from "../../../../../components/StatusBadge.svelte";
-  import InventoryCard from "./InventoryCard.svelte";
+  import ListCard from "../../../../../components/ListCard.svelte";
   import {
     completionBadge,
     definitionDepth,
@@ -40,7 +40,7 @@
   );
 </script>
 
-<InventoryCard
+<ListCard
   title={definition.label}
   subtitle={definition.full_name}
   icon={definition.icon ?? null}
@@ -55,4 +55,4 @@
       <Tag tone="quiet">L{depth}</Tag>
     {/if}
   {/snippet}
-</InventoryCard>
+</ListCard>
