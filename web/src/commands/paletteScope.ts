@@ -29,7 +29,7 @@ import { projectSubpage } from "../vfs/projectId";
  * no files still offers the palette, so the section has to be able to say
  * so.
  */
-export type FileScope = "none" | "views" | "all";
+export type FileScope = "none" | "views" | "flows" | "all";
 
 export interface PaletteScope {
   files: FileScope;
@@ -42,6 +42,8 @@ const VIEWS_PAGES = new Set(["modeling"]);
 export function paletteScopeForPath(pathname: string): PaletteScope {
   const subpage = projectSubpage(pathname) ?? "";
   if (VIEWS_PAGES.has(subpage)) return { files: "views", inventory: false };
+  // Flows is "which Flow?": its Flow files, each opening in the player.
+  if (subpage === "flows") return { files: "flows", inventory: false };
   if (subpage === "inventory") return { files: "none", inventory: true };
   return { files: "all", inventory: false };
 }

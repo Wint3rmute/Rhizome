@@ -38,6 +38,13 @@ describe("paletteScopeForPath", () => {
     });
   });
 
+  it("offers only the Flow files on Flows", () => {
+    expect(paletteScopeForPath("/projects/local/p/flows/drone/play")).toEqual({
+      files: "flows",
+      inventory: false,
+    });
+  });
+
   it("falls back to every file on pages that are about neither", () => {
     expect(paletteScopeForPath("/projects/local/p/overview")).toEqual({
       files: "all",
