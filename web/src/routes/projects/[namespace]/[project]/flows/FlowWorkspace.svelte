@@ -909,9 +909,6 @@
                 Edit
               </a>
             {/if}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={onExit}>
-              Exit
-            </button>
           {/if}
         </div>
         <div class="card-body gap-3 min-h-0 overflow-y-auto">
