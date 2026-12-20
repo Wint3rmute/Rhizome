@@ -1,6 +1,6 @@
 use rhizome_core::{
-    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, Source, compile, format_flow,
-    is_flow_source, parse_flows, parse_views, serialize_flows, serialize_model,
+    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, Source, compile,
+    format_flow, is_flow_source, parse_flows, parse_views, serialize_flows, serialize_model,
 };
 
 const DRONE_FLOW: &str = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
@@ -458,8 +458,10 @@ fn flow_step_zoom_round_trips_and_is_checked() {
         "flow \"z\" {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n\n  step \"fit\" {\n    view        = \"mission\"\n  }\n}\n"
     );
     for bad in ["0.4", "10.5", "-1"] {
-        let err = parse_flows(&format!("flow \"z\" {{\n  step \"s\" {{\n    zoom = {bad}\n  }}\n}}\n"))
-            .expect_err("out of range");
+        let err = parse_flows(&format!(
+            "flow \"z\" {{\n  step \"s\" {{\n    zoom = {bad}\n  }}\n}}\n"
+        ))
+        .expect_err("out of range");
         assert!(err.to_string().contains("between 0.5 and 10"), "{err}");
     }
 }
