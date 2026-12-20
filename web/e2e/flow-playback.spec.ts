@@ -160,8 +160,10 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
     edges: [],
   });
 
-  // Exit returns to where the Flow was opened.
-  await panel.getByRole("button", { name: "Exit" }).click();
+  // The player has no Exit button; Escape still returns to where the Flow
+  // was opened.
+  await expect(panel.getByRole("button", { name: "Exit" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
 
   // A step link opens that step directly.
