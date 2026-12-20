@@ -403,11 +403,11 @@ export function buildFlowScene(
 
 /**
  * Room around the framed targets, so the reader still sees where they sit
- * in the view and the step panel covers context rather than the targets.
+ * in the view. The camera already keeps them clear of the step card.
  */
 export function withContext(box: Box): Box {
-  const dx = Math.max(160, box.width / 2);
-  const dy = Math.max(120, box.height / 2);
+  const dx = Math.max(64, box.width / 5);
+  const dy = Math.max(48, box.height / 5);
   return {
     x: box.x - dx,
     y: box.y - dy,
