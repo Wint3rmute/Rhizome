@@ -18,6 +18,8 @@
   // (`flowEditing.ts`). Viewers, someone else's lock and a pinned revision
   // or baseline get no Edit button, and an edit link opens read-only.
   import { tick } from "svelte";
+  import Icon from "../../../../../components/Icon.svelte";
+  import { builtin } from "../../../../../iconHelper";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -217,7 +219,32 @@
 
   let isLast = $derived(index !== undefined && index === steps.length - 1);
 
+  // All steps: a menu of the Flow's steps under its trigger. Escape or a
+  // click outside closes it (Escape never exits the Flow while it is open),
+  // and it opens scrolled to the current step.
   let allStepsOpen = $state(false);
+  let allStepsMenu = $state<HTMLElement | null>(null);
+  let allStepsTrigger = $state<HTMLButtonElement | null>(null);
+  const chevronDown = builtin("chevron-down");
+
+  function closeAllSteps(refocus: boolean): void {
+    allStepsOpen = false;
+    if (refocus) allStepsTrigger?.focus();
+  }
+
+  $effect(() => {
+    if (!allStepsOpen || !allStepsMenu) return;
+    allStepsMenu
+      .querySelector('[aria-current="step"]')
+      ?.scrollIntoView({ block: "nearest" });
+  });
+
+  function onpointerdown(event: PointerEvent): void {
+    if (!allStepsOpen) return;
+    const target = event.target as Node | null;
+    if (target && allStepsMenu?.parentElement?.contains(target)) return;
+    allStepsOpen = false;
+  }
 
   // The step card floats over the canvas's top-left corner: the camera
   // frames the step's targets beside or below it, whichever shows them
@@ -412,6 +439,11 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    if (allStepsOpen && event.key === "Escape") {
+      event.preventDefault();
+      closeAllSteps(true);
+      return;
+    }
     if (deletingFlow || document.querySelector(".modal-open")) return;
     const direction = historyKey(event);
     if (direction !== null) {
@@ -437,7 +469,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onpointerdown} />
 
 <div
   data-testid={editing ? "flow-editor" : "flow-player"}
@@ -627,27 +659,52 @@
             <div class="dropdown" class:dropdown-open={allStepsOpen}>
               <button
                 type="button"
-                class="btn btn-sm btn-ghost"
+                class="btn btn-sm btn-ghost gap-1"
                 aria-expanded={allStepsOpen}
+                aria-controls="flow-all-steps"
+                bind:this={allStepsTrigger}
                 onclick={() => (allStepsOpen = !allStepsOpen)}
               >
                 All steps
+                <Icon
+                  icon={chevronDown}
+                  class="h-3.5 w-3.5 transition-transform {allStepsOpen
+                    ? 'rotate-180'
+                    : ''}"
+                />
               </button>
               {#if allStepsOpen}
                 <ul
-                  class="dropdown-content menu bg-base-100 border border-base-300 rounded-box z-20 w-80 max-h-80 flex-nowrap overflow-y-auto p-2 shadow-(--shadow-overlay)"
+                  id="flow-all-steps"
+                  bind:this={allStepsMenu}
+                  class="dropdown-content menu border z-20 mt-1 w-96 max-w-[calc(100vw-3rem)] max-h-80 flex-nowrap overflow-y-auto"
                   aria-label="All steps"
                 >
                   {#each steps as candidate, i (candidate.label)}
-                    <li>
+                    <li class="w-full min-w-0">
                       <a
                         href={playHref(flow.label, candidate.label)}
+                        class="flex! w-full min-w-0 items-center gap-2"
+                        title={displayName(candidate)}
                         class:menu-active={i === index}
                         aria-current={i === index ? "step" : undefined}
-                        onclick={() => (allStepsOpen = false)}
+                        onclick={() => closeAllSteps(false)}
                       >
-                        <span class="badge badge-ghost badge-sm">{i + 1}</span>
-                        {displayName(candidate)}
+                        <span
+                          class="w-5 shrink-0 font-mono text-xs tabular-nums text-right opacity-60"
+                        >
+                          {i + 1}
+                        </span>
+                        <span class="flex-1 min-w-0 truncate">
+                          {displayName(candidate)}
+                        </span>
+                        {#if candidate.view}
+                          <span
+                            class="max-w-[40%] shrink-0 font-mono text-xs opacity-60 truncate text-right"
+                          >
+                            {candidate.view}
+                          </span>
+                        {/if}
                       </a>
                     </li>
                   {/each}
