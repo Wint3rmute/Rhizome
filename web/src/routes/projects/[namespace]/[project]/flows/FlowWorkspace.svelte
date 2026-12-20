@@ -346,6 +346,9 @@
   let cardWidth = $state(0);
   let cardHeight = $state(0);
   let cardEl = $state<HTMLElement | null>(null);
+  /** How long after the camera lands the step's highlights start fading in
+   * (they stay hidden while it glides; see the styles below). */
+  const HIGHLIGHT_REVEAL_DELAY_MS = 500;
   // While the camera glides, highlights wait (see the styles below).
   let cameraMoving = $state(false);
   const CARD_MARGIN = 16;
@@ -728,7 +731,11 @@
         </div>
       </div>
     {:else}
-      <div class="flow-stage absolute inset-0" class:revealing={cameraMoving}>
+      <div
+        class="flow-stage absolute inset-0"
+        style="--flow-reveal-delay: {HIGHLIGHT_REVEAL_DELAY_MS}ms"
+        class:revealing={cameraMoving}
+      >
         {#if flowScene && framed}
           <DiagramSceneView
             scene={framed.scene}
@@ -1062,23 +1069,27 @@
      instances in their spotlight frame, connections along their route. The
      spotlight dims less than a route, so the frame never fades out. While
      the camera glides they stay hidden (connections in their plain colour);
-     1s after it lands they fade in over 500ms, then pulse. */
+     HIGHLIGHT_REVEAL_DELAY_MS after it lands (--flow-reveal-delay) they
+     fade in over 500ms, then pulse. */
   .flow-stage :global(.diagram-spotlight) {
     animation:
-      flow-fade-in 500ms ease-out 1s backwards,
-      flow-spotlight 1.4s ease-in-out 1.5s infinite;
+      flow-fade-in 500ms ease-out var(--flow-reveal-delay) backwards,
+      flow-spotlight 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
+        infinite;
   }
   .flow-stage
     :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]) {
     animation:
-      flow-route-in 500ms ease-out 1s backwards,
-      flow-pulse 1.4s ease-in-out 1.5s infinite;
+      flow-route-in 500ms ease-out var(--flow-reveal-delay) backwards,
+      flow-pulse 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
+        infinite;
   }
   .flow-stage
     :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
     animation:
-      flow-head-in 500ms ease-out 1s backwards,
-      flow-pulse 1.4s ease-in-out 1.5s infinite;
+      flow-head-in 500ms ease-out var(--flow-reveal-delay) backwards,
+      flow-pulse 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
+        infinite;
   }
   .flow-stage.revealing :global(.diagram-spotlight) {
     animation: none;
