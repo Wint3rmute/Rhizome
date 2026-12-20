@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: make Flow highlights stand out and tidy the Flows page
 - **web**: play and edit Flows on one Flows page
 - **flows**: follow renames in Flow steps and list the steps a delete affects
 - **web**: reorganize project settings
@@ -28,6 +29,10 @@
 - **web**: quieter projects page with muted tips and lighter secondary actions
 - **web**: style the projects page like the other sidebar pages
 - **web**: overlay mobile navigation above page content
+
+### Refactor
+
+- **web**: drop the old Explore page and its link redirect
 
 ## 0.21.0 (2026-12-18)
 
