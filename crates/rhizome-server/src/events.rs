@@ -207,6 +207,8 @@ pub enum Kind {
     TokenRevoked,
     /// An admin changed the instance's settings.
     SettingsChanged,
+    /// An owner or admin deleted an entry of a project's activity feed.
+    EventDeleted,
 }
 
 impl Kind {
@@ -252,6 +254,7 @@ impl Kind {
             Self::TokenCreated => "token.created",
             Self::TokenRevoked => "token.revoked",
             Self::SettingsChanged => "settings.changed",
+            Self::EventDeleted => "admin.event_deleted",
         }
     }
 }

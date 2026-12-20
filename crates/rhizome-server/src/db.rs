@@ -135,6 +135,7 @@ mod tests {
                 "comments",
                 "embed_links",
                 "events",
+                "events_maintenance",
                 "group_members",
                 "groups",
                 "identities",

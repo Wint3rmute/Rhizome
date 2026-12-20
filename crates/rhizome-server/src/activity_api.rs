@@ -6,12 +6,13 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use crate::account_api::{account_error_response, accounts_of, admin};
 use crate::events::Page;
-use crate::server::{AppState, address_of, unreadable_response, viewer_of};
+use crate::server::{AppState, address_of, manage_error_response, unreadable_response, viewer_of};
 use crate::sessions::Caller;
 
 /// Events one page holds unless the request asks for another count.
@@ -85,5 +86,24 @@ pub(crate) async fn audit_trail(
             Json(json!({ "events": events, "next": next })).into_response()
         }
         Err(err) => account_error_response(&err),
+    }
+}
+
+/// Handles `DELETE /api/projects/{namespace}/{slug}/activity/{event}`:
+/// removes one entry of the project's feed. Owners and instance admins only.
+/// Answers 204.
+pub(crate) async fn delete_event(
+    State(state): State<AppState>,
+    Path((namespace, slug, event)): Path<(String, String, i64)>,
+    Extension(caller): Extension<Caller>,
+) -> Response {
+    let address = address_of((namespace, slug));
+    match state
+        .store
+        .delete_activity_event(&address, &caller.holder(), event)
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => manage_error_response(err),
     }
 }

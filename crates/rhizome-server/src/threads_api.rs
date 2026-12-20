@@ -186,7 +186,7 @@ async fn edit_comment(
 }
 
 /// Handles `DELETE /api/projects/{namespace}/{slug}/comments/{comment}`.
-/// Its author and the project's owners can. Answers its thread.
+/// Only the project's owners and instance admins can. Answers its thread.
 async fn delete_comment(
     State(state): State<AppState>,
     Path((namespace, slug, comment)): Path<(String, String, i64)>,

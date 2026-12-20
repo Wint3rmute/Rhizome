@@ -97,6 +97,8 @@ export function describeEvent(event: AuditEvent): string {
       return `replied on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
     case "comment.edited":
       return "edited a comment";
+    case "admin.event_deleted":
+      return `deleted an activity entry (${text(p, "kind", "unknown")})`;
     case "comment.deleted":
       return "deleted a comment";
     case "thread.moved":

@@ -677,7 +677,6 @@ impl DatabaseStore {
             .project(row.id, project)
             .with("thread", thread)
             .with("comment", comment)
-            .with("previous", previous)
             .with("excerpt", excerpt(&body));
         events::record(&mut tx, &Origin::of(holder), event)
             .await
@@ -697,16 +696,16 @@ impl DatabaseStore {
         comment: i64,
     ) -> Result<Thread, ManageError> {
         let _writing = self.writer.lock().await;
-        let (row, role, actor) = self.commenting(project, holder).await?;
-        let (thread, author, previous, _) = self
+        let (row, role, _) = self.commenting(project, holder).await?;
+        let (thread, ..) = self
             .comment_owner(row.id, comment)
             .await
             .map_err(io)?
             .filter(|(_, _, _, deleted)| !deleted)
             .ok_or_else(|| no_comment(project, comment))?;
-        if author != Some(actor.user_id) && role != Role::Owner {
+        if role != Role::Owner {
             return Err(ManageError::Forbidden(
-                "only its author or the project's owners can delete a comment".to_owned(),
+                "only the project's owners can delete a comment".to_owned(),
             ));
         }
         let now = now();
@@ -719,11 +718,24 @@ impl DatabaseStore {
         .execute(&mut *tx)
         .await
         .map_err(io)?;
+        // The text must not survive in the activity feed or the inboxes:
+        // drop it from every event that quotes this comment.
+        super::activity::unlock_events(&mut tx).await.map_err(io)?;
+        sqlx::query(
+            "UPDATE events SET payload = json_remove(payload, '$.excerpt', '$.previous')
+             WHERE project_id = ? AND json_extract(payload, '$.comment') = ?",
+        )
+        .bind(row.id)
+        .bind(comment)
+        .execute(&mut *tx)
+        .await
+        .map_err(io)?;
+        super::activity::lock_events(&mut tx).await.map_err(io)?;
+        // Carries no text, so the feed never shows what was removed.
         let event = Event::new(Kind::CommentDeleted)
             .project(row.id, project)
             .with("thread", thread)
-            .with("comment", comment)
-            .with("previous", previous);
+            .with("comment", comment);
         events::record(&mut tx, &Origin::of(holder), event)
             .await
             .map_err(io)?;
@@ -1272,6 +1284,100 @@ mod tests {
         assert!(!moved.outdated);
     }
 
+    /// The project's activity feed as the text a reader gets.
+    async fn feed_text(store: &DatabaseStore, viewer: &str) -> String {
+        let feed = store
+            .activity(
+                &drone(),
+                Some(&tab(viewer).actor.unwrap()),
+                Page {
+                    before: None,
+                    limit: 100,
+                },
+            )
+            .await
+            .unwrap();
+        serde_json::to_string(&feed).unwrap()
+    }
+
+    #[tokio::test]
+    async fn edited_and_deleted_comment_text_never_reaches_the_feed() {
+        let store = store_with_drone().await;
+        make(&store, &drone(), Visibility::Public).await;
+        let started = store
+            .create_thread(&drone(), &tab("bob"), on_main("old secret text"))
+            .await
+            .unwrap();
+        let first = started.comments[0].id;
+        store
+            .edit_comment(&drone(), &tab("bob"), first, "newer secret text".to_owned())
+            .await
+            .unwrap();
+        // The edit event carries no old text.
+        assert!(!feed_text(&store, "bob").await.contains("previous"));
+        store
+            .delete_comment(&drone(), &tab("alice"), first)
+            .await
+            .unwrap();
+        let after = feed_text(&store, "bob").await;
+        assert!(!after.contains("secret text"), "{after}");
+        assert!(after.contains("comment.deleted"));
+    }
+
+    #[tokio::test]
+    async fn owners_and_admins_delete_feed_entries_without_leaving_their_text() {
+        let store = store_with_drone().await;
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        let started = store
+            .create_thread(&drone(), &tab("bob"), on_main("hello feed"))
+            .await
+            .unwrap();
+        let entry = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM events WHERE kind = 'thread.created' AND project_id IS NOT NULL",
+        )
+        .fetch_one(&store.pool)
+        .await
+        .unwrap();
+        assert_eq!(started.comments.len(), 1);
+        // A viewer cannot; neither can a save be deleted.
+        assert!(matches!(
+            store
+                .delete_activity_event(&drone(), &tab("bob"), entry)
+                .await,
+            Err(ManageError::Forbidden(_))
+        ));
+        let save = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM events WHERE kind IN ('project.saved', 'project.created') LIMIT 1",
+        )
+        .fetch_one(&store.pool)
+        .await
+        .unwrap();
+        assert!(matches!(
+            store
+                .delete_activity_event(&drone(), &tab("alice"), save)
+                .await,
+            Err(ManageError::Invalid(_))
+        ));
+        // Instance admins are owners everywhere.
+        store
+            .delete_activity_event(&drone(), &tab("carol"), entry)
+            .await
+            .unwrap();
+        assert!(matches!(
+            store
+                .delete_activity_event(&drone(), &tab("alice"), entry)
+                .await,
+            Err(ManageError::Missing(_))
+        ));
+        let feed = feed_text(&store, "alice").await;
+        assert!(!feed.contains("hello feed"));
+        assert!(feed.contains("admin.event_deleted"));
+        // It says what kind of entry went, not what it said.
+        assert!(feed.contains("thread.created"));
+        let (_, unread) = inbox_of(&store, "alice").await;
+        assert_eq!(unread, 0);
+    }
+
     #[tokio::test]
     async fn threads_are_started_replied_to_resolved_and_edited() {
         let store = store_with_drone().await;
@@ -1307,7 +1413,7 @@ mod tests {
             .unwrap();
         assert!(reopened.resolved_at.is_none());
 
-        // Only its author changes a comment; owners may delete any.
+        // Only its author changes a comment; only owners delete one.
         let first = started.comments[0].id;
         let reply = replied.comments[1].id;
         assert!(matches!(
@@ -1321,6 +1427,11 @@ mod tests {
             .await
             .unwrap();
         assert!(edited.comments[0].edited_at.is_some());
+        // Deleting is for owners: not even the author may.
+        assert!(matches!(
+            store.delete_comment(&drone(), &tab("bob"), reply).await,
+            Err(ManageError::Forbidden(_))
+        ));
         let deleted = store
             .delete_comment(&drone(), &tab("alice"), reply)
             .await

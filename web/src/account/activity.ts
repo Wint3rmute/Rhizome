@@ -148,6 +148,22 @@ export class ActivityClient {
     return this.get(`${path}${searchOf(query)}`, ActivitySchema);
   }
 
+  /**
+   * Deletes feed entry `eventId` of `projectId` (owners and admins only;
+   * saves cannot be deleted).
+   */
+  async deleteEvent(projectId: string, eventId: number): Promise<void> {
+    const { namespace, project } = projectParams(projectId);
+    const url = `/api/projects/${encodeURIComponent(namespace)}/${encodeURIComponent(project)}/activity/${String(eventId)}`;
+    const response = await this.fetchImpl(url, {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (!response.ok) {
+      throw new AccountRequestError(await reasonOf(response), response.status);
+    }
+  }
+
   /** A page of the instance's audit trail; `kind` keeps one prefix. */
   async auditTrail(query: PageQuery & { kind?: string } = {}) {
     const { kind = "", ...page } = query;

@@ -97,6 +97,40 @@ export const Activity: Story = {
   },
 };
 
+/** Owners and admins delete an entry after confirming; others see no button. */
+export const OwnerDeletes: Story = {
+  tags: ["no-vrt"],
+  args: {
+    projectId: "ada/drone",
+    canDelete: true,
+    client: new ActivityClient({
+      fetch: (input, init) =>
+        init?.method === "DELETE"
+          ? Promise.resolve(new Response(null, { status: 204 }))
+          : makeFakeActivityServer({ activity }).fetch(input, init),
+      headers: () => ({}),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
+    );
+    // Saves are grouped sessions and have no button.
+    const buttons = canvas.getAllByTestId("activity-delete");
+    await expect(buttons).toHaveLength(3);
+    const [first] = buttons;
+    if (first === undefined) throw new Error("no delete button");
+    await userEvent.click(first);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Confirm delete" }),
+    );
+    await waitFor(() =>
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(5),
+    );
+  },
+};
+
 /** A project nobody has changed through the server yet. */
 export const Empty: Story = {
   tags: ["no-vrt"],

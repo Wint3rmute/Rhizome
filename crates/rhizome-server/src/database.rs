@@ -56,6 +56,7 @@ use crate::storage::{
     ReadFileError, RenameProjectError, WriteProjectError,
 };
 use crate::threads::{Cursors, Inbox, NewThread, Reason, Thread};
+mod activity;
 mod embeds;
 mod history;
 mod threads;
@@ -1454,6 +1455,15 @@ impl Store for DatabaseStore {
         comment: i64,
     ) -> Result<Thread, ManageError> {
         self.remove_comment(project, holder, comment).await
+    }
+
+    async fn delete_activity_event(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        event: i64,
+    ) -> Result<(), ManageError> {
+        self.remove_event(project, holder, event).await
     }
 
     async fn inbox(&self, actor: &Actor, page: events::Page) -> Result<Inbox, ManageError> {
