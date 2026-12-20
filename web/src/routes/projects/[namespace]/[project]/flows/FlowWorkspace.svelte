@@ -34,7 +34,7 @@
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { projectThreads } from "../../../../../threads/projectThreads.svelte";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
-  import { readProjectDocs, type ProjectDoc } from "../modeling/docs";
+  import { ComponentDocs } from "../modeling/componentDocs.svelte";
   import { screenZoom } from "../../../../../components/hoverRest";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
   import Pane from "../../../../../components/modular_ui/Pane.svelte";
@@ -297,25 +297,8 @@
   $effect(() => {
     safeSetItem(DOC_POPUPS_KEY, String(docPopups));
   });
-  let docs = $state<ProjectDoc[]>([]);
-  $effect(() => {
-    const fs = projectModel.fs;
-    if (fs === null) return;
-    let cancelled = false;
-    readProjectDocs(fs)
-      .then((loaded) => {
-        if (!cancelled) docs = loaded;
-      })
-      .catch(() => {
-        if (!cancelled) docs = [];
-      });
-    return () => {
-      cancelled = true;
-    };
-  });
-  let docsByLabel = $derived(
-    new Map(docs.map((doc) => [doc.key, doc.content])),
-  );
+  const componentDocs = new ComponentDocs();
+  $effect(() => componentDocs.load(projectModel.fs));
   let stageEl = $state<HTMLDivElement | null>(null);
   let stageSize = $state({ w: 0, h: 0 });
   let hovered = $state<{
@@ -337,18 +320,11 @@
       zoom: screenZoom(event),
     };
   }
-  let hoveredDoc = $derived.by(() => {
-    if (hovered === null) return null;
-    const component = projectModel.components[hovered.index];
-    if (!component) return null;
-    const content = docsByLabel.get(component.label);
-    if (content === undefined && component.tags.length === 0) return null;
-    return {
-      fullName: component.full_name.trim(),
-      tags: component.tags,
-      content,
-    };
-  });
+  let hoveredDoc = $derived(
+    hovered === null
+      ? null
+      : componentDocs.hoverDoc(projectModel.components[hovered.index]),
+  );
 
   let cardWidth = $state(0);
   let cardHeight = $state(0);

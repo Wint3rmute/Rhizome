@@ -13,13 +13,8 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import { HOVER_REST_MS } from "./hoverRest";
+  import type { HoverDoc } from "../routes/projects/[namespace]/[project]/modeling/componentDocs.svelte";
   import { HAIRLINE } from "../routes/projects/[namespace]/[project]/modeling/primitives/stroke";
-
-  export interface HoverDoc {
-    fullName: string;
-    tags: string[];
-    content: string | undefined;
-  }
 
   let {
     doc,

@@ -5,14 +5,13 @@
   // Callers own chrome and, when a node click should navigate, onOpenDiagram.
   import type { ComponentJS, ConnectionJS } from "rhizome";
   import { type Snippet } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import { projectStore } from "../../../../../ProjectState.svelte";
   import { toastState } from "../../../../../ToastState.svelte";
   import { type Dirent, openProjectFs } from "../../../../../vfs/fs";
   import { componentKeyAt, componentKeyIndex } from "../../../../../modelKeys";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
-  import { type ProjectDoc, readProjectDocs } from "./docs";
+  import { ComponentDocs } from "./componentDocs.svelte";
   import { screenZoom } from "../../../../../components/hoverRest";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import {
@@ -114,7 +113,7 @@
   // viewer only owns the diagram-layout and docs reads that are specific to it.
   const projectModel = getProjectModel();
 
-  let docs = $state<ProjectDoc[]>([]);
+  const componentDocs = new ComponentDocs();
   let layout = $state<DiagramLayout>(emptyDiagramLayout());
   let layoutLoaded = $state(false);
   let layoutMissing = $state(false);
@@ -129,19 +128,13 @@
   $effect(() => {
     const id = projectId;
     if (!id) {
-      docs = [];
+      componentDocs.load(null);
       diagramEntries = [];
       return;
     }
     let cancelled = false;
     const fs = openProjectFs(projectStore, id);
-    readProjectDocs(fs)
-      .then((loaded) => {
-        if (!cancelled) docs = loaded;
-      })
-      .catch(() => {
-        if (!cancelled) docs = [];
-      });
+    const stopDocs = componentDocs.load(fs);
     fs.readdir(VIEW_LAYOUT_DIR, { recursive: true })
       .then((entries) => {
         if (cancelled) return;
@@ -154,6 +147,7 @@
       });
     return () => {
       cancelled = true;
+      stopDocs();
     };
   });
 
@@ -216,12 +210,6 @@
     linkedComponentIndexes(components, componentKeys, diagramEntries),
   );
 
-  let docsByLabel = $derived.by(() => {
-    const map = new SvelteMap<string, string>();
-    for (const doc of docs) map.set(doc.key, doc.content);
-    return map;
-  });
-
   let hoveredIndex = $state<number | null>(null);
   let hoverClient = $state<{ x: number; y: number } | null>(null);
   let hoverPos = $state<{ x: number; y: number } | null>(null);
@@ -263,15 +251,11 @@
   // The doc card keeps itself inside the canvas (see DocHoverCard).
   let containerSize = $state({ w: 0, h: 0 });
 
-  let hoveredDoc = $derived.by(() => {
-    if (hoveredIndex === null) return null;
-    const component = components[hoveredIndex];
-    if (!component) return null;
-    const content = docsByLabel.get(component.label);
-    const tags = component.tags;
-    if (content === undefined && !tags.length) return null;
-    return { fullName: component.full_name.trim(), tags, content };
-  });
+  let hoveredDoc = $derived(
+    hoveredIndex === null
+      ? null
+      : componentDocs.hoverDoc(components[hoveredIndex]),
+  );
 
   function onnodeclick(index: number) {
     // A surface that says what a click means wins: it has already decided, and
