@@ -22,6 +22,8 @@ test("an old Explore link opens the view in Modeling", async ({ page }) => {
   await page.locator('[data-tour="nav-flows"]').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
   await expect(
-    page.getByRole("region", { name: "Drone mission signal check" }),
+    page
+      .getByTestId("flow-list")
+      .getByRole("link", { name: /Drone mission signal check/ }),
   ).toBeVisible();
 });

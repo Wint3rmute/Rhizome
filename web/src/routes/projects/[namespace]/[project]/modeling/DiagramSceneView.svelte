@@ -36,6 +36,7 @@
     linkLabel,
     onNodeClick,
     onNodeHover,
+    onEdgeClick,
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
     overlay,
@@ -54,6 +55,10 @@
     onNodeClick?: ((index: number) => void) | undefined;
     onNodeHover?:
       ((index: number | null, event?: MouseEvent) => void) | undefined;
+    /** A click on a drawn connection (the Flow editor's highlight toggle). */
+    onEdgeClick?:
+      | ((event: MouseEvent, edge: { id: string; label: string }) => void)
+      | undefined;
     /** Whether the background grid is drawn. Defaults off so existing
      * read-only hosts (book example) keep their plain backdrop; explore and
      * inventory opt in and wire it to the minimal toolbar. */
@@ -209,6 +214,7 @@
       frozen={stage.settling}
       {onNodeClick}
       {onNodeHover}
+      {onEdgeClick}
       extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
       extrusionOpacity={cinematic.slabOpacity}
       extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}

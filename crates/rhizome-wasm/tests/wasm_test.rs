@@ -417,3 +417,12 @@ fn flows_serialization_and_parsing_via_wasm() {
         serde_wasm_bindgen::from_value(reparsed_js).expect("reparsed Flows should deserialize");
     assert_eq!(reparsed, flows);
 }
+
+#[wasm_bindgen_test]
+fn format_flow_via_wasm_writes_the_drone_flow_unchanged() {
+    let hcl = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
+    let flows = rhizome_core::parse_flows(hcl).expect("drone Flow should parse");
+    let js = serde_wasm_bindgen::to_value(&flows[0]).expect("Flow should serialize to JS");
+    let text = rhizome_wasm::format_flow(js).expect("format_flow should succeed");
+    assert_eq!(text, hcl);
+}

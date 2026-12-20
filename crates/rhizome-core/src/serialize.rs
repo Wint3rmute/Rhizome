@@ -815,13 +815,45 @@ pub fn serialize_flows(flows: &[FlowDefinition]) -> String {
         if i > 0 {
             out.push('\n');
         }
-        serialize_single_flow(&mut out, flow);
+        serialize_single_flow(&mut out, flow, ListStyle::Inline);
     }
 
     out
 }
 
-fn serialize_single_flow(out: &mut String, flow: &FlowDefinition) {
+/// Canonical text of one Flow file (`flows/<label>.hcl`), as the Flow editor
+/// writes it.
+///
+/// Steps keep their order and Markdown descriptions keep their text (multi-line
+/// ones as heredocs). Defaults are skipped: empty names and descriptions, and a
+/// `highlight` block with nothing in it. A highlight list with more than one
+/// entry is written one entry per line. Comments are not kept, since the input
+/// is the parsed Flow.
+#[must_use]
+pub fn format_flow(flow: &FlowDefinition) -> String {
+    let mut flow = flow.clone();
+    for step in &mut flow.steps {
+        if step
+            .highlight
+            .as_ref()
+            .is_some_and(|h| h.instances.is_empty() && h.connections.is_empty())
+        {
+            step.highlight = None;
+        }
+    }
+    let mut out = String::new();
+    serialize_single_flow(&mut out, &flow, ListStyle::OnePerLine);
+    out
+}
+
+/// How a highlight list with more than one entry is laid out.
+#[derive(Clone, Copy)]
+enum ListStyle {
+    Inline,
+    OnePerLine,
+}
+
+fn serialize_single_flow(out: &mut String, flow: &FlowDefinition, lists: ListStyle) {
     let _ = writeln!(out, "flow {} {{", escape_flow_string(&flow.label));
 
     let full_name = !flow.full_name.is_empty();
@@ -841,14 +873,14 @@ fn serialize_single_flow(out: &mut String, flow: &FlowDefinition) {
             if i > 0 {
                 out.push('\n');
             }
-            serialize_flow_step(out, step);
+            serialize_flow_step(out, step, lists);
         }
     }
 
     out.push_str("}\n");
 }
 
-fn serialize_flow_step(out: &mut String, step: &FlowStep) {
+fn serialize_flow_step(out: &mut String, step: &FlowStep, lists: ListStyle) {
     let _ = writeln!(out, "  step {} {{", escape_flow_string(&step.label));
 
     let full_name = !step.full_name.is_empty();
@@ -873,29 +905,31 @@ fn serialize_flow_step(out: &mut String, step: &FlowStep) {
         if full_name || view || description {
             out.push('\n');
         }
-        serialize_flow_highlight(out, highlight);
+        serialize_flow_highlight(out, highlight, lists);
     }
 
     out.push_str("  }\n");
 }
 
-fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight) {
+fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight, lists: ListStyle) {
     out.push_str("    highlight {\n");
-    if !highlight.instances.is_empty() {
-        write_flow_attr(
-            out,
-            "      ",
-            "instances",
-            &format_flow_string_list(&highlight.instances),
-        );
-    }
-    if !highlight.connections.is_empty() {
-        write_flow_attr(
-            out,
-            "      ",
-            "connections",
-            &format_flow_string_list(&highlight.connections),
-        );
+    for (key, items) in [
+        ("instances", &highlight.instances),
+        ("connections", &highlight.connections),
+    ] {
+        if items.is_empty() {
+            continue;
+        }
+        match lists {
+            ListStyle::OnePerLine if items.len() > 1 => {
+                write_flow_attr(out, "      ", key, "[");
+                for item in items {
+                    let _ = writeln!(out, "        {},", escape_flow_string(item));
+                }
+                out.push_str("      ]\n");
+            }
+            _ => write_flow_attr(out, "      ", key, &format_flow_string_list(items)),
+        }
     }
     out.push_str("    }\n");
 }

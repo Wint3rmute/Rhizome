@@ -1,11 +1,22 @@
+import { redirect } from "@sveltejs/kit";
+import { resolve } from "$app/paths";
+import {
+  projectIdFromParams,
+  projectParams,
+} from "../../../../../../../vfs/projectId";
 import type { PageLoad } from "./$types";
 
-// A step link names the Flow and step by label
-// (`/flows/mission-signal-check/sensor-input`), so inserting a step before it
-// keeps the link working. One route with an optional step serves the Flow's
-// first step too, and lets a step change reuse the player instead of tearing
-// the canvas down (the camera tweens between views).
-export const load: PageLoad = ({ params }) => ({
-  flow: params.flow,
-  step: params.step,
-});
+// Step links used to be `/flows/<flow>/<step>`. The player moved under
+// `/flows/<flow>/play/<step>` when the editor arrived (`/flows/<flow>/edit`),
+// so old links land on the same step, with the pinned revision kept.
+export const load: PageLoad = ({ params, url }) => {
+  const target = resolve(
+    "/projects/[namespace]/[project]/flows/[flow]/play/[[step]]",
+    {
+      ...projectParams(projectIdFromParams(params)),
+      flow: params.flow,
+      step: params.step ?? "",
+    },
+  );
+  redirect(307, `${target}${url.search}`);
+};
