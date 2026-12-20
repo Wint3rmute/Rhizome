@@ -35,6 +35,7 @@
   import { projectThreads } from "../../../../../threads/projectThreads.svelte";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import { readProjectDocs, type ProjectDoc } from "../modeling/docs";
+  import { screenZoom } from "../../../../../components/hoverRest";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
   import Pane from "../../../../../components/modular_ui/Pane.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
@@ -317,7 +318,12 @@
   );
   let stageEl = $state<HTMLDivElement | null>(null);
   let stageSize = $state({ w: 0, h: 0 });
-  let hovered = $state<{ index: number; x: number; y: number } | null>(null);
+  let hovered = $state<{
+    index: number;
+    x: number;
+    y: number;
+    zoom: number;
+  } | null>(null);
   function onNodeHover(index: number | null, event?: MouseEvent): void {
     if (index === null || !event || !stageEl) {
       hovered = null;
@@ -328,6 +334,7 @@
       index,
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
+      zoom: screenZoom(event),
     };
   }
   let hoveredDoc = $derived.by(() => {
@@ -780,6 +787,7 @@
             doc={docPopups ? hoveredDoc : null}
             at={hovered}
             container={stageSize}
+            zoom={hovered?.zoom ?? 1}
           />
         {:else}
           <div

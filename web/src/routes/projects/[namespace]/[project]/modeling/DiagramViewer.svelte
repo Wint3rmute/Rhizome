@@ -13,6 +13,7 @@
   import { componentKeyAt, componentKeyIndex } from "../../../../../modelKeys";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
   import { type ProjectDoc, readProjectDocs } from "./docs";
+  import { screenZoom } from "../../../../../components/hoverRest";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import {
     type Annotation,
@@ -224,6 +225,7 @@
   let hoveredIndex = $state<number | null>(null);
   let hoverClient = $state<{ x: number; y: number } | null>(null);
   let hoverPos = $state<{ x: number; y: number } | null>(null);
+  let hoverZoom = $state(1);
   let container = $state<HTMLDivElement | undefined>();
 
   function positionPopup(): void {
@@ -246,6 +248,7 @@
       return;
     }
     hoverClient = { x: event.clientX, y: event.clientY };
+    hoverZoom = screenZoom(event);
     positionPopup();
   }
 
@@ -372,5 +375,10 @@
       overlay={overlay ? sceneOverlay : undefined}
     />
   {/if}
-  <DocHoverCard doc={hoveredDoc} at={hoverPos} container={containerSize} />
+  <DocHoverCard
+    doc={hoveredDoc}
+    at={hoverPos}
+    container={containerSize}
+    zoom={hoverZoom}
+  />
 </div>
