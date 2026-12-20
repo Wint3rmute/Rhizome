@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **flows**: zoom a Flow step's camera from 0.5x to 10x
 - **web**: make Flow highlights stand out and tidy the Flows page
 - **web**: play and edit Flows on one Flows page
 - **flows**: follow renames in Flow steps and list the steps a delete affects
