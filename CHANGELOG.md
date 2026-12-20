@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: open a comment thread on hover and show the focused pin in the accent colour
 - **web**: apply a Flow step's zoom when the slider is let go
 - **web**: show comment threads and component docs on hover while playing a Flow
 - **web**: list and switch between Flows from the command palette on the Flows page
