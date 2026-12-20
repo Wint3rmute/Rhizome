@@ -122,6 +122,7 @@ function restingNode(
     box,
     opacity,
     selected: false,
+    spotlight: false,
     dimmed: false,
     reparentTarget: false,
     ports,

@@ -21,8 +21,6 @@
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
-  import { toastState } from "../../../../../ToastState.svelte";
-  import { copyToClipboard } from "../../../../../clipboard";
   import { projectLock } from "../../../../../collab/projectLock.svelte";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
@@ -30,6 +28,13 @@
   import { projectParams } from "../../../../../vfs/projectId";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
   import type { DiagramNode } from "../modeling/scene";
+  import Pane from "../../../../../components/modular_ui/Pane.svelte";
+  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
+  import {
+    SIDE_PANEL_WIDTH_FRACTION,
+    viewportCap,
+  } from "../../../../../components/modular_ui/viewport";
+  import { flowPanes } from "./panes";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import FlowHighlightPane from "./FlowHighlightPane.svelte";
   import FlowSidebar from "./FlowSidebar.svelte";
@@ -217,18 +222,25 @@
     else go(1);
   }
 
-  async function copyLink(): Promise<void> {
-    if (!step || flowLabel === undefined) return;
-    const url = new URL(playHref(flowLabel, step.label), window.location.href)
-      .href;
-    const copied = await copyToClipboard(url);
-    toastState.show(
-      copied ? "Step link copied." : "Could not copy the step link.",
-      copied ? "success" : "warning",
-    );
-  }
-
   let allStepsOpen = $state(false);
+
+  // The step card floats over the canvas's left edge: the camera frames the
+  // step's targets right of it (plus the card's 1rem inset each side).
+  let cardWidth = $state(0);
+  const CARD_MARGIN = 16;
+
+  // The side panes' widths and hidden flags, shared shape with Modeling,
+  // Inventory and Code, persisted across reloads.
+  let layout = $state(flowPanes.read());
+
+  $effect(() => {
+    flowPanes.write(layout);
+  });
+
+  /** A pane's width after a splitter drag, capped to the viewport share. */
+  function resized(width: number): number {
+    return Math.min(width, viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"));
+  }
 
   // ── Edits ────────────────────────────────────────────────────────────────
 
@@ -434,33 +446,58 @@
   data-testid={editing ? "flow-editor" : "flow-player"}
   class="flex flex-1 min-w-0 min-h-0 w-full h-full overflow-hidden"
 >
-  {#if editing && flow}
-    <FlowStepsPane
-      {flow}
-      {index}
-      {readonly}
-      onSelect={select}
-      onMove={(label, to) => void move(label, to)}
-      onAdd={addStep}
-      onDuplicate={duplicate}
-      onDelete={removeStep}
-      onRename={rename}
-      onDeleteFlow={() => (deletingFlow = true)}
-    />
-  {:else}
-    <FlowSidebar
-      {projectId}
-      selected={flowLabel}
-      {readonly}
-      {views}
-      search={keptSearch}
-      playHref={(label) => playHref(label)}
-      onCreated={(label) => onNavigate(editHref(label, undefined), false)}
-      onDeleted={(label) => {
-        if (label === flowLabel) onNavigate(flowsHref, false);
-      }}
-    />
-  {/if}
+  <Pane
+    scope="flows"
+    title={editing && flow ? "Steps" : "Flows"}
+    side="left"
+    width={layout.leftWidth}
+    hidden={layout.leftHidden}
+    responsive={false}
+    onhide={() => (layout = flowPanes.hide(layout, "left"))}
+    onshow={() => (layout = flowPanes.show(layout, "left"))}
+  >
+    {#if editing && flow}
+      <FlowStepsPane
+        {flow}
+        {index}
+        {readonly}
+        onSelect={select}
+        onMove={(label, to) => void move(label, to)}
+        onAdd={addStep}
+        onDuplicate={duplicate}
+        onDelete={removeStep}
+        onRename={rename}
+        onDeleteFlow={() => (deletingFlow = true)}
+      />
+    {:else}
+      <FlowSidebar
+        {projectId}
+        selected={flowLabel}
+        {readonly}
+        {views}
+        search={keptSearch}
+        playHref={(label) => playHref(label)}
+        onCreated={(label) => onNavigate(editHref(label, undefined), false)}
+        onDeleted={(label) => {
+          if (label === flowLabel) onNavigate(flowsHref, false);
+        }}
+      />
+    {/if}
+  </Pane>
+
+  <Splitter
+    testid="flows-splitter-left"
+    panelName={editing && flow ? "steps" : "flows"}
+    value={layout.leftWidth}
+    hidden={layout.leftHidden}
+    responsive={false}
+    onresize={(dx) =>
+      (layout = flowPanes.resize(
+        layout,
+        "left",
+        resized(layout.leftWidth + dx),
+      ))}
+  />
 
   <div class="relative flex-1 min-w-0 min-h-0 bg-base-200">
     {#if !projectModel.ready}
@@ -502,7 +539,7 @@
                 This Flow has no step “{stepLabel}”. It may have been renamed or
                 deleted. Pick a step to continue:
               </p>
-              <ul class="menu w-full">
+              <ul class="menu w-full p-0 shadow-none bg-transparent">
                 {#each steps as candidate, i (candidate.label)}
                   <li>
                     <a href={playHref(flow.label, candidate.label)}>
@@ -534,6 +571,7 @@
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
+            coveredLeft={cardWidth > 0 ? cardWidth + 2 * CARD_MARGIN : 0}
           />
         {:else}
           <div
@@ -555,9 +593,10 @@
       </div>
 
       <section
+        bind:clientWidth={cardWidth}
         data-testid="flow-step-panel"
         aria-label="Flow step"
-        class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-96 max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
+        class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-[30rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
       >
         <!-- Controls first: they stay put however long the step text is. -->
         <div
@@ -627,13 +666,6 @@
                 Edit
               </a>
             {/if}
-            <button
-              type="button"
-              class="btn btn-sm btn-ghost"
-              onclick={copyLink}
-            >
-              Copy link
-            </button>
             <button type="button" class="btn btn-sm btn-ghost" onclick={onExit}>
               Exit
             </button>
@@ -723,16 +755,40 @@
   </div>
 
   {#if editing && flow && step}
-    <FlowHighlightPane
-      {targets}
-      {candidates}
-      view={step.view}
-      {views}
-      {readonly}
-      onToggle={toggle}
-      onClear={clear}
-      onView={(label) => patchStep("change step view", { view: label })}
+    <Splitter
+      testid="flows-splitter-right"
+      panelName="highlights"
+      value={layout.rightWidth}
+      hidden={layout.rightHidden}
+      responsive={false}
+      onresize={(dx) =>
+        (layout = flowPanes.resize(
+          layout,
+          "right",
+          resized(layout.rightWidth - dx),
+        ))}
     />
+    <Pane
+      scope="flows"
+      title="Highlights"
+      side="right"
+      width={layout.rightWidth}
+      hidden={layout.rightHidden}
+      responsive={false}
+      onhide={() => (layout = flowPanes.hide(layout, "right"))}
+      onshow={() => (layout = flowPanes.show(layout, "right"))}
+    >
+      <FlowHighlightPane
+        {targets}
+        {candidates}
+        view={step.view}
+        {views}
+        {readonly}
+        onToggle={toggle}
+        onClear={clear}
+        onView={(label) => patchStep("change step view", { view: label })}
+      />
+    </Pane>
   {/if}
 </div>
 
@@ -745,10 +801,12 @@
 />
 
 <style>
-  /* The step's highlights pulse so the eye finds them on a busy view. The
-     animation sits on the strokes inside the selection frames, not on the
-     frames, whose own transition fades them in and out. */
-  .flow-stage :global([data-testid="diagram-selection-frame"] > *),
+  /* The step's highlights pulse so the eye finds them on a busy view:
+     instances in their spotlight frame, connections along their route. The
+     spotlight dims less than a route, so the frame never fades out. */
+  .flow-stage :global(.diagram-spotlight) {
+    animation: flow-spotlight 1.4s ease-in-out infinite;
+  }
   .flow-stage
     :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
   .flow-stage
@@ -762,8 +820,14 @@
     }
   }
 
+  @keyframes -global-flow-spotlight {
+    50% {
+      opacity: 0.45;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .flow-stage :global([data-testid="diagram-selection-frame"] > *),
+    .flow-stage :global(.diagram-spotlight),
     .flow-stage
       :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
     .flow-stage

@@ -122,6 +122,16 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   });
   // The step's Markdown renders.
   await expect(panel.locator("strong", { hasText: "IMU" })).toBeVisible();
+  // Its three instances sit in a pulsing spotlight, not a selection frame.
+  const spotlights = page.getByTestId("diagram-spotlight");
+  await expect(spotlights).toHaveCount(3);
+  await expect(page.getByTestId("diagram-selection-frame")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(spotlights.first()).toHaveCSS(
+    "animation-name",
+    "flow-spotlight",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await next.boundingBox()).toEqual(firstNext);
 
   await panel.getByRole("button", { name: "Next" }).click();

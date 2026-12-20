@@ -2,6 +2,7 @@
   // Edit mode's left pane: the Flow's name, its ordered steps (drag a step,
   // or Alt+Up/Down on it, to move it), New step, Duplicate, Delete step, and
   // deleting the whole Flow.
+  import PanelSection from "../../../../../components/PanelSection.svelte";
   import FieldLabel from "../../../../../components/FieldLabel.svelte";
   import type {
     FlowDefinition,
@@ -68,12 +69,11 @@
   }
 </script>
 
-<aside
-  class="w-80 shrink-0 bg-base-100 border-r border-base-300 overflow-y-auto flex flex-col"
-  aria-label="Flow steps"
+<div
+  class="flex-1 min-h-0 overflow-y-auto flex flex-col p-3"
   data-testid="flow-steps-pane"
 >
-  <div class="p-4 border-b border-base-300">
+  <div>
     <FieldLabel for="flow-name">Flow title</FieldLabel>
     <input
       id="flow-name"
@@ -91,13 +91,12 @@
     </p>
   </div>
 
-  <section class="p-4 flex flex-col gap-2">
-    <h2 class="font-semibold">Steps</h2>
+  <PanelSection title="Steps" divided class="flex flex-col gap-2">
     {#if steps.length === 0}
       <p class="text-sm text-base-content/70">This Flow has no steps yet.</p>
     {:else}
       <ol
-        class="menu w-full p-0"
+        class="menu w-full p-0 shadow-none bg-transparent"
         aria-label="Steps"
         data-testid="flow-editor-steps"
       >
@@ -143,12 +142,14 @@
               onclick={() => onSelect(candidate.label)}
               onkeydown={(event) => onStepKeydown(event, i, candidate.label)}
             >
-              <span class="badge badge-ghost badge-sm">{i + 1}</span>
+              <span class="badge badge-sm" class:badge-ghost={i !== index}>
+                {i + 1}
+              </span>
               <span class="flex-1 truncate text-left">
                 {displayName(candidate)}
               </span>
               {#if candidate.view}
-                <span class="text-xs text-base-content/60">
+                <span class="text-xs opacity-60">
                   {candidate.view}
                 </span>
               {/if}
@@ -180,10 +181,10 @@
         </button>
       </div>
     {/if}
-  </section>
+  </PanelSection>
 
   {#if !readonly}
-    <div class="mt-auto p-4 border-t border-base-300">
+    <div class="mt-auto pt-3 border-t border-base-300">
       <button
         type="button"
         class="btn btn-sm btn-ghost text-error"
@@ -193,4 +194,4 @@
       </button>
     </div>
   {/if}
-</aside>
+</div>

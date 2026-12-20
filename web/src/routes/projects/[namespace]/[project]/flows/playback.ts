@@ -295,7 +295,7 @@ export interface FlowScene {
 /**
  * The scene for one step: the saved view drawn exactly as the read-only
  * viewer would (projected routes included), with the step's shown targets
- * selected: instances outlined, connections emphasized. The rest of the
+ * marked: instances in a spotlight frame, connections emphasized. The rest of the
  * view is drawn as saved. The camera frames the shown targets and the ends
  * of highlighted routes; with nothing shown, the whole view.
  */
@@ -388,7 +388,7 @@ export function buildFlowScene(
   if (targets.size === 0) return { scene, focus: null, edgeRefs };
 
   for (const node of scene.nodes) {
-    node.selected = selectedNodes.has(node.index);
+    node.spotlight = selectedNodes.has(node.index);
   }
 
   const framed = scene.nodes
