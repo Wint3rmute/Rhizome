@@ -30,6 +30,12 @@
   import { projectParams } from "../../../../../vfs/projectId";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
   import type { DiagramNode } from "../modeling/scene";
+  import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
+  import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
+  import { projectThreads } from "../../../../../threads/projectThreads.svelte";
+  import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
+  import { readProjectDocs, type ProjectDoc } from "../modeling/docs";
+  import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
   import Pane from "../../../../../components/modular_ui/Pane.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
   import {
@@ -260,6 +266,69 @@
       zoomPreviewStep = label;
       zoomPreview = null;
     }
+  });
+
+  // Comment threads on the step's view: pins over the canvas (hidden or
+  // shown from the Flow list's toggle), a pin opens its thread in a panel.
+  const threads = new ThreadsUi();
+  $effect(() => {
+    // Re-read when the poll's thread cursor moves.
+    void projectLock.threadsCursor;
+    threads.sync(projectId);
+  });
+
+  /** A link to the step's view in Modeling as it was at `revision`. */
+  function threadThenHref(revision: number): string {
+    return `${resolve("/projects/[namespace]/[project]/modeling/[...view]", {
+      ...projectParams(projectId),
+      view: `${step?.view ?? ""}.hcl`,
+    })}?revision=${String(revision)}`;
+  }
+
+  // Component documentation by the cursor, as in Modeling's viewer.
+  let docs = $state<ProjectDoc[]>([]);
+  $effect(() => {
+    const fs = projectModel.fs;
+    if (fs === null) return;
+    let cancelled = false;
+    readProjectDocs(fs)
+      .then((loaded) => {
+        if (!cancelled) docs = loaded;
+      })
+      .catch(() => {
+        if (!cancelled) docs = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+  let docsByLabel = $derived(new Map(docs.map((doc) => [doc.key, doc.content])));
+  let stageEl = $state<HTMLDivElement | null>(null);
+  let stageSize = $state({ w: 0, h: 0 });
+  let hovered = $state<{ index: number; x: number; y: number } | null>(null);
+  function onNodeHover(index: number | null, event?: MouseEvent): void {
+    if (index === null || !event || !stageEl) {
+      hovered = null;
+      return;
+    }
+    const rect = stageEl.getBoundingClientRect();
+    hovered = {
+      index,
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+  }
+  let hoveredDoc = $derived.by(() => {
+    if (hovered === null) return null;
+    const component = projectModel.components[hovered.index];
+    if (!component) return null;
+    const content = docsByLabel.get(component.label);
+    if (content === undefined && component.tags.length === 0) return null;
+    return {
+      fullName: component.full_name.trim(),
+      tags: component.tags,
+      content,
+    };
   });
 
   let cardWidth = $state(0);
@@ -518,6 +587,7 @@
         {readonly}
         {views}
         search={keptSearch}
+        {threads}
         playHref={(label) => playHref(label)}
         onCreated={(label) => onNavigate(editHref(label, undefined), false)}
         onDeleted={(label) => {
@@ -541,7 +611,12 @@
       ))}
   />
 
-  <div class="relative flex-1 min-w-0 min-h-0 bg-base-200">
+  <div
+    class="relative flex-1 min-w-0 min-h-0 bg-base-200"
+    bind:this={stageEl}
+    bind:clientWidth={stageSize.w}
+    bind:clientHeight={stageSize.h}
+  >
     {#if !projectModel.ready}
       <EmptyHint centered>Loading…</EmptyHint>
     {:else if flowLabel === undefined}
@@ -613,6 +688,7 @@
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
+            {onNodeHover}
             zoom={zoomPreview ?? step.zoom ?? 1}
             covered={cardWidth > 0
               ? {
@@ -620,6 +696,31 @@
                   height: cardHeight + 2 * CARD_MARGIN,
                 }
               : undefined}
+          >
+            {#snippet overlay(scene, ov)}
+              {#if threads.available}
+                <ThreadPinsLayer
+                  {scene}
+                  me={threads.me}
+                  canComment={threads.canComment}
+                  opacity={ov.opacity}
+                  visible={threads.visible}
+                  showResolved={threads.showResolved}
+                  threads={projectThreads.threads.filter(
+                    (thread) => thread.view === ov.key,
+                  )}
+                  selectedId={threads.selectedId}
+                  previewId={threads.previewId}
+                  onPreview={() => (threads.previewId = null)}
+                  onPinClick={(id) => threads.open(id)}
+                />
+              {/if}
+            {/snippet}
+          </DiagramSceneView>
+          <DocHoverCard
+            doc={hoveredDoc}
+            at={hovered}
+            container={stageSize}
           />
         {:else}
           <div
@@ -825,6 +926,22 @@
           {/if}
         </div>
       </section>
+    {/if}
+    {#if threads.available && threads.sidebar && step?.view}
+      <div class="absolute inset-y-0 right-0 z-20 flex">
+        <ThreadsPanel
+          view={step.view}
+          store={projectThreads}
+          me={threads.me}
+          canComment={threads.canComment}
+          owns={threads.owns}
+          bind:selectedId={threads.selectedId}
+          bind:showResolved={threads.showResolved}
+          bind:pending={threads.pending}
+          thenHref={threadThenHref}
+          onClose={() => threads.closeSidebar()}
+        />
+      </div>
     {/if}
   </div>
 
