@@ -43,6 +43,7 @@
     focus,
     covered,
     zoom = 1,
+    moving = $bindable(false),
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -93,6 +94,8 @@
      * step's zoom). A change reframes, gliding there.
      */
     zoom?: number;
+    /** True while the camera or scene is tweening (bind to wait for it). */
+    moving?: boolean;
   } = $props();
 
   /** Whether two camera targets frame (about) the same thing. */
@@ -198,6 +201,10 @@
       presentedKey = viewKey;
       presentedFit = fit;
     });
+  });
+
+  $effect(() => {
+    moving = stage.settling;
   });
 
   $effect(() => () => stage.destroy());
