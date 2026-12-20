@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Thorough architectural review of the threads/comments system
+
+- **Report:** read the thread and inbox routes, store, migration and web code; findings and a suggested order were handed to the project (`/mnt/project-files/threads-review/report.md`).
+- **Fixed from it:** deleted and edited comment text no longer stays readable in the activity feed (see the PR "keep deleted comment text out of the activity feed and inbox"); only owners and admins delete comments; owners and admins can delete feed entries; comment images and other media no longer render.
+- **Left as is on purpose:** old inbox notifications stay after access is lost (notifications are only created for people who can read the project).
+- **Scoped as a new task:** removing the duplication the review found.
+- **Not scoped yet:** limits on field sizes and thread counts, 403 vs 404 when moving a missing thread, and where the guest-comment rule lives.
+
 ## Task — 0008.4 Shared project undo history
 
 - **One history per project (`history/projectHistory.ts`):** Modeling and Inventory take the same `TransactionManager` from `projectHistory(projectId)`. It survives moving between pages and is dropped when the project closes or a pinned revision or baseline opens. Ctrl+Z / Ctrl+Shift+Z step back the latest edit whichever page made it.
