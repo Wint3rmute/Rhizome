@@ -11,6 +11,8 @@
   import { copyToClipboard } from "../../../../../clipboard";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Icon from "../../../../../components/Icon.svelte";
+  import ListCard from "../../../../../components/ListCard.svelte";
+  import Tag from "../../../../../components/Tag.svelte";
   import { builtin } from "../../../../../iconHelper";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import { projectParams } from "../../../../../vfs/projectId";
@@ -155,64 +157,59 @@
     {:else if shown.length === 0}
       <EmptyHint>No Flow matches “{query}”.</EmptyHint>
     {:else}
-      <ul class="menu w-full p-0 gap-1 shadow-none bg-transparent">
+      <ul class="flex flex-col gap-2">
         {#each shown as flow (flow.label)}
-          <li class="flex-row items-start">
-            <a
+          {@const steps = flow.steps?.length ?? 0}
+          <li>
+            <ListCard
+              title={displayName(flow)}
+              subtitle={summary(flow.description)}
               href={playHref(flow.label)}
-              class="flex-1 min-w-0"
-              class:menu-active={flow.label === selected}
-              aria-current={flow.label === selected ? "page" : undefined}
+              selected={flow.label === selected}
+              testid="flow-card"
             >
-              <span class="flex flex-col gap-0.5 min-w-0">
-                <span class="font-medium">{displayName(flow)}</span>
-                {#if summary(flow.description) !== ""}
-                  <span class="text-xs opacity-70 line-clamp-2">
-                    {summary(flow.description)}
-                  </span>
-                {/if}
-                <span class="text-xs opacity-60">
-                  {flow.steps?.length ?? 0}
-                  {(flow.steps?.length ?? 0) === 1 ? "step" : "steps"}
-                </span>
-              </span>
-            </a>
-            <div class="dropdown dropdown-end self-center p-0">
-              <div
-                tabindex="0"
-                role="button"
-                class="btn btn-ghost btn-xs btn-square"
-                aria-label="More for {displayName(flow)}"
-                title="More"
-              >
-                <Icon icon={moreIcon} class="h-4 w-4" />
-              </div>
-              <ul
-                tabindex="-1"
-                class="dropdown-content menu menu-sm bg-base-100 border border-base-300 rounded-box z-20 w-40 p-1 shadow-(--shadow-overlay)"
-                data-testid="flow-menu"
-              >
-                <li>
-                  <button type="button" onclick={() => void copyLink(flow)}>
-                    Copy link
-                  </button>
-                </li>
-                {#if !readonly}
-                  <li>
-                    <button
-                      type="button"
-                      class="text-error"
-                      onclick={() => {
-                        closeMenu();
-                        deleting = flow;
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </li>
-                {/if}
-              </ul>
-            </div>
+              {#snippet badges()}
+                <Tag tone="quiet">{steps} {steps === 1 ? "step" : "steps"}</Tag>
+              {/snippet}
+              {#snippet actions()}
+                <div class="dropdown dropdown-end">
+                  <div
+                    tabindex="0"
+                    role="button"
+                    class="btn btn-ghost btn-xs btn-square"
+                    aria-label="More for {displayName(flow)}"
+                    title="More"
+                  >
+                    <Icon icon={moreIcon} class="h-4 w-4" />
+                  </div>
+                  <ul
+                    tabindex="-1"
+                    class="dropdown-content menu menu-sm z-20 w-40"
+                    data-testid="flow-menu"
+                  >
+                    <li>
+                      <button type="button" onclick={() => void copyLink(flow)}>
+                        Copy link
+                      </button>
+                    </li>
+                    {#if !readonly}
+                      <li>
+                        <button
+                          type="button"
+                          class="text-error"
+                          onclick={() => {
+                            closeMenu();
+                            deleting = flow;
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </li>
+                    {/if}
+                  </ul>
+                </div>
+              {/snippet}
+            </ListCard>
           </li>
         {/each}
       </ul>

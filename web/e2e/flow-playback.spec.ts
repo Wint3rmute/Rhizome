@@ -92,7 +92,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   const accent = highlightedEdges(page).locator('path[stroke="var(--accent)"]');
   await expect(accent).toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(accent).toHaveCSS("animation-name", "flow-pulse");
+  await expect(accent).toHaveCSS("animation-name", "flow-fade-in, flow-pulse");
   await page.emulateMedia({ reducedMotion: "reduce" });
 
   // Arrow keys step too, when focus is outside a text field.
@@ -129,7 +129,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(spotlights.first()).toHaveCSS(
     "animation-name",
-    "flow-spotlight",
+    "flow-fade-in, flow-spotlight",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await next.boundingBox()).toEqual(firstNext);

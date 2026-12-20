@@ -4,7 +4,7 @@
   // the same shape as DefinitionCard.
   import Tag from "../../../../../components/Tag.svelte";
   import type { ProtocolData } from "../../../../../modelView";
-  import InventoryCard from "./InventoryCard.svelte";
+  import ListCard from "../../../../../components/ListCard.svelte";
 
   let {
     protocol,
@@ -20,7 +20,7 @@
   } = $props();
 </script>
 
-<InventoryCard
+<ListCard
   title={protocol.label}
   subtitle={protocol.full_name}
   mono
@@ -37,4 +37,4 @@
       {portCount === 1 ? "port" : "ports"}
     </Tag>
   {/snippet}
-</InventoryCard>
+</ListCard>
