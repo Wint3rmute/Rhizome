@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: add a Show documentation popups toggle to the Flow list
+- **web**: give documentation and comment popups one look, opening after the pointer rests for 500ms
 - **web**: open a comment thread on hover and show the focused pin in the accent colour
 - **web**: apply a Flow step's zoom when the slider is let go
 - **web**: show comment threads and component docs on hover while playing a Flow
@@ -26,6 +28,7 @@
 
 ### Fix
 
+- **web**: move the camera once per Flow step and fade highlights in a second after it lands
 - **web**: frame each Flow step the same way whether you step forwards or backwards
 - **web**: stop Flow steps replaying their transition in a loop
 - **web**: end a Flow on a disabled Finished button instead of leaving it
