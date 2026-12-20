@@ -16,32 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: 0008.4 — Shared project undo history
-
-Proposal 0008 says Flow editing follows "the same undo and save behavior as
-editing views", and Flow edits must share one history with the model and
-layout edits. Today every page makes its own `TransactionManager`
-(`ModelingPage.svelte`'s `unifiedHistory` and `Inventory.svelte`'s
-`renameHistory`), so moving to another page loses the undo stack.
-
-- Keep one `TransactionManager` per open project, alive while the user moves
-  between Modeling, Inventory and Flows, and give every page that one.
-- Today's entries close over page state: Modeling's `snapshotDiagram()`
-  copies the open view's in-memory maps, and the history is cleared on every
-  view switch (`resetUndoHistory`). An entry that outlives its page must
-  restore files instead: record the text of each file it changed, before and
-  after, and have `undo`/`redo` write those files. A page that is open
-  re-reads a file when the history writes it (Modeling reloads the open view
-  if its file changed). Leave the layout-only `diagramHistory` (drag and
-  resize ticks) per view if moving it costs too much, and record that choice.
-- Ctrl+Z/Ctrl+Shift+Z undo and redo the most recent edit, whichever page it
-  came from. Undoing an edit made on another page may mean writing a file the
-  current page does not show, and that is fine.
-- Drop the history when the project closes, or when a pinned revision or
-  baseline opens (pinned pages are read-only).
-- e2e: rename an instance in Inventory, open Modeling, undo, and check that
-  the rename is reverted.
-
 # Task: 0008.5 — Keep Flows in step with renames and deletions
 
 Flow steps name three things:

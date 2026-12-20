@@ -58,11 +58,10 @@
   import { componentInSystem, systemIndexOfComponent } from "./componentTree";
   import { portRowState, togglePortVisibility } from "./portVisibility";
   import {
-    type FollowedRenames,
+    followedChanges,
     followRenames,
     renamedKey,
     renameOpenView,
-    unfollowRenames,
   } from "./renames";
   import { type DetailViewTarget, detailViewTarget } from "./navigation";
   import DiagramToolbar from "./DiagramToolbar.svelte";
@@ -104,10 +103,12 @@
     type DiagramLayout,
     emptyDiagramLayout,
     layoutFromSelection,
+    layoutToHcl,
     readDiagramLayoutFile,
     type StoredBox,
     type StoredConnection,
     VIEW_LAYOUT_DIR,
+    viewNameFromPath,
     viewPathFromName,
     viewPathTaken,
     writeDiagramLayoutFile,
@@ -124,7 +125,12 @@
     checkModelMutation,
   } from "../../../../../history/applyMutation";
   import type { ModelMutationOp } from "../../../../../history/applyMutation";
-  import { TransactionManager } from "../../../../../history/TransactionManager";
+  import {
+    fileTransaction,
+    projectHistory,
+    UNDO_HISTORY_LIMIT,
+    type FileChange,
+  } from "../../../../../history/projectHistory";
   import {
     createForceLayout,
     groupBySiblings,
@@ -1060,7 +1066,7 @@
     scheduleLayoutWrite.flush();
     // Undo points are snapshots of the diagram they were recorded on. Keeping
     // them across a switch would let Ctrl+Z paint view A's layout onto view B.
-    resetUndoHistory();
+    resetDiagramHistory();
     loadedDiagramPath = path;
     diagramLayoutLoaded = false;
     loadStartStamp = diagramEditStamp;
@@ -1146,18 +1152,7 @@
     // record an effect's dependencies — leaving this effect subscribed only to
     // `checked`/`savedLayout`'s own top-level references, never to writes
     // into them.
-    const snapshot: DiagramLayout = {
-      system: effectiveSystem,
-      checked: $state.snapshot(checked),
-      connections: $state.snapshot(savedConnections),
-      ports: $state.snapshot(portPositions),
-      visiblePorts: $state.snapshot(visiblePorts),
-      annotations: $state.snapshot(annotations),
-      // Carried, not owned: read back from the file this view was loaded from.
-      fullName: carriedMeta.fullName,
-      tags: carriedMeta.tags,
-      filter: carriedMeta.filter,
-    };
+    const snapshot = currentLayout();
     // Subscribe to the effective system so legacy migration ("" -> first
     // system) persists even before any canvas edit touches checked/etc.
     void effectiveSystem;
@@ -1173,6 +1168,53 @@
     }
     scheduleLayoutWrite(file, path, snapshot, effectiveSystem || "main");
   });
+
+  // The open view as the file holds it: detached from the reactive state.
+  function currentLayout(): DiagramLayout {
+    return {
+      system: effectiveSystem,
+      checked: $state.snapshot(checked),
+      connections: $state.snapshot(savedConnections),
+      ports: $state.snapshot(portPositions),
+      visiblePorts: $state.snapshot(visiblePorts),
+      annotations: $state.snapshot(annotations),
+      // Carried, not owned: read back from the file this view was loaded from.
+      fullName: carriedMeta.fullName,
+      tags: carriedMeta.tags,
+      filter: carriedMeta.filter,
+    };
+  }
+
+  // Shows `layout`, read from the open view's file, on the canvas.
+  function applyLayoutFile(layout: DiagramLayout): void {
+    checked = layout.checked;
+    savedLayout = { ...layout.checked };
+    savedConnections = layout.connections ?? {};
+    portPositions = layout.ports ?? {};
+    visiblePorts = layout.visiblePorts ?? {};
+    annotations = layout.annotations ?? [];
+    carriedMeta = {
+      fullName: layout.fullName,
+      tags: layout.tags,
+      filter: layout.filter,
+    };
+    selectedSystem = layout.system ?? "";
+    diagramLayoutLoaded = true;
+  }
+
+  // The text the open view's file holds (or is about to hold), or null when
+  // no view is open and loaded.
+  function currentViewText(): string | null {
+    const path = fullDiagramPath;
+    if (path === null || !diagramLayoutLoaded || loadedDiagramPath !== path) {
+      return null;
+    }
+    return layoutToHcl(
+      currentLayout(),
+      viewNameFromPath(path),
+      effectiveSystem || "main",
+    );
+  }
 
   function reportDiagramError(error: unknown): void {
     toastState.show(
@@ -1706,39 +1748,39 @@
     filter?: ViewFilterDefinition | undefined;
   };
 
-  // How many undo steps (and, independently, redo steps) are kept.
-  const UNDO_HISTORY_LIMIT = 100;
+  // Layout-only gestures (drag/resize ticks) keep a per-view stack of
+  // in-memory snapshots, `diagramHistory`: they are too frequent to write a
+  // file each, and an entry here only makes sense for the view it was recorded
+  // on, so it is dropped on a view switch. Everything else (model edits and
+  // the layout placed with them) goes on the project's shared history, which
+  // survives view switches and page changes; its entries restore files.
+  // Both stacks number their entries from the shared history, so interleaved
+  // undo (drag after create) reverts in true last-first order.
   const diagramHistory = createHistoryStack<DiagramSnapshot>();
-
-  // Unified model+layout history. Each entry covers one `applyModelMutation`
-  // HCL write *and* its canvas placement, so Ctrl+Z undoes both. Layout-only
-  // gestures (drag/resize) stay on `diagramHistory` — the migration source.
-  // Both stacks share one monotonic sequence so interleaved undo (drag after
-  // create) reverts in true last-first order instead of preferring one stack.
-  // There is no second TypeScript model on this path; all model writes go through
-  // `applyModelMutation` inside the transaction.
-  const unifiedHistory = new TransactionManager(UNDO_HISTORY_LIMIT);
-  let historySeq = 0;
+  const history = $derived(projectHistory(projectId ?? ""));
   const diagramUndoSeqs: number[] = [];
   const diagramRedoSeqs: number[] = [];
-  const unifiedUndoSeqs: number[] = [];
-  const unifiedRedoSeqs: number[] = [];
 
   function top(values: number[]): number | undefined {
     return values[values.length - 1];
   }
 
-  // Forgets every undo and redo entry. Called when the selected diagram
+  // Forgets the layout-only entries. Called when the selected diagram
   // changes, since those entries only make sense for the diagram they were
   // recorded on.
-  function resetUndoHistory(): void {
+  function resetDiagramHistory(): void {
     diagramHistory.undoStack.length = 0;
     diagramHistory.redoStack.length = 0;
     diagramUndoSeqs.length = 0;
     diagramRedoSeqs.length = 0;
-    unifiedHistory.clear();
-    unifiedUndoSeqs.length = 0;
-    unifiedRedoSeqs.length = 0;
+  }
+
+  // Forgets every undo and redo entry, the project's shared ones included.
+  // For when the files may no longer match what the entries recorded (a lost
+  // lock, another tab's write).
+  function resetUndoHistory(): void {
+    resetDiagramHistory();
+    history.clear();
   }
 
   function snapshotDiagram(): DiagramSnapshot {
@@ -1791,38 +1833,45 @@
   // is one undo step, not one per mousemove event (see call sites).
   function recordUndoPoint() {
     pushHistory(diagramHistory, snapshotDiagram(), UNDO_HISTORY_LIMIT);
-    diagramUndoSeqs.push(++historySeq);
+    diagramUndoSeqs.push(history.nextSeq());
     while (diagramUndoSeqs.length > UNDO_HISTORY_LIMIT) {
       diagramUndoSeqs.shift();
     }
     diagramRedoSeqs.length = 0;
   }
 
+  // Reads what the shared history just wrote back into the page: the model,
+  // and the open view's layout file (the history may have restored it, or the
+  // file of another view, which this page does not show).
+  async function reloadAfterHistory(): Promise<void> {
+    // A pending write was composed against the state the step just replaced.
+    scheduleLayoutWrite.cancel();
+    await projectModel.reload();
+    const path = fullDiagramPath;
+    if (path !== null) {
+      const layout = await readDiagramLayoutFile(fs, path).catch(() => null);
+      if (layout !== null && fullDiagramPath === path) applyLayoutFile(layout);
+    }
+    presentMode = "nodes";
+    clearSelection();
+    selectedConnection = null;
+    noteDiagramEdited();
+  }
+
   async function undoUnifiedEntry(): Promise<boolean> {
-    if (!unifiedHistory.canUndo) return false;
+    if (!history.canUndo) return false;
     let undone: boolean;
     try {
-      undone = await unifiedHistory.undo();
+      undone = await history.undo();
     } catch (error) {
       if (!isLockRefusal(error)) throw error;
       await handleModelingLockLost();
       return false;
     }
-    if (undone) {
-      const seq = unifiedUndoSeqs.pop();
-      if (seq !== undefined) {
-        unifiedRedoSeqs.push(seq);
-        while (unifiedRedoSeqs.length > UNDO_HISTORY_LIMIT) {
-          unifiedRedoSeqs.shift();
-        }
-      }
-      await projectModel.reload();
-      presentMode = "nodes";
-      flashActivity("Undo");
-      return true;
-    }
-    unifiedUndoSeqs.pop();
-    return false;
+    if (!undone) return false;
+    await reloadAfterHistory();
+    flashActivity("Undo");
+    return true;
   }
 
   function undoDiagramEntry(): boolean {
@@ -1848,21 +1897,19 @@
   }
 
   async function redoUnifiedEntry(): Promise<boolean> {
-    if (!unifiedHistory.canRedo) return false;
-    if (await unifiedHistory.redo()) {
-      const seq = unifiedRedoSeqs.pop();
-      if (seq !== undefined) {
-        unifiedUndoSeqs.push(seq);
-        while (unifiedUndoSeqs.length > UNDO_HISTORY_LIMIT) {
-          unifiedUndoSeqs.shift();
-        }
-      }
-      await projectModel.reload();
-      presentMode = "nodes";
-      flashActivity("Redo");
-      return true;
+    if (!history.canRedo) return false;
+    let redone: boolean;
+    try {
+      redone = await history.redo();
+    } catch (error) {
+      if (!isLockRefusal(error)) throw error;
+      await handleModelingLockLost();
+      return false;
     }
-    return false;
+    if (!redone) return false;
+    await reloadAfterHistory();
+    flashActivity("Redo");
+    return true;
   }
 
   function redoDiagramEntry(): boolean {
@@ -1897,7 +1944,7 @@
   }
 
   async function undoOnce(): Promise<boolean> {
-    const unifiedTop = top(unifiedUndoSeqs);
+    const unifiedTop = history.undoSeq;
     const diagramTop = top(diagramUndoSeqs);
     if (
       unifiedTop !== undefined &&
@@ -1917,7 +1964,7 @@
   }
 
   async function redoOnce(): Promise<boolean> {
-    const unifiedTop = top(unifiedRedoSeqs);
+    const unifiedTop = history.redoSeq;
     const diagramTop = top(diagramRedoSeqs);
     if (
       unifiedTop !== undefined &&
@@ -1950,26 +1997,30 @@
       );
       return false;
     }
-    const diagramBefore = snapshotDiagram();
+    const viewPath = fullDiagramPath;
     const { path: targetPath, content: systemBefore } = await readMainContent();
-    // What a rename changed outside the model file (other view files, the
-    // doc), so the undo puts it back too. Refilled by every do (redo
-    // included).
-    let followed: FollowedRenames | undefined;
-    const tx = {
+    const viewBefore = currentViewText();
+    const tx = fileTransaction({
       label,
-      do: async (): Promise<boolean> => {
-        followed = undefined;
+      fs,
+      run: async (): Promise<FileChange[] | null> => {
         const cur = await readMainContent();
         const result = await applyModelMutation(fs, cur.path, cur.content, op);
         if (result.locked) {
           await handleModelingLockLost();
-          return false;
+          return null;
         }
         if (!result.applied) {
           showRefusal(result.refusal);
-          return false;
+          return null;
         }
+        const changes: FileChange[] = [
+          {
+            path: targetPath,
+            before: systemBefore,
+            after: await fs.readFile(targetPath).catch(() => null),
+          },
+        ];
         await projectModel.reload();
         if (result.renames !== undefined) {
           // The open view follows in memory (its save effect writes it);
@@ -2013,7 +2064,8 @@
               selectedKeys.add(next);
           }
           try {
-            followed = await followRenames(fs, renames, fullDiagramPath);
+            const followed = await followRenames(fs, renames, fullDiagramPath);
+            changes.push(...(await followedChanges(fs, followed)));
           } catch (error) {
             if (!isLockRefusal(error)) throw error;
             await handleModelingLockLost();
@@ -2021,31 +2073,21 @@
         }
         layoutApply?.(result.path);
         noteDiagramEdited();
-        return true;
-      },
-      undo: async (): Promise<void> => {
-        try {
-          await fs.writeFile(targetPath, systemBefore);
-          if (followed !== undefined) await unfollowRenames(fs, followed);
-        } catch (error) {
-          if (!isLockRefusal(error)) throw error;
-          await handleModelingLockLost();
-          return;
+        // The open view's file is written by the save effect a tick later;
+        // record the text it will hold, so undo and redo restore the view
+        // from the entry alone.
+        const viewAfter = currentViewText();
+        if (viewPath !== null && viewBefore !== null && viewAfter !== null) {
+          changes.push({
+            path: viewPath,
+            before: viewBefore,
+            after: viewAfter,
+          });
         }
-        await projectModel.reload();
-        applyDiagramSnapshot(diagramBefore);
-        noteDiagramEdited();
+        return changes;
       },
-    };
-    const applied = await unifiedHistory.execute(tx);
-    if (applied) {
-      unifiedUndoSeqs.push(++historySeq);
-      while (unifiedUndoSeqs.length > UNDO_HISTORY_LIMIT) {
-        unifiedUndoSeqs.shift();
-      }
-      unifiedRedoSeqs.length = 0;
-    }
-    return applied;
+    });
+    return history.execute(tx);
   }
 
   // Handles the diagram keyboard shortcuts. Scoped to this page (via the
@@ -4807,19 +4849,7 @@
     // and fades added/removed ones, so this is the same transition path as
     // every other scene change. Reduced-motion users still cut (see advance).
     presentMode = "nodes";
-    checked = layout.checked;
-    savedLayout = { ...layout.checked };
-    savedConnections = layout.connections ?? {};
-    portPositions = layout.ports ?? {};
-    visiblePorts = layout.visiblePorts ?? {};
-    annotations = layout.annotations ?? [];
-    carriedMeta = {
-      fullName: layout.fullName,
-      tags: layout.tags,
-      filter: layout.filter,
-    };
-    selectedSystem = layout.system ?? "";
-    diagramLayoutLoaded = true;
+    applyLayoutFile(layout);
     // Stored undo steps name the pre-remote model; keeping them would let
     // Ctrl+Z paint the old diagram over the new one.
     resetUndoHistory();

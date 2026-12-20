@@ -13,6 +13,7 @@ import {
   apply_renames_to_views,
   type RenameEffect,
 } from "../../../../../rhizome_wasm_wrapper";
+import type { FileChange } from "../../../../../history/projectHistory";
 import { type ProjectFs, VfsError } from "../../../../../vfs/fs";
 import type { PortSpot } from "./geometry";
 import {
@@ -301,4 +302,43 @@ async function moveDoc(
     }
     throw error;
   }
+}
+
+/** What a rename's history entry says it did, for the page that undoes or
+ * redoes it (Inventory reopens the entity under the matching label). */
+export interface RenameInfo {
+  kind: "rename";
+  from: string;
+  to: string;
+  /** What was renamed: a component/system label, or a protocol. */
+  entity: "label" | "protocol";
+}
+
+export function isRenameInfo(info: unknown): info is RenameInfo {
+  return (
+    typeof info === "object" &&
+    info !== null &&
+    (info as { kind?: unknown }).kind === "rename"
+  );
+}
+
+/**
+ * The file changes `followed` made, for a history entry (call it right after
+ * `followRenames`): each rewritten view with its previous and current text,
+ * and each moved doc as a removal at the old path plus a creation at the new.
+ */
+export async function followedChanges(
+  fs: ProjectFs,
+  followed: FollowedRenames,
+): Promise<FileChange[]> {
+  const changes: FileChange[] = [];
+  for (const [path, before] of followed.views) {
+    changes.push({ path, before, after: await fs.readFile(path) });
+  }
+  for (const { from, to } of followed.docs) {
+    const text = await fs.readFile(to);
+    changes.push({ path: to, before: null, after: text });
+    changes.push({ path: from, before: text, after: null });
+  }
+  return changes;
 }

@@ -1,0 +1,54 @@
+import { expect, type Page, test } from "./fixtures";
+import {
+  createNewProject,
+  replaceModel,
+  seedView,
+  storedFiles,
+} from "./helpers";
+
+// One undo history per open project: an edit made on one page is undone from
+// another, because moving between pages keeps the stack.
+const MODEL = `component "box" {
+  leaf = true
+  port "x" {}
+}
+
+system "home" {
+  instance "solo" { source = "box" }
+}
+`;
+
+async function mainFile(page: Page): Promise<string> {
+  const files = await storedFiles(page);
+  const entry = Object.entries(files).find(([path]) =>
+    path.endsWith("main.hcl"),
+  );
+  return entry?.[1] ?? "";
+}
+
+test("an Inventory rename is undone from Modeling", async ({ page }) => {
+  const id = await createNewProject(page, "E2E shared undo");
+  await replaceModel(page, MODEL);
+  await seedView(page, id, "main.hcl", 'view "main" {\n  system = "home"\n}\n');
+
+  await page.goto(`/projects/${id}/inventory/box`);
+  const name = page.getByLabel("Definition name");
+  await expect(name).toHaveValue("box");
+  await name.fill("cube");
+  await name.press("Enter");
+  await page.getByTestId("rename-confirm").click();
+  await expect(name).toHaveValue("cube");
+  await expect.poll(() => mainFile(page)).toContain('component "cube"');
+
+  // Client-side navigation: a reload would drop the in-memory history.
+  await page.getByRole("link", { name: "Modeling" }).first().click();
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+
+  await page.getByTestId("diagram-canvas").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => mainFile(page)).toBe(MODEL);
+
+  // Redo, from the page that did not make the edit, writes it again.
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(() => mainFile(page)).toContain('component "cube"');
+});

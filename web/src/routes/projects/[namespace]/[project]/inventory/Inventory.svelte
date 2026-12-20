@@ -24,7 +24,12 @@
     applyModelMutation,
     type ModelMutationOp,
   } from "../../../../../history/applyMutation";
-  import { TransactionManager } from "../../../../../history/TransactionManager";
+  import {
+    fileTransaction,
+    projectHistory,
+    readFileOrNull,
+    type FileChange,
+  } from "../../../../../history/projectHistory";
   import type {
     ComponentPatch,
     ProtocolPatch,
@@ -62,9 +67,10 @@
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
   import {
-    type FollowedRenames,
+    followedChanges,
+    isRenameInfo,
+    type RenameInfo,
     followRenames,
-    unfollowRenames,
   } from "../modeling/renames";
   import CreateProtocolModal from "./CreateProtocolModal.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
@@ -130,27 +136,37 @@
   // `rename_protocol` model op plus the view-file rewrites and the docs-file
   // move it caused, as a single step.
   // Other Inventory edits stay single already-guarded ops with no history.
-  const renameHistory = new TransactionManager(100);
+  // The history is the project's, shared with every other page: it may step
+  // back an edit made in Modeling, which only rewrites files. The model is
+  // reloaded afterwards, and a rename reopens the entity under the label the
+  // step leaves it with.
+  const history = $derived(projectHistory(projectId ?? ""));
 
-  async function undoRename(): Promise<void> {
-    if (!renameHistory.canUndo) return;
+  async function stepHistory(direction: "undo" | "redo"): Promise<void> {
+    const entry =
+      direction === "undo" ? history.peekUndo() : history.peekRedo();
+    if (entry === undefined) return;
     try {
-      await renameHistory.undo();
+      const stepped =
+        direction === "undo" ? await history.undo() : await history.redo();
+      if (!stepped) return;
     } catch (error) {
       if (!isLockRefusal(error)) throw error;
+      history.clear();
       await handleInventoryLockLost();
+      return;
+    }
+    await projectModel.reload();
+    const info = entry.info;
+    if (isRenameInfo(info)) {
+      const label = direction === "undo" ? info.from : info.to;
+      if (info.entity === "protocol") selectProtocol(label);
+      else selectLabel(label);
     }
   }
 
-  async function redoRename(): Promise<void> {
-    if (!renameHistory.canRedo) return;
-    try {
-      await renameHistory.redo();
-    } catch (error) {
-      if (!isLockRefusal(error)) throw error;
-      await handleInventoryLockLost();
-    }
-  }
+  const undoRename = (): Promise<void> => stepHistory("undo");
+  const redoRename = (): Promise<void> => stepHistory("redo");
 
   // Ctrl/Cmd+Z / Y (registry: inventory.undo / inventory.redo). Typing in
   // a field keeps its own undo (text); history undo fires only from the
@@ -902,59 +918,55 @@
     if (!id) return;
     const fs = openProjectFs(projectStore, id);
     const targetPath = PROJECT_MARKER;
-    const readMain = (): Promise<string> =>
-      fs.readFile(targetPath).catch(() => "");
-    const systemBefore = await readMain();
-    let followed: FollowedRenames | undefined;
+    const readMain = async (): Promise<string> =>
+      (await readFileOrNull(fs, targetPath)) ?? "";
 
-    const tx = {
+    const tx = fileTransaction({
       label: `rename ${from}`,
-      do: async (): Promise<boolean> => {
-        followed = undefined;
-        const content = await readMain();
-        const result = await applyModelMutation(fs, targetPath, content, op);
+      fs,
+      info: {
+        kind: "rename",
+        from,
+        to,
+        entity: select === selectProtocol ? "protocol" : "label",
+      } satisfies RenameInfo,
+      run: async (): Promise<FileChange[] | null> => {
+        const before = await readMain();
+        const result = await applyModelMutation(fs, targetPath, before, op);
         if (result.locked) {
           await handleInventoryLockLost();
-          return false;
+          return null;
         }
         if (!result.applied) {
           toastState.show(
             `Change refused: ${result.refusal ?? "the model would become invalid"}`,
             "error",
           );
-          return false;
+          return null;
         }
+        const changes: FileChange[] = [
+          { path: targetPath, before, after: await readMain() },
+        ];
         await projectModel.reload();
         try {
-          followed = await followRenames(fs, result.renames ?? [], null);
+          // There is no open editable view on this page (the preview is
+          // read-only), so every view file is rewritten.
+          const followed = await followRenames(fs, result.renames ?? [], null);
+          changes.push(...(await followedChanges(fs, followed)));
         } catch (error) {
           if (!isLockRefusal(error)) throw error;
           await handleInventoryLockLost();
-          return false;
+          return null;
         }
         // Views and docs changed after the model reload above: reload again
         // so the bound views and the description follow.
-        if (followed.views.size > 0 || followed.docs.length > 0) {
-          await projectModel.reload();
-        }
+        if (changes.length > 1) await projectModel.reload();
         select(to);
-        return true;
+        return changes;
       },
-      undo: async (): Promise<void> => {
-        try {
-          await fs.writeFile(targetPath, systemBefore);
-          if (followed !== undefined) await unfollowRenames(fs, followed);
-        } catch (error) {
-          if (!isLockRefusal(error)) throw error;
-          await handleInventoryLockLost();
-          return;
-        }
-        await projectModel.reload();
-        select(from);
-      },
-    };
+    });
 
-    await renameHistory.execute(tx);
+    await history.execute(tx);
   }
 
   // ── Protocols ──────────────────────────────────────────────────────────────

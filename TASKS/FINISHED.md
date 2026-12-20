@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — 0008.4 Shared project undo history
+
+- **One history per project (`history/projectHistory.ts`):** Modeling and Inventory take the same `TransactionManager` from `projectHistory(projectId)`. It survives moving between pages and is dropped when the project closes or a pinned revision or baseline opens. Ctrl+Z / Ctrl+Shift+Z step back the latest edit whichever page made it.
+- **Entries restore files:** a `fileTransaction` records the before and after text of each file it changed (the model, the open view, other views and moved docs from a rename), so undo and redo write files and need nothing from the page that made the edit. After a step the page reloads the model, and Modeling re-reads its open view file; Inventory reopens a renamed entity under the matching label.
+- **Kept per view:** the layout-only `diagramHistory` (drag and resize ticks) stays in Modeling and is dropped on a view switch, because its entries are in-memory snapshots of one view and moving them onto files would write a file per tick. Both stacks take ordering numbers from the shared history, so undo stays last-first across them. Consequence: after a view switch, undoing an earlier model edit restores that view's file as it was before the edit, including drags made after it.
+- **Not wired yet:** Flows has no editing, so it has no undo handler; the 0008.6 editor takes the history from `projectHistory` too.
+- **Tests:** Vitest for the registry, file entries and ordering; e2e renames a definition in Inventory, opens Modeling, undoes it and redoes it.
+
 ## Task — Replace Explore with Flows (proposal 0008, step 5)
 
 - **Navbar and palette:** Flows takes Explore's slot ("Go to Flows"); the guided tour drops its Explore stops.
