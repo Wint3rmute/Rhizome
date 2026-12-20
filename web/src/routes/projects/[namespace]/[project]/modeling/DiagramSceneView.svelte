@@ -12,7 +12,7 @@
   // states, and hover/navigation callbacks.
   import { untrack, type Snippet } from "svelte";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
-  import { fitCamera, fitFocus, openRegion, sceneBounds } from "./blend";
+  import { type Camera, fitCamera, fitFocus, sceneBounds } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import {
     cinematicCoverRect,
@@ -91,21 +91,30 @@
 
   /** Whether `box` lies wholly inside what the camera shows. */
   function inSight(box: Box): boolean {
-    const { zoom } = stage.camera;
-    const open = openRegion(
-      { width: viewportWidth, height: viewportHeight },
-      covered,
-      box,
-    );
-    const x = stage.camera.x + open.left / zoom;
-    const y = stage.camera.y + open.top / zoom;
-    const width = open.width / zoom;
-    const height = open.height / zoom;
+    // `box` on screen: inside the viewport and clear of the covering panel.
+    const { x, y, zoom } = stage.camera;
+    const left = (box.x - x) * zoom;
+    const top = (box.y - y) * zoom;
+    const right = left + box.width * zoom;
+    const bottom = top + box.height * zoom;
+    const onScreen =
+      left >= 0 &&
+      top >= 0 &&
+      right <= viewportWidth &&
+      bottom <= viewportHeight;
+    const underPanel =
+      covered !== undefined && left < covered.width && top < covered.height;
+    return onScreen && !underPanel;
+  }
+
+  /** Whether the camera already shows (about) what `next` would. */
+  function sameCamera(next: Camera | null): boolean {
+    if (!next) return true;
+    const { x, y, zoom } = stage.camera;
     return (
-      box.x >= x &&
-      box.y >= y &&
-      box.x + box.width <= x + width &&
-      box.y + box.height <= y + height
+      Math.abs(next.zoom - zoom) < 1e-3 * zoom &&
+      Math.abs(next.x - x) * zoom < 1 &&
+      Math.abs(next.y - y) * zoom < 1
     );
   }
 
@@ -186,7 +195,8 @@
         !switching &&
         presentedKey !== null &&
         bounds !== null &&
-        !inSight(bounds);
+        !inSight(bounds) &&
+        !sameCamera(fit);
       stage.show(scene, fit, {
         viewKey,
         // A reframe within one view glides there too, rather than jumping.
