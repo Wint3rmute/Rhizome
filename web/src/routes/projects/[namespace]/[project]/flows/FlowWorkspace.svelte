@@ -1096,6 +1096,21 @@
       flow-pulse 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
         infinite;
   }
+  /* A highlighted connection's label: its accent outline arrives with the
+     route's colour, but doesn't pulse. */
+  .flow-stage
+    :global(
+      [data-testid="diagram-connection-label"] rect[stroke="var(--accent)"]
+    ) {
+    animation: flow-route-in 500ms ease-out var(--flow-reveal-delay) backwards;
+  }
+  .flow-stage.revealing
+    :global(
+      [data-testid="diagram-connection-label"] rect[stroke="var(--accent)"]
+    ) {
+    animation: none;
+    stroke: var(--line-strong);
+  }
   .flow-stage.revealing :global(.diagram-spotlight) {
     animation: none;
     opacity: 0;
