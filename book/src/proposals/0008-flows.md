@@ -56,8 +56,7 @@ view there and coming back shows the new diagram in every step that uses it.
 
 Removing **Explore** is an intentional part of this proposal, as shown in the
 UI sketch. The Explore navbar entry, command-palette command and workspace are
-removed; **Flows** takes the navbar slot. The old route remains only as a
-compatibility redirect.
+removed; **Flows** takes the navbar slot.
 
 Modeling remains the workspace for freely opening, panning and zooming views.
 Its read-only mode takes over Explore's diagram browsing, documentation cards,
@@ -65,11 +64,8 @@ detail-view navigation, cinematic controls, embed action and view threads.
 Inventory remains the full component-documentation browser. Flow playback does
 not duplicate these capabilities.
 
-Existing `/projects/<namespace>/<project>/explore?diagram=<view>` links redirect
-to `/projects/<namespace>/<project>/modeling/<view>`. The redirect preserves
-`revision`, `baseline` and `thread` query parameters; an unknown or deleted view
-uses Modeling's normal fallback. Embed and Inventory links are unaffected. This
-supersedes the Explore-specific history and thread behavior described in 0007.
+Old Explore links are not redirected. Embed and Inventory links are unaffected.
+This supersedes the Explore-specific history and thread behavior described in 0007.
 
 ### Project files
 
@@ -327,6 +323,6 @@ existing embed and Inventory links remain valid.
    the saved views stay byte-for-byte unchanged.
 4. Add authoring, selection, preview and rename handling. Test creating a
    Flow, reordering steps, undoing an edit and reopening the saved project.
-5. Remove Explore and redirect its links. Move any read-only capabilities not
+5. Remove Explore. Move any read-only capabilities not
    already available in Modeling, and test diagram, revision, baseline and
    thread links.

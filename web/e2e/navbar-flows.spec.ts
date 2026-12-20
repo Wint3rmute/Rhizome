@@ -1,18 +1,10 @@
 import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
-// Explore was removed (proposal 0008): its links open the same view in
-// Modeling, and Flows takes its place in the navbar.
-test("an old Explore link opens the view in Modeling", async ({ page }) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E explore redirect",
-  );
-  await page.goto(`/projects/${id}/explore?diagram=flight-controller.hcl`);
-  await expect(page).toHaveURL(
-    new RegExp(`/projects/${id}/modeling/flight-controller\\.hcl$`),
-  );
+// Explore was removed (proposal 0008): Flows takes its place in the navbar.
+test("Flows takes Explore's place in the navbar", async ({ page }) => {
+  const id = await createFromExample(page, /Quadcopter Drone/, "E2E navbar");
+  await page.goto(`/projects/${id}/modeling/flight-controller.hcl`);
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
 
   const nav = page.locator('header[data-tour="navbar"]');
