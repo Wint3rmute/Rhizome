@@ -16,46 +16,10 @@ How to work on this file:
 
 ---
 
-# Task: 0008.5 — Keep Flows in step with renames and deletions
-
-Flow steps name three things:
-- a view, by label (`view = "quadcopter"`);
-- instances, by key (`system/a/b`);
-- connections, by `scope/label`.
-
-Today a rename in Modeling or Inventory goes through `followRenames`
-(`modeling/renames.ts`). It rewrites every `views/*.hcl` and doc file with
-`apply_renames_to_views` (rhizome-core `mutation/rename.rs`), and keeps the old
-text so `unfollowRenames` can put it back on undo. `flows/*.hcl` is not part
-of that loop, so after a rename a step's highlight shows up as missing in the
-player. Renaming or deleting a view in Modeling's diagram list breaks
-`view =` the same way.
-
-- In rhizome-core, add `apply_renames_to_flows(hcl, renames)` next to
-  `apply_renames_to_views`, and expose it through WASM. It applies the same
-  `RenameEffect`s to step `instances` and `connections`, and returns `None`
-  when nothing changed. Unit-test instance, reparent and connection renames,
-  plus a Flow file with comments.
-- Have `followRenames`/`unfollowRenames` cover `flows/*.hcl` too, so one undo
-  reverts the model, the views and the Flows together.
-- Renaming a view rewrites `view =` in every step that names it, in the same
-  undoable edit.
-- Before deleting a view, the confirmation dialog lists the Flows and steps
-  that use it (Flow name, step title). The delete stays allowed. The player
-  already shows those steps with a placeholder.
-- Deleting an instance or connection (Modeling, Inventory, MCP) lists the
-  steps that highlight it in the same way. The delete leaves the reference in
-  the Flow file, so the step shows it as missing and the editor can remove it.
-  One shared helper finds the steps that use a view, instance or connection,
-  for both dialogs.
-- e2e: rename `drone-control` and the `quadcopter` view in the drone example,
-  play `mission-signal-check` with no missing targets, undo, and check that
-  the Flow file is byte-for-byte what it was.
-
 # Task: 0008.6 — Flow editor
 
 Follow "Creating a Flow" in `book/src/proposals/0008-flows.md`. Needs 0008.4
-and 0008.5.
+and 0008.5 (both done).
 
 Routes:
 - `flows`: the list (exists). Add **New Flow** (name plus first view; with no

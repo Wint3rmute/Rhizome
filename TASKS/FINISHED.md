@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — 0008.5 Keep Flows in step with renames and deletions
+
+- **rhizome-core (`flow_refs.rs`):** `rewrite_flow_refs` rewrites the names Flow steps hold in place with `hcl-edit`, so comments and layout survive and only the changed strings move. `apply_renames_to_flows` (next to `apply_renames_to_views`) follows `node` effects for highlighted instances and a new `connection_path` effect (`scope/label` before and after, one per copy) for highlighted connections. `rename_view_in_flows` follows a view rename. `flow_steps_using` is the one helper for every delete dialog (targets: view, component/system subtree, connection), and `removed_flow_targets` compares two models for the MCP.
+- **Reparent:** `reparent_instance` now reports `node` and `connection_path` effects for the moved subtree, so views and Flows follow a move as they follow a rename. Only the copy the op names is followed when the move is inside a shared definition.
+- **Web:** `followRenames`/`unfollowRenames`/`followedChanges` cover `flows/*.hcl`, so one undo reverts the model, the views and the Flows. Renaming a view file in Modeling is now one undoable entry: the file moves, its `view` label follows the new file name (the extension is kept), and every step that opens it follows; undo and redo move the open view with the file. Modeling reloads the project after a followed rename so the Flows page reads the new text.
+- **Deletes list the steps they leave:** the view delete confirm (file or folder), the component delete confirm and the Delete connection dialog list "Flow: step". The reference stays in the Flow file; the player shows it as missing. The MCP `delete_*` tools answer `flowSteps`. Inventory only deletes systems and definitions, which are already blocked while views or instances use them, so it shows no list.
+- **Server:** `renamed_files` (was `renamed_views`) follows renames into Flow files in folder and database mode.
+- **Tests:** core unit tests (instance, system, connection and reparent renames over a commented Flow, targets, removed targets); MCP tests for a rename and a delete; Vitest for `flowRefs.ts`, view relabeling and Flow following; e2e renames `drone-control` and the `quadcopter` view, plays `mission-signal-check` with nothing missing, undoes both and checks the Flow file byte for byte, plus the delete dialogs.
+
 ## Task — Thorough architectural review of the threads/comments system
 
 - **Report:** read the thread and inbox routes, store, migration and web code; findings and a suggested order were handed to the project (`/mnt/project-files/threads-review/report.md`).
