@@ -21,6 +21,7 @@
 
 ### Fix
 
+- **web**: stop Flow steps replaying their transition in a loop
 - **web**: end a Flow on a disabled Finished button instead of leaving it
 - **web**: glide the camera between Flow steps on the same view
 - **web**: show a Flow step's whole view when it fits nearly as large
