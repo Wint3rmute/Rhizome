@@ -21,6 +21,7 @@
 
 ### Fix
 
+- **web**: glide the camera between Flow steps on the same view
 - **web**: show a Flow step's whole view when it fits nearly as large
 - **web**: frame a Flow step's highlights larger, beside or below the step card
 - **threads**: stop comments from loading images and other remote media
