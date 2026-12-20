@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: make F always zoom to fill by removing the cycle font shortcut
+- **web**: animate Zoom to fill with the view transition
 - **web**: remove the Admin area page, the sidebar already links to its pages
 - **web**: move History and Threads to the navbar and project actions to Settings
 - **web**: pulse a Flow step's highlights and dock its controls top-left
@@ -14,6 +16,7 @@
 
 ### Fix
 
+- **web**: move the camera straight to the fitted view when zooming to fill
 - **web**: give every sidebar page the same content width
 - **web**: quieter projects page with muted tips and lighter secondary actions
 - **web**: style the projects page like the other sidebar pages
