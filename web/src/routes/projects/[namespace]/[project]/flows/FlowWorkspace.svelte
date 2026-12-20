@@ -217,11 +217,6 @@
 
   let isLast = $derived(index !== undefined && index === steps.length - 1);
 
-  function next(): void {
-    if (isLast && !editing) onExit();
-    else go(1);
-  }
-
   let allStepsOpen = $state(false);
 
   // The step card floats over the canvas's top-left corner: the camera
@@ -622,11 +617,11 @@
           <button
             type="button"
             class="btn btn-sm btn-primary"
-            disabled={editing && isLast}
-            onclick={next}
+            disabled={isLast}
+            onclick={() => go(1)}
             aria-keyshortcuts="ArrowRight"
           >
-            {isLast && !editing ? "Finish" : "Next"}
+            {isLast && !editing ? "Finished" : "Next"}
           </button>
           {#if !editing}
             <div class="dropdown" class:dropdown-open={allStepsOpen}>
