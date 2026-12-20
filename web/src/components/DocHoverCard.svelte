@@ -13,6 +13,7 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import { HOVER_REST_MS } from "./hoverRest";
+  import { HAIRLINE } from "../routes/projects/[namespace]/[project]/modeling/primitives/stroke";
 
   export interface HoverDoc {
     fullName: string;
@@ -24,12 +25,16 @@
     doc,
     at,
     container,
+    zoom = 1,
   }: {
     doc: HoverDoc | null;
     /** The cursor, relative to the positioned container. */
     at: { x: number; y: number } | null;
     /** The container's size in pixels. */
     container: { w: number; h: number };
+    /** The diagram camera's zoom (screen pixels per diagram unit), so the
+     * line to the cursor is a diagram hairline, as on a comment's popup. */
+    zoom?: number;
   } = $props();
 
   // The doc on screen: set once the pointer rests, kept while it moves
@@ -90,7 +95,8 @@
     <div
       class="doc-joint"
       class:above={placement.above}
-      style="left: {placement.joint}px; height: {GAP}px;"
+      style="left: {placement.joint}px; height: {GAP}px; width: {HAIRLINE *
+        zoom}px;"
     ></div>
     <section
       class="popup doc-popup"
@@ -117,7 +123,6 @@
   .doc-joint {
     position: absolute;
     bottom: 100%;
-    width: 1px;
     transform: translateX(-50%);
     background: var(--line-strong);
   }
