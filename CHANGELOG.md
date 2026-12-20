@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: fade a Flow step's highlights in 500ms after the camera lands
+- **web**: join the documentation popup to the cursor with a line, like a comment's popup
 - **web**: add a Show documentation popups toggle to the Flow list
 - **web**: give documentation and comment popups one look, opening after the pointer rests for 500ms
 - **web**: open a comment thread on hover and show the focused pin in the accent colour
