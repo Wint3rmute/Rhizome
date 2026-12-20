@@ -9,7 +9,13 @@
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Modal from "../../../../../components/Modal.svelte";
   import PanelSection from "../../../../../components/PanelSection.svelte";
-  import type { HighlightCandidate, HighlightKind } from "./flowEdit";
+  import {
+    clampStepZoom,
+    STEP_ZOOM_MAX,
+    STEP_ZOOM_MIN,
+    type HighlightCandidate,
+    type HighlightKind,
+  } from "./flowEdit";
   import {
     isTargetShown,
     missingReason,
@@ -26,6 +32,8 @@
     onToggle,
     onClear,
     onView,
+    zoom,
+    onZoom,
   }: {
     /** The step's highlights, resolved against its view. */
     targets: readonly (ResolvedInstance | ResolvedConnection)[];
@@ -38,11 +46,23 @@
     onToggle: (kind: HighlightKind, ref: string) => void;
     onClear: () => void;
     onView: (label: string) => void;
+    /** The step's camera zoom (1 is fit to screen). */
+    zoom: number;
+    /** `commit` false while the slider moves (a preview), true on release. */
+    onZoom: (value: number, commit: boolean) => void;
   } = $props();
 
   const RESULT_LIMIT = 30;
 
   let query = $state("");
+
+  // The zoom slider runs on a log scale, so 0.5x to 1x gets as much travel
+  // as 1x to 2x, and 2x to 4x.
+  const ZOOM_LOG_MIN = Math.log2(STEP_ZOOM_MIN);
+  const ZOOM_LOG_MAX = Math.log2(STEP_ZOOM_MAX);
+  function zoomFromSlider(value: string): number {
+    return clampStepZoom(2 ** Number(value));
+  }
 
   let viewQuery = $state("");
   let viewMatches = $derived.by(() => {
@@ -208,6 +228,48 @@
         {/if}
       {/if}
     </p>
+
+    <div class="mt-3 flex flex-col gap-1">
+      <div class="flex items-center justify-between gap-2">
+        <label for="flow-step-zoom" class="text-sm">Zoom</label>
+        <span class="flex items-center gap-1">
+          <output
+            for="flow-step-zoom"
+            class="font-mono text-xs tabular-nums"
+            data-testid="flow-step-zoom-value"
+          >
+            {zoom.toFixed(1)}x
+          </output>
+          {#if !readonly && zoom !== 1}
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              onclick={() => onZoom(1, true)}
+            >
+              Reset
+            </button>
+          {/if}
+        </span>
+      </div>
+      <input
+        id="flow-step-zoom"
+        type="range"
+        class="range range-xs w-full"
+        min={ZOOM_LOG_MIN}
+        max={ZOOM_LOG_MAX}
+        step="0.01"
+        value={Math.log2(zoom)}
+        disabled={readonly}
+        aria-valuetext="{zoom.toFixed(1)}x"
+        oninput={(event) =>
+          onZoom(zoomFromSlider(event.currentTarget.value), false)}
+        onchange={(event) =>
+          onZoom(zoomFromSlider(event.currentTarget.value), true)}
+      />
+      <p class="text-xs text-base-content/60">
+        1.0x fits the step to the screen.
+      </p>
+    </div>
   </PanelSection>
 </div>
 

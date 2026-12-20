@@ -158,6 +158,18 @@ export interface StepPatch {
   full_name?: string;
   view?: string;
   description?: string;
+  /** 1 (the fit) clears it. */
+  zoom?: number;
+}
+
+/** A Flow step's zoom range (matches the compiler's `FlowZoom`). */
+export const STEP_ZOOM_MIN = 0.5;
+export const STEP_ZOOM_MAX = 10;
+
+/** `value` within the step zoom range, rounded to tenths. */
+export function clampStepZoom(value: number): number {
+  const clamped = Math.min(STEP_ZOOM_MAX, Math.max(STEP_ZOOM_MIN, value));
+  return Math.round(clamped * 10) / 10;
 }
 
 /** Applies `patch` to step `index`. The label never changes. */
@@ -169,7 +181,7 @@ export function updateStep(
   const steps = stepsOf(flow);
   const step = steps[index];
   if (step === undefined) return flow;
-  const { full_name, view, description, ...rest } = cloneStep(step);
+  const { full_name, view, description, zoom, ...rest } = cloneStep(step);
   const pick = (value: string | undefined, old: string | undefined) =>
     value === undefined ? old : value === "" ? undefined : value;
   const texts = {
@@ -181,6 +193,8 @@ export function updateStep(
   if (texts.full_name !== undefined) next.full_name = texts.full_name;
   if (texts.view !== undefined) next.view = texts.view;
   if (texts.description !== undefined) next.description = texts.description;
+  const nextZoom = patch.zoom === undefined ? zoom : clampStepZoom(patch.zoom);
+  if (nextZoom !== undefined && nextZoom !== 1) next.zoom = nextZoom;
   return withSteps(
     flow,
     steps.map((candidate, i) => (i === index ? next : candidate)),

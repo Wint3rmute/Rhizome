@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 use crate::model::{
     Annotation, BorderStyle, Component, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionLayout, ConnectionSide, Field, FlowDefinition, FlowHighlight,
-    FlowStep, FontSize, Message, Model, NodeLayout, Port, PortLayout, Project, Protocol,
+    FlowStep, FlowZoom, FontSize, Message, Model, NodeLayout, Port, PortLayout, Project, Protocol,
     SourceLine, System, ViewDefinition, ViewFilterDefinition,
 };
 use anyhow::Context;
@@ -896,13 +896,18 @@ fn serialize_flow_step(out: &mut String, step: &FlowStep, lists: ListStyle) {
     if view {
         write_flow_attr(out, "    ", "view", &escape_flow_string(&step.view));
     }
+    // 1.0 is the default framing: left out, like the other defaults.
+    let zoom = step.zoom.filter(|zoom| (zoom.0 - 1.0).abs() > f64::EPSILON);
+    if let Some(zoom) = zoom {
+        write_flow_attr(out, "    ", "zoom", &zoom.0.to_string());
+    }
     let description = !step.description.is_empty();
     if description {
         write_flow_markdown(out, "    ", "description", &step.description);
     }
 
     if let Some(highlight) = &step.highlight {
-        if full_name || view || description {
+        if full_name || view || zoom.is_some() || description {
             out.push('\n');
         }
         serialize_flow_highlight(out, highlight, lists);
@@ -1282,6 +1287,7 @@ struct RawFlowStepAttrs {
     full_name: Option<String>,
     view: Option<String>,
     description: Option<String>,
+    zoom: Option<f64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -1447,6 +1453,18 @@ fn parse_flow_step(
     let attrs: RawFlowStepAttrs =
         view_attrs(&body, "failed to deserialize step attributes").map_err(at(line))?;
 
+    let zoom = match attrs.zoom {
+        None => None,
+        Some(value) => Some(FlowZoom::new(value).ok_or_else(|| FlowParseError {
+            message: format!(
+                "step {label:?} has zoom {value}; it must be between {} and {}",
+                FlowZoom::MIN,
+                FlowZoom::MAX
+            ),
+            line: line.0,
+        })?),
+    };
+
     let mut highlight: Option<FlowHighlight> = None;
     for child in block.body.blocks() {
         let child_line = block_line(text, child);
@@ -1475,6 +1493,7 @@ fn parse_flow_step(
         view: attrs.view.unwrap_or_default(),
         description: markdown_description(block, attrs.description).unwrap_or_default(),
         highlight,
+        zoom,
         line,
     })
 }

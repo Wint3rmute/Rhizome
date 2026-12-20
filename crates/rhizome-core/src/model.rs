@@ -897,10 +897,36 @@ pub struct FlowStep {
     /// Optional highlight block selecting elements of the view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight: Option<FlowHighlight>,
+    /// How far the camera zooms past its fit-to-screen framing; `None`
+    /// is 1.0 (the fit itself).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<FlowZoom>,
     /// Line of the `step` block, for diagnostics.
     #[serde(skip)]
     pub line: SourceLine,
 }
+
+/// A Flow step's zoom: a factor on the camera's fit-to-screen framing,
+/// between [`FlowZoom::MIN`] and [`FlowZoom::MAX`] (1.0 is the fit).
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FlowZoom(pub f64);
+
+impl FlowZoom {
+    /// Furthest a step zooms out of its fit.
+    pub const MIN: f64 = 0.5;
+    /// Closest a step zooms into its fit.
+    pub const MAX: f64 = 10.0;
+
+    /// The zoom, when `value` is a finite number in [`Self::MIN`, `Self::MAX`].
+    #[must_use]
+    pub fn new(value: f64) -> Option<Self> {
+        (value.is_finite() && (Self::MIN..=Self::MAX).contains(&value)).then_some(Self(value))
+    }
+}
+
+// Always finite (see `new`), so equality is total.
+impl Eq for FlowZoom {}
 
 /// The elements a Flow step highlights in its view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

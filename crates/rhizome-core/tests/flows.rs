@@ -1,5 +1,5 @@
 use rhizome_core::{
-    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, Source, compile, format_flow,
+    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, Source, compile, format_flow,
     is_flow_source, parse_flows, parse_views, serialize_flows, serialize_model,
 };
 
@@ -444,4 +444,22 @@ fn format_flow_writes_a_new_flow_with_one_bare_step() {
         format_flow(&flow),
         "flow \"new-flow\" {\n  full_name   = \"New Flow\"\n\n  step \"step-1\" {\n    view        = \"mission\"\n  }\n}\n"
     );
+}
+
+#[test]
+fn flow_step_zoom_round_trips_and_is_checked() {
+    let text = "flow \"z\" {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n  step \"fit\" {\n    view        = \"mission\"\n    zoom        = 1\n  }\n}\n";
+    let flows = parse_flows(text).expect("parse");
+    assert_eq!(flows[0].steps[0].zoom, FlowZoom::new(2.5));
+    assert_eq!(flows[0].steps[1].zoom, FlowZoom::new(1.0));
+    // 1.0 is the fit: written back without it.
+    assert_eq!(
+        format_flow(&flows[0]),
+        "flow \"z\" {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n\n  step \"fit\" {\n    view        = \"mission\"\n  }\n}\n"
+    );
+    for bad in ["0.4", "10.5", "-1"] {
+        let err = parse_flows(&format!("flow \"z\" {{\n  step \"s\" {{\n    zoom = {bad}\n  }}\n}}\n"))
+            .expect_err("out of range");
+        assert!(err.to_string().contains("between 0.5 and 10"), "{err}");
+    }
 }
