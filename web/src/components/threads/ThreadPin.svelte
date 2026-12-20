@@ -62,22 +62,47 @@
   // The artwork is drawn at a diameter of 36 units, independent of the preference default.
   const scale = $derived(getThreadIconSize() / 36);
   let badgeWidth = $derived(Math.max(17, String(count).length * 7 + 6) * scale);
-  let color = $derived(
-    thread.outdated
-      ? "var(--color-warning)"
-      : resolved
-        ? "var(--muted)"
-        : "var(--line-strong)",
-  );
   let anchor: SVGForeignObjectElement;
   let panel: HTMLElement;
   $effect(() => {
     if (preview) {
+      pinned = true;
       panel.showPopover();
       onPreview();
     }
   });
   let expanded = $state(false);
+  // Hovering a pin opens its discussion; leaving the pin and the discussion
+  // closes it again, unless a click (or keyboard) opened or kept it open.
+  let pinned = false;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  const HOVER_CLOSE_MS = 200;
+  function hoverIn(event: PointerEvent) {
+    if (event.pointerType === "touch") return;
+    clearTimeout(hoverTimer);
+    if (expanded || moving) return;
+    pinned = false;
+    panel.showPopover();
+  }
+  function hoverOut(event: PointerEvent) {
+    if (event.pointerType === "touch") return;
+    clearTimeout(hoverTimer);
+    if (!expanded || pinned) return;
+    // A short grace lets the pointer cross from the pin onto the discussion.
+    hoverTimer = setTimeout(() => {
+      if (expanded && !pinned) panel.hidePopover();
+    }, HOVER_CLOSE_MS);
+  }
+  function clickPin() {
+    clearTimeout(hoverTimer);
+    if (expanded && pinned) {
+      panel.hidePopover();
+      return;
+    }
+    pinned = true;
+    if (!expanded) panel.showPopover();
+  }
+  $effect(() => () => clearTimeout(hoverTimer));
   let placedAbove = $state(false);
   let initials = $derived.by(() => {
     const name =
@@ -124,6 +149,28 @@
   let moving = $state<Point | null>(null);
   const position = $derived(moving ?? point);
   let saving = $state(false);
+  // A pin in focus (its discussion open, it being dragged, or its thread
+  // picked in the sidebar) takes the app's accent.
+  let focused = $derived(expanded || moving !== null || selected);
+  let color = $derived(
+    focused
+      ? "var(--accent)"
+      : thread.outdated
+        ? "var(--color-warning)"
+        : resolved
+          ? "var(--muted)"
+          : "var(--line-strong)",
+  );
+  let badgeFill = $derived(
+    focused
+      ? "var(--accent-fill)"
+      : resolved
+        ? "var(--muted)"
+        : "var(--line-strong)",
+  );
+  let badgeInk = $derived(
+    focused ? "var(--on-accent)" : resolved ? "var(--surface)" : "var(--ink)",
+  );
   let suppressClick = false;
 
   function dragPin(button: HTMLButtonElement) {
@@ -168,6 +215,7 @@
       const at = world(event);
       if (!at) return;
       if (!moving && expanded) panel.hidePopover();
+      clearTimeout(hoverTimer);
       suppressClick = true;
       moving = { x: at.x + grab.dx, y: at.y + grab.dy };
     }
@@ -272,9 +320,11 @@
             height: 2 * radius,
           }}
           rx={radius}
-          fill={selected || expanded || hovered
-            ? "var(--sunken)"
-            : "var(--surface)"}
+          fill={focused
+            ? "var(--accent-tint)"
+            : hovered
+              ? "var(--sunken)"
+              : "var(--surface)"}
           stroke={color}
           dasharray={resolved ? "3 2" : undefined}
         />
@@ -296,7 +346,7 @@
             height: 17 * scale,
           }}
           rx={8.5 * scale}
-          fill={resolved ? "var(--muted)" : "var(--line-strong)"}
+          fill={badgeFill}
           stroke="var(--bg)"
         />
         <text
@@ -304,7 +354,7 @@
           x={14 * scale}
           y={18 * scale}
           font-size={11 * scale}
-          fill={resolved ? "var(--surface)" : "var(--ink)"}
+          fill={badgeInk}
         >
           {count}
         </text>
@@ -324,20 +374,29 @@
           class:dragging={!!moving}
           data-anchor={thread.anchor.kind}
           use:dragPin
-          onpointerenter={() => (hovered = true)}
-          onpointerleave={() => (hovered = false)}
+          onpointerenter={(event) => {
+            hovered = true;
+            hoverIn(event);
+          }}
+          onpointerleave={(event) => {
+            hovered = false;
+            hoverOut(event);
+          }}
           data-testid="thread-pin"
           data-resolved={resolved || undefined}
           data-thread={thread.id}
           data-outdated={thread.outdated || undefined}
           aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
-          title={threadTitle(thread)}
           popovertarget={id}
           use:isolate
           onclick={(event) => {
             event.stopPropagation();
-            if (suppressClick && event.detail !== 0) event.preventDefault();
+            // The pin stays the popover's invoker (so clicking it isn't a light
+            // dismiss), but opening and closing is decided here.
+            event.preventDefault();
+            const dragged = suppressClick && event.detail !== 0;
             suppressClick = false;
+            if (!dragged) clickPin();
           }}
         >
         </button>
@@ -352,8 +411,15 @@
         aria-label="Thread discussion"
         ontoggle={() => {
           expanded = panel.matches(":popover-open");
-          if (!expanded) onDismiss();
+          if (!expanded) {
+            pinned = false;
+            onDismiss();
+          }
         }}
+        onpointerenter={(event) => {
+          if (event.pointerType !== "touch") clearTimeout(hoverTimer);
+        }}
+        onpointerleave={hoverOut}
         use:isolate
       >
         {#if expanded}
