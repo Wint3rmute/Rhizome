@@ -4,15 +4,17 @@
 // view bindings, node keys, `port` and `connection` blocks, the filter's
 // `components` list, and the doc files.
 // The open view's in-memory state follows through `renameOpenView` (its own
-// save effect writes it). Every other view file and the doc file follow
-// through `followRenames`, which returns what `unfollowRenames` needs to put
-// them back on undo. The re-keying rule lives in rhizome-core
-// (`apply_renames_to_views`); `renameOpenView` applies the same rule to the
-// open view's maps.
+// save effect writes it). Every other view file, every Flow file and the doc
+// file follow through `followRenames`, which returns what `unfollowRenames`
+// needs to put them back on undo. The re-keying rules live in rhizome-core
+// (`apply_renames_to_views`, `apply_renames_to_flows`); `renameOpenView`
+// applies the view rule to the open view's maps.
 import {
+  apply_renames_to_flows,
   apply_renames_to_views,
   type RenameEffect,
 } from "../../../../../rhizome_wasm_wrapper";
+import { isFlowSource } from "../../../../../vfs/compile";
 import type { FileChange } from "../../../../../history/projectHistory";
 import { type ProjectFs, VfsError } from "../../../../../vfs/fs";
 import type { PortSpot } from "./geometry";
@@ -212,18 +214,22 @@ export function renameOpenView(
 export interface FollowedRenames {
   /** The previous content of each view file it rewrote, keyed by path. */
   views: Map<string, string>;
+  /** The previous content of each Flow file it rewrote, keyed by path. */
+  flows: Map<string, string>;
   /** The doc files it moved, by path. */
   docs: { from: string; to: string }[];
 }
 
 const DOCS_DIR = "docs";
+const FLOWS_DIR = "flows";
 
 /**
  * Rewrites every view file except `skipPath` (the open view, which the
- * caller re-keys in memory with `renameOpenView`) and moves the doc files a
- * rename asks for: `<old>.md` anywhere under `docs/` becomes `<new>.md` next
- * to it. A view that does not parse is left as it is: it is already broken,
- * and the model write this follows has landed. A missing doc has nothing to
+ * caller re-keys in memory with `renameOpenView`) and every Flow file, and
+ * moves the doc files a rename asks for: `<old>.md` anywhere under `docs/`
+ * becomes `<new>.md` next to it. A view or Flow that does not parse is left
+ * as it is: it is already broken, and the model write this follows has
+ * landed. Flow files keep their comments and layout. A missing doc has nothing to
  * follow (W018 warns as usual), and an existing doc under the new name is
  * never overwritten.
  *
@@ -234,7 +240,11 @@ export async function followRenames(
   renames: readonly RenameEffect[],
   skipPath: string | null,
 ): Promise<FollowedRenames> {
-  const followed: FollowedRenames = { views: new Map(), docs: [] };
+  const followed: FollowedRenames = {
+    views: new Map(),
+    flows: new Map(),
+    docs: [],
+  };
   if (renames.length === 0) return followed;
   // No views directory: no view to re-key.
   const entries = await fs
@@ -256,6 +266,23 @@ export async function followRenames(
     await fs.writeFile(path, after);
     followed.views.set(path, before);
   }
+  // No flows directory: no Flow to follow.
+  const flows = await fs.readdir(FLOWS_DIR).catch(() => []);
+  for (const entry of flows) {
+    const path = `${FLOWS_DIR}/${entry.path}`;
+    if (!entry.isFile() || !isFlowSource(path)) continue;
+    const before = await fs.readFile(path);
+    let after: string | undefined;
+    try {
+      after = apply_renames_to_flows(before, renames);
+    } catch (error) {
+      console.warn(`rename: left ${path} as it is`, error);
+      continue;
+    }
+    if (after === undefined) continue;
+    await fs.writeFile(path, after);
+    followed.flows.set(path, before);
+  }
   const docRenames = ofKind(renames, "doc");
   if (docRenames.length === 0) return followed;
   // No docs directory: no doc to move.
@@ -273,13 +300,13 @@ export async function followRenames(
   return followed;
 }
 
-/** Puts back what `followRenames` changed: the view files' previous content,
- * and each moved doc file. */
+/** Puts back what `followRenames` changed: the view and Flow files'
+ * previous content, and each moved doc file. */
 export async function unfollowRenames(
   fs: ProjectFs,
   followed: FollowedRenames,
 ): Promise<void> {
-  for (const [path, content] of followed.views) {
+  for (const [path, content] of [...followed.views, ...followed.flows]) {
     await fs.writeFile(path, content);
   }
   for (const { from, to } of followed.docs) await moveDoc(fs, to, from);
@@ -324,15 +351,16 @@ export function isRenameInfo(info: unknown): info is RenameInfo {
 
 /**
  * The file changes `followed` made, for a history entry (call it right after
- * `followRenames`): each rewritten view with its previous and current text,
- * and each moved doc as a removal at the old path plus a creation at the new.
+ * `followRenames`): each rewritten view and Flow with its previous and
+ * current text, and each moved doc as a removal at the old path plus a
+ * creation at the new.
  */
 export async function followedChanges(
   fs: ProjectFs,
   followed: FollowedRenames,
 ): Promise<FileChange[]> {
   const changes: FileChange[] = [];
-  for (const [path, before] of followed.views) {
+  for (const [path, before] of [...followed.views, ...followed.flows]) {
     changes.push({ path, before, after: await fs.readFile(path) });
   }
   for (const { from, to } of followed.docs) {

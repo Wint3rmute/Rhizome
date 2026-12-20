@@ -33,7 +33,7 @@ mod connect;
 mod rename;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
-pub use rename::{RenameEffect, apply_renames_to_views};
+pub use rename::{RenameEffect, apply_renames_to_flows, apply_renames_to_views};
 
 // ── Op input (mirrors the TypeScript `ModelMutationOp` JSON 1:1) ─────────────
 
@@ -586,10 +586,12 @@ pub struct MutationResult {
     pub actions: Vec<LoggedAction>,
     /// Non-blocking resolve warnings accompanying the new model.
     pub warnings: Vec<Diagnostic>,
-    /// What a rename changed outside the model file (`Rename*` only): view
-    /// bindings, node keys, `port` and `connection` blocks, and the
-    /// documentation file. Callers apply the view effects to every view file
-    /// with [`apply_renames_to_views`] and move the documentation file.
+    /// What a rename (`Rename*`) or a move (`ReparentInstance`) changed
+    /// outside the model file: view bindings, node keys, `port` and
+    /// `connection` blocks, connection addresses and the documentation file.
+    /// Callers apply them to every view file with [`apply_renames_to_views`]
+    /// and every Flow file with [`apply_renames_to_flows`], and move the
+    /// documentation file.
     pub renames: Vec<RenameEffect>,
 }
 
@@ -1242,6 +1244,7 @@ fn reparent(
     let Some(position) = position else {
         return Ok(idle());
     };
+    let before = raw.clone();
     let moved = scope_instances_mut(raw, source_scope)?.remove(position);
     // A scope that gains a child is not atomic anymore.
     if let Scope::Definition(i) = target_scope
@@ -1250,10 +1253,20 @@ fn reparent(
         definition.inner.leaf = Some(false);
     }
     scope_instances_mut(raw, target_scope)?.push(moved);
-    Ok(applied(vec![LoggedAction::ReparentInstance {
-        source_path: source_path.to_owned(),
-        target_parent_path: target_parent_path.to_owned(),
-    }]))
+    // Views and Flows name the moved subtree by key: they follow it.
+    let renames = rename::move_effects(
+        &before,
+        raw,
+        source_path.trim_start_matches('/'),
+        &format!("{}/{leaf}", target_parent_path.trim_start_matches('/')),
+    );
+    Ok(ApplyOutcome {
+        renames,
+        ..applied(vec![LoggedAction::ReparentInstance {
+            source_path: source_path.to_owned(),
+            target_parent_path: target_parent_path.to_owned(),
+        }])
+    })
 }
 
 fn update_component(

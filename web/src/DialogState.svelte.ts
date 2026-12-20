@@ -4,10 +4,18 @@
 // dialogs they follow the design system, do not block the page, and can be
 // driven by tests like any other dialog.
 
+/** A list shown under a confirm's message, e.g. what a delete leaves
+ * behind. */
+export interface ConfirmDetails {
+  heading: string;
+  items: string[];
+}
+
 export interface ConfirmRequest {
   kind: "confirm";
   title: string;
   message: string;
+  details?: ConfirmDetails | undefined;
   confirmLabel: string;
   danger: boolean;
   resolve: (ok: boolean) => void;
@@ -55,6 +63,7 @@ export class DialogState {
   confirm(options: {
     title: string;
     message: string;
+    details?: ConfirmDetails | undefined;
     confirmLabel: string;
     danger?: boolean;
   }): Promise<boolean> {

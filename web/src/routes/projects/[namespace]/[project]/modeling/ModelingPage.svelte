@@ -63,6 +63,13 @@
     renamedKey,
     renameOpenView,
   } from "./renames";
+  import {
+    componentDeleteTargets,
+    flowStepDetails,
+    flowStepLines,
+    flowStepsUsing,
+    renameViewInFlows,
+  } from "../flows/flowRefs";
   import { type DetailViewTarget, detailViewTarget } from "./navigation";
   import DiagramToolbar from "./DiagramToolbar.svelte";
   import ContextMenu, { type ContextMenuItem } from "./ContextMenu.svelte";
@@ -105,9 +112,11 @@
     layoutFromSelection,
     layoutToHcl,
     readDiagramLayoutFile,
+    relabelView,
     type StoredBox,
     type StoredConnection,
     VIEW_LAYOUT_DIR,
+    viewFileLabel,
     viewNameFromPath,
     viewPathFromName,
     viewPathTaken,
@@ -1316,17 +1325,29 @@
         confirmLabel: "Rename",
       })) ?? "",
     );
-    if (name === null || name === oldName) return;
-    const newPath = joinViewPath(parentPath, name);
+    if (name === null) return;
+    const isView = diagramEntries.some((e) => e.isFile() && e.path === path);
+    // A view keeps its `.hcl` extension, so it stays a view.
+    const newPath = joinViewPath(
+      parentPath,
+      isView ? (viewPathFromName(name) ?? name) : name,
+    );
+    if (newPath === path) return;
     // Land a pending layout write for this view *before* the rename: a write
     // still queued when the rename lands would recreate the old path (writes
     // create files that don't exist), leaving a stray duplicate view behind.
     scheduleLayoutWrite.flush();
     try {
-      await fs.rename(
-        `${VIEW_LAYOUT_DIR}/${path}`,
-        `${VIEW_LAYOUT_DIR}/${newPath}`,
-      );
+      if (isView) {
+        await renameViewFile(path, newPath);
+      } else {
+        // A folder: the views in it keep their names, so nothing names them
+        // differently afterwards.
+        await fs.rename(
+          `${VIEW_LAYOUT_DIR}/${path}`,
+          `${VIEW_LAYOUT_DIR}/${newPath}`,
+        );
+      }
       // Renaming the open view rewrites its URL in place rather than pushing:
       // the old path names nothing now, so leaving it in the history would only
       // hand the user a dead link on back.
@@ -1337,11 +1358,88 @@
     }
   }
 
+  // What a view rename's history entry says it did, so undo and redo can
+  // follow the open view to wherever the file went.
+  interface ViewRenameInfo {
+    kind: "view-rename";
+    from: string;
+    to: string;
+  }
+
+  function isViewRenameInfo(info: unknown): info is ViewRenameInfo {
+    return (
+      typeof info === "object" &&
+      info !== null &&
+      (info as { kind?: unknown }).kind === "view-rename"
+    );
+  }
+
+  // Renames one view file as one undoable edit: the file moves, its label
+  // follows its new name, and every Flow step that opens it follows the label.
+  async function renameViewFile(path: string, newPath: string): Promise<void> {
+    const from = `${VIEW_LAYOUT_DIR}/${path}`;
+    const to = `${VIEW_LAYOUT_DIR}/${newPath}`;
+    const tx = fileTransaction({
+      label: `rename view ${viewNameFromPath(path)}`,
+      fs,
+      info: { kind: "view-rename", from: path, to: newPath },
+      run: async (): Promise<FileChange[] | null> => {
+        const text = await fs.readFile(from);
+        const label = viewFileLabel(text, path);
+        const newLabel = viewNameFromPath(newPath);
+        await fs.rename(from, to);
+        const relabeled = relabelView(text, newLabel);
+        if (relabeled !== text) await fs.writeFile(to, relabeled);
+        return [
+          { path: from, before: text, after: null },
+          { path: to, before: null, after: relabeled },
+          ...(await renameViewInFlows(fs, label, newLabel)),
+        ];
+      },
+    });
+    if (await history.execute(tx)) await projectModel.reload();
+  }
+
+  // After undo or redo of a view rename, the open view follows its file.
+  async function followViewRename(
+    info: unknown,
+    direction: "undo" | "redo",
+  ): Promise<void> {
+    if (!isViewRenameInfo(info)) return;
+    await refreshDiagramEntries();
+    const [gone, back] =
+      direction === "undo" ? [info.to, info.from] : [info.from, info.to];
+    if (selectedDiagramPath === gone) selectView(back, true);
+  }
+
+  // The labels of the views at `path` (a view file, or a folder of them).
+  async function viewLabelsAt(path: string): Promise<string[]> {
+    const files = diagramEntries.filter(
+      (e) =>
+        e.isFile() &&
+        e.name.endsWith(".hcl") &&
+        (e.path === path || e.path.startsWith(`${path}/`)),
+    );
+    const labels: string[] = [];
+    for (const file of files) {
+      const text = await fs
+        .readFile(`${VIEW_LAYOUT_DIR}/${file.path}`)
+        .catch(() => "");
+      labels.push(viewFileLabel(text, file.path));
+    }
+    return labels;
+  }
+
   async function handleDeleteDiagram(path: string): Promise<void> {
+    const steps = await flowStepsUsing(
+      fs,
+      (await viewLabelsAt(path)).map((name) => ({ kind: "view", name })),
+    );
     if (
       !(await dialogState.confirm({
         title: "Delete",
         message: `Delete "${path}"? This can't be undone.`,
+        details: flowStepDetails(steps, "this view"),
         confirmLabel: "Delete",
         danger: true,
       }))
@@ -1860,6 +1958,7 @@
 
   async function undoUnifiedEntry(): Promise<boolean> {
     if (!history.canUndo) return false;
+    const info = history.peekUndo()?.info;
     let undone: boolean;
     try {
       undone = await history.undo();
@@ -1869,6 +1968,7 @@
       return false;
     }
     if (!undone) return false;
+    await followViewRename(info, "undo");
     await reloadAfterHistory();
     flashActivity("Undo");
     return true;
@@ -1898,6 +1998,7 @@
 
   async function redoUnifiedEntry(): Promise<boolean> {
     if (!history.canRedo) return false;
+    const info = history.peekRedo()?.info;
     let redone: boolean;
     try {
       redone = await history.redo();
@@ -1907,6 +2008,7 @@
       return false;
     }
     if (!redone) return false;
+    await followViewRename(info, "redo");
     await reloadAfterHistory();
     flashActivity("Redo");
     return true;
@@ -2065,7 +2167,11 @@
           }
           try {
             const followed = await followRenames(fs, renames, fullDiagramPath);
-            changes.push(...(await followedChanges(fs, followed)));
+            const followedFiles = await followedChanges(fs, followed);
+            changes.push(...followedFiles);
+            // Views, Flows and docs changed after the model reload above:
+            // reload again so every page reads them as they are now.
+            if (followedFiles.length > 0) await projectModel.reload();
           } catch (error) {
             if (!isLockRefusal(error)) throw error;
             await handleModelingLockLost();
@@ -4140,7 +4246,7 @@
   // `handleDeleteConnection` runs the single atomic op. Names repeat across
   // systems, so the connection is the one this view's system holds, and the
   // op carries its scope.
-  function deleteConnectionFromModel(label: string): void {
+  async function deleteConnectionFromModel(label: string): Promise<void> {
     const conn = findViewConnection(connections, label, isInViewSystem);
     const request = buildDeleteConnectionRequest(
       model,
@@ -4149,7 +4255,16 @@
         ? undefined
         : { scopePath: conn.scope_path, from: conn.from, to: conn.to },
     );
-    if (request !== undefined) deleteConnectionRequest = request;
+    if (request === undefined) return;
+    // The dialog lists the Flow steps that highlight it.
+    const scope = request.scopePath;
+    const steps =
+      scope === undefined
+        ? []
+        : await flowStepsUsing(fs, [
+            { kind: "connection", name: `${scope}/${label}` },
+          ]);
+    deleteConnectionRequest = { ...request, flowSteps: flowStepLines(steps) };
   }
 
   // Runs the dialog's op. A refusal (an unknown port selection) leaves the
@@ -4191,10 +4306,24 @@
     if (!(await canApplyModelOp({ kind: "delete_instance", path: key }))) {
       return;
     }
+    const steps = await flowStepsUsing(
+      fs,
+      componentDeleteTargets(
+        key,
+        model?.component_keys() ?? [],
+        connections.map((conn) => ({
+          scopePath: conn.scope_path,
+          label: conn.label,
+          from: conn.from,
+          to: conn.to,
+        })),
+      ),
+    );
     if (
       !(await dialogState.confirm({
         title: "Delete component",
         message: `Delete component "${key}"? This will remove it from the system model.`,
+        details: flowStepDetails(steps, "it"),
         confirmLabel: "Delete component",
         danger: true,
       }))
@@ -4989,7 +5118,10 @@
           onreverse={() =>
             void handleReverseSelectedConnection().catch(reportDiagramError)}
           onselect={selectConnectionByRef}
-          ondelete={() => deleteConnectionFromModel(selectedConnection ?? "")}
+          ondelete={() =>
+            void deleteConnectionFromModel(selectedConnection ?? "").catch(
+              reportDiagramError,
+            )}
         />
       {:else}
         <p class="text-muted text-sm">
@@ -5407,7 +5539,10 @@
                   tone="danger"
                   reveal="row"
                   class="ml-auto"
-                  onclick={() => deleteConnectionFromModel(connection.label)}
+                  onclick={() =>
+                    void deleteConnectionFromModel(connection.label).catch(
+                      reportDiagramError,
+                    )}
                 />
               </li>
             {/each}

@@ -438,7 +438,9 @@ impl Hints {
                         .connections
                         .insert((system.clone(), from.clone()), to.clone());
                 }
-                RenameEffect::FilterComponent { .. } | RenameEffect::Doc { .. } => {}
+                RenameEffect::FilterComponent { .. }
+                | RenameEffect::ConnectionPath { .. }
+                | RenameEffect::Doc { .. } => {}
             }
         }
         hints

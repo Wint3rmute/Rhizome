@@ -198,6 +198,37 @@ export function viewNameFromPath(path: string): string {
 }
 
 /**
+ * The label of the view in `text` (its first `view` block), which Flow steps
+ * name it by. Falls back to the name of the file at `path` when the text
+ * does not parse.
+ */
+export function viewFileLabel(text: string, path: string): string {
+  try {
+    const label = parse_views(text)[0]?.label;
+    if (label !== undefined) return label;
+  } catch {
+    // A broken view keeps the name of its file.
+  }
+  return viewNameFromPath(path);
+}
+
+/**
+ * `text` with its view relabeled `label` (a renamed view file keeps the
+ * label of its file name). `text` itself when it does not parse or is
+ * already labeled so.
+ */
+export function relabelView(text: string, label: string): string {
+  let views: ViewDefinition[];
+  try {
+    views = parse_views(text);
+  } catch {
+    return text;
+  }
+  if (views.every((view) => view.label === label)) return text;
+  return serialize_views(views.map((view) => ({ ...view, label })));
+}
+
+/**
  * The path of a new view, relative to `views/`, for the name the user typed.
  *
  * `null` when the name cannot be one: blank, or a nested path. A name is one

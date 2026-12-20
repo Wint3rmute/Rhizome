@@ -1653,7 +1653,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Delete a placed instance by path (`ModelOp delete_instance`). Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
+        description = "Delete a placed instance by path (`ModelOp delete_instance`). Returns `flowSteps`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder."
     )]
     async fn delete_instance(
         &self,
@@ -1695,7 +1695,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Delete a connection by label (`ModelOp delete_connection_by_label`). `label` + optional `scopePath` (else systems then definitions), `removePorts`/`ports` (`definition/port` subset; shared ports are kept). Returns `applied`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
+        description = "Delete a connection by label (`ModelOp delete_connection_by_label`). `label` + optional `scopePath` (else systems then definitions), `removePorts`/`ports` (`definition/port` subset; shared ports are kept). Returns `applied`/`warnings`/`flowSteps`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For whole-file edits use `create_file`/`edit_file`."
     )]
     async fn delete_connection_by_label(
         &self,
@@ -2177,6 +2177,33 @@ impl RhizomeMcp {
         }
     }
 
+    /// The project's compile sources plus its Flow files (`flows/*.hcl`),
+    /// or `None` when they cannot be read. Best-effort: a Flow file that
+    /// cannot be read is left out.
+    async fn sources_with_flows(
+        &self,
+        address: &ProjectAddress,
+    ) -> Option<Vec<rhizome_core::Source>> {
+        let viewer = self.holder.actor.as_ref();
+        let mut sources = self.store.project_sources(address, viewer).await.ok()??;
+        let entries = self.store.project_entries(address, viewer).await.ok()??;
+        for entry in entries {
+            let storage::ProjectEntry::File { path, .. } = entry else {
+                continue;
+            };
+            if !rhizome_core::is_flow_source(&path) || sources.iter().any(|s| s.filename == path) {
+                continue;
+            }
+            if let Ok(content) = self.store.read_file(address, viewer, &path, u64::MAX).await {
+                sources.push(rhizome_core::Source {
+                    filename: path,
+                    content,
+                });
+            }
+        }
+        Some(sources)
+    }
+
     /// Runs one structural op through the store's write path (`main.hcl`
     /// load, `mutate_to_hcl`, atomic write) as this call's holder.
     ///
@@ -2190,8 +2217,20 @@ impl RhizomeMcp {
             Ok(address) => address,
             Err(message) => return tool_error(message),
         };
+        // A delete lists the Flow steps it leaves pointing at nothing: the
+        // project as it was is read first, to compare with what the op left.
+        let before = if is_delete(&op) {
+            self.sources_with_flows(&address).await
+        } else {
+            None
+        };
         match self.store.mutate(&address, &self.holder, op).await {
-            Ok(result) => mutation_success(&result),
+            Ok(result) => {
+                let steps = before
+                    .map(|sources| flow_steps_left(&sources, &result))
+                    .unwrap_or_default();
+                mutation_success(&result, &steps)
+            }
             Err(storage::MutateProjectError::Unknown(_)) => {
                 self.unknown_project(&address, &project).await
             }
@@ -2383,13 +2422,21 @@ fn diagnostic_json(diagnostic: &rhizome_core::Diagnostic) -> Value {
 
 /// Encodes a successful mutation: whether it applied, the created path where
 /// relevant, and any non-blocking warnings.
-fn mutation_success(result: &rhizome_core::mutation::MutationResult) -> CallToolResult {
+fn mutation_success(
+    result: &rhizome_core::mutation::MutationResult,
+    flow_steps: &[Value],
+) -> CallToolResult {
     let warnings: Vec<Value> = result.warnings.iter().map(diagnostic_json).collect();
-    let payload = json!({
+    let mut payload = json!({
         "applied": true,
         "path": result.path,
         "warnings": warnings,
     });
+    if !flow_steps.is_empty()
+        && let Some(fields) = payload.as_object_mut()
+    {
+        fields.insert("flowSteps".to_owned(), Value::Array(flow_steps.to_vec()));
+    }
     match serde_json::to_string(&payload) {
         Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
         Err(err) => {
@@ -2397,6 +2444,72 @@ fn mutation_success(result: &rhizome_core::mutation::MutationResult) -> CallTool
             tool_error("failed to encode result")
         }
     }
+}
+
+/// Whether `op` deletes something Flow steps can name.
+const fn is_delete(op: &rhizome_core::mutation::ModelOp) -> bool {
+    use rhizome_core::mutation::ModelOp;
+    matches!(
+        op,
+        ModelOp::DeleteInstance { .. }
+            | ModelOp::DeleteConnectionByLabel { .. }
+            | ModelOp::DeleteSystem { .. }
+            | ModelOp::DeleteComponent { .. }
+    )
+}
+
+/// The Flow steps that name something `result` took away from the project
+/// whose files were `before`, as `{file, flow, flowName, step, stepTitle,
+/// refs}`. The delete leaves them in the Flow file, where the player shows
+/// them as missing.
+fn flow_steps_left(
+    before: &[rhizome_core::Source],
+    result: &rhizome_core::mutation::MutationResult,
+) -> Vec<Value> {
+    let Some(hcl) = &result.hcl else {
+        return Vec::new();
+    };
+    let after: Vec<rhizome_core::Source> = before
+        .iter()
+        .map(|source| rhizome_core::Source {
+            filename: source.filename.clone(),
+            content: if source.filename == rhizome_core::PROJECT_MARKER {
+                hcl.clone()
+            } else {
+                source.content.clone()
+            },
+        })
+        .collect();
+    let (Some(old), Some(new)) = (
+        rhizome_core::model_of_sources(before),
+        rhizome_core::model_of_sources(&after),
+    ) else {
+        return Vec::new();
+    };
+    let targets = rhizome_core::removed_flow_targets(&old, &new);
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut steps = Vec::new();
+    for source in before
+        .iter()
+        .filter(|s| rhizome_core::is_flow_source(&s.filename))
+    {
+        let Ok(uses) = rhizome_core::flow_steps_using(&source.content, &targets) else {
+            continue;
+        };
+        steps.extend(uses.into_iter().map(|used| {
+            json!({
+                "file": source.filename,
+                "flow": used.flow,
+                "flowName": used.flow_name,
+                "step": used.step,
+                "stepTitle": used.step_title,
+                "refs": used.refs,
+            })
+        }));
+    }
+    steps
 }
 
 /// Encodes a resolver refusal (`Err(diagnostics)`): the file was left
@@ -4561,6 +4674,37 @@ system "demo" {
     }
 
     #[tokio::test]
+    async fn tools_call_rename_connection_keeps_flow_steps_in_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_connection_rename_project(tmp.path());
+        std::fs::create_dir_all(tmp.path().join("demo/flows")).unwrap();
+        let flow = "# Keep me.\nflow \"tour\" {\n  step \"wire\" {\n    view = \"main\"\n\n    highlight {\n      connections = [\"demo/ethernet\"] # the cable\n    }\n  }\n}\n";
+        std::fs::write(tmp.path().join("demo/flows/tour.hcl"), flow).unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            87,
+            "rename_connection",
+            json!({
+                "project": "local/demo",
+                "scopePath": "demo",
+                "label": "ethernet",
+                "newLabel": "lan",
+            }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("demo/flows/tour.hcl")).unwrap(),
+            flow.replace("demo/ethernet", "demo/lan")
+        );
+    }
+
+    #[tokio::test]
     async fn tools_call_rename_connection_refuses_while_a_human_holds_the_lock() {
         let tmp = tempfile::tempdir().unwrap();
         write_connection_rename_project(tmp.path());
@@ -5006,6 +5150,44 @@ system "demo" {
         let content = std::fs::read_to_string(tmp.path().join("demo/main.hcl")).unwrap();
         assert!(!content.contains("instance \"b\""), "{content}");
         assert!(content.contains("instance \"a\""), "{content}");
+    }
+
+    #[tokio::test]
+    async fn tools_call_delete_instance_lists_the_flow_steps_it_leaves_behind() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_connected_project(tmp.path());
+        std::fs::create_dir_all(tmp.path().join("demo/flows")).unwrap();
+        let flow = "flow \"tour\" {\n  full_name = \"Tour\"\n\n  step \"gpu\" {\n    full_name = \"The GPU\"\n    view      = \"main\"\n\n    highlight {\n      instances = [\"demo/a\", \"demo/b\"]\n    }\n  }\n\n  step \"cpu\" {\n    view = \"main\"\n\n    highlight {\n      instances = [\"demo/a\"]\n    }\n  }\n}\n";
+        std::fs::write(tmp.path().join("demo/flows/tour.hcl"), flow).unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let payload = call_tool(
+            &app,
+            &session,
+            92,
+            "delete_instance",
+            json!({ "project": "local/demo", "path": "demo/b" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        assert_eq!(
+            result_value(&payload)["flowSteps"],
+            json!([{
+                "file": "flows/tour.hcl",
+                "flow": "tour",
+                "flowName": "Tour",
+                "step": "gpu",
+                "stepTitle": "The GPU",
+                "refs": ["demo/b"],
+            }]),
+            "{payload}"
+        );
+        // The step keeps its reference, for the player to show as missing.
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("demo/flows/tour.hcl")).unwrap(),
+            flow
+        );
     }
 
     #[tokio::test]

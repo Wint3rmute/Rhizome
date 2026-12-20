@@ -45,6 +45,16 @@
   <div class="py-4 text-sm">
     {#if request?.kind === "confirm"}
       <p>{request.message}</p>
+      {#if request.details !== undefined && request.details.items.length > 0}
+        <div class="mt-3" data-testid="app-dialog-details">
+          <p class="font-medium">{request.details.heading}</p>
+          <ul class="list mt-1">
+            {#each request.details.items as item, i (i)}
+              <li class="list-row py-1">{item}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     {:else if request?.kind === "prompt" || request?.kind === "choice-prompt"}
       <FieldLabel for="app-dialog-input">{request.label}</FieldLabel>
       <!-- svelte-ignore a11y_autofocus -->

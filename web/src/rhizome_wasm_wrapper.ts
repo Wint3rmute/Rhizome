@@ -1,12 +1,15 @@
 import {
   apply_model_op as wasm_apply_model_op,
+  apply_renames_to_flows as wasm_apply_renames_to_flows,
   apply_renames_to_views as wasm_apply_renames_to_views,
+  flow_steps_using as wasm_flow_steps_using,
   CompileResultJS,
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
   parse_flows as wasm_parse_flows,
   parse_views as wasm_parse_views,
+  rename_view_in_flows as wasm_rename_view_in_flows,
   serialize_flows as wasm_serialize_flows,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
@@ -132,7 +135,12 @@ export interface MutationDiagnostic {
  * - `node`: `node` blocks keyed `from` are keyed `to` (a leading `/` stays).
  * - `port`: `port` blocks named `from` under the node keyed `component`.
  * - `connection`: `connection` blocks named `from` in views over `system`.
- * - `doc`: `docs/<from>.md` becomes `docs/<to>.md`. */
+ * - `connection_path`: a connection's address as Flow steps write it
+ *   (`scope/label`) moved from `from` to `to`.
+ * - `doc`: `docs/<from>.md` becomes `docs/<to>.md`.
+ *
+ * `reparent_instance` reports `node` and `connection_path` effects for the
+ * subtree it moves. */
 export type RenameEffect =
   | { kind: "system"; from: string; to: string }
   | { kind: "node"; from: string; to: string }
@@ -145,6 +153,7 @@ export type RenameEffect =
       to: string;
       kept: boolean;
     }
+  | { kind: "connection_path"; from: string; to: string }
   | { kind: "doc"; from: string; to: string };
 
 export interface ApplyModelOpResult {
@@ -193,6 +202,57 @@ export function apply_renames_to_views(
   renames: readonly RenameEffect[],
 ): string | undefined {
   return wasm_apply_renames_to_views(hcl, renames);
+}
+
+/** Applies a rename's effects to one Flow file: highlighted instances follow
+ * `node` effects, highlighted connections `connection_path` effects. The file
+ * keeps its comments and layout. `undefined` when the file names nothing
+ * that was renamed. Throws when the Flow HCL does not parse. */
+export function apply_renames_to_flows(
+  hcl: string,
+  renames: readonly RenameEffect[],
+): string | undefined {
+  return wasm_apply_renames_to_flows(hcl, renames);
+}
+
+/** Points every step of one Flow file that opens view `from` at view `to`,
+ * keeping the file's comments and layout. `undefined` when no step opens
+ * `from`. Throws when the Flow HCL does not parse. */
+export function rename_view_in_flows(
+  hcl: string,
+  from: string,
+  to: string,
+): string | undefined {
+  return wasm_rename_view_in_flows(hcl, from, to);
+}
+
+/** Something a Flow step can name: a view by label, a component by key (or
+ * a system by label: everything inside it counts), a connection by
+ * `scope/label`. */
+export type FlowTarget =
+  | { kind: "view"; name: string }
+  | { kind: "component"; name: string }
+  | { kind: "connection"; name: string };
+
+/** One Flow step that opens or highlights a target. */
+export interface FlowStepUse {
+  flow: string;
+  /** The Flow's `full_name`, or its label. */
+  flow_name: string;
+  step: string;
+  /** The step's `full_name`, or its label. */
+  step_title: string;
+  /** The names the step holds that point at the targets. */
+  refs: string[];
+}
+
+/** The steps of one Flow file that open or highlight any of `targets`, in
+ * reading order. Throws when the Flow HCL does not parse. */
+export function flow_steps_using(
+  hcl: string,
+  targets: readonly FlowTarget[],
+): FlowStepUse[] {
+  return wasm_flow_steps_using(hcl, targets) as FlowStepUse[];
 }
 
 export interface ExampleFile {

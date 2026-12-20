@@ -235,6 +235,13 @@ fn node(from: &str, to: &str) -> RenameEffect {
     }
 }
 
+fn connection_path(from: &str, to: &str) -> RenameEffect {
+    RenameEffect::ConnectionPath {
+        from: from.to_owned(),
+        to: to.to_owned(),
+    }
+}
+
 fn doc(from: &str, to: &str) -> RenameEffect {
     RenameEffect::Doc {
         from: from.to_owned(),
@@ -444,6 +451,8 @@ fn a_system_rename_rebinds_views_rekeys_every_node_and_moves_its_doc() {
             node("home/p/l/core", "house/p/l/core"),
             node("home/p/r", "house/p/r"),
             node("home/solo", "house/solo"),
+            connection_path("home/absolute", "house/absolute"),
+            connection_path("home/direct", "house/direct"),
             doc("home", "house"),
         ]
     );
@@ -755,11 +764,18 @@ fn a_connection_rename_reports_each_system_holding_a_copy() {
     let result = apply(BANKS, &connection("bank", "low", "base"));
     assert_eq!(
         result.renames,
-        [RenameEffect::Connection {
-            system: "banking".to_owned(),
-            from: "low".to_owned(),
-            to: "base".to_owned(),
-        }]
+        [
+            RenameEffect::Connection {
+                system: "banking".to_owned(),
+                from: "low".to_owned(),
+                to: "base".to_owned(),
+            },
+            // Flows address every copy by its scope.
+            connection_path("bank/low", "bank/base"),
+            connection_path("banking/bank-a/low", "banking/bank-a/base"),
+            connection_path("banking/north/bank-x/low", "banking/north/bank-x/base"),
+            connection_path("region/bank-x/low", "region/bank-x/base"),
+        ]
     );
 }
 
@@ -1141,4 +1157,155 @@ fn replace_segment_keeps_the_rest_of_the_spelling() {
     assert_eq!(replace_segment("./a/p", 1, "z"), "./z/p");
     assert_eq!(replace_segment("../a/p", 2, "q"), "../a/q");
     assert_eq!(replace_segment("a//p", 1, "q"), "a//q");
+}
+
+// ── Flows follow ──────────────────────────────────────────────────────────────
+
+/// A Flow over `home` with comments, a heredoc and a leading `/`, which a
+/// rename must leave as it is apart from the names it rewrites.
+const FLOW: &str = r#"# A tour of home.
+flow "tour" {
+  full_name = "Home tour"
+
+  step "pair" {
+    view        = "home" // the whole system
+    description = <<-MD
+      The **pair** and its cell.
+    MD
+
+    highlight {
+      instances   = [
+        "home/p",      # the pair
+        "home/p/l",
+        "/home/p/l/core",
+      ]
+      connections = ["home/direct", "/home/absolute"]
+    }
+  }
+
+  step "away" {
+    view = "away"
+
+    highlight {
+      instances = ["away/b"]
+    }
+  }
+}
+"#;
+
+fn flow_after(renames: &[RenameEffect]) -> Option<String> {
+    apply_renames_to_flows(FLOW, renames).expect("valid flow")
+}
+
+#[test]
+fn flows_follow_an_instance_rename_and_keep_their_comments() {
+    let renamed = flow_after(&apply(MODEL, &instance("home/p", "duo")).renames);
+    assert_eq!(
+        renamed.as_deref(),
+        Some(
+            FLOW.replace(r#""home/p","#, r#""home/duo","#)
+                .replace(r#""home/p/l","#, r#""home/duo/l","#)
+                .replace(r#""/home/p/l/core","#, r#""/home/duo/l/core","#)
+                .as_str()
+        )
+    );
+}
+
+#[test]
+fn flows_follow_a_system_rename() {
+    let renamed = flow_after(&apply(MODEL, &system("home", "house")).renames).expect("changed");
+    assert!(!renamed.contains("home/"), "{renamed}");
+    assert!(renamed.contains(r#""/house/p/l/core""#), "{renamed}");
+    assert!(
+        renamed.contains(r#"["house/direct", "/house/absolute"]"#),
+        "{renamed}"
+    );
+    // A view is not a system: its label stays.
+    assert!(renamed.contains(r#"view        = "home""#), "{renamed}");
+    assert!(renamed.contains(r#"["away/b"]"#), "{renamed}");
+}
+
+#[test]
+fn flows_follow_a_connection_rename() {
+    let renamed = flow_after(&apply(MODEL, &connection("home", "direct", "link")).renames);
+    assert_eq!(
+        renamed.as_deref(),
+        Some(FLOW.replace(r#""home/direct""#, r#""home/link""#).as_str())
+    );
+}
+
+#[test]
+fn flows_follow_a_reparented_instance_and_what_is_inside_it() {
+    const MOVABLE: &str = r#"
+component "leaf" {
+  leaf = true
+  port "p" {}
+}
+
+component "pair" {
+  instance "a" { source = "leaf" }
+  instance "b" { source = "leaf" }
+
+  connection "ab" {
+    from = "a/p"
+    to = "b/p"
+  }
+}
+
+component "group" {}
+
+system "s" {
+  instance "x" { source = "pair" }
+  instance "g" { source = "group" }
+}
+"#;
+    const MOVING_FLOW: &str = r#"flow "move" {
+  step "x" {
+    view = "s"
+
+    highlight {
+      instances   = ["s/x", "s/x/a", "s/g"]
+      connections = ["s/x/ab", "pair/ab"]
+    }
+  }
+}
+"#;
+    let result = apply(
+        MOVABLE,
+        &op(json!({"kind": "reparent_instance", "sourcePath": "s/x", "targetParentPath": "s/g"})),
+    );
+    assert_eq!(
+        result.renames,
+        [
+            node("s/x", "s/g/x"),
+            node("s/x/a", "s/g/x/a"),
+            node("s/x/b", "s/g/x/b"),
+            connection_path("s/x/ab", "s/g/x/ab"),
+        ]
+    );
+    let renamed = apply_renames_to_flows(MOVING_FLOW, &result.renames)
+        .expect("valid flow")
+        .expect("changed");
+    assert_eq!(
+        renamed,
+        MOVING_FLOW
+            .replace(
+                r#"["s/x", "s/x/a", "s/g"]"#,
+                r#"["s/g/x", "s/g/x/a", "s/g"]"#
+            )
+            .replace(r#""s/x/ab""#, r#""s/g/x/ab""#)
+    );
+}
+
+#[test]
+fn flows_without_renamed_names_are_left_untouched() {
+    for renames in [
+        Vec::new(),
+        vec![doc("home", "house")],
+        vec![node("home/nope", "home/other-nope")],
+        vec![connection_path("away/direct", "away/link")],
+    ] {
+        assert_eq!(flow_after(&renames), None, "{renames:?}");
+    }
+    assert!(apply_renames_to_flows("flow {", &[node("a", "b")]).is_err());
 }
