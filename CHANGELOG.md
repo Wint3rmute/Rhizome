@@ -2,6 +2,9 @@
 
 ### Feat
 
+- **web**: apply a Flow step's zoom when the slider is let go
+- **web**: show comment threads and component docs on hover while playing a Flow
+- **web**: list and switch between Flows from the command palette on the Flows page
 - **flows**: zoom a Flow step's camera from 0.5x to 10x
 - **web**: make Flow highlights stand out and tidy the Flows page
 - **web**: play and edit Flows on one Flows page
