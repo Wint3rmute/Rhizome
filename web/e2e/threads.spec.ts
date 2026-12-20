@@ -88,12 +88,22 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
     "stroke-width",
     (await component.getAttribute("stroke-width")) ?? "",
   );
-  await expect(outline).toHaveAttribute("stroke", "var(--line-strong)");
+  // The open discussion's pin takes the accent; closed, it is a plain line.
+  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
   await expect(pin).not.toHaveAttribute("data-outdated");
+  await page.keyboard.press("Escape");
+  await expect(outline).toHaveAttribute("stroke", "var(--line-strong)");
+
+  // Hovering a pin opens its discussion; moving away closes it again.
+  await page.mouse.move(0, 0);
+  await pin.hover();
+  await expect(page.getByTestId("thread-preview")).toBeVisible();
+  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
+  await page.mouse.move(0, 0);
+  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
 
   // Moving the pin off the battery detaches it. Reload before dragging
   // back so this also checks that the new world position was saved.
-  await page.keyboard.press("Escape");
   async function dragTo(x: number, y: number) {
     await pin.hover();
     await page.mouse.down();
