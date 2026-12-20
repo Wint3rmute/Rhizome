@@ -11,8 +11,10 @@ import {
   mapLayoutToBoxes,
   parse_views,
   readDiagramLayoutFile,
+  relabelView,
   type StoredBox,
   VIEW_LAYOUT_DIR,
+  viewFileLabel,
   viewPathFromName,
   viewPathTaken,
   viewsToLayout,
@@ -718,5 +720,23 @@ describe("view paths and the selection-derived layout", () => {
   it("brings none of the old view's connection overrides", () => {
     const layout = layoutFromSelection("main", CHECKED, ["main/mcu"], []);
     expect(layout.connections).toEqual({});
+  });
+});
+
+describe("view labels", () => {
+  const VIEW = 'view "quadcopter" {\n  system = "quadcopter"\n}\n';
+
+  it("reads the label Flow steps name a view by", () => {
+    expect(viewFileLabel(VIEW, "quad.hcl")).toBe("quadcopter");
+    // A broken view keeps the name of its file.
+    expect(viewFileLabel("view {", "nested/quad.hcl")).toBe("quad");
+  });
+
+  it("relabels a renamed view, and leaves the rest alone", () => {
+    expect(relabelView(VIEW, "quad")).toBe(
+      'view "quad" {\n  system      = "quadcopter"\n}\n',
+    );
+    expect(relabelView(VIEW, "quadcopter")).toBe(VIEW);
+    expect(relabelView("view {", "quad")).toBe("view {");
   });
 });

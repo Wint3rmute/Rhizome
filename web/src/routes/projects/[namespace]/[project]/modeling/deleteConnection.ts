@@ -47,6 +47,9 @@ export interface DeleteConnectionRequest {
   removablePorts: ConnectionPortCleanup[];
   /** Endpoint ports that stay because another connection uses them. */
   keptPorts: KeptConnectionPort[];
+  /** The Flow steps that highlight the connection ("Flow: step"). The
+   * delete leaves them pointing at it, shown as missing. */
+  flowSteps?: string[] | undefined;
 }
 
 /** Which copy of a same-named connection is meant: its address and the

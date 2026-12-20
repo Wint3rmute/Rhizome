@@ -118,3 +118,22 @@ export const SharedPort: Story = {
     ).toHaveTextContent("Only power-in will be removed, as power-out");
   },
 };
+
+// Flow steps that highlight the connection are listed: the delete leaves
+// them pointing at it, and the player shows it as missing.
+export const FlowSteps: Story = {
+  args: {
+    request: {
+      ...siblings,
+      flowSteps: [
+        "Drone power check: The battery feeds the flight controller",
+        "Drone power check: Power reaches every board",
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const modal = within(canvasElement);
+    const steps = await modal.findByTestId("delete-connection-flow-steps");
+    await expect(within(steps).getAllByRole("listitem")).toHaveLength(2);
+  },
+};

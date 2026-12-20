@@ -45,3 +45,32 @@ export const NewProjectWithNamespace: Story = {
     ).toBeVisible();
   },
 };
+
+/**
+ * Deleting a view that Flow steps open: the confirm lists them, and the
+ * delete stays allowed.
+ */
+export const ConfirmWithFlowSteps: Story = {
+  play: async ({ canvasElement }) => {
+    void dialogState.confirm({
+      title: "Delete",
+      message: `Delete "quadcopter.hcl"? This can't be undone.`,
+      details: {
+        heading:
+          "Flow steps that use this view (they will show it as missing):",
+        items: [
+          "Drone mission signal check: The receiver commands the flight controller",
+          "Drone mission signal check: The flight controller drives the ESC",
+        ],
+      },
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    const canvas = within(canvasElement);
+    const dialog = await canvas.findByTestId("app-dialog");
+    await waitFor(() => expect(dialog).toBeVisible());
+    const details = canvas.getByTestId("app-dialog-details");
+    await expect(within(details).getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.getByRole("button", { name: "Delete" })).toBeEnabled();
+  },
+};

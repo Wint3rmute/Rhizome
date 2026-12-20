@@ -285,13 +285,51 @@ describe("followRenames", () => {
       [{ kind: "doc", from: "nope", to: "other" }],
       null,
     );
-    expect(missing).toEqual({ views: new Map(), docs: [] });
+    expect(missing).toEqual({ views: new Map(), flows: new Map(), docs: [] });
   });
 
   it("does nothing without renames", async () => {
     expect(await followRenames(fs, [], null)).toEqual({
       views: new Map(),
+      flows: new Map(),
       docs: [],
     });
+  });
+
+  it("rewrites the Flow steps that name what moved, and undoes them", async () => {
+    const flow = `# The tour.
+flow "tour" {
+  step "p" {
+    view = "open" # the open view
+
+    highlight {
+      instances   = ["home/p/l", "home/solo"]
+      connections = ["home/ethernet"]
+    }
+  }
+}
+`;
+    await fs.mkdir("flows", { recursive: true });
+    await fs.writeFile("flows/tour.hcl", flow);
+    await fs.writeFile("flows/broken.hcl", "flow {");
+    const followed = await followRenames(
+      fs,
+      [
+        ...systemRename,
+        { kind: "connection_path", from: "home/ethernet", to: "house/lan" },
+      ],
+      null,
+    );
+    expect([...followed.flows.keys()]).toEqual(["flows/tour.hcl"]);
+    // Only the names change: comments and layout stay.
+    expect(await fs.readFile("flows/tour.hcl")).toBe(
+      flow
+        .replace(`"home/p/l"`, `"house/p/l"`)
+        .replace(`"home/ethernet"`, `"house/lan"`),
+    );
+    expect(await fs.readFile("flows/broken.hcl")).toBe("flow {");
+
+    await unfollowRenames(fs, followed);
+    expect(await fs.readFile("flows/tour.hcl")).toBe(flow);
   });
 });

@@ -270,6 +270,7 @@ system "home" {
       expect(result.applied).toBe(true);
       expect(result.renames).toEqual([
         { kind: "connection", system: "home", from: "ethernet", to: "lan" },
+        { kind: "connection_path", from: "home/ethernet", to: "home/lan" },
       ]);
       const content = fs.store.get("main.hcl") ?? "";
       expect(content).toContain('connection "lan"');

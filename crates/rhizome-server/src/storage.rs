@@ -1574,13 +1574,15 @@ pub fn mutate_project(
     }
 }
 
-/// The view files a rename rewrites: each view (`views/**.hcl`) among
-/// `files` (project-relative path and content) re-keyed with
-/// [`rhizome_core::apply_renames_to_views`], so a renamed entity keeps its
-/// per-view state in every view, open or not. Views the rename does not
-/// touch are left out, and so is a view that does not parse: it is already
-/// broken, and the model write it follows has landed.
-pub(crate) fn renamed_views<'a>(
+/// The view and Flow files a rename rewrites: each view (`views/**.hcl`)
+/// among `files` (project-relative path and content) re-keyed with
+/// [`rhizome_core::apply_renames_to_views`], and each Flow
+/// (`flows/*.hcl`) with [`rhizome_core::apply_renames_to_flows`], so a
+/// renamed entity keeps its per-view state in every view, open or not, and
+/// stays highlighted in every Flow step. Files the rename does not touch are
+/// left out, and so is one that does not parse: it is already broken, and
+/// the model write it follows has landed.
+pub(crate) fn renamed_files<'a>(
     files: impl IntoIterator<Item = (&'a str, &'a str)>,
     renames: &[rhizome_core::RenameEffect],
 ) -> Vec<(String, String)> {
@@ -1589,13 +1591,20 @@ pub(crate) fn renamed_views<'a>(
     }
     let mut rewritten = Vec::new();
     for (path, content) in files {
-        if !rhizome_core::is_view_source(path) || !is_hcl_path(Path::new(path)) {
+        if !is_hcl_path(Path::new(path)) {
             continue;
         }
-        match rhizome_core::apply_renames_to_views(content, renames) {
-            Ok(Some(view)) => rewritten.push((path.to_owned(), view)),
+        let file = if rhizome_core::is_view_source(path) {
+            rhizome_core::apply_renames_to_views(content, renames)
+        } else if rhizome_core::is_flow_source(path) {
+            rhizome_core::apply_renames_to_flows(content, renames)
+        } else {
+            continue;
+        };
+        match file {
+            Ok(Some(text)) => rewritten.push((path.to_owned(), text)),
             Ok(None) => {}
-            Err(err) => tracing::warn!(?err, path, "rename: view left as is"),
+            Err(err) => tracing::warn!(?err, path, "rename: file left as is"),
         }
     }
     rewritten
@@ -1630,7 +1639,7 @@ pub(crate) fn doc_moves<'a>(
 }
 
 /// Carries a rename's effects to the rest of the project on disk: the views
-/// [`renamed_views`] rewrites are written back, and the documentation files
+/// and Flows [`renamed_files`] rewrites are written back, and the documentation files
 /// [`doc_moves`] names are moved ([`move_doc`]).
 fn follow_renames(
     data_dir: &Path,
@@ -1648,7 +1657,7 @@ fn follow_renames(
         Found::File { id, content, .. } => Some((relative_of(project_id, id), content.as_str())),
         Found::Dir { .. } => None,
     });
-    for (relative, rewritten) in renamed_views(files, renames) {
+    for (relative, rewritten) in renamed_files(files, renames) {
         let Ok(absolute) = resolve_confined_path(root, Path::new(&relative)) else {
             continue;
         };

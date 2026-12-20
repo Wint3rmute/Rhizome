@@ -31,6 +31,7 @@ use super::{
     ApplyOutcome, LoggedAction, ModelOp, MutationError, PortJson, Scope, applied, find_definition,
     find_protocol, find_system, idle, resolve_scope, update_target,
 };
+use crate::flow_refs::FlowRefKind;
 use crate::model::{ComponentKind, ComponentParent, Model};
 use crate::parse::{Labeled, RawConnection, RawFile, RawInstance};
 use crate::resolve::{self, PathField, PathTarget, RawOwner};
@@ -45,8 +46,9 @@ mod tests;
 /// follow: view files key their blocks by labels and paths, and docs are
 /// named after the entity they document.
 ///
-/// [`apply_renames_to_views`] applies the view effects to one view file;
-/// callers move the documentation file themselves.
+/// [`apply_renames_to_views`] applies the view effects to one view file,
+/// [`apply_renames_to_flows`] the node and connection-path effects to one
+/// Flow file; callers move the documentation file themselves.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RenameEffect {
@@ -97,6 +99,16 @@ pub enum RenameEffect {
         to: String,
         /// Whether `from` still labels a component of `system`.
         kept: bool,
+    },
+    /// A connection's address as Flow steps write it, `<scope>/<label>` (the
+    /// scope is the key of the component, or the label of the system, that
+    /// declares it), is `to`. Reported for every copy whose label or scope
+    /// changed.
+    ConnectionPath {
+        /// The connection's address before the rename.
+        from: String,
+        /// The connection's address after the rename.
+        to: String,
     },
     /// A documentation file `<from>.md` under `docs/` (at any depth) becomes
     /// `<to>.md` next to it.
@@ -204,6 +216,46 @@ pub fn apply_renames_to_views(
         }
     }
     Ok(changed.then(|| serialize_views(&views)))
+}
+
+/// Apply the effects in `renames` to one Flow file: highlighted instances
+/// follow [`RenameEffect::Node`] and highlighted connections follow
+/// [`RenameEffect::ConnectionPath`]. A leading `/` stays.
+///
+/// The file is rewritten in place, so its comments and layout survive: only
+/// the names that change are touched. Returns `None` when nothing in the file
+/// changed (so callers write nothing).
+///
+/// # Errors
+///
+/// Returns the parse error when `hcl` is not valid HCL.
+pub fn apply_renames_to_flows(
+    hcl: &str,
+    renames: &[RenameEffect],
+) -> anyhow::Result<Option<String>> {
+    if !renames.iter().any(|r| {
+        matches!(
+            r,
+            RenameEffect::Node { .. } | RenameEffect::ConnectionPath { .. }
+        )
+    }) {
+        return Ok(None);
+    }
+    crate::flow_refs::rewrite_flow_refs(hcl, |kind, name| {
+        let (slash, path) = name
+            .strip_prefix('/')
+            .map_or(("", name), |path| ("/", path));
+        let to = renames.iter().find_map(|r| match (kind, r) {
+            (FlowRefKind::Instance, RenameEffect::Node { from, to })
+            | (FlowRefKind::Connection, RenameEffect::ConnectionPath { from, to })
+                if from == path =>
+            {
+                Some(to)
+            }
+            _ => None,
+        })?;
+        Some(format!("{slash}{to}"))
+    })
 }
 
 /// Follows a relabeled component in a view filter's `components` list: `to`
@@ -656,6 +708,53 @@ fn doc_move(raw: &RawFile, entity: &Entity, new: &str) -> Option<RenameEffect> {
     })
 }
 
+// ── Moves ─────────────────────────────────────────────────────────────────────
+
+/// The effects of moving the instance at key `from` so that it sits at key
+/// `to` (`reparent_instance`): every component key and connection address in
+/// its subtree moves with it. `before` and `after` are the raw trees around
+/// the move.
+///
+/// Only the copy the op names is followed: an instance moved inside a
+/// definition moves in every copy of that definition, but the other copies'
+/// keys are left for their views and Flows to report as missing.
+pub(super) fn move_effects(
+    before: &RawFile,
+    after: &RawFile,
+    from: &str,
+    to: &str,
+) -> Vec<RenameEffect> {
+    let (before, after) = (Snapshot::of(before), Snapshot::of(after));
+    let moved = |path: &str| -> Option<String> {
+        let rest = path.strip_prefix(from)?;
+        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
+    };
+    let mut effects = BTreeSet::new();
+    for key in &before.keys {
+        if let Some(next) = moved(key)
+            && after.keys.contains(&next)
+            && !after.keys.contains(key)
+        {
+            effects.insert(RenameEffect::Node {
+                from: key.clone(),
+                to: next,
+            });
+        }
+    }
+    for path in &before.connection_paths {
+        if let Some(next) = moved(path)
+            && after.connection_paths.contains(&next)
+            && !after.connection_paths.contains(path)
+        {
+            effects.insert(RenameEffect::ConnectionPath {
+                from: path.clone(),
+                to: next,
+            });
+        }
+    }
+    effects.into_iter().collect()
+}
+
 // ── Effects by comparison ─────────────────────────────────────────────────────
 
 /// A parent, by arena index, for pairing components before and after.
@@ -676,15 +775,19 @@ struct Snapshot {
     ports: Vec<(usize, String)>,
     /// `(index of the system holding the copy, label)` per connection.
     connections: Vec<(Option<usize>, String)>,
+    /// `<scope>/<label>` per connection, as Flow steps address it.
+    connection_paths: Vec<String>,
 }
 
 impl Snapshot {
     fn of(raw: &RawFile) -> Self {
         let model = resolve::resolve_lenient(raw.clone());
         let placed_in = systems_of_connections(&model);
+        let keys = model.component_keys();
+        let connection_paths = connection_paths(&model, &keys);
         Self {
             systems: model.systems.iter().map(|s| s.label.clone()).collect(),
-            keys: model.component_keys(),
+            keys,
             shape: model
                 .components
                 .iter()
@@ -707,6 +810,7 @@ impl Snapshot {
                 .zip(placed_in)
                 .map(|(c, system)| (system, c.label.clone()))
                 .collect(),
+            connection_paths,
         }
     }
 
@@ -770,6 +874,14 @@ impl Snapshot {
                 });
             }
         }
+        for (from, to) in self.connection_paths.iter().zip(&after.connection_paths) {
+            if from != to && !from.is_empty() && !to.is_empty() {
+                effects.insert(RenameEffect::ConnectionPath {
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+            }
+        }
         effects.into_iter().collect()
     }
 
@@ -819,6 +931,33 @@ impl Snapshot {
 
 /// For each connection, the index of the system its copy is placed in, or
 /// `None` for copies inside a definition no system places.
+/// `<scope>/<label>` per connection of `model` (empty when no system or
+/// component declares it), where `keys` are the model's component keys.
+fn connection_paths(model: &Model, keys: &[String]) -> Vec<String> {
+    let mut paths = vec![String::new(); model.connections.len()];
+    let scoped = model
+        .systems
+        .iter()
+        .map(|s| (s.label.as_str(), &s.connections))
+        .chain(
+            model
+                .components
+                .iter()
+                .zip(keys)
+                .map(|(c, key)| (key.as_str(), &c.connections)),
+        );
+    for (scope, ids) in scoped {
+        for id in ids {
+            if let (Some(slot), Some(connection)) =
+                (paths.get_mut(id.0), model.connections.get(id.0))
+            {
+                *slot = format!("{scope}/{}", connection.label);
+            }
+        }
+    }
+    paths
+}
+
 fn systems_of_connections(model: &Model) -> Vec<Option<usize>> {
     let mut placed = vec![None; model.connections.len()];
     for (index, system) in model.systems.iter().enumerate() {

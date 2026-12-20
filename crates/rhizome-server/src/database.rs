@@ -2098,13 +2098,13 @@ impl Store for DatabaseStore {
 
         let mut tree = tree_of(&head);
         tree.insert(filename.to_owned(), Some(hcl));
-        // A rename carries over to the views and moves the renamed entity's
-        // documentation, as in folder mode.
+        // A rename carries over to the views and Flows and moves the renamed
+        // entity's documentation, as in folder mode.
         let files = head
             .iter()
             .filter_map(|(path, entry)| Some((path.as_str(), entry.content.as_deref()?)));
-        for (path, view) in storage::renamed_views(files, &result.renames) {
-            tree.insert(path, Some(view));
+        for (path, file) in storage::renamed_files(files, &result.renames) {
+            tree.insert(path, Some(file));
         }
         let paths = head
             .iter()

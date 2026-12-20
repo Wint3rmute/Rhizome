@@ -11,6 +11,7 @@ pub mod diagnostics;
 pub mod diff;
 pub mod empty_project;
 pub mod examples;
+pub mod flow_refs;
 pub mod model;
 pub mod mutation;
 pub mod parse;
@@ -33,6 +34,10 @@ pub use diff::{
     diff_models_with_hints, diff_sources, model_of_sources,
 };
 pub use examples::{ExampleFile, ExampleProject, example_projects};
+pub use flow_refs::{
+    FlowStepUse, FlowTarget, flow_steps_using, removed_flow_targets, rename_view_in_flows,
+    rewrite_flow_refs,
+};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
@@ -41,7 +46,8 @@ pub use model::{
     SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
-    LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_views, mutate_to_hcl,
+    LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_flows,
+    apply_renames_to_views, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
 pub use serialize::{

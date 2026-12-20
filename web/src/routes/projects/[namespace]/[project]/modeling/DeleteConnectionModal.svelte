@@ -252,6 +252,19 @@
         {/if}
       </div>
 
+      {#if request.flowSteps !== undefined && request.flowSteps.length > 0}
+        <div data-testid="delete-connection-flow-steps">
+          <h4 class="font-semibold text-xs text-base-content/70 mb-2">
+            Flow steps that highlight it (they will show it as missing)
+          </h4>
+          <ul class="list text-sm">
+            {#each request.flowSteps as step, i (i)}
+              <li class="list-row py-1">{step}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+
       {#if selected.length > 0 && request.keptPorts.length > 0}
         <div
           class="alert alert-info text-sm"
