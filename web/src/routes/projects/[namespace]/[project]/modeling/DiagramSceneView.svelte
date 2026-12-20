@@ -76,8 +76,8 @@
     /**
      * What the camera should frame, for a host that points at part of the
      * view (Flow playback): `null` frames the whole scene. Set, it also
-     * reframes within one view, but only when the target is not already in
-     * sight, so moving between targets that fit keeps the camera still.
+     * reframes within one view whenever the framing it asks for changes, so
+     * a step always lands on the same camera whichever way it was reached.
      * Omitted (every other host), a view is framed once, on arrival.
      */
     focus?: Box | null | undefined;
@@ -95,32 +95,13 @@
     zoom?: number;
   } = $props();
 
-  /** Whether `box` lies wholly inside what the camera shows. */
-  function inSight(box: Box): boolean {
-    // `box` on screen: inside the viewport and clear of the covering panel.
-    const { x, y, zoom } = stage.camera;
-    const left = (box.x - x) * zoom;
-    const top = (box.y - y) * zoom;
-    const right = left + box.width * zoom;
-    const bottom = top + box.height * zoom;
-    const onScreen =
-      left >= 0 &&
-      top >= 0 &&
-      right <= viewportWidth &&
-      bottom <= viewportHeight;
-    const underPanel =
-      covered !== undefined && left < covered.width && top < covered.height;
-    return onScreen && !underPanel;
-  }
-
-  /** Whether the camera already shows (about) what `next` would. */
-  function sameCamera(next: Camera | null): boolean {
-    if (!next) return true;
-    const { x, y, zoom } = stage.camera;
+  /** Whether two camera targets frame (about) the same thing. */
+  function sameFit(a: Camera | null, b: Camera | null): boolean {
+    if (!a || !b) return a === b;
     return (
-      Math.abs(next.zoom - zoom) < 1e-3 * zoom &&
-      Math.abs(next.x - x) * zoom < 1 &&
-      Math.abs(next.y - y) * zoom < 1
+      Math.abs(a.zoom - b.zoom) < 1e-3 * b.zoom &&
+      Math.abs(a.x - b.x) * b.zoom < 1 &&
+      Math.abs(a.y - b.y) * b.zoom < 1
     );
   }
 
@@ -169,7 +150,9 @@
     ),
   );
   let presentedKey: string | null = null;
-  let presentedZoom = 1;
+  // The camera the last present aimed at, from this effect's own inputs (not
+  // where the camera is now), so framing never depends on the path taken.
+  let presentedFit: Camera | null = null;
 
   $effect(() => {
     if (viewKey === null) return;
@@ -200,14 +183,12 @@
     untrack(() => {
       if (settling && presentedKey === viewKey) return;
       const switching = presentedKey !== null && presentedKey !== viewKey;
-      const rezoom = factor !== presentedZoom;
       const reframe =
         focus !== undefined &&
         !switching &&
         presentedKey !== null &&
-        bounds !== null &&
-        (rezoom || !inSight(bounds)) &&
-        !sameCamera(fit);
+        fit !== null &&
+        !sameFit(fit, presentedFit);
       stage.show(scene, fit, {
         viewKey,
         // A reframe within one view glides there too, rather than jumping.
@@ -215,7 +196,7 @@
         moveCamera: presentedKey === null || switching || reframe,
       });
       presentedKey = viewKey;
-      presentedZoom = factor;
+      presentedFit = fit;
     });
   });
 
