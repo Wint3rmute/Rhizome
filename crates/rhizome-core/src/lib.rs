@@ -41,8 +41,8 @@ pub use flow_refs::{
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
-    FieldId, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, FontSize, Message, MessageId, Model,
-    NodeLayout, Port, PortId, PortLayout, Project, Protocol, ProtocolId, SourceLine, System,
+    FieldId, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, FontSize, Message, MessageId,
+    Model, NodeLayout, Port, PortId, PortLayout, Project, Protocol, ProtocolId, SourceLine, System,
     SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
