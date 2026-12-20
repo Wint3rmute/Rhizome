@@ -158,6 +158,31 @@ export function fitCameraIn(bounds: Box, region: ScreenRect): Camera {
   };
 }
 
+/**
+ * How much smaller than its focus a whole view may come out and still be
+ * framed whole: a focus that the whole view shows nearly as large is
+ * framed with all of its surroundings rather than cut out of them.
+ */
+export const WHOLE_VIEW_ZOOM_RATIO = 0.7;
+
+/**
+ * The camera for a view that points at `focus` (Flow playback): the whole
+ * view (`whole`) when it shows the focus at least WHOLE_VIEW_ZOOM_RATIO as
+ * large, else the focus alone. Each is framed where `covered` (a panel over
+ * the viewport's top-left corner) leaves the most room for it.
+ */
+export function fitFocus(
+  focus: Box,
+  whole: Box | null,
+  viewport: { width: number; height: number },
+  covered?: { width: number; height: number } | null,
+): Camera {
+  const near = fitCameraIn(focus, openRegion(viewport, covered, focus));
+  if (!whole) return near;
+  const wide = fitCameraIn(whole, openRegion(viewport, covered, whole));
+  return wide.zoom >= near.zoom * WHOLE_VIEW_ZOOM_RATIO ? wide : near;
+}
+
 export function sceneBounds(scene: DiagramScene): Box | null {
   const boxes = [
     ...scene.nodes.map((node) => node.box),
