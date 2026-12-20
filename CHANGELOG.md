@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **flows**: follow renames in Flow steps and list the steps a delete affects
 - **web**: reorganize project settings
 - **web**: share one undo history across Modeling and Inventory
 - **web**: make F always zoom to fill by removing the cycle font shortcut
