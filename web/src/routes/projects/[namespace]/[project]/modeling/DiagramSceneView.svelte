@@ -12,7 +12,7 @@
   // states, and hover/navigation callbacks.
   import { untrack, type Snippet } from "svelte";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
-  import { fitCamera, fitCameraIn, openRegion, sceneBounds } from "./blend";
+  import { fitCamera, fitFocus, openRegion, sceneBounds } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import {
     cinematicCoverRect,
@@ -164,11 +164,12 @@
     // wouldn't move the camera. Wait for the first meaningful scene instead.
     if (scene.nodes.length === 0 && scene.notes.length === 0) return;
     const bounds = focus ?? sceneBounds(scene);
-    // A focus is framed where the step card leaves room for it.
+    // A focus is framed where the step card leaves room for it, with the
+    // whole view when that shows it nearly as large.
     const viewport = { width: viewportWidth, height: viewportHeight };
     const fit = bounds
       ? focus
-        ? fitCameraIn(bounds, openRegion(viewport, covered, bounds))
+        ? fitFocus(focus, sceneBounds(scene), viewport, covered)
         : fitCamera(bounds, viewport)
       : null;
     // Read here so a scene that changed mid-tween is shown once it settles
