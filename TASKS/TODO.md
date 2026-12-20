@@ -16,55 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: 0008.6 — Flow editor
-
-Follow "Creating a Flow" in `book/src/proposals/0008-flows.md`. Needs 0008.4
-and 0008.5 (both done).
-
-Routes:
-- `flows`: the list (exists). Add **New Flow** (name plus first view; with no
-  views, offer to create one in Modeling) and an **Edit** link on each card.
-- `flows/<flow>/play/<step>`: the player. Move it from `flows/<flow>/<step>`,
-  and redirect old step links.
-- `flows/<flow>/edit`: the editor.
-
-Saving: every edit swaps the whole `flows/<flow>.hcl` file. Build the Flow in
-the editor and get canonical HCL from a new rhizome-core function (via WASM),
-which keeps step order and Markdown and skips defaults. Each edit is one
-`Transaction` on the shared history whose `do` writes the new text and whose
-`undo` writes the old. Comments inside a Flow file may be lost on the first
-edit. Say so in the Flows docs.
-
-Editor:
-- Left pane: the ordered steps (reorder by drag and by keyboard), then the
-  current step's title, view picker and Markdown description.
-- Canvas: the step's view, rendered read-only like the player, with layout,
-  filters and annotations unchanged. Clicking an instance or connection
-  toggles its highlight. **Clear highlights** shows the whole view.
-- **Add step** inserts after the current step with the same view and empty
-  text and highlights. Steps can be duplicated (the copy gets a fresh label)
-  and deleted. Changing one step's view leaves the others alone.
-- **Preview** opens the player at the current step, and Exit returns to the
-  editor.
-- Step labels: a new step gets a label made from its title (or `step-<n>`),
-  made unique within the Flow. Editing the title later keeps the label, so
-  step links stay valid.
-- The Flow itself: rename its display name, and delete it (with a
-  confirmation) from the editor or the list. Its label, file name and links
-  stay as created.
-- Editing follows the view editor's rules in database mode: Viewers get the
-  read-only editor, and a write refused for a lock goes through the same
-  lock-loss path as Modeling.
-- Broken references are fixable: a missing target is listed on its step with
-  a remove button, and a missing view shows the placeholder plus the view
-  picker.
-- Pinned revisions and baselines open the editor read-only, with no edits.
-- e2e: create a Flow, add, reorder and delete steps, toggle highlights, undo
-  and redo, reload, and check the saved file and the played order. Check that
-  the views stay byte-for-byte unchanged.
-
-Not in scope yet: MCP tools for Flows.
-
 # Task: Remove duplication in the threads/comments code
 
 Follow-up of the threads/comments review (`TASKS/FINISHED.md`). Behaviour stays
