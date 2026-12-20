@@ -106,7 +106,7 @@
     onEdgeClick?:
       | ((
           event: MouseEvent,
-          edge: { label: string; from: number; to: number },
+          edge: { id: string; label: string; from: number; to: number },
         ) => void)
       | undefined;
     onEdgeContextMenu?:

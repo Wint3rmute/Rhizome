@@ -3,6 +3,7 @@ import {
   apply_renames_to_flows as wasm_apply_renames_to_flows,
   apply_renames_to_views as wasm_apply_renames_to_views,
   flow_steps_using as wasm_flow_steps_using,
+  format_flow as wasm_format_flow,
   CompileResultJS,
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
@@ -186,6 +187,12 @@ export function parse_views(hcl: string): ViewDefinition[] {
 
 export function serialize_flows(flows: FlowDefinition[]): string {
   return wasm_serialize_flows(flows);
+}
+
+/** Canonical text of one Flow file (`flows/<label>.hcl`): steps in order,
+ * Markdown kept, defaults skipped. Comments are not kept. */
+export function format_flow(flow: FlowDefinition): string {
+  return wasm_format_flow(flow);
 }
 
 export function parse_flows(hcl: string): FlowDefinition[] {

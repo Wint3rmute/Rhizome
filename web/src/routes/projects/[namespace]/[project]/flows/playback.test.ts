@@ -117,6 +117,16 @@ describe("Flow playback", () => {
     expect(ends.sort()).toEqual(["mission/drone", "mission/ground-station"]);
   });
 
+  it("names the connection behind every drawn route, projected ones too", () => {
+    for (const view of ["mission", "mission-projected"]) {
+      const { scene, edgeRefs } = play({ label: "x", view });
+      const control = scene.edges.find((e) => e.label === "drone-control");
+      expect(control, view).toBeDefined();
+      expect(edgeRefs.get(control?.id ?? "")).toBe("mission/drone-control");
+      expect(edgeRefs.size).toBe(scene.edges.length);
+    }
+  });
+
   it("outlines selected instances", () => {
     const { scene } = play({
       label: "sensor-input",

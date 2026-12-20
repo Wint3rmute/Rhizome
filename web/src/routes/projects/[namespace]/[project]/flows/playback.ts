@@ -287,6 +287,9 @@ export interface FlowScene {
   scene: DiagramScene;
   /** What the camera frames: the shown targets, or `null` for the whole view. */
   focus: Box | null;
+  /** Each drawn edge's connection, as Flow highlights write it, by edge id.
+   * The editor toggles a highlight from a click on its route. */
+  edgeRefs: Map<string, string>;
 }
 
 /**
@@ -370,8 +373,10 @@ export function buildFlowScene(
   );
   // Ends of highlighted routes: kept readable, framed, never outlined.
   const ends = new Set<number>();
+  const edgeRefs = new Map<string, string>();
   scene.edges.forEach((edge, i) => {
     const entry = drawn[i];
+    if (entry) edgeRefs.set(edge.id, connectionRef(entry.conn));
     if (entry && highlighted.has(connectionRef(entry.conn))) {
       edge.selected = true;
       ends.add(edge.from);
@@ -380,7 +385,7 @@ export function buildFlowScene(
   });
 
   const targets = new Set([...selectedNodes, ...ends]);
-  if (targets.size === 0) return { scene, focus: null };
+  if (targets.size === 0) return { scene, focus: null, edgeRefs };
 
   for (const node of scene.nodes) {
     node.selected = selectedNodes.has(node.index);
@@ -392,6 +397,7 @@ export function buildFlowScene(
   return {
     scene,
     focus: framed.length > 0 ? withContext(unionBox(framed)) : null,
+    edgeRefs,
   };
 }
 

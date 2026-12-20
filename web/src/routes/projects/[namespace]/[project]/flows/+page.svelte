@@ -1,8 +1,2 @@
-<script lang="ts">
-  import FlowList from "./FlowList.svelte";
-  import type { PageProps } from "./$types";
-
-  let { data }: PageProps = $props();
-</script>
-
-<FlowList projectId={data.projectId} />
+<!-- The Flows page lives in +layout.svelte, so the canvas stays mounted
+     between the list, playback and editing. -->

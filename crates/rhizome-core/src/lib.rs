@@ -51,8 +51,8 @@ pub use mutation::{
 };
 pub use score::{CategoryScore, ScoreReport, score};
 pub use serialize::{
-    FlowParseError, ViewParseError, parse_flows, parse_views, serialize_flows, serialize_model,
-    serialize_views,
+    FlowParseError, ViewParseError, format_flow, parse_flows, parse_views, serialize_flows,
+    serialize_model, serialize_views,
 };
 
 use serde::{Deserialize, Serialize};

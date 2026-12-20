@@ -1158,6 +1158,22 @@ pub fn serialize_flows(flows: JsValue) -> Result<String, JsError> {
     Ok(rhizome_core::serialize_flows(&flows))
 }
 
+/// Canonical text of one Flow file (`flows/<label>.hcl`).
+///
+/// Takes a [`rhizome_core::FlowDefinition`] JS object. Steps keep their order,
+/// Markdown keeps its text and defaults are skipped. The Flow editor writes
+/// every edit through it.
+///
+/// # Errors
+///
+/// Returns a `JsError` if the JS value does not match the `FlowDefinition` schema.
+#[wasm_bindgen]
+pub fn format_flow(flow: JsValue) -> Result<String, JsError> {
+    let flow: rhizome_core::FlowDefinition =
+        serde_wasm_bindgen::from_value(flow).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(rhizome_core::format_flow(&flow))
+}
+
 /// Parses an HCL string representing a flow file (`flows/<label>.hcl`) into an array of [`rhizome_core::FlowDefinition`] JS objects.
 ///
 /// # Errors

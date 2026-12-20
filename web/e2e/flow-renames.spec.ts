@@ -69,8 +69,8 @@ test("renames follow into Flows, and one undo each puts them back", async ({
   // Every step plays with its view and nothing missing.
   await page.getByRole("link", { name: "Flows" }).first().click();
   await page
-    .getByRole("region", { name: "Drone mission signal check" })
-    .getByRole("link", { name: "Play", exact: true })
+    .getByTestId("flow-list")
+    .getByRole("link", { name: /Drone mission signal check/ })
     .click();
   const panel = page.getByTestId("flow-step-panel");
   for (let n = 1; n <= 6; n++) {

@@ -61,12 +61,12 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   const before = views(await storedFiles(page));
   expect(Object.keys(before)).toContain("views/mission-projected.hcl");
 
-  // The Flows page lists each Flow with its steps.
+  // The Flows page lists each Flow; picking one plays it at once.
   await page.goto(`/projects/${id}/flows`);
-  const card = page.getByRole("region", { name: "Drone mission signal check" });
-  await expect(card.getByRole("link")).toHaveCount(7);
-  await card.getByRole("link", { name: "Play", exact: true }).click();
-  await expect(page).toHaveURL(/\/flows\/mission-signal-check\/overview$/);
+  const list = page.getByTestId("flow-list");
+  await expect(list.getByRole("link")).toHaveCount(2);
+  await list.getByRole("link", { name: /Drone mission signal check/ }).click();
+  await expect(page).toHaveURL(/\/flows\/mission-signal-check\/play$/);
 
   const panel = page.getByTestId("flow-step-panel");
   await expectStep(page, {
@@ -154,8 +154,12 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   await panel.getByRole("button", { name: "Exit" }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
 
-  // A step link opens that step directly.
+  // A step link opens that step directly; one from before the player moved
+  // under `play/` lands on the same step.
   await page.goto(`/projects/${id}/flows/mission-signal-check/sensor-input`);
+  await expect(page).toHaveURL(
+    /\/flows\/mission-signal-check\/play\/sensor-input$/,
+  );
   await expectStep(page, {
     n: 5,
     title: "The MCU reads the sensors",
@@ -164,7 +168,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   });
 
   // A deleted step offers the Flow's steps instead.
-  await page.goto(`/projects/${id}/flows/mission-signal-check/gone`);
+  await page.goto(`/projects/${id}/flows/mission-signal-check/play/gone`);
   const missingStep = page.getByTestId("flow-step-missing");
   await expect(missingStep).toContainText("no step “gone”");
   await missingStep
@@ -174,7 +178,7 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
 
   // A projected route is highlighted between the visible ancestors, and a
   // missing target is reported without blocking the step.
-  await page.goto(`/projects/${id}/flows/projected-check/projected`);
+  await page.goto(`/projects/${id}/flows/projected-check/play/projected`);
   await expect(panel.getByTestId("flow-step-view")).toHaveText(
     "View: mission-projected",
   );

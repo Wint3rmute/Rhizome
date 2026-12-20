@@ -1,6 +1,6 @@
 use rhizome_core::{
-    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, Source, compile, is_flow_source,
-    parse_flows, parse_views, serialize_flows, serialize_model,
+    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, Source, compile, format_flow,
+    is_flow_source, parse_flows, parse_views, serialize_flows, serialize_model,
 };
 
 const DRONE_FLOW: &str = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
@@ -396,4 +396,52 @@ fn indented_markdown_descriptions_round_trip_without_losing_indentation() {
             "{serialized}"
         );
     }
+}
+
+#[test]
+fn format_flow_writes_the_drone_example_byte_for_byte() {
+    let flows = parse_flows(DRONE_FLOW).expect("drone Flow should parse");
+    assert_eq!(format_flow(&flows[0]), DRONE_FLOW);
+}
+
+#[test]
+fn format_flow_keeps_a_reorder_and_skips_defaults() {
+    let mut flow = parse_flows(DRONE_FLOW).expect("drone Flow should parse")[0].clone();
+    flow.steps.swap(0, 4);
+    flow.steps[1].highlight = Some(FlowHighlight::default());
+    flow.steps[2].full_name = String::new();
+    flow.steps[2].description = String::new();
+
+    let text = format_flow(&flow);
+    assert!(!text.contains("highlight {}"), "{text}");
+    assert!(!text.contains("full_name   = \"\""), "{text}");
+
+    let reparsed = parse_flows(&text).expect("formatted Flow should parse");
+    let mut expected = flow.clone();
+    expected.steps[1].highlight = None;
+    assert_eq!(reparsed, vec![expected]);
+    assert_eq!(reparsed[0].steps[0].label, "sensor-input");
+    assert_eq!(
+        reparsed[0].steps[0].description,
+        "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n"
+    );
+    assert_eq!(format_flow(&reparsed[0]), text);
+}
+
+#[test]
+fn format_flow_writes_a_new_flow_with_one_bare_step() {
+    let flow = FlowDefinition {
+        label: "new-flow".to_owned(),
+        full_name: "New Flow".to_owned(),
+        steps: vec![FlowStep {
+            label: "step-1".to_owned(),
+            view: "mission".to_owned(),
+            ..FlowStep::default()
+        }],
+        ..FlowDefinition::default()
+    };
+    assert_eq!(
+        format_flow(&flow),
+        "flow \"new-flow\" {\n  full_name   = \"New Flow\"\n\n  step \"step-1\" {\n    view        = \"mission\"\n  }\n}\n"
+    );
 }
