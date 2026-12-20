@@ -215,37 +215,7 @@
     <h1 class="text-2xl font-semibold text-base-content">Project settings</h1>
     <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
   </div>
-  <section class="space-y-3" data-testid="general-settings">
-    <h2 class="text-lg font-semibold">General</h2>
-    <div class="flex flex-wrap gap-2">
-      {#if general && canManage(general) && !projectPin.pin}
-        <button
-          class="btn btn-outline btn-sm"
-          onclick={() => promptRenameProject(general)}
-        >
-          <Icon icon={builtin("pencil")} class="size-4" />
-          Rename project
-        </button>
-      {/if}
-      <button
-        class="btn btn-outline btn-sm"
-        title="Download all project files as a zip"
-        onclick={() => exportProject(projectId)}
-      >
-        <Icon icon={downloadIcon} class="size-4" />
-        Export project as zip
-      </button>
-      {#if general && canManage(general) && !projectPin.pin}
-        <button
-          class="btn btn-outline btn-error btn-sm"
-          onclick={() => confirmDeleteProject(general)}
-        >
-          <Icon icon={builtin("trash")} class="size-4" />
-          Delete project
-        </button>
-      {/if}
-    </div>
-  </section>
+
   {#if !showSharing}
     <!-- Folder mode: nobody to share with. -->
   {:else if loading}
@@ -260,7 +230,7 @@
     {/if}
 
     <section class="space-y-3">
-      <h2 class="text-lg font-semibold">Who can see it</h2>
+      <h2 class="text-lg font-semibold">Visibility</h2>
       <div class="space-y-2" role="radiogroup" aria-label="Visibility">
         {#each VISIBILITIES as option (option.visibility)}
           <label class="flex items-start gap-3 cursor-pointer">
@@ -287,12 +257,7 @@
     {#if manages}
       <section class="space-y-3">
         <h2 class="text-lg font-semibold">Members</h2>
-        {#if list.length === 0}
-          <p class="text-base-content/60" data-testid="no-members">
-            No explicit project grants. Namespace roles and instance admins
-            still have access.
-          </p>
-        {:else}
+        {#if list.length > 0}
           <ul class="space-y-2" data-testid="member-list">
             {#each list as member (member.handle)}
               <li
@@ -378,43 +343,75 @@
           </button>
         </form>
       </section>
-
-      <section class="space-y-3">
-        <h2 class="text-lg font-semibold">Move</h2>
-        {#if targets.length === 0}
-          <p class="text-base-content/60">
-            You can move a project to your own namespace or to a group you own.
-            You own no other.
-          </p>
-        {:else}
-          <form
-            class="flex flex-col sm:flex-row sm:items-end gap-3"
-            onsubmit={transfer}
-            data-testid="move-form"
-          >
-            <label class="form-control">
-              <span class="label-text text-sm mb-1">Move to</span>
-              <select
-                class="select select-sm font-mono"
-                bind:value={moveTo}
-                required
-              >
-                <option value="" disabled>Pick a namespace</option>
-                {#each targets as target (target)}
-                  <option value={target}>{target}</option>
-                {/each}
-              </select>
-            </label>
-            <button
-              class="btn btn-outline btn-sm"
-              type="submit"
-              disabled={busy || moveTo === ""}
-            >
-              Move project
-            </button>
-          </form>
-        {/if}
-      </section>
     {/if}
+  {/if}
+
+  <section class="space-y-3" data-testid="move-settings">
+    <h2 class="text-lg font-semibold">Move</h2>
+    {#if showSharing && !loading && current !== null && manages}
+      {#if targets.length === 0}
+        <p class="text-base-content/60">
+          You can move a project to your own namespace or to a group you own.
+          You own no other.
+        </p>
+      {:else}
+        <form
+          class="flex flex-col sm:flex-row sm:items-end gap-3"
+          onsubmit={transfer}
+          data-testid="move-form"
+        >
+          <label class="form-control">
+            <span class="label-text text-sm mb-1">Move to</span>
+            <select
+              class="select select-sm font-mono"
+              bind:value={moveTo}
+              required
+            >
+              <option value="" disabled>Pick a namespace</option>
+              {#each targets as target (target)}
+                <option value={target}>{target}</option>
+              {/each}
+            </select>
+          </label>
+          <button
+            class="btn btn-outline btn-sm"
+            type="submit"
+            disabled={busy || moveTo === ""}
+          >
+            Move project
+          </button>
+        </form>
+      {/if}
+    {/if}
+    <button
+      class="btn btn-outline btn-sm"
+      title="Download all project files as a zip"
+      onclick={() => exportProject(projectId)}
+    >
+      <Icon icon={downloadIcon} class="size-4" />
+      Export project as zip
+    </button>
+  </section>
+
+  {#if general && canManage(general) && !projectPin.pin}
+    <section class="space-y-3" data-testid="danger-zone">
+      <h2 class="text-lg font-semibold">Danger zone</h2>
+      <div class="flex flex-wrap gap-2">
+        <button
+          class="btn btn-outline btn-sm"
+          onclick={() => promptRenameProject(general)}
+        >
+          <Icon icon={builtin("pencil")} class="size-4" />
+          Rename project
+        </button>
+        <button
+          class="btn btn-outline btn-error btn-sm"
+          onclick={() => confirmDeleteProject(general)}
+        >
+          <Icon icon={builtin("trash")} class="size-4" />
+          Delete project
+        </button>
+      </div>
+    </section>
   {/if}
 </PageShell>
