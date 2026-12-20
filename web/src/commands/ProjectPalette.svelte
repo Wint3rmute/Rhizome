@@ -54,6 +54,7 @@
 
   const FILES_GROUP = "Files";
   const VIEWS_GROUP = "Views";
+  const FLOWS_GROUP = "Flows";
 
   // Commands first, then actions, then the page's files, then (on
   // Inventory) its entities. That is the order of the questions the palette
@@ -89,7 +90,12 @@
       // Named for what is actually listed, since on Modeling that
       // is diagrams and nothing else. The `none` scope produces no rows at
       // all, so there is no heading to name there.
-      group: scope.files === "views" ? VIEWS_GROUP : FILES_GROUP,
+      group:
+        scope.files === "views"
+          ? VIEWS_GROUP
+          : scope.files === "flows"
+            ? FLOWS_GROUP
+            : FILES_GROUP,
     })),
     ...(scope.inventory && projectModel.raw !== undefined
       ? inventoryItems(inventoryEntities(projectModel.raw), (label) => {
@@ -128,6 +134,15 @@
         resolve("/projects/[namespace]/[project]/modeling/[...view]", {
           ...projectParams(projectId),
           view: target.view,
+        }),
+      );
+      return;
+    }
+    if (target.kind === "flow") {
+      void goto(
+        resolve("/projects/[namespace]/[project]/flows/[flow]/play/[[step]]", {
+          ...projectParams(projectId),
+          flow: target.flow,
         }),
       );
       return;

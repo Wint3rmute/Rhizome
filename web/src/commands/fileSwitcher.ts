@@ -23,7 +23,14 @@ import type { PaletteScope } from "./paletteScope";
  * its project-relative path, which the code page reads off `?file=`.
  */
 export type FileTarget =
-  { kind: "view"; view: string } | { kind: "file"; path: string };
+  | { kind: "view"; view: string }
+  | { kind: "flow"; flow: string }
+  | { kind: "file"; path: string };
+
+/** A Flow file's label: `flows/<label>.hcl`, directly under `flows/`. */
+function flowLabelOf(path: string): string | undefined {
+  return /^flows\/([^/]+)\.hcl$/.exec(path)?.[1];
+}
 
 /** Whether this path is a view file, i.e. a `.hcl` directly under `views/`. */
 function isViewPath(path: string): boolean {
@@ -31,9 +38,11 @@ function isViewPath(path: string): boolean {
 }
 
 export function fileTargetFor(path: string): FileTarget {
-  return isViewPath(path)
-    ? { kind: "view", view: path.slice(VIEW_LAYOUT_DIR.length + 1) }
-    : { kind: "file", path };
+  if (isViewPath(path)) {
+    return { kind: "view", view: path.slice(VIEW_LAYOUT_DIR.length + 1) };
+  }
+  const flow = flowLabelOf(path);
+  return flow === undefined ? { kind: "file", path } : { kind: "flow", flow };
 }
 
 /**
@@ -67,13 +76,22 @@ export function fileItems(
   if (scope.files === "none") return [];
   return entries
     .filter((entry) => entry.isFile())
-    .filter((entry) => scope.files === "all" || isViewPath(entry.path))
+    .filter(
+      (entry) =>
+        scope.files === "all" ||
+        (scope.files === "views" && isViewPath(entry.path)) ||
+        (scope.files === "flows" && flowLabelOf(entry.path) !== undefined),
+    )
     .map<PaletteItem>((entry) => ({
       id: `file:${entry.path}`,
       label: entry.path,
       // Searchable but not drawn — "view" finds the diagrams without the
       // word appearing on any row.
-      hint: isViewPath(entry.path) ? `${VIEW_LAYOUT_DIR} view diagram` : "file",
+      hint: isViewPath(entry.path)
+        ? `${VIEW_LAYOUT_DIR} view diagram`
+        : flowLabelOf(entry.path) !== undefined
+          ? "flow"
+          : "file",
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
