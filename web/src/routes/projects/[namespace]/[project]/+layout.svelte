@@ -32,6 +32,7 @@
   import { pinFromSearch, pinQuery } from "../../../../history/history";
   import { projectPin } from "../../../../history/pin.svelte";
   import { shareTokenFromHash } from "../../../../embeds/embeds";
+  import { dropProjectHistory } from "../../../../history/projectHistory";
   import PastStateBanner from "../../../../components/history/PastStateBanner.svelte";
 
   let { data, children }: LayoutProps = $props();
@@ -49,6 +50,8 @@
   // Leaving all project routes unmounts this layout: drop the active
   // project so nothing (navbar links, tour flow) keeps acting on it.
   onDestroy(() => {
+    // The undo history belongs to the open project.
+    dropProjectHistory(data.projectId);
     clearCurrentProject();
     projectLock.stop();
     projectPin.pin = null;
@@ -68,6 +71,9 @@
     const id = data.projectId;
     const key = pinKey;
     const current = pin;
+    // A pinned revision or baseline is read-only: nothing to undo there, and
+    // the entries recorded on the newest state must not write over it later.
+    if (key !== "") dropProjectHistory(id);
     untrack(() => {
       projectPin.pin = current;
     });

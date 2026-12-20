@@ -25,12 +25,17 @@ export interface Transaction {
   do(): Promise<boolean> | boolean;
   /** Restores the pre-`do()` state. Only called after a `true` `do()`. */
   undo(): Promise<void> | void;
+  /** What the entry did, for the page that undoes or redoes it to show (e.g.
+   * which entity a rename moved). Never required to undo or redo. */
+  info?: unknown;
 }
 
 export class TransactionManager {
   private undoStack: Transaction[] = [];
   private redoStack: Transaction[] = [];
   private readonly limit: number;
+  private readonly seqs = new WeakMap<Transaction, number>();
+  private seqCounter = 0;
 
   constructor(limit = 100) {
     this.limit = limit;
@@ -52,10 +57,40 @@ export class TransactionManager {
     return this.redoStack.length;
   }
 
+  /** A fresh ordering number. Entries get one when executed; a page that
+   * keeps its own stack beside this one (layout-only ticks) takes numbers
+   * from here too, so both stacks can be undone in true last-first order. */
+  nextSeq(): number {
+    return ++this.seqCounter;
+  }
+
+  /** The ordering number of the entry `undo` would step back, if any. */
+  get undoSeq(): number | undefined {
+    const tx = this.undoStack[this.undoStack.length - 1];
+    return tx === undefined ? undefined : this.seqs.get(tx);
+  }
+
+  /** The ordering number of the entry `redo` would run again, if any. */
+  get redoSeq(): number | undefined {
+    const tx = this.redoStack[this.redoStack.length - 1];
+    return tx === undefined ? undefined : this.seqs.get(tx);
+  }
+
+  /** The entry `undo` would step back, without stepping. */
+  peekUndo(): Transaction | undefined {
+    return this.undoStack[this.undoStack.length - 1];
+  }
+
+  /** The entry `redo` would run again, without running it. */
+  peekRedo(): Transaction | undefined {
+    return this.redoStack[this.redoStack.length - 1];
+  }
+
   /** Executes `tx`, pushing it for undo on success. Clears redo. */
   async execute(tx: Transaction): Promise<boolean> {
     const applied = await withSaveLabel(tx.label, () => tx.do());
     if (!applied) return false;
+    this.seqs.set(tx, this.nextSeq());
     this.undoStack.push(tx);
     while (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack.length = 0;
