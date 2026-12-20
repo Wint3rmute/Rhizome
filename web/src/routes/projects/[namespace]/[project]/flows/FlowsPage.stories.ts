@@ -117,6 +117,42 @@ export const Playing: Story = {
 };
 
 /** Edit mode: steps on the left, editable step card, highlights on the right. */
+/** Resting the pointer on a component opens its documentation, in the
+ * popup shell shared with comment threads, joined to the cursor by a line. */
+export const DocumentationPopup: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    stepLabel: "sensor-input",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByTestId("flow-step-title");
+    await expect(canvas.getByTestId("flow-docs-toggle")).toBeChecked();
+    const node = await waitFor(() => {
+      const box = canvasElement.querySelector(
+        '[data-testid="diagram-node"][data-node-id$="flight-controller"]',
+      );
+      if (!box) throw new Error("flight-controller not drawn yet");
+      return box;
+    });
+    // Rest the pointer on the component, right of the step card.
+    const rect = node.getBoundingClientRect();
+    const at = {
+      bubbles: true,
+      clientX: rect.left + rect.width * 0.75,
+      clientY: rect.top + rect.height * 0.75,
+    };
+    node.dispatchEvent(new MouseEvent("mouseenter", at));
+    node.dispatchEvent(new MouseEvent("mousemove", at));
+    const popup = await canvas.findByTestId(
+      "component-doc-tooltip",
+      {},
+      { timeout: 3000 },
+    );
+    await expect(popup).toHaveTextContent("Main flight computer");
+  },
+};
+
 export const Editing: Story = {
   args: {
     flowLabel: "mission-signal-check",

@@ -50,6 +50,8 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     target: '[data-testid="flows-pane-left"]',
   },
   "pages-flows--playing": { themes: BOTH },
+  // The documentation popup's shell is shared with comment threads.
+  "pages-flows--documentation-popup": { themes: BOTH },
   "pages-flows--editing": { themes: BOTH },
   "pages-flows--editing-broken-reference": {
     themes: BOTH,
