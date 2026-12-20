@@ -38,6 +38,8 @@ test("zoom to fill animates the camera instead of snapping", async ({
     /Quadcopter Drone/,
     "E2E zoom to fill animation",
   );
+  // The suite runs with reduced motion, which makes every transition cut.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(`/projects/${id}/modeling`);
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toBeVisible();
