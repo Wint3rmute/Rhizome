@@ -17,6 +17,7 @@
 
 ### Fix
 
+- **threads**: keep deleted comment text out of the activity feed and inbox
 - **web**: move the camera straight to the fitted view when zooming to fill
 - **web**: give every sidebar page the same content width
 - **web**: quieter projects page with muted tips and lighter secondary actions
