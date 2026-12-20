@@ -249,6 +249,19 @@
   // The step card floats over the canvas's top-left corner: the camera
   // frames the step's targets beside or below it, whichever shows them
   // larger (the card's 1rem inset counts as covered too).
+  // The zoom slider's value while it moves, until the saved step has it;
+  // dropped when the step changes.
+  let zoomPreview = $state<number | null>(null);
+  let zoomPreviewStep: string | undefined;
+  $effect(() => {
+    const saved = step?.zoom ?? 1;
+    const label = step?.label;
+    if (label !== zoomPreviewStep || zoomPreview === saved) {
+      zoomPreviewStep = label;
+      zoomPreview = null;
+    }
+  });
+
   let cardWidth = $state(0);
   let cardHeight = $state(0);
   const CARD_MARGIN = 16;
@@ -600,6 +613,7 @@
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}
             onEdgeClick={canEdit ? onEdgeClick : undefined}
+            zoom={zoomPreview ?? step.zoom ?? 1}
             covered={cardWidth > 0
               ? {
                   width: cardWidth + 2 * CARD_MARGIN,
@@ -847,6 +861,18 @@
         onToggle={toggle}
         onClear={clear}
         onView={(label) => patchStep("change step view", { view: label })}
+        zoom={zoomPreview ?? step.zoom ?? 1}
+        onZoom={(value, done) => {
+          if (!done) {
+            zoomPreview = value;
+            return;
+          }
+          if (value === (step?.zoom ?? 1)) {
+            zoomPreview = null;
+          } else {
+            patchStep("change step zoom", { zoom: value });
+          }
+        }}
       />
     </Pane>
   {/if}

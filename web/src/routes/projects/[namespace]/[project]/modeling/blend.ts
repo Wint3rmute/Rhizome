@@ -11,7 +11,7 @@ import {
   unionBox,
 } from "./geometry";
 import { TRANSITION_MS_DEFAULT } from "../../../../../transitionSetting";
-import { clampFitZoom } from "../../../../../zoom";
+import { clampFitZoom, clampZoom } from "../../../../../zoom";
 import type {
   DiagramEdge,
   DiagramNode,
@@ -169,18 +169,46 @@ export const WHOLE_VIEW_ZOOM_RATIO = 0.7;
  * The camera for a view that points at `focus` (Flow playback): the whole
  * view (`whole`) when it shows the focus at least WHOLE_VIEW_ZOOM_RATIO as
  * large, else the focus alone. Each is framed where `covered` (a panel over
- * the viewport's top-left corner) leaves the most room for it.
+ * the viewport's top-left corner) leaves the most room for it. `factor`
+ * (a Flow step's zoom) then zooms that framing about its centre.
  */
 export function fitFocus(
   focus: Box,
   whole: Box | null,
   viewport: { width: number; height: number },
   covered?: { width: number; height: number } | null,
+  factor = 1,
 ): Camera {
-  const near = fitCameraIn(focus, openRegion(viewport, covered, focus));
-  if (!whole) return near;
-  const wide = fitCameraIn(whole, openRegion(viewport, covered, whole));
-  return wide.zoom >= near.zoom * WHOLE_VIEW_ZOOM_RATIO ? wide : near;
+  const frame = (box: Box) => ({
+    box,
+    camera: fitCameraIn(box, openRegion(viewport, covered, box)),
+  });
+  const near = frame(focus);
+  const wide = whole ? frame(whole) : null;
+  const chosen =
+    wide && wide.camera.zoom >= near.camera.zoom * WHOLE_VIEW_ZOOM_RATIO
+      ? wide
+      : near;
+  return zoomAbout(chosen.camera, factor, {
+    x: chosen.box.x + chosen.box.width / 2,
+    y: chosen.box.y + chosen.box.height / 2,
+  });
+}
+
+/**
+ * `camera` zoomed by `factor` (within the camera's limits), keeping the
+ * world `point` where it is on screen.
+ */
+export function zoomAbout(
+  camera: Camera,
+  factor: number,
+  point: { x: number; y: number },
+): Camera {
+  if (factor === 1) return camera;
+  const zoom = clampZoom(camera.zoom * factor);
+  const screenX = (point.x - camera.x) * camera.zoom;
+  const screenY = (point.y - camera.y) * camera.zoom;
+  return { zoom, x: point.x - screenX / zoom, y: point.y - screenY / zoom };
 }
 
 export function sceneBounds(scene: DiagramScene): Box | null {

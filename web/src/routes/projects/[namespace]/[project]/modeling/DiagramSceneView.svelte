@@ -42,6 +42,7 @@
     overlay,
     focus,
     covered,
+    zoom = 1,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -87,6 +88,11 @@
      * the step points at.
      */
     covered?: { width: number; height: number } | undefined;
+    /**
+     * With `focus` set: a factor on the camera's framing of it (a Flow
+     * step's zoom). A change reframes, gliding there.
+     */
+    zoom?: number;
   } = $props();
 
   /** Whether `box` lies wholly inside what the camera shows. */
@@ -163,6 +169,7 @@
     ),
   );
   let presentedKey: string | null = null;
+  let presentedZoom = 1;
 
   $effect(() => {
     if (viewKey === null) return;
@@ -172,13 +179,16 @@
     // — and mark the key as presented — so the real first present later
     // wouldn't move the camera. Wait for the first meaningful scene instead.
     if (scene.nodes.length === 0 && scene.notes.length === 0) return;
-    const bounds = focus ?? sceneBounds(scene);
-    // A focus is framed where the step card leaves room for it, with the
-    // whole view when that shows it nearly as large.
+    const whole = sceneBounds(scene);
+    const bounds = focus ?? whole;
+    // A host that points (`focus` set, even to null) has its target framed
+    // where the step card leaves room, with the whole view when that shows
+    // it nearly as large, then zoomed by `zoom`.
     const viewport = { width: viewportWidth, height: viewportHeight };
+    const factor = zoom;
     const fit = bounds
-      ? focus
-        ? fitFocus(focus, sceneBounds(scene), viewport, covered)
+      ? focus !== undefined
+        ? fitFocus(bounds, whole, viewport, covered, factor)
         : fitCamera(bounds, viewport)
       : null;
     // Read here so a scene that changed mid-tween is shown once it settles
@@ -190,12 +200,13 @@
     untrack(() => {
       if (settling && presentedKey === viewKey) return;
       const switching = presentedKey !== null && presentedKey !== viewKey;
+      const rezoom = factor !== presentedZoom;
       const reframe =
         focus !== undefined &&
         !switching &&
         presentedKey !== null &&
         bounds !== null &&
-        !inSight(bounds) &&
+        (rezoom || !inSight(bounds)) &&
         !sameCamera(fit);
       stage.show(scene, fit, {
         viewKey,
@@ -204,6 +215,7 @@
         moveCamera: presentedKey === null || switching || reframe,
       });
       presentedKey = viewKey;
+      presentedZoom = factor;
     });
   });
 

@@ -38,7 +38,9 @@ flow "mission-signal-check" {
 The order of the `step` blocks is the reading order. Every step names its
 `view` by label. A `highlight` block lists `instances` (paths written like a
 view's `node` label) and `connections` (the owner's path followed by the
-connection label).
+connection label). An optional `zoom` (0.5 to 10, default 1) zooms the
+camera past its fit-to-screen framing of the step: `zoom = 2` shows the
+step's targets twice as large.
 
 ## Playing a Flow
 
@@ -74,6 +76,8 @@ the current step, and **Done** goes back to playing it.
   through its search box, and **Clear highlights** shows the whole view. A
   highlight the view cannot show is listed with the reason; untick it to
   remove it.
+- **Zoom** under the view sets the step's camera zoom, from 0.5x to 10x;
+  1.0x fits the step to the screen, and **Reset** returns to it.
 - **Change view** in the right pane opens a list of the project's views
   with its search box ready for typing; Enter takes the first match. The
   other steps keep their views.

@@ -79,6 +79,8 @@ export interface FlowStep {
   full_name?: string;
   view?: string;
   description?: string;
+  /** Camera zoom on the step's fit-to-screen framing, 0.5 to 10; absent is 1. */
+  zoom?: number;
   highlight?: FlowHighlight;
 }
 
