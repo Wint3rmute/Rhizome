@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: play and edit Flows on one Flows page
 - **flows**: follow renames in Flow steps and list the steps a delete affects
 - **web**: reorganize project settings
 - **web**: share one undo history across Modeling and Inventory
