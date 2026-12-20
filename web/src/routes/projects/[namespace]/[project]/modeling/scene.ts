@@ -46,6 +46,9 @@ export interface DiagramNode {
   border?: string;
   font?: string;
   selected: boolean;
+  /** A Flow step points the reader here: a bold tinted frame, stronger
+   * than a selection, drawn by the canvas around the part. */
+  spotlight?: boolean | undefined;
   /** Read-only "no detail view" affordance. Not a glow. */
   dimmed: boolean;
   reparentTarget: boolean;

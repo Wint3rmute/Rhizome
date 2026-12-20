@@ -127,17 +127,18 @@ describe("Flow playback", () => {
     }
   });
 
-  it("outlines selected instances", () => {
+  it("spotlights highlighted instances instead of selecting them", () => {
     const { scene } = play({
       label: "sensor-input",
       view: "flight-controller",
       highlight: { instances: ["quadcopter/drone/flight-controller/imu"] },
     });
     const keys = flowModelOf(model).keys;
-    const selected = scene.nodes.filter((node) => node.selected);
-    expect(selected.map((node) => keys[node.index])).toEqual([
+    const lit = scene.nodes.filter((node) => node.spotlight === true);
+    expect(lit.map((node) => keys[node.index])).toEqual([
       "quadcopter/drone/flight-controller/imu",
     ]);
+    expect(scene.nodes.some((node) => node.selected)).toBe(false);
   });
 
   it("reports missing and unplaced targets without blocking the rest", () => {

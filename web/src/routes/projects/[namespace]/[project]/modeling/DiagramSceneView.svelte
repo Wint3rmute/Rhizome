@@ -41,6 +41,7 @@
     cinematic = DEFAULT_CINEMATIC,
     overlay,
     focus,
+    coveredLeft = 0,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -79,12 +80,19 @@
      * Omitted (every other host), a view is framed once, on arrival.
      */
     focus?: Box | null | undefined;
+    /**
+     * Screen pixels at the viewport's left edge that a floating panel
+     * covers (Flow playback's step card). The camera frames `focus` in the
+     * rest, so the panel never hides what the step points at.
+     */
+    coveredLeft?: number;
   } = $props();
 
   /** Whether `box` lies wholly inside what the camera shows. */
   function inSight(box: Box): boolean {
-    const { x, y, zoom } = stage.camera;
-    const width = viewportWidth / zoom;
+    const { y, zoom } = stage.camera;
+    const x = stage.camera.x + openLeft / zoom;
+    const width = openWidth / zoom;
     const height = viewportHeight / zoom;
     return (
       box.x >= x &&
@@ -124,6 +132,12 @@
   const stage = createDiagramTransition();
   let viewportWidth = $state(0);
   let viewportHeight = $state(0);
+
+  /** The viewport's width the covering panel leaves open: `focus` is framed in it. */
+  let openWidth = $derived(
+    Math.max(viewportWidth - coveredLeft, viewportWidth / 2),
+  );
+  let openLeft = $derived(viewportWidth - openWidth);
   // Under the cinematic tilt the grid must cover the inverse-projected
   // viewport, not just the flat viewBox.
   const gridRect = $derived(
@@ -148,9 +162,19 @@
     // wouldn't move the camera. Wait for the first meaningful scene instead.
     if (scene.nodes.length === 0 && scene.notes.length === 0) return;
     const bounds = focus ?? sceneBounds(scene);
-    const fit = bounds
-      ? fitCamera(bounds, { width: viewportWidth, height: viewportHeight })
+    // Framed in the open part of the viewport, then shifted so that part
+    // sits right of the covered strip.
+    const open = focus ? { left: openLeft, width: openWidth } : null;
+    const fitted = bounds
+      ? fitCamera(bounds, {
+          width: open?.width ?? viewportWidth,
+          height: viewportHeight,
+        })
       : null;
+    const fit =
+      fitted && open
+        ? { ...fitted, x: fitted.x - open.left / fitted.zoom }
+        : fitted;
     // Read here so a scene that changed mid-tween is shown once it settles
     // (the tween itself ends on the scene it started towards).
     const settling = stage.settling;

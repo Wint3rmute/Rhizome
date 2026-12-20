@@ -23,6 +23,9 @@ export const HAIRLINE = 1;
 export const EMPHASIS = 1.5;
 /** A transient marker meant to stand out (drop target, connection being drawn). */
 export const BOLD = 2;
+/** A frame that must be found at a glance on a busy view (a Flow step's
+ * highlighted instances). */
+export const SPOTLIGHT = 3;
 
 /** An axis-aligned box in world units. */
 export interface Box {

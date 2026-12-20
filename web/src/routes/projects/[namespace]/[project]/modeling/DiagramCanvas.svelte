@@ -14,7 +14,13 @@
   import { selectionMark } from "./selectionTransition";
   import Outline from "./primitives/Outline.svelte";
   import Pin from "./primitives/Pin.svelte";
-  import { BOLD, cornerSquare, EMPHASIS, HAIRLINE } from "./primitives/stroke";
+  import {
+    BOLD,
+    cornerSquare,
+    EMPHASIS,
+    HAIRLINE,
+    SPOTLIGHT,
+  } from "./primitives/stroke";
   import {
     annotationBounds,
     computeDirectionalHandles,
@@ -315,6 +321,25 @@
       selected={node.selected}
       translucent={translucentNodeIds.has(node.index)}
     />
+    {#if node.spotlight}
+      <!-- A Flow step's highlight: a bold accent frame clear of the part,
+           tinted inside so the whole part lights up. Pages animate it
+           through the `diagram-spotlight` test id's class. -->
+      <g
+        data-testid="diagram-spotlight"
+        class="diagram-spotlight"
+        style="pointer-events: none"
+      >
+        <Outline
+          box={{ x: 0, y: 0, width: node.box.width, height: node.box.height }}
+          offset={7}
+          stroke="var(--accent)"
+          strokeWidth={SPOTLIGHT}
+          fill="var(--accent)"
+          fillOpacity={0.12}
+        />
+      </g>
+    {/if}
     {#if node.reparentTarget}
       <Outline
         testid="diagram-reparent-target"

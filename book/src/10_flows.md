@@ -44,8 +44,13 @@ connection label).
 
 Open **Flows** in the project's navbar. The Flows are listed on the left,
 with a search box; pick one and it plays on the right. **Previous** and
-**Next** (or the arrow keys) move one step at a time, **All steps** jumps to
-any step, and **Copy link** copies a link to the current step, for example
+**Next** (or the arrow keys) move one step at a time and **All steps** jumps
+to any step. The step's instances light up in a pulsing frame and its
+connections pulse along their routes, and the camera keeps them clear of the
+step card.
+
+The **⋯** menu beside each Flow in the list holds **Copy link** and
+**Delete**. The address bar always names the current step, for example
 `/projects/acme/drone/flows/mission-signal-check/play/control-link`. Links
 name the step by its label, so they keep working when steps are added or
 moved.
@@ -59,7 +64,8 @@ the current step, and **Done** goes back to playing it.
 - The left pane shows the Flow's title and its steps. Drag a step, or press
   Alt+↑/↓ on it, to move it. **+ New step** inserts a step after the current
   one on the same view, **Duplicate** copies it and **Delete step** removes
-  it. **Delete Flow** removes the whole Flow (so does **Delete** in the list).
+  it. **Delete Flow** removes the whole Flow (so does **Delete** in the
+  list's **⋯** menu).
 - The step card's title and Markdown description are editable in place. A
   new step's link label is made from its title (or `step-<n>`). Changing the
   title later keeps the label, so links stay valid.
@@ -68,8 +74,11 @@ the current step, and **Done** goes back to playing it.
   through its search box, and **Clear highlights** shows the whole view. A
   highlight the view cannot show is listed with the reason; untick it to
   remove it.
-- **Change view** in the right pane picks the step's view. The other steps
-  keep theirs.
+- **Change view** in the right pane opens a list of the project's views
+  with its search box ready for typing; Enter takes the first match. The
+  other steps keep their views.
+- Both side panes resize and hide like the ones in Modeling, Inventory and
+  Code.
 - Ctrl+Z and Ctrl+Shift+Z undo and redo, together with edits made in
   Modeling and Inventory.
 

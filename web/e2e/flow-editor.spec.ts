@@ -61,9 +61,15 @@ async function setTitle(page: Page, title: string): Promise<void> {
 
 async function changeView(page: Page, view: string): Promise<void> {
   await page.getByRole("button", { name: "Change view" }).click();
-  await page
+  // The search box takes focus as the dialog opens: type and pick.
+  const search = page
     .getByTestId("flow-view-picker")
-    .getByRole("button", { name: view, exact: true })
+    .getByRole("combobox", { name: "Search views" });
+  await expect(search).toBeFocused();
+  await page.keyboard.type(view);
+  await page
+    .getByTestId("flow-view-options")
+    .getByRole("option", { name: view, exact: true })
     .click();
   await expect(page.getByTestId("flow-editor-view")).toContainText(view);
 }
@@ -233,10 +239,18 @@ test("renames and deletes a Flow, in edit mode and from the list", async ({
     (files) => !("flows/mission-signal-check.hcl" in files),
   );
 
-  // Undo on the list brings it back… then delete it from the list.
+  // Undo on the list brings it back… then, from its ⋯ menu, copy its link
+  // and delete it.
   await page.keyboard.press("Control+z");
   await expect(list.getByRole("link", { name: /Signal walk/ })).toBeVisible();
-  await list.getByRole("button", { name: "Delete Signal walk" }).click();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await list.getByRole("button", { name: "More for Signal walk" }).click();
+  await list.getByRole("button", { name: "Copy link" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(new RegExp(`/projects/${id}/flows/mission-signal-check/play$`));
+  await list.getByRole("button", { name: "More for Signal walk" }).click();
+  await list.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByTestId("delete-flow-confirm").click();
   await expect(list.getByRole("link", { name: /Signal walk/ })).toHaveCount(0);
 });

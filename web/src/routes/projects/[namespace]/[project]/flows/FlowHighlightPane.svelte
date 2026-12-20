@@ -3,9 +3,12 @@
   // The search box finds instances and connections of the view's system;
   // ticking one highlights it, unticking removes it (a broken reference is
   // listed with the reason and can be unticked the same way). Change view
-  // opens a picker; the step keeps its highlights so the author can review
-  // the ones that no longer fit.
+  // opens a picker whose search box takes focus at once; the step keeps its
+  // highlights so the author can review the ones that no longer fit.
+  import Combobox from "../../../../../components/Combobox.svelte";
+  import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Modal from "../../../../../components/Modal.svelte";
+  import PanelSection from "../../../../../components/PanelSection.svelte";
   import type { HighlightCandidate, HighlightKind } from "./flowEdit";
   import {
     isTargetShown,
@@ -40,6 +43,31 @@
   const RESULT_LIMIT = 30;
 
   let query = $state("");
+
+  let viewQuery = $state("");
+  let viewMatches = $derived.by(() => {
+    const needle = viewQuery.trim().toLowerCase();
+    return needle === ""
+      ? views
+      : views.filter((label) => label.toLowerCase().includes(needle));
+  });
+
+  // The dialog's search box: focused as soon as it mounts, so the author
+  // can type a view's name straight after clicking Change view.
+  let viewSearch = $state<HTMLInputElement | null>(null);
+  $effect(() => {
+    if (picking && viewSearch) viewSearch.focus();
+  });
+
+  function openPicker(): void {
+    viewQuery = "";
+    picking = true;
+  }
+
+  function pickView(label: string): void {
+    picking = false;
+    if (label !== view) onView(label);
+  }
   let highlighted = $derived(
     new Set(targets.map((target) => `${target.kind}:${target.ref}`)),
   );
@@ -68,13 +96,11 @@
   );
 </script>
 
-<aside
-  class="w-80 shrink-0 bg-base-100 border-l border-base-300 overflow-y-auto flex flex-col gap-4 p-4"
-  aria-label="Highlights and view"
+<div
+  class="flex-1 min-h-0 overflow-y-auto p-3"
   data-testid="flow-highlight-pane"
 >
-  <section class="flex flex-col gap-2">
-    <h2 class="font-semibold">Highlight</h2>
+  <PanelSection title="Highlight">
     <input
       type="search"
       class="input input-sm w-full"
@@ -85,15 +111,19 @@
     />
     {#if query.trim() !== ""}
       {#if results.length === 0}
-        <p class="text-sm text-base-content/70">Nothing matches.</p>
+        <p class="text-sm text-base-content/70 mt-2">Nothing matches.</p>
       {:else}
-        <ul class="flex flex-col gap-1" data-testid="flow-highlight-results">
+        <ul
+          class="flex flex-col gap-1 mt-2"
+          data-testid="flow-highlight-results"
+        >
           {#each results as candidate (`${candidate.kind}:${candidate.ref}`)}
             <li>
               <label class="flex items-center gap-2 text-sm cursor-pointer">
                 <input
                   type="checkbox"
                   class="checkbox checkbox-sm"
+                  aria-label={candidate.ref}
                   checked={isOn(candidate)}
                   disabled={readonly}
                   onchange={() => onToggle(candidate.kind, candidate.ref)}
@@ -108,22 +138,21 @@
         </ul>
       {/if}
     {/if}
-  </section>
+  </PanelSection>
 
-  <section class="flex flex-col gap-2">
-    <div class="flex items-center justify-between">
-      <h2 class="font-semibold">Highlighted</h2>
+  <PanelSection title="Highlighted" divided>
+    {#snippet actions()}
       {#if !readonly}
         <button
           type="button"
-          class="btn btn-xs"
+          class="btn btn-ghost btn-xs"
           disabled={targets.length === 0}
           onclick={onClear}
         >
           Clear highlights
         </button>
       {/if}
-    </div>
+    {/snippet}
     {#if targets.length === 0}
       <p class="text-sm text-base-content/70">
         Nothing: the step shows the whole view.
@@ -139,6 +168,7 @@
               <input
                 type="checkbox"
                 class="checkbox checkbox-sm mt-0.5"
+                aria-label={target.ref}
                 checked
                 disabled={readonly}
                 onchange={() => onToggle(kindOf(target), target.ref)}
@@ -156,10 +186,16 @@
         {/each}
       </ul>
     {/if}
-  </section>
+  </PanelSection>
 
-  <section class="flex flex-col gap-2">
-    <h2 class="font-semibold">View</h2>
+  <PanelSection title="View" divided>
+    {#snippet actions()}
+      {#if !readonly}
+        <button type="button" class="btn btn-ghost btn-xs" onclick={openPicker}>
+          Change view
+        </button>
+      {/if}
+    {/snippet}
     <p class="text-sm" data-testid="flow-editor-view">
       {#if view === undefined || view === ""}
         <span class="text-warning-ink">No view yet.</span>
@@ -172,13 +208,8 @@
         {/if}
       {/if}
     </p>
-    {#if !readonly}
-      <button type="button" class="btn btn-sm" onclick={() => (picking = true)}>
-        Change view
-      </button>
-    {/if}
-  </section>
-</aside>
+  </PanelSection>
+</div>
 
 <Modal
   open={picking}
@@ -194,24 +225,33 @@
     </p>
     {#if views.length === 0}
       <p>This project has no views.</p>
-    {:else}
-      <ul class="menu w-full p-0">
-        {#each views as label (label)}
-          <li>
-            <button
-              type="button"
-              class:menu-active={label === view}
-              aria-current={label === view ? "true" : undefined}
-              onclick={() => {
-                picking = false;
-                if (label !== view) onView(label);
-              }}
-            >
-              {label}
-            </button>
-          </li>
-        {/each}
-      </ul>
+    {:else if picking}
+      <!-- Mounted with the dialog and focused at once, which opens the
+           list of every view; typing narrows it, Enter takes the first
+           match. -->
+      <Combobox
+        id="flow-view-search"
+        items={viewMatches}
+        key={(label) => label}
+        bind:value={viewQuery}
+        placeholder="Search views"
+        aria-label="Search views"
+        bind:input={viewSearch}
+        autoHighlight
+        listLabel="Views"
+        listTestid="flow-view-options"
+        onpick={pickView}
+      >
+        {#snippet option(label)}
+          <span class="flex-1 truncate font-mono text-xs">{label}</span>
+          {#if label === view}
+            <span class="text-xs text-muted">current</span>
+          {/if}
+        {/snippet}
+        {#snippet empty()}
+          <EmptyHint>No view matches “{viewQuery}”.</EmptyHint>
+        {/snippet}
+      </Combobox>
     {/if}
   </div>
 </Modal>
