@@ -44,6 +44,29 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     hide: `${toolbar}, [data-testid="activity-hint"]`,
   },
   "pages-diagrams-modeling-panes--panes-open-by-default": { themes: LIGHT },
+  "pages-flows--list": { themes: LIGHT },
+  "pages-flows--list-search": {
+    themes: LIGHT,
+    target: '[data-testid="flows-pane-left"]',
+  },
+  "pages-flows--playing": { themes: BOTH },
+  "pages-flows--editing": { themes: BOTH },
+  "pages-flows--editing-broken-reference": {
+    themes: BOTH,
+    target: '[data-testid="flows-pane-right"]',
+  },
+  "pages-flows--highlight-search": {
+    themes: LIGHT,
+    target: '[data-testid="flows-pane-right"]',
+  },
+  // The view list opens in the top layer, below the dialog's search box:
+  // the whole page shows both.
+  "pages-flows--change-view-dialog": { themes: LIGHT },
+  "pages-flows--flow-menu": {
+    themes: LIGHT,
+    target: '[data-testid="flows-pane-left"]',
+  },
+  "pages-flows--new-flow-dialog": { themes: BOTH, target: dialog },
   "pages-interfaces--default": { themes: BOTH },
   "pages-interfaces--warning-detail": { themes: LIGHT },
   "pages-interfaces--no-protocol-specified": { themes: LIGHT },

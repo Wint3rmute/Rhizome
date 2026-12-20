@@ -1,0 +1,236 @@
+import type { Meta, StoryObj } from "@storybook/svelte";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import init from "rhizome";
+import type { Project } from "../../../../../vfs/types";
+import { projectSlug } from "../../../../../vfs/slug";
+import { localProjectId } from "../../../../../vfs/projectId";
+import {
+  createProjectWithFiles,
+  projectStore,
+} from "../../../../../ProjectState.svelte";
+import { get_example_projects } from "../../../../../rhizome_wasm_wrapper";
+import { isProjectSource } from "../../../../../vfs/compile";
+import AppContentShell from "../../../../../components/AppContentShell.svelte";
+import FlowWorkspace from "./FlowWorkspace.svelte";
+
+// The Flows page (proposal 0008): the list, a Flow playing, and edit mode
+// with its two panes and dialogs, on the drone example plus a second Flow
+// whose step names a connection the view's system does not have.
+
+const PROJECT_NAME = "Flows story";
+// A project's id is `local/` plus the slug of its name (see vfs/projectId),
+// derived synchronously because the meta args below need it.
+const PROJECT_ID = localProjectId(projectSlug(PROJECT_NAME));
+
+const BROKEN_FLOW = `flow "projected-check" {
+  full_name = "Projected control link"
+
+  step "projected" {
+    full_name   = "One route between drone and ground station"
+    view        = "mission-projected"
+    description = "The control link drawn between the **visible** ancestors."
+
+    highlight {
+      connections = ["mission/drone-control", "mission/no-such-link"]
+    }
+  }
+}
+`;
+
+async function ensureFlowsProject(): Promise<Project> {
+  await init();
+  const existing = await projectStore.listProjects();
+  const found = existing.find((p) => p.id === PROJECT_ID);
+  if (found) return found;
+  const drone = get_example_projects().find((e) => e.id === "drone");
+  const files = (drone?.files ?? [])
+    .filter((file) => isProjectSource(file.path))
+    .map((file) => ({ path: file.path, content: file.content }));
+  return createProjectWithFiles(PROJECT_NAME, [
+    ...files,
+    { path: "flows/projected-check.hcl", content: BROKEN_FLOW },
+  ]);
+}
+
+const meta = {
+  title: "Pages/Flows",
+  component: FlowWorkspace,
+  parameters: { layout: "fullscreen" },
+  args: {
+    projectId: PROJECT_ID,
+    flowLabel: undefined,
+    mode: "play",
+    stepLabel: undefined,
+    search: "",
+    onNavigate: fn(),
+    onExit: fn(),
+  },
+  loaders: [ensureFlowsProject],
+  decorators: [() => ({ Component: AppContentShell })],
+} satisfies Meta<typeof FlowWorkspace>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Nothing picked yet: the list and a hint. */
+export const List: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("link", { name: /Drone mission signal check/ }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Pick a Flow on the left to play it."),
+    ).toBeVisible();
+  },
+};
+
+/** Searching the list narrows it. */
+export const ListSearch: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: /Projected control link/ });
+    await userEvent.type(canvas.getByLabelText("Search Flows"), "projected");
+    await expect(
+      canvas.queryByRole("link", { name: /Drone mission signal check/ }),
+    ).toBeNull();
+    await expect(
+      canvas.getByRole("link", { name: /Projected control link/ }),
+    ).toBeVisible();
+  },
+};
+
+/** A Flow playing: the list stays on the left, Edit is on the step card. */
+export const Playing: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    stepLabel: "sensor-input",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByTestId("flow-step-title"),
+    ).toHaveTextContent("The MCU reads the sensors");
+    await expect(canvas.getByRole("link", { name: "Edit" })).toBeVisible();
+  },
+};
+
+/** Edit mode: steps on the left, editable step card, highlights on the right. */
+export const Editing: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    mode: "edit",
+    stepLabel: "sensor-input",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByLabelText("Step title")).toHaveValue(
+      "The MCU reads the sensors",
+    );
+    await expect(
+      within(canvas.getByTestId("flow-editor-highlights")).getAllByRole(
+        "checkbox",
+      ),
+    ).toHaveLength(5);
+  },
+};
+
+/** A highlight the view's system does not have is listed with its reason. */
+export const EditingBrokenReference: Story = {
+  args: {
+    flowLabel: "projected-check",
+    mode: "edit",
+    stepLabel: "projected",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pane = await canvas.findByTestId("flow-highlight-pane");
+    await expect(
+      await within(pane).findByText("does not exist in this view's system"),
+    ).toBeVisible();
+  },
+};
+
+/** The highlight search lists what the view's system holds. */
+export const HighlightSearch: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    mode: "edit",
+    stepLabel: "sensor-input",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(
+      await canvas.findByLabelText("Search instances and connections"),
+      "flight-controller/i",
+    );
+    const results = await canvas.findByTestId("flow-highlight-results");
+    await expect(
+      within(results).getByLabelText("quadcopter/drone/flight-controller/imu"),
+    ).toBeChecked();
+  },
+};
+
+/** Change view opens with its search focused and every view listed;
+ * typing narrows the list. */
+export const ChangeViewDialog: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    mode: "edit",
+    stepLabel: "control-link",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Change view" }),
+    );
+    const dialog = within(await canvas.findByTestId("flow-view-picker"));
+    const search = dialog.getByRole("combobox", { name: "Search views" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.keyboard("mission");
+    const list = within(
+      await within(document.body).findByTestId("flow-view-options"),
+    );
+    await waitFor(() =>
+      expect(
+        list
+          .getAllByRole("option")
+          .map((o) => o.textContent.replace(/\s+/g, " ").trim()),
+      ).toEqual(["mission current", "mission-projected"]),
+    );
+  },
+};
+
+/** Each Flow in the list has a ⋯ menu with Copy link and Delete. */
+export const FlowMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = within(await canvas.findByTestId("flow-list"));
+    await userEvent.click(
+      await list.findByRole("button", {
+        name: "More for Drone mission signal check",
+      }),
+    );
+    const [menu] = list.getAllByTestId("flow-menu");
+    if (!menu) throw new Error("no Flow menu");
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(
+      within(menu).getByRole("button", { name: "Delete" }),
+    ).toBeVisible();
+  },
+};
+
+/** New Flow asks for a name and the first view. */
+export const NewFlowDialog: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "New Flow" }),
+    );
+    const dialog = within(await canvas.findByTestId("new-flow-modal"));
+    await waitFor(() =>
+      expect(dialog.getByLabelText(/First view/)).toBeVisible(),
+    );
+  },
+};

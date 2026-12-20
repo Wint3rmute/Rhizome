@@ -114,7 +114,7 @@ export default ts.config(
       "src/ProjectModel.test.ts",
       "src/components/projectActions.ts",
       "src/ProjectState.test.ts",
-      "**/explore/Explore.stories.ts",
+      "**/flows/FlowsPage.stories.ts",
       "**/inventory/InventoryPage.stories.ts",
       "**/interfaces/InterfacesPage.stories.ts",
       "**/code/CodePage.stories.ts",
