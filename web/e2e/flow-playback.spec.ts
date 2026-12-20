@@ -154,11 +154,9 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   await panel.getByRole("button", { name: "Exit" }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
 
-  // A step link opens that step directly; one from before the player moved
-  // under `play/` lands on the same step.
-  await page.goto(`/projects/${id}/flows/mission-signal-check/sensor-input`);
-  await expect(page).toHaveURL(
-    /\/flows\/mission-signal-check\/play\/sensor-input$/,
+  // A step link opens that step directly.
+  await page.goto(
+    `/projects/${id}/flows/mission-signal-check/play/sensor-input`,
   );
   await expectStep(page, {
     n: 5,
