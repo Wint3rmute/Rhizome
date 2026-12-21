@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show new comments, activity and notifications at once
 - **web**: show the live connection in the status bar, with a details popup
 - **web**: show other people's edits, the lock and deletions at once
 
