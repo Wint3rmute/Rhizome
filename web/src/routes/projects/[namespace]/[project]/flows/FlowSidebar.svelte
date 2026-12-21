@@ -91,6 +91,13 @@
     );
   });
 
+  let shownBroken = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    return projectModel.brokenFlows.filter((broken) =>
+      broken.id.toLowerCase().includes(needle),
+    );
+  });
+
   let modelingHref = $derived(
     `${resolve("/projects/[namespace]/[project]/modeling/[...view]", {
       ...projectParams(projectId),
@@ -160,15 +167,30 @@
   <div class="flex-1 min-h-0 overflow-y-auto">
     {#if !projectModel.ready}
       <EmptyHint>Loading…</EmptyHint>
-    {:else if projectModel.flows.length === 0}
+    {:else if projectModel.flows.length === 0 && projectModel.brokenFlows.length === 0}
       <EmptyHint>
         This project has no Flows yet. A Flow walks the reader through your
         views one step at a time.
       </EmptyHint>
-    {:else if shown.length === 0}
+    {:else if shown.length === 0 && shownBroken.length === 0}
       <EmptyHint>No Flow matches “{query}”.</EmptyHint>
     {:else}
       <ul class="flex flex-col gap-2">
+        {#each shownBroken as broken (broken.id)}
+          <li>
+            <ListCard
+              title={broken.id}
+              subtitle="Syntax errors: fix the file in the Code page."
+              href={playHref(broken.id)}
+              selected={broken.id === selected}
+              testid="flow-card-broken"
+            >
+              {#snippet badges()}
+                <span class="badge badge-error badge-sm">Error</span>
+              {/snippet}
+            </ListCard>
+          </li>
+        {/each}
         {#each shown as flow (flow.label)}
           {@const steps = flow.steps?.length ?? 0}
           <li>

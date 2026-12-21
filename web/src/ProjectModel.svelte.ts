@@ -33,6 +33,14 @@ import {
 } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
 
+/** A `flows/*.hcl` file that does not parse. */
+export interface BrokenFlow {
+  /** The Flow's id: the file name without `.hcl`. */
+  id: string;
+  /** The file's path in the project. */
+  path: string;
+}
+
 export class ProjectModel {
   /** The project this model is bound to; null before `open`. */
   projectId = $state<string | null>(null);
@@ -81,22 +89,31 @@ export class ProjectModel {
       : (this.model.to_js() as RawModelPayload),
   );
 
-  /** Parsed Flows discovered in `flows/*.hcl` project sources, each with the
-   * file name as its id (`label`). A malformed Flow file is skipped here (the
-   * compiler reports it as a diagnostic); it must never hide the model or
-   * the other Flows. */
-  flows = $derived.by((): FlowDefinition[] => {
+  /** Flow files discovered in `flows/*.hcl` project sources, split into the
+   * ones that parse (each with the file name as its id, `label`) and the ones
+   * that do not. A malformed Flow file must never hide the model or the other
+   * Flows: the compiler reports it as a diagnostic, and `brokenFlows` lists
+   * it so the Flows page can show it. */
+  private flowFiles = $derived.by(() => {
     const flows: FlowDefinition[] = [];
+    const broken: BrokenFlow[] = [];
     for (const source of this.sources) {
       if (!isFlowSource(source.filename)) continue;
+      const id = flowIdOfPath(source.filename);
       try {
-        flows.push(parse_flow(source.content, flowIdOfPath(source.filename)));
+        flows.push(parse_flow(source.content, id));
       } catch {
-        // Invalid Flow HCL: it shows up as a diagnostic.
+        broken.push({ id, path: source.filename });
       }
     }
-    return flows;
+    return { flows, broken };
   });
+
+  /** Parsed Flows, each with the file name as its id (`label`). */
+  flows = $derived(this.flowFiles.flows);
+
+  /** Flow files that fail to parse, to be fixed in the Code page. */
+  brokenFlows = $derived(this.flowFiles.broken);
 
   private openedFor: string | null = null;
 

@@ -24,6 +24,7 @@
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import { projectLock } from "../../../../../collab/projectLock.svelte";
+  import EmptyState from "../../../../../components/EmptyState.svelte";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
@@ -119,6 +120,16 @@
   let flow = $derived<FlowDefinition | undefined>(
     projectModel.flows.find((candidate) => candidate.label === flowLabel),
   );
+  /** The Flow's file when it fails to parse. */
+  let brokenFlow = $derived(
+    projectModel.brokenFlows.find((candidate) => candidate.id === flowLabel),
+  );
+  let codeHref = $derived(
+    `${resolve("/projects/[namespace]/[project]/code", projectParams(projectId))}?file=${encodeURIComponent(
+      brokenFlow?.path ?? "",
+    )}` as ResolvedPathname,
+  );
+  const brokenIcon = builtin("triangle-exclamation-point");
   let steps = $derived(flow?.steps ?? []);
   let index = $derived.by((): number | undefined => {
     if (!flow) return undefined;
@@ -667,6 +678,22 @@
             ? "Create a Flow to walk readers through your views."
             : "Pick a Flow on the left to play it."}
         </EmptyHint>
+      </div>
+    {:else if brokenFlow !== undefined}
+      <div class="flex h-full items-center justify-center p-4">
+        <EmptyState
+          icon={brokenIcon}
+          tone="error"
+          title="{brokenFlow.id} has syntax errors"
+          description="This Flow's file could not be parsed, so it cannot be played or edited here. Fix it in the Code page."
+          testid="flow-broken"
+        >
+          {#snippet actions()}
+            <a class="btn btn-primary btn-sm" href={codeHref}>
+              Open in Code page
+            </a>
+          {/snippet}
+        </EmptyState>
       </div>
     {:else if flow === undefined}
       <div class="flex h-full items-center justify-center p-4">

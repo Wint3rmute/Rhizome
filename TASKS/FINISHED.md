@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Show broken Flow files in the Flows list
+
+- A `flows/*.hcl` file that does not parse is listed in the Flows sidebar with an error badge (`ProjectModel.brokenFlows`). Opening it shows an empty-state in the diagram pane saying the file has syntax errors, with a link to it in the Code page. Replaces the "broken Flow file is invisible" item from the Flow review.
+
+---
+
 ## Task — Thorough architectural review of the "flows" system
 
 - **Report:** read the Flow code in `rhizome-core`, `rhizome-wasm`, the server and the web app; findings and a suggested order were handed to the project (`/mnt/project-files/flows-review/report.md`).
