@@ -35,7 +35,7 @@
   import {
     handleLockLost,
     projectLock,
-    shouldReloadForVersion,
+    followVersion,
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { createDebounced } from "../../../../../debounce";
@@ -4978,14 +4978,6 @@
       appliedVersion = null;
     }
     const current = projectLock.version;
-    // Bumped after every poll so a busy-skipped reload retries even when
-    // the version itself did not move again.
-    void projectLock.pollSeq;
-    if (appliedVersion === null) {
-      if (current !== null) appliedVersion = current;
-      return;
-    }
-    const mine = projectLock.holding;
     const busy =
       createModal.open ||
       newViewModal.open ||
@@ -4993,10 +4985,13 @@
       deleteConnectionRequest !== null ||
       interaction.type !== "idle" ||
       autoLayoutRunning;
-    if (!shouldReloadForVersion(appliedVersion, current, { mine, busy }))
-      return;
+    const step = followVersion(appliedVersion, current, {
+      mine: projectLock.holding || projectLock.versionMine,
+      busy,
+    });
+    if (step === "wait") return;
     appliedVersion = current;
-    void reloadForFollower();
+    if (step === "reload") void reloadForFollower();
   });
 </script>
 

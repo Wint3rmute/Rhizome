@@ -13,7 +13,8 @@
 //   POST …/lock      → Acquiring lock…
 //   POST …/release   → Releasing lock…
 // Background noise (never tracked, never displayed):
-//   lock poll (GET …/state), heartbeat (POST …/heartbeat), /api/version.
+//   heartbeat (POST …/heartbeat), /api/version. Live notices come over the
+//   socket (`collab/projectLock.svelte.ts`), not fetch.
 // Everything else is untracked too (corrupt-free defaults: unknown
 // endpoints never light the widget).
 //
@@ -74,7 +75,7 @@ function requestUrlAndMethod(
 
 function hasPathSegment(
   url: string,
-  segment: "/lock" | "/release" | "/heartbeat" | "/state",
+  segment: "/lock" | "/release" | "/heartbeat",
 ): boolean {
   // Matches the segment at the end of the path (before ?/# or end).
   const q = url.split("?")[0]?.split("#")[0] ?? url;
@@ -93,13 +94,12 @@ function isProjectList(url: string): boolean {
 
 /**
  * Active label for a request, or null when it is background noise that must
- * never light the widget (lock poll, heartbeat, /api/version, unknown).
+ * never light the widget (heartbeat, /api/version, unknown).
  */
 export function labelForRequest(url: string, method: string): string | null {
   const upper = method.toUpperCase();
   if (url.includes("/api/version")) return null;
   if (upper === "POST" && hasPathSegment(url, "/heartbeat")) return null;
-  if (upper === "GET" && hasPathSegment(url, "/state")) return null;
 
   if (upper === "PUT" && url.includes("/files")) return LABEL_UPLOADING;
   if (upper === "GET" && url.includes("/files")) return LABEL_SYNCING;

@@ -1,4 +1,5 @@
-// Per-project edit lock, shared reactive state (proposal 0004).
+// Per-project edit lock and live project state, shared reactive state
+// (proposals 0004 and 0007, Live sync).
 //
 // One module singleton (`projectLock`), readable from any component —
 // including the navbar, which lives outside the project layout and cannot
@@ -6,29 +7,47 @@
 // project's id and server URL; browser-only mode passes a null URL and
 // stays lock-free (always editable).
 //
-// Polling keeps the badge and the read-only flag fresh: every few seconds
-// the holder re-reads `GET .../state`, and while it holds the lock it
-// renews the lease with heartbeats (the server frees abandoned locks on
-// its own, so a closed tab needs no goodbye).
+// The server pushes what changes over one WebSocket per tab
+// (`GET /api/live`, see `crates/rhizome-server/src/live_api.rs`): this tab
+// subscribes to the open project and gets its full state at once, then a
+// message whenever a save makes a new version, the lock changes hands, or
+// the project moves, is deleted or stops being visible. Every page follows
+// the fields below, so none of them talk to the socket themselves. A
+// dropped socket reconnects with backoff, and the state it gets on
+// resubscribing catches the tab up.
+//
+// While this tab holds the lock it still renews the lease with heartbeats
+// (the server frees abandoned locks on its own, so a closed tab needs no
+// goodbye).
 //
 // The holder is this browser's session plus this tab (proposal 0007), not
 // a name: every request carries the tab id and the display name
 // (./identity), and the server answers `lockedByYou` for the asking tab.
 // Two tabs of one person therefore hold the project separately, and a
 // rename keeps the lock.
-import { getOrCreateUsername, identityHeaders } from "./identity";
+import { getOrCreateUsername, identityHeaders, TAB_HEADER } from "./identity";
 import { projectParams } from "../vfs/projectId";
 import { toastState } from "../ToastState.svelte";
 import { projectPin } from "../history/pin.svelte";
-
-/** How often the lock state is re-read while a project is open. */
-export const LOCK_POLL_MS = 4_000;
-
-/** Upper bound for the poll interval when the server is unreachable. */
-export const LOCK_POLL_MAX_MS = 30_000;
+import { liveUrl } from "./liveUrl";
 
 /** How often the holder renews its lease (must stay under the 15s lease). */
 export const LOCK_HEARTBEAT_MS = 10_000;
+
+/** The first reconnect waits about this long; each failure doubles it. */
+export const LIVE_RECONNECT_MS = 1_000;
+
+/** Upper bound for the reconnect delay while the server is unreachable. */
+export const LIVE_RECONNECT_MAX_MS = 30_000;
+
+/** A hidden tab closes its socket after this long, so the server can idle. */
+export const LIVE_HIDDEN_CLOSE_MS = 5 * 60_000;
+
+/** The socket closes once no project was followed for this long. */
+export const LIVE_IDLE_CLOSE_MS = 10_000;
+
+/** How long `refresh()` waits for the state it asked for. */
+export const LIVE_REFRESH_TIMEOUT_MS = 3_000;
 
 // The subset of fetch the lock client needs (declared locally so tests can
 // inject a plain function, mirroring `vfs/vfsStore.ts`'s `FetchLike`).
@@ -37,6 +56,40 @@ export type LockFetch = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+/** The subset of `WebSocket` the client uses, so tests can fake it. */
+export interface LiveSocket {
+  send(data: string): void;
+  close(): void;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: unknown) => void) | null;
+}
+
+/** Opens a socket to `url` (a `ws:` or `wss:` address). */
+export type LiveConnect = (url: string) => LiveSocket;
+
+/** Where the live connection stands. */
+export type LiveStatus = "off" | "connecting" | "open" | "reconnecting";
+
+const browserSocket: LiveConnect = (url) =>
+  new WebSocket(url) as unknown as LiveSocket;
+
+/** One message from the server, as far as the client reads it. */
+interface LiveMessage {
+  type?: unknown;
+  project?: unknown;
+  session?: unknown;
+  version?: unknown;
+  yours?: unknown;
+  lockedBy?: unknown;
+  lockedByYou?: unknown;
+  lockExpiresAt?: unknown;
+  role?: unknown;
+  threads?: unknown;
+  activity?: unknown;
+  to?: unknown;
+}
+
 export class ProjectLock {
   /** The open project, or null when no project layout is mounted. */
   projectId: string | null = $state(null);
@@ -44,8 +97,13 @@ export class ProjectLock {
   serverUrl: string | null = $state(null);
   /** Our display name, for the badge's "You are …" row. */
   me: string | null = $state(null);
-  /** The polled content-hash version, or null when unknown. */
+  /** The project's content-hash version, or null when unknown. */
   version: string | null = $state(null);
+  /**
+   * Whether `version` came from this tab's own save, so a follower never
+   * reloads what it wrote itself, also once it let the lock go.
+   */
+  versionMine = $state(false);
   /** Who holds the project (their display name), or null when it is free. */
   lockedBy: string | null = $state(null);
   /** Whether the holder is this tab, as the server reports it. */
@@ -59,19 +117,27 @@ export class ProjectLock {
   role: string | null = $state(null);
   /**
    * The newest thread event and the newest event of any kind (database
-   * mode), so a poll tells threads and activity apart from edits; null when
-   * the server keeps none.
+   * mode), so threads and activity are told apart from edits; null when the
+   * server keeps none.
    */
   threadsCursor: number | null = $state(null);
   activityCursor: number | null = $state(null);
   /**
-   * The project's new address when it was renamed or moved while open: the
-   * state request follows the server's redirect, and the body names where
-   * it landed. Null while the address still holds.
+   * The project's new address when it was renamed or moved while open.
+   * Null while the address still holds.
    */
   movedTo: string | null = $state(null);
-  /** Bumped after every completed poll so followers can retry. */
-  pollSeq: number = $state(0);
+  /** Set once the open project was deleted while open. */
+  deleted = $state(false);
+  /**
+   * Set when the server says this tab may not see the project (any more):
+   * unknown, or access taken away.
+   */
+  unavailable = $state(false);
+  /** Where the live connection stands. */
+  status: LiveStatus = $state("off");
+  /** Failed connection attempts in a row (0 while connected). */
+  reconnectAttempt = $state(0);
 
   /**
    * True when editors go read-only: someone else holds the project, the
@@ -85,51 +151,112 @@ export class ProjectLock {
   );
   /** True when this tab holds the project. */
   holding = $derived(this.lockedBy !== null && this.lockedByYou);
-  /** True while polling a server backend for a mounted project. */
+  /** True while following a server backend for a mounted project. */
   active = $derived(this.projectId !== null && this.serverUrl !== null);
 
   private fetchImpl: LockFetch = globalThis.fetch;
   private identity: () => Record<string, string> = identityHeaders;
-  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private connect: LiveConnect = browserSocket;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private pollFailures = 0;
+  private socket: LiveSocket | null = null;
+  /** The server URL the socket is open to. */
+  private socketServer: string | null = null;
+  /** Whether the socket came with a session cookie (see `welcome`). */
+  private socketSession = true;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Closed on purpose (idle, hidden tab): reconnect only when needed. */
+  private parked = false;
+  private visibilityListener: (() => void) | null = null;
+  /** Callers of `refresh()` waiting for the next state. */
+  private waiting: (() => void)[] = [];
+  /** This tab's saves in flight, by project (not reactive: nothing shows it). */
+  private saving: Record<string, number> = {};
+  /** The version this tab's last save of the open project made. */
+  private ownVersion: string | null = null;
+  /** A project this tab is renaming or deleting itself, if any. */
+  private ownMove: string | null = null;
 
   /**
    * Starts tracking `projectId` against `serverUrl` (null in browser-only
-   * mode, which stays lock-free). Stops any previous project first.
-   * `identity` names this tab to the server (tests pass their own).
+   * mode, which stays lock-free). Stops any previous project first, but
+   * keeps the socket: switching projects only resubscribes. `identity`
+   * names this tab to the server and `connect` opens the socket (tests
+   * pass their own).
    */
   start(
     projectId: string,
     serverUrl: string | null,
     fetchImpl: LockFetch = globalThis.fetch,
     identity: () => Record<string, string> = identityHeaders,
+    connect: LiveConnect = browserSocket,
   ): void {
     this.stop();
     this.projectId = projectId;
     this.serverUrl = serverUrl;
     this.fetchImpl = fetchImpl;
     this.identity = identity;
+    this.connect = connect;
     this.me ??= getOrCreateUsername();
     if (serverUrl === null) return;
-    this.pollFailures = 0;
-    void this.refresh();
-    this.schedulePoll();
+    this.clearTimer("idle");
+    this.watchVisibility();
+    if (this.socket !== null && this.socketServer === serverUrl) {
+      if (this.status === "open") this.subscribe(projectId);
+    } else {
+      this.closeSocket();
+      this.open();
+    }
     this.heartbeatTimer = setInterval(
       () => void this.maybeHeartbeat(),
       LOCK_HEARTBEAT_MS,
     );
   }
 
-  /** Stops polling and heartbeats and forgets the project. */
+  /**
+   * Stops following the project and forgets it. The socket stays open for
+   * a moment, so the next project opened reuses it.
+   */
   stop(): void {
-    if (this.pollTimer !== null) clearTimeout(this.pollTimer);
     if (this.heartbeatTimer !== null) clearInterval(this.heartbeatTimer);
-    this.pollTimer = null;
     this.heartbeatTimer = null;
+    if (this.projectId !== null && this.status === "open") {
+      this.post({ type: "unsubscribe", project: this.projectId });
+    }
+    if (this.socket !== null) {
+      this.clearTimer("idle");
+      this.idleTimer = setTimeout(() => {
+        this.idleTimer = null;
+        if (this.projectId === null) this.shutDown();
+      }, LIVE_IDLE_CLOSE_MS);
+    }
     this.projectId = null;
     this.serverUrl = null;
+    this.clearState();
+    this.wake();
+  }
+
+  /** Closes the socket for good and drops every timer and listener. */
+  shutDown(): void {
+    this.closeSocket();
+    for (const timer of ["idle", "hidden", "reconnect"] as const) {
+      this.clearTimer(timer);
+    }
+    if (this.visibilityListener !== null && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.visibilityListener);
+    }
+    this.visibilityListener = null;
+    this.status = "off";
+    this.reconnectAttempt = 0;
+    this.parked = false;
+  }
+
+  private clearState(): void {
     this.version = null;
+    this.versionMine = false;
+    this.ownVersion = null;
+    this.ownMove = null;
     this.lockedBy = null;
     this.lockedByYou = false;
     this.lockExpiresAt = null;
@@ -137,6 +264,21 @@ export class ProjectLock {
     this.threadsCursor = null;
     this.activityCursor = null;
     this.movedTo = null;
+    this.deleted = false;
+    this.unavailable = false;
+  }
+
+  private clearTimer(which: "idle" | "hidden" | "reconnect"): void {
+    const timer =
+      which === "idle"
+        ? this.idleTimer
+        : which === "hidden"
+          ? this.hiddenTimer
+          : this.reconnectTimer;
+    if (timer !== null) clearTimeout(timer);
+    if (which === "idle") this.idleTimer = null;
+    else if (which === "hidden") this.hiddenTimer = null;
+    else this.reconnectTimer = null;
   }
 
   /** `<server>/api/projects/<namespace>/<slug>/<action>`. */
@@ -145,101 +287,269 @@ export class ProjectLock {
     return `${serverUrl.replace(/\/+$/, "")}/api/projects/${encodeURIComponent(namespace)}/${encodeURIComponent(project)}/${action}`;
   }
 
-  /** Schedules the next poll, backing off while the server is unreachable. */
-  private schedulePoll(): void {
-    const delay = Math.min(
-      LOCK_POLL_MS * 2 ** this.pollFailures,
-      LOCK_POLL_MAX_MS,
-    );
-    this.pollTimer = setTimeout(() => void this.pollOnce(), delay);
-  }
+  // ── The socket ──────────────────────────────────────────────────────────
 
-  private async pollOnce(): Promise<void> {
-    this.pollTimer = null;
-    const id = this.projectId;
-    if (id === null) return;
-    await this.refresh();
-    if (this.projectId !== id) return;
-    this.schedulePoll();
-  }
-
-  /** Re-reads the project's lock state. Never throws. */
-  async refresh(): Promise<void> {
+  /** Opens the socket to the current server. */
+  private open(): void {
+    const serverUrl = this.serverUrl;
+    if (serverUrl === null) return;
+    this.parked = false;
+    this.clearTimer("reconnect");
+    this.status = this.reconnectAttempt === 0 ? "connecting" : "reconnecting";
+    let socket: LiveSocket;
     try {
-      await this.refreshInner();
-    } finally {
-      // Followers key off this to retry a busy-skipped reload: it must
-      // advance even when the poll itself failed.
-      if (this.projectId !== null) this.pollSeq += 1;
-    }
-  }
-
-  private async refreshInner(): Promise<void> {
-    const { projectId, serverUrl } = this;
-    if (projectId === null || serverUrl === null) return;
-    let response: Response;
-    try {
-      response = await this.fetchImpl(this.url(serverUrl, projectId, "state"), {
-        headers: this.identity(),
-      });
+      socket = this.connect(liveUrl(serverUrl));
     } catch {
-      this.notePollFailure(projectId);
+      this.scheduleReconnect();
       return;
     }
-    // Unmounted or switched projects while the request was in flight.
-    if (this.projectId !== projectId) return;
-    if (response.status === 404) {
-      this.version = null;
-      this.role = null;
-      this.lockedBy = null;
-      this.lockedByYou = false;
-      this.lockExpiresAt = null;
-      this.pollFailures = 0;
-      return;
-    }
-    if (!response.ok) {
-      this.notePollFailure(projectId);
-      return;
-    }
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      this.notePollFailure(projectId);
-      return;
-    }
-    if (this.projectId !== projectId) return;
-    const state = body as {
-      version?: unknown;
-      lockedBy?: unknown;
-      lockedByYou?: unknown;
-      lockExpiresAt?: unknown;
-      role?: unknown;
-      threads?: unknown;
-      activity?: unknown;
-      id?: unknown;
+    this.socket = socket;
+    this.socketServer = serverUrl;
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      this.status = "open";
+      this.reconnectAttempt = 0;
+      const tab = this.identity()[TAB_HEADER];
+      this.post({ type: "hello", tab });
+      if (this.projectId !== null) this.subscribe(this.projectId);
     };
-    this.version =
-      typeof state.version === "string" ? state.version : this.version;
-    this.lockedBy = typeof state.lockedBy === "string" ? state.lockedBy : null;
-    this.lockedByYou = this.lockedBy !== null && state.lockedByYou === true;
-    this.lockExpiresAt =
-      typeof state.lockExpiresAt === "string" ? state.lockExpiresAt : null;
+    socket.onmessage = (event) => {
+      if (this.socket !== socket || typeof event.data !== "string") return;
+      let message: LiveMessage;
+      try {
+        message = JSON.parse(event.data) as LiveMessage;
+      } catch {
+        return;
+      }
+      this.receive(message);
+    };
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      this.socketServer = null;
+      this.wake();
+      if (this.parked || this.serverUrl === null) {
+        this.status = "off";
+        return;
+      }
+      this.scheduleReconnect();
+    };
+  }
+
+  /** Closes the socket without reconnecting. */
+  private closeSocket(): void {
+    const socket = this.socket;
+    this.socket = null;
+    this.socketServer = null;
+    if (socket !== null) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
+      try {
+        socket.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    this.wake();
+  }
+
+  /** Reconnects after a backoff with jitter (a restart drops every tab). */
+  private scheduleReconnect(): void {
+    this.reconnectAttempt += 1;
+    this.status = "reconnecting";
+    const ceiling = Math.min(
+      LIVE_RECONNECT_MS * 2 ** (this.reconnectAttempt - 1),
+      LIVE_RECONNECT_MAX_MS,
+    );
+    const delay = ceiling / 2 + Math.random() * (ceiling / 2);
+    this.clearTimer("reconnect");
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.open();
+    }, delay);
+  }
+
+  /** Reconnects now: the next attempt starts at once. */
+  reconnect(): void {
+    if (this.serverUrl === null) return;
+    this.closeSocket();
+    this.open();
+  }
+
+  /** Closes a hidden tab's socket after a while, and reopens it on return. */
+  private watchVisibility(): void {
+    if (this.visibilityListener !== null || typeof document === "undefined")
+      return;
+    this.visibilityListener = () => {
+      if (document.visibilityState === "hidden") {
+        this.clearTimer("hidden");
+        this.hiddenTimer = setTimeout(() => {
+          this.hiddenTimer = null;
+          this.park();
+        }, LIVE_HIDDEN_CLOSE_MS);
+        return;
+      }
+      this.clearTimer("hidden");
+      if (this.parked && this.serverUrl !== null) this.open();
+    };
+    document.addEventListener("visibilitychange", this.visibilityListener);
+  }
+
+  /** Closes the socket on purpose, until the tab needs it again. */
+  private park(): void {
+    this.parked = true;
+    this.clearTimer("reconnect");
+    this.closeSocket();
+    this.status = "off";
+    this.reconnectAttempt = 0;
+  }
+
+  /** Sends `message` when the socket is open; drops it otherwise. */
+  private post(message: Record<string, unknown>): void {
+    if (this.socket === null || this.status !== "open") return;
+    try {
+      this.socket.send(JSON.stringify(message));
+    } catch {
+      // The close handler reconnects.
+    }
+  }
+
+  private subscribe(projectId: string): void {
+    this.post({ type: "subscribe", project: projectId });
+  }
+
+  /** Applies one message about the open project. */
+  private receive(message: LiveMessage): void {
+    if (message.type === "welcome") {
+      this.socketSession = message.session === true;
+      return;
+    }
+    if (message.project !== this.projectId || this.projectId === null) return;
+    switch (message.type) {
+      case "state":
+        this.applyState(message);
+        this.wake();
+        return;
+      case "saved":
+        if (typeof message.version === "string") {
+          this.version = message.version;
+          // A save while one of ours is in flight is ours: the lock keeps
+          // anyone else out, and a refused save of ours reloads anyway.
+          this.versionMine =
+            message.yours === true ||
+            this.savingOpenProject() ||
+            message.version === this.ownVersion;
+        }
+        return;
+      case "lock":
+        this.applyLock(message);
+        return;
+      // This tab's own rename or deletion: the page goes on by itself.
+      case "moved":
+        if (typeof message.to === "string" && this.ownMove !== this.projectId)
+          this.movedTo = message.to;
+        return;
+      case "deleted":
+        if (this.ownMove !== this.projectId) this.deleted = true;
+        return;
+      case "unavailable":
+        this.unavailable = true;
+        this.role = null;
+        this.applyLock({});
+        this.wake();
+        return;
+    }
+  }
+
+  private applyState(state: LiveMessage): void {
+    if (typeof state.version === "string" && state.version !== this.version) {
+      this.version = state.version;
+      this.versionMine = state.version === this.ownVersion;
+    }
+    this.applyLock(state);
     this.role = typeof state.role === "string" ? state.role : null;
     this.threadsCursor =
       typeof state.threads === "number" ? state.threads : null;
     this.activityCursor =
       typeof state.activity === "number" ? state.activity : null;
-    this.movedTo =
-      typeof state.id === "string" && state.id !== projectId ? state.id : null;
-    this.pollFailures = 0;
+    this.unavailable = false;
   }
 
-  /** Counts one failed poll (unless the project moved on meanwhile). */
-  private notePollFailure(projectId: string): void {
-    if (this.projectId !== projectId) return;
-    this.pollFailures += 1;
+  private applyLock(lock: LiveMessage): void {
+    this.lockedBy = typeof lock.lockedBy === "string" ? lock.lockedBy : null;
+    // A socket without a session cannot recognise this tab's lock, but a
+    // save of ours in flight means we are the ones taking it.
+    const ours =
+      lock.lockedByYou === true ||
+      (!this.socketSession && this.savingOpenProject());
+    this.lockedByYou = this.lockedBy !== null && ours;
+    this.lockExpiresAt =
+      typeof lock.lockExpiresAt === "string" ? lock.lockExpiresAt : null;
   }
+
+  /** Lets every `refresh()` waiting go on. */
+  private wake(): void {
+    const waiting = this.waiting;
+    this.waiting = [];
+    for (const resolve of waiting) resolve();
+  }
+
+  /**
+   * Asks the server for the project's state again and waits for it (at most
+   * `LIVE_REFRESH_TIMEOUT_MS`). Never throws.
+   */
+  refresh(): Promise<void> {
+    const { projectId } = this;
+    if (projectId === null || this.status !== "open") return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, LIVE_REFRESH_TIMEOUT_MS);
+      function done(): void {
+        clearTimeout(timer);
+        resolve();
+      }
+      this.waiting.push(done);
+      this.subscribe(projectId);
+    });
+  }
+
+  private savingOpenProject(): boolean {
+    return this.projectId !== null && (this.saving[this.projectId] ?? 0) > 0;
+  }
+
+  /**
+   * Called before this tab renames or deletes `projectId` itself, and with
+   * null when that failed: the page then goes where it needs to on its own,
+   * so the news of it is not news here.
+   */
+  noteOwnMove(projectId: string | null): void {
+    this.ownMove = projectId;
+  }
+
+  /** The project store calls this as a save of `projectId` goes out. */
+  beginSave(projectId: string): void {
+    this.saving[projectId] = (this.saving[projectId] ?? 0) + 1;
+  }
+
+  /**
+   * The project store calls this once a save of `projectId` is answered:
+   * with the version it made, or null when it failed. The version is this
+   * tab's own, so followers never reload it. A socket opened before the
+   * tab had a session cannot tell this tab's lock from anyone else's, and
+   * the save has just created one: reconnecting picks the cookie up.
+   */
+  endSave(projectId: string, version: string | null): void {
+    this.saving[projectId] = Math.max((this.saving[projectId] ?? 0) - 1, 0);
+    if (version === null || projectId !== this.projectId) return;
+    this.ownVersion = version;
+    if (this.version === version) this.versionMine = true;
+    if (!this.socketSession && this.status === "open") {
+      this.socketSession = true;
+      this.reconnect();
+    }
+  }
+
+  // ── The lock ────────────────────────────────────────────────────────────
 
   /**
    * Best-effort goodbye for tab close: frees the project when this tab
@@ -263,9 +573,8 @@ export class ProjectLock {
 
   /**
    * Frees the project when this client holds it, then re-reads the state so
-   * the badge flips at once instead of waiting for the next poll. Anyone
-   * else's live lock is left alone by the server (409); the refresh then
-   * keeps showing their hold.
+   * the badge flips at once. Anyone else's live lock is left alone by the
+   * server (409); the refresh then keeps showing their hold.
    */
   async unlock(): Promise<void> {
     await this.release();
@@ -301,21 +610,25 @@ export class ProjectLock {
 export const projectLock = new ProjectLock();
 
 /**
- * Whether a follower tab should reload on a polled version: the version is
- * known, it moved since the follower last applied one, the follower does
- * not hold the lock itself (a holder only ever sees their own writes), and
- * the page is not in the middle of something uninterruptible. A busy page
- * skips, and the next poll retries since the version still differs.
+ * What a follower does with the project's `current` version, given the one
+ * it last `applied`:
+ * - `wait`: nothing yet (no version, no change, or the page is `busy`; the
+ *   follower's effect runs again once it is not busy, since the version
+ *   still differs);
+ * - `adopt`: take `current` as applied without reloading (the first version
+ *   seen, or one the follower wrote itself: `mine`, because it holds the
+ *   lock or the save was its own);
+ * - `reload`: someone else changed the project; read it again.
  */
-export function shouldReloadForVersion(
+export function followVersion(
   applied: string | null,
   current: string | null,
   opts: { mine: boolean; busy: boolean },
-): boolean {
-  if (current === null || applied === null) return false;
-  if (current === applied) return false;
-  if (opts.mine || opts.busy) return false;
-  return true;
+): "wait" | "adopt" | "reload" {
+  if (current === null || current === applied) return "wait";
+  if (applied === null || opts.mine) return "adopt";
+  if (opts.busy) return "wait";
+  return "reload";
 }
 
 /**

@@ -47,9 +47,6 @@ describe("labelForRequest", () => {
 
   it("ignores background noise and unknown endpoints", () => {
     expect(
-      labelForRequest("https://x/api/projects/local/d/state", "GET"),
-    ).toBeNull();
-    expect(
       labelForRequest("https://x/api/projects/local/d/heartbeat", "POST"),
     ).toBeNull();
     expect(labelForRequest("https://x/api/version", "GET")).toBeNull();
@@ -197,10 +194,6 @@ describe("NetActivityTracker", () => {
   it("leaves background noise untracked", async () => {
     const tracker = new NetActivityTracker();
     let called = 0;
-    await tracker.track("https://x/api/projects/local/d/state", "GET", () => {
-      called += 1;
-      return Promise.resolve(okResponse());
-    });
     await tracker.track(
       "https://x/api/projects/local/d/heartbeat",
       "POST",
@@ -213,7 +206,7 @@ describe("NetActivityTracker", () => {
       called += 1;
       return Promise.resolve(okResponse());
     });
-    expect(called).toBe(3);
+    expect(called).toBe(2);
     expect(tracker.snapshot()).toMatchObject({ count: 0, visible: false });
     await vi.advanceTimersByTimeAsync(
       ACTIVITY_INDICATOR_DELAY_MS + ACTIVITY_FADE_OUT_MS,

@@ -73,6 +73,13 @@ export interface ServerProjectStoreOptions {
   /** Called with the byte size of every project tree the store saves. */
   onPersisted?: (bytes: number) => void;
   /**
+   * Called as a save of a project goes out; the function it returns is
+   * called once the save is answered, with the version the server stored,
+   * or null when it failed (the live state uses it to tell this tab's own
+   * saves from everyone else's).
+   */
+  onSave?: (projectId: string) => (version: string | null) => void;
+  /**
    * The namespace new projects go in: `local` in folder mode (the default),
    * the account's handle in database mode, where asking may make a guest
    * account first.
@@ -191,6 +198,9 @@ export class ServerProjectStore implements ProjectStore {
   private readonly newId: () => string;
   private readonly headers: () => Record<string, string>;
   private readonly onPersisted: ((bytes: number) => void) | undefined;
+  private readonly onSave: (
+    projectId: string,
+  ) => (version: string | null) => void;
   private readonly namespace: () => Promise<string>;
   /**
    * Database mode (a namespace was given): whoever creates a project there
@@ -235,6 +245,7 @@ export class ServerProjectStore implements ProjectStore {
     this.newId = opts.newId ?? generateId;
     this.headers = opts.headers ?? identityHeaders;
     this.onPersisted = opts.onPersisted;
+    this.onSave = opts.onSave ?? (() => () => undefined);
     this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
     this.ownsCreated = opts.namespace !== undefined;
   }
@@ -404,7 +415,7 @@ export class ServerProjectStore implements ProjectStore {
 
   /**
    * Drops everything read from the server, so the next read starts from its
-   * truth again (a collaborator's edit observed by polling). Projects
+   * truth again (a collaborator's edit the live state announced). Projects
    * created here and not saved yet stay: the server has nothing to re-read.
    */
   pin(projectId: string, query: string): Promise<void> {
@@ -517,9 +528,12 @@ export class ServerProjectStore implements ProjectStore {
       this.loaded.set(projectId, next);
       const files = filesJson(projectId, data);
       if (files !== loaded.stored) {
+        const saved = this.onSave(projectId);
         try {
           next.version = await this.putProject(projectId, files, next.version);
+          saved(next.version);
         } catch (error) {
+          saved(null);
           if (!(error instanceof TypeError)) this.loaded.delete(projectId);
           // No answer: the write may have landed, so its version is
           // unknown and the next save goes with the lock alone.

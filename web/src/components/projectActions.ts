@@ -9,6 +9,7 @@ import {
 } from "../ProjectState.svelte";
 import { pendTourStart } from "../tour/tourRequest.svelte";
 import { toastState } from "../ToastState.svelte";
+import { projectLock } from "../collab/projectLock.svelte";
 import { dialogState } from "../DialogState.svelte";
 import {
   type ExampleProject,
@@ -199,10 +200,14 @@ export async function promptRenameProject(project: Project): Promise<void> {
     confirmLabel: "Rename",
   });
   if (!name || name === project.name) return;
+  projectLock.noteOwnMove(project.id);
   const renamed = await tryProjectChange(() =>
     projectStore.renameProject(project.id, name),
   );
-  if (!renamed) return;
+  if (!renamed) {
+    projectLock.noteOwnMove(null);
+    return;
+  }
   if (renamed.id === project.id) {
     await refreshCurrentProject();
   } else {
@@ -231,9 +236,11 @@ export async function confirmDeleteProject(project: Project): Promise<void> {
     danger: true,
   });
   if (!confirmed) return;
+  projectLock.noteOwnMove(project.id);
   try {
     await projectStore.deleteProject(project.id);
   } catch (error) {
+    projectLock.noteOwnMove(null);
     toastState.show(
       error instanceof Error ? error.message : String(error),
       "error",

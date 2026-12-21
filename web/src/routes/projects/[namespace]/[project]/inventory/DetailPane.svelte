@@ -22,7 +22,7 @@
   import { onDestroy } from "svelte";
   import {
     projectLock,
-    shouldReloadForVersion,
+    followVersion,
   } from "../../../../../collab/projectLock.svelte";
   import type { ComponentPatch, SystemPatch } from "../../../../../actionLog";
   import { createDebounced } from "../../../../../debounce";
@@ -202,21 +202,17 @@
   let docAppliedVersion: string | null = $state(null);
   $effect(() => {
     const current = projectLock.version;
-    void projectLock.pollSeq;
     if (current === null) {
       docAppliedVersion = null;
       return;
     }
-    if (docAppliedVersion === null) {
-      docAppliedVersion = current;
-      return;
-    }
-    const mine = projectLock.holding;
-    if (
-      !shouldReloadForVersion(docAppliedVersion, current, { mine, busy: false })
-    )
-      return;
+    const step = followVersion(docAppliedVersion, current, {
+      mine: projectLock.holding || projectLock.versionMine,
+      busy: false,
+    });
+    if (step === "wait") return;
     docAppliedVersion = current;
+    if (step === "adopt") return;
     scheduleDocSave.cancel();
     lastScheduledDocText = null;
     docMode = "view";

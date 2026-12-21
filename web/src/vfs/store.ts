@@ -92,7 +92,7 @@ export interface ProjectStore {
   /**
    * Drops the session read cache so the next read starts from the backend
    * truth again. Used when something else may have written behind this
-   * store's back (a collaborator's edit observed by polling): without it a
+   * store's back (a collaborator's edit the live state announced): without it a
    * follower tab would keep rendering its stale snapshot forever.
    */
   invalidate(): void;

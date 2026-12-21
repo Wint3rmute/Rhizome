@@ -86,14 +86,15 @@
 
   // A full document unload (reload, closed tab) never runs that teardown:
   // give the server a best-effort goodbye so the lock frees at once instead
-  // of waiting out the lease, then stop polling a dead document.
+  // of waiting out the lease, then close the live connection.
   function handlePageHide(): void {
     void projectLock.release();
     projectLock.stop();
+    projectLock.shutDown();
   }
 
-  // Set once a version has been seen: a later version-less poll means the
-  // project was deleted out from under this tab.
+  // Set once a version has been seen: losing access after that means the
+  // project was taken away from this tab while open.
   let sawVersion = false;
 
   $effect(() => {
@@ -101,8 +102,8 @@
     if (id === loadedId) return;
     loadedId = id;
     loading = true;
-    // A new project starts unseen: without this, the null version between
-    // stop() and the first poll would read as a deletion of the old one.
+    // A new project starts unseen, so the old one's access is not carried
+    // over to it.
     sawVersion = false;
     setCurrentProject(id).then(async () => {
       // An old address (the project was renamed or moved since): follow it
@@ -116,7 +117,7 @@
       }
       if (loadedId === id) loading = false;
     });
-    // Track this project's lock (a no-op poller for local/memory
+    // Follow this project's live state (nothing to follow for local/memory
     // backends): the badge and every editor's read-only flag follow it.
     // An embed link's page reads only what its token shows: no lock.
     if (!shared) projectLock.start(id, getServerBaseUrl(), trackedFetch);
@@ -136,8 +137,8 @@
     );
   }
 
-  // Renamed or moved while open: the lock poll follows the server's
-  // redirect and names the new address. Go there, so saves keep landing.
+  // Renamed or moved while open: the server names the new address. Go
+  // there, so saves keep landing.
   $effect(() => {
     const target = projectLock.movedTo;
     const id = data.projectId;
@@ -149,22 +150,24 @@
     });
   });
 
-  // A version that was known and goes missing means the project was
-  // deleted elsewhere (the state endpoint 404s): toast and leave for the
-  // project list. Local backends never report a version, so they never
-  // trigger this. pollSeq is read so a 404 that persists across polls
-  // still re-runs this effect after a project switch resets the flag.
+  // Deleted elsewhere, or no longer visible to this tab after it was:
+  // toast and leave for the project list. Local backends never report
+  // either, so they never trigger this.
   $effect(() => {
-    const version = projectLock.version;
-    void projectLock.pollSeq;
-    if (version !== null) {
-      sawVersion = true;
-      return;
-    }
-    if (!sawVersion) return;
+    if (projectLock.version !== null) sawVersion = true;
+    const deleted = projectLock.deleted;
+    const gone = projectLock.unavailable && sawVersion;
+    if (!deleted && !gone) return;
     sawVersion = false;
-    toastState.show("This project was deleted", "warning");
-    void goto(resolve("/projects"));
+    untrack(() => {
+      toastState.show(
+        deleted
+          ? "This project was deleted"
+          : "You no longer have access to this project",
+        "warning",
+      );
+      void goto(resolve("/projects"));
+    });
   });
 
   // Diagram embeds are project-scoped, so they sit under this layout like

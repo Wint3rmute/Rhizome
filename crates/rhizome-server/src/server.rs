@@ -154,7 +154,6 @@ pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) 
             "/api/projects/{namespace}/{slug}/files",
             get(read_project_files).put(write_project_files),
         )
-        .route("/api/projects/{namespace}/{slug}/state", get(project_state))
         .route("/api/live", get(crate::live_api::live))
         .merge(history_api::routes())
         .merge(crate::threads_api::routes())
@@ -836,8 +835,8 @@ impl<S: Send + Sync, T: serde::de::DeserializeOwned> FromRequest<S> for ApiJson<
 #[derive(Debug, serde::Deserialize)]
 struct WriteFilesRequest {
     /// The version the writer based its edit on (in database mode, the
-    /// number of the revision it started from), from `GET .../state` or a
-    /// lock response. `None` skips the check (lock-only).
+    /// number of the revision it started from), from `GET .../files`, the
+    /// previous save or a lock response. `None` skips the check (lock-only).
     base_revision: Option<String>,
     /// Every file and directory the project should hold; entries absent
     /// from the payload are deleted.
@@ -1234,8 +1233,8 @@ pub(crate) enum StateError {
 /// What a watcher needs to follow a project: its address (`id`), the
 /// caller's `role` on it and its short `version`, who holds its lock, if
 /// anyone, and whether that is the calling tab, plus the newest thread and
-/// activity events (`threads`, `activity`) where the store keeps them. The
-/// body of `GET …/state` and of the live socket's `state` message.
+/// activity events (`threads`, `activity`) where the store keeps them: the
+/// live socket's `state` message.
 pub(crate) async fn project_state_fields(
     store: &dyn Store,
     address: &ProjectAddress,
@@ -1264,28 +1263,6 @@ pub(crate) async fn project_state_fields(
         body.insert("activity".to_owned(), json!(cursors.activity));
     }
     Ok(body)
-}
-
-/// Handles `GET /api/projects/{namespace}/{slug}/state`: the project's
-/// [`project_state_fields`]. Watchers poll this to follow the editor;
-/// edits made outside the web app (git, a text editor on the data dir) show
-/// up as a version change. A renamed or moved project answers 308 to its new
-/// address, whose `id` tells the watcher where it went.
-async fn project_state(
-    State(state): State<AppState>,
-    Path(path): Path<(String, String)>,
-    caller: Option<Extension<Caller>>,
-) -> Response {
-    let address = address_of(path);
-    let caller = caller.map(|Extension(caller)| caller);
-    match project_state_fields(state.store.as_ref(), &address, caller.as_ref()).await {
-        Ok(body) => (StatusCode::OK, Json(Value::Object(body))).into_response(),
-        Err(StateError::Unreadable(err)) => {
-            let viewer = viewer_of(caller.as_ref());
-            unreadable_response(&state, &address, viewer.as_ref(), "/state", &err).await
-        }
-        Err(StateError::Manage(err)) => manage_error_response(err),
-    }
 }
 
 /// The answer to a lock or heartbeat request: the lock and the version when
@@ -1999,7 +1976,7 @@ mod tests {
         let handle = alice.handle().await;
         let project = format!("/api/projects/{handle}/drone");
 
-        let missing = alice.send("GET", &format!("{project}/state"), None).await;
+        let missing = alice.send("GET", &project, None).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         let files = json!([{ "path": "main.hcl", "content": "system \"q\" {}\n" }]);
         let created = alice
@@ -2034,7 +2011,7 @@ mod tests {
         assert_eq!(stale.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(stale).await["version"], json!("2"));
 
-        let polled = alice.send("GET", &format!("{project}/state"), None).await;
+        let polled = alice.send("GET", &project, None).await;
         assert_eq!(body_json(polled).await["version"], json!("2"));
     }
 
@@ -2100,7 +2077,7 @@ mod tests {
         alice
             .send("PATCH", &project, Some(&json!({ "visibility": "private" })))
             .await;
-        for uri in [project.clone(), files.clone(), format!("{project}/state")] {
+        for uri in [project.clone(), files.clone()] {
             let hidden = bob.send("GET", &uri, None).await;
             assert_eq!(hidden.status(), StatusCode::NOT_FOUND, "{uri}");
         }
@@ -2196,7 +2173,7 @@ mod tests {
             json!(format!("{handle}/quad"))
         );
 
-        for suffix in ["", "/files", "/state"] {
+        for suffix in ["", "/files"] {
             let moved = anonymous_get(&app, &format!("{drone}{suffix}")).await;
             assert_eq!(moved.status(), StatusCode::PERMANENT_REDIRECT, "{suffix}");
             assert_eq!(
@@ -2217,7 +2194,7 @@ mod tests {
         assert_eq!(body_json(me).await["user"]["handle"], json!("ada"));
         let moved = anonymous_get(&app, &drone).await;
         assert_eq!(moved.headers()[header::LOCATION], "/api/projects/ada/quad");
-        let state = body_json(anonymous_get(&app, "/api/projects/ada/quad/state").await).await;
+        let state = body_json(anonymous_get(&app, "/api/projects/ada/quad").await).await;
         assert_eq!(state["id"], json!("ada/quad"));
         assert_eq!(state["role"], json!("viewer"));
 
@@ -2557,7 +2534,7 @@ mod tests {
             .collect();
         assert_eq!(paths, ["main.hcl", "views/drone.hcl"]);
         // The token opens nothing else of the project.
-        for route in ["/files", "/state", "/threads", "/embed-links", ""] {
+        for route in ["/files", "/threads", "/embed-links", ""] {
             let refused = bearer_get(&app, &format!("{project}{route}"), &token).await;
             assert_eq!(refused.status(), StatusCode::NOT_FOUND, "{route}");
         }
@@ -2633,8 +2610,6 @@ mod tests {
         let bobs_handle = bob.handle().await;
         let project = format!("/api/projects/{handle}/drone");
         save_main(&mut ada, &project, "one").await;
-        let before = body_json(ada.send("GET", &format!("{project}/state"), None).await).await;
-        assert_eq!(before["threads"], json!(0));
 
         let started = ada
             .send(
@@ -2655,8 +2630,6 @@ mod tests {
             json!({ "kind": "point", "x": 1.5, "y": -2.0 })
         );
         assert_eq!(started["comments"][0]["author"]["handle"], json!(handle));
-        let after = body_json(ada.send("GET", &format!("{project}/state"), None).await).await;
-        assert!(after["threads"].as_i64().unwrap() > 0);
 
         // bob was mentioned, but a guest needs a role to answer on a public
         // project.
@@ -2717,8 +2690,6 @@ mod tests {
         let app = app_at(&tmp);
         let threads = anonymous_get(&app, "/api/projects/local/drone/threads").await;
         assert_eq!(threads.status(), StatusCode::NOT_FOUND);
-        let state = body_json(anonymous_get(&app, "/api/projects/local/drone/state").await).await;
-        assert!(state.get("threads").is_none());
     }
 
     #[tokio::test]
@@ -3172,7 +3143,7 @@ mod tests {
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
             assert!(response.headers().get(header::SET_COOKIE).is_none());
         }
-        let state = anonymous_get(&folder, "/api/projects/local/drone/state").await;
+        let state = anonymous_get(&folder, "/api/projects/local/drone").await;
         assert_eq!(body_json(state).await["lockedBy"], Value::Null);
     }
 
@@ -3632,7 +3603,6 @@ mod tests {
         for uri in [
             "/api/projects/mateusz/drone",
             "/api/projects/mateusz/drone/files",
-            "/api/projects/mateusz/drone/state",
         ] {
             let response = anonymous_get(&app, uri).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
@@ -3702,20 +3672,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
 
-        let state = body_json(
-            second
-                .send("GET", "/api/projects/local/drone/state", None)
-                .await,
-        )
-        .await;
+        let state = body_json(second.send("GET", "/api/projects/local/drone", None).await).await;
         assert_eq!(state["lockedBy"], json!("alice"));
         assert_eq!(state["lockedByYou"], json!(false));
-        let state = body_json(
-            first
-                .send("GET", "/api/projects/local/drone/state", None)
-                .await,
-        )
-        .await;
+        let state = body_json(first.send("GET", "/api/projects/local/drone", None).await).await;
         assert_eq!(state["lockedByYou"], json!(true));
     }
 
@@ -3930,11 +3890,10 @@ mod tests {
             std::fs::read_to_string(tmp.path().join("quad-copter/.git/HEAD")).unwrap(),
             "ref\n"
         );
-        let state =
-            body_json(anonymous_get(&app, "/api/projects/local/quad-copter/state").await).await;
+        let state = body_json(anonymous_get(&app, "/api/projects/local/quad-copter").await).await;
         assert_eq!(state["version"], json!(version));
         assert_eq!(state["lockedBy"], json!(null));
-        let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
+        let response = anonymous_get(&app, "/api/projects/local/drone").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -4000,7 +3959,7 @@ mod tests {
         assert!(!tmp.path().join("drone").exists());
 
         // State is gone too, and the address is immediately reusable.
-        let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
+        let response = anonymous_get(&app, "/api/projects/local/drone").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
         let payload = json!({
@@ -4038,7 +3997,7 @@ mod tests {
     #[tokio::test]
     async fn project_state_returns_version_and_no_lock_for_a_free_project() {
         let tmp = data_dir_with_drone();
-        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone/state").await;
+        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/drone").await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
         assert_eq!(
@@ -4053,7 +4012,7 @@ mod tests {
     #[tokio::test]
     async fn project_state_is_404_for_an_unknown_project() {
         let tmp = data_dir_with_drone();
-        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/ghost/state").await;
+        let response = anonymous_get(&app_at(&tmp), "/api/projects/local/ghost").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -4088,7 +4047,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
 
-        let body = body_json(anonymous_get(&app, "/api/projects/local/drone/state").await).await;
+        let body = body_json(anonymous_get(&app, "/api/projects/local/drone").await).await;
         assert_eq!(body["lockedBy"], json!("alice"));
         assert!(body["lockExpiresAt"].as_str().is_some());
 
@@ -4208,7 +4167,7 @@ mod tests {
         let tmp = data_dir_with_drone();
         let app = app_at(&tmp);
         let state = || async {
-            let response = anonymous_get(&app, "/api/projects/local/drone/state").await;
+            let response = anonymous_get(&app, "/api/projects/local/drone").await;
             assert_eq!(response.status(), StatusCode::OK);
             body_json(response).await
         };
