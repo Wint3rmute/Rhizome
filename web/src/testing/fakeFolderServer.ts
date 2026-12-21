@@ -1,6 +1,6 @@
 // A fake rhizome-server in folder mode, behind `fetch`: the per-project API
-// (`GET /api/projects`, `GET|PUT .../files`, `GET .../state`, `PATCH` and
-// `DELETE` on a project) over an in-memory data dir, recording every call.
+// (`GET /api/projects`, `GET|PUT .../files`, `PATCH` and `DELETE` on a
+// project) over an in-memory data dir, recording every call.
 //
 // It follows the real server's rules where the store depends on them: only
 // the `local` namespace exists; a project is listed and readable once it
@@ -209,10 +209,6 @@ export function makeFakeFolderServer(): FakeFolderServer {
       locks.delete(slug);
       return new Response(null, { status: 204 });
     }
-    if (action === "state" && method === "GET") {
-      if (project === null) return json({ message: "unknown project" }, 404);
-      return json({ version: versionOf(project), ...lockFields(slug, tab) });
-    }
     if (action === "files" && method === "GET") {
       if (project === null) return json({ message: "unknown project" }, 404);
       return json({
@@ -238,12 +234,14 @@ export function makeFakeFolderServer(): FakeFolderServer {
         );
       }
       const existing = projects.get(slug);
+      // A project that is not there (any more) is at version 0, so a save
+      // based on what used to be at the address is stale too.
+      const current = existing === undefined ? "v0" : versionOf(existing);
       if (
         parsed.base_revision !== undefined &&
-        existing !== undefined &&
-        parsed.base_revision !== versionOf(existing)
+        parsed.base_revision !== current
       ) {
-        return json({ version: versionOf(existing), message: "stale" }, 409);
+        return json({ version: current, message: "stale" }, 409);
       }
       locks.set(slug, { tab: tab ?? "", name });
       const at = now();

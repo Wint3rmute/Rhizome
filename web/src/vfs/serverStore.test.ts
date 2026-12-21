@@ -183,7 +183,6 @@ describe("ServerProjectStore", () => {
     await store.createFile(project.id, null, "main.hcl", "system {}");
     expect(sent(server).slice(1)).toEqual([
       "GET /api/projects",
-      "GET /api/projects/local/drone-system/state",
       "PUT /api/projects/local/drone-system/files",
     ]);
     const put = server.calls.at(-1);
@@ -220,7 +219,7 @@ describe("ServerProjectStore", () => {
     expect(server.projects.get("drone")?.version).toBe(1);
   });
 
-  it("versions each write against a freshly read state", async () => {
+  it("bases each write on the version it read or last saved", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": "a" });
     const store = tab(server);
@@ -235,7 +234,49 @@ describe("ServerProjectStore", () => {
             .base_revision,
       ),
     ).toEqual(["v1", "v2"]);
+    // No version is read on its own: the files and each save answer it.
+    expect(sent(server)).toEqual([
+      "GET /api/projects/local/drone/files",
+      "PUT /api/projects/local/drone/files",
+      "PUT /api/projects/local/drone/files",
+    ]);
     expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("c");
+  });
+
+  it("refuses a write over a change it has not read", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("main.hcl")).toBe("a");
+    // Someone else's save, which this tab has not reloaded yet; their
+    // lock is gone by the time this tab writes.
+    await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+      "main.hcl",
+      "theirs",
+    );
+    server.locks.clear();
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
+    // The snapshot was dropped: the next read is the server's truth.
+    expect(await fs.readFile("main.hcl")).toBe("theirs");
+  });
+
+  it("saves without a base after a save that got no answer", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("main.hcl")).toBe("a");
+    server.networkDown = true;
+    await expect(fs.writeFile("main.hcl", "b")).rejects.toThrow(TypeError);
+    server.networkDown = false;
+    await fs.writeFile("main.hcl", "c");
+    const put = server.calls.at(-1);
+    expect(put?.method).toBe("PUT");
+    expect(JSON.parse(put?.body ?? "{}")).not.toHaveProperty("base_revision");
   });
 
   it("tells the server what each save did", async () => {
@@ -339,18 +380,16 @@ describe("ServerProjectStore", () => {
   it("refuses to save a project that moved away while it was open", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": 'system "d" {}\n' });
-    let moved = false;
-    const store = tab(server, "tab-a", "alice", (input, init) =>
-      moved && init?.redirect === "manual"
-        ? Promise.resolve(new Response(null, { status: 308 }))
-        : server.fetch(input, init),
-    );
+    const store = tab(server);
     const nodes = await store.listNodes("local/drone");
     const main = nodes.find((node) => node.name === "main.hcl");
-    moved = true;
+    await tab(server, "tab-b", "bob").renameProject("local/drone", "Quad");
+    // The save is based on what used to be at the address, so it does not
+    // start a new project there.
     await expect(
       store.updateFileContent("local/drone", main?.id ?? "", "x"),
-    ).rejects.toThrow(/moved elsewhere/);
+    ).rejects.toMatchObject({ status: 409 });
+    expect(server.projects.has("drone")).toBe(false);
   });
 
   it("renames with one PATCH: the server moves the project, files and all", async () => {

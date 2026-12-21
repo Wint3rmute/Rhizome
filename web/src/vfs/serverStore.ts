@@ -7,10 +7,11 @@
 // Inside a project everything works as in the browser store: the same pure
 // operations (./operations) run on a snapshot holding just that project, and
 // a mutation that changes the project's file set saves it with one
-// `PUT .../files`, compare-and-swapped against a version read just before
-// (`GET .../state`). A refused write (409: someone else holds the lock, or the
-// project moved on) rejects the mutation and drops the snapshot, so the next
-// read starts from the server's truth.
+// `PUT .../files`, compare-and-swapped against the version the snapshot is
+// at: the one `GET .../files` read it at, then each save's answer. A refused
+// write (409: someone else holds the lock, or the project moved on) rejects
+// the mutation and drops the snapshot, so the next read starts from the
+// server's truth.
 //
 // Renaming and deleting are one request each (`PATCH` and `DELETE` on the
 // project): the server moves a renamed project's directory as a whole, so its
@@ -54,6 +55,12 @@ interface LoadedProject {
   data: VfsData;
   /** `projectFiles` of the stored tree, as canonical JSON. */
   stored: string;
+  /**
+   * The server's version of the stored tree, the base the next save is
+   * checked against; null when there is none to check (a project not
+   * saved yet, or a save whose answer never came).
+   */
+  version: string | null;
 }
 
 /** Options for `ServerProjectStore`; every one has a browser default. */
@@ -320,6 +327,7 @@ export class ServerProjectStore implements ProjectStore {
       const fresh: LoadedProject = {
         data: { version: 1, projects: [unsaved], nodes: [] },
         stored: "[]",
+        version: null,
       };
       this.loaded.set(projectId, fresh);
       return fresh;
@@ -357,6 +365,7 @@ export class ServerProjectStore implements ProjectStore {
     }
     const body = (await responseJson(response)) as {
       project?: unknown;
+      version?: unknown;
       files?: unknown;
     } | null;
     const listed = parseProject(body?.project);
@@ -374,7 +383,11 @@ export class ServerProjectStore implements ProjectStore {
       projects: [project],
       nodes: nodesOf(project, parseFiles(body?.files)),
     };
-    return { data, stored: filesJson(projectId, data) };
+    return {
+      data,
+      stored: filesJson(projectId, data),
+      version: typeof body?.version === "string" ? body.version : null,
+    };
   }
 
   async listProjects(): Promise<Project[]> {
@@ -423,45 +436,22 @@ export class ServerProjectStore implements ProjectStore {
 
   // ── Saving ───────────────────────────────────────────────────────────────
 
-  /** The project's current version, or null when the server has none yet. */
-  private async projectVersion(projectId: string): Promise<string | null> {
-    // Null when the server does not know the project yet (creation skips
-    // the version check); anything else failing rejects the write rather
-    // than writing blind.
-    const response = await this.fetchImpl(
-      `${this.projectUrl(projectId)}/state`,
-      { headers: this.headers(), redirect: "manual" },
-    );
-    if (response.status === 404) return null;
-    // The old address of a project that moved away: a project created here
-    // takes it over with its first save, anything else would start a new
-    // project where the open one used to be.
-    if (isRedirect(response)) {
-      if (this.unsaved.has(projectId)) return null;
-      throw statusError(`Project "${projectId}" moved elsewhere`, 409);
-    }
-    if (!response.ok) {
-      throw await this.httpError(
-        "Project version fetch failed",
-        response,
-        projectId,
-      );
-    }
-    const state = (await responseJson(response)) as {
-      version?: unknown;
-    } | null;
-    return typeof state?.version === "string" ? state.version : null;
-  }
-
-  private async putProject(projectId: string, files: string): Promise<void> {
-    // While the page is unloading there is no time for the version fetch:
-    // its answer would arrive in a document that no longer runs. The write
-    // goes out as one `keepalive` request instead, which the browser
-    // finishes after the page is gone. It carries no base version, only the
-    // project lock guards it: a version read earlier may already be stale
-    // because of a write of ours still in flight.
+  /**
+   * Saves `files` as the project's tree, checked against `base` (the
+   * version the snapshot was at; null skips the check), and answers the
+   * version the server stored, or null when it named none.
+   */
+  private async putProject(
+    projectId: string,
+    files: string,
+    base: string | null,
+  ): Promise<string | null> {
+    // While the page is unloading the write goes out as one `keepalive`
+    // request, which the browser finishes after the page is gone. It
+    // carries no base version, only the project lock guards it: the base
+    // may already be stale because of a write of ours still in flight.
     const leaving = isUnloading();
-    const baseVersion = leaving ? null : await this.projectVersion(projectId);
+    const baseVersion = leaving ? null : base;
     const parsed = JSON.parse(files) as unknown;
     // What the save did, for the server's audit trail: only described,
     // never applied.
@@ -486,6 +476,10 @@ export class ServerProjectStore implements ProjectStore {
       throw await this.httpError("Project save failed", response, projectId);
     }
     this.onPersisted?.(new TextEncoder().encode(files).length);
+    const saved = (await responseJson(response)) as {
+      version?: unknown;
+    } | null;
+    return typeof saved?.version === "string" ? saved.version : null;
   }
 
   /**
@@ -512,16 +506,24 @@ export class ServerProjectStore implements ProjectStore {
       const loaded = (await this.load(projectId)) ?? {
         data: emptyVfsData(),
         stored: "[]",
+        version: null,
       };
       const { data, value } = op(loaded.data); // throws for unknown projects
-      const next: LoadedProject = { data, stored: loaded.stored };
+      const next: LoadedProject = {
+        data,
+        stored: loaded.stored,
+        version: loaded.version,
+      };
       this.loaded.set(projectId, next);
       const files = filesJson(projectId, data);
       if (files !== loaded.stored) {
         try {
-          await this.putProject(projectId, files);
+          next.version = await this.putProject(projectId, files, next.version);
         } catch (error) {
           if (!(error instanceof TypeError)) this.loaded.delete(projectId);
+          // No answer: the write may have landed, so its version is
+          // unknown and the next save goes with the lock alone.
+          else next.version = null;
           throw error;
         }
         next.stored = files;
@@ -603,6 +605,7 @@ export class ServerProjectStore implements ProjectStore {
       this.loaded.set(id, {
         data: { version: 1, projects: [created], nodes: [] },
         stored: "[]",
+        version: null,
       });
       return created;
     });
@@ -686,6 +689,9 @@ export class ServerProjectStore implements ProjectStore {
           })),
         },
         stored: loaded.stored,
+        // Folder mode's version hashes the address too: the next save goes
+        // with the lock alone.
+        version: null,
       });
     }
     this.local.delete(oldId);
