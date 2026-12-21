@@ -144,6 +144,8 @@ const MARKDOWN_SAMPLE = [
 // The theme's Markdown rules, asserted as painted: headings and table headers
 // stand out by weight, markup by weight, slant or hue.
 export const MarkdownSyntax: Story = {
+  // The look is covered by the Inventory's DocumentationEditorOpen screenshot.
+  tags: ["no-vrt"],
   args: {
     language: "markdown",
     value: MARKDOWN_SAMPLE,
