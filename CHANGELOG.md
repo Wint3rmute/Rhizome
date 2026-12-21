@@ -1,5 +1,13 @@
 ## Unreleased
 
+### Feat
+
+- **web**: show other people's edits, the lock and deletions at once
+
+### Fix
+
+- **web**: refuse a save over a change the page has not loaded yet
+
 ## 0.22.0 (2026-12-21)
 
 ### Feat
