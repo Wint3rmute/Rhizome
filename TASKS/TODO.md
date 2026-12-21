@@ -164,36 +164,6 @@ polished workflow.
 
 ---
 
-# Task: Live sync 3: connection status in the network activity indicator
-
-Needs Live sync 2. `NetActivityIndicator` (in the bottom bar,
-`DiagnosticsStatusBar.svelte`) shows tracked REST requests (`netActivity.ts`)
-and "Project saved" when idle. It should also show the live connection, with a
-details popup like `LockBadge`'s.
-
-1. **Socket state** in the bar: connected, connecting, reconnecting (attempt
-   count, next retry) and disconnected. Connected and idle stays as quiet as
-   "Project saved" is now. Reconnecting and disconnected are visible at a
-   glance. Keep the state in a pure module next to `netActivity.ts` so unit
-   tests can drive it with fake timers.
-2. **A popup** (a DaisyUI dropdown, opened like `LockBadge`) with: the
-   socket's state and since when, the projects it is subscribed to, when the
-   last notice arrived, the reconnect attempt and next retry, a "Reconnect
-   now" button, the REST requests in flight with their labels, and the last
-   failed request (label, status, time).
-3. Browser-only mode (no server) shows no socket state. Phones keep hiding the
-   indicator below `sm`, as today.
-
-Stories for each state (connected idle, uploading, reconnecting, disconnected,
-popup open) so VRT covers the looks. e2e for the interaction: open the popup;
-drop the socket and see reconnecting, then connected again; "Reconnect now"
-reconnects at once.
-
-**Done when:** the stories and e2e above pass, and `just test`, `just lint`
-and `just build` pass.
-
----
-
 # Task: Live sync 4: comments, activity and the inbox
 
 Needs Live sync 2.

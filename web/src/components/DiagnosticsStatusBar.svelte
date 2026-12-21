@@ -10,13 +10,14 @@
     diagnosticLocation,
     type Locatable,
   } from "./diagnosticLocation";
-  import NetActivityIndicator from "./NetActivityIndicator.svelte";
+  import NetStatus from "./NetStatus.svelte";
   import LockBadge from "./LockBadge.svelte";
   import { projectLock } from "../collab/projectLock.svelte";
   import ScoreBadge from "./ScoreBadge.svelte";
   import WarningLevelSelect from "./WarningLevelSelect.svelte";
   import Splitter from "./modular_ui/Splitter.svelte";
   import { netActivity } from "../netActivity";
+  import { liveStatus } from "../liveStatus";
   import {
     BOTTOM_BAR_HEIGHT_FRACTION,
     viewportCap,
@@ -145,8 +146,7 @@
   let rows = $derived([...errors, ...warnings]);
 
   // Live network activity: the shared tracker every API call site reports
-  // to (see netActivity.ts). Display-only — the strip stays
-  // `pointer-events-none` so the toggle underneath keeps working.
+  // to (see netActivity.ts).
   let activity = $state(netActivity.snapshot());
 
   $effect(() => {
@@ -154,6 +154,22 @@
       activity = netActivity.snapshot();
     });
     return unsubscribe;
+  });
+
+  // The live connection (see liveStatus.ts), and a clock for the details'
+  // "12 s ago", ticking only on a server backend.
+  let live = $state(liveStatus.snapshot());
+  let now = $state(Date.now());
+  $effect(() =>
+    liveStatus.subscribe(() => {
+      live = liveStatus.snapshot();
+      now = Date.now();
+    }),
+  );
+  $effect(() => {
+    if (!projectLock.active) return;
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
   });
 </script>
 
@@ -305,34 +321,17 @@
         {#if projectLock.active || projectLock.lockedBy !== null || projectLock.role !== null}
           <LockBadge holder={projectLock.lockedBy} />
         {/if}
-        {#if activity.visible && activity.label !== null}
-          <!-- Network status docks at the bar's far right, after the
-               strictness control: display-only, so it never joins the
-               toggle hole the select needs. While a tracked request is in
-               flight (or fading out) this shows its label; idle it falls
-               through to Project Saved below. Hidden below `sm` like the
-               score badge: phones keep the one line for counts, chevron
-               and strictness. -->
-          <span class="hidden sm:inline-flex shrink-0 pointer-events-none">
-            <NetActivityIndicator
-              label={activity.label}
-              error={activity.error}
-              fading={activity.fading}
-            />
-          </span>
-        {:else}
-          <!-- Idle: nothing in flight, so the last write is safely
-               persisted. -->
-          <span
-            role="status"
-            data-testid="net-activity"
-            data-state="saved"
-            class="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-xs text-muted pointer-events-none"
-          >
-            <span aria-hidden="true" class="text-success-ink">✓</span>
-            <span>Project Saved</span>
-          </span>
-        {/if}
+        <!-- Network status docks at the bar's far right, after the
+             strictness control: what the REST calls are doing and, on a
+             server backend, the live connection, with its details one click
+             away. Hidden below `sm` like the score badge: phones keep the
+             one line for counts, chevron and strictness. -->
+        <NetStatus
+          {activity}
+          live={projectLock.active ? live : null}
+          {now}
+          onReconnect={() => projectLock.reconnect()}
+        />
       </div>
     </div>
   </div>

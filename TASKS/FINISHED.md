@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 3: connection status in the network activity indicator
+
+- **`liveStatus.ts`**: a pure tracker next to `netActivity.ts` (state, since when, projects followed, last notice, attempt, next retry). `projectLock` reports its socket to it. `NetActivityTracker` also keeps the requests in flight and the last failed one; a refusal like a 409 is listed there with its status but does not turn the pill red.
+- **`NetStatus.svelte`** is the bar's network cell. Connected and idle it reads "Project Saved" as before. A socket that is down shows "Reconnecting…" (warning) or "Disconnected" (error), ahead of any REST label. On a server backend the cell opens a DaisyUI dropdown with the state and since when, the projects followed, the last update, the attempt and next retry, "Reconnect now", the requests in flight and the last failure. Browser-only mode shows no socket state and no popup; phones still hide the cell below `sm`.
+- **Tests:** unit tests for both trackers and for `projectLock`'s reporting; `NetStatus` stories for connected, uploading, reconnecting, disconnected and the open popup (VRT baselines added); e2e `live-status.spec.ts` drops the socket through `page.routeWebSocket`, sees it reconnect, and checks "Reconnect now" beats the next scheduled retry.
+
+---
+
 ## Task — Live sync 2: the web app follows the socket and `GET /state` goes
 
 - **One socket per tab** (`collab/projectLock.svelte.ts`): the project layout starts it, project switches only resubscribe, and it closes 10 s after the last project is left. `projectLock` keeps its fields (`version`, `lockedBy`, `lockedByYou`, `role`, cursors, `movedTo`) and gains `versionMine`, `deleted`, `unavailable`, `status` and `reconnectAttempt` (the last two for Live sync 3). A dropped socket reconnects after 1 s doubling to 30 s, with jitter, and the `state` it gets on resubscribing catches the tab up. A tab hidden for 5 minutes closes its socket and reopens it when shown. The socket is injected like `fetch`, so the unit tests run against a fake server.
