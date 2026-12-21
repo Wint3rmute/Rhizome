@@ -15,15 +15,22 @@
 //!
 //! The server sends:
 //!
-//! * `welcome {session}` once the socket opens: whether the request came
-//!   with a session. A tab that had none yet sees `lockedByYou` false until
-//!   it reconnects with the session its first change creates.
+//! * `welcome {session, unread?}` once the socket opens: whether the
+//!   request came with a session. A tab that had none yet sees
+//!   `lockedByYou` false until it reconnects with the session its first
+//!   change creates. `unread` is the account's unread notification count,
+//!   for a signed-in account in database mode.
+//! * `inbox {unread}` whenever that count changes. It names no project:
+//!   the inbox belongs to the account.
 //! * `state {project, …}`: everything about the project a tab follows (see
 //!   [`project_state_fields`]), right after a subscription and whenever the
 //!   tab might have missed something.
 //! * `saved {project, version, yours}`, `lock {project, lockedBy,
 //!   lockedByYou, lockExpiresAt}`, `moved {project, to}` and
 //!   `deleted {project}` as they happen.
+//! * `cursors {project, threads, activity}` when a thread, a comment or
+//!   the activity feed changed: the newest event of each, as `state` has
+//!   them.
 //! * `unavailable {project}` when the tab may not, or no longer, see the
 //!   project. The subscription ends with it, as it does with `moved` and
 //!   `deleted`.
@@ -50,11 +57,12 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::accounts::Actor;
 use crate::live::{Hub, Notice, until_shut_down};
 use crate::server::{AppState, StateError, lock_fields, message_response, project_state_fields};
 use crate::sessions::{Caller, valid_tab};
 use crate::storage::ProjectError;
-use crate::store::ProjectAddress;
+use crate::store::{ManageError, ProjectAddress};
 
 /// How often the server pings an idle socket. Proxies (Fly's among them)
 /// drop connections that stay silent for too long.
@@ -173,6 +181,8 @@ struct Connection {
     subscriptions: HashMap<ProjectAddress, JoinHandle<()>>,
     /// Where the forwarding tasks deliver.
     outbox: mpsc::Sender<(ProjectAddress, Delivery)>,
+    /// The account's unread count as last sent, while it has an inbox.
+    unread: Option<i64>,
 }
 
 /// Counts an open socket in the gauge until dropped.
@@ -202,10 +212,23 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
         caller,
         subscriptions: HashMap::new(),
         outbox,
+        unread: None,
     };
-    let welcome = json!({"type": "welcome", "session": connection.caller.is_some()});
+    // Watch before reading, so a change in between is not lost.
+    let mut inbox_signal = connection.state.hub.inbox_signal();
+    connection.unread = connection.read_unread().await;
+    let mut welcome = Map::from_iter([
+        ("type".to_owned(), json!("welcome")),
+        ("session".to_owned(), json!(connection.caller.is_some())),
+    ]);
+    if let Some(unread) = connection.unread {
+        welcome.insert("unread".to_owned(), json!(unread));
+    }
+    let welcome = Value::Object(welcome);
     if send(&mut socket, &welcome).await.is_ok() {
-        let _ = connection.run(&mut socket, &mut inbox, &mut shutdown).await;
+        let _ = connection
+            .run(&mut socket, &mut inbox, &mut inbox_signal, &mut shutdown)
+            .await;
     }
     for (_, task) in connection.subscriptions.drain() {
         task.abort();
@@ -218,6 +241,7 @@ impl Connection {
         &mut self,
         socket: &mut WebSocket,
         inbox: &mut mpsc::Receiver<(ProjectAddress, Delivery)>,
+        inbox_signal: &mut tokio::sync::watch::Receiver<u64>,
         shutdown: &mut tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), Closed> {
         let mut ping = tokio::time::interval(PING_INTERVAL);
@@ -241,6 +265,9 @@ impl Connection {
                 Some((project, delivery)) = inbox.recv() => {
                     self.deliver(socket, project, delivery).await?;
                 }
+                Ok(()) = inbox_signal.changed(), if self.unread.is_some() => {
+                    self.send_unread(socket).await?;
+                }
                 _ = ping.tick() => {
                     if heard.elapsed() > IDLE_LIMIT {
                         return Err(Closed);
@@ -257,6 +284,36 @@ impl Connection {
                 }
             }
         }
+    }
+
+    /// The caller's unread notification count, or `None` when they have no
+    /// inbox (signed out, folder mode) or it cannot be read.
+    async fn read_unread(&self) -> Option<i64> {
+        let actor: Actor = self.caller.as_ref().and_then(Caller::actor)?;
+        let page = crate::events::Page {
+            before: None,
+            limit: 1,
+        };
+        match self.state.store.inbox(&actor, page).await {
+            Ok(inbox) => Some(inbox.unread),
+            Err(ManageError::Unsupported) => None,
+            Err(err) => {
+                tracing::warn!(%err, "cannot read an inbox for a live socket");
+                None
+            }
+        }
+    }
+
+    /// Re-reads the unread count and tells the tab when it moved.
+    async fn send_unread(&mut self, socket: &mut WebSocket) -> Result<(), Closed> {
+        let Some(unread) = self.read_unread().await else {
+            return Ok(());
+        };
+        if self.unread == Some(unread) {
+            return Ok(());
+        }
+        self.unread = Some(unread);
+        send(socket, &json!({"type": "inbox", "unread": unread})).await
     }
 
     /// Acts on one message from the tab.
@@ -394,6 +451,13 @@ impl Connection {
                 send(socket, &message("deleted", &project, Map::new())).await
             }
             Notice::Refresh => self.send_state(socket, &project).await,
+            Notice::Cursors(cursors) => {
+                let fields = Map::from_iter([
+                    ("threads".to_owned(), json!(cursors.threads)),
+                    ("activity".to_owned(), json!(cursors.activity)),
+                ]);
+                send(socket, &message("cursors", &project, fields)).await
+            }
         }
     }
 }
@@ -592,8 +656,8 @@ mod tests {
             me["user"]["handle"].as_str().unwrap().to_owned()
         }
 
-        /// Opens this tab's live socket, says hello and reads the welcome.
-        async fn open(&self, server: &Server) -> Socket {
+        /// Opens this tab's live socket, leaving the welcome unread.
+        async fn open_raw(&self, server: &Server) -> Socket {
             let mut request = format!("ws://127.0.0.1:{}/api/live", server.port)
                 .into_client_request()
                 .unwrap();
@@ -603,7 +667,12 @@ mod tests {
                 wire.insert(header::COOKIE, cookie.parse().unwrap());
             }
             let (stream, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-            let mut socket = Socket { stream };
+            Socket { stream }
+        }
+
+        /// Opens this tab's live socket, says hello and reads the welcome.
+        async fn open(&self, server: &Server) -> Socket {
+            let mut socket = self.open_raw(server).await;
             let welcome = socket.next().await;
             assert_eq!(welcome["type"], json!("welcome"));
             assert_eq!(welcome["session"], json!(self.cookie.is_some()));
@@ -824,13 +893,79 @@ mod tests {
                 Some(json!({ "handle": bobs, "role": "editor" })),
             )
             .await;
-        assert_eq!(watcher.next().await["role"], json!("editor"));
+        // The new role also notifies Bob, on the account's own channel, so
+        // the two messages come in no set order.
+        let (first, second) = (watcher.next().await, watcher.next().await);
+        let (state, inbox) = if first["type"] == json!("inbox") {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        assert_eq!(state["role"], json!("editor"));
+        // The viewer role notified him already.
+        assert_eq!(inbox, json!({"type": "inbox", "unread": 2}));
         let (status, _) = alice
             .send("DELETE", &format!("{members}/{bobs}"), None)
             .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         assert_eq!(watcher.next().await["type"], json!("unavailable"));
         watcher.quiet().await;
+    }
+
+    #[tokio::test]
+    async fn comments_reach_the_thread_list_and_the_inbox_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = Tab::new(&server, "ada");
+        let mut bob = Tab::new(&server, "bob");
+        let handle = ada.handle().await;
+        let bobs = bob.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        let files = json!({ "files": [{ "path": "main.hcl", "content": "" }] });
+        assert_eq!(
+            ada.send("PUT", &format!("{project}/files"), Some(files))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        ada.send("POST", &format!("{project}/release"), None).await;
+
+        let mut socket = Tab::open_raw(&bob, &server).await;
+        let welcome = socket.next().await;
+        assert_eq!(welcome["unread"], json!(0));
+        socket.send(json!({"type": "hello", "tab": bob.id})).await;
+        let state = socket.follow(&format!("{handle}/drone")).await;
+        let before = state["threads"].as_i64().unwrap();
+
+        let thread = json!({
+            "view": "main",
+            "anchor": { "kind": "point", "x": 1, "y": 2 },
+            "body": format!("@{bobs} have a look"),
+        });
+        let (status, _) = ada
+            .send("POST", &format!("{project}/threads"), Some(thread))
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let mut got = HashMap::new();
+        while got.len() < 2 {
+            let message = socket.next_but_lock().await;
+            got.insert(message["type"].as_str().unwrap().to_owned(), message);
+        }
+        let cursors = &got["cursors"];
+        assert_eq!(cursors["project"], json!(format!("{handle}/drone")));
+        assert!(cursors["threads"].as_i64().unwrap() > before);
+        assert_eq!(cursors["activity"], cursors["threads"]);
+        assert_eq!(got["inbox"]["unread"], json!(1));
+
+        // Reading it moves the count back; an unchanged count says nothing.
+        let (status, _) = bob
+            .send("PATCH", "/api/me/notifications", Some(json!({})))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(socket.next().await, json!({"type": "inbox", "unread": 0}));
+        bob.send("PATCH", "/api/me/notifications", Some(json!({})))
+            .await;
+        socket.quiet().await;
     }
 
     #[tokio::test]

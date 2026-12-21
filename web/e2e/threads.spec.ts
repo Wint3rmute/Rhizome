@@ -297,3 +297,47 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).not.toHaveAttribute("data-resolved");
   await expect(panel).toHaveCount(0);
 });
+
+test("a new comment reaches another person's diagram and bell at once", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
+  const view = `/projects/${id}/modeling/drone.hcl`;
+  const battery = (on: Page) =>
+    on
+      .locator('[data-testid="diagram-node"][data-node-id$="/battery"]')
+      .first();
+
+  // Grace has the same diagram open, with nothing to read yet.
+  await grace.goto(view);
+  await expect(battery(grace)).toBeVisible();
+  await expect(grace.getByTestId("thread-pin")).toHaveCount(0);
+  await expect(grace.getByTestId("inbox-unread")).toHaveCount(0);
+
+  await page.goto(view);
+  await expect(battery(page)).toBeVisible();
+  const box = await battery(page).boundingBox();
+  if (!box) throw new Error("battery has no box");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    button: "right",
+  });
+  await page.getByRole("menuitem", { name: "New comment" }).click();
+  const form = page.getByTestId("new-thread-form");
+  await form.getByLabel("Comment").fill("Heavier battery, @grace?");
+  await form.getByRole("button", { name: "Start thread" }).click();
+  await expect(page.getByTestId("thread-pin")).toHaveCount(1);
+
+  // No reload and no poll: the socket brings both within a second.
+  await expect(grace.getByTestId("thread-pin")).toHaveCount(1, {
+    timeout: 1_000,
+  });
+  await expect(grace.getByTestId("inbox-unread")).toHaveText("1", {
+    timeout: 1_000,
+  });
+});

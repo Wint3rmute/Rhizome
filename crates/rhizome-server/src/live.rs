@@ -14,6 +14,13 @@
 //! [`Store`](crate::store::Store) every HTTP handler and MCP tool shares, so
 //! every write path publishes without the handlers knowing.
 //!
+//! Threads, comments and the activity feed are announced as the project's
+//! newest event ids ([`Notice::Cursors`]), which the tab compares with what
+//! it shows. The inbox belongs to an account, not a project: whenever a
+//! write may have changed someone's notifications the hub pokes every open
+//! socket ([`Hub::inbox_changed`]), and each socket of a signed-in account
+//! re-reads its own unread count and tells its tab when it moved.
+//!
 //! Locks live in server memory and lapse without anyone asking (a lease runs
 //! out, a holder goes idle), so a sweeper re-reads the lock of every
 //! subscribed project once a second and announces the ones that changed.
@@ -30,6 +37,7 @@ use tokio::sync::{broadcast, watch};
 
 use crate::locks::LockInfo;
 use crate::store::{ProjectAddress, Store};
+use crate::threads::Cursors;
 
 /// Notices one project's channel holds for a slow subscriber before it
 /// lags (and then gets a fresh snapshot instead).
@@ -62,6 +70,9 @@ pub(crate) enum Notice {
     /// Who may see the project, or with which role, may have changed: every
     /// subscriber reads the project again as itself.
     Refresh,
+    /// A thread, a comment or the activity feed changed: the project's
+    /// newest events now stand here.
+    Cursors(Cursors),
 }
 
 /// The lock as the sweeper compares it: the holder and the hold, but not
@@ -82,6 +93,8 @@ struct Channel {
     subscribers: usize,
     /// The lock as last announced.
     lock: LockKey,
+    /// The cursors as last announced, if any were.
+    cursors: Option<Cursors>,
 }
 
 /// The state every clone of a [`Hub`] shares.
@@ -97,6 +110,9 @@ struct Inner {
     shutdown: watch::Sender<bool>,
     /// Set once the sweeper runs.
     sweeper: OnceLock<()>,
+    /// Counts writes that may have changed someone's inbox; every socket of
+    /// a signed-in account watches it.
+    inbox: watch::Sender<u64>,
 }
 
 /// Fans project changes out to the open sockets. Cheap to clone.
@@ -110,12 +126,14 @@ impl Hub {
     /// A hub reading locks from `store`.
     pub(crate) fn new(store: Arc<dyn Store>) -> Self {
         let (shutdown, _) = watch::channel(false);
+        let (inbox, _) = watch::channel(0);
         Self {
             inner: Arc::new(Inner {
                 store,
                 channels: Mutex::new(HashMap::new()),
                 shutdown,
                 sweeper: OnceLock::new(),
+                inbox,
             }),
         }
     }
@@ -139,6 +157,7 @@ impl Hub {
             sender: broadcast::channel(CHANNEL_CAPACITY).0,
             subscribers: 0,
             lock,
+            cursors: None,
         });
         channel.subscribers = channel.subscribers.saturating_add(1);
         let receiver = channel.sender.subscribe();
@@ -190,6 +209,30 @@ impl Hub {
             channel.lock = key;
             let _ = channel.sender.send(Notice::Lock(info));
         }
+    }
+
+    /// Announces `project`'s cursors when they moved since the last
+    /// announcement.
+    pub(crate) fn publish_cursors(&self, project: &ProjectAddress, cursors: Cursors) {
+        let mut channels = self.channels();
+        if let Some(channel) = channels.get_mut(project)
+            && channel.cursors != Some(cursors)
+        {
+            channel.cursors = Some(cursors);
+            let _ = channel.sender.send(Notice::Cursors(cursors));
+        }
+    }
+
+    /// Tells every open socket that someone's inbox may have changed.
+    pub(crate) fn inbox_changed(&self) {
+        self.inner
+            .inbox
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    /// What a socket watches to learn of [`Hub::inbox_changed`].
+    pub(crate) fn inbox_signal(&self) -> watch::Receiver<u64> {
+        self.inner.inbox.subscribe()
     }
 
     /// Tells the subscribers of every project in namespace `old` that it
@@ -349,6 +392,41 @@ mod tests {
         let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
         hub.sweep();
         assert_eq!(sub.receiver.recv().await.unwrap(), Notice::Lock(None));
+    }
+
+    #[tokio::test]
+    async fn cursors_are_announced_once_per_change() {
+        let (_tmp, _store, hub) = hub();
+        let mut sub = hub.subscribe(&drone());
+        let first = Cursors {
+            threads: 3,
+            activity: 4,
+        };
+
+        hub.publish_cursors(&drone(), first);
+        hub.publish_cursors(&drone(), first);
+        assert_eq!(sub.receiver.recv().await.unwrap(), Notice::Cursors(first));
+        assert!(sub.receiver.try_recv().is_err());
+
+        let next = Cursors {
+            threads: 3,
+            activity: 5,
+        };
+        hub.publish_cursors(&drone(), next);
+        assert_eq!(sub.receiver.recv().await.unwrap(), Notice::Cursors(next));
+    }
+
+    #[tokio::test]
+    async fn an_inbox_change_wakes_every_watcher() {
+        let (_tmp, _store, hub) = hub();
+        let mut first = hub.inbox_signal();
+        let mut second = hub.inbox_signal();
+        assert!(!first.has_changed().unwrap());
+
+        hub.inbox_changed();
+
+        first.changed().await.unwrap();
+        second.changed().await.unwrap();
     }
 
     #[tokio::test]

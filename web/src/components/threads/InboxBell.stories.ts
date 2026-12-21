@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Two unread: a mention and a reply, above what was read. */
 export const Unread: Story = {
-  args: { client: client() },
+  args: { client: client(), live: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
@@ -72,7 +72,7 @@ export const Unread: Story = {
 
 /** Marking everything read clears the badge. */
 export const MarkAllRead: Story = {
-  args: { client: client() },
+  args: { client: client(), live: false },
   tags: ["no-vrt"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -89,7 +89,7 @@ export const MarkAllRead: Story = {
 
 /** Nothing yet. */
 export const Empty: Story = {
-  args: { client: client([]) },
+  args: { client: client([]), live: false },
   play: async ({ canvasElement }) => {
     const menu = within(await openMenu(canvasElement));
     await waitFor(() => expect(menu.getByTestId("inbox-empty")).toBeVisible());

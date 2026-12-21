@@ -164,27 +164,6 @@ polished workflow.
 
 ---
 
-# Task: Live sync 4: comments, activity and the inbox
-
-Needs Live sync 2.
-
-1. **`threads {cursor, thread}` and `activity {cursor}`** notices, published
-   by the `NotifyingStore` for thread, comment and activity changes. They
-   update `threadsCursor`/`activityCursor`, which the thread UI already
-   follows.
-2. **A per-account channel** on the same socket for `inbox {unread}`. It is
-   sent on connect and whenever the count changes for that account.
-   `InboxBell.svelte` drops its 60 s `setInterval` and refetches on the
-   notice.
-
-e2e: a comment posted in one context shows in the other's thread list and
-bell within 1 s.
-
-**Done when:** no polling timer is left in the threads or inbox code, the
-e2e passes, and `just test`, `just lint` and `just build` pass.
-
----
-
 # Task: Live sync 5: the lock lease follows the socket
 
 Needs Live sync 2.
