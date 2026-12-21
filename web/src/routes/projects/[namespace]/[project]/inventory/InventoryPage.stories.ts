@@ -534,6 +534,37 @@ export const EveryTabFitsInThePane: Story = {
   },
 };
 
+// One of each construct the editor theme styles, so the screenshot below
+// covers Markdown highlighting too.
+const MARKDOWN_SAMPLE = [
+  "# Battery",
+  "",
+  "Main **power** source, *rechargeable*, on `VBAT`.",
+  "See the [datasheet](https://example.com).",
+  "",
+  "- check the voltage",
+  "> Do not short the pins.",
+  "",
+  "| Pin | Signal |",
+  "| --- | ------ |",
+  "| 1   | VBAT   |",
+  "",
+  "```",
+  "cells = 4",
+  "```",
+  "",
+].join("\n");
+
+// The seeding loader rewrites the file for every story, so this stays local.
+async function ensureProjectWithMarkdownSample(): Promise<Project> {
+  const project = await ensureInventoryProject();
+  await openProjectFs(projectStore, project.id).writeFile(
+    "docs/battery.md",
+    MARKDOWN_SAMPLE,
+  );
+  return project;
+}
+
 // The documentation editor, open. Every other documentation story closes back
 // to the viewer, so without this one the editor's own layout inside the pane —
 // its height, its border, where the status/Done row sits — has no picture of
@@ -541,7 +572,7 @@ export const EveryTabFitsInThePane: Story = {
 // whole can be compared.
 export const DocumentationEditorOpen: Story = {
   args: { requestedLabel: "battery" },
-  loaders: [ensureInventoryProject],
+  loaders: [ensureProjectWithMarkdownSample],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await openDocEditor(canvas);
