@@ -221,8 +221,9 @@ impl Cli {
 /// search up or down the tree for one. The project is the marker plus every
 /// `.hcl` file under `views/` and every Markdown file under `docs/` (checked
 /// for W018 by filename only — their content is loaded verbatim but never
-/// parsed). Any other file under `dir` is not part of the project and is
-/// ignored, per [`rhizome_core::is_project_source`].
+/// parsed). Flow files (`flows/*.hcl`) are added for their diagnostics. Any
+/// other file under `dir` is not part of the project and is ignored, per
+/// [`rhizome_core::is_project_source`].
 ///
 /// Files are sorted by path so that the compilation order is deterministic.
 fn load_sources(dir: &Path) -> anyhow::Result<Vec<Source>> {
@@ -242,6 +243,16 @@ fn load_sources(dir: &Path) -> anyhow::Result<Vec<Source>> {
             .with_context(|| format!("cannot read {}", path.display()))?;
         sources.push(Source {
             filename: path.display().to_string(),
+            content,
+        });
+    }
+    // The compiler only knows Flow files by their project-relative name.
+    for path in rhizome_core::flow_files(dir) {
+        let content = std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        let relative = path.strip_prefix(dir).unwrap_or(&path);
+        sources.push(Source {
+            filename: relative.display().to_string(),
             content,
         });
     }
@@ -1505,6 +1516,34 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["docs/s.md", "main.hcl", "views/v.hcl"]);
+    }
+
+    #[test]
+    fn load_sources_adds_flow_files_by_project_relative_name() {
+        let dir = project_with_system_hcl("system \"s\" {}");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("flows/nested")).expect("mkdir");
+        std::fs::write(root.join("flows/tour.hcl"), "flow \"tour\" {}").expect("write");
+        std::fs::write(root.join("flows/nested/x.hcl"), "flow \"x\" {}").expect("write");
+        std::fs::write(root.join("flows/notes.md"), "# notes").expect("write");
+
+        let sources = load_sources(root).expect("loads");
+        let flows: Vec<&str> = sources
+            .iter()
+            .map(|source| source.filename.as_str())
+            .filter(|name| name.contains("flows"))
+            .collect();
+        assert_eq!(flows, ["flows/tour.hcl"]);
+        // The compiler sees the Flow: it has no steps (W025).
+        let result = rhizome_core::compile(&sources);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|d| d.code == rhizome_core::DiagnosticCode::W025),
+            "{:?}",
+            result.diagnostics
+        );
     }
 
     /// Writes `hcl` as the only `main.hcl` of a fresh temporary project.

@@ -343,32 +343,21 @@ fn flow_sources_do_not_change_model_compilation() {
         with_flow.model.as_ref().map(serialize_model),
         baseline.model.as_ref().map(serialize_model)
     );
-    assert_eq!(
-        with_flow
-            .diagnostics
-            .iter()
-            .map(|diagnostic| {
-                (
-                    diagnostic.code,
-                    diagnostic.file.as_deref(),
-                    diagnostic.line,
-                    diagnostic.message.as_str(),
-                )
-            })
-            .collect::<Vec<_>>(),
-        baseline
-            .diagnostics
-            .iter()
-            .map(|diagnostic| {
-                (
-                    diagnostic.code,
-                    diagnostic.file.as_deref(),
-                    diagnostic.line,
-                    diagnostic.message.as_str(),
-                )
-            })
-            .collect::<Vec<_>>()
-    );
+    // The Flow's own diagnostics (its views do not exist here) are the only
+    // difference.
+    let flow_file = std::path::Path::new("flows/mission-signal-check.hcl");
+    let others: Vec<_> = with_flow
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.file.as_deref() != Some(flow_file))
+        .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+        .collect();
+    let baseline: Vec<_> = baseline
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+        .collect();
+    assert_eq!(others, baseline);
 }
 
 #[test]
@@ -464,4 +453,243 @@ fn flow_step_zoom_round_trips_and_is_checked() {
         .expect_err("out of range");
         assert!(err.to_string().contains("between 0.5 and 10"), "{err}");
     }
+}
+
+// ── Flow diagnostics (E023–E026, W025–W027) ───────────────────────────────────
+
+const MODEL: &str = r#"
+component "box" {
+  leaf = true
+  port "p" {}
+}
+
+system "s" {
+  instance "a" { source = "box" }
+  instance "b" { source = "box" }
+  instance "c" { source = "box" }
+
+  connection "ab" {
+    from = "a/p"
+    to   = "b/p"
+  }
+
+  connection "bc" {
+    from = "b/p"
+    to   = "c/p"
+  }
+}
+
+system "other" {
+  instance "x" { source = "box" }
+}
+"#;
+
+const VIEW: &str = r#"
+view "main" {
+  system = "s"
+
+  node "s/a" {
+    x = 0
+    y = 0
+  }
+
+  node "s/b" {
+    x = 100
+    y = 0
+  }
+}
+"#;
+
+/// Compiles the model, the `main` view and one Flow file `flows/<name>.hcl`,
+/// and returns the Flow file's diagnostics as `(code, message)`.
+fn flow_diagnostics(name: &str, flow: &str) -> Vec<(String, String)> {
+    let path = format!("flows/{name}.hcl");
+    let sources = [
+        Source {
+            filename: "main.hcl".to_owned(),
+            content: MODEL.to_owned(),
+        },
+        Source {
+            filename: "views/main.hcl".to_owned(),
+            content: VIEW.to_owned(),
+        },
+        Source {
+            filename: path.clone(),
+            content: flow.to_owned(),
+        },
+    ];
+    let result = compile(&sources);
+    assert!(result.model.is_some(), "{:?}", result.diagnostics);
+    result
+        .diagnostics
+        .iter()
+        .filter(|d| d.file.as_deref() == Some(std::path::Path::new(&path)))
+        .map(|d| (d.code.code.to_owned(), d.message.clone()))
+        .collect()
+}
+
+fn codes(diagnostics: &[(String, String)]) -> Vec<&str> {
+    diagnostics.iter().map(|(code, _)| code.as_str()).collect()
+}
+
+#[test]
+fn the_drone_flow_has_no_diagnostics() {
+    let project = rhizome_core::example_projects()
+        .iter()
+        .find(|project| project.id == "drone")
+        .expect("drone example");
+    let sources: Vec<Source> = project
+        .files
+        .iter()
+        .filter(|file| {
+            rhizome_core::is_project_source(std::path::Path::new(file.path))
+                || is_flow_source(file.path)
+        })
+        .map(|file| Source {
+            filename: file.path.to_owned(),
+            content: file.content.to_owned(),
+        })
+        .collect();
+    assert!(sources.iter().any(|s| is_flow_source(&s.filename)));
+    let result = compile(&sources);
+    let flow_diagnostics: Vec<_> = result
+        .diagnostics
+        .iter()
+        .filter(|d| d.file.as_ref().is_some_and(|f| f.starts_with("flows")))
+        .collect();
+    assert!(flow_diagnostics.is_empty(), "{flow_diagnostics:?}");
+}
+
+#[test]
+fn a_complete_flow_is_clean() {
+    let diagnostics = flow_diagnostics(
+        "tour",
+        r#"flow "tour" {
+  step "start" {
+    view        = "main"
+    description = "Look at it."
+
+    highlight {
+      instances   = ["s/a"]
+      connections = ["s/ab"]
+    }
+  }
+}
+"#,
+    );
+    assert_eq!(diagnostics, Vec::new());
+}
+
+#[test]
+fn e023_two_flows_in_one_file() {
+    let diagnostics = flow_diagnostics("tour", "flow \"tour\" {}\n\nflow \"second\" {}\n");
+    assert_eq!(codes(&diagnostics), ["E023"]);
+}
+
+#[test]
+fn e023_a_flow_label_that_differs_from_the_file() {
+    let diagnostics = flow_diagnostics("tour", "flow \"other\" {}\n");
+    assert!(codes(&diagnostics).contains(&"E023"), "{diagnostics:?}");
+}
+
+#[test]
+fn e024_a_repeated_step_label() {
+    let diagnostics = flow_diagnostics(
+        "tour",
+        r#"flow "tour" {
+  step "a" {
+    view        = "main"
+    description = "One."
+  }
+
+  step "a" {
+    view        = "main"
+    description = "Two."
+  }
+}
+"#,
+    );
+    assert_eq!(codes(&diagnostics), ["E024"]);
+}
+
+#[test]
+fn e025_a_step_without_a_view_or_with_an_unknown_one() {
+    let diagnostics = flow_diagnostics(
+        "tour",
+        r#"flow "tour" {
+  step "none" {
+    description = "No view."
+  }
+
+  step "unknown" {
+    view        = "nowhere"
+    description = "Unknown view."
+    highlight {
+      instances = ["s/missing"]
+    }
+  }
+}
+"#,
+    );
+    // Target checks are skipped when the view is missing.
+    assert_eq!(codes(&diagnostics), ["E025", "E025"]);
+}
+
+#[test]
+fn e026_a_highlight_that_names_nothing_in_the_views_system() {
+    let diagnostics = flow_diagnostics(
+        "tour",
+        r#"flow "tour" {
+  step "wrong" {
+    view        = "main"
+    description = "Wrong names."
+
+    highlight {
+      instances   = ["s/nope", "other/x"]
+      connections = ["s/nope", "s/a"]
+    }
+  }
+}
+"#,
+    );
+    assert_eq!(codes(&diagnostics), ["E026", "E026", "E026", "E026"]);
+}
+
+#[test]
+fn w025_and_w026_an_empty_flow_and_an_undescribed_step() {
+    let empty = flow_diagnostics("tour", "flow \"tour\" {}\n");
+    assert_eq!(codes(&empty), ["W025"]);
+
+    let bare = flow_diagnostics(
+        "tour",
+        "flow \"tour\" {\n  step \"a\" {\n    view = \"main\"\n  }\n}\n",
+    );
+    assert_eq!(codes(&bare), ["W026"]);
+}
+
+#[test]
+fn w027_a_highlight_the_view_does_not_show() {
+    let diagnostics = flow_diagnostics(
+        "tour",
+        r#"flow "tour" {
+  step "hidden" {
+    view        = "main"
+    description = "Not placed."
+
+    highlight {
+      instances   = ["s/c"]
+      connections = ["s/bc"]
+    }
+  }
+}
+"#,
+    );
+    // `s/c` is not placed, so neither it nor the route to it is drawn.
+    assert_eq!(codes(&diagnostics), ["W027", "W027"]);
+}
+
+#[test]
+fn a_flow_file_that_does_not_parse_is_e000_and_keeps_the_model() {
+    let diagnostics = flow_diagnostics("tour", "flow \"tour\" {\n  unknown = 1\n}\n");
+    assert_eq!(codes(&diagnostics), ["E000"]);
 }
