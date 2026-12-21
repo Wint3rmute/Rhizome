@@ -164,6 +164,209 @@ polished workflow.
 
 ---
 
+# Task: Live sync 1: the server's push channel
+
+Friends testing multiplayer saw the editor's changes (and new comments) reach
+other tabs only after a delay of up to 4 s, because watchers poll
+`GET …/state` every 4 s (`LOCK_POLL_MS` in `web/src/collab/projectLock.svelte.ts`).
+This task and the next ones replace the polling with a WebSocket that pushes
+changes. It is a server-side rework, so there is no proposal. The review with
+the reasoning is in `/mnt/project-files/live-sync/review.md`. Decisions made:
+WebSocket (not SSE), `GET /state` is removed with no polling fallback, folder
+mode watches the data folder with `notify`, presence comes later as its own
+task.
+
+This task adds the server half only. No client uses it yet.
+
+1. **`GET /api/live`**, one socket per tab, behind axum's `ws` feature. Reads
+   and writes stay on REST. The socket carries server-to-client notices plus
+   these client messages: `hello {tab, name}` (browsers cannot send the
+   `x-rhizome-tab`/`x-rhizome-name` headers on a WebSocket), `subscribe
+   {project}`, `unsubscribe {project}`, and pings.
+2. **Auth.** The upgrade goes through `sessions::layer` like other reads.
+   Browsers cannot send `x-rhizome-csrf` either, so reject an upgrade whose
+   `Origin` is not the server's own (cross-site WebSocket hijacking).
+   `subscribe` checks read access like `GET …/files` does.
+3. **State, not events.** Every `subscribe` first gets a `state` snapshot:
+   version, lock (`lockedBy`, `lockedByYou`, `expiresAt`), role, the
+   `threads`/`activity` cursors and the canonical `id`, which is today's
+   `/state` body. Later notices carry the new current value of what changed:
+   `saved {version, revision, by}` (`by` = the writer's tab, so it can ignore
+   its own echo), `lock`, `moved {to}`, `deleted`, and
+   `access {role | removed}`. When access is gone, end that subscription. A
+   lagging receiver (`broadcast::error::RecvError::Lagged`) gets a fresh
+   `state` instead of the notices it missed.
+4. **A `Hub` in `AppState`:** one `tokio::sync::broadcast` channel per
+   subscribed project, created on the first subscribe and dropped with the
+   last. Notices are broadcast once, and each socket task fills in the
+   per-viewer fields (`lockedByYou`, role) itself, as `lock_fields` does.
+5. **Publish from a `Store` decorator.** HTTP handlers and MCP tools share
+   `Arc<dyn Store>` (`app_with_store`), so a `NotifyingStore` wrapping it
+   catches saves, renames, deletes, restores and membership/visibility
+   changes from every client. Publish only after the call returns `Ok`.
+6. **Lock lapses are announced.** `locks.rs` prunes lapsed locks only when
+   they are read. Add a sweeper (a 1 s tick, or a timer per lock) that prunes
+   them and publishes `lock`. Acquire and release publish directly.
+7. **Operations.** Ping every 25 s. Leave `/api/live` out of the request
+   duration histogram in `metrics::track_metrics`, and add a gauge of open
+   sockets.
+
+Tests: hub, decorator and sweeper as unit tests; the socket itself over a real
+listener on port 0 with `tokio-tungstenite` (`tower::oneshot` cannot finish an
+upgrade). Cover a foreign `Origin` refused, a Viewer's personalised `lock`, a
+removed member's subscription ending, and an MCP edit reaching a subscriber.
+
+**Done when:** a subscriber gets `saved` within one round trip of a web or
+MCP save, `lock` when a lock is taken, released or lapses, and `just test`,
+`just lint` and `just build` pass.
+
+---
+
+# Task: Live sync 2: the web app follows the socket and `GET /state` goes
+
+Needs Live sync 1. Swap the transport in `projectLock.svelte.ts`, keeping its
+public fields (`version`, `lockedBy`, `lockedByYou`, `lockExpiresAt`, `role`,
+`threadsCursor`, `activityCursor`, `movedTo`). Every follower
+(`ModelingPage`, `CodePage`, `Inventory`, `DetailPane`, `FlowWorkspace`,
+`threadsUi`, the project `+layout.svelte`) reads those fields and should need
+no change beyond the points below.
+
+1. **One socket per tab**, opened by the first project layout and kept across
+   project switches (`subscribe`/`unsubscribe`, no reconnect). Inject the
+   socket the way `LockFetch` is injected today, so unit tests use a fake.
+2. **Reconnect** with exponential backoff plus jitter (a deploy or Fly
+   restart drops every socket at once). Each reconnect resubscribes and the
+   `state` snapshot catches the tab up. No polling fallback.
+3. **Hidden tabs** close the socket after 5 minutes hidden and reconnect on
+   `visibilitychange`, so a forgotten tab does not keep the Fly machine awake.
+4. **`pollSeq` is gone, and so is its retry.** Today a busy follower (drag,
+   modal, auto-layout) skips a reload and the next poll retries it. With push
+   there is no next poll, so each follower must retry when its busy state
+   clears.
+5. **Deletion and moves** come from the `deleted` and `moved` notices. The
+   layout's "version went null" check goes.
+6. **The holder's echo:** ignore a `saved` whose `by` is this tab, also right
+   after the lock was released.
+7. **Drop `GET /state`** (route, handler, tests, `netActivity.ts` rule,
+   `fakeFolderServer.ts`). Its other caller, `serverStore.projectVersion`
+   before every save, goes too: take `base_revision` from the `version` that
+   `POST /lock` and the previous `PUT /files` already return (saves run one
+   at a time through `enqueue`). That also removes one round trip per save.
+
+e2e: two browser contexts on one project. An edit in the editor's context
+shows in the other within 1 s. Lock taken and released flips the other's
+badge without waiting. Deleting the project sends the other to the project
+list.
+
+**Done when:** no request to `/state` is left anywhere, the e2e above passes,
+and `just test`, `just lint` and `just build` pass.
+
+---
+
+# Task: Live sync 3: connection status in the network activity indicator
+
+Needs Live sync 2. `NetActivityIndicator` (in the bottom bar,
+`DiagnosticsStatusBar.svelte`) shows tracked REST requests (`netActivity.ts`)
+and "Project saved" when idle. It should also show the live connection, with a
+details popup like `LockBadge`'s.
+
+1. **Socket state** in the bar: connected, connecting, reconnecting (attempt
+   count, next retry) and disconnected. Connected and idle stays as quiet as
+   "Project saved" is now. Reconnecting and disconnected are visible at a
+   glance. Keep the state in a pure module next to `netActivity.ts` so unit
+   tests can drive it with fake timers.
+2. **A popup** (a DaisyUI dropdown, opened like `LockBadge`) with: the
+   socket's state and since when, the projects it is subscribed to, when the
+   last notice arrived, the reconnect attempt and next retry, a "Reconnect
+   now" button, the REST requests in flight with their labels, and the last
+   failed request (label, status, time).
+3. Browser-only mode (no server) shows no socket state. Phones keep hiding the
+   indicator below `sm`, as today.
+
+Stories for each state (connected idle, uploading, reconnecting, disconnected,
+popup open) so VRT covers the looks. e2e for the interaction: open the popup;
+drop the socket and see reconnecting, then connected again; "Reconnect now"
+reconnects at once.
+
+**Done when:** the stories and e2e above pass, and `just test`, `just lint`
+and `just build` pass.
+
+---
+
+# Task: Live sync 4: comments, activity and the inbox
+
+Needs Live sync 2.
+
+1. **`threads {cursor, thread}` and `activity {cursor}`** notices, published
+   by the `NotifyingStore` for thread, comment and activity changes. They
+   update `threadsCursor`/`activityCursor`, which the thread UI already
+   follows.
+2. **A per-account channel** on the same socket for `inbox {unread}`. It is
+   sent on connect and whenever the count changes for that account.
+   `InboxBell.svelte` drops its 60 s `setInterval` and refetches on the
+   notice.
+
+e2e: a comment posted in one context shows in the other's thread list and
+bell within 1 s.
+
+**Done when:** no polling timer is left in the threads or inbox code, the
+e2e passes, and `just test`, `just lint` and `just build` pass.
+
+---
+
+# Task: Live sync 5: the lock lease follows the socket
+
+Needs Live sync 2.
+
+1. While the holder tab's socket is open, the server renews its lease. When
+   the socket closes, the normal 15 s lease is the grace period for a network
+   blip, and a reconnect within it keeps the lock. The 60 s idle release
+   (`IDLE_TIMEOUT`) does not change: only edits reset it.
+2. Remove `POST …/heartbeat` and the client's heartbeat timer
+   (`LOCK_HEARTBEAT_MS`).
+3. Remove `POST …/release` and the `keepalive` goodbye on `pagehide`: the
+   socket closing on page unload does the same. The Unlock button needs an
+   explicit release, so keep one as a socket message (or keep the REST route
+   only for it, whichever is less code).
+4. Update proposal 0004's timings table and `SPEC/` where they describe
+   heartbeats and polling.
+
+**Done when:** a closed tab frees the project within the lease, a 5 s network
+drop keeps it, and `just test`, `just lint` and `just build` pass.
+
+---
+
+# Task: Live sync 6: folder mode notices outside edits
+
+Needs Live sync 1. In folder mode the data folder can change under the server
+(git pull, a text editor). Watch it with `notify`, which adds no new crate:
+`notify` 9 is already in `Cargo.lock` through `rhizome-cli`, and both crates
+end up in the same binary.
+
+1. Watch only projects that have subscribers, and debounce events per
+   project.
+2. On an event, recompute the version (`storage::project_version`) and
+   publish `saved` only when it differs from the last one published. The
+   server's own writes also trigger the watcher, and this check turns them
+   into no-ops.
+3. A project folder removed or renamed outside the app publishes `deleted`.
+
+**Done when:** editing a file in the data folder with another program
+reaches a subscribed tab within 1 s, a server save sends exactly one `saved`,
+and `just test`, `just lint` and `just build` pass.
+
+---
+
+# Task: Live sync 7: show who else is viewing
+
+After Live sync 1 to 5. Presence on the socket: each subscription announces
+the tab's display name, and the project bar shows who else has the project
+open (avatars or initials, next to the lock badge). Scope the details with
+the owner before starting: per tab or per person, whether the open view is
+shown, and how guests appear.
+
+---
+
 ## Task — Bump Playwright to 1.65
 
 `@playwright/test` and `playwright` are at 1.64.1 (in `web/package.json`, and
