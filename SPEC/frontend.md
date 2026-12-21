@@ -461,9 +461,15 @@ At start-up the app asks `GET /api/instance` which mode it runs in. No answer
 Collaboration runs on those locks (proposal 0004, implemented). A lock
 belongs to the browser session plus the tab (`x-rhizome-tab`, kept in
 `sessionStorage`, so a reload keeps it), and other people see the display
-name the tab sends (`x-rhizome-name`). The open project polls
-`GET .../state` every 4 seconds (backing off to 30 s while the
-server is unreachable), the holder renews its 15 s lease with a heartbeat
+name the tab sends (`x-rhizome-name`). Each tab keeps one WebSocket
+(`GET /api/live`, `collab/projectLock.svelte.ts`) subscribed to the open
+project, so saves, the lock changing hands, moves and deletions show up at
+once. A dropped socket reconnects with backoff (1 s doubling to 30 s, with
+jitter) and the state it gets on resubscribing catches the tab up; a tab
+hidden for 5 minutes closes it until it is shown again. Each save is checked
+against the version the page read or last saved (`base_revision`), so a
+save over a change the page has not reloaded yet is refused. The holder
+renews its 15 s lease with a heartbeat
 every 10 seconds, and a minute without edits frees the project even while
 heartbeats arrive. A page whose project is held by someone else goes
 read-only — editors refuse input, creation buttons hide or disable, and a
@@ -475,12 +481,13 @@ held elsewhere: node/annotation drags, resizes, port and connection
 gestures, mutating shortcuts, and mutating context-menu rows never start
 (the canvas shows `not-allowed`), while selection, panning, zooming, and
 detail-view jumps stay live as read-only navigation. Followers also reload without writing: each page
-tracks the polled version and, when it moves under someone else's hold,
+tracks the project's version and, when someone else's save moves it,
 silently re-reads (store cache invalidated first, pending debounced writes
 cancelled rather than flushed so they cannot clobber the remote edit) —
 skipped while a modal, canvas gesture, or auto-layout is in flight and
-retried on the next poll; a version that disappears means the project was
-deleted, which toasts and returns to the project list.
+done once that ends. A page never reloads its own saves. A project deleted
+elsewhere, or taken away from the viewer, toasts and returns to the project
+list.
 
 Every request that changes something also sends `x-rhizome-csrf`, which the
 server requires (`collab/identity.ts`).

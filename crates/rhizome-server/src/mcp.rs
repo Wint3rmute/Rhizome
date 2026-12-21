@@ -4888,7 +4888,7 @@ system "demo" {
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/api/projects/local/demo/state")
+                    .uri("/api/projects/local/demo")
                     .body(Body::empty())
                     .unwrap(),
             )

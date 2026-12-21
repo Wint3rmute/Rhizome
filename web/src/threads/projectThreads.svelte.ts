@@ -1,6 +1,6 @@
 // The open project's threads, shared by Modeling and the Threads
 // page (proposal 0007, task 0007.7). Loaded once per project and re-read when
-// the polled state says a thread changed (`projectLock.threadsCursor`); every
+// the live state says a thread changed (`projectLock.threadsCursor`); every
 // change made here updates the list straight from the server's answer.
 import {
   ThreadsClient,

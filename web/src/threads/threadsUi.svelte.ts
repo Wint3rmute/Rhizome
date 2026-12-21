@@ -57,7 +57,7 @@ export class ThreadsUi {
     return projectLock.role === "owner";
   }
 
-  /** Reads the project's threads when shown, again when the poll says so. */
+  /** Reads the project's threads when shown, again when the live state says so. */
   sync(projectId: string | null): void {
     if (
       (!this.visible && !this.sidebar && !this.pending) ||

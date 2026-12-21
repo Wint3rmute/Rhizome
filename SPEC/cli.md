@@ -340,14 +340,17 @@ The server exposes the routes below. The project routes that take a body
   account. `PATCH /api/me/notifications` `{ ids? }` marks those (or all)
   read and answers `{ unread }`. Each notification also goes to
   `send_email`, which only logs for now.
-- `GET /api/projects/{namespace}/{slug}/state` — the project's `id` and
-  `version` plus who holds its lock (`lockedBy`, `lockExpiresAt`) and whether
-  that is the calling tab (`lockedByYou`). In database mode it also has the
-  caller's `role`, and two cursors: `threads` (the newest thread or comment
-  event) and `activity` (the newest event of the project), so pollers reload
-  threads and the feed only when they moved. Watchers poll this to follow the
-  editor; after a move the redirect leads here too, so `id` names the new
-  address.
+- `GET /api/live` — a WebSocket that tells open tabs what changed, so they
+  never poll. A tab says `hello {tab}` and `subscribe {project}` (and
+  `unsubscribe`); the server answers each subscription with a `state`: the
+  project's `id`, `version` and the caller's `role`, who holds its lock
+  (`lockedBy`, `lockExpiresAt`) and whether that is this tab (`lockedByYou`),
+  and in database mode two cursors, `threads` (the newest thread or comment
+  event) and `activity` (the newest event of the project). Then it sends
+  `saved {version, yours}`, `lock`, `moved {to}`, `deleted` and
+  `unavailable` as they happen. Reads and writes stay on the REST routes. A
+  page on another origin may not open it. The protocol is described in
+  `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409
   naming the holder; Viewers are refused with 403. A heartbeat from a tab

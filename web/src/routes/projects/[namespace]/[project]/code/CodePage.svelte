@@ -15,7 +15,7 @@
   import {
     handleLockLost,
     projectLock,
-    shouldReloadForVersion,
+    followVersion,
   } from "../../../../../collab/projectLock.svelte";
   import { createDebounced } from "../../../../../debounce";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -301,20 +301,15 @@
 
   $effect(() => {
     const current = projectLock.version;
-    // Bumped after every poll so a busy-skipped reload retries even when
-    // the version itself did not move again.
-    void projectLock.pollSeq;
-    if (appliedVersion === null) {
-      if (current !== null) appliedVersion = current;
-      return;
-    }
-    const mine = projectLock.holding;
     // The Code page has no non-blocking modals and no canvas gestures:
     // prompts/confirms block the thread, so nothing is ever busy here.
-    if (!shouldReloadForVersion(appliedVersion, current, { mine, busy: false }))
-      return;
+    const step = followVersion(appliedVersion, current, {
+      mine: projectLock.holding || projectLock.versionMine,
+      busy: false,
+    });
+    if (step === "wait") return;
     appliedVersion = current;
-    void reloadForFollower();
+    if (step === "reload") void reloadForFollower();
   });
 
   // Loads the selected file's content into the editor whenever the

@@ -28,6 +28,7 @@
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { trackedFetch } from "./netActivity";
+  import { projectLock } from "./collab/projectLock.svelte";
   import type { ProjectStore } from "./vfs/store";
   import type { Project } from "./vfs/types";
 
@@ -53,6 +54,10 @@
           reportVfsSizeBytes(bytes);
           // The first save makes a visitor's guest account (database mode).
           noteChange();
+        },
+        onSave: (projectId) => {
+          projectLock.beginSave(projectId);
+          return (version) => projectLock.endSave(projectId, version);
         },
         fetch: trackedFetch,
         // Database mode creates projects in the account's namespace.

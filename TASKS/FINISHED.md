@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 2: the web app follows the socket and `GET /state` goes
+
+- **One socket per tab** (`collab/projectLock.svelte.ts`): the project layout starts it, project switches only resubscribe, and it closes 10 s after the last project is left. `projectLock` keeps its fields (`version`, `lockedBy`, `lockedByYou`, `role`, cursors, `movedTo`) and gains `versionMine`, `deleted`, `unavailable`, `status` and `reconnectAttempt` (the last two for Live sync 3). A dropped socket reconnects after 1 s doubling to 30 s, with jitter, and the `state` it gets on resubscribing catches the tab up. A tab hidden for 5 minutes closes its socket and reopens it when shown. The socket is injected like `fetch`, so the unit tests run against a fake server.
+- **Followers** (`ModelingPage`, `CodePage`, `Inventory`, `DetailPane`) use `followVersion`, which answers `wait`, `adopt` or `reload`. `pollSeq` is gone: a busy page's effect runs again when its busy flags clear. A tab's own saves are adopted, never reloaded, also after it lets the lock go. The layout leaves for the project list on `deleted` (or on `unavailable` after the project was visible), and follows `moved` as before.
+- **A tab without a session:** the store tells `projectLock` when a save starts and what version it made (`onSave`). While a save is in flight, `saved` and the lock count as this tab's, so a first save before the session exists never reloads itself or flips the page read-only. After it, the socket reconnects with the new cookie.
+- **`GET /state` is gone** (route, handler, tests, the `netActivity` rule, the fake folder server). Each save sends as `base_revision` the version the snapshot was read at (`GET …/files`) or the previous save returned, so a save over a change the page has not reloaded is refused (409) instead of overwriting it, and a save to an address the project moved away from no longer starts a new project there. A save that got no answer, and the first save after a rename, go with the lock alone.
+- **e2e** (`live-sync.spec.ts`, folder mode): a second browser sees an edit, the lock taken and released, and a deletion within 1 s.
+
+---
+
 ## Task — Live sync 1: the server's push channel
 
 - **`GET /api/live`** (`live_api.rs`): one WebSocket per tab. The tab sends `hello {tab}`, `subscribe`/`unsubscribe {project}` and `ping`. The server answers `welcome {session}`, a `state` snapshot on every subscribe (the `/state` body, built by the shared `project_state_fields`), then `saved {version, yours}`, `lock`, `moved {to}`, `deleted` and `unavailable` as they happen. `lockedByYou` and `yours` are worked out per socket from the session cookie and the tab in `hello`. An upgrade from another origin is refused (403), messages are capped at 4 KiB, 16 projects per socket, pings every 25 s, and a socket silent for 60 s is closed. On shutdown every socket gets close code 1012, so the graceful shutdown no longer waits on open tabs.

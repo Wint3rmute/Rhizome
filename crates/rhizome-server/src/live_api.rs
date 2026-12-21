@@ -6,9 +6,9 @@
 //!
 //! Messages are JSON objects with a `type`. The tab sends:
 //!
-//! * `{"type":"hello","tab":"…","name":"…"}`: which tab this is, since a
-//!   browser cannot put the tab and name headers on a WebSocket. The tab
-//!   decides `lockedByYou` and `yours`.
+//! * `{"type":"hello","tab":"…"}`: which tab this is, since a browser
+//!   cannot put the tab header on a WebSocket. The tab decides
+//!   `lockedByYou` and `yours`.
 //! * `{"type":"subscribe","project":"<namespace>/<slug>"}` and
 //!   `{"type":"unsubscribe","project":"…"}`.
 //! * `{"type":"ping"}`, answered with `{"type":"pong"}`.
@@ -53,6 +53,7 @@ use tokio::task::JoinHandle;
 use crate::live::{Hub, Notice, until_shut_down};
 use crate::server::{AppState, StateError, lock_fields, message_response, project_state_fields};
 use crate::sessions::{Caller, valid_tab};
+use crate::storage::ProjectError;
 use crate::store::ProjectAddress;
 
 /// How often the server pings an idle socket. Proxies (Fly's among them)
@@ -327,7 +328,10 @@ impl Connection {
         let store = Arc::clone(&self.state.store);
         match project_state_fields(store.as_ref(), project, self.caller.as_ref()).await {
             Ok(fields) => send(socket, &message("state", project, fields)).await,
-            Err(StateError::Unreadable(_)) => {
+            Err(StateError::Unreadable(err)) => {
+                if let ProjectError::Io(err) = err {
+                    tracing::error!(%project, %err, "cannot read a project for a live socket");
+                }
                 let viewer = self.caller.as_ref().and_then(Caller::actor);
                 self.unsubscribe(project);
                 match store.moved_to(project, viewer.as_ref()).await {
@@ -678,6 +682,8 @@ mod tests {
         assert_eq!(state["type"], json!("state"));
         assert_eq!(state["project"], json!("local/drone"));
         assert_eq!(state["lockedBy"], json!(null));
+        // Folder mode keeps no threads, so it has no cursors either.
+        assert!(state.get("threads").is_none());
         let first = state["version"].as_str().unwrap().to_owned();
 
         let (status, _) = alice
@@ -791,6 +797,7 @@ mod tests {
         assert_eq!(state["role"], json!("viewer"));
         assert_eq!(state["lockedBy"], json!("alice"));
         assert_eq!(state["lockedByYou"], json!(false));
+        assert_eq!(state["threads"], json!(0));
 
         // A page of another site cannot follow it with Bob's cookie.
         let mut forged = format!("ws://127.0.0.1:{}/api/live", server.port)
