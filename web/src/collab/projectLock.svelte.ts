@@ -18,6 +18,10 @@
 // dropped socket reconnects with backoff, and the state it gets on
 // resubscribing catches the tab up.
 //
+// The tab also tells the server what it shows (`setView`) and whether it
+// is in the background, and gets back who else has the project open
+// (`viewers`, one entry per person, never this tab's own).
+//
 // The same socket carries the signed-in account's unread notification
 // count (`unread`), for the navbar's bell, which keeps the socket open
 // through `watchInbox` also when no project is open.
@@ -88,6 +92,42 @@ export type LiveStatus = "off" | "connecting" | "open" | "reconnecting";
 const browserSocket: LiveConnect = (url) =>
   new WebSocket(url) as unknown as LiveSocket;
 
+/** Someone else viewing the open project, as the server reports them. */
+export interface ProjectViewer {
+  /** Their display name. */
+  name: string;
+  /** Whether their account is a guest's. */
+  guest: boolean;
+  /** What one of their tabs shows (`Modeling › drone.hcl`), if known. */
+  view: string | null;
+  /** Whether all their tabs are in the background. */
+  hidden: boolean;
+  /** Whether they hold the project's lock. */
+  holding: boolean;
+}
+
+/** The viewers in a `presence` message, skipping malformed entries. */
+function parseViewers(raw: unknown): ProjectViewer[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const { name, guest, view, hidden, holding } = entry as Record<
+      string,
+      unknown
+    >;
+    if (typeof name !== "string") return [];
+    return [
+      {
+        name,
+        guest: guest === true,
+        view: typeof view === "string" ? view : null,
+        hidden: hidden === true,
+        holding: holding === true,
+      },
+    ];
+  });
+}
+
 /** One message from the server, as far as the client reads it. */
 interface LiveMessage {
   type?: unknown;
@@ -103,6 +143,7 @@ interface LiveMessage {
   activity?: unknown;
   to?: unknown;
   unread?: unknown;
+  viewers?: unknown;
 }
 
 export class ProjectLock {
@@ -142,6 +183,8 @@ export class ProjectLock {
    * Null while the address still holds.
    */
   movedTo: string | null = $state(null);
+  /** Who else has the open project open, one entry per person. */
+  viewers: ProjectViewer[] = $state([]);
   /** Set once the open project was deleted while open. */
   deleted = $state(false);
   /**
@@ -202,6 +245,8 @@ export class ProjectLock {
   private ownVersion: string | null = null;
   /** A project this tab is renaming or deleting itself, if any. */
   private ownMove: string | null = null;
+  /** What this tab shows, as others see it (see `setView`). */
+  private view: string | null = null;
   /** How many components watch the inbox (see `watchInbox`). */
   private inboxWatchers = 0;
   /** The server the inbox is watched on. */
@@ -324,6 +369,7 @@ export class ProjectLock {
     this.threadsCursor = null;
     this.activityCursor = null;
     this.movedTo = null;
+    this.viewers = [];
     this.deleted = false;
     this.unavailable = false;
   }
@@ -378,6 +424,7 @@ export class ProjectLock {
       this.live.opened();
       const tab = this.identity()[TAB_HEADER];
       this.post({ type: "hello", tab });
+      this.sendPresence();
       if (this.projectId !== null) this.subscribe(this.projectId);
     };
     socket.onmessage = (event) => {
@@ -452,6 +499,7 @@ export class ProjectLock {
     if (this.visibilityListener !== null || typeof document === "undefined")
       return;
     this.visibilityListener = () => {
+      this.sendPresence();
       if (document.visibilityState === "hidden") {
         this.clearTimer("hidden");
         this.hiddenTimer = setTimeout(() => {
@@ -484,6 +532,23 @@ export class ProjectLock {
     } catch {
       // The close handler reconnects.
     }
+  }
+
+  /**
+   * Tells others what this tab shows (`Modeling › drone.hcl`), for the
+   * list of who is viewing the project.
+   */
+  setView(view: string | null): void {
+    if (view === this.view) return;
+    this.view = view;
+    this.sendPresence();
+  }
+
+  /** Sends the tab's name, view and visibility to the server. */
+  private sendPresence(): void {
+    const hidden =
+      typeof document !== "undefined" && document.visibilityState === "hidden";
+    this.post({ type: "presence", name: this.me, view: this.view, hidden });
   }
 
   private subscribe(projectId: string): void {
@@ -524,6 +589,9 @@ export class ProjectLock {
         return;
       case "cursors":
         this.applyCursors(message);
+        return;
+      case "presence":
+        this.viewers = parseViewers(message.viewers);
         return;
       // This tab's own rename or deletion: the page goes on by itself.
       case "moved":

@@ -29,6 +29,11 @@
 //! the watcher sees too) are not announced twice. A folder that is gone
 //! reads as a deletion.
 //!
+//! Each socket also tells the hub who is looking at the projects it follows
+//! ([`Viewer`]): the hub keeps that list per project and announces
+//! [`Notice::Presence`] whenever it changes, and each socket sends its tab
+//! the list as that tab's person sees it (see [`crate::live_api`]).
+//!
 //! Locks live in server memory and lapse without anyone asking (a lease runs
 //! out, a holder goes idle), so a sweeper re-reads the lock of every
 //! subscribed project once a second and announces the ones that changed.
@@ -89,6 +94,26 @@ pub(crate) enum Notice {
     /// A thread, a comment or the activity feed changed: the project's
     /// newest events now stand here.
     Cursors(Cursors),
+    /// Who views the project changed: read [`Hub::viewers`].
+    Presence,
+}
+
+/// One socket looking at a project, as others are told about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Viewer {
+    /// Who it is, the same for every tab of one person: the account, or the
+    /// session without one.
+    pub(crate) person: String,
+    /// The name shown.
+    pub(crate) name: String,
+    /// Whether the account is a guest's.
+    pub(crate) guest: bool,
+    /// What the tab shows, for the tooltip (`Modeling › drone.hcl`).
+    pub(crate) view: Option<String>,
+    /// Whether the tab is in the background.
+    pub(crate) hidden: bool,
+    /// The lock holder id of the tab, to tell whether it holds the lock.
+    pub(crate) holder: Option<String>,
 }
 
 /// The lock as the sweeper compares it: the holder and the hold, but not
@@ -113,6 +138,8 @@ struct Channel {
     cursors: Option<Cursors>,
     /// The version as last announced (or read when the watch started).
     version: Option<String>,
+    /// Who views the project, by socket.
+    viewers: HashMap<u64, Viewer>,
     /// The folder watch, in folder mode. Dropped with the channel.
     _folder: Option<FolderWatch>,
 }
@@ -210,6 +237,7 @@ impl Hub {
             lock,
             cursors: None,
             version: None,
+            viewers: HashMap::new(),
             _folder: folder,
         });
         channel.subscribers = channel.subscribers.saturating_add(1);
@@ -344,6 +372,42 @@ impl Hub {
             channel.cursors = Some(cursors);
             let _ = channel.sender.send(Notice::Cursors(cursors));
         }
+    }
+
+    /// Records what socket `socket` shows of `project`, announcing it when
+    /// it changed.
+    pub(crate) fn set_viewer(&self, project: &ProjectAddress, socket: u64, viewer: Viewer) {
+        let mut channels = self.channels();
+        if let Some(channel) = channels.get_mut(project)
+            && channel.viewers.get(&socket) != Some(&viewer)
+        {
+            channel.viewers.insert(socket, viewer);
+            let _ = channel.sender.send(Notice::Presence);
+        }
+    }
+
+    /// Forgets socket `socket` as a viewer of `project`.
+    pub(crate) fn remove_viewer(&self, project: &ProjectAddress, socket: u64) {
+        let mut channels = self.channels();
+        if let Some(channel) = channels.get_mut(project)
+            && channel.viewers.remove(&socket).is_some()
+        {
+            let _ = channel.sender.send(Notice::Presence);
+        }
+    }
+
+    /// Who views `project`, by socket.
+    pub(crate) fn viewers(&self, project: &ProjectAddress) -> Vec<(u64, Viewer)> {
+        self.channels()
+            .get(project)
+            .map(|channel| {
+                channel
+                    .viewers
+                    .iter()
+                    .map(|(socket, viewer)| (*socket, viewer.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Tells every open socket that someone's inbox may have changed.

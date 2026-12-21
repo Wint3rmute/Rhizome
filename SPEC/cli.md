@@ -356,7 +356,11 @@ The server exposes the routes below. The project routes that take a body
   `unavailable` and `cursors {threads, activity}` (a thread, comment or
   other event was recorded) as they happen. For a signed-in account in
   database mode, `welcome` carries the account's `unread` notification
-  count and `inbox {unread}` follows whenever it changes. Reads and writes stay on the REST routes. A
+  count and `inbox {unread}` follows whenever it changes. A tab may send
+  `presence {name, view, hidden}` (what it shows and whether it is in the
+  background); every subscriber then gets `presence {viewers}` with one
+  entry per other person viewing the project, `{name, guest, view, hidden,
+  holding}`, on subscribing and whenever it or the lock changes. Reads and writes stay on the REST routes. A
   page on another origin may not open it. The protocol is described in
   `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's

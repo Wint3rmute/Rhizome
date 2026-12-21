@@ -24,6 +24,7 @@
   import ShortcutsHelpModal from "./ShortcutsHelpModal.svelte";
   import AccountMenu from "./account/AccountMenu.svelte";
   import InboxBell from "./threads/InboxBell.svelte";
+  import PresenceAvatars from "./PresenceAvatars.svelte";
   import { projectParams } from "../vfs/projectId";
   import { getAccount, hasAccounts } from "../account/accountState.svelte";
   import type { Account } from "../account/account";
@@ -227,6 +228,10 @@
 
     <!-- Right section: Desktop controls, Mobile hamburger button -->
     <div class="ml-auto flex items-stretch shrink-0">
+      <!-- Who else has the project open. -->
+      {#if activeProjectId}
+        <PresenceAvatars />
+      {/if}
       {#each projectTools as tool (tool.label)}
         <a
           href={tool.href}

@@ -152,6 +152,10 @@ function makeFakeServer() {
         deliver(socket, { type: "inbox", unread });
       }
     },
+    /** Who else views the project changed. */
+    viewers(viewers: unknown[]): void {
+      broadcast(() => ({ type: "presence", viewers }));
+    },
     /** A new role for every follower: they get a fresh state. */
     grant(role: string): void {
       project.role = role;
@@ -304,6 +308,7 @@ describe("ProjectLock", () => {
     expect(socket?.url).toBe("ws://server/api/live");
     expect(socket?.sent).toEqual([
       { type: "hello", tab: MY_TAB },
+      { type: "presence", name: "alice", view: null, hidden: false },
       { type: "subscribe", project: "local/drone" },
     ]);
     expect(lock.version).toBe("v1");
@@ -654,6 +659,37 @@ describe("ProjectLock", () => {
     await vi.advanceTimersByTimeAsync(LIVE_IDLE_CLOSE_MS);
     expect(server.open()).toHaveLength(0);
     expect(lock.status).toBe("off");
+  });
+
+  it("tells what it shows and learns who else is viewing", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    lock.setView("Modeling › drone.hcl");
+    lock.setView("Modeling › drone.hcl");
+    const presence = server.sockets[0]?.sent.filter(
+      (m) => m.type === "presence",
+    );
+    expect(presence?.at(-1)).toEqual({
+      type: "presence",
+      name: "alice",
+      view: "Modeling › drone.hcl",
+      hidden: false,
+    });
+    // An unchanged view is not sent again.
+    expect(presence).toHaveLength(2);
+
+    server.viewers([
+      { name: "Bob", guest: true, view: "Code", hidden: false, holding: true },
+      { nope: 1 },
+    ]);
+    await settle();
+    expect(lock.viewers).toEqual([
+      { name: "Bob", guest: true, view: "Code", hidden: false, holding: true },
+    ]);
+    lock.stop();
+    expect(lock.viewers).toEqual([]);
+    lock.shutDown();
   });
 
   it("follows threads and activity as they change", async () => {

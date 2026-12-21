@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { viewLabel } from "../../../../collab/viewLabel";
   import { onDestroy, untrack } from "svelte";
   import ProjectModelProvider from "../../../../components/ProjectModelProvider.svelte";
   import ProjectStatusBar from "../../../../components/ProjectStatusBar.svelte";
@@ -124,6 +125,11 @@
 
   // The app's base path, for rewriting project URLs.
   const basePath = resolve("/").replace(/\/$/, "");
+
+  // What this tab shows, for other people's list of who is viewing.
+  $effect(() => {
+    projectLock.setView(viewLabel(page.url.pathname, data.projectId, basePath));
+  });
 
   /** Goes to the page this one is, under the project's new address. */
   function followMove(from: string, to: string): void {

@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 7: show who else is viewing
+
+Scoped with Mateusz: one avatar per person (never yourself), the open view in the tooltip, guests by display name with a "guest" marker, overlapping initials in the navbar (office-suite style) with "+N" past three and a list on click, a ring on the lock holder, and background tabs dimmed at once.
+
+- **Server:** a tab sends `presence {name, view, hidden}` (its display name for sessions without an account, a label such as `Modeling › drone.hcl`, and whether it is in the background; texts capped at 120 characters). The hub keeps the viewers of each project by socket and announces changes; each socket sends its tab `presence {viewers}` on subscribing and whenever the viewers or the lock change: one entry per person other than the tab's own, `{name, guest, view, hidden, holding}`, with accounts named by their display name. Tabs without a session are not listed.
+- **Web:** `projectLock` sends presence on connect, on `setView` (the project layout derives the label from the route, `collab/viewLabel.ts`) and on every visibility change, and keeps `viewers`. `PresenceAvatars.svelte` sits at the right of the navbar while a project is open.
+- **Tests:** a socket test (one entry per person, never yourself, view and background, the holder, leaving), unit tests for the label, the helpers and `projectLock`, stories with play checks (one person, a crowd with "+1", the open list; no screenshots), and an e2e with two people and a second tab.
+
+---
+
 ## Task — Live sync 6: folder mode notices outside edits
 
 - **Watch:** in folder mode the first subscriber to a project starts a recursive `notify` watch on its directory (`Store::project_dir`, `None` in database mode); the last one leaving drops it. `notify` 9 was already in the binary through `rhizome-cli`, so `Cargo.lock` gains only the edge.

@@ -164,19 +164,9 @@ polished workflow.
 
 ---
 
-# Task: Live sync 7: show who else is viewing
-
-After Live sync 1 to 5. Presence on the socket: each subscription announces
-the tab's display name, and the project bar shows who else has the project
-open (avatars or initials, next to the lock badge). Scope the details with
-the owner before starting: per tab or per person, whether the open view is
-shown, and how guests appear.
-
----
-
 # Task: Live sync 8: save and reload only the files that changed
 
-After Live sync 1 to 3. Today every save is one `PUT /api/projects/{p}/files`
+After Live sync 1 to 7. Today every save is one `PUT /api/projects/{p}/files`
 carrying every file of the project, and every tab following the project
 answers the `saved` notice with a full `GET /files`. A diagram drag (saved
 100 ms after the last move) therefore costs one full-project upload, plus one
