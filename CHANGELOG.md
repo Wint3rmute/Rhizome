@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **cli**: report Flow diagnostics for broken views, steps and highlights
 - **web**: make Cinematic mode an app-wide setting
 - **web**: pin Flows toggles to a sidebar footer and add Cinematic mode
 - **web**: drop the Exit button from the Flow player
