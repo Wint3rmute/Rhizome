@@ -54,7 +54,13 @@ export default defineConfig(({ mode }) => {
       host: env.RHIZOME_DEV_API ? "127.0.0.1" : undefined,
       proxy: env.RHIZOME_DEV_API
         ? {
-            "^/(api|healthz|mcp)(/|[?]|$)": env.RHIZOME_DEV_API,
+            // `ws`: the live updates socket (`/api/live`) goes through too.
+            // The Host stays the dev server's, which the socket's Origin
+            // check compares the page's Origin with.
+            "^/(api|healthz|mcp)(/|[?]|$)": {
+              target: env.RHIZOME_DEV_API,
+              ws: true,
+            },
             "/llms.txt": env.RHIZOME_DEV_API,
             "/.well-known/ard.json": env.RHIZOME_DEV_API,
           }
