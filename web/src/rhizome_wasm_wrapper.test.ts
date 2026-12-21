@@ -397,23 +397,25 @@ system "demo" {
     expect(serialize_flows(reparsed)).toBe(serialized);
   });
 
-  it("compiles a project containing Flow files without model diagnostics", () => {
+  it("checks Flow files against the views without touching the model", () => {
     const result = compile_system([
       { filename: "main.hcl", content: 'system "mission" {}\n' },
       {
-        filename: "flows/mission-signal-check.hcl",
+        filename: "views/mission.hcl",
+        content: 'view "mission" {\n  system = "mission"\n}\n',
+      },
+      {
+        filename: "flows/tour.hcl",
         content:
-          'flow "mission-signal-check" {\n  step "overview" {\n    view = "mission"\n  }\n}\n',
+          'flow "tour" {\n  step "ok" {\n    view        = "mission"\n    description = "Fine."\n  }\n\n  step "lost" {\n    view        = "nowhere"\n    description = "No such view."\n  }\n}\n',
       },
     ]);
-    expect(result.error_count()).toBe(0);
     expect(
       result
         .diagnostics()
-        .filter(
-          (d) => d.code === "W015" || (d.file ?? "").startsWith("flows/"),
-        ),
-    ).toEqual([]);
+        .filter((d) => (d.file ?? "").startsWith("flows/"))
+        .map((d) => d.code),
+    ).toEqual(["E025"]);
     expect(result.model()).toBeDefined();
   });
 
