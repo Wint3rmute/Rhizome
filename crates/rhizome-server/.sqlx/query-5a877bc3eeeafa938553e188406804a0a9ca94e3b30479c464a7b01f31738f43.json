@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!\", t.view, t.anchor, t.x, t.y, t.node, t.fx, t.fy, t.system, t.connection,\n                      t.outdated AS \"outdated: bool\", t.revision, t.created_at, t.resolved_at,\n                      u.handle AS \"handle?\", u.display_name AS \"display_name?\",\n                      r.handle AS \"resolver_handle?\", r.display_name AS \"resolver_name?\"\n               FROM threads t\n               LEFT JOIN users u ON u.id = t.author_id\n               LEFT JOIN users r ON r.id = t.resolved_by\n               WHERE t.project_id = ? AND t.id = ?",
+  "query": "SELECT t.id AS \"id!\", t.view, t.anchor, t.x, t.y, t.node, t.fx, t.fy, t.system, t.connection,\n                      t.outdated AS \"outdated: bool\", t.revision, t.created_at, t.resolved_at,\n                      u.handle AS \"handle?\", u.display_name AS \"display_name?\",\n                      r.handle AS \"resolver_handle?\", r.display_name AS \"resolver_name?\"\n               FROM threads t\n               LEFT JOIN users u ON u.id = t.author_id\n               LEFT JOIN users r ON r.id = t.resolved_by\n               WHERE t.project_id = ?1 AND (?2 IS NULL OR t.id = ?2)\n               ORDER BY t.id",
   "describe": {
     "columns": [
       {
@@ -226,5 +226,5 @@
       true
     ]
   },
-  "hash": "077a30a811197a53aed315dafe557bac9dcfb9a92d2f8a6ac8f1a90d41e392c1"
+  "hash": "5a877bc3eeeafa938553e188406804a0a9ca94e3b30479c464a7b01f31738f43"
 }

@@ -14,8 +14,8 @@ use crate::events::{self, Event, EventActor, EventRecord, Kind, Origin, Page};
 use crate::locks::Holder;
 use crate::store::{ManageError, ProjectAddress};
 use crate::threads::{
-    Anchor, Comment, Cursors, Inbox, MAX_BODY, NewThread, Notification, Reason, Thread, mentions,
-    send_email,
+    Anchor, AnchorColumns, Comment, Cursors, Inbox, MAX_BODY, NewThread, Notification, Reason,
+    Thread, mentions, send_email,
 };
 
 /// The size a node is drawn at when its view gives none.
@@ -64,28 +64,16 @@ struct ThreadRow {
 impl ThreadRow {
     /// The anchor the row stores.
     fn anchor(&self) -> Anchor {
-        let (x, y) = (self.x, self.y);
-        match (
-            self.anchor.as_str(),
-            &self.node,
-            &self.system,
-            &self.connection,
-        ) {
-            ("node", Some(node), _, _) => Anchor::Node {
-                node: node.clone(),
-                fx: self.fx.unwrap_or(0.5),
-                fy: self.fy.unwrap_or(0.5),
-                x,
-                y,
-            },
-            ("connection", _, Some(system), Some(connection)) => Anchor::Connection {
-                system: system.clone(),
-                connection: connection.clone(),
-                x,
-                y,
-            },
-            _ => Anchor::Point { x, y },
-        }
+        Anchor::from_columns(AnchorColumns {
+            kind: self.anchor.clone(),
+            x: self.x,
+            y: self.y,
+            node: self.node.clone(),
+            fx: self.fx,
+            fy: self.fy,
+            system: self.system.clone(),
+            connection: self.connection.clone(),
+        })
     }
 
     /// The thread, with `comments`.
@@ -238,6 +226,18 @@ fn no_comment(project: &ProjectAddress, id: i64) -> ManageError {
     ManageError::Missing(format!("`{project}` has no comment {id}"))
 }
 
+/// What a mutation of a thread records besides its own rows: the event, and
+/// who it notifies. [`DatabaseStore::commit_change`] writes both in the mutation's
+/// transaction, so none can leave either out.
+struct Change {
+    /// The thread the mutation touched, which is read back afterwards.
+    thread: i64,
+    /// What happened, not yet tied to its project.
+    event: Event,
+    /// Who the event notifies, and why.
+    recipients: Vec<(i64, Reason)>,
+}
+
 impl DatabaseStore {
     /// The project at `project` when `viewer` may do `action` on it, with
     /// their role.
@@ -307,38 +307,13 @@ impl DatabaseStore {
         Ok(by_thread)
     }
 
-    /// The thread `id` of the project with row id `project_id`.
-    async fn find_thread(&self, project_id: i64, id: i64) -> Result<Option<Thread>, sqlx::Error> {
-        let row = sqlx::query_as!(
-            ThreadRow,
-            r#"SELECT t.id AS "id!", t.view, t.anchor, t.x, t.y, t.node, t.fx, t.fy, t.system, t.connection,
-                      t.outdated AS "outdated: bool", t.revision, t.created_at, t.resolved_at,
-                      u.handle AS "handle?", u.display_name AS "display_name?",
-                      r.handle AS "resolver_handle?", r.display_name AS "resolver_name?"
-               FROM threads t
-               LEFT JOIN users u ON u.id = t.author_id
-               LEFT JOIN users r ON r.id = t.resolved_by
-               WHERE t.project_id = ? AND t.id = ?"#,
-            project_id,
-            id,
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let mut comments = self.comments_of(&[row.id]).await?;
-        let comments = comments.remove(&row.id).unwrap_or_default();
-        Ok(Some(row.into_thread(comments)))
-    }
-
-    /// See [`crate::store::Store::threads`].
-    pub(super) async fn list_threads(
+    /// The threads of the project with row id `project_id`, with their
+    /// comments, oldest first: only thread `only` when it is given.
+    async fn load_threads(
         &self,
-        project: &ProjectAddress,
-        viewer: Option<&Actor>,
-    ) -> Result<Vec<Thread>, ManageError> {
-        let (row, _) = self.thread_project(project, viewer, Action::Read).await?;
+        project_id: i64,
+        only: Option<i64>,
+    ) -> Result<Vec<Thread>, sqlx::Error> {
         let rows = sqlx::query_as!(
             ThreadRow,
             r#"SELECT t.id AS "id!", t.view, t.anchor, t.x, t.y, t.node, t.fx, t.fy, t.system, t.connection,
@@ -348,15 +323,15 @@ impl DatabaseStore {
                FROM threads t
                LEFT JOIN users u ON u.id = t.author_id
                LEFT JOIN users r ON r.id = t.resolved_by
-               WHERE t.project_id = ?
+               WHERE t.project_id = ?1 AND (?2 IS NULL OR t.id = ?2)
                ORDER BY t.id"#,
-            row.id,
+            project_id,
+            only,
         )
         .fetch_all(&self.pool)
-        .await
-        .map_err(io)?;
+        .await?;
         let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
-        let mut comments = self.comments_of(&ids).await.map_err(io)?;
+        let mut comments = self.comments_of(&ids).await?;
         Ok(rows
             .into_iter()
             .map(|row| {
@@ -366,12 +341,61 @@ impl DatabaseStore {
             .collect())
     }
 
+    /// The thread `id` of the project at `project`, whose row id is
+    /// `project_id`; a missing thread is an error.
+    async fn thread_in(
+        &self,
+        project: &ProjectAddress,
+        project_id: i64,
+        id: i64,
+    ) -> Result<Thread, ManageError> {
+        self.load_threads(project_id, Some(id))
+            .await
+            .map_err(io)?
+            .pop()
+            .ok_or_else(|| no_thread(project, id))
+    }
+
+    /// Runs one mutation of a project's threads: `write` changes the rows
+    /// in a transaction and says what it did, the event and its
+    /// notifications are recorded in that same transaction, and the thread
+    /// it touched is read back after the commit.
+    async fn commit_change(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        project_id: i64,
+        write: impl AsyncFnOnce(&mut SqliteConnection) -> Result<Change, ManageError>,
+    ) -> Result<Thread, ManageError> {
+        let mut tx = self.pool.begin().await.map_err(io)?;
+        let change = write(&mut tx).await?;
+        let event = change.event.project(project_id, project);
+        let event_id = events::record(&mut tx, &Origin::of(holder), event)
+            .await
+            .map_err(io)?;
+        for (user, reason) in change.recipients {
+            notify(&mut tx, user, reason, event_id).await.map_err(io)?;
+        }
+        tx.commit().await.map_err(io)?;
+        self.thread_in(project, project_id, change.thread).await
+    }
+
+    /// See [`crate::store::Store::threads`].
+    pub(super) async fn list_threads(
+        &self,
+        project: &ProjectAddress,
+        viewer: Option<&Actor>,
+    ) -> Result<Vec<Thread>, ManageError> {
+        let (row, _) = self.thread_project(project, viewer, Action::Read).await?;
+        Ok(self.load_threads(row.id, None).await.map_err(io)?)
+    }
+
     /// See [`crate::store::Store::cursors`].
     pub(super) async fn thread_cursors(
         &self,
         project: &ProjectAddress,
         viewer: Option<&Actor>,
-    ) -> Result<Option<Cursors>, ManageError> {
+    ) -> Result<Cursors, ManageError> {
         let (row, _) = self.thread_project(project, viewer, Action::Read).await?;
         let cursors = sqlx::query!(
             r#"SELECT COALESCE(MAX(CASE WHEN kind LIKE 'thread.%' OR kind LIKE 'comment.%' THEN id END), 0) AS "threads!: i64",
@@ -382,10 +406,10 @@ impl DatabaseStore {
         .fetch_one(&self.pool)
         .await
         .map_err(io)?;
-        Ok(Some(Cursors {
+        Ok(Cursors {
             threads: cursors.threads,
             activity: cursors.activity,
-        }))
+        })
     }
 
     /// See [`crate::store::Store::create_thread`].
@@ -407,65 +431,44 @@ impl DatabaseStore {
         let (row, _, actor) = self.commenting(project, holder).await?;
         let recipients = self.recipients(&row, None, actor.user_id, &body).await?;
         let now = now();
-        let (x, y) = anchor.position();
-        let kind = anchor.kind();
-        let (node, fx, fy, system, connection) = match &anchor {
-            Anchor::Point { .. } => (None, None, None, None, None),
-            Anchor::Node { node, fx, fy, .. } => {
-                (Some(node.as_str()), Some(*fx), Some(*fy), None, None)
-            }
-            Anchor::Connection {
-                system, connection, ..
-            } => (
-                None,
-                None,
-                None,
-                Some(system.as_str()),
-                Some(connection.as_str()),
-            ),
-        };
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        let thread_id = sqlx::query_scalar!(
-            "INSERT INTO threads (project_id, view, anchor, x, y, node, fx, fy, system, connection,
-                                  revision, author_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
-            row.id,
-            view,
-            kind,
-            x,
-            y,
-            node,
-            fx,
-            fy,
-            system,
-            connection,
-            row.head_revision,
-            actor.user_id,
-            now,
-        )
-        .fetch_one(&mut *tx)
+        let columns = anchor.columns();
+        self.commit_change(project, holder, row.id, async |tx| {
+            let thread_id = sqlx::query_scalar!(
+                "INSERT INTO threads (project_id, view, anchor, x, y, node, fx, fy, system, connection,
+                                      revision, author_id, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+                row.id,
+                view,
+                columns.kind,
+                columns.x,
+                columns.y,
+                columns.node,
+                columns.fx,
+                columns.fy,
+                columns.system,
+                columns.connection,
+                row.head_revision,
+                actor.user_id,
+                now,
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(io)?;
+            let comment_id = insert_comment(tx, thread_id, actor.user_id, &body, &now)
+                .await
+                .map_err(io)?;
+            let event = Event::new(Kind::ThreadCreated)
+                .with("thread", thread_id)
+                .with("comment", comment_id)
+                .with("view", view.as_str())
+                .with("excerpt", excerpt(&body));
+            Ok(Change {
+                thread: thread_id,
+                event,
+                recipients,
+            })
+        })
         .await
-        .map_err(io)?;
-        let comment_id = insert_comment(&mut tx, thread_id, actor.user_id, &body, &now)
-            .await
-            .map_err(io)?;
-        let event = Event::new(Kind::ThreadCreated)
-            .project(row.id, project)
-            .with("thread", thread_id)
-            .with("comment", comment_id)
-            .with("view", view.as_str())
-            .with("excerpt", excerpt(&body));
-        let event_id = events::record(&mut tx, &Origin::of(holder), event)
-            .await
-            .map_err(io)?;
-        for (user, reason) in recipients {
-            notify(&mut tx, user, reason, event_id).await.map_err(io)?;
-        }
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread_id)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread_id))
     }
 
     /// See [`crate::store::Store::reply_to_thread`].
@@ -479,36 +482,27 @@ impl DatabaseStore {
         let body = checked_body(body)?;
         let _writing = self.writer.lock().await;
         let (row, _, actor) = self.commenting(project, holder).await?;
-        let existing = self
-            .find_thread(row.id, thread)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))?;
+        let existing = self.thread_in(project, row.id, thread).await?;
         let recipients = self
             .recipients(&row, Some(thread), actor.user_id, &body)
             .await?;
         let now = now();
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        let comment_id = insert_comment(&mut tx, thread, actor.user_id, &body, &now)
-            .await
-            .map_err(io)?;
-        let event = Event::new(Kind::CommentCreated)
-            .project(row.id, project)
-            .with("thread", thread)
-            .with("comment", comment_id)
-            .with("view", existing.view.as_str())
-            .with("excerpt", excerpt(&body));
-        let event_id = events::record(&mut tx, &Origin::of(holder), event)
-            .await
-            .map_err(io)?;
-        for (user, reason) in recipients {
-            notify(&mut tx, user, reason, event_id).await.map_err(io)?;
-        }
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))
+        self.commit_change(project, holder, row.id, async |tx| {
+            let comment_id = insert_comment(tx, thread, actor.user_id, &body, &now)
+                .await
+                .map_err(io)?;
+            let event = Event::new(Kind::CommentCreated)
+                .with("thread", thread)
+                .with("comment", comment_id)
+                .with("view", existing.view.as_str())
+                .with("excerpt", excerpt(&body));
+            Ok(Change {
+                thread,
+                event,
+                recipients,
+            })
+        })
+        .await
     }
 
     /// See [`crate::store::Store::move_thread`].
@@ -520,50 +514,45 @@ impl DatabaseStore {
         anchor: Anchor,
     ) -> Result<Thread, ManageError> {
         let anchor = checked_anchor(anchor)?;
+        if matches!(anchor, Anchor::Connection { .. }) {
+            return Err(ManageError::Invalid(
+                "drop a thread on a node or a point".to_owned(),
+            ));
+        }
         let _writing = self.writer.lock().await;
         let (row, _, actor) = self.commenting(project, holder).await?;
-        let (x, y) = anchor.position();
-        let kind = anchor.kind();
-        let (node, fx, fy) = match &anchor {
-            Anchor::Point { .. } => (None, None, None),
-            Anchor::Node { node, fx, fy, .. } => (Some(node.as_str()), Some(*fx), Some(*fy)),
-            Anchor::Connection { .. } => {
-                return Err(ManageError::Invalid(
-                    "drop a thread on a node or a point".to_owned(),
-                ));
-            }
-        };
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        let view = sqlx::query_scalar!(
-            "UPDATE threads SET anchor = ?, x = ?, y = ?, node = ?, fx = ?, fy = ?,
-                                system = NULL, connection = NULL, outdated = 0
-             WHERE project_id = ? AND id = ? AND author_id = ? RETURNING view",
-            kind,
-            x,
-            y,
-            node,
-            fx,
-            fy,
-            row.id,
-            thread,
-            actor.user_id,
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(io)?
-        .ok_or_else(|| ManageError::Forbidden("only its author can move a thread".to_owned()))?;
-        let event = Event::new(Kind::ThreadMoved)
-            .project(row.id, project)
-            .with("thread", thread)
-            .with("view", view.as_str());
-        events::record(&mut tx, &Origin::of(holder), event)
-            .await
-            .map_err(io)?;
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread)
+        let columns = anchor.columns();
+        self.commit_change(project, holder, row.id, async |tx| {
+            let view = sqlx::query_scalar!(
+                "UPDATE threads SET anchor = ?, x = ?, y = ?, node = ?, fx = ?, fy = ?,
+                                    system = NULL, connection = NULL, outdated = 0
+                 WHERE project_id = ? AND id = ? AND author_id = ? RETURNING view",
+                columns.kind,
+                columns.x,
+                columns.y,
+                columns.node,
+                columns.fx,
+                columns.fy,
+                row.id,
+                thread,
+                actor.user_id,
+            )
+            .fetch_optional(&mut *tx)
             .await
             .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))
+            .ok_or_else(|| {
+                ManageError::Forbidden("only its author can move a thread".to_owned())
+            })?;
+            let event = Event::new(Kind::ThreadMoved)
+                .with("thread", thread)
+                .with("view", view.as_str());
+            Ok(Change {
+                thread,
+                event,
+                recipients: Vec::new(),
+            })
+        })
+        .await
     }
 
     /// See [`crate::store::Store::resolve_thread`].
@@ -576,11 +565,7 @@ impl DatabaseStore {
     ) -> Result<Thread, ManageError> {
         let _writing = self.writer.lock().await;
         let (row, _, actor) = self.commenting(project, holder).await?;
-        let existing = self
-            .find_thread(row.id, thread)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))?;
+        let existing = self.thread_in(project, row.id, thread).await?;
         if existing.resolved_at.is_some() == resolved {
             return Ok(existing);
         }
@@ -589,28 +574,26 @@ impl DatabaseStore {
         } else {
             (None, None, Kind::ThreadReopened)
         };
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        sqlx::query!(
-            "UPDATE threads SET resolved_at = ?, resolved_by = ? WHERE id = ?",
-            at,
-            by,
-            thread,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(io)?;
-        let event = Event::new(kind)
-            .project(row.id, project)
-            .with("thread", thread)
-            .with("view", existing.view.as_str());
-        events::record(&mut tx, &Origin::of(holder), event)
+        self.commit_change(project, holder, row.id, async |tx| {
+            sqlx::query!(
+                "UPDATE threads SET resolved_at = ?, resolved_by = ? WHERE id = ?",
+                at,
+                by,
+                thread,
+            )
+            .execute(&mut *tx)
             .await
             .map_err(io)?;
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))
+            let event = Event::new(kind)
+                .with("thread", thread)
+                .with("view", existing.view.as_str());
+            Ok(Change {
+                thread,
+                event,
+                recipients: Vec::new(),
+            })
+        })
+        .await
     }
 
     /// The thread and author of comment `comment` in the project with row
@@ -656,36 +639,30 @@ impl DatabaseStore {
             ));
         }
         if previous == body {
-            return self
-                .find_thread(row.id, thread)
-                .await
-                .map_err(io)?
-                .ok_or_else(|| no_thread(project, thread));
+            return self.thread_in(project, row.id, thread).await;
         }
         let now = now();
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        sqlx::query!(
-            "UPDATE comments SET body = ?, edited_at = ? WHERE id = ?",
-            body,
-            now,
-            comment,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(io)?;
-        let event = Event::new(Kind::CommentEdited)
-            .project(row.id, project)
-            .with("thread", thread)
-            .with("comment", comment)
-            .with("excerpt", excerpt(&body));
-        events::record(&mut tx, &Origin::of(holder), event)
+        self.commit_change(project, holder, row.id, async |tx| {
+            sqlx::query!(
+                "UPDATE comments SET body = ?, edited_at = ? WHERE id = ?",
+                body,
+                now,
+                comment,
+            )
+            .execute(&mut *tx)
             .await
             .map_err(io)?;
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread)
-            .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))
+            let event = Event::new(Kind::CommentEdited)
+                .with("thread", thread)
+                .with("comment", comment)
+                .with("excerpt", excerpt(&body));
+            Ok(Change {
+                thread,
+                event,
+                recipients: Vec::new(),
+            })
+        })
+        .await
     }
 
     /// See [`crate::store::Store::delete_comment`].
@@ -709,41 +686,39 @@ impl DatabaseStore {
             ));
         }
         let now = now();
-        let mut tx = self.pool.begin().await.map_err(io)?;
-        sqlx::query!(
-            "UPDATE comments SET body = '', deleted_at = ? WHERE id = ?",
-            now,
-            comment,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(io)?;
-        // The text must not survive in the activity feed or the inboxes:
-        // drop it from every event that quotes this comment.
-        super::activity::unlock_events(&mut tx).await.map_err(io)?;
-        sqlx::query(
-            "UPDATE events SET payload = json_remove(payload, '$.excerpt', '$.previous')
-             WHERE project_id = ? AND json_extract(payload, '$.comment') = ?",
-        )
-        .bind(row.id)
-        .bind(comment)
-        .execute(&mut *tx)
-        .await
-        .map_err(io)?;
-        super::activity::lock_events(&mut tx).await.map_err(io)?;
-        // Carries no text, so the feed never shows what was removed.
-        let event = Event::new(Kind::CommentDeleted)
-            .project(row.id, project)
-            .with("thread", thread)
-            .with("comment", comment);
-        events::record(&mut tx, &Origin::of(holder), event)
+        self.commit_change(project, holder, row.id, async |tx| {
+            sqlx::query!(
+                "UPDATE comments SET body = '', deleted_at = ? WHERE id = ?",
+                now,
+                comment,
+            )
+            .execute(&mut *tx)
             .await
             .map_err(io)?;
-        tx.commit().await.map_err(io)?;
-        self.find_thread(row.id, thread)
+            // The text must not survive in the activity feed or the inboxes:
+            // drop it from every event that quotes this comment.
+            super::activity::unlock_events(tx).await.map_err(io)?;
+            sqlx::query(
+                "UPDATE events SET payload = json_remove(payload, '$.excerpt', '$.previous')
+                 WHERE project_id = ? AND json_extract(payload, '$.comment') = ?",
+            )
+            .bind(row.id)
+            .bind(comment)
+            .execute(&mut *tx)
             .await
-            .map_err(io)?
-            .ok_or_else(|| no_thread(project, thread))
+            .map_err(io)?;
+            super::activity::lock_events(tx).await.map_err(io)?;
+            // Carries no text, so the feed never shows what was removed.
+            let event = Event::new(Kind::CommentDeleted)
+                .with("thread", thread)
+                .with("comment", comment);
+            Ok(Change {
+                thread,
+                event,
+                recipients: Vec::new(),
+            })
+        })
+        .await
     }
 
     /// Who a new comment by `author` notifies, and why: everyone it
@@ -780,25 +755,29 @@ impl DatabaseStore {
         .await
         .map_err(io)?;
         let mut done = BTreeSet::from([author]);
-        let mut recipients = Vec::new();
+        let mut candidates = Vec::new();
         for (reason, people) in [(Reason::Mention, mentioned), (Reason::Reply, taking_part)] {
             for user in people {
-                if done.insert(user) && self.can_read(row, user).await? {
-                    recipients.push((user, reason));
+                if done.insert(user) {
+                    candidates.push((user, reason));
                 }
             }
         }
-        Ok(recipients)
-    }
-
-    /// Whether the account `user` can read the project `row`.
-    async fn can_read(&self, row: &ProjectRow, user: i64) -> Result<bool, ManageError> {
-        let context = self
+        // One read of everyone's access, not one per candidate.
+        let ids: Vec<i64> = candidates.iter().map(|(user, _)| *user).collect();
+        let contexts = self
             .accounts
-            .access_context(Some(user))
+            .access_contexts(&ids)
             .await
             .map_err(account_io)?;
-        Ok(row.role(&context).is_some())
+        Ok(candidates
+            .into_iter()
+            .filter(|(user, _)| {
+                contexts
+                    .get(user)
+                    .is_some_and(|context| row.role(context).is_some())
+            })
+            .collect())
     }
 
     /// See [`crate::store::Store::inbox`].
@@ -1076,6 +1055,10 @@ struct AnchorRow {
     view: String,
     /// `point`, `node` or `connection`.
     anchor: String,
+    /// The pin's position.
+    x: f64,
+    /// See `x`.
+    y: f64,
     /// A node anchor's key.
     node: Option<String>,
     /// A node anchor's fractions.
@@ -1088,6 +1071,22 @@ struct AnchorRow {
     connection: Option<String>,
     /// Whether it is marked outdated now.
     outdated: bool,
+}
+
+impl AnchorRow {
+    /// The anchor the row stores.
+    fn anchor(&self) -> Anchor {
+        Anchor::from_columns(AnchorColumns {
+            kind: self.anchor.clone(),
+            x: self.x,
+            y: self.y,
+            node: self.node.clone(),
+            fx: self.fx,
+            fy: self.fy,
+            system: self.system.clone(),
+            connection: self.connection.clone(),
+        })
+    }
 }
 
 /// The connections each system of `tree`'s model has, by system label; empty
@@ -1131,7 +1130,7 @@ async fn check_anchors(
 ) -> Result<(), sqlx::Error> {
     let rows = sqlx::query_as!(
         AnchorRow,
-        r#"SELECT id AS "id!", view, anchor, node, fx, fy, system, connection, outdated AS "outdated: bool"
+        r#"SELECT id AS "id!", view, anchor, x, y, node, fx, fy, system, connection, outdated AS "outdated: bool"
            FROM threads WHERE project_id = ?"#,
         project_id,
     )
@@ -1160,28 +1159,28 @@ async fn check_anchors(
     for row in rows {
         let view = views.get(&row.view);
         let mut position = None;
-        let present = match (row.anchor.as_str(), view) {
+        let present = match (row.anchor(), view) {
             (_, None) => false,
-            ("node", Some(view)) => {
-                let key = row.node.as_deref().map(node_key).unwrap_or_default();
+            (Anchor::Node { node, fx, fy, .. }, Some(view)) => {
+                let key = node_key(&node);
                 let found = view.nodes.iter().find(|n| node_key(&n.component) == key);
                 if let Some(found) = found {
                     let width = found.width.unwrap_or(DEFAULT_NODE_SIZE);
                     let height = found.height.unwrap_or(DEFAULT_NODE_SIZE);
-                    position = Some((
-                        row.fx.unwrap_or(0.5).mul_add(width, found.x),
-                        row.fy.unwrap_or(0.5).mul_add(height, found.y),
-                    ));
+                    position = Some((fx.mul_add(width, found.x), fy.mul_add(height, found.y)));
                 }
                 found.is_some()
             }
-            ("connection", Some(view)) => {
-                let system = row.system.as_deref().unwrap_or_default();
-                let connection = row.connection.as_deref().unwrap_or_default();
+            (
+                Anchor::Connection {
+                    system, connection, ..
+                },
+                Some(view),
+            ) => {
                 view.system == system
                     && connections
-                        .get(system)
-                        .is_some_and(|labels| labels.contains(connection))
+                        .get(&system)
+                        .is_some_and(|labels| labels.contains(&connection))
             }
             _ => true,
         };
@@ -1218,6 +1217,27 @@ mod tests {
     };
     use super::*;
     use crate::store::Store;
+
+    // The same cases are asserted in `web/src/threads/threads.test.ts`.
+    #[test]
+    fn node_key_strips_the_leading_slash() {
+        for (key, expected) in [
+            ("/quadcopter/drone", "quadcopter/drone"),
+            ("quadcopter/drone", "quadcopter/drone"),
+            ("//drone", "drone"),
+            ("", ""),
+        ] {
+            assert_eq!(node_key(key), expected);
+        }
+    }
+
+    // The same cases are asserted in `web/src/threads/threads.test.ts`.
+    #[test]
+    fn view_labels_name_the_view_file() {
+        assert_eq!(view_label("views/drone.hcl"), Some("drone"));
+        assert_eq!(view_label("views/more/power.hcl"), Some("power"));
+        assert_eq!(view_label("model.hcl"), None);
+    }
 
     /// A thread on `alice/drone`'s view `main` at a point.
     fn on_main(body: &str) -> NewThread {

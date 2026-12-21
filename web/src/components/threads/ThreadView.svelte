@@ -6,7 +6,7 @@
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
   import type { SharingClient } from "../../account/sharing";
-  import type { Thread } from "../../threads/threads";
+  import { attemptResolve, type Thread } from "../../threads/threads";
   import CommentBody from "./CommentBody.svelte";
   import CommentComposer from "./CommentComposer.svelte";
 
@@ -59,11 +59,8 @@
 
   async function toggleResolved(): Promise<void> {
     busy = true;
-    try {
-      await onResolve(!resolved);
-    } finally {
-      busy = false;
-    }
+    failure = await attemptResolve(!resolved, onResolve);
+    busy = false;
   }
 </script>
 

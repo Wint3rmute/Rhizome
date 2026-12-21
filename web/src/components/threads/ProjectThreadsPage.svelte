@@ -13,23 +13,23 @@
     liveComments,
     threadTitle,
     threadsByView,
-    ThreadsClient,
   } from "../../threads/threads";
-  import { ProjectThreads } from "../../threads/projectThreads.svelte";
+  import {
+    projectThreads,
+    type ProjectThreads,
+  } from "../../threads/projectThreads.svelte";
 
   interface Props {
     projectId: string;
     /** Whether this instance keeps threads (database mode). */
     available: boolean;
-    /** Talks to the server; a browser client by default. */
-    client?: ThreadsClient;
+    /** The project's threads; the shared store unless a story passes its own. */
+    store?: ProjectThreads;
   }
 
-  let { projectId, available, client = new ThreadsClient() }: Props = $props();
+  let { projectId, available, store = projectThreads }: Props = $props();
 
   const threadsIcon = builtin("messages-square");
-  // svelte-ignore state_referenced_locally
-  const store = new ProjectThreads(client);
   let showResolved = $state(false);
 
   $effect(() => {

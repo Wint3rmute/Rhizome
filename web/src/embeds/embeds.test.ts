@@ -5,7 +5,6 @@ import {
   isExpired,
   shareTokenFromHash,
   shareUrl,
-  viewLabelOf,
 } from "./embeds";
 import {
   fakeEmbedLink,
@@ -20,12 +19,6 @@ describe("embed link helpers", () => {
     for (const hash of ["", "#", "#share=", "#share=rhz_pat_abc", "#x=1"]) {
       expect(shareTokenFromHash(hash)).toBeNull();
     }
-  });
-
-  it("name a view by its file's name", () => {
-    expect(viewLabelOf("drone.hcl")).toBe("drone");
-    expect(viewLabelOf("views/more/power.hcl")).toBe("power");
-    expect(viewLabelOf("main")).toBe("main");
   });
 
   it("put the token after the fragment's share=", () => {

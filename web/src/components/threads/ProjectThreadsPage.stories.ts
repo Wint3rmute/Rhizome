@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import ProjectThreadsPage from "./ProjectThreadsPage.svelte";
 import { ThreadsClient } from "../../threads/threads";
+import { ProjectThreads } from "../../threads/projectThreads.svelte";
 import {
   GRACE,
   fakeComment,
@@ -26,11 +27,13 @@ const threads = [
   fakeThread(5, "power", [fakeComment(5, "Which connector is this?")]),
 ];
 
-function client(seed = threads): ThreadsClient {
-  return new ThreadsClient({
-    fetch: fakeThreadsServer({ threads: seed }).fetch,
-    headers: () => ({}),
-  });
+function store(seed = threads): ProjectThreads {
+  return new ProjectThreads(
+    new ThreadsClient({
+      fetch: fakeThreadsServer({ threads: seed }).fetch,
+      headers: () => ({}),
+    }),
+  );
 }
 
 const meta = {
@@ -45,7 +48,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Open threads by view; the resolved one waits behind the toggle. */
 export const Default: Story = {
-  args: { projectId: "ada/drone", available: true, client: client() },
+  args: { projectId: "ada/drone", available: true, store: store() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
@@ -62,7 +65,7 @@ export const Default: Story = {
 
 /** A project with no threads yet. */
 export const Empty: Story = {
-  args: { projectId: "ada/drone", available: true, client: client([]) },
+  args: { projectId: "ada/drone", available: true, store: store([]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
@@ -73,7 +76,7 @@ export const Empty: Story = {
 
 /** Folder mode keeps no threads. */
 export const FolderMode: Story = {
-  args: { projectId: "local/drone", available: false, client: client([]) },
+  args: { projectId: "local/drone", available: false, store: store([]) },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText("No threads here"),

@@ -1,11 +1,12 @@
 // What a page showing a view's threads keeps (Modeling): whether
 // pins show, the open thread, and a new thread being placed. Each page makes
-// one; the threads themselves are the shared `projectThreads`.
+// one over the project's threads (`store`, the shared `projectThreads`
+// unless a story or test passes its own), which the page hands to what it draws.
 import { getAccount, hasAccounts } from "../account/accountState.svelte";
 import { projectLock } from "../collab/projectLock.svelte";
 import { projectPin } from "../history/pin.svelte";
 import { anchorAt, type Anchor } from "./threads";
-import { projectThreads } from "./projectThreads.svelte";
+import { projectThreads, type ProjectThreads } from "./projectThreads.svelte";
 
 /** What a click on the view landed on, from ThreadPinsLayer. */
 export interface PlacedHit {
@@ -17,20 +18,19 @@ export interface PlacedHit {
   connection: string | null;
 }
 
-/** The label of the view at `path` (`sub/drone.hcl` → `drone`). */
-export function viewLabelOf(path: string | null): string | null {
-  if (path === null) return null;
-  const name = path.split("/").pop() ?? path;
-  return name.endsWith(".hcl") ? name.slice(0, -4) : name;
-}
-
 export class ThreadsUi {
+  /** The open project's threads: the one store everything here uses. */
+  readonly store: ProjectThreads;
   visible = $state(true);
   sidebar = $state(false);
   showResolved = $state(false);
   previewId: number | null = $state(null);
   selectedId: number | null = $state(null);
   pending: Anchor | null = $state(null);
+
+  constructor(store: ProjectThreads = projectThreads) {
+    this.store = store;
+  }
 
   /** Whether this instance has threads at all (database mode). */
   get available(): boolean {
@@ -65,7 +65,7 @@ export class ThreadsUi {
       !this.available
     )
       return;
-    void projectThreads.load(projectId, projectLock.threadsCursor);
+    void this.store.load(projectId, projectLock.threadsCursor);
   }
 
   /** Uses a right-click on a view over `system` as the new thread's spot. */
@@ -78,6 +78,13 @@ export class ThreadsUi {
           ? { kind: "connection", system, connection: hit.connection }
           : null,
     );
+  }
+
+  /** Shows the thread just started: in the open sidebar, else as a preview. */
+  started(id: number): void {
+    this.pending = null;
+    if (this.sidebar) this.selectedId = id;
+    else this.preview(id);
   }
 
   preview(id: number): void {

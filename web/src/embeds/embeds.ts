@@ -100,15 +100,6 @@ export function shareTokenFromHash(hash: string): string | null {
 }
 
 /**
- * The view label a view file's path (under `views/` or not) stands for:
- * its name without folders and `.hcl`, as the server keys links.
- */
-export function viewLabelOf(path: string): string {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  return name.endsWith(".hcl") ? name.slice(0, -".hcl".length) : name;
-}
-
-/**
  * The link to hand out: the embed page's URL (`embedUrl`, absolute) with
  * the token after `#share=`.
  */

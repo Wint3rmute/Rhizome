@@ -161,32 +161,6 @@ export const Reply: Story = {
   },
 };
 
-/** A spot was clicked on a node: the first comment of the new thread. */
-export const NewThread: Story = {
-  args: {
-    ...List.args,
-    store: store(),
-    pending: {
-      kind: "node",
-      node: "drone/motor",
-      fx: 0.2,
-      fy: 0.4,
-      x: 0,
-      y: 0,
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByTestId("new-thread-form")).toBeVisible();
-    await expect(canvas.getByText("On drone/motor")).toBeVisible();
-    await userEvent.type(canvas.getByLabelText("Comment"), "Hi @gr");
-    await waitFor(() =>
-      expect(canvas.getByTestId("mention-suggestions")).toBeVisible(),
-    );
-    await expect(canvas.getByText("Grace Hopper")).toBeVisible();
-  },
-};
-
 /** A visitor who may not comment reads, but starts nothing. */
 export const ReadOnlyEmpty: Story = {
   args: {

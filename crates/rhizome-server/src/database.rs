@@ -1358,7 +1358,7 @@ impl Store for DatabaseStore {
         project: &ProjectAddress,
         viewer: Option<&Actor>,
     ) -> Result<Option<Cursors>, ManageError> {
-        self.thread_cursors(project, viewer).await
+        self.thread_cursors(project, viewer).await.map(Some)
     }
 
     async fn embed_links(

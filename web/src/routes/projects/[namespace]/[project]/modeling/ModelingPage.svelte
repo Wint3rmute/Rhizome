@@ -183,11 +183,8 @@
   import ThreadPinsLayer from "./ThreadPinsLayer.svelte";
   import NewThread from "../../../../../components/threads/NewThread.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
-  import { projectThreads } from "../../../../../threads/projectThreads.svelte";
-  import {
-    ThreadsUi,
-    viewLabelOf,
-  } from "../../../../../threads/threadsUi.svelte";
+  import { viewLabelOf } from "../../../../../threads/threads";
+  import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import ViewerPanel from "./ViewerPanel.svelte";
   import {
     cinematicCoverRect,
@@ -606,7 +603,9 @@
     lastThreadsSidebarRequest = request;
     if (request.projectId === projectId) untrack(() => threads.toggleSidebar());
   });
-  let threadsView = $derived(viewLabelOf(selectedDiagramPath));
+  let threadsView = $derived(
+    selectedDiagramPath === null ? null : viewLabelOf(selectedDiagramPath),
+  );
   $effect(() => {
     // Re-read when the poll's thread cursor moves.
     void projectLock.threadsCursor;
@@ -623,8 +622,8 @@
   });
   $effect(() => {
     const id = threads.previewId;
-    if (id === null || !projectThreads.loaded || !viewListReady) return;
-    const thread = projectThreads.threads.find((t) => t.id === id);
+    if (id === null || !threads.store.loaded || !viewListReady) return;
+    const thread = threads.store.threads.find((t) => t.id === id);
     if (!thread || thread.view === threadsView) return;
     const entry = diagramEntries.find(
       (candidate) => viewLabelOf(candidate.path) === thread.view,
@@ -5277,9 +5276,10 @@
             scene={stage.settling ? stage.scene : editorScene}
             visible={threads.visible}
             showResolved={threads.showResolved}
-            threads={projectThreads.threads.filter(
-              (thread) => thread.view === viewLabelOf(stage.overlay.key),
+            threads={threads.store.threads.filter(
+              (thread) => thread.view === viewLabelOf(stage.overlay.key ?? ""),
             )}
+            store={threads.store}
             selectedId={threads.selectedId}
             previewId={threads.previewId}
             onPreview={() => (threads.previewId = null)}
@@ -5355,20 +5355,19 @@
           }
         }
       />
-      {#if threads.canComment && !threads.sidebar && threadsView !== null}
+      {#if threads.canComment && threadsView !== null}
         <NewThread ui={threads} view={threadsView} />
       {/if}
       {#if threads.sidebar && threadsView !== null}
         <div class="absolute inset-y-0 right-0 z-20 flex">
           <ThreadsPanel
             view={threadsView}
-            store={projectThreads}
+            store={threads.store}
             me={threads.me}
             canComment={threads.canComment}
             owns={threads.owns}
             bind:selectedId={threads.selectedId}
             bind:showResolved={threads.showResolved}
-            bind:pending={threads.pending}
             thenHref={threadThenHref}
             onClose={() => threads.closeSidebar()}
           />

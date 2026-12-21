@@ -17,11 +17,13 @@
   import { boxesByIndex, layoutScenePorts, type DiagramScene } from "./scene";
   import {
     anchorAt,
+    nodeKey,
     pinPoint,
     type PinBox,
     type Thread,
   } from "../../../../../threads/threads";
 
+  import type { ProjectThreads } from "../../../../../threads/projectThreads.svelte";
   import ThreadPin from "../../../../../components/threads/ThreadPin.svelte";
   export interface PlaceHit {
     at: { x: number; y: number };
@@ -35,6 +37,7 @@
     showResolved,
     opacity,
     threads,
+    store,
     previewId,
     onPreview,
     selectedId = null,
@@ -49,6 +52,8 @@
     opacity: number;
     /** The view's threads to pin. */
     threads: readonly Thread[];
+    /** The project's threads the pins change. */
+    store: ProjectThreads;
     /** The open thread, drawn raised. */
     previewId: number | null;
     onPreview: () => void;
@@ -62,11 +67,7 @@
   const EDGE_REACH = 14;
   let boxes = $derived(boxesByIndex(scene.nodes));
   let nodeBoxes = $derived(
-    new Map(
-      scene.nodes.map(
-        (node) => [node.id.replace(/^\//, ""), node.box] as const,
-      ),
-    ),
+    new Map(scene.nodes.map((node) => [nodeKey(node.id), node.box] as const)),
   );
   let ports = $derived(layoutScenePorts(scene.nodes).anchors);
 
@@ -231,6 +232,7 @@
         >
           <ThreadPin
             {thread}
+            {store}
             {point}
             onDrop={canComment &&
             me !== null &&
