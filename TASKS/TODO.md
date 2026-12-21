@@ -16,6 +16,142 @@ How to work on this file:
 
 ---
 
+# Task: Flows review, part 1: group the duplicated code
+
+From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
+section "Duplication to group"). Behaviour must not change. The point of this
+task is less code, so **measure it**:
+
+- Before the first commit, count the source lines (non-blank, non-comment)
+  of every file you will touch, e.g. `nix run nixpkgs#tokei -- <paths>`, and
+  note the number.
+- After each commit, count again. Put the net change per point and the total
+  (Rust and TypeScript separately, tests counted apart from production code)
+  in the commit body, in the PR description and in the `FINISHED.md` entry.
+  A point that does not reduce the total needs a reason in its commit body, or
+  should be dropped.
+- At least one commit per point below, each green on its own (`just test`,
+  `just lint`). Points already fixed by earlier PRs are not listed.
+
+Rust:
+
+1. **One connection address.** `Model::connection_ref` (used by
+   `removed_flow_targets`) and `connection_paths` in `mutation/rename.rs` both
+   build `scope/label`. Make it one `Model` method that both use, so a rename
+   and a delete cannot disagree on what a step names.
+2. **One `within`.** The "key is or lies inside ancestor" rule is in
+   `flow_refs.rs`, inlined in `move_effects` (`rename.rs`) and again in TS
+   (`flowRefs.ts`). One public core function; TS gets it through WASM or
+   drops its copy.
+3. **A `flow` module.** Move `parse_flow`, the `Raw*` structs, `FlowParseError`
+   and the Flow serializer out of `serialize.rs` (they borrow `view_attrs` and
+   `block_line` from the view parser), with `flow_refs.rs` and `flow_validate.rs`
+   next to them. AGENTS.md wants parsing, resolution and validation in
+   separate modules.
+4. **One rename follow-up.** `storage::renamed_files` (server) and
+   `followRenames` in `modeling/renames.ts` (web) both loop over views and
+   Flows and call `apply_renames_to_views` / `apply_renames_to_flows`. Add a
+   core `follow_renames(files, renames)`, expose it through WASM, and call it
+   from both.
+5. **`removed_flow_targets` is quadratic** (`Vec::contains` inside a filter).
+   Use a `HashSet`.
+
+TypeScript:
+
+6. **One reader of Flow files.** `flowFiles` (`flowRefs.ts`), the Flow loop in
+   `modeling/renames.ts` and `ProjectModel.flows` each walk `flows/`;
+   `FLOWS_DIR` is declared twice. One `flowSources(fs)` next to `flowIdOfPath`
+   in `vfs/compile.ts`.
+7. **One delete-target algorithm.** The web predicts targets before a delete
+   (`componentDeleteTargets`), the MCP diffs models after it
+   (`removed_flow_targets`). Use the core one on both sides.
+8. **One `isTypingTarget`.** `flows/playback.ts` has a weaker copy of
+   `shortcuts/registry.ts`. Use the shared one (which also lets `playback.ts`
+   stay free of DOM code).
+9. **One name for the two kinds.** Rust `FlowRefKind::{Instance, Connection}`,
+   TS `HighlightKind = "instances" | "connections"` and
+   `ResolvedX.kind = "instance" | "connection"`; `FlowHighlightPane` maps
+   between them (`kindOf`, `isOn`). Pick one and map to the HCL list name in
+   one place.
+10. **Address rules live in core.** `connectionRef`, `belongsTo` and
+    `inSystemOf` in `playback.ts` rebuild what core owns; have `ModelJS` return
+    the connection addresses. Likewise one `displayName` rule (Rust and TS
+    differ by a trim).
+11. **Resolve a step once.** `projectionContext` is built twice per step
+    (`resolveStep`, `buildFlowScene`) and `buildFlowScene` calls
+    `model.keys.indexOf` in a loop. Build the context once, use
+    `componentKeyIndex`; `viewLayoutsOf` should use `isViewSource` instead of
+    `startsWith("views/")`.
+
+---
+
+# Task: Flows review, part 2: Rust and TypeScript idioms
+
+From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
+section "Rust and TypeScript idioms"). Behaviour must not change. At least one
+commit per point, each green on its own (`just test`, `just lint`, `just
+build`). Do part 1 first; it moves some of this code.
+
+1. **Generate the WASM types.** The hand-written `FlowDefinition`,
+   `FlowStep` and `FlowHighlight` in `rhizome_wasm_wrapper.ts` declare
+   `full_name?`, `view?` and `steps?` as optional, while Rust always sends `""`
+   and `[]`, hence the `?? ""` / `?? []` checks through the editor. Generate
+   the types from Rust (`tsify` or `ts-rs`) and delete the defensive code the
+   exact types make unnecessary. Report the lines removed.
+2. **`FlowStep.view` says what it means.** An empty `String` is both "no
+   view" and "a view named empty". Make it an `Option<String>` (or keep the
+   string and drop the ambiguity in the TS), with E025 and the player showing
+   the same thing.
+3. **Split `FlowWorkspace.svelte`** (about 1,150 lines: routing, playback,
+   editing, the edit queue, camera timing, threads, doc popups, styles) into a
+   playback controller (`index`, `go`, `resolved`, `framed`) and an edit
+   controller (`commit`, the queue, `patchStep`, ...) as `.svelte.ts` classes,
+   like `ThreadsUi`. The component only lays them out.
+4. **Do not style the canvas through its internals.** The highlight animation
+   CSS in `FlowWorkspace.svelte` targets `DiagramSceneView` markup with
+   attribute selectors (`path[stroke="var(--accent)"]`). Have the scene
+   expose a class (for example `diagram-edge--highlighted`) and style that;
+   the VRT must not change.
+5. **`commit()` returns its result.** It mutates `info.stepAfter` from inside
+   the edit closure to pass a result out. Return `{ flow, stepAfter }` from the
+   edit instead, so replaying the edit is safe.
+
+---
+
+# Task: Flows review, part 3: missing tests
+
+From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
+section "Tests missing"), as it stands after the diagnostics and the
+id-from-filename PRs. Red/green: each test must fail without the fix it
+covers where there is one. At least one commit per point.
+
+1. **A view renamed or deleted outside the app is reported.** Renaming a view
+   file in the Code editor, by import or through MCP `create_file` /
+   `edit_file` leaves steps pointing at nothing; E025 must report it on the
+   next compile. Needs the server to compile Flow files first (today
+   `is_project_source` leaves `flows/` out of the database and storage
+   compiles); add that, check what it does to Flow writes (an error must not
+   make the editor's save fail), then test it end to end (core, MCP, e2e).
+2. **Rename and delete agree on a connection's address.** One test feeds
+   `connection_paths` (rename) and `connection_ref` (delete) the same model,
+   with connections in a system, a component and a reused definition, and
+   asserts the same `scope/label`. After part 1 point 1 it tests the one method.
+3. **Visibility rules match the player.** `flow_validate`'s W027 and the TS
+   projection resolver implement the same rules twice. Run both over the drone
+   example (every view and step) and a seeded projected, hidden and delegation
+   case, and assert the same shown/hidden answer for each highlight.
+4. **View label collisions.** Two files under `views/` labeled alike overwrite
+   each other in `viewLayoutsOf`, and `threadThenHref` builds the Modeling link
+   from the label, which is wrong for a nested view. Add tests that pin down
+   the current behaviour, then decide with the owner whether steps should name
+   a view by path (this is a design question, not part of the test work).
+5. **A Flow description cannot load remote content.** Flow descriptions use
+   the same Markdown renderer as comments; a `![](https://…)` must render no
+   remote request (see the threads review, point 3). A Vitest case on
+   `renderMarkdown` and an e2e check on the player.
+
+---
+
 # Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a
