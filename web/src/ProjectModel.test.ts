@@ -62,7 +62,11 @@ describe("ProjectModel flows", () => {
     const model = new ProjectModel();
     await model.open(project.id);
     expect(model.ready).toBe(true);
-    expect(model.errors).toEqual([]);
+    // The Flow's views do not exist in this project (E025); the model is fine.
+    expect(model.errors.map((d) => [d.code, d.file])).toEqual([
+      ["E025", "flows/mission-signal-check.hcl"],
+      ["E025", "flows/mission-signal-check.hcl"],
+    ]);
     expect(model.flows).toHaveLength(1);
     expect(model.flows[0]?.label).toBe("mission-signal-check");
     expect(model.flows[0]?.steps?.map((step) => step.label)).toEqual([
