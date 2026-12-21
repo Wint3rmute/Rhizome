@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: list Flow files with syntax errors in the Flows sidebar
 - **flows**: name a Flow by its file and show its full_name as the title
 - **cli**: report Flow diagnostics for broken views, steps and highlights
 - **web**: make Cinematic mode an app-wide setting
