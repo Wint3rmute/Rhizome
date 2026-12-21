@@ -12,6 +12,7 @@ pub mod diff;
 pub mod empty_project;
 pub mod examples;
 pub mod flow_refs;
+pub mod flow_validate;
 pub mod model;
 pub mod mutation;
 pub mod parse;
@@ -141,6 +142,33 @@ pub fn project_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The Flow files (`flows/*.hcl`) directly under `root`, sorted.
+///
+/// Flows are not part of [`project_files`]: that walk feeds the model and
+/// view tools (the book embeds, the language server), which do not read
+/// Flows. The CLI adds these to the sources it compiles so that Flow
+/// diagnostics ([`flow_validate`]) reach `rhizome check`. A missing `flows/`
+/// directory is an empty list.
+#[must_use]
+pub fn flow_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("flows"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            !entry.file_name().to_string_lossy().starts_with('.')
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+        })
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.strip_prefix(root)
+                .is_ok_and(|relative| is_flow_source(&relative.to_string_lossy()))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
 /// Returns `true` when `filename` names a view/diagram source file.
 ///
 /// View files live under a `views/` directory. They are validated
@@ -231,8 +259,10 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 /// 2. Each view file (`views/*.hcl`) is parsed
 ///    and validated independently against the resolved model. View errors are
 ///    appended to the result but never clear the model, so one bad view file
-///    cannot hide the others or the model itself. Flow files (`flows/*.hcl`)
-///    are parsed separately through [`parse_flows`] and ignored here for now.
+///    cannot hide the others or the model itself.
+/// 3. Each Flow file (`flows/*.hcl`) is parsed and checked against the model
+///    and the saved views (see [`flow_validate`]), again without clearing the
+///    model. The Flows themselves are read through [`parse_flows`].
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
 ///
@@ -250,9 +280,13 @@ pub fn compile(sources: &[Source]) -> CompileResult {
     let (view_sources, rest): (Vec<&Source>, Vec<&Source>) = rest
         .into_iter()
         .partition(|source| is_view_source(&source.filename));
-    // Flow files are parsed through `parse_flows`; compiler diagnostics for
-    // them are a later slice (proposal 0008), so they do not enter the model
-    // phase yet.
+    // Flow files are checked after the views (phase 3); they never enter the
+    // model phase.
+    let flow_sources: Vec<&Source> = rest
+        .iter()
+        .copied()
+        .filter(|source| is_flow_source(&source.filename))
+        .collect();
     let model_sources: Vec<&Source> = rest
         .into_iter()
         .filter(|source| !is_flow_source(&source.filename))
@@ -270,9 +304,13 @@ pub fn compile(sources: &[Source]) -> CompileResult {
         return result;
     };
 
+    let mut views_by_label = std::collections::HashMap::new();
     for source in view_sources {
         match serialize::parse_views(&source.content) {
             Ok(views) => {
+                if let [view] = views.as_slice() {
+                    views_by_label.insert(view.label.clone(), view.clone());
+                }
                 result
                     .diagnostics
                     .extend(validate::validate_view(model, &views, &source.filename));
@@ -284,6 +322,15 @@ pub fn compile(sources: &[Source]) -> CompileResult {
                 message: format!("{}: {e}", source.filename),
             }),
         }
+    }
+
+    for source in flow_sources {
+        result.diagnostics.extend(flow_validate::validate_flow_file(
+            model,
+            &views_by_label,
+            &source.filename,
+            &source.content,
+        ));
     }
 
     result
@@ -841,7 +888,7 @@ system "sys2" {
     }
 
     #[test]
-    fn compile_ignores_flow_files_without_diagnostics() {
+    fn compile_checks_flow_files_without_touching_the_model() {
         let sources = vec![
             model_source(SINGLE_SYSTEM),
             Source {
@@ -855,23 +902,19 @@ system "sys2" {
             result.model.is_some(),
             "a flow file must not block the model"
         );
-        assert!(
-            result.diagnostics.iter().all(|d| !d.is_error()),
-            "flow files must not produce model errors: {:?}",
-            codes(&result)
-        );
-        assert!(
-            result.diagnostics.iter().all(|d| {
-                d.code != DiagnosticCode::W015
-                    && !d.message.contains("flows/")
-                    && !d
-                        .file
-                        .as_ref()
-                        .is_some_and(|file| file.to_string_lossy().contains("flows"))
-            }),
-            "flow files must not produce model diagnostics yet: {:?}",
-            result.diagnostics
-        );
+        // The step opens a view that does not exist, and has no text.
+        let mut flow_codes: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .filter(|d| {
+                d.file
+                    .as_ref()
+                    .is_some_and(|file| file.starts_with("flows"))
+            })
+            .map(|d| d.code.code)
+            .collect();
+        flow_codes.sort_unstable();
+        assert_eq!(flow_codes, ["E025", "W026"], "{:?}", result.diagnostics);
         let canonical = canonical_model_text(&sources).expect("model compiles");
         assert!(canonical.contains("system \"s\""), "{canonical}");
     }
