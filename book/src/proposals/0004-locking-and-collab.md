@@ -55,13 +55,19 @@ Unlock button while holding the lock.
 | Knob | Value | Where |
 | ---- | ----- | ----- |
 | Lease length | 15 s | server (`LockManager::LEASE_DURATION`) |
-| Heartbeat interval | 10 s | web (`LOCK_HEARTBEAT_MS`) |
-| Poll interval | 4 s, backing off to 30 s while the server is unreachable | web (`LOCK_POLL_MS`, `LOCK_POLL_MAX_MS`) |
+| Lease renewal | every 5 s while the holder's live socket is open | server (`live_api::LEASE_RENEWAL`) |
+| Reconnect | 1 s, doubling to 30 s while the server is unreachable | web (`LIVE_RECONNECT_MS`, `LIVE_RECONNECT_MAX_MS`) |
 | Idle release | 60 s without edits | server (`LockManager::IDLE_TIMEOUT`) |
 
-Heartbeats renew the lease but never the idle timer, so an abandoned-yet-open
-tab still lets go after a minute without edits. Polls are plain `setTimeout`
-chains (no push channel yet — see Alternatives). Two tabs under one username
+*Updated by Live sync 2 and 5:* watchers no longer poll and holders no
+longer send heartbeats. Each tab keeps one WebSocket (`GET /api/live`) that
+pushes saves and lock changes, and while it is open the server renews the
+lease of every lock that tab holds. When the socket closes, the 15 s lease
+is the grace period: a reconnect within it keeps the lock, a closed tab
+frees the project when it lapses. Renewals never reset the idle timer, so an
+abandoned-yet-open tab still lets go after a minute without edits. The
+closing tab's `release` goodbye is gone; the Unlock button still calls
+`POST …/release`. Two tabs under one username
 share a holder string on purpose: the PoC cannot tell tabs apart, and
 self-lockout would be worse than sharing. A `user#tabId` suffix can be
 adopted later without changing the protocol.

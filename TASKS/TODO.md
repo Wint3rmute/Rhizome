@@ -164,28 +164,6 @@ polished workflow.
 
 ---
 
-# Task: Live sync 5: the lock lease follows the socket
-
-Needs Live sync 2.
-
-1. While the holder tab's socket is open, the server renews its lease. When
-   the socket closes, the normal 15 s lease is the grace period for a network
-   blip, and a reconnect within it keeps the lock. The 60 s idle release
-   (`IDLE_TIMEOUT`) does not change: only edits reset it.
-2. Remove `POST …/heartbeat` and the client's heartbeat timer
-   (`LOCK_HEARTBEAT_MS`).
-3. Remove `POST …/release` and the `keepalive` goodbye on `pagehide`: the
-   socket closing on page unload does the same. The Unlock button needs an
-   explicit release, so keep one as a socket message (or keep the REST route
-   only for it, whichever is less code).
-4. Update proposal 0004's timings table and `SPEC/` where they describe
-   heartbeats and polling.
-
-**Done when:** a closed tab frees the project within the lease, a 5 s network
-drop keeps it, and `just test`, `just lint` and `just build` pass.
-
----
-
 # Task: Live sync 6: folder mode notices outside edits
 
 Needs Live sync 1. In folder mode the data folder can change under the server

@@ -473,15 +473,15 @@ popover: the state and since when, the projects followed, the last update,
 the reconnect attempt and next try, a "Reconnect now" button, the requests in
 flight and the last failed one (`NetStatus.svelte`, `liveStatus.ts`). Each save is checked
 against the version the page read or last saved (`base_revision`), so a
-save over a change the page has not reloaded yet is refused. The holder
-renews its 15 s lease with a heartbeat
-every 10 seconds, and a minute without edits frees the project even while
-heartbeats arrive. A page whose project is held by someone else goes
+save over a change the page has not reloaded yet is refused. While the
+holder's socket is open the server renews its 15 s lease (the tab sends no
+heartbeats); a socket that drops and reconnects within the lease keeps the
+lock, and a minute without edits frees the project anyway. A page whose project is held by someone else goes
 read-only — editors refuse input, creation buttons hide or disable, and a
 refused write reloads and names the holder in a toast. A lock badge (🔒 +
 holder, with a display-name rename) sits in the navbar and in the status bar.
-A closing tab says goodbye with a best-effort `POST .../release`; the lease
-lapsing covers the rest. On the Modeling canvas the freeze is total while
+A closing tab's socket closes with it, and its lease lapses within 15 s; the
+Unlock button frees the project at once with `POST .../release`. On the Modeling canvas the freeze is total while
 held elsewhere: node/annotation drags, resizes, port and connection
 gestures, mutating shortcuts, and mutating context-menu rows never start
 (the canvas shows `not-allowed`), while selection, panning, zooming, and

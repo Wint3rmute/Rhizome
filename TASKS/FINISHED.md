@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 5: the lock lease follows the socket
+
+- **Server:** while a tab's live socket is open, it renews every 5 s the lease of each lock that tab holds on a project it follows (`live_api::LEASE_RENEWAL`), through `Store::heartbeat`, so a tab whose role dropped below Editor still loses the lock. The renewal keeps the holder as the lock has it, because a WebSocket cannot carry the tab's display name. Once the socket closes the 15 s lease is the grace period: a reconnect within it keeps the lock. The 60 s idle release is unchanged.
+- **Removed:** `POST …/heartbeat` (route, handler, tests, the session exemption), the client's heartbeat timer (`LOCK_HEARTBEAT_MS`) and the `keepalive` release on `pagehide`. `POST …/release` stays as a REST route for the Unlock button only, which was less code than a new socket message.
+- **Docs:** proposal 0004's timings table, `SPEC/cli.md` and `SPEC/frontend.md`.
+- **Tests:** a socket test where an open socket keeps its tab's lease (and not another tab's, nor the holder's name), and a closed one stops renewing it; the `projectLock` unit test now checks that a holding tab sends no requests at all.
+
+---
+
 ## Task — Live sync 4: comments, activity and the inbox
 
 - **`cursors {project, threads, activity}`** replaces the two notices the task sketched (`threads` and `activity`): one message carries both cursors, as `state` already does. `LiveStore` reads the cursors after every write that can record an event (saves, file tools, thread and comment changes, deleted feed entries, baselines, embed links), and the hub announces them only when they moved. Thread pins and the Threads page follow `threadsCursor` as before; the Overview's activity feed now reloads on `activityCursor`.

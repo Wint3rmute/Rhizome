@@ -259,7 +259,7 @@
         .then(() => {
           // The lock badge only refreshes on poll: re-read now so holding
           // the project shows promptly instead of up to one poll late.
-          // Skipped while already holding (heartbeats renew the lease).
+          // Skipped while already holding (the live socket renews the lease).
           if (!projectLock.holding) void projectLock.refresh();
         })
         .catch((error: unknown) => {

@@ -85,10 +85,9 @@
   });
 
   // A full document unload (reload, closed tab) never runs that teardown:
-  // give the server a best-effort goodbye so the lock frees at once instead
-  // of waiting out the lease, then close the live connection.
+  // close the live connection. The server renews this tab's lease only
+  // while it is open, so a held lock lapses with the lease.
   function handlePageHide(): void {
-    void projectLock.release();
     projectLock.stop();
     projectLock.shutDown();
   }

@@ -89,7 +89,7 @@ account is deactivated.
 - *Guests.* A visitor's first change (an edit, a new project, a token) makes
   a guest account (`guest-` plus 8 hex digits, named after the display name
   the tab sent) and signs the browser in as it, so a fresh instance works with
-  no configuration. Lock heartbeats and releases never make one.
+  no configuration. Lock releases never make one.
 - *Namespaces.* An account's username (`handle` in the API) is its namespace: projects are created at
   `<username>/<slug>`, or in a group the account owns; creating one anywhere
   else is refused with 403. Handles are 1 to 39 lowercase letters and digits
@@ -356,13 +356,13 @@ The server exposes the routes below. The project routes that take a body
   `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409
-  naming the holder; Viewers are refused with 403. A heartbeat from a tab
-  whose role dropped below Editor frees the lock.
-- `POST /api/projects/{namespace}/{slug}/heartbeat` — renew the lease without
-  touching the idle timer. Not held by this tab, the client must re-acquire
-  (409).
+  naming the holder; Viewers are refused with 403. The lease (15 s) is
+  renewed every 5 s while the holding tab's live socket (`GET /api/live`)
+  is open, without touching the idle timer; a renewal for a tab whose role
+  dropped below Editor frees the lock. Once the socket closes the lease
+  lapses on its own, and a reconnect within it keeps the lock.
 - `POST /api/projects/{namespace}/{slug}/release` — free the project when the
-  calling tab holds it (a closing tab's goodbye). Anyone else's live lock is
+  calling tab holds it (the Unlock button). Anyone else's live lock is
   left alone (409); releasing a free project is a no-op (204).
 - `GET /api/trash` — the projects in the trash the caller owns, most recently
   deleted first,
