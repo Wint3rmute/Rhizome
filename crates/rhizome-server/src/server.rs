@@ -168,10 +168,6 @@ pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) 
         )
         .route("/api/projects/{namespace}/{slug}/lock", post(acquire_lock))
         .route(
-            "/api/projects/{namespace}/{slug}/heartbeat",
-            post(heartbeat_lock),
-        )
-        .route(
             "/api/projects/{namespace}/{slug}/release",
             post(release_lock),
         )
@@ -1265,7 +1261,7 @@ pub(crate) async fn project_state_fields(
     Ok(body)
 }
 
-/// The answer to a lock or heartbeat request: the lock and the version when
+/// The answer to a lock request: the lock and the version when
 /// the caller holds the project, 409 naming the holder otherwise, 403 when
 /// the caller may view the project but not edit it.
 fn lock_outcome_response(
@@ -1307,34 +1303,6 @@ async fn acquire_lock(
 ) -> Response {
     let address = address_of(path);
     match state.store.acquire_lock(&address, &caller.holder()).await {
-        Ok(outcome) => lock_outcome_response(&address, Some(&caller), outcome),
-        Err(err) => project_error_response(&err),
-    }
-}
-
-/// Handles `POST /api/projects/{namespace}/{slug}/heartbeat`: renews the
-/// lease for the holding tab without touching the idle timer. Not held by
-/// this tab, the client must re-acquire through the lock endpoint (409).
-async fn heartbeat_lock(
-    State(state): State<AppState>,
-    Path(path): Path<(String, String)>,
-    caller: Option<Extension<Caller>>,
-) -> Response {
-    let address = address_of(path);
-    let Some(Extension(caller)) = caller else {
-        // Without a session nothing can be held.
-        return match state.store.project(&address, None).await {
-            Ok(_) => lock_outcome_response(
-                &address,
-                None,
-                LockOutcome::Refused {
-                    holder: state.store.lock_info(&address).map(|info| info.holder),
-                },
-            ),
-            Err(err) => project_error_response(&err),
-        };
-    };
-    match state.store.heartbeat(&address, &caller.holder()).await {
         Ok(outcome) => lock_outcome_response(&address, Some(&caller), outcome),
         Err(err) => project_error_response(&err),
     }
@@ -3476,9 +3444,9 @@ mod tests {
             json!({ "user": null, "displayName": "alice" })
         );
         let response = alice
-            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .send("POST", "/api/projects/local/drone/release", None)
             .await;
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert!(response.headers().get(header::SET_COOKIE).is_none());
     }
 
@@ -3689,7 +3657,7 @@ mod tests {
 
         tab.name = "Alice Liddell".to_owned();
         let response = tab
-            .send("POST", "/api/projects/local/drone/heartbeat", None)
+            .send("POST", "/api/projects/local/drone/lock", None)
             .await;
         assert_eq!(response.status(), StatusCode::OK);
         let renewed = body_json(response).await;
@@ -4066,38 +4034,6 @@ mod tests {
             .send("POST", "/api/projects/local/ghost/lock", None)
             .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn heartbeat_renews_for_the_holder_and_refuses_strangers() {
-        let tmp = data_dir_with_drone();
-        let app = app_at(&tmp);
-        let mut alice = Tab::new(&app, "alice");
-
-        // Nobody holds it yet: the heartbeat has nothing to renew.
-        let response = alice
-            .send("POST", "/api/projects/local/drone/heartbeat", None)
-            .await;
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert_eq!(body_json(response).await["lockedBy"], json!(null));
-
-        let response = alice
-            .send("POST", "/api/projects/local/drone/lock", None)
-            .await;
-        assert_eq!(response.status(), StatusCode::OK);
-
-        let response = alice
-            .send("POST", "/api/projects/local/drone/heartbeat", None)
-            .await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
-
-        let mut bob = Tab::new(&app, "bob");
-        let response = bob
-            .send("POST", "/api/projects/local/drone/heartbeat", None)
-            .await;
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert_eq!(body_json(response).await["lockedBy"], json!("alice"));
     }
 
     #[tokio::test]

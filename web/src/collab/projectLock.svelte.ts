@@ -22,9 +22,10 @@
 // count (`unread`), for the navbar's bell, which keeps the socket open
 // through `watchInbox` also when no project is open.
 //
-// While this tab holds the lock it still renews the lease with heartbeats
-// (the server frees abandoned locks on its own, so a closed tab needs no
-// goodbye).
+// While this tab holds the lock, the server renews its lease for as long
+// as the socket is open: the tab sends no heartbeats. A closed tab's socket
+// closes with it and the lease lapses on its own; a socket that drops and
+// reconnects within the lease keeps the lock.
 //
 // The holder is this browser's session plus this tab (proposal 0007), not
 // a name: every request carries the tab id and the display name
@@ -37,9 +38,6 @@ import { toastState } from "../ToastState.svelte";
 import { projectPin } from "../history/pin.svelte";
 import { liveUrl } from "./liveUrl";
 import { liveStatus, type LiveStatusTracker } from "../liveStatus";
-
-/** How often the holder renews its lease (must stay under the 15s lease). */
-export const LOCK_HEARTBEAT_MS = 10_000;
 
 /** The first reconnect waits about this long; each failure doubles it. */
 export const LIVE_RECONNECT_MS = 1_000;
@@ -185,7 +183,6 @@ export class ProjectLock {
   private fetchImpl: LockFetch = globalThis.fetch;
   private identity: () => Record<string, string> = identityHeaders;
   private connect: LiveConnect = browserSocket;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private socket: LiveSocket | null = null;
   /** The server URL the socket is open to. */
   private socketServer: string | null = null;
@@ -240,10 +237,6 @@ export class ProjectLock {
       this.closeSocket();
       this.open();
     }
-    this.heartbeatTimer = setInterval(
-      () => void this.maybeHeartbeat(),
-      LOCK_HEARTBEAT_MS,
-    );
   }
 
   /**
@@ -251,8 +244,6 @@ export class ProjectLock {
    * a moment, so the next project opened reuses it.
    */
   stop(): void {
-    if (this.heartbeatTimer !== null) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
     if (this.projectId !== null && this.status === "open") {
       this.post({ type: "unsubscribe", project: this.projectId });
       this.live.following([]);
@@ -645,54 +636,23 @@ export class ProjectLock {
   // ── The lock ────────────────────────────────────────────────────────────
 
   /**
-   * Best-effort goodbye for tab close: frees the project when this tab
-   * holds it, so the address is reusable at once instead of waiting out the
-   * lease. Fire-and-forget with `keepalive` — the lease lapses on its own if
-   * the request never lands.
+   * Frees the project when this tab holds it (the Unlock button), then
+   * re-reads the state so the badge flips at once. Anyone else's live lock
+   * is left alone by the server (409); the refresh then keeps showing their
+   * hold. A closed tab needs none of this: its lease lapses on its own.
    */
-  async release(): Promise<void> {
+  async unlock(): Promise<void> {
     const { projectId, serverUrl } = this;
     if (projectId === null || serverUrl === null) return;
     try {
       await this.fetchImpl(this.url(serverUrl, projectId, "release"), {
         method: "POST",
         headers: this.identity(),
-        keepalive: true,
       });
     } catch {
-      // Best effort: the lease lapses without it.
+      // The lease lapses without it.
     }
-  }
-
-  /**
-   * Frees the project when this client holds it, then re-reads the state so
-   * the badge flips at once. Anyone else's live lock is left alone by the
-   * server (409); the refresh then keeps showing their hold.
-   */
-  async unlock(): Promise<void> {
-    await this.release();
     await this.refresh();
-  }
-
-  /** Renews the lease while this tab holds it. Never throws. */
-  private async maybeHeartbeat(): Promise<void> {
-    const { projectId, serverUrl } = this;
-    if (projectId === null || serverUrl === null) return;
-    if (!this.holding) return;
-    let response: Response;
-    try {
-      response = await this.fetchImpl(
-        this.url(serverUrl, projectId, "heartbeat"),
-        { method: "POST", headers: this.identity() },
-      );
-    } catch {
-      return;
-    }
-    if (this.projectId !== projectId) return;
-    if (response.status === 409) {
-      // Lost it (or it lapsed): re-read so the badge flips promptly.
-      await this.refresh();
-    }
   }
 }
 

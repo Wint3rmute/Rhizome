@@ -36,6 +36,14 @@
 //!   `deleted`.
 //! * `error {message}` for a message it did not understand.
 //!
+//! While a socket is open, the server renews the lease of every lock its
+//! tab holds on a followed project, so the tab sends no heartbeats. Once the
+//! socket closes, the lease ([`LEASE_DURATION`]) runs out on its own: a tab
+//! that reconnects within it keeps the lock, a closed one frees the project.
+//! Only edits reset the idle release.
+//!
+//! [`LEASE_DURATION`]: crate::locks::LEASE_DURATION
+//!
 //! The upgrade goes through the session layer like every read, so the
 //! cookie says who is asking. A WebSocket cannot carry the CSRF header
 //! either, so an upgrade from a page on another origin is refused
@@ -71,6 +79,14 @@ const PING_INTERVAL: Duration = Duration::from_secs(25);
 /// A socket that sends nothing for this long, not even the pong browsers
 /// answer pings with, is closed as dead.
 const IDLE_LIMIT: Duration = Duration::from_secs(60);
+
+/// How often an open socket renews its tab's leases, well inside
+/// [`LEASE_DURATION`](crate::locks::LEASE_DURATION).
+#[cfg(not(test))]
+const LEASE_RENEWAL: Duration = Duration::from_secs(5);
+/// Tests wait for renewals in real time.
+#[cfg(test)]
+const LEASE_RENEWAL: Duration = Duration::from_millis(100);
 
 /// The largest message a tab may send. Its messages are a few short fields.
 const MAX_MESSAGE_BYTES: usize = 4 * 1024;
@@ -248,6 +264,8 @@ impl Connection {
         // The first ping goes out one interval from now, not at once.
         ping.reset();
         let mut heard = Instant::now();
+        let mut renewal = tokio::time::interval(LEASE_RENEWAL);
+        renewal.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 message = socket.recv() => {
@@ -268,6 +286,7 @@ impl Connection {
                 Ok(()) = inbox_signal.changed(), if self.unread.is_some() => {
                     self.send_unread(socket).await?;
                 }
+                _ = renewal.tick() => self.renew_leases().await,
                 _ = ping.tick() => {
                     if heard.elapsed() > IDLE_LIMIT {
                         return Err(Closed);
@@ -282,6 +301,29 @@ impl Connection {
                     let _ = socket.send(Message::Close(Some(frame))).await;
                     return Ok(());
                 }
+            }
+        }
+    }
+
+    /// Renews the lease of every lock this tab holds on a project it
+    /// follows. The renewal keeps the lock's holder as the lock has it: the
+    /// socket cannot carry the tab's display name, so its own would replace
+    /// the name others see.
+    async fn renew_leases(&self) {
+        let Some(caller) = self.caller.as_ref().filter(|caller| caller.tab.is_some()) else {
+            return;
+        };
+        let mine = caller.holder().id;
+        let store = &self.state.store;
+        for project in self.subscriptions.keys() {
+            let Some(lock) = store.lock_info(project) else {
+                continue;
+            };
+            if lock.holder.id != mine {
+                continue;
+            }
+            if let Err(err) = store.heartbeat(project, &lock.holder).await {
+                tracing::warn!(%project, %err, "cannot renew a lease for a live socket");
             }
         }
     }
@@ -557,16 +599,22 @@ mod tests {
     struct Server {
         app: Router,
         hub: Hub,
+        store: Arc<dyn crate::store::Store>,
         port: u16,
     }
 
     impl Server {
         async fn start(store: Arc<dyn crate::store::Store>) -> Self {
-            let (app, hub) = live_app(store, None);
+            let (app, hub) = live_app(Arc::clone(&store), None);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(axum::serve(listener, app.clone()).into_future());
-            Self { app, hub, port }
+            Self {
+                app,
+                hub,
+                store,
+                port,
+            }
         }
 
         /// Folder mode over a data dir holding `drone`.
@@ -966,6 +1014,46 @@ mod tests {
         bob.send("PATCH", "/api/me/notifications", Some(json!({})))
             .await;
         socket.quiet().await;
+    }
+
+    #[tokio::test]
+    async fn an_open_socket_keeps_its_tabs_lease_and_a_closed_one_lets_it_lapse() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::folder(&tmp).await;
+        let drone = ProjectAddress::local("drone");
+        let mut alice = Tab::new(&server, "alice");
+        let (status, _) = alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        // The lock keeps an `Instant`; its wall-clock reading wobbles by
+        // microseconds, so "unchanged" means within a few milliseconds.
+        let expiry = || server.store.lock_info(&drone).unwrap().expires_at;
+        let same = |a: std::time::SystemTime, b: std::time::SystemTime| {
+            let gap = a.duration_since(b).unwrap_or_else(|err| err.duration());
+            gap < Duration::from_millis(20)
+        };
+        let taken = expiry();
+
+        // Bob follows too, but renews only what his tab holds: nothing.
+        let mut watcher = Tab::new(&server, "bob").open(&server).await;
+        watcher.follow("local/drone").await;
+        tokio::time::sleep(LEASE_RENEWAL * 3).await;
+        assert!(same(expiry(), taken));
+
+        let mut socket = alice.open(&server).await;
+        socket.follow("local/drone").await;
+        tokio::time::sleep(LEASE_RENEWAL * 3).await;
+        let renewed = expiry();
+        assert!(renewed > taken + LEASE_RENEWAL * 2);
+        // The socket names no one: the lock keeps the name the tab gave.
+        assert_eq!(server.store.lock_info(&drone).unwrap().holder.name, "alice");
+
+        socket.stream.close(None).await.unwrap();
+        tokio::time::sleep(LEASE_RENEWAL * 3).await;
+        let last = expiry();
+        tokio::time::sleep(LEASE_RENEWAL * 3).await;
+        assert!(same(expiry(), last));
     }
 
     #[tokio::test]

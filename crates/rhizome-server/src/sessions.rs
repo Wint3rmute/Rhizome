@@ -5,7 +5,7 @@
 //! the `rhizome_session` cookie. Each tab adds its own id in
 //! [`TAB_HEADER`](crate::sessions::TAB_HEADER), so the lock holder is the
 //! session plus the tab ([`Caller::holder`](crate::sessions::Caller::holder)).
-//! Letting go of a lock (`…/heartbeat`, `…/release`) never creates one.
+//! Letting go of a lock (`…/release`) never creates one.
 //!
 //! The two server modes keep sessions differently
 //! ([`Sessions`](crate::sessions::Sessions)):
@@ -429,8 +429,7 @@ fn is_read(method: &Method) -> bool {
 /// database mode a guest account). Letting go of a lock needs none, and the
 /// sign-in routes make their own.
 fn creates_identity(path: &str) -> bool {
-    !(path.ends_with("/heartbeat")
-        || path.ends_with("/release")
+    !(path.ends_with("/release")
         || path.starts_with("/api/auth/")
         || path.starts_with("/api/admin/")
         || path == "/api/setup")

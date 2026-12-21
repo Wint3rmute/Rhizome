@@ -1,5 +1,5 @@
 // Protocol tests for the live project state: the socket's notices, its
-// reconnects, heartbeat renewal and loss — all against a fake server, no
+// reconnects, the lock and its loss — all against a fake server, no
 // network.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,7 +9,6 @@ import {
   LIVE_IDLE_CLOSE_MS,
   LIVE_RECONNECT_MAX_MS,
   LIVE_RECONNECT_MS,
-  LOCK_HEARTBEAT_MS,
   type LiveSocket,
   ProjectLock,
 } from "./projectLock.svelte";
@@ -112,11 +111,6 @@ function makeFakeServer() {
       calls.push({ method: init?.method ?? "GET", url, tab });
       const heldElsewhere =
         project.holderTab !== null && project.holderTab !== tab;
-      if (url.endsWith("/heartbeat")) {
-        return Promise.resolve(
-          new Response(null, { status: heldElsewhere ? 409 : 200 }),
-        );
-      }
       if (url.endsWith("/release")) {
         if (heldElsewhere) {
           return Promise.resolve(new Response(null, { status: 409 }));
@@ -732,46 +726,15 @@ describe("ProjectLock", () => {
     expect(followVersion("v1", "v2", idle)).toBe("reload");
   });
 
-  it("heartbeats while holding and stops once someone else holds it", async () => {
+  it("sends no heartbeats while holding: the socket keeps the lease", async () => {
     const server = makeFakeServer();
     server.project.holderTab = MY_TAB;
     server.project.lockedBy = "alice";
     const lock = follow(server);
     await settle();
     expect(lock.holding).toBe(true);
-
-    const heartbeats = () =>
-      server.calls.filter((c) => c.url.endsWith("/heartbeat"));
-    await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
-    expect(heartbeats()).toEqual([
-      {
-        method: "POST",
-        url: "http://server/api/projects/local/drone/heartbeat",
-        tab: MY_TAB,
-      },
-    ]);
-
-    server.hold("tab-b", "bob");
-    await settle();
-    expect(lock.readonly).toBe(true);
-    await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS * 2);
-    expect(heartbeats()).toHaveLength(1);
-    lock.stop();
-    lock.shutDown();
-  });
-
-  it("re-reads the state when a heartbeat finds the lock gone", async () => {
-    const server = makeFakeServer();
-    server.project.holderTab = MY_TAB;
-    server.project.lockedBy = "alice";
-    const lock = follow(server);
-    await settle();
-    // Lost without a notice reaching this tab.
-    server.project.holderTab = "tab-b";
-    server.project.lockedBy = "bob";
-    await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
-    expect(lock.lockedBy).toBe("bob");
-    expect(lock.readonly).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.calls).toEqual([]);
     lock.stop();
     lock.shutDown();
   });

@@ -44,6 +44,17 @@ async function otherPerson(browser: Browser, baseURL: string): Promise<Page> {
   return context.newPage();
 }
 
+/**
+ * Frees the lock `page` holds with the badge's Unlock button. A tab that
+ * merely leaves keeps it until its lease lapses (15 s).
+ */
+async function letGo(page: Page): Promise<void> {
+  const badge = page.getByTestId("lock-badge").first();
+  await badge.getByRole("button", { name: /^Locked by / }).click();
+  await badge.getByRole("button", { name: "Unlock" }).click();
+  await expect(badge.getByRole("button", { name: "Not locked" })).toBeVisible();
+}
+
 test("a private project opens only to its members and admins, and follows a rename", async ({
   page,
   browser,
@@ -52,6 +63,8 @@ test("a private project opens only to its members and admins, and follows a rena
 }) => {
   await signIn(page, rhizome, "ada", "Ada Lovelace");
   expect(await createNewProject(page, "Drone")).toBe("ada/drone");
+  // Her tab would keep the lock while open: she lets go for Grace.
+  await letGo(page);
 
   // Ada makes it private from its sharing settings.
   await page.goto("/projects/ada/drone/settings");
@@ -194,6 +207,8 @@ test("an admin has owner options on another user's private project", async ({
   await signIn(grace, rhizome, "grace", "Grace Hopper");
   const id = await createNewProject(grace, "Drone");
   expect(id).toBe("grace/drone");
+  // Leaving would only let the lock lapse with its lease: unlock instead.
+  await letGo(grace);
   await grace.goto(`/projects/${id}/settings`);
   const visibilitySaved = grace.waitForResponse(
     (response) =>
