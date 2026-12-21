@@ -1005,7 +1005,7 @@
   // The `fs` handle, the path, the detached snapshot and the system name are
   // captured per call, so the write that finally lands carries the newest
   // layout and targets the view that was open when the burst started.
-  const LAYOUT_WRITE_DEBOUNCE_MS = 500;
+  const LAYOUT_WRITE_DEBOUNCE_MS = 100;
   const scheduleLayoutWrite = createDebounced(
     (
       file: ProjectFs,
