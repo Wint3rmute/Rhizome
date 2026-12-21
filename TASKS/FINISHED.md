@@ -10,6 +10,15 @@ Behaviour unchanged; what was repeated is grouped.
 
 - **Server:** `load_threads` is the one ThreadRow query (all threads, or one by id), `thread_in` the "find, else `no_thread`" lookup, and `commit_change` the one place a mutation records its event, notifies and commits, so none can forget either. `Anchor::columns` / `Anchor::from_columns` (with `AnchorColumns`) replace the hand-flattened anchor columns in `start_thread`, `set_anchor`, `ThreadRow` and `AnchorRow`. `threads_api.rs` uses one body extractor (`ApiJson`) and one path extractor (`ProjectPath`). The database `thread_cursors` no longer returns an `Option`. `recipients` reads everyone's access once (`Accounts::access_contexts`, which `access_context` now uses too) instead of a query set per recipient.
 - **Web:** one `nodeKey` and one `viewLabelOf` (in `threads.ts`), tested against the same cases as their Rust twins. The first comment of a thread is always written in the `NewThread` dialog (the form in `ThreadsPanel` and its story are gone). `attemptResolve` is the shared resolve/reopen with one error rule. A project has one store: `ThreadsUi.store`, passed to the pins, the dialog and the panel; `ProjectThreadsPage` takes a `store` instead of building its own.
+---
+
+## Task — Debug flakiness of "modeling keeps the open view in the URL path"
+
+- **Cause:** found by running the test 60 times on 20 workers on 4 cores. The bare `/modeling` page marked itself "handled" even when the view list was still empty (the first view of a new project had not landed in it yet), picked no view, and never ran again once the list filled. The canvas worked but the URL stayed `/modeling` instead of `/modeling/main.hcl`.
+- **Fix (`ModelingPage.svelte`):** when the fallback opens nothing, the bare page is not marked handled, so the effect runs again when the list changes.
+- **Result:** the stuck URL happened in 1 of 60 and 4 of 60 runs before the fix (two runs) and in 0 of 60 after it. Other timeouts remain at that overload (5x), all in page loads and unrelated to the URL. No CI log in the last 100 runs held a failure of this test, so the CI flake is matched to this cause by symptom only.
+
+---
 
 ## Task — 0008.6 Flow editor
 

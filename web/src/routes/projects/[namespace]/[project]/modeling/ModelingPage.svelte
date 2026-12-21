@@ -880,17 +880,21 @@
     // page itself unmounts on every navigation away, so in-memory state cannot
     // carry this); else keep whatever is open, else the first view — and state
     // it in the URL, so the address bar keeps naming the canvas.
-    selectView(
-      resolveViewToOpen({
-        requested: "",
-        remembered: readLastView(projectId),
-        open: selectedDiagramPath,
-        first: firstDiagramPath(),
-        exists: (viewPath) =>
-          diagramEntries.some((e) => e.isFile() && e.path === viewPath),
-      }),
-      true,
-    );
+    const fallback = resolveViewToOpen({
+      requested: "",
+      remembered: readLastView(projectId),
+      open: selectedDiagramPath,
+      first: firstDiagramPath(),
+      exists: (viewPath) =>
+        diagramEntries.some((e) => e.isFile() && e.path === viewPath),
+    });
+    // The list can still be empty here (a brand-new project's seeded view has
+    // not landed in it yet, or a slower refresh overwrote it): nothing was
+    // opened, so the bare page has not really been settled. Forget it, and
+    // this effect — which has just read the list — runs again when it fills,
+    // instead of leaving the URL bare for good.
+    if (fallback === null) lastHandledView = null;
+    selectView(fallback, true);
   });
 
   // (Re)loads the diagram file list once per project, when the project

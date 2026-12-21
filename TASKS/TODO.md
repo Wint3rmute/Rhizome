@@ -24,14 +24,6 @@ locate code which is duplicated and could be grouped together. Search for
 security flaws or other logical inconsistencies.
 
 
-# Task: Debug flakiness of "modeling keeps the open view in the URL path"
-
-This test has been marked as flaky in CICD:
-
-> e2e/view-url-paths.spec.ts:30:1 › modeling keeps the open view in the URL path
-
-Investigate, make it not flaky.
-
 # Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a
