@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: reply to a comment thread straight from its popup on the diagram
 - **server**: show edits made on disk in folder mode without a reload
 - **server**: keep your project lock through a reload or a short network drop
 - **web**: show new comments, activity and notifications at once
