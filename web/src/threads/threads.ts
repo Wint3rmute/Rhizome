@@ -262,6 +262,39 @@ export function threadTitle(thread: Thread): string {
   return plain.length > 80 ? `${plain.slice(0, 79)}…` : plain;
 }
 
+/**
+ * A node's key as anchors store it: view files may prefix it with `/`, the
+ * server's own `node_key` strips it the same way.
+ */
+export function nodeKey(key: string): string {
+  return key.replace(/^\/+/, "");
+}
+
+/**
+ * The view label a view file's path (under `views/` or not) stands for: its
+ * name without folders and `.hcl`, as the server keys threads and links.
+ */
+export function viewLabelOf(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return name.endsWith(".hcl") ? name.slice(0, -".hcl".length) : name;
+}
+
+/**
+ * Applies `resolved` to a thread with `apply`; answers why it failed, or
+ * null when it worked. Shared by every place that resolves or reopens.
+ */
+export async function attemptResolve(
+  resolved: boolean,
+  apply: (resolved: boolean) => Promise<unknown>,
+): Promise<string | null> {
+  try {
+    await apply(resolved);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Could not update thread.";
+  }
+}
+
 /** A box as the diagram scene draws it. */
 export interface PinBox {
   x: number;
@@ -282,7 +315,7 @@ export function pinPoint(
 ): { x: number; y: number } {
   const anchor = thread.anchor;
   if (!thread.outdated && anchor.kind === "node") {
-    const box = nodes.get(anchor.node.replace(/^\//, ""));
+    const box = nodes.get(nodeKey(anchor.node));
     if (box) {
       return {
         x: box.x + anchor.fx * box.width,
@@ -316,7 +349,7 @@ export function anchorAt(
       size > 0 ? round(Math.min(1, Math.max(0, value / size))) : 0.5;
     return {
       kind: "node",
-      node: hit.key.replace(/^\//, ""),
+      node: nodeKey(hit.key),
       fx: fraction(at.x - box.x, box.width),
       fy: fraction(at.y - box.y, box.height),
       x: round(at.x),

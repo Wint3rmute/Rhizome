@@ -7,8 +7,13 @@
   import { when } from "../../account/activityText";
   import { builtin } from "../../iconHelper";
   import { toastState } from "../../ToastState.svelte";
-  import { threadTitle, type Anchor, type Thread } from "../../threads/threads";
-  import { projectThreads } from "../../threads/projectThreads.svelte";
+  import {
+    attemptResolve,
+    threadTitle,
+    type Anchor,
+    type Thread,
+  } from "../../threads/threads";
+  import type { ProjectThreads } from "../../threads/projectThreads.svelte";
   import Icon from "../Icon.svelte";
   import { HOVER_REST_MS } from "../hoverRest";
   import CommentBody from "./CommentBody.svelte";
@@ -17,6 +22,7 @@
   const id = $props.id();
   let {
     thread,
+    store,
     point,
     onDrop,
     showResolved,
@@ -29,6 +35,7 @@
     onManage,
   }: {
     thread: Thread;
+    store: ProjectThreads;
     point: Point;
     onDrop: ((at: Point) => Anchor) | undefined;
     showResolved: boolean;
@@ -47,16 +54,11 @@
 
   async function toggleResolved() {
     busy = true;
-    failure = null;
-    try {
-      await projectThreads.resolve(thread.id, !resolved);
-      onDismiss();
-    } catch (error) {
-      failure =
-        error instanceof Error ? error.message : "Could not update thread.";
-    } finally {
-      busy = false;
-    }
+    failure = await attemptResolve(!resolved, (next) =>
+      store.resolve(thread.id, next),
+    );
+    busy = false;
+    if (failure === null) onDismiss();
   }
 
   const radius = $derived(getThreadIconSize() / 2);
@@ -254,7 +256,7 @@
         return;
       }
       saving = true;
-      void projectThreads
+      void store
         .move(thread.id, onDrop(moving))
         .catch((error: unknown) => {
           toastState.show(

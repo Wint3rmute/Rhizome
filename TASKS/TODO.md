@@ -16,53 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Remove duplication in the threads/comments code
-
-Follow-up of the threads/comments review (`TASKS/FINISHED.md`). Behaviour stays
-as it is; group what is repeated and keep the existing tests green, adding unit
-tests where a helper becomes shared.
-
-Server (`crates/rhizome-server`):
-
-- `database/threads.rs`: the `ThreadRow` SELECT is written twice (`find_thread`,
-  `list_threads`); load threads and comments through one function that takes an
-  optional thread id.
-- The "find thread, else `no_thread`" lookup and the re-read after commit repeat
-  in six methods; make one helper.
-- Every mutation repeats: check access, begin, write, record the event, notify,
-  commit. Give it one helper so no mutation can forget the event or the
-  notifications.
-- Anchor columns (`node, fx, fy, system, connection`) are flattened in
-  `start_thread` and `set_anchor` and rebuilt in `ThreadRow::anchor` and
-  `AnchorRow`. Add `Anchor::columns` and `Anchor::from_columns` next to `kind`
-  and `position` in `threads.rs`.
-- `threads_api.rs`: the `json_body` match is repeated six times and path
-  parsing mixes `address_of` and `ProjectAddress::new`. Use one extractor for
-  each.
-- `Store::cursors` returns an `Option` that is always `Some` in database mode.
-- `recipients` runs one access query per recipient (`can_read`); read the
-  project's readers once.
-
-Web (`web/src`):
-
-- The node-key rule (strip a leading `/`) exists once in Rust and three times in
-  TypeScript (`threads.ts` twice, `ThreadPinsLayer.svelte`); the view label
-  from a path exists as `view_label` and `viewLabelOf`. Keep one copy of each
-  per language and test them against the same cases.
-- Two "new thread" UIs: the form in `ThreadsPanel.svelte` and the dialog in
-  `NewThread.svelte`. Keep one.
-- Resolving is implemented in `ThreadPin.toggleResolved` and
-  `ThreadView.toggleResolved` with different error handling. Share it.
-- Components mix a passed-in `store` with the global `projectThreads`
-  (`ThreadPin`, `NewThread`, `ThreadsUi`), and `ProjectThreadsPage` makes its
-  own copy of the list. Give one project one store, passed down or provided
-  through context.
-- `ThreadsPanel.svelte`'s header comment says "Modeling and Modeling".
-
-Out of scope: limits on field sizes and thread counts, the 403 vs 404 on moving
-a missing thread, and the guest-comment rule that the UI and server state
-separately. Scope those on their own.
-
 # Task: Thorough architectural review of the "flows" system
 
 As in title, recenrly added major feature was the possibility to model processes using "Flows", see proposal 0008. This affected both frontend and backend, some a

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE threads SET anchor = ?, x = ?, y = ?, node = ?, fx = ?, fy = ?,\n                                system = NULL, connection = NULL, outdated = 0\n             WHERE project_id = ? AND id = ? AND author_id = ? RETURNING view",
+  "query": "UPDATE threads SET anchor = ?, x = ?, y = ?, node = ?, fx = ?, fy = ?,\n                                    system = NULL, connection = NULL, outdated = 0\n                 WHERE project_id = ? AND id = ? AND author_id = ? RETURNING view",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "198d07e49d7c6cf1ae8b80ab528def9287d124eb0272dfb78eb7925c8f508d9f"
+  "hash": "2f8c24effb9bc50b6c58912ff8cde01ef5a8934c1d77c90cbbc7c7a17c3c6914"
 }

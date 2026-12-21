@@ -32,7 +32,6 @@
   import type { DiagramNode } from "../modeling/scene";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
-  import { projectThreads } from "../../../../../threads/projectThreads.svelte";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import { ComponentDocs } from "../modeling/componentDocs.svelte";
   import { screenZoom } from "../../../../../components/hoverRest";
@@ -748,9 +747,10 @@
                   opacity={ov.opacity}
                   visible={threads.visible}
                   showResolved={threads.showResolved}
-                  threads={projectThreads.threads.filter(
+                  threads={threads.store.threads.filter(
                     (thread) => thread.view === ov.key,
                   )}
+                  store={threads.store}
                   selectedId={threads.selectedId}
                   previewId={threads.previewId}
                   onPreview={() => (threads.previewId = null)}
@@ -972,13 +972,12 @@
       <div class="absolute inset-y-0 right-0 z-20 flex">
         <ThreadsPanel
           view={step.view}
-          store={projectThreads}
+          store={threads.store}
           me={threads.me}
           canComment={threads.canComment}
           owns={threads.owns}
           bind:selectedId={threads.selectedId}
           bind:showResolved={threads.showResolved}
-          bind:pending={threads.pending}
           thenHref={threadThenHref}
           onClose={() => threads.closeSidebar()}
         />

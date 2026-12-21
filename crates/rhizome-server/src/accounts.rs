@@ -21,6 +21,7 @@
 //! names one user or one group. A group has owners, who manage it and own
 //! its projects, and members, who get the group's default role on them.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -1617,46 +1618,100 @@ impl Accounts {
         &self,
         user_id: Option<i64>,
     ) -> Result<AccessContext, AccountError> {
-        let user = match user_id {
-            Some(id) => self.user(id).await?.filter(User::is_active),
-            None => None,
-        };
-        let Some(user) = user else {
+        let Some(id) = user_id else {
             return Ok(AccessContext::anonymous());
         };
-        let mut context = AccessContext {
-            person: Some(Person {
-                id: user.id,
-                handle: user.handle.clone(),
-                is_admin: user.is_admin,
-            }),
-            ..AccessContext::default()
-        };
-        for (group, role) in self.groups_of(user.id).await? {
-            let on_projects = match role {
+        let mut contexts = self.access_contexts(&[id]).await?;
+        Ok(contexts.remove(&id).unwrap_or_default())
+    }
+
+    /// [`Self::access_context`] of every account in `ids` at once, by id,
+    /// in a fixed number of queries. Unknown ids and deactivated accounts
+    /// get the anonymous context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub async fn access_contexts(
+        &self,
+        ids: &[i64],
+    ) -> Result<HashMap<i64, AccessContext>, AccountError> {
+        let ids_json = serde_json::Value::from(ids.to_vec()).to_string();
+        let mut contexts: HashMap<i64, AccessContext> = ids
+            .iter()
+            .map(|id| (*id, AccessContext::anonymous()))
+            .collect();
+        let users = sqlx::query!(
+            r#"SELECT id AS "id!", handle, is_admin AS "is_admin: bool"
+               FROM users
+               WHERE deactivated_at IS NULL AND id IN (SELECT value FROM json_each(?))"#,
+            ids_json,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for user in users {
+            contexts.insert(
+                user.id,
+                AccessContext {
+                    person: Some(Person {
+                        id: user.id,
+                        handle: user.handle,
+                        is_admin: user.is_admin,
+                    }),
+                    ..AccessContext::default()
+                },
+            );
+        }
+        let memberships = sqlx::query!(
+            r#"SELECT gm.user_id, g.handle, g.default_role, gm.role
+               FROM group_members gm JOIN groups g ON g.id = gm.group_id
+               WHERE gm.user_id IN (SELECT value FROM json_each(?))
+               ORDER BY g.handle"#,
+            ids_json,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for membership in memberships {
+            let Some(context) = contexts.get_mut(&membership.user_id) else {
+                continue;
+            };
+            if context.person.is_none() {
+                continue;
+            }
+            let on_projects = match GroupRole::parse(&membership.role).unwrap_or(GroupRole::Member)
+            {
                 GroupRole::Owner => {
-                    context.owned_groups.push(group.handle.clone());
+                    context.owned_groups.push(membership.handle.clone());
                     Role::Owner
                 }
-                GroupRole::Member => group.default_role,
+                // The schema allows only `viewer` and `editor`.
+                GroupRole::Member => Role::parse(&membership.default_role).unwrap_or(Role::Viewer),
             };
-            context.namespaces.insert(group.handle, on_projects);
+            context.namespaces.insert(membership.handle, on_projects);
         }
         let grants = sqlx::query!(
-            "SELECT project_id, role FROM project_members
-             WHERE user_id = ?1
-                OR group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1)",
-            user.id,
+            r#"SELECT user_id AS "user_id!", project_id, role FROM project_members
+               WHERE user_id IN (SELECT value FROM json_each(?1))
+               UNION ALL
+               SELECT gm.user_id, pm.project_id, pm.role
+               FROM project_members pm JOIN group_members gm ON gm.group_id = pm.group_id
+               WHERE gm.user_id IN (SELECT value FROM json_each(?1))"#,
+            ids_json,
         )
         .fetch_all(&self.pool)
         .await?;
         for grant in grants {
-            if let Some(role) = Role::parse(&grant.role) {
+            let (Some(context), Some(role)) =
+                (contexts.get_mut(&grant.user_id), Role::parse(&grant.role))
+            else {
+                continue;
+            };
+            if context.person.is_some() {
                 let best = context.grants.entry(grant.project_id).or_insert(role);
                 *best = (*best).max(role);
             }
         }
-        Ok(context)
+        Ok(contexts)
     }
 
     // ── The first admin ─────────────────────────────────────────────────

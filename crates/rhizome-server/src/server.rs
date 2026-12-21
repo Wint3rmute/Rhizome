@@ -16,7 +16,8 @@ use std::sync::Arc;
 use anyhow::Context as _;
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Query, Request, State};
+use axum::http::request::Parts;
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json, Router, middleware, routing::get, routing::post};
@@ -400,6 +401,44 @@ pub(crate) fn address_of((namespace, slug): (String, String)) -> ProjectAddress 
     ProjectAddress::new(namespace, slug)
 }
 
+/// The project a route names (`{namespace}/{slug}`), and the number of the
+/// thread or comment it names after them, if any. A request whose path does
+/// not fit is answered 400 before the handler runs.
+pub(crate) struct ProjectPath {
+    /// The project.
+    pub address: ProjectAddress,
+    /// The id the route ends in, `0` on a route without one (ids start at 1).
+    pub item: i64,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ProjectPath {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Path(params) = Path::<Vec<(String, String)>>::from_request_parts(parts, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        let named = |key: &str| {
+            params
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value.clone())
+        };
+        let (Some(namespace), Some(slug)) = (named("namespace"), named("slug")) else {
+            return Err(error_response(StatusCode::BAD_REQUEST, "invalid project"));
+        };
+        let item = params
+            .iter()
+            .find(|(name, _)| !matches!(name.as_str(), "namespace" | "slug"))
+            .map_or(Ok(0), |(_, value)| value.parse())
+            .map_err(|_| error_response(StatusCode::BAD_REQUEST, "invalid id"))?;
+        Ok(Self {
+            address: ProjectAddress::new(namespace, slug),
+            item,
+        })
+    }
+}
+
 /// The account behind `caller`, whose role on a project reads are checked
 /// for; `None` for an anonymous visitor and in folder mode.
 pub(crate) fn viewer_of(caller: Option<&Caller>) -> Option<Actor> {
@@ -748,6 +787,20 @@ pub(crate) fn json_body<T>(
             tracing::debug!(?err, "rejected JSON payload");
             Err((StatusCode::BAD_REQUEST, "invalid JSON"))
         }
+    }
+}
+
+/// A request's JSON body, refused as [`json_body`] says before the handler
+/// runs.
+pub(crate) struct ApiJson<T>(pub T);
+
+impl<S: Send + Sync, T: serde::de::DeserializeOwned> FromRequest<S> for ApiJson<T> {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        json_body(Json::<T>::from_request(request, state).await)
+            .map(Self)
+            .map_err(|(status, message)| error_response(status, message))
     }
 }
 

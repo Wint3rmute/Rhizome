@@ -10,10 +10,8 @@
     liveComments,
     threadTitle,
     threadsOnView,
-    type Anchor,
   } from "../../threads/threads";
   import type { ProjectThreads } from "../../threads/projectThreads.svelte";
-  import CommentComposer from "./CommentComposer.svelte";
   import ThreadView from "./ThreadView.svelte";
 
   interface Props {
@@ -27,8 +25,6 @@
     /** The open thread. */
     selectedId?: number | null;
     showResolved?: boolean;
-    /** Where the new thread goes, once clicked. */
-    pending?: Anchor | null;
     /** A link to the view at a thread's starting revision. */
     thenHref?: ((revision: number) => string) | undefined;
     onClose?: (() => void) | undefined;
@@ -43,7 +39,6 @@
     owns = false,
     selectedId = $bindable(null),
     showResolved = $bindable(false),
-    pending = $bindable(null),
     thenHref,
     onClose,
     sharing,
@@ -55,10 +50,6 @@
   let selected = $derived(
     store.threads.find((thread) => thread.id === selectedId) ?? null,
   );
-
-  function cancelNew(): void {
-    pending = null;
-  }
 </script>
 
 <aside
@@ -93,31 +84,7 @@
       </div>
     {/if}
 
-    {#if pending !== null}
-      <div class="flex flex-col gap-2" data-testid="new-thread-form">
-        <p class="text-xs text-base-content/60">
-          {pending.kind === "node"
-            ? `On ${pending.node}`
-            : pending.kind === "connection"
-              ? `On the connection ${pending.connection}`
-              : "On the view"}
-        </p>
-        <CommentComposer
-          submitLabel="Start thread"
-          placeholder="What do you want to discuss? @mention people or groups"
-          autofocus
-          {...sharing !== undefined && { sharing }}
-          onCancel={cancelNew}
-          onSubmit={async (body) => {
-            const anchor = pending;
-            if (anchor === null) return;
-            const thread = await store.start(view, anchor, body);
-            cancelNew();
-            selectedId = thread.id;
-          }}
-        />
-      </div>
-    {:else if selected !== null}
+    {#if selected !== null}
       <ThreadView
         thread={selected}
         {me}

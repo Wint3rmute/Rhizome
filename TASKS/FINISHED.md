@@ -4,6 +4,13 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Remove duplication in the threads/comments code
+
+Behaviour unchanged; what was repeated is grouped.
+
+- **Server:** `load_threads` is the one ThreadRow query (all threads, or one by id), `thread_in` the "find, else `no_thread`" lookup, and `commit_change` the one place a mutation records its event, notifies and commits, so none can forget either. `Anchor::columns` / `Anchor::from_columns` (with `AnchorColumns`) replace the hand-flattened anchor columns in `start_thread`, `set_anchor`, `ThreadRow` and `AnchorRow`. `threads_api.rs` uses one body extractor (`ApiJson`) and one path extractor (`ProjectPath`). The database `thread_cursors` no longer returns an `Option`. `recipients` reads everyone's access once (`Accounts::access_contexts`, which `access_context` now uses too) instead of a query set per recipient.
+- **Web:** one `nodeKey` and one `viewLabelOf` (in `threads.ts`), tested against the same cases as their Rust twins. The first comment of a thread is always written in the `NewThread` dialog (the form in `ThreadsPanel` and its story are gone). `attemptResolve` is the shared resolve/reopen with one error rule. A project has one store: `ThreadsUi.store`, passed to the pins, the dialog and the panel; `ProjectThreadsPage` takes a `store` instead of building its own.
+
 ## Task — 0008.6 Flow editor
 
 - **Core (`rhizome-core`):** `format_flow` writes one Flow file canonically: steps in order, Markdown kept (multi-line as heredocs), defaults skipped (empty names and descriptions, an empty `highlight`), lists of more than one entry one per line. The drone example's Flow comes out byte for byte. Exposed through WASM.

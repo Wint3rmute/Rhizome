@@ -52,7 +52,87 @@ pub enum Anchor {
     },
 }
 
+/// An [`Anchor`] as the `threads` table stores it, one column each.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AnchorColumns {
+    /// `point`, `node` or `connection`.
+    pub kind: String,
+    /// The pin's position.
+    pub x: f64,
+    /// See `x`.
+    pub y: f64,
+    /// A node anchor's key.
+    pub node: Option<String>,
+    /// A node anchor's horizontal fraction.
+    pub fx: Option<f64>,
+    /// A node anchor's vertical fraction.
+    pub fy: Option<f64>,
+    /// A connection anchor's system.
+    pub system: Option<String>,
+    /// A connection anchor's label.
+    pub connection: Option<String>,
+}
+
 impl Anchor {
+    /// The anchor as stored: the columns [`Self::from_columns`] reads back.
+    #[must_use]
+    pub fn columns(&self) -> AnchorColumns {
+        let (x, y) = self.position();
+        let mut columns = AnchorColumns {
+            kind: self.kind().to_owned(),
+            x,
+            y,
+            ..AnchorColumns::default()
+        };
+        match self {
+            Self::Point { .. } => {}
+            Self::Node { node, fx, fy, .. } => {
+                columns.node = Some(node.clone());
+                columns.fx = Some(*fx);
+                columns.fy = Some(*fy);
+            }
+            Self::Connection {
+                system, connection, ..
+            } => {
+                columns.system = Some(system.clone());
+                columns.connection = Some(connection.clone());
+            }
+        }
+        columns
+    }
+
+    /// The anchor stored in `columns`; one whose kind lacks its columns
+    /// reads as a plain point, and a node's missing fractions as its middle.
+    #[must_use]
+    pub fn from_columns(columns: AnchorColumns) -> Self {
+        let AnchorColumns {
+            kind,
+            x,
+            y,
+            node,
+            fx,
+            fy,
+            system,
+            connection,
+        } = columns;
+        match (kind.as_str(), node, system, connection) {
+            ("node", Some(node), _, _) => Self::Node {
+                node,
+                fx: fx.unwrap_or(0.5),
+                fy: fy.unwrap_or(0.5),
+                x,
+                y,
+            },
+            ("connection", _, Some(system), Some(connection)) => Self::Connection {
+                system,
+                connection,
+                x,
+                y,
+            },
+            _ => Self::Point { x, y },
+        }
+    }
+
     /// `point`, `node` or `connection`, as stored.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
@@ -284,5 +364,59 @@ mod tests {
         assert_eq!(anchor.kind(), "node");
         assert_eq!(anchor.position(), (10.0, 20.0));
         assert_eq!(serde_json::to_value(&anchor).unwrap()["kind"], "node");
+    }
+
+    #[test]
+    fn anchors_survive_a_round_trip_through_their_columns() {
+        let anchors = [
+            Anchor::Point { x: 1.0, y: 2.0 },
+            Anchor::Node {
+                node: "quadcopter/drone".to_owned(),
+                fx: 0.25,
+                fy: 0.75,
+                x: 3.0,
+                y: 4.0,
+            },
+            Anchor::Connection {
+                system: "quadcopter".to_owned(),
+                connection: "power".to_owned(),
+                x: 5.0,
+                y: 6.0,
+            },
+        ];
+        for anchor in anchors {
+            let columns = anchor.columns();
+            assert_eq!(columns.kind, anchor.kind());
+            assert_eq!(Anchor::from_columns(columns), anchor);
+        }
+    }
+
+    #[test]
+    fn columns_without_their_anchor_data_read_as_a_point() {
+        let columns = AnchorColumns {
+            kind: "node".to_owned(),
+            x: 7.0,
+            y: 8.0,
+            ..AnchorColumns::default()
+        };
+        assert_eq!(
+            Anchor::from_columns(columns),
+            Anchor::Point { x: 7.0, y: 8.0 }
+        );
+        let middle = AnchorColumns {
+            kind: "node".to_owned(),
+            node: Some("a".to_owned()),
+            ..AnchorColumns::default()
+        };
+        assert_eq!(
+            Anchor::from_columns(middle),
+            Anchor::Node {
+                node: "a".to_owned(),
+                fx: 0.5,
+                fy: 0.5,
+                x: 0.0,
+                y: 0.0,
+            }
+        );
     }
 }

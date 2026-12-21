@@ -10,7 +10,7 @@
   import { hasAccounts } from "../../../../../account/accountState.svelte";
   import { getCurrentProject } from "../../../../../ProjectState.svelte";
   import { currentInstance } from "../../../../../instance";
-  import { viewLabelOf } from "../../../../../embeds/embeds";
+  import { viewLabelOf } from "../../../../../threads/threads";
 
   let {
     projectId,

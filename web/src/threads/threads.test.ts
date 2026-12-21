@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   anchorAt,
+  attemptResolve,
   completeMention,
   mentionAt,
+  nodeKey,
   notificationTarget,
   notificationText,
   pinPoint,
@@ -10,6 +12,7 @@ import {
   threadsOnView,
   threadTitle,
   ThreadsClient,
+  viewLabelOf,
 } from "./threads";
 import { ProjectThreads } from "./projectThreads.svelte";
 import {
@@ -286,5 +289,53 @@ describe("ProjectThreads", () => {
     await store.load("ada/drone");
     expect(store.loaded).toBe(true);
     expect(store.error).toBe("broken");
+  });
+});
+
+// The same cases are asserted by `node_key_strips_the_leading_slash` and
+// `view_labels_name_the_view_file` in crates/rhizome-server (database/threads.rs).
+describe("keys the server shares", () => {
+  it("strip the leading slash of a node key", () => {
+    for (const [key, expected] of [
+      ["/quadcopter/drone", "quadcopter/drone"],
+      ["quadcopter/drone", "quadcopter/drone"],
+      ["//drone", "drone"],
+      ["", ""],
+    ] as const) {
+      expect(nodeKey(key)).toBe(expected);
+    }
+  });
+
+  it("name a view by its file's name", () => {
+    for (const [path, expected] of [
+      ["views/drone.hcl", "drone"],
+      ["views/more/power.hcl", "power"],
+    ] as const) {
+      expect(viewLabelOf(path)).toBe(expected);
+    }
+    expect(viewLabelOf("main")).toBe("main");
+  });
+});
+
+describe("resolving", () => {
+  it("answers null when the change worked and why when it did not", async () => {
+    const seen: boolean[] = [];
+    expect(
+      await attemptResolve(true, (resolved) => {
+        seen.push(resolved);
+        return Promise.resolve();
+      }),
+    ).toBeNull();
+    expect(seen).toEqual([true]);
+    expect(
+      await attemptResolve(false, () => Promise.reject(new Error("offline"))),
+    ).toBe("offline");
+    expect(
+      await attemptResolve(false, () => Promise.reject(new Error(""))),
+    ).toBe("");
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case under test
+    expect(await attemptResolve(true, () => Promise.reject("x"))).toBe(
+      "Could not update thread.",
+    );
   });
 });
