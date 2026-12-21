@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   anchorAt,
   attemptResolve,
-  completeMention,
   mentionAt,
   nodeKey,
   notificationTarget,
@@ -142,13 +141,6 @@ describe("mentions", () => {
     expect(mentionAt("@", 1)).toEqual({ query: "", start: 0 });
     expect(mentionAt("mail ada@example", 16)).toBeNull();
     expect(mentionAt("hi @gr there", 12)).toBeNull();
-  });
-
-  it("are completed with the chosen handle", () => {
-    expect(completeMention("hi @gr!", 3, 6, "grace")).toEqual({
-      text: "hi @grace !",
-      caret: 10,
-    });
   });
 });
 

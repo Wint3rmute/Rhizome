@@ -69,9 +69,17 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await page.getByRole("menuitem", { name: "New comment" }).click();
   const form = page.getByTestId("new-thread-form");
   await expect(form).toContainText("battery");
-  await form
-    .getByLabel("Comment")
-    .fill("Is this big enough for 20 minutes, @grace?");
+  // The rich text editor is the default; completing a name puts the handle in
+  // as the plain text the server reads mentions from.
+  const editor = form.locator('[contenteditable="true"]');
+  await editor.pressSequentially("Is this big enough for 20 minutes, @gra");
+  await form.getByRole("option", { name: /@grace/ }).click();
+  await form.getByRole("button", { name: "Switch to Markdown" }).click();
+  await expect(form.getByLabel("Comment")).toHaveValue(
+    "Is this big enough for 20 minutes, @grace",
+  );
+  await form.getByRole("button", { name: "Switch to rich text" }).click();
+  await expect(editor).toContainText("@grace");
   await form.getByRole("button", { name: "Start thread" }).click();
   await expect(page.getByTestId("thread-preview")).toContainText(
     "Is this big enough for 20 minutes",
@@ -187,13 +195,12 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   // open, and an unsent reply survives closing it.
   await page.mouse.move(0, 0);
   await marker.hover();
-  const reply = preview.getByLabel("Comment");
+  const reply = preview.locator('[contenteditable="true"]');
   await reply.click();
-  // On one line the box and its button are the same height.
-  const heightOf = (element: Element) => (element as HTMLElement).offsetHeight;
-  expect(await reply.evaluate(heightOf)).toBe(
-    await preview.getByRole("button", { name: "Reply" }).evaluate(heightOf),
-  );
+  await expect(preview.getByRole("button", { name: "Bold" })).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Switch to Markdown" }),
+  ).toBeVisible();
   await reply.pressSequentially("Then ship");
   await page.mouse.move(0, 0);
   // Longer than the hover-close grace period.
@@ -202,12 +209,13 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await page.keyboard.press("Escape");
   await expect(preview).not.toBeVisible();
   await marker.click();
-  await expect(reply).toHaveValue("Then ship");
+  await expect(reply).toHaveText("Then ship");
+  await reply.press("End");
   await reply.pressSequentially(" it.");
   await preview.getByRole("button", { name: "Reply" }).click();
   await expect(preview.getByRole("article")).toHaveCount(3);
   await expect(preview).toContainText("Then ship it.");
-  await expect(reply).toHaveValue("");
+  await expect(reply).toHaveText("");
   await expect(reply).toBeFocused();
   await expect(page.getByTestId("thread-pin-count")).toHaveText("3");
   await page.keyboard.press("Escape");

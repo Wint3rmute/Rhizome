@@ -625,8 +625,9 @@ threads by default. The Show resolved checkbox stays in the footer and adds
 resolved threads to the list and the canvas when pins are enabled. Selecting a thread opens its replies in
 `ThreadView.svelte`, where you can edit your comments (owners and admins can also delete
 any comment), resolve or reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
-(`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
-completes `@mentions` from the server's handles. The threads are shared state
+(`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, a
+`MarkdownEditor` (see **Markdown editor** below) that completes `@mentions`
+from the server's handles. The threads are shared state
 (`threads/projectThreads.svelte.ts`), reloaded when the live socket's
 `threads` cursor moves; `?thread=<id>` on Modeling opens a thread on its view.
 `/projects/<ns>/<slug>/threads` (`ProjectThreadsPage.svelte`, linked from
@@ -648,6 +649,22 @@ count badge. The count excludes deleted comments. Clicking it expands a discussi
 without changing the sidebar selection. Commenters can resolve or reopen the
 thread directly from the pin. Open in sidebar leads to the full
 thread for replies, editing and management.
+
+**Markdown editor** (`components/editor/MarkdownEditor.svelte`). The text box
+for Markdown has two modes, rich text (Tiptap, the default) and the Markdown
+source, with a switch under the box. The choice is kept in `localStorage`
+(`RHIZOME_EDITOR_MODE`). The value is Markdown in both modes:
+
+- Text enters the rich mode through the app's own renderer
+  (`renderMarkdown`) and leaves it through `prosemirror-markdown`
+  (`richMarkdown.ts`). The value changes only when someone edits it.
+- A text the rich mode would damage (tables, images, task lists, reference
+  links, footnotes) opens as Markdown, with a note saying so.
+- The rich mode is a separate chunk loaded when the first box appears. Until
+  then, or if it cannot load, the box is a plain Markdown one.
+- Name completion (`completion.ts`) is one interface for both modes: it reads
+  the text before the caret and replaces the end of it with plain text.
+- The sidebar, a new comment and the pin popup all use this same box.
 
 **Embed links** (database mode, proposal 0007). The Embed dialog of
 Modeling shows Editors the open view's embed links

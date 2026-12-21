@@ -383,20 +383,6 @@ export function mentionAt(
   return { query, start: caret - query.length - 1 };
 }
 
-/** `text` with the mention at `start` (up to `caret`) replaced by `@handle `. */
-export function completeMention(
-  text: string,
-  start: number,
-  caret: number,
-  handle: string,
-): { text: string; caret: number } {
-  const inserted = `@${handle} `;
-  return {
-    text: text.slice(0, start) + inserted + text.slice(caret),
-    caret: start + inserted.length,
-  };
-}
-
 /** The inbox wording of a notification: who did what, where. */
 export function notificationText(notification: InboxNotification): string {
   const { event, reason } = notification;
