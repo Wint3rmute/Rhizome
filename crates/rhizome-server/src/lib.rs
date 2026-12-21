@@ -89,3 +89,12 @@ pub mod locks;
 
 /// Forwarding of browser Sentry envelopes to Sentry.
 pub mod sentry;
+
+/// Live project updates: the hub that tells open tabs what changed.
+pub(crate) mod live;
+
+/// The store wrapper that announces every change to the live hub.
+pub(crate) mod live_store;
+
+/// The `/api/live` WebSocket that carries live updates to the web app.
+pub(crate) mod live_api;

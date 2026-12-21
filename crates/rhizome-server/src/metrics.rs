@@ -107,6 +107,11 @@ fn describe() {
         "The duration of HTTP requests."
     );
     metrics::describe_gauge!(
+        crate::live_api::LIVE_SOCKETS_METRIC,
+        metrics::Unit::Count,
+        "The number of open live-update sockets (`/api/live`)."
+    );
+    metrics::describe_gauge!(
         DATABASE_SIZE_METRIC,
         metrics::Unit::Bytes,
         "The size of the SQLite database in bytes, including the write-ahead log."

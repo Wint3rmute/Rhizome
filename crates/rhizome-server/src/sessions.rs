@@ -354,10 +354,16 @@ fn display_name(headers: &HeaderMap) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.chars().take(MAX_NAME_CHARS).collect())
 }
 
-/// The tab id from [`TAB_HEADER`], when it is 1 to [`MAX_TAB_CHARS`] ASCII
-/// letters, digits, `-` or `_`.
+/// The tab id from [`TAB_HEADER`], when it is a [valid](valid_tab) one.
 fn tab_id(headers: &HeaderMap) -> Option<String> {
-    let raw = headers.get(TAB_HEADER)?.to_str().ok()?.trim();
+    valid_tab(headers.get(TAB_HEADER)?.to_str().ok()?)
+}
+
+/// `raw` as a tab id, when it is 1 to [`MAX_TAB_CHARS`] ASCII letters,
+/// digits, `-` or `_` (surrounding blanks ignored). The live socket gets
+/// the tab in a message rather than a header and checks it the same way.
+pub(crate) fn valid_tab(raw: &str) -> Option<String> {
+    let raw = raw.trim();
     let valid = !raw.is_empty()
         && raw.len() <= MAX_TAB_CHARS
         && raw
