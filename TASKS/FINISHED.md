@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 1: the server's push channel
+
+- **`GET /api/live`** (`live_api.rs`): one WebSocket per tab. The tab sends `hello {tab}`, `subscribe`/`unsubscribe {project}` and `ping`. The server answers `welcome {session}`, a `state` snapshot on every subscribe (the `/state` body, built by the shared `project_state_fields`), then `saved {version, yours}`, `lock`, `moved {to}`, `deleted` and `unavailable` as they happen. `lockedByYou` and `yours` are worked out per socket from the session cookie and the tab in `hello`. An upgrade from another origin is refused (403), messages are capped at 4 KiB, 16 projects per socket, pings every 25 s, and a socket silent for 60 s is closed. On shutdown every socket gets close code 1012, so the graceful shutdown no longer waits on open tabs.
+- **`Hub`** (`live.rs`): one broadcast channel per subscribed project. Notices carry the current value, so a lagging subscriber just gets a fresh `state`. A sweeper re-reads the lock of every subscribed project each second and announces lapsed leases and idle releases.
+- **`LiveStore`** (`live_store.rs`) wraps the store that the HTTP handlers and MCP tools share, so saves, file tools, model mutations, restores, renames, transfers, deletes, lock changes and membership/visibility changes are announced from every client. It forwards every `Store` method, and `clippy::missing_trait_methods` is denied on it so a new trait method cannot fall back to its default.
+- **Not part of it:** request duration metrics needed no change, because the upgrade answers at once and the socket runs after it. A `rhizome_live_sockets` gauge counts open sockets. A tab that opens its socket before it has a session reads `lockedByYou: false` until it reconnects; this is noted in Live sync 2.
+
+---
+
 ## Task — Show broken Flow files in the Flows list
 
 - A `flows/*.hcl` file that does not parse is listed in the Flows sidebar with an error badge (`ProjectModel.brokenFlows`). Opening it shows an empty-state in the diagram pane saying the file has syntax errors, with a link to it in the Code page. Replaces the "broken Flow file is invisible" item from the Flow review.

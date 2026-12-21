@@ -164,67 +164,18 @@ polished workflow.
 
 ---
 
-# Task: Live sync 1: the server's push channel
-
-Friends testing multiplayer saw the editor's changes (and new comments) reach
-other tabs only after a delay of up to 4 s, because watchers poll
-`GET …/state` every 4 s (`LOCK_POLL_MS` in `web/src/collab/projectLock.svelte.ts`).
-This task and the next ones replace the polling with a WebSocket that pushes
-changes. It is a server-side rework, so there is no proposal. The review with
-the reasoning is in `/mnt/project-files/live-sync/review.md`. Decisions made:
-WebSocket (not SSE), `GET /state` is removed with no polling fallback, folder
-mode watches the data folder with `notify`, presence comes later as its own
-task.
-
-This task adds the server half only. No client uses it yet.
-
-1. **`GET /api/live`**, one socket per tab, behind axum's `ws` feature. Reads
-   and writes stay on REST. The socket carries server-to-client notices plus
-   these client messages: `hello {tab, name}` (browsers cannot send the
-   `x-rhizome-tab`/`x-rhizome-name` headers on a WebSocket), `subscribe
-   {project}`, `unsubscribe {project}`, and pings.
-2. **Auth.** The upgrade goes through `sessions::layer` like other reads.
-   Browsers cannot send `x-rhizome-csrf` either, so reject an upgrade whose
-   `Origin` is not the server's own (cross-site WebSocket hijacking).
-   `subscribe` checks read access like `GET …/files` does.
-3. **State, not events.** Every `subscribe` first gets a `state` snapshot:
-   version, lock (`lockedBy`, `lockedByYou`, `expiresAt`), role, the
-   `threads`/`activity` cursors and the canonical `id`, which is today's
-   `/state` body. Later notices carry the new current value of what changed:
-   `saved {version, revision, by}` (`by` = the writer's tab, so it can ignore
-   its own echo), `lock`, `moved {to}`, `deleted`, and
-   `access {role | removed}`. When access is gone, end that subscription. A
-   lagging receiver (`broadcast::error::RecvError::Lagged`) gets a fresh
-   `state` instead of the notices it missed.
-4. **A `Hub` in `AppState`:** one `tokio::sync::broadcast` channel per
-   subscribed project, created on the first subscribe and dropped with the
-   last. Notices are broadcast once, and each socket task fills in the
-   per-viewer fields (`lockedByYou`, role) itself, as `lock_fields` does.
-5. **Publish from a `Store` decorator.** HTTP handlers and MCP tools share
-   `Arc<dyn Store>` (`app_with_store`), so a `NotifyingStore` wrapping it
-   catches saves, renames, deletes, restores and membership/visibility
-   changes from every client. Publish only after the call returns `Ok`.
-6. **Lock lapses are announced.** `locks.rs` prunes lapsed locks only when
-   they are read. Add a sweeper (a 1 s tick, or a timer per lock) that prunes
-   them and publishes `lock`. Acquire and release publish directly.
-7. **Operations.** Ping every 25 s. Leave `/api/live` out of the request
-   duration histogram in `metrics::track_metrics`, and add a gauge of open
-   sockets.
-
-Tests: hub, decorator and sweeper as unit tests; the socket itself over a real
-listener on port 0 with `tokio-tungstenite` (`tower::oneshot` cannot finish an
-upgrade). Cover a foreign `Origin` refused, a Viewer's personalised `lock`, a
-removed member's subscription ending, and an MCP edit reaching a subscriber.
-
-**Done when:** a subscriber gets `saved` within one round trip of a web or
-MCP save, `lock` when a lock is taken, released or lapses, and `just test`,
-`just lint` and `just build` pass.
-
----
-
 # Task: Live sync 2: the web app follows the socket and `GET /state` goes
 
-Needs Live sync 1. Swap the transport in `projectLock.svelte.ts`, keeping its
+Watchers poll `GET …/state` every 4 s (`LOCK_POLL_MS` in
+`web/src/collab/projectLock.svelte.ts`), so other tabs see the editor's
+changes up to 4 s late. Live sync 1 added the server's push channel,
+`GET /api/live`; its protocol is described at the top of
+`crates/rhizome-server/src/live_api.rs`. The review with the reasoning is in
+`/mnt/project-files/live-sync/review.md`. Decisions made: WebSocket (not
+SSE), `GET /state` is removed with no polling fallback, folder mode watches
+the data folder with `notify`, presence comes later as its own task.
+
+Swap the transport in `projectLock.svelte.ts`, keeping its
 public fields (`version`, `lockedBy`, `lockedByYou`, `lockExpiresAt`, `role`,
 `threadsCursor`, `activityCursor`, `movedTo`). Every follower
 (`ModelingPage`, `CodePage`, `Inventory`, `DetailPane`, `FlowWorkspace`,
@@ -245,13 +196,17 @@ no change beyond the points below.
    clears.
 5. **Deletion and moves** come from the `deleted` and `moved` notices. The
    layout's "version went null" check goes.
-6. **The holder's echo:** ignore a `saved` whose `by` is this tab, also right
+6. **The holder's echo:** ignore a `saved` whose `yours` is true, also right
    after the lock was released.
 7. **Drop `GET /state`** (route, handler, tests, `netActivity.ts` rule,
    `fakeFolderServer.ts`). Its other caller, `serverStore.projectVersion`
    before every save, goes too: take `base_revision` from the `version` that
    `POST /lock` and the previous `PUT /files` already return (saves run one
    at a time through `enqueue`). That also removes one round trip per save.
+8. **A tab without a session yet** (`welcome {session: false}`: it has not
+   changed anything) is told `lockedByYou: false` and `yours: false` even
+   for its own lock and saves. Reconnect the socket once its first change
+   has created the session.
 
 e2e: two browser contexts on one project. An edit in the editor's context
 shows in the other within 1 s. Lock taken and released flips the other's

@@ -34,6 +34,8 @@ use crate::accounts::Actor;
 use crate::assets::StaticAssets;
 use crate::database::DatabaseStore;
 use crate::history::At;
+use crate::live::Hub;
+use crate::live_store::LiveStore;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
@@ -53,6 +55,8 @@ pub(crate) struct AppState {
     pub(crate) store: Arc<dyn Store>,
     /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
     sentry: Option<sentry::Endpoint>,
+    /// Where the store announces changes to the open live sockets.
+    pub(crate) hub: Hub,
 }
 
 /// The file database mode keeps in its data dir.
@@ -111,18 +115,18 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
 /// it, so an edit through MCP and an edit through the web contend on the
 /// same per-project locks (proposal 0004).
 pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> Router {
+    live_app(store, sentry).0
+}
+
+/// [`app_with_store`], with the hub its live sockets listen to, so the
+/// server can close them when it shuts down. The store is wrapped in a
+/// [`LiveStore`] here, before the HTTP handlers and the MCP tools get it,
+/// so every change made through either is announced.
+pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> (Router, Hub) {
     crate::metrics::handle();
-    let mcp_store = Arc::clone(&store);
-    let mcp = StreamableHttpService::new(
-        move || Ok(RhizomeMcp::new(Arc::clone(&mcp_store))),
-        Arc::new(LocalSessionManager::default()),
-        StreamableHttpServerConfig::default().with_allowed_hosts([
-            "localhost",
-            "127.0.0.1",
-            "::1",
-            rhizome_core::PUBLIC_HOST,
-        ]),
-    );
+    let live = LiveStore::new(store);
+    let hub = live.hub();
+    let store: Arc<dyn Store> = Arc::new(live);
     // The routes that know who is calling: reads look the session up,
     // writes get one created on first use (see `sessions::layer`).
     let sessions = store.accounts().map_or_else(
@@ -151,6 +155,7 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
             get(read_project_files).put(write_project_files),
         )
         .route("/api/projects/{namespace}/{slug}/state", get(project_state))
+        .route("/api/live", get(crate::live_api::live))
         .merge(history_api::routes())
         .merge(crate::threads_api::routes())
         .merge(crate::embeds_api::routes())
@@ -185,14 +190,8 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         // must never cache them (a cached 410 kept an address blocked after
         // its project was deleted for good).
         .layer(middleware::map_response(no_store));
-    // MCP clients sign in with an access token in database mode.
-    let mcp = Router::new()
-        .nest_service("/mcp", mcp)
-        .layer(middleware::from_fn_with_state(
-            store.accounts(),
-            crate::mcp::authenticate,
-        ));
-    Router::new()
+    let mcp = mcp_routes(&store);
+    let router = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
         .route("/api/welcome-banner", get(welcome_banner))
@@ -207,13 +206,40 @@ pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -
         )
         .merge(mcp)
         .fallback(get(spa_fallback))
-        .with_state(AppState { store, sentry })
+        .with_state(AppState {
+            store,
+            sentry,
+            hub: hub.clone(),
+        })
         .layer(middleware::from_fn(crate::metrics::track_metrics))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
-        )
+        );
+    (router, hub)
+}
+
+/// The MCP endpoint over `store`. MCP clients sign in with an access token
+/// in database mode.
+fn mcp_routes(store: &Arc<dyn Store>) -> Router<AppState> {
+    let mcp_store = Arc::clone(store);
+    let mcp = StreamableHttpService::new(
+        move || Ok(RhizomeMcp::new(Arc::clone(&mcp_store))),
+        Arc::new(LocalSessionManager::default()),
+        StreamableHttpServerConfig::default().with_allowed_hosts([
+            "localhost",
+            "127.0.0.1",
+            "::1",
+            rhizome_core::PUBLIC_HOST,
+        ]),
+    );
+    Router::new()
+        .nest_service("/mcp", mcp)
+        .layer(middleware::from_fn_with_state(
+            store.accounts(),
+            crate::mcp::authenticate,
+        ))
 }
 
 /// Marks a response as not cacheable, so the browser always asks the server
@@ -467,7 +493,7 @@ pub(crate) fn project_json(summary: &ProjectSummary) -> Map<String, Value> {
 /// Who holds a project, as every lock-aware answer reports it: `lockedBy`
 /// (the holder's display name, or `null`), `lockExpiresAt` while held, and
 /// `lockedByYou`, whether the calling tab is the holder.
-fn lock_fields(lock: Option<&LockInfo>, caller: Option<&Caller>) -> Map<String, Value> {
+pub(crate) fn lock_fields(lock: Option<&LockInfo>, caller: Option<&Caller>) -> Map<String, Value> {
     let mut fields = Map::new();
     if let Some(info) = lock {
         let yours = caller.is_some_and(|caller| caller.holder().id == info.holder.id);
@@ -1196,12 +1222,55 @@ fn lock_expiry_response(expires_at: std::time::SystemTime) -> Value {
     )))
 }
 
+/// Why a project's state could not be read.
+#[derive(Debug)]
+pub(crate) enum StateError {
+    /// The project is unknown, or the caller may not see it.
+    Unreadable(storage::ProjectError),
+    /// Its threads and activity cursors could not be read.
+    Manage(ManageError),
+}
+
+/// What a watcher needs to follow a project: its address (`id`), the
+/// caller's `role` on it and its short `version`, who holds its lock, if
+/// anyone, and whether that is the calling tab, plus the newest thread and
+/// activity events (`threads`, `activity`) where the store keeps them. The
+/// body of `GET …/state` and of the live socket's `state` message.
+pub(crate) async fn project_state_fields(
+    store: &dyn Store,
+    address: &ProjectAddress,
+    caller: Option<&Caller>,
+) -> Result<Map<String, Value>, StateError> {
+    let viewer = viewer_of(caller);
+    let summary = store
+        .project(address, viewer.as_ref())
+        .await
+        .map_err(StateError::Unreadable)?;
+    let version = store
+        .project_version(address, viewer.as_ref())
+        .await
+        .map_err(StateError::Unreadable)?;
+    let mut body = Map::new();
+    body.insert("id".to_owned(), json!(address.to_string()));
+    body.insert("role".to_owned(), json!(summary.role.as_str()));
+    body.insert("version".to_owned(), Value::String(version));
+    body.extend(lock_fields(store.lock_info(address).as_ref(), caller));
+    if let Some(cursors) = store
+        .cursors(address, viewer.as_ref())
+        .await
+        .map_err(StateError::Manage)?
+    {
+        body.insert("threads".to_owned(), json!(cursors.threads));
+        body.insert("activity".to_owned(), json!(cursors.activity));
+    }
+    Ok(body)
+}
+
 /// Handles `GET /api/projects/{namespace}/{slug}/state`: the project's
-/// address (`id`), the caller's `role` on it and its short version, plus who
-/// holds its lock, if anyone, and whether that is the calling tab. Watchers poll this to follow the
-/// editor; edits made outside the web app (git, a text editor on the data
-/// dir) show up as a version change. A renamed or moved project answers 308
-/// to its new address, whose `id` tells the watcher where it went.
+/// [`project_state_fields`]. Watchers poll this to follow the editor;
+/// edits made outside the web app (git, a text editor on the data dir) show
+/// up as a version change. A renamed or moved project answers 308 to its new
+/// address, whose `id` tells the watcher where it went.
 async fn project_state(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
@@ -1209,38 +1278,14 @@ async fn project_state(
 ) -> Response {
     let address = address_of(path);
     let caller = caller.map(|Extension(caller)| caller);
-    let viewer = viewer_of(caller.as_ref());
-    let read = match state.store.project(&address, viewer.as_ref()).await {
-        Ok(summary) => state
-            .store
-            .project_version(&address, viewer.as_ref())
-            .await
-            .map(|version| (summary, version)),
-        Err(err) => Err(err),
-    };
-    let (summary, version) = match read {
-        Ok(read) => read,
-        Err(err) => {
-            return unreadable_response(&state, &address, viewer.as_ref(), "/state", &err).await;
+    match project_state_fields(state.store.as_ref(), &address, caller.as_ref()).await {
+        Ok(body) => (StatusCode::OK, Json(Value::Object(body))).into_response(),
+        Err(StateError::Unreadable(err)) => {
+            let viewer = viewer_of(caller.as_ref());
+            unreadable_response(&state, &address, viewer.as_ref(), "/state", &err).await
         }
-    };
-    let mut body = Map::new();
-    body.insert("id".to_owned(), json!(address.to_string()));
-    body.insert("role".to_owned(), json!(summary.role.as_str()));
-    body.insert("version".to_owned(), Value::String(version));
-    body.extend(lock_fields(
-        state.store.lock_info(&address).as_ref(),
-        caller.as_ref(),
-    ));
-    match state.store.cursors(&address, viewer.as_ref()).await {
-        Ok(Some(cursors)) => {
-            body.insert("threads".to_owned(), json!(cursors.threads));
-            body.insert("activity".to_owned(), json!(cursors.activity));
-        }
-        Ok(None) => {}
-        Err(err) => return manage_error_response(err),
+        Err(StateError::Manage(err)) => manage_error_response(err),
     }
-    (StatusCode::OK, Json(Value::Object(body))).into_response()
 }
 
 /// The answer to a lock or heartbeat request: the lock and the version when
@@ -1491,8 +1536,14 @@ pub async fn run(
     // kernel does NOT apply default dispositions to us, so SIGINT/SIGTERM
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
-    let shutdown = crate::signal::shutdown_signal();
-    let result = axum::serve(listener, app_with_store(store, sentry))
+    let (app, hub) = live_app(store, sentry);
+    // A graceful shutdown waits for every open connection, and a live
+    // socket stays open for as long as its tab: close them first.
+    let shutdown = async move {
+        crate::signal::shutdown_signal().await;
+        hub.shut_down();
+    };
+    let result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await;
     metrics_server.abort();

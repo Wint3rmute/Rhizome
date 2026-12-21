@@ -17,7 +17,8 @@ anyhow = "1"
 # Already in the graph through rmcp. The storage trait (`store::Store`) is
 # async for the database mode to come and object-safe for `Arc<dyn Store>`.
 async-trait = "0.1"
-axum = "0.8"
+# `ws`: the live-update socket (`/api/live`).
+axum = { version = "0.8", features = ["ws"] }
 # Already in the graph through rand/uuid: session tokens (`sessions`).
 getrandom = "0.4"
 mime_guess = "2"
@@ -56,5 +57,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 
 [dev-dependencies]
+# Talks to the live socket (`/api/live`) in tests, through the same
+# tungstenite axum's `ws` feature brings in.
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tempfile = "3"
+tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
