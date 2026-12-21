@@ -640,6 +640,18 @@ mod tests {
         (tmp, store)
     }
 
+    /// The next two notices: a write's `Saved` and the lock it took. The
+    /// lock sweeper may notice the lock before the write announces it, so
+    /// the two can come in either order.
+    async fn saved_and_lock(sub: &mut crate::live::Subscription) -> (Notice, Option<LockInfo>) {
+        let first = sub.receiver.recv().await.unwrap();
+        let second = sub.receiver.recv().await.unwrap();
+        match (first, second) {
+            (Notice::Lock(lock), saved) | (saved, Notice::Lock(lock)) => (saved, lock),
+            other => panic!("expected a save and a lock, got {other:?}"),
+        }
+    }
+
     #[tokio::test]
     async fn an_agents_file_write_is_announced_with_the_new_version() {
         let (_tmp, store) = live();
@@ -651,18 +663,16 @@ mod tests {
             .unwrap();
 
         let version = store.project_version(&drone(), None).await.unwrap();
+        let (saved, lock) = saved_and_lock(&mut sub).await;
         assert_eq!(
-            sub.receiver.recv().await.unwrap(),
+            saved,
             Notice::Saved {
                 version,
                 by: agent().id
             }
         );
         // The write took the lock for the agent.
-        let Notice::Lock(Some(info)) = sub.receiver.recv().await.unwrap() else {
-            panic!("expected the agent's lock");
-        };
-        assert_eq!(info.holder, agent());
+        assert_eq!(lock.map(|info| info.holder), Some(agent()));
     }
 
     #[tokio::test]
@@ -679,17 +689,15 @@ mod tests {
             .await
             .unwrap();
 
+        let (saved, lock) = saved_and_lock(&mut sub).await;
         assert_eq!(
-            sub.receiver.recv().await.unwrap(),
+            saved,
             Notice::Saved {
                 version,
                 by: agent().id
             }
         );
-        assert!(matches!(
-            sub.receiver.recv().await.unwrap(),
-            Notice::Lock(Some(_))
-        ));
+        assert!(lock.is_some());
         assert!(sub.receiver.try_recv().is_err());
     }
 }
