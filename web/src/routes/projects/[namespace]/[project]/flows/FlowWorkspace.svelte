@@ -655,7 +655,7 @@
   />
 
   <div
-    class="relative flex-1 min-w-0 min-h-0 bg-base-200"
+    class="relative flex-1 min-w-0 min-h-0 overflow-hidden bg-base-200"
     bind:this={stageEl}
     bind:clientWidth={stageSize.w}
     bind:clientHeight={stageSize.h}

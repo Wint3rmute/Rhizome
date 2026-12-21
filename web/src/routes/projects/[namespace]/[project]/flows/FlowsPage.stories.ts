@@ -174,6 +174,9 @@ export const SidebarToggles: Story = {
         throw new Error("view not tilted yet");
       }
     });
+    // The tilted view is clipped to the stage, so the sidebar stays on top.
+    const tilted = canvasElement.querySelector(".diagram-cinematic");
+    await expect(tilted?.closest(".overflow-hidden")).not.toBeNull();
   },
 };
 
