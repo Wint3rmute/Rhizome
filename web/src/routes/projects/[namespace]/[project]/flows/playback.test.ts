@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   compile_system,
   get_example_projects,
-  parse_flows,
+  parse_flow,
   type FlowStep,
 } from "../../../../../rhizome_wasm_wrapper";
 import {
@@ -49,9 +49,8 @@ function play(step: FlowStep) {
 
 function droneFlow() {
   const file = sources.find((s) => s.filename.startsWith("flows/"));
-  const flow = parse_flows(file?.content ?? "")[0];
-  if (!flow) throw new Error("no drone flow");
-  return flow;
+  if (!file) throw new Error("no drone flow");
+  return parse_flow(file.content, "mission-signal-check");
 }
 
 describe("Flow playback", () => {

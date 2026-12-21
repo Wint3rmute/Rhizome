@@ -4,8 +4,8 @@
 //! that view's system. Nothing else in the compiler looks at those names, so
 //! this is where a broken one is reported, even when nobody opens the Flow:
 //!
-//! - **E023**: the file does not hold exactly one Flow, or its label differs
-//!   from the file name.
+//! - **E023**: the file is not exactly one `flow` block without a label (the
+//!   file name is the Flow's id).
 //! - **E024**: two steps of a Flow share a label.
 //! - **E025**: a step names no view, or a view that does not exist.
 //! - **E026**: a highlight names nothing of the requested kind in its view's
@@ -22,6 +22,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::FlowParseErrorKind;
 use crate::diagnostics::{Diagnostic, DiagnosticCode};
 use crate::model::{
     ComponentId, ComponentParent, ConnectionId, FlowDefinition, FlowStep, Model, SourceLine,
@@ -40,11 +41,20 @@ pub(crate) fn validate_flow_file(
     content: &str,
 ) -> Vec<Diagnostic> {
     let file = PathBuf::from(filename);
-    let flows = match crate::parse_flows(content) {
-        Ok(flows) => flows,
+    // The file name is the Flow's id.
+    let id = Path::new(filename)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let flow = match crate::parse_flow(content, &id) {
+        Ok(flow) => flow,
         Err(error) => {
+            let code = match error.kind {
+                FlowParseErrorKind::FileShape => DiagnosticCode::E023,
+                FlowParseErrorKind::Syntax => DiagnosticCode::E000,
+            };
             return vec![diagnostic(
-                DiagnosticCode::E000,
+                code,
                 &file,
                 SourceLine(error.line),
                 format!("{filename}: {}", error.message),
@@ -52,35 +62,7 @@ pub(crate) fn validate_flow_file(
         }
     };
     let mut diagnostics = Vec::new();
-    let [flow] = flows.as_slice() else {
-        let line = flows.get(1).map(|flow| flow.line).unwrap_or_default();
-        diagnostics.push(diagnostic(
-            DiagnosticCode::E023,
-            &file,
-            line,
-            format!(
-                "{filename}: must contain exactly one `flow` block, found {}",
-                flows.len()
-            ),
-        ));
-        return diagnostics;
-    };
-    let stem = Path::new(filename)
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if flow.label != stem {
-        diagnostics.push(diagnostic(
-            DiagnosticCode::E023,
-            &file,
-            flow.line,
-            format!(
-                "{filename}: flow label `{}` does not match filename stem `{stem}`",
-                flow.label
-            ),
-        ));
-    }
-    validate_flow(model, views, flow, &file, &mut diagnostics);
+    validate_flow(model, views, &flow, &file, &mut diagnostics);
     diagnostics
 }
 

@@ -8,10 +8,9 @@ import {
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
   type ModelJS,
-  parse_flows as wasm_parse_flows,
+  parse_flow as wasm_parse_flow,
   parse_views as wasm_parse_views,
   rename_view_in_flows as wasm_rename_view_in_flows,
-  serialize_flows as wasm_serialize_flows,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
@@ -85,7 +84,9 @@ export interface FlowStep {
 }
 
 export interface FlowDefinition {
+  /** The Flow's id: its file name without `.hcl`. Never written to the file. */
   label: string;
+  /** The Flow's title, shown in the UI. */
   full_name?: string;
   description?: string;
   steps?: FlowStep[];
@@ -187,18 +188,18 @@ export function parse_views(hcl: string): ViewDefinition[] {
   return wasm_parse_views(hcl) as ViewDefinition[];
 }
 
-export function serialize_flows(flows: FlowDefinition[]): string {
-  return wasm_serialize_flows(flows);
-}
-
-/** Canonical text of one Flow file (`flows/<label>.hcl`): steps in order,
- * Markdown kept, defaults skipped. Comments are not kept. */
+/** Canonical text of one Flow file (`flows/<id>.hcl`): one unlabeled `flow`
+ * block, steps in order, Markdown kept, defaults skipped. The Flow's `label`
+ * (its id) is not written: the file name carries it. Comments are not kept. */
 export function format_flow(flow: FlowDefinition): string {
   return wasm_format_flow(flow);
 }
 
-export function parse_flows(hcl: string): FlowDefinition[] {
-  return wasm_parse_flows(hcl) as FlowDefinition[];
+/** The Flow in `flows/<label>.hcl`. The file name is the Flow's id, so the
+ * caller passes it as `label` (see `flowIdOfPath`). Throws when the HCL does
+ * not parse or is not exactly one unlabeled `flow` block. */
+export function parse_flow(hcl: string, label: string): FlowDefinition {
+  return wasm_parse_flow(hcl, label) as FlowDefinition;
 }
 
 /** Applies a rename's view effects to one view file: bindings, `node` keys,
@@ -255,13 +256,14 @@ export interface FlowStepUse {
   refs: string[];
 }
 
-/** The steps of one Flow file that open or highlight any of `targets`, in
- * reading order. Throws when the Flow HCL does not parse. */
+/** The steps of the Flow file `flows/<label>.hcl` that open or highlight any
+ * of `targets`, in reading order. Throws when the Flow HCL does not parse. */
 export function flow_steps_using(
   hcl: string,
+  label: string,
   targets: readonly FlowTarget[],
 ): FlowStepUse[] {
-  return wasm_flow_steps_using(hcl, targets) as FlowStepUse[];
+  return wasm_flow_steps_using(hcl, label, targets) as FlowStepUse[];
 }
 
 export interface ExampleFile {

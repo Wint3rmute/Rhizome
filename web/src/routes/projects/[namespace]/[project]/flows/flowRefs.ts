@@ -18,7 +18,7 @@ import {
   type FlowStepUse,
   type FlowTarget,
 } from "../../../../../rhizome_wasm_wrapper";
-import { isFlowSource } from "../../../../../vfs/compile";
+import { flowIdOfPath, isFlowSource } from "../../../../../vfs/compile";
 import type { ProjectFs } from "../../../../../vfs/fs";
 
 const FLOWS_DIR = "flows";
@@ -54,7 +54,7 @@ export async function flowStepsUsing(
   for (const { path, text } of await flowFiles(fs)) {
     try {
       steps.push(
-        ...flow_steps_using(text, targets).map((use) => ({
+        ...flow_steps_using(text, flowIdOfPath(path), targets).map((use) => ({
           ...use,
           file: path,
         })),

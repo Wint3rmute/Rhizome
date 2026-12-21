@@ -4,12 +4,12 @@ import * as path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   apply_model_op,
+  format_flow,
   compile_system,
   get_empty_project,
   get_example_projects,
-  parse_flows,
+  parse_flow,
   parse_views,
-  serialize_flows,
   serialize_model,
   serialize_views,
   WARNING_LEVELS,
@@ -362,13 +362,12 @@ system "demo" {
     const flowFile = drone?.files.find(
       (file) => file.path === "flows/mission-signal-check.hcl",
     );
-    expect(flowFile?.content).toContain('flow "mission-signal-check"');
+    // The file name is the Flow's id; the block carries no label.
+    expect(flowFile?.content).toMatch(/^flow \{/);
 
-    const flows = parse_flows(flowFile?.content ?? "");
-    expect(flows).toHaveLength(1);
-    const flow = flows[0];
-    expect(flow?.label).toBe("mission-signal-check");
-    expect(flow?.steps?.map((step) => step.label)).toEqual([
+    const flow = parse_flow(flowFile?.content ?? "", "mission-signal-check");
+    expect(flow.label).toBe("mission-signal-check");
+    expect(flow.steps?.map((step) => step.label)).toEqual([
       "overview",
       "control-link",
       "receiver-control",
@@ -376,25 +375,25 @@ system "demo" {
       "sensor-input",
       "video-output",
     ]);
-    expect(flow?.steps?.[4]?.view).toBe("flight-controller");
-    expect(flow?.steps?.[4]?.description).toBe(
+    expect(flow.steps?.[4]?.view).toBe("flight-controller");
+    expect(flow.steps?.[4]?.description).toBe(
       "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n",
     );
-    expect(flow?.steps?.[4]?.highlight?.instances).toEqual([
+    expect(flow.steps?.[4]?.highlight?.instances).toEqual([
       "quadcopter/drone/flight-controller/mcu",
       "quadcopter/drone/flight-controller/imu",
       "quadcopter/drone/flight-controller/barometer",
     ]);
-    expect(flow?.steps?.[4]?.highlight?.connections).toEqual([
+    expect(flow.steps?.[4]?.highlight?.connections).toEqual([
       "quadcopter/drone/flight-controller/spi-imu",
       "quadcopter/drone/flight-controller/i2c-baro",
     ]);
 
-    const serialized = serialize_flows(flows);
-    expect(serialized).toContain("description = <<-MD");
-    const reparsed = parse_flows(serialized);
-    expect(reparsed).toEqual(flows);
-    expect(serialize_flows(reparsed)).toBe(serialized);
+    const serialized = format_flow(flow);
+    expect(serialized).toBe(flowFile?.content);
+    const reparsed = parse_flow(serialized, "mission-signal-check");
+    expect(reparsed).toEqual(flow);
+    expect(format_flow(reparsed)).toBe(serialized);
   });
 
   it("checks Flow files against the views without touching the model", () => {
@@ -407,7 +406,7 @@ system "demo" {
       {
         filename: "flows/tour.hcl",
         content:
-          'flow "tour" {\n  step "ok" {\n    view        = "mission"\n    description = "Fine."\n  }\n\n  step "lost" {\n    view        = "nowhere"\n    description = "No such view."\n  }\n}\n',
+          'flow {\n  step "ok" {\n    view        = "mission"\n    description = "Fine."\n  }\n\n  step "lost" {\n    view        = "nowhere"\n    description = "No such view."\n  }\n}\n',
       },
     ]);
     expect(

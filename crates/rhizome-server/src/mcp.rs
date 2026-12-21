@@ -2495,7 +2495,11 @@ fn flow_steps_left(
         .iter()
         .filter(|s| rhizome_core::is_flow_source(&s.filename))
     {
-        let Ok(uses) = rhizome_core::flow_steps_using(&source.content, &targets) else {
+        let label = std::path::Path::new(&source.filename)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Ok(uses) = rhizome_core::flow_steps_using(&source.content, &label, &targets) else {
             continue;
         };
         steps.extend(uses.into_iter().map(|used| {
@@ -4678,7 +4682,7 @@ system "demo" {
         let tmp = tempfile::tempdir().unwrap();
         write_connection_rename_project(tmp.path());
         std::fs::create_dir_all(tmp.path().join("demo/flows")).unwrap();
-        let flow = "# Keep me.\nflow \"tour\" {\n  step \"wire\" {\n    view = \"main\"\n\n    highlight {\n      connections = [\"demo/ethernet\"] # the cable\n    }\n  }\n}\n";
+        let flow = "# Keep me.\nflow {\n  step \"wire\" {\n    view = \"main\"\n\n    highlight {\n      connections = [\"demo/ethernet\"] # the cable\n    }\n  }\n}\n";
         std::fs::write(tmp.path().join("demo/flows/tour.hcl"), flow).unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;
@@ -5157,7 +5161,7 @@ system "demo" {
         let tmp = tempfile::tempdir().unwrap();
         write_connected_project(tmp.path());
         std::fs::create_dir_all(tmp.path().join("demo/flows")).unwrap();
-        let flow = "flow \"tour\" {\n  full_name = \"Tour\"\n\n  step \"gpu\" {\n    full_name = \"The GPU\"\n    view      = \"main\"\n\n    highlight {\n      instances = [\"demo/a\", \"demo/b\"]\n    }\n  }\n\n  step \"cpu\" {\n    view = \"main\"\n\n    highlight {\n      instances = [\"demo/a\"]\n    }\n  }\n}\n";
+        let flow = "flow {\n  full_name = \"Tour\"\n\n  step \"gpu\" {\n    full_name = \"The GPU\"\n    view      = \"main\"\n\n    highlight {\n      instances = [\"demo/a\", \"demo/b\"]\n    }\n  }\n\n  step \"cpu\" {\n    view = \"main\"\n\n    highlight {\n      instances = [\"demo/a\"]\n    }\n  }\n}\n";
         std::fs::write(tmp.path().join("demo/flows/tour.hcl"), flow).unwrap();
         let app = app(tmp.path().to_path_buf());
         let session = handshake(&app).await;

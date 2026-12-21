@@ -69,12 +69,12 @@ This supersedes the Explore-specific history and thread behavior described in 00
 
 ### Project files
 
-Each file under `flows/` holds one `flow` block. Its label matches the
-filename, as for views. Here is `flows/mission-signal-check.hcl` for
-`examples/drone/`.
+Each file under `flows/` holds one `flow` block with no label. The file name
+is the Flow's id, and `full_name` is its human-readable title. Here is
+`flows/mission-signal-check.hcl` for `examples/drone/`.
 
 ```hcl
-flow "mission-signal-check" {
+flow {
   full_name   = "Drone mission signal check"
   description = "Follow control, sensor and video links across the drone systems."
 
@@ -150,8 +150,8 @@ flow "mission-signal-check" {
 The order of the `step` blocks is the reading order. The formatter and
 the editor preserve it. Step labels are unique within a Flow and stay
 with their steps on reorder. Both `flow` and `step` take an optional
-`full_name` and Markdown `description`. The label doubles as the display
-name when `full_name` is absent.
+`full_name` and Markdown `description`. The file name (for a Flow) or the
+step label doubles as the display name when `full_name` is absent.
 
 Every step names its `view` explicitly. The value is the project-local
 view label. Moving `sensor-input` to the front of the example or opening it
@@ -256,7 +256,7 @@ codes follow the existing error and warning numbering.
 
 | Code | Level | Condition |
 | --- | --- | --- |
-| E023 | Error | A Flow file has the wrong number of Flows or its label differs from the filename. |
+| E023 | Error | A Flow file is not exactly one `flow` block without a label (the file name is the Flow's id). |
 | E024 | Error | Two steps in a Flow have the same label. |
 | E025 | Error | A step omits its view or names an unknown view. |
 | E026 | Error | A highlight fails to resolve to the requested kind of element in the view's system. |

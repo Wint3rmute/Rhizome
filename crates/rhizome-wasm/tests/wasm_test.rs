@@ -397,32 +397,51 @@ fn annotations_round_trip_through_wasm_boundary() {
 #[wasm_bindgen_test]
 fn flows_serialization_and_parsing_via_wasm() {
     let hcl = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
-    let parsed_js = rhizome_wasm::parse_flows(hcl).expect("parse_flows should succeed");
-    let flows: Vec<rhizome_core::FlowDefinition> =
-        serde_wasm_bindgen::from_value(parsed_js).expect("Flows should deserialize from JS");
+    let parsed_js =
+        rhizome_wasm::parse_flow(hcl, "mission-signal-check").expect("parse_flow should succeed");
+    let flow: rhizome_core::FlowDefinition =
+        serde_wasm_bindgen::from_value(parsed_js).expect("Flow should deserialize from JS");
 
-    assert_eq!(flows.len(), 1);
-    assert_eq!(flows[0].steps.len(), 6);
-    assert_eq!(flows[0].steps[0].label, "overview");
-    assert_eq!(flows[0].steps[5].label, "video-output");
+    assert_eq!(flow.label, "mission-signal-check");
+    assert_eq!(flow.steps.len(), 6);
+    assert_eq!(flow.steps[0].label, "overview");
+    assert_eq!(flow.steps[5].label, "video-output");
     assert_eq!(
-        flows[0].steps[4].description,
+        flow.steps[4].description,
         "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n"
     );
 
-    let js = serde_wasm_bindgen::to_value(&flows).expect("Flows should serialize to JS");
-    let serialized = rhizome_wasm::serialize_flows(js).expect("serialize_flows should succeed");
-    let reparsed_js = rhizome_wasm::parse_flows(&serialized).expect("reparse should succeed");
-    let reparsed: Vec<rhizome_core::FlowDefinition> =
-        serde_wasm_bindgen::from_value(reparsed_js).expect("reparsed Flows should deserialize");
-    assert_eq!(reparsed, flows);
+    let js = serde_wasm_bindgen::to_value(&flow).expect("Flow should serialize to JS");
+    let serialized = rhizome_wasm::format_flow(js).expect("format_flow should succeed");
+    let reparsed_js = rhizome_wasm::parse_flow(&serialized, "mission-signal-check")
+        .expect("reparse should succeed");
+    let reparsed: rhizome_core::FlowDefinition =
+        serde_wasm_bindgen::from_value(reparsed_js).expect("reparsed Flow should deserialize");
+    assert_eq!(reparsed, flow);
+}
+
+#[wasm_bindgen_test]
+fn a_flow_with_an_out_of_range_zoom_is_refused_via_wasm() {
+    let flow = rhizome_core::FlowDefinition {
+        label: "tour".to_owned(),
+        steps: vec![rhizome_core::FlowStep {
+            label: "a".to_owned(),
+            view: "main".to_owned(),
+            zoom: Some(rhizome_core::FlowZoom(1e9)),
+            ..rhizome_core::FlowStep::default()
+        }],
+        ..rhizome_core::FlowDefinition::default()
+    };
+    let flow = serde_wasm_bindgen::to_value(&flow).expect("Flow should serialize to JS");
+    assert!(rhizome_wasm::format_flow(flow).is_err());
 }
 
 #[wasm_bindgen_test]
 fn format_flow_via_wasm_writes_the_drone_flow_unchanged() {
     let hcl = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
-    let flows = rhizome_core::parse_flows(hcl).expect("drone Flow should parse");
-    let js = serde_wasm_bindgen::to_value(&flows[0]).expect("Flow should serialize to JS");
+    let flow =
+        rhizome_core::parse_flow(hcl, "mission-signal-check").expect("drone Flow should parse");
+    let js = serde_wasm_bindgen::to_value(&flow).expect("Flow should serialize to JS");
     let text = rhizome_wasm::format_flow(js).expect("format_flow should succeed");
     assert_eq!(text, hcl);
 }

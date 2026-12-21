@@ -18,13 +18,15 @@ import {
 } from "../../../../../history/projectHistory";
 import {
   format_flow,
-  parse_flows,
+  parse_flow,
   type FlowDefinition,
 } from "../../../../../rhizome_wasm_wrapper";
+import { flowIdOfPath } from "../../../../../vfs/compile";
 import type { ProjectFs } from "../../../../../vfs/fs";
 import { isLockRefusal } from "../../../../../vfs/vfsStore";
 
-/** The file of the Flow labelled `label`. */
+/** The file of the Flow with id `label` (its file name, never written to the
+ * file itself). */
 export function flowPath(label: string): string {
   return `flows/${label}.hcl`;
 }
@@ -39,17 +41,27 @@ export type FlowFileEdit = (
 ) => FlowDefinition | null | undefined;
 
 /** An edit of an existing Flow: refused when the file holds none (missing or
- * malformed), so a broken file is never overwritten or deleted by mistake. */
+ * malformed), so a broken file is never overwritten by mistake. */
 export function onFlow(
   edit: (flow: FlowDefinition) => FlowDefinition,
 ): FlowFileEdit {
   return (flow) => (flow === null ? undefined : edit(flow));
 }
 
-function parseFlowFile(text: string | null): FlowDefinition | null {
+/** Deletes the Flow's file, but only when it holds a Flow: a missing or
+ * malformed file is left alone, like in `onFlow`. */
+export const deleteFlowFile: FlowFileEdit = (flow) =>
+  flow === null ? undefined : null;
+
+/** The Flow in the file at `path`, or `null` when the file is missing or
+ * does not hold exactly one unlabeled `flow` block. */
+function parseFlowFile(
+  path: string,
+  text: string | null,
+): FlowDefinition | null {
   if (text === null) return null;
   try {
-    return parse_flows(text)[0] ?? null;
+    return parse_flow(text, flowIdOfPath(path));
   } catch {
     return null;
   }
@@ -75,7 +87,7 @@ export function flowFileTransaction(options: {
     info: options.info,
     run: async (): Promise<FileChange[] | null> => {
       const before = await readFileOrNull(fs, path);
-      const next = options.edit(parseFlowFile(before));
+      const next = options.edit(parseFlowFile(path, before));
       if (next === undefined) return null;
       const after = next === null ? null : format_flow(next);
       if (after === before) return null;

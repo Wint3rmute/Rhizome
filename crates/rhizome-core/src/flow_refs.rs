@@ -20,7 +20,7 @@ use hcl::edit::structure::{Block, Body};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ConnectionId, Model};
-use crate::parse_flows;
+use crate::parse_flow;
 
 /// Which kind of name a Flow step holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,48 +183,50 @@ pub struct FlowStepUse {
     pub refs: Vec<String>,
 }
 
-/// The steps of one Flow file that open or highlight any of `targets`, in
-/// reading order.
+/// The steps of the Flow file with id `label` (its file name without
+/// `.hcl`) that open or highlight any of `targets`, in reading order.
 ///
 /// # Errors
 ///
 /// Returns the parse error when `hcl` is not a valid Flow file.
-pub fn flow_steps_using(hcl: &str, targets: &[FlowTarget]) -> anyhow::Result<Vec<FlowStepUse>> {
-    let flows = parse_flows(hcl).map_err(|e| anyhow::anyhow!("{}", e.message))?;
+pub fn flow_steps_using(
+    hcl: &str,
+    label: &str,
+    targets: &[FlowTarget],
+) -> anyhow::Result<Vec<FlowStepUse>> {
+    let flow = parse_flow(hcl, label).map_err(|e| anyhow::anyhow!("{}", e.message))?;
     let mut uses = Vec::new();
-    for flow in &flows {
-        for step in &flow.steps {
-            let mut names: Vec<(FlowRefKind, &str)> = vec![(FlowRefKind::View, &step.view)];
-            if let Some(highlight) = &step.highlight {
-                names.extend(
-                    highlight
-                        .instances
-                        .iter()
-                        .map(|name| (FlowRefKind::Instance, name.as_str())),
-                );
-                names.extend(
-                    highlight
-                        .connections
-                        .iter()
-                        .map(|name| (FlowRefKind::Connection, name.as_str())),
-                );
-            }
-            let refs: Vec<String> = names
-                .into_iter()
-                .filter(|(kind, name)| targets.iter().any(|t| t.names(*kind, name)))
-                .map(|(_, name)| name.to_owned())
-                .collect();
-            if refs.is_empty() {
-                continue;
-            }
-            uses.push(FlowStepUse {
-                flow: flow.label.clone(),
-                flow_name: display_name(&flow.full_name, &flow.label),
-                step: step.label.clone(),
-                step_title: display_name(&step.full_name, &step.label),
-                refs,
-            });
+    for step in &flow.steps {
+        let mut names: Vec<(FlowRefKind, &str)> = vec![(FlowRefKind::View, &step.view)];
+        if let Some(highlight) = &step.highlight {
+            names.extend(
+                highlight
+                    .instances
+                    .iter()
+                    .map(|name| (FlowRefKind::Instance, name.as_str())),
+            );
+            names.extend(
+                highlight
+                    .connections
+                    .iter()
+                    .map(|name| (FlowRefKind::Connection, name.as_str())),
+            );
         }
+        let refs: Vec<String> = names
+            .into_iter()
+            .filter(|(kind, name)| targets.iter().any(|t| t.names(*kind, name)))
+            .map(|(_, name)| name.to_owned())
+            .collect();
+        if refs.is_empty() {
+            continue;
+        }
+        uses.push(FlowStepUse {
+            flow: flow.label.clone(),
+            flow_name: display_name(&flow.full_name, &flow.label),
+            step: step.label.clone(),
+            step_title: display_name(&step.full_name, &step.label),
+            refs,
+        });
     }
     Ok(uses)
 }
@@ -274,7 +276,7 @@ mod tests {
     /// A Flow file with comments, odd spacing and a heredoc, which a rename
     /// must leave as it is.
     const FLOW: &str = r#"# The tour of the drone.
-flow "tour" {
+flow {
   full_name = "Drone tour"
 
   // Start wide.
@@ -354,7 +356,8 @@ flow "tour" {
 
     #[test]
     fn steps_using_a_view() {
-        let uses = flow_steps_using(FLOW, &[FlowTarget::View("mission".into())]).expect("valid");
+        let uses =
+            flow_steps_using(FLOW, "tour", &[FlowTarget::View("mission".into())]).expect("valid");
         assert_eq!(
             uses,
             vec![FlowStepUse {
@@ -369,8 +372,12 @@ flow "tour" {
 
     #[test]
     fn steps_using_a_component_cover_what_is_inside_it() {
-        let uses = flow_steps_using(FLOW, &[FlowTarget::Component("quadcopter/drone/fc".into())])
-            .expect("valid");
+        let uses = flow_steps_using(
+            FLOW,
+            "tour",
+            &[FlowTarget::Component("quadcopter/drone/fc".into())],
+        )
+        .expect("valid");
         assert_eq!(uses.len(), 1);
         assert_eq!(uses[0].step_title, "The control link");
         assert_eq!(
@@ -383,16 +390,20 @@ flow "tour" {
         );
         // A key that only shares a prefix is another component.
         assert_eq!(
-            flow_steps_using(FLOW, &[FlowTarget::Component("quadcopter/drone/f".into())])
-                .expect("valid"),
+            flow_steps_using(
+                FLOW,
+                "tour",
+                &[FlowTarget::Component("quadcopter/drone/f".into())]
+            )
+            .expect("valid"),
             Vec::new()
         );
     }
 
     #[test]
     fn steps_using_a_system_cover_everything_in_it() {
-        let uses =
-            flow_steps_using(FLOW, &[FlowTarget::Component("quadcopter".into())]).expect("valid");
+        let uses = flow_steps_using(FLOW, "tour", &[FlowTarget::Component("quadcopter".into())])
+            .expect("valid");
         assert_eq!(uses.len(), 1);
         assert_eq!(uses[0].refs.len(), 4);
     }
@@ -401,6 +412,7 @@ flow "tour" {
     fn steps_using_a_connection() {
         let uses = flow_steps_using(
             FLOW,
+            "tour",
             &[FlowTarget::Connection("quadcopter/drone/rc-link".into())],
         )
         .expect("valid");

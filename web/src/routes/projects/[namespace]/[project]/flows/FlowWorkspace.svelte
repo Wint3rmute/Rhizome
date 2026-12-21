@@ -73,7 +73,7 @@
     withStep,
     type FlowEditInfo,
   } from "./flowEditing";
-  import { onFlow } from "./flowSave";
+  import { deleteFlowFile, onFlow } from "./flowSave";
   import {
     buildFlowScene,
     connectionRef,
@@ -543,7 +543,7 @@
     const applied = await runFlowEdit(projectId, projectModel, {
       label: `delete Flow ${flowLabel}`,
       flow: flowLabel,
-      edit: () => null,
+      edit: deleteFlowFile,
     });
     if (applied) onNavigate(flowsHref, false);
   }

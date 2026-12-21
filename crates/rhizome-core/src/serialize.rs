@@ -801,28 +801,11 @@ fn format_number(n: f64) -> String {
 
 // ── Flow Serialization ────────────────────────────────────────────────────────
 
-/// Helper to serialize Flow definitions into canonical HCL.
-///
-/// Flows are emitted in label order, while each flow's steps keep their
-/// declared reading order.
-#[must_use]
-pub fn serialize_flows(flows: &[FlowDefinition]) -> String {
-    let mut out = String::new();
-    let mut sorted_flows: Vec<&FlowDefinition> = flows.iter().collect();
-    sorted_flows.sort_by(|a, b| a.label.cmp(&b.label));
-
-    for (i, flow) in sorted_flows.iter().enumerate() {
-        if i > 0 {
-            out.push('\n');
-        }
-        serialize_single_flow(&mut out, flow, ListStyle::Inline);
-    }
-
-    out
-}
-
-/// Canonical text of one Flow file (`flows/<label>.hcl`), as the Flow editor
+/// Canonical text of one Flow file (`flows/<id>.hcl`), as the Flow editor
 /// writes it.
+///
+/// The `flow` block carries no label: the file name is the Flow's id, and
+/// `full_name` is its title ([`FlowDefinition::label`] is not written).
 ///
 /// Steps keep their order and Markdown descriptions keep their text (multi-line
 /// ones as heredocs). Defaults are skipped: empty names and descriptions, and a
@@ -842,19 +825,12 @@ pub fn format_flow(flow: &FlowDefinition) -> String {
         }
     }
     let mut out = String::new();
-    serialize_single_flow(&mut out, &flow, ListStyle::OnePerLine);
+    serialize_flow(&mut out, &flow);
     out
 }
 
-/// How a highlight list with more than one entry is laid out.
-#[derive(Clone, Copy)]
-enum ListStyle {
-    Inline,
-    OnePerLine,
-}
-
-fn serialize_single_flow(out: &mut String, flow: &FlowDefinition, lists: ListStyle) {
-    let _ = writeln!(out, "flow {} {{", escape_flow_string(&flow.label));
+fn serialize_flow(out: &mut String, flow: &FlowDefinition) {
+    out.push_str("flow {\n");
 
     let full_name = !flow.full_name.is_empty();
     if full_name {
@@ -873,14 +849,14 @@ fn serialize_single_flow(out: &mut String, flow: &FlowDefinition, lists: ListSty
             if i > 0 {
                 out.push('\n');
             }
-            serialize_flow_step(out, step, lists);
+            serialize_flow_step(out, step);
         }
     }
 
     out.push_str("}\n");
 }
 
-fn serialize_flow_step(out: &mut String, step: &FlowStep, lists: ListStyle) {
+fn serialize_flow_step(out: &mut String, step: &FlowStep) {
     let _ = writeln!(out, "  step {} {{", escape_flow_string(&step.label));
 
     let full_name = !step.full_name.is_empty();
@@ -910,13 +886,13 @@ fn serialize_flow_step(out: &mut String, step: &FlowStep, lists: ListStyle) {
         if full_name || view || zoom.is_some() || description {
             out.push('\n');
         }
-        serialize_flow_highlight(out, highlight, lists);
+        serialize_flow_highlight(out, highlight);
     }
 
     out.push_str("  }\n");
 }
 
-fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight, lists: ListStyle) {
+fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight) {
     out.push_str("    highlight {\n");
     for (key, items) in [
         ("instances", &highlight.instances),
@@ -925,15 +901,14 @@ fn serialize_flow_highlight(out: &mut String, highlight: &FlowHighlight, lists: 
         if items.is_empty() {
             continue;
         }
-        match lists {
-            ListStyle::OnePerLine if items.len() > 1 => {
-                write_flow_attr(out, "      ", key, "[");
-                for item in items {
-                    let _ = writeln!(out, "        {},", escape_flow_string(item));
-                }
-                out.push_str("      ]\n");
+        if items.len() > 1 {
+            write_flow_attr(out, "      ", key, "[");
+            for item in items {
+                let _ = writeln!(out, "        {},", escape_flow_string(item));
             }
-            _ => write_flow_attr(out, "      ", key, &format_flow_string_list(items)),
+            out.push_str("      ]\n");
+        } else {
+            write_flow_attr(out, "      ", key, &format_flow_string_list(items));
         }
     }
     out.push_str("    }\n");
@@ -1301,7 +1276,7 @@ struct RawFlowHighlightAttrs {
 ///
 /// hcl-rs already decodes `$${...}` / `%%{...}` in quoted strings, but keeps
 /// those escapes in heredoc values. The heredoc's trailing newline is kept so
-/// [`serialize_flows`] can emit a heredoc again.
+/// [`format_flow`] can emit a heredoc again.
 fn markdown_description(
     block: &hcl::edit::structure::Block,
     parsed: Option<String>,
@@ -1318,7 +1293,18 @@ fn markdown_description(
     Some(hcl_primitives::template::unescape_markers(&parsed).into_owned())
 }
 
-/// A flows file that does not parse, with the 1-based line it failed at when
+/// What kind of mistake a Flow file holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlowParseErrorKind {
+    /// The text is not valid HCL, or a block or attribute inside the `flow`
+    /// does not read as a Flow.
+    Syntax,
+    /// The file is not one unlabeled `flow` block (nothing else at the top
+    /// level, no second Flow, no label): diagnostic E023.
+    FileShape,
+}
+
+/// A Flow file that does not parse, with the 1-based line it failed at when
 /// known (the syntax error, or the block that does not read as a flow).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowParseError {
@@ -1326,6 +1312,8 @@ pub struct FlowParseError {
     pub message: String,
     /// Line of the error in the parsed text.
     pub line: Option<u32>,
+    /// Which kind of mistake it is.
+    pub kind: FlowParseErrorKind,
 }
 
 impl std::fmt::Display for FlowParseError {
@@ -1336,24 +1324,34 @@ impl std::fmt::Display for FlowParseError {
 
 impl std::error::Error for FlowParseError {}
 
-/// Parses an HCL string representing a flow file (`flows/<label>.hcl`) into a
-/// vector of [`FlowDefinition`]s.
+/// Parses an HCL string representing a Flow file (`flows/<id>.hcl`) into its
+/// [`FlowDefinition`].
 ///
-/// Each flow, step and highlight records the line of its block (see
-/// [`SourceLine`]) for later diagnostics, and steps keep their declared
-/// reading order.
+/// A Flow file is exactly one `flow` block with no label. The file name is the
+/// Flow's id, which the caller passes as `label`; the block's `full_name` is
+/// its title. The Flow, each step and each highlight record the line of their
+/// block (see [`SourceLine`]) for later diagnostics, and steps keep their
+/// declared reading order.
 ///
 /// # Errors
 ///
-/// Returns a [`FlowParseError`] if the HCL cannot be parsed, a Flow file has
-/// top-level attributes or non-`flow` blocks, a block does not read as a flow
-/// (e.g. a `flow` or `step` block does not have exactly one label or has an
-/// unknown attribute), a `highlight` block has a label or child blocks, or a
-/// step declares more than one `highlight` block.
-pub fn parse_flows(hcl_str: &str) -> Result<Vec<FlowDefinition>, FlowParseError> {
+/// Returns a [`FlowParseError`] if the HCL cannot be parsed, the file has
+/// top-level attributes, blocks other than one `flow`, or a `flow` with a
+/// label (kind [`FlowParseErrorKind::FileShape`]); or a block does not read as
+/// a flow (e.g. a `step` block does not have exactly one label, a step label
+/// is empty or holds `/`, or a block has an unknown attribute), a `highlight`
+/// block has a label or child blocks, or a step declares more than one
+/// `highlight` block.
+pub fn parse_flow(hcl_str: &str, label: &str) -> Result<FlowDefinition, FlowParseError> {
+    let shape = |message: String, line: Option<u32>| FlowParseError {
+        message,
+        line,
+        kind: FlowParseErrorKind::FileShape,
+    };
     let body = hcl::edit::parser::parse_body(hcl_str).map_err(|e| FlowParseError {
         message: format!("failed to parse HCL for flows: {e}"),
         line: u32::try_from(e.location().line()).ok(),
+        kind: FlowParseErrorKind::Syntax,
     })?;
 
     if let Some(attribute) = body.attributes().next() {
@@ -1361,74 +1359,101 @@ pub fn parse_flows(hcl_str: &str) -> Result<Vec<FlowDefinition>, FlowParseError>
             let newlines = hcl_str.get(..span.start)?.matches('\n').count();
             u32::try_from(newlines.saturating_add(1)).ok()
         });
-        return Err(FlowParseError {
-            message: format!(
+        return Err(shape(
+            format!(
                 "unexpected top-level attribute '{}' in Flow file",
                 attribute.key.as_str()
             ),
             line,
-        });
+        ));
     }
 
-    let mut flows = Vec::new();
+    let mut flow: Option<FlowDefinition> = None;
     for block in body.blocks() {
         let line = block_line(hcl_str, block);
         if block.ident.as_str() != "flow" {
-            return Err(FlowParseError {
-                message: format!(
+            return Err(shape(
+                format!(
                     "unexpected top-level block '{}' in Flow file; expected 'flow'",
                     block.ident.as_str()
                 ),
-                line: line.0,
-            });
+                line.0,
+            ));
         }
-        flows.push(parse_flow(hcl_str, block)?);
+        if flow.is_some() {
+            return Err(shape(
+                "a Flow file holds exactly one `flow` block; give each Flow its own file"
+                    .to_owned(),
+                line.0,
+            ));
+        }
+        if !block.labels.is_empty() {
+            return Err(shape(
+                "the `flow` block takes no label: the file name is the Flow's id, and `full_name` its title"
+                    .to_owned(),
+                line.0,
+            ));
+        }
+        flow = Some(parse_flow_block(hcl_str, block, label)?);
     }
-    Ok(flows)
+    flow.ok_or_else(|| shape("a Flow file must hold one `flow` block".to_owned(), None))
 }
 
-/// The label of a `flow` or `step` block, which must have exactly one.
-fn flow_block_label(block: &hcl::edit::structure::Block, what: &str) -> anyhow::Result<String> {
+/// The label of a `step` block, which must have exactly one: not empty, and
+/// without the `/` that separates path segments.
+fn flow_step_label(block: &hcl::edit::structure::Block) -> anyhow::Result<String> {
     if block.labels.len() != 1 {
-        anyhow::bail!("{what} block must have exactly one label");
+        anyhow::bail!("step block must have exactly one label");
     }
-    block_label(block, what)
+    let label = block_label(block, "step")?;
+    if label.is_empty() || label.contains('/') {
+        anyhow::bail!("step label {label:?} must not be empty or contain `/`");
+    }
+    Ok(label)
 }
 
-/// Parse one `flow` block. Errors carry the line of the innermost block that
-/// failed.
-fn parse_flow(
+/// A [`FlowParseErrorKind::Syntax`] error at `line`.
+const fn flow_error(message: String, line: SourceLine) -> FlowParseError {
+    FlowParseError {
+        message,
+        line: line.0,
+        kind: FlowParseErrorKind::Syntax,
+    }
+}
+
+/// Turns an attribute-deserialization failure into a [`FlowParseError`] at
+/// `line`.
+fn flow_error_at(line: SourceLine) -> impl Fn(anyhow::Error) -> FlowParseError {
+    move |e| flow_error(format!("{e:#}"), line)
+}
+
+/// Parse the `flow` block of the file whose id is `label`. Errors carry the
+/// line of the innermost block that failed.
+fn parse_flow_block(
     text: &str,
     block: &hcl::edit::structure::Block,
+    label: &str,
 ) -> Result<FlowDefinition, FlowParseError> {
     let line = block_line(text, block);
-    let at = |line: SourceLine| {
-        move |e: anyhow::Error| FlowParseError {
-            message: format!("{e:#}"),
-            line: line.0,
-        }
-    };
-    let label = flow_block_label(block, "flow").map_err(at(line))?;
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowAttrs =
-        view_attrs(&body, "failed to deserialize flow attributes").map_err(at(line))?;
+        view_attrs(&body, "failed to deserialize flow attributes").map_err(flow_error_at(line))?;
 
     let mut steps = Vec::new();
     for child in block.body.blocks() {
-        let child_line = block_line(text, child);
         match child.ident.as_str() {
             "step" => steps.push(parse_flow_step(text, child)?),
             other => {
-                return Err(FlowParseError {
-                    message: format!("unexpected block type '{other}' inside flow `{label}`"),
-                    line: child_line.0,
-                });
+                return Err(flow_error(
+                    format!("unexpected block type '{other}' inside flow `{label}`"),
+                    block_line(text, child),
+                ));
             }
         }
     }
 
     Ok(FlowDefinition {
-        label,
+        label: label.to_owned(),
         full_name: attrs.full_name.unwrap_or_default(),
         description: markdown_description(block, attrs.description).unwrap_or_default(),
         steps,
@@ -1442,26 +1467,22 @@ fn parse_flow_step(
     block: &hcl::edit::structure::Block,
 ) -> Result<FlowStep, FlowParseError> {
     let line = block_line(text, block);
-    let at = |line: SourceLine| {
-        move |e: anyhow::Error| FlowParseError {
-            message: format!("{e:#}"),
-            line: line.0,
-        }
-    };
-    let label = flow_block_label(block, "step").map_err(at(line))?;
+    let label = flow_step_label(block).map_err(flow_error_at(line))?;
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowStepAttrs =
-        view_attrs(&body, "failed to deserialize step attributes").map_err(at(line))?;
+        view_attrs(&body, "failed to deserialize step attributes").map_err(flow_error_at(line))?;
 
     let zoom = match attrs.zoom {
         None => None,
-        Some(value) => Some(FlowZoom::new(value).ok_or_else(|| FlowParseError {
-            message: format!(
-                "step {label:?} has zoom {value}; it must be between {} and {}",
-                FlowZoom::MIN,
-                FlowZoom::MAX
-            ),
-            line: line.0,
+        Some(value) => Some(FlowZoom::new(value).ok_or_else(|| {
+            flow_error(
+                format!(
+                    "step {label:?} has zoom {value}; it must be between {} and {}",
+                    FlowZoom::MIN,
+                    FlowZoom::MAX
+                ),
+                line,
+            )
         })?),
     };
 
@@ -1471,18 +1492,18 @@ fn parse_flow_step(
         match child.ident.as_str() {
             "highlight" => {
                 if highlight.is_some() {
-                    return Err(FlowParseError {
-                        message: format!("step {label:?} has more than one highlight block"),
-                        line: child_line.0,
-                    });
+                    return Err(flow_error(
+                        format!("step {label:?} has more than one highlight block"),
+                        child_line,
+                    ));
                 }
                 highlight = Some(parse_flow_highlight(text, child)?);
             }
             other => {
-                return Err(FlowParseError {
-                    message: format!("unexpected block type '{other}' inside step `{label}`"),
-                    line: child_line.0,
-                });
+                return Err(flow_error(
+                    format!("unexpected block type '{other}' inside step `{label}`"),
+                    child_line,
+                ));
             }
         }
     }
@@ -1504,31 +1525,26 @@ fn parse_flow_highlight(
     block: &hcl::edit::structure::Block,
 ) -> Result<FlowHighlight, FlowParseError> {
     let line = block_line(text, block);
-    let at = |line: SourceLine| {
-        move |e: anyhow::Error| FlowParseError {
-            message: format!("{e:#}"),
-            line: line.0,
-        }
-    };
     if !block.labels.is_empty() {
-        return Err(FlowParseError {
-            message: "highlight block does not take a label".to_owned(),
-            line: line.0,
-        });
+        return Err(flow_error(
+            "highlight block does not take a label".to_owned(),
+            line,
+        ));
     }
     if let Some(child) = block.body.blocks().next() {
-        return Err(FlowParseError {
-            message: format!(
+        return Err(flow_error(
+            format!(
                 "unexpected block type '{}' inside highlight",
                 child.ident.as_str()
             ),
-            line: block_line(text, child).0,
-        });
+            block_line(text, child),
+        ));
     }
 
     let body: hcl::Body = block.body.clone().into();
     let attrs: RawFlowHighlightAttrs =
-        view_attrs(&body, "failed to deserialize highlight attributes").map_err(at(line))?;
+        view_attrs(&body, "failed to deserialize highlight attributes")
+            .map_err(flow_error_at(line))?;
     Ok(FlowHighlight {
         instances: attrs.instances.unwrap_or_default(),
         connections: attrs.connections.unwrap_or_default(),

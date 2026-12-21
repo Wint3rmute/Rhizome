@@ -1164,7 +1164,7 @@ fn replace_segment_keeps_the_rest_of_the_spelling() {
 /// A Flow over `home` with comments, a heredoc and a leading `/`, which a
 /// rename must leave as it is apart from the names it rewrites.
 const FLOW: &str = r#"# A tour of home.
-flow "tour" {
+flow {
   full_name = "Home tour"
 
   step "pair" {
@@ -1259,7 +1259,7 @@ system "s" {
   instance "g" { source = "group" }
 }
 "#;
-    const MOVING_FLOW: &str = r#"flow "move" {
+    const MOVING_FLOW: &str = r#"flow {
   step "x" {
     view = "s"
 

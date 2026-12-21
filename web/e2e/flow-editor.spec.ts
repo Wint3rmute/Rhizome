@@ -8,7 +8,7 @@ import { createFromExample, storedFiles, waitForStored } from "./helpers";
 
 const FILE = "flows/signal-tour.hcl";
 
-const SAVED = `flow "signal-tour" {
+const SAVED = `flow {
   full_name   = "Signal tour"
 
   step "step-1" {
