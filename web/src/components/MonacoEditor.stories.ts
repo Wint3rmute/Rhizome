@@ -122,6 +122,8 @@ export const MarkdownUnwrappedOverflows: Story = {
   },
 };
 
+const TOKENIZED = { timeout: 10_000 };
+
 const MARKDOWN_SAMPLE = [
   "# Heading",
   "",
@@ -163,7 +165,8 @@ export const MarkdownSyntax: Story = {
       return getComputedStyle(span);
     };
     // One retried block: Monaco tokenizes lazily, so lines and embedded
-    // fences get their colors at different moments.
+    // fences get their colors at different moments. The text paints before the
+    // tokenizer chunk has loaded, which can take seconds on a busy CI runner.
     await waitFor(() => {
       const body = style(/Some/);
       const code = style(/`code`/).color;
@@ -175,6 +178,6 @@ export const MarkdownSyntax: Story = {
       void expect(code).not.toBe(body.color);
       void expect(style(/https/).color).not.toBe(body.color);
       void expect(style(/plain/).color).toBe(code);
-    });
+    }, TOKENIZED);
   },
 };
