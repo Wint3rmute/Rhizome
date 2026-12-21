@@ -153,6 +153,30 @@ export const DocumentationPopup: Story = {
   },
 };
 
+/** The three toggles are pinned to a footer at the bottom of the Flows
+ * sidebar; Cinematic mode tilts the played view. */
+export const SidebarToggles: Story = {
+  args: {
+    flowLabel: "mission-signal-check",
+    stepLabel: "sensor-input",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByTestId("flow-step-title");
+    const toggles = canvas.getByTestId("flow-toggles");
+    await expect(within(toggles).getByTestId("flow-docs-toggle")).toBeChecked();
+    const cinematic = within(toggles).getByTestId("flow-cinematic-toggle");
+    await expect(cinematic).not.toBeChecked();
+    await userEvent.click(cinematic);
+    await expect(cinematic).toBeChecked();
+    await waitFor(() => {
+      if (!canvasElement.querySelector(".diagram-cinematic")) {
+        throw new Error("view not tilted yet");
+      }
+    });
+  },
+};
+
 export const Editing: Story = {
   args: {
     flowLabel: "mission-signal-check",

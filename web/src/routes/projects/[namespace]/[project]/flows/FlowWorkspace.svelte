@@ -28,6 +28,10 @@
   import Markdown from "../../../../../components/Markdown.svelte";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import { projectParams } from "../../../../../vfs/projectId";
+  import {
+    DEFAULT_CINEMATIC,
+    type CinematicOptions,
+  } from "../modeling/cinematic";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
   import type { DiagramNode } from "../modeling/scene";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
@@ -296,6 +300,8 @@
   $effect(() => {
     safeSetItem(DOC_POPUPS_KEY, String(docPopups));
   });
+  // Cinematic mode: the played view in the Modeling viewer's isometric tilt.
+  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
   const componentDocs = new ComponentDocs();
   $effect(() => componentDocs.load(projectModel.fs));
   let stageEl = $state<HTMLDivElement | null>(null);
@@ -624,6 +630,7 @@
         search={keptSearch}
         {threads}
         bind:docPopups
+        bind:cinematic={cinematic.enabled}
         playHref={(label) => playHref(label)}
         onCreated={(label) => onNavigate(editHref(label, undefined), false)}
         onDeleted={(label) => {
@@ -724,6 +731,7 @@
             focus={framed.focus}
             viewKey={framed.viewKey}
             gridVisible
+            {cinematic}
             linkNodes={canEdit}
             linkLabel={nodeLinkLabel}
             onNodeClick={canEdit ? onNodeClick : undefined}

@@ -3,9 +3,9 @@
   // search box, inside the page's left Pane. Picking a Flow plays it at
   // once on the right. New Flow asks for a name and the first view and opens
   // it in edit mode. Each Flow's ⋯ menu copies its link or deletes it (with
-  // a confirmation, and undo brings it back). A toggle below the search
-  // shows or hides comment-thread pins on the played views, another the
-  // components' documentation popups.
+  // a confirmation, and undo brings it back). Three toggles sit in a sticky
+  // footer at the bottom of the pane: comment-thread pins on the played
+  // views, the components' documentation popups, and Cinematic mode.
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -33,6 +33,7 @@
     search,
     threads,
     docPopups = $bindable(true),
+    cinematic = $bindable(false),
     playHref,
     onCreated,
     onDeleted,
@@ -49,6 +50,8 @@
     threads: ThreadsUi;
     /** Whether hovering a component shows its documentation. */
     docPopups?: boolean;
+    /** Whether the played views are drawn in the cinematic tilt. */
+    cinematic?: boolean;
     playHref: (flow: string) => ResolvedPathname;
     /** A new Flow was written: open it for editing. */
     onCreated: (flow: string) => void;
@@ -155,34 +158,6 @@
       </button>
     {/if}
   </div>
-  <div class="flex flex-col gap-1">
-    {#if threads.available}
-      <label class="label text-sm gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          class="toggle toggle-sm"
-          data-testid="flow-threads-toggle"
-          bind:checked={
-            () => threads.visible,
-            (visible) => {
-              if (visible) threads.visible = true;
-              else threads.hidePins();
-            }
-          }
-        />
-        Show comment threads
-      </label>
-    {/if}
-    <label class="label text-sm gap-2 cursor-pointer">
-      <input
-        type="checkbox"
-        class="toggle toggle-sm"
-        data-testid="flow-docs-toggle"
-        bind:checked={docPopups}
-      />
-      Show documentation popups
-    </label>
-  </div>
   <div class="flex-1 min-h-0 overflow-y-auto">
     {#if !projectModel.ready}
       <EmptyHint>Loading…</EmptyHint>
@@ -251,6 +226,46 @@
         {/each}
       </ul>
     {/if}
+  </div>
+  <div
+    class="shrink-0 flex flex-col gap-1 border-t border-base-300 bg-base-100 -mx-3 -mb-3 px-3 py-2"
+    data-testid="flow-toggles"
+  >
+    {#if threads.available}
+      <label class="label text-sm gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          class="toggle toggle-sm"
+          data-testid="flow-threads-toggle"
+          bind:checked={
+            () => threads.visible,
+            (visible) => {
+              if (visible) threads.visible = true;
+              else threads.hidePins();
+            }
+          }
+        />
+        Show comment threads
+      </label>
+    {/if}
+    <label class="label text-sm gap-2 cursor-pointer">
+      <input
+        type="checkbox"
+        class="toggle toggle-sm"
+        data-testid="flow-docs-toggle"
+        bind:checked={docPopups}
+      />
+      Show documentation popups
+    </label>
+    <label class="label text-sm gap-2 cursor-pointer">
+      <input
+        type="checkbox"
+        class="toggle toggle-sm"
+        data-testid="flow-cinematic-toggle"
+        bind:checked={cinematic}
+      />
+      Cinematic mode
+    </label>
   </div>
 </div>
 
