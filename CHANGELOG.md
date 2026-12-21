@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **flows**: name a Flow by its file and show its full_name as the title
 - **cli**: report Flow diagnostics for broken views, steps and highlights
 - **web**: make Cinematic mode an app-wide setting
 - **web**: pin Flows toggles to a sidebar footer and add Cinematic mode
