@@ -493,7 +493,7 @@
             <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
           {/if}
           {#if canComment}
-            <div class="reply flex-none px-2 py-2">
+            <div class="flex-none px-3 pb-2.5">
               <CommentComposer
                 compact
                 initial={draft}
@@ -588,7 +588,6 @@
     bottom: auto;
   }
   article + article,
-  .reply,
   footer {
     border-top: 1px solid var(--line);
   }
