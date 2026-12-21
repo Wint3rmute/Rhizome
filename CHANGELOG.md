@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: format comments as you write them, or switch to Markdown
 - **web**: show who else has the project open in the navbar
 - **web**: make Markdown headings, code, links and tables stand out in the editor
 - **web**: reply to a comment thread straight from its popup on the diagram
