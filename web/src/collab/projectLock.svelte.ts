@@ -30,6 +30,7 @@ import { projectParams } from "../vfs/projectId";
 import { toastState } from "../ToastState.svelte";
 import { projectPin } from "../history/pin.svelte";
 import { liveUrl } from "./liveUrl";
+import { liveStatus, type LiveStatusTracker } from "../liveStatus";
 
 /** How often the holder renews its lease (must stay under the 15s lease). */
 export const LOCK_HEARTBEAT_MS = 10_000;
@@ -154,6 +155,12 @@ export class ProjectLock {
   /** True while following a server backend for a mounted project. */
   active = $derived(this.projectId !== null && this.serverUrl !== null);
 
+  /**
+   * Where the connection's state is reported, for the bottom bar's
+   * indicator (tests pass their own).
+   */
+  constructor(private readonly live: LiveStatusTracker = liveStatus) {}
+
   private fetchImpl: LockFetch = globalThis.fetch;
   private identity: () => Record<string, string> = identityHeaders;
   private connect: LiveConnect = browserSocket;
@@ -223,6 +230,7 @@ export class ProjectLock {
     this.heartbeatTimer = null;
     if (this.projectId !== null && this.status === "open") {
       this.post({ type: "unsubscribe", project: this.projectId });
+      this.live.following([]);
     }
     if (this.socket !== null) {
       this.clearTimer("idle");
@@ -250,6 +258,7 @@ export class ProjectLock {
     this.status = "off";
     this.reconnectAttempt = 0;
     this.parked = false;
+    this.live.stopped();
   }
 
   private clearState(): void {
@@ -296,6 +305,7 @@ export class ProjectLock {
     this.parked = false;
     this.clearTimer("reconnect");
     this.status = this.reconnectAttempt === 0 ? "connecting" : "reconnecting";
+    this.live.connecting(this.reconnectAttempt);
     let socket: LiveSocket;
     try {
       socket = this.connect(liveUrl(serverUrl));
@@ -309,6 +319,7 @@ export class ProjectLock {
       if (this.socket !== socket) return;
       this.status = "open";
       this.reconnectAttempt = 0;
+      this.live.opened();
       const tab = this.identity()[TAB_HEADER];
       this.post({ type: "hello", tab });
       if (this.projectId !== null) this.subscribe(this.projectId);
@@ -321,6 +332,7 @@ export class ProjectLock {
       } catch {
         return;
       }
+      this.live.noticed();
       this.receive(message);
     };
     socket.onclose = () => {
@@ -330,6 +342,7 @@ export class ProjectLock {
       this.wake();
       if (this.parked || this.serverUrl === null) {
         this.status = "off";
+        this.live.stopped();
         return;
       }
       this.scheduleReconnect();
@@ -363,6 +376,7 @@ export class ProjectLock {
       LIVE_RECONNECT_MAX_MS,
     );
     const delay = ceiling / 2 + Math.random() * (ceiling / 2);
+    this.live.retrying(this.reconnectAttempt, delay);
     this.clearTimer("reconnect");
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -403,6 +417,7 @@ export class ProjectLock {
     this.closeSocket();
     this.status = "off";
     this.reconnectAttempt = 0;
+    this.live.stopped();
   }
 
   /** Sends `message` when the socket is open; drops it otherwise. */
@@ -417,6 +432,7 @@ export class ProjectLock {
 
   private subscribe(projectId: string): void {
     this.post({ type: "subscribe", project: projectId });
+    this.live.following([projectId]);
   }
 
   /** Applies one message about the open project. */

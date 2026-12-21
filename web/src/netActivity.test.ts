@@ -256,3 +256,46 @@ describe("NetActivityTracker", () => {
     expect(tracker.snapshot()).toMatchObject({ visible: false, label: null });
   });
 });
+
+describe("NetActivityTracker details", () => {
+  it("lists the requests in flight and remembers the last failure", async () => {
+    let clock = 1_000;
+    const tracker = new NetActivityTracker(() => clock);
+    let finishUpload: (response: Response) => void = () => undefined;
+    const upload = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "PUT",
+      () =>
+        new Promise<Response>((resolve) => {
+          finishUpload = resolve;
+        }),
+    );
+    expect(tracker.snapshot().requests).toEqual([
+      { label: "Uploading…", since: 1_000 },
+    ]);
+    expect(tracker.snapshot().lastFailure).toBeNull();
+
+    // A refusal is an answer: listed as the last failure, with its status.
+    clock = 2_000;
+    finishUpload(new Response("locked", { status: 409 }));
+    await upload;
+    expect(tracker.snapshot()).toMatchObject({
+      requests: [],
+      error: null,
+      lastFailure: { label: "Uploading…", status: 409, at: 2_000 },
+    });
+
+    // No answer at all has no status.
+    clock = 3_000;
+    await expect(
+      tracker.track("https://x/api/projects", "GET", () =>
+        Promise.reject(new TypeError("offline")),
+      ),
+    ).rejects.toThrow("offline");
+    expect(tracker.snapshot().lastFailure).toEqual({
+      label: "Syncing…",
+      status: null,
+      at: 3_000,
+    });
+  });
+});

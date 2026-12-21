@@ -110,6 +110,22 @@ export function labelForRequest(url: string, method: string): string | null {
   return null;
 }
 
+/** One tracked request in flight, for the details popup. */
+export interface NetRequest {
+  label: string;
+  /** When it started (ms since the epoch). */
+  since: number;
+}
+
+/** The last tracked request that failed, for the details popup. */
+export interface NetFailure {
+  label: string;
+  /** The HTTP status, or null when no answer came (offline). */
+  status: number | null;
+  /** When it failed (ms since the epoch). */
+  at: number;
+}
+
 /** Snapshot the widget renders from (plain data, no Svelte dependency). */
 export interface NetActivitySnapshot {
   /** Tracked requests currently in flight. */
@@ -122,6 +138,10 @@ export interface NetActivitySnapshot {
   visible: boolean;
   /** True while the settled label is fading out. */
   fading: boolean;
+  /** The tracked requests in flight, oldest first. */
+  requests: NetRequest[];
+  /** The last tracked request that failed, if any. */
+  lastFailure: NetFailure | null;
 }
 
 function prefersReducedMotion(): boolean {
@@ -141,6 +161,10 @@ export class NetActivityTracker {
   error: string | null = null;
   visible = false;
   fading = false;
+  requests: NetRequest[] = [];
+  lastFailure: NetFailure | null = null;
+
+  constructor(private readonly now: () => number = Date.now) {}
 
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private fadeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -160,6 +184,8 @@ export class NetActivityTracker {
       error: this.error,
       visible: this.visible,
       fading: this.fading,
+      requests: [...this.requests],
+      lastFailure: this.lastFailure,
     };
   }
 
@@ -177,6 +203,8 @@ export class NetActivityTracker {
     this.error = null;
     this.visible = false;
     this.fading = false;
+    this.requests = [];
+    this.lastFailure = null;
     this.emit();
   }
 
@@ -196,6 +224,8 @@ export class NetActivityTracker {
     const label = labelForRequest(url, method);
     if (label === null) return task();
 
+    const request: NetRequest = { label, since: this.now() };
+    this.requests = [...this.requests, request];
     this.count += 1;
     this.label = label;
     this.error = null;
@@ -214,11 +244,22 @@ export class NetActivityTracker {
       }, ACTIVITY_INDICATOR_DELAY_MS);
     }
     this.emit();
+    const done = (): void => {
+      this.requests = this.requests.filter((r) => r !== request);
+    };
     try {
       const result = await task();
+      done();
+      // An answer that refuses (a 409 from the lock, a 500) is not a
+      // network failure, so the pill stays calm; the popup still lists it.
+      if (result instanceof Response && !result.ok) {
+        this.lastFailure = { label, status: result.status, at: this.now() };
+      }
       this.settle(false, label);
       return result;
     } catch (error) {
+      done();
+      this.lastFailure = { label, status: null, at: this.now() };
       this.settle(true, label);
       throw error;
     }

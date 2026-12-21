@@ -13,6 +13,7 @@ import {
   ProjectLock,
 } from "./projectLock.svelte";
 import { liveUrl } from "./liveUrl";
+import { LiveStatusTracker } from "../liveStatus";
 
 // The tab under test, and the identity headers it sends.
 const MY_TAB = "tab-a";
@@ -218,8 +219,12 @@ function makeFakeServer() {
 type FakeServer = ReturnType<typeof makeFakeServer>;
 
 /** A lock client following `local/drone` on `server`. */
-function follow(server: FakeServer, projectId = "local/drone"): ProjectLock {
-  const lock = new ProjectLock();
+function follow(
+  server: FakeServer,
+  projectId = "local/drone",
+  live = new LiveStatusTracker(),
+): ProjectLock {
+  const lock = new ProjectLock(live);
   lock.me = "alice";
   lock.start(
     projectId,
@@ -484,6 +489,40 @@ describe("ProjectLock", () => {
     expect(lock.versionMine).toBe(false);
     lock.stop();
     lock.shutDown();
+  });
+
+  it("reports the connection to the status bar", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const server = makeFakeServer();
+    const live = new LiveStatusTracker(() => Date.now());
+    const lock = follow(server, "local/drone", live);
+    expect(live.snapshot().state).toBe("connecting");
+    await settle();
+    expect(live.snapshot()).toMatchObject({
+      state: "open",
+      projects: ["local/drone"],
+    });
+    server.save("tab-b", "v2");
+    await settle();
+    expect(live.snapshot().lastNoticeAt).not.toBeNull();
+
+    server.down = true;
+    server.drop();
+    await settle();
+    expect(live.snapshot()).toMatchObject({
+      state: "reconnecting",
+      attempt: 1,
+      nextRetryAt: Date.now() + LIVE_RECONNECT_MS,
+    });
+
+    server.down = false;
+    lock.reconnect();
+    await settle();
+    expect(live.snapshot().state).toBe("open");
+    lock.stop();
+    expect(live.snapshot().projects).toEqual([]);
+    lock.shutDown();
+    expect(live.snapshot().state).toBe("off");
   });
 
   it("caps the reconnect delay", async () => {
