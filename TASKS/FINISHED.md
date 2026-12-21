@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 6: folder mode notices outside edits
+
+- **Watch:** in folder mode the first subscriber to a project starts a recursive `notify` watch on its directory (`Store::project_dir`, `None` in database mode); the last one leaving drops it. `notify` 9 was already in the binary through `rhizome-cli`, so `Cargo.lock` gains only the edge.
+- **Debounce and dedupe:** file events are settled per project (200 ms of quiet, `FOLDER_SETTLE`), then the hub reads `project_version` and publishes `saved` (with a `by` that matches no tab) only when it differs from the last version announced. Every `Saved` the hub publishes records its version, so the server's own saves, which the watcher also sees, are announced once. No version is read when the watch starts, so an edit racing it is not lost; a first event that changed nothing announces the version tabs already have, which they ignore.
+- **Gone:** a project directory removed or renamed on disk reads as unknown and publishes `deleted`.
+- **Tests:** hub tests for a burst of outside writes announced once, a server save not announced twice, and a renamed folder announced as deleted; an e2e (folder mode) where a file written on disk shows in an open Code page within 1 s (red on the previous binary).
+
+---
+
 ## Task — Live sync 5: the lock lease follows the socket
 
 - **Server:** while a tab's live socket is open, it renews every 5 s the lease of each lock that tab holds on a project it follows (`live_api::LEASE_RENEWAL`), through `Store::heartbeat`, so a tab whose role dropped below Editor still loses the lock. The renewal keeps the holder as the lock has it, because a WebSocket cannot carry the tab's display name. Once the socket closes the 15 s lease is the grace period: a reconnect within it keeps the lock. The 60 s idle release is unchanged.

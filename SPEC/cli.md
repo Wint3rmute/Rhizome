@@ -66,7 +66,12 @@ project (`main.hcl`, `views/`, `docs/`), so the same files can be edited on
 disk and in the browser at the same time. Its projects all live in the `local`
 namespace: a project's id is `local/<slug>`, where the slug is the name of its
 directory. Its `version` is a hash of the project's content, and deleting a
-project removes its directory.
+project removes its directory. While a tab has a project open, the server
+watches its directory: an edit made on disk by another program (a text
+editor, `git pull`) reaches the tab over the live socket as a `saved` notice
+about 200 ms after the files stop changing, and a directory removed or
+renamed on disk reads as `deleted`. The server's own saves are announced
+once, not again by the watcher.
 
 In folder mode other namespaces answer 404.
 

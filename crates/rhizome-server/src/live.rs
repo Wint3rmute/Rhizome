@@ -21,6 +21,14 @@
 //! socket ([`Hub::inbox_changed`]), and each socket of a signed-in account
 //! re-reads its own unread count and tells its tab when it moved.
 //!
+//! In folder mode the data folder can also change under the server (a git
+//! pull, a text editor). While a project has subscribers its folder is
+//! watched with `notify`: after a burst of file events settles, the hub
+//! reads the project's version again and announces a save only when it
+//! differs from the last one announced, so the server's own writes (which
+//! the watcher sees too) are not announced twice. A folder that is gone
+//! reads as a deletion.
+//!
 //! Locks live in server memory and lapse without anyone asking (a lease runs
 //! out, a holder goes idle), so a sweeper re-reads the lock of every
 //! subscribed project once a second and announces the ones that changed.
@@ -30,12 +38,16 @@
 //! first subscription and dropped with the last.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use tokio::sync::{broadcast, watch};
+use notify::Watcher as _;
+use tokio::sync::{broadcast, mpsc, watch};
+use tokio::task::JoinHandle;
 
 use crate::locks::LockInfo;
+use crate::storage::ProjectError;
 use crate::store::{ProjectAddress, Store};
 use crate::threads::Cursors;
 
@@ -45,6 +57,10 @@ const CHANNEL_CAPACITY: usize = 64;
 
 /// How often the sweeper looks for locks that changed on their own.
 pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long a project folder must stay quiet after a file event before its
+/// version is read again: a git pull or an editor's save is a burst.
+pub(crate) const FOLDER_SETTLE: Duration = Duration::from_millis(200);
 
 /// What happened to a project, as its subscribers are told.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +111,31 @@ struct Channel {
     lock: LockKey,
     /// The cursors as last announced, if any were.
     cursors: Option<Cursors>,
+    /// The version as last announced (or read when the watch started).
+    version: Option<String>,
+    /// The folder watch, in folder mode. Dropped with the channel.
+    _folder: Option<FolderWatch>,
+}
+
+/// A watch on one project's folder: the `notify` watcher and the task that
+/// turns its events into notices. Dropping it stops both.
+struct FolderWatch {
+    /// Kept alive for as long as the folder is watched.
+    _watcher: notify::RecommendedWatcher,
+    /// Settles the events and reads the version.
+    task: JoinHandle<()>,
+}
+
+impl std::fmt::Debug for FolderWatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FolderWatch")
+    }
+}
+
+impl Drop for FolderWatch {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 /// The state every clone of a [`Hub`] shares.
@@ -152,12 +193,24 @@ impl Hub {
     pub(crate) fn subscribe(&self, project: &ProjectAddress) -> Subscription {
         self.start_sweeper();
         let lock = self.inner.store.lock_info(project).as_ref().map(lock_key);
+        // The first subscriber starts the folder watch, outside the lock:
+        // a recursive watch walks the folder.
+        let folder = if self.has_subscribers(project) {
+            None
+        } else {
+            self.inner
+                .store
+                .project_dir(project)
+                .and_then(|dir| self.watch_folder(project, &dir))
+        };
         let mut channels = self.channels();
         let channel = channels.entry(project.clone()).or_insert_with(|| Channel {
             sender: broadcast::channel(CHANNEL_CAPACITY).0,
             subscribers: 0,
             lock,
             cursors: None,
+            version: None,
+            _folder: folder,
         });
         channel.subscribers = channel.subscribers.saturating_add(1);
         let receiver = channel.sender.subscribe();
@@ -190,10 +243,80 @@ impl Hub {
     /// Tells `project`'s subscribers about `notice`; nothing when there are
     /// none.
     pub(crate) fn publish(&self, project: &ProjectAddress, notice: Notice) {
-        let channels = self.channels();
-        if let Some(channel) = channels.get(project) {
+        let mut channels = self.channels();
+        if let Some(channel) = channels.get_mut(project) {
+            if let Notice::Saved { version, .. } = &notice {
+                channel.version = Some(version.clone());
+            }
             // An error means every receiver is gone: nobody to tell.
             let _ = channel.sender.send(notice);
+        }
+    }
+
+    /// Starts watching `project`'s folder `dir`, or logs why it cannot.
+    fn watch_folder(&self, project: &ProjectAddress, dir: &Path) -> Option<FolderWatch> {
+        let (events, mut quiet) = mpsc::unbounded_channel::<()>();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            // Access events (a read) change nothing; everything else may.
+            if event.is_ok_and(|event| !event.kind.is_access()) {
+                let _ = events.send(());
+            }
+        });
+        let mut watcher = match watcher {
+            Ok(watcher) => watcher,
+            Err(err) => {
+                tracing::warn!(%project, %err, "cannot watch a project folder");
+                return None;
+            }
+        };
+        if let Err(err) = watcher.watch(dir, notify::RecursiveMode::Recursive) {
+            tracing::warn!(%project, %err, "cannot watch a project folder");
+            return None;
+        }
+        let hub = self.clone();
+        let project = project.clone();
+        let task = tokio::spawn(async move {
+            // No version is read up front: an edit racing that read would be
+            // lost. A first event that changed nothing announces the version
+            // the tabs already have, which they ignore.
+            while quiet.recv().await.is_some() {
+                // Wait for the burst to settle.
+                while tokio::time::timeout(FOLDER_SETTLE, quiet.recv()).await == Ok(Some(())) {}
+                hub.check_folder(&project).await;
+            }
+        });
+        Some(FolderWatch {
+            _watcher: watcher,
+            task,
+        })
+    }
+
+    /// Records `version` as `project`'s and, when it moved, announces it as
+    /// a save nobody's tab made (`by` matches no holder).
+    fn folder_version(&self, project: &ProjectAddress, version: String) {
+        let mut channels = self.channels();
+        let Some(channel) = channels.get_mut(project) else {
+            return;
+        };
+        if channel.version.as_ref() == Some(&version) {
+            return;
+        }
+        channel.version = Some(version.clone());
+        let sender = channel.sender.clone();
+        drop(channels);
+        let _ = sender.send(Notice::Saved {
+            version,
+            by: String::new(),
+        });
+    }
+
+    /// Reads `project`'s version after its folder changed and announces a
+    /// save when it moved, or a deletion when the folder is gone.
+    async fn check_folder(&self, project: &ProjectAddress) {
+        match self.inner.store.project_version(project, None).await {
+            Ok(version) => self.folder_version(project, version),
+            Err(ProjectError::Unknown(_)) => self.publish(project, Notice::Deleted),
+            Err(err) => tracing::warn!(%project, %err, "cannot read a watched project's version"),
         }
     }
 
@@ -444,6 +567,65 @@ mod tests {
             }
         );
         assert!(elsewhere.receiver.try_recv().is_err());
+    }
+
+    /// Waits up to 2 s for the next notice.
+    async fn next(sub: &mut Subscription) -> Notice {
+        tokio::time::timeout(Duration::from_secs(2), sub.receiver.recv())
+            .await
+            .expect("a notice within 2 s")
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_edit_outside_the_app_is_announced_once_it_settles() {
+        let (tmp, store, hub) = hub();
+        let mut sub = hub.subscribe(&drone());
+
+        let main = tmp.path().join("drone/main.hcl");
+        for text in ["system \"a\" {}\n", "system \"b\" {}\n"] {
+            std::fs::write(&main, text).unwrap();
+        }
+        let version = store.project_version(&drone(), None).await.unwrap();
+        assert_eq!(
+            next(&mut sub).await,
+            Notice::Saved {
+                version,
+                by: String::new()
+            }
+        );
+        // The burst was one change.
+        tokio::time::sleep(FOLDER_SETTLE * 2).await;
+        assert!(sub.receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_save_already_announced_is_not_announced_again() {
+        let (tmp, store, hub) = hub();
+        let mut sub = hub.subscribe(&drone());
+
+        // As the server saves: the file changes and the save is announced.
+        std::fs::write(tmp.path().join("drone/main.hcl"), "system \"c\" {}\n").unwrap();
+        let version = store.project_version(&drone(), None).await.unwrap();
+        let saved = Notice::Saved {
+            version,
+            by: "alice#tab".to_owned(),
+        };
+        hub.publish(&drone(), saved.clone());
+
+        assert_eq!(next(&mut sub).await, saved);
+        tokio::time::sleep(FOLDER_SETTLE * 3).await;
+        assert!(sub.receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_folder_removed_outside_the_app_is_a_deletion() {
+        let (tmp, _store, hub) = hub();
+        let mut sub = hub.subscribe(&drone());
+
+        std::fs::rename(tmp.path().join("drone"), tmp.path().join("quad")).unwrap();
+
+        assert_eq!(next(&mut sub).await, Notice::Deleted);
     }
 
     #[tokio::test]
