@@ -47,6 +47,12 @@ export const LIVE_HIDDEN_CLOSE_MS = 5 * 60_000;
 /** The socket closes once no project was followed for this long. */
 export const LIVE_IDLE_CLOSE_MS = 10_000;
 
+/**
+ * An attempt that neither opens nor fails within this long is given up and
+ * retried (a proxy can hold an upgrade it does not forward).
+ */
+export const LIVE_CONNECT_TIMEOUT_MS = 10_000;
+
 /** How long `refresh()` waits for the state it asked for. */
 export const LIVE_REFRESH_TIMEOUT_MS = 3_000;
 
@@ -315,6 +321,11 @@ export class ProjectLock {
     }
     this.socket = socket;
     this.socketServer = serverUrl;
+    setTimeout(() => {
+      if (this.socket !== socket || this.status === "open") return;
+      this.closeSocket();
+      this.scheduleReconnect();
+    }, LIVE_CONNECT_TIMEOUT_MS);
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.status = "open";
