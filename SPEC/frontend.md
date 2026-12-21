@@ -464,7 +464,12 @@ belongs to the browser session plus the tab (`x-rhizome-tab`, kept in
 name the tab sends (`x-rhizome-name`). Each tab keeps one WebSocket
 (`GET /api/live`, `collab/projectLock.svelte.ts`) subscribed to the open
 project, so saves, the lock changing hands, moves and deletions show up at
-once. A dropped socket reconnects with backoff (1 s doubling to 30 s, with
+once. The navbar shows who else has the project open
+(`PresenceAvatars.svelte`): overlapping initials, one per person and never
+yourself, three at most and then "+N", a ring on the lock holder, dimmed
+while all their tabs are in the background; each tooltip names what they
+have open (`Modeling › drone.hcl`), and a click lists everyone, guests
+marked. A dropped socket reconnects with backoff (1 s doubling to 30 s, with
 jitter) and the state it gets on resubscribing catches the tab up; a tab
 hidden for 5 minutes closes it until it is shown again. The status bar's
 network cell shows "Reconnecting…" or "Disconnected" while the socket is

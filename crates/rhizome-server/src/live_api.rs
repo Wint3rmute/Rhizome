@@ -12,6 +12,9 @@
 //! * `{"type":"subscribe","project":"<namespace>/<slug>"}` and
 //!   `{"type":"unsubscribe","project":"…"}`.
 //! * `{"type":"ping"}`, answered with `{"type":"pong"}`.
+//! * `{"type":"presence","name":"…","view":"…","hidden":false}`: the tab's
+//!   display name (used without an account), what it shows and whether it
+//!   is in the background, for others' list of who is viewing.
 //!
 //! The server sends:
 //!
@@ -34,6 +37,11 @@
 //! * `unavailable {project}` when the tab may not, or no longer, see the
 //!   project. The subscription ends with it, as it does with `moved` and
 //!   `deleted`.
+//! * `presence {project, viewers}` on subscribing and whenever who views the
+//!   project, or the lock, changes: one entry per person other than the
+//!   tab's own, `{name, guest, view, hidden, holding}`. A person is hidden
+//!   only when all their tabs are; `holding` marks the lock holder. Only
+//!   tabs with a session appear.
 //! * `error {message}` for a message it did not understand.
 //!
 //! While a socket is open, the server renews the lease of every lock its
@@ -49,8 +57,9 @@
 //! either, so an upgrade from a page on another origin is refused
 //! (cross-site WebSocket hijacking).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Extension;
@@ -66,7 +75,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::accounts::Actor;
-use crate::live::{Hub, Notice, until_shut_down};
+use crate::live::{Hub, Notice, Viewer, until_shut_down};
 use crate::server::{AppState, StateError, lock_fields, message_response, project_state_fields};
 use crate::sessions::{Caller, valid_tab};
 use crate::storage::ProjectError;
@@ -96,6 +105,12 @@ const MAX_SUBSCRIPTIONS: usize = 16;
 
 /// Deliveries waiting for the socket before the subscriptions wait too.
 const OUTBOX_CAPACITY: usize = 64;
+
+/// The longest display name or view a tab may report, in characters.
+const MAX_PRESENCE_TEXT: usize = 120;
+
+/// Numbers the sockets, so a viewer is known by its socket.
+static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
 
 /// The close code sent when the server shuts down: "service restart", so
 /// the tab reconnects.
@@ -172,6 +187,16 @@ enum ClientMessage {
     },
     /// Asks for a pong.
     Ping,
+    /// What the tab shows, for others' list of who is viewing.
+    Presence {
+        /// The tab's display name, used without an account.
+        name: Option<String>,
+        /// What the tab shows.
+        view: Option<String>,
+        /// Whether the tab is in the background.
+        #[serde(default)]
+        hidden: bool,
+    },
 }
 
 /// What a subscription hands the socket.
@@ -199,6 +224,44 @@ struct Connection {
     outbox: mpsc::Sender<(ProjectAddress, Delivery)>,
     /// The account's unread count as last sent, while it has an inbox.
     unread: Option<i64>,
+    /// This socket's number among the viewers.
+    id: u64,
+    /// What the tab last said it shows.
+    presence: Presence,
+}
+
+/// What a tab says about itself for the list of who is viewing.
+#[derive(Debug, Default)]
+struct Presence {
+    /// Its display name.
+    name: Option<String>,
+    /// What it shows.
+    view: Option<String>,
+    /// Whether it is in the background.
+    hidden: bool,
+}
+
+/// `text` trimmed and cut to [`MAX_PRESENCE_TEXT`] characters; `None` when
+/// empty.
+fn presence_text(text: Option<String>) -> Option<String> {
+    let text = text?;
+    let text: String = text.trim().chars().take(MAX_PRESENCE_TEXT).collect();
+    (!text.is_empty()).then_some(text)
+}
+
+/// One person viewing a project, as a tab is told.
+#[derive(Debug, Default)]
+struct Person {
+    /// The name shown.
+    name: String,
+    /// Whether it is a guest account.
+    guest: bool,
+    /// What one of their visible tabs (or any, when all are hidden) shows.
+    view: Option<String>,
+    /// Whether all their tabs are in the background.
+    hidden: bool,
+    /// Whether one of their tabs holds the lock.
+    holding: bool,
 }
 
 /// Counts an open socket in the gauge until dropped.
@@ -229,6 +292,8 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
         subscriptions: HashMap::new(),
         outbox,
         unread: None,
+        id: NEXT_SOCKET.fetch_add(1, Ordering::Relaxed),
+        presence: Presence::default(),
     };
     // Watch before reading, so a change in between is not lost.
     let mut inbox_signal = connection.state.hub.inbox_signal();
@@ -246,8 +311,9 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
             .run(&mut socket, &mut inbox, &mut inbox_signal, &mut shutdown)
             .await;
     }
-    for (_, task) in connection.subscriptions.drain() {
+    for (project, task) in connection.subscriptions.drain() {
         task.abort();
+        connection.state.hub.remove_viewer(&project, connection.id);
     }
 }
 
@@ -374,6 +440,7 @@ impl Connection {
                 for project in followed {
                     self.send_state(socket, &project).await?;
                 }
+                self.announce_everywhere();
                 Ok(())
             }
             ClientMessage::Subscribe { project } => {
@@ -389,6 +456,15 @@ impl Connection {
                 Ok(())
             }
             ClientMessage::Ping => send(socket, &json!({"type": "pong"})).await,
+            ClientMessage::Presence { name, view, hidden } => {
+                self.presence = Presence {
+                    name: presence_text(name),
+                    view: presence_text(view),
+                    hidden,
+                };
+                self.announce_everywhere();
+                Ok(())
+            }
         }
     }
 
@@ -406,14 +482,118 @@ impl Connection {
             let task = forward(&self.state.hub, &project, self.outbox.clone());
             self.subscriptions.insert(project.clone(), task);
         }
-        self.send_state(socket, &project).await
+        self.send_state(socket, &project).await?;
+        // The state may have ended the subscription (no access).
+        if self.subscriptions.contains_key(&project) {
+            self.announce(&project);
+            self.send_presence(socket, &project).await?;
+        }
+        Ok(())
     }
 
     /// Stops following `project`.
     fn unsubscribe(&mut self, project: &ProjectAddress) {
         if let Some(task) = self.subscriptions.remove(project) {
             task.abort();
+            self.state.hub.remove_viewer(project, self.id);
         }
+    }
+
+    /// This tab as others see it, when it has a session.
+    fn viewer(&self) -> Option<Viewer> {
+        let caller = self.caller.as_ref()?;
+        let (person, name, guest) = caller.account.as_ref().map_or_else(
+            || {
+                let name = self
+                    .presence
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| caller.name.clone());
+                (format!("session:{}", caller.session), name, false)
+            },
+            |account| {
+                (
+                    format!("user:{}", account.user.id),
+                    account.user.display_name.clone(),
+                    account.user.is_guest,
+                )
+            },
+        );
+        Some(Viewer {
+            person,
+            name,
+            guest,
+            view: self.presence.view.clone(),
+            hidden: self.presence.hidden,
+            holder: caller.tab.is_some().then(|| caller.holder().id),
+        })
+    }
+
+    /// Tells the hub what this tab shows of `project`.
+    fn announce(&self, project: &ProjectAddress) {
+        if let Some(viewer) = self.viewer() {
+            self.state.hub.set_viewer(project, self.id, viewer);
+        }
+    }
+
+    /// [`Connection::announce`] for every followed project.
+    fn announce_everywhere(&self) {
+        for project in self.subscriptions.keys() {
+            self.announce(project);
+        }
+    }
+
+    /// Sends who else views `project`: one entry per person, without this
+    /// tab's own, sorted by name.
+    async fn send_presence(
+        &self,
+        socket: &mut WebSocket,
+        project: &ProjectAddress,
+    ) -> Result<(), Closed> {
+        let me = self.viewer().map(|viewer| viewer.person);
+        let holder = self
+            .state
+            .store
+            .lock_info(project)
+            .map(|lock| lock.holder.id);
+        let mut people: BTreeMap<String, Person> = BTreeMap::new();
+        let mut viewers = self.state.hub.viewers(project);
+        // Visible tabs first, so a person's view is one they look at.
+        viewers.sort_by_key(|(socket, viewer)| (viewer.hidden, *socket));
+        for (_, viewer) in viewers {
+            if Some(&viewer.person) == me.as_ref() {
+                continue;
+            }
+            let holding = holder.is_some() && viewer.holder == holder;
+            let person = people.entry(viewer.person).or_insert_with(|| Person {
+                name: viewer.name,
+                guest: viewer.guest,
+                view: viewer.view.clone(),
+                hidden: true,
+                holding: false,
+            });
+            person.hidden &= viewer.hidden;
+            person.holding |= holding;
+            if person.view.is_none() {
+                person.view = viewer.view;
+            }
+        }
+        let mut people: Vec<Person> = people.into_values().collect();
+        people.sort_by(|a, b| a.name.cmp(&b.name));
+        let viewers: Vec<Value> = people
+            .into_iter()
+            .map(|person| {
+                json!({
+                    "name": person.name,
+                    "guest": person.guest,
+                    "view": person.view,
+                    "hidden": person.hidden,
+                    "holding": person.holding,
+                })
+            })
+            .collect();
+        let fields = Map::from_iter([("viewers".to_owned(), json!(viewers))]);
+        send(socket, &message("presence", project, fields)).await
     }
 
     /// Sends `project`'s state as this caller sees it, or, when they may
@@ -481,8 +661,11 @@ impl Connection {
             }
             Notice::Lock(info) => {
                 let fields = lock_fields(info.as_ref(), self.caller.as_ref());
-                send(socket, &message("lock", &project, fields)).await
+                send(socket, &message("lock", &project, fields)).await?;
+                // Who holds it shows in the list of viewers too.
+                self.send_presence(socket, &project).await
             }
+            Notice::Presence => self.send_presence(socket, &project).await,
             Notice::Moved { to } => {
                 self.unsubscribe(&project);
                 let fields = Map::from_iter([("to".to_owned(), json!(to.to_string()))]);
@@ -746,8 +929,30 @@ mod tests {
                 .unwrap();
         }
 
-        /// The next JSON message, skipping pings; fails after 5 s.
+        /// The next JSON message other than a `presence` list, which comes
+        /// with every subscription and lock change (see
+        /// [`Socket::next_presence`]); fails after 5 s.
         async fn next(&mut self) -> Value {
+            loop {
+                let message = self.next_any().await;
+                if message["type"] != json!("presence") {
+                    return message;
+                }
+            }
+        }
+
+        /// The next `presence` list's viewers, skipping anything else.
+        async fn next_presence(&mut self) -> Value {
+            loop {
+                let message = self.next_any().await;
+                if message["type"] == json!("presence") {
+                    return message["viewers"].clone();
+                }
+            }
+        }
+
+        /// The next JSON message, skipping pings; fails after 5 s.
+        async fn next_any(&mut self) -> Value {
             let wait = async {
                 loop {
                     match self.stream.next().await.unwrap().unwrap() {
@@ -781,9 +986,30 @@ mod tests {
         }
 
         /// Asserts nothing arrives for a moment.
+        /// (`presence` lists aside, which follow every lock change).
         async fn quiet(&mut self) {
-            let next = tokio::time::timeout(Duration::from_millis(200), self.stream.next()).await;
-            assert!(next.is_err(), "unexpected message {next:?}");
+            loop {
+                let next =
+                    tokio::time::timeout(Duration::from_millis(200), self.stream.next()).await;
+                let Ok(frame) = next else { return };
+                if let Some(Ok(WireMessage::Text(text))) = &frame
+                    && serde_json::from_str::<Value>(text).unwrap()["type"] == json!("presence")
+                {
+                    continue;
+                }
+                panic!("unexpected message {frame:?}");
+            }
+        }
+
+        /// Reads `presence` lists until one satisfies `wanted`, and answers
+        /// it; earlier lists may still be on their way.
+        async fn presence_where(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+            loop {
+                let viewers = self.next_presence().await;
+                if wanted(&viewers) {
+                    return viewers;
+                }
+            }
         }
     }
 
@@ -1054,6 +1280,62 @@ mod tests {
         let last = expiry();
         tokio::time::sleep(LEASE_RENEWAL * 3).await;
         assert!(same(expiry(), last));
+    }
+
+    #[tokio::test]
+    async fn each_tab_sees_who_else_views_the_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = Tab::new(&server, "ada");
+        let mut bob = Tab::new(&server, "bob");
+        let handle = ada.handle().await;
+        bob.handle().await;
+        let files = json!({ "files": [{ "path": "main.hcl", "content": "" }] });
+        let (status, _) = ada
+            .send(
+                "PUT",
+                &format!("/api/projects/{handle}/drone/files"),
+                Some(files),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let project = format!("{handle}/drone");
+
+        // Alone: nobody else.
+        let mut adas = ada.open(&server).await;
+        adas.follow(&project).await;
+        assert_eq!(adas.next_presence().await, json!([]));
+
+        // Bob arrives: each sees the other, and Bob sees Ada holds the lock.
+        let mut bobs = bob.open(&server).await;
+        bobs.follow(&project).await;
+        assert_eq!(
+            bobs.next_presence().await,
+            json!([{ "name": "ada", "guest": true, "view": null, "hidden": false, "holding": true }])
+        );
+        adas.presence_where(|viewers| viewers[0]["name"] == json!("bob"))
+            .await;
+
+        // Bob says what he shows, then puts the tab in the background.
+        bobs.send(json!({"type": "presence", "view": "Modeling › main", "hidden": true}))
+            .await;
+        adas.presence_where(|viewers| {
+            viewers[0]["view"] == json!("Modeling › main") && viewers[0]["hidden"] == json!(true)
+        })
+        .await;
+
+        // A second tab of Ada's is still one Ada, and still not herself.
+        let mut second = ada.open(&server).await;
+        second.follow(&project).await;
+        let seen = second.next_presence().await;
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+        assert_eq!(seen[0]["name"], json!("bob"));
+        let seen = bobs.next_presence().await;
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+
+        // Bob leaves.
+        drop(bobs);
+        adas.presence_where(|viewers| viewers == &json!([])).await;
     }
 
     #[tokio::test]
