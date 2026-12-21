@@ -10,6 +10,10 @@
 - **web**: retry the live connection when an attempt hangs
 - **web**: refuse a save over a change the page has not loaded yet
 
+### Perf
+
+- **web**: save diagram moves sooner, 100 ms after the last change
+
 ## 0.22.0 (2026-12-21)
 
 ### Feat
