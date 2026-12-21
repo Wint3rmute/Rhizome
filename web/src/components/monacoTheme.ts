@@ -35,6 +35,9 @@ export function themeColors(backgroundVar: string): monaco.editor.IColors {
 // Token colors: near-monochrome HCL. Block keywords in ink (bold), attribute
 // names and punctuation in muted, strings and numbers the only hues,
 // comments muted italic. Monaco wants hex without the `#`.
+//
+// Markdown tokens carry a `.md` suffix, so their rules below leave HCL alone.
+// Bold and italic come from Monaco's base theme.
 export function tokenRules(): monaco.editor.ITokenThemeRule[] {
   const hex = (v: string) => cssVarToHex(v).slice(1);
   return [
@@ -50,6 +53,19 @@ export function tokenRules(): monaco.editor.ITokenThemeRule[] {
     { token: "keyword.false", foreground: hex("--syntax-number") },
     { token: "keyword", foreground: hex("--ink") },
     { token: "comment", foreground: hex("--muted"), fontStyle: "italic" },
+    // Headings. The tokenizer gives list markers the same name.
+    { token: "keyword.md", foreground: hex("--ink"), fontStyle: "bold" },
+    { token: "keyword.table", foreground: hex("--muted") },
+    {
+      token: "keyword.table.header",
+      foreground: hex("--ink"),
+      fontStyle: "bold",
+    },
+    { token: "meta.separator.md", foreground: hex("--muted") },
+    // Inline code, and fenced blocks that name no language.
+    { token: "variable.md", foreground: hex("--syntax-string") },
+    { token: "variable.source.md", foreground: hex("--syntax-string") },
+    { token: "string.link.md", foreground: hex("--accent") },
   ];
 }
 
