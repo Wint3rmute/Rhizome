@@ -298,7 +298,7 @@ describe("followRenames", () => {
 
   it("rewrites the Flow steps that name what moved, and undoes them", async () => {
     const flow = `# The tour.
-flow "tour" {
+flow {
   step "p" {
     view = "open" # the open view
 

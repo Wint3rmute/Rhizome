@@ -18,11 +18,13 @@
   import { builtin } from "../../../../../iconHelper";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import type { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
+  import { flowIdOfPath, isFlowSource } from "../../../../../vfs/compile";
   import { projectParams } from "../../../../../vfs/projectId";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import NewFlowModal from "./NewFlowModal.svelte";
   import { createFlow } from "./flowEdit";
   import { runFlowEdit } from "./flowEditing";
+  import { deleteFlowFile } from "./flowSave";
   import { displayName } from "./playback";
 
   let {
@@ -99,14 +101,11 @@
   let creating = $state(false);
 
   async function create(data: { name: string; view: string }): Promise<void> {
-    // Labels name files, so a malformed Flow file still holds its label.
+    // The file name is the id, so a malformed Flow file still holds its id.
     const taken = projectModel.sources
-      .map((source) => /^flows\/(.+)\.hcl$/.exec(source.filename)?.[1])
-      .filter((label): label is string => label !== undefined);
-    const flow = createFlow(data.name, data.view, [
-      ...taken,
-      ...projectModel.flows.map((candidate) => candidate.label),
-    ]);
+      .filter((source) => isFlowSource(source.filename))
+      .map((source) => flowIdOfPath(source.filename));
+    const flow = createFlow(data.name, data.view, taken);
     creating = false;
     const applied = await runFlowEdit(projectId, projectModel, {
       label: `create Flow ${flow.label}`,
@@ -123,7 +122,7 @@
     const applied = await runFlowEdit(projectId, projectModel, {
       label: `delete Flow ${flow.label}`,
       flow: flow.label,
-      edit: () => null,
+      edit: deleteFlowFile,
     });
     if (applied) onDeleted(flow.label);
   }

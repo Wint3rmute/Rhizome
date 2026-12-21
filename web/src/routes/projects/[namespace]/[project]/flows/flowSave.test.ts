@@ -5,7 +5,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { TransactionManager } from "../../../../../history/TransactionManager";
 import type { ProjectFs } from "../../../../../vfs/fs";
 import { createFlow, toggleHighlight } from "./flowEdit";
-import { flowFileTransaction, flowPath, onFlow } from "./flowSave";
+import {
+  deleteFlowFile,
+  flowFileTransaction,
+  flowPath,
+  onFlow,
+} from "./flowSave";
 
 beforeAll(async () => {
   const wasmPath = path.resolve(
@@ -16,7 +21,7 @@ beforeAll(async () => {
 });
 
 const COMMENTED = `# A tour of the drone.
-flow "tour" {
+flow {
   full_name = "Tour" # display name
 
   step "overview" {
@@ -52,7 +57,7 @@ function memoryFs(files: Record<string, string>, locked = false) {
   return fs as typeof fs & ProjectFs;
 }
 
-const CANONICAL_HIGHLIGHT = `flow "tour" {
+const CANONICAL_HIGHLIGHT = `flow {
   full_name   = "Tour"
 
   step "overview" {
@@ -137,6 +142,48 @@ describe("flowFileTransaction", () => {
     );
     expect(applied).toBe(false);
     expect(fs.store.get("flows/tour.hcl")).toBe("flow {");
+  });
+
+  it("leaves a file with a second Flow or a labeled Flow alone", async () => {
+    // One Flow per file, named by the file: neither shape is a Flow, so an
+    // edit would otherwise drop the other Flow with it.
+    for (const text of ["flow {}\nflow {}\n", 'flow "tour" {}\n']) {
+      const fs = memoryFs({ "flows/tour.hcl": text });
+      const history = new TransactionManager();
+      const applied = await history.execute(
+        flowFileTransaction({
+          label: "x",
+          fs,
+          path: flowPath("tour"),
+          edit: onFlow((flow) => ({ ...flow, full_name: "Changed" })),
+          onLocked: () => Promise.resolve(),
+        }),
+      );
+      expect(applied).toBe(false);
+      expect(fs.store.get("flows/tour.hcl")).toBe(text);
+    }
+  });
+
+  it("deletes a Flow's file, but not a file that holds no Flow", async () => {
+    const fs = memoryFs({
+      "flows/tour.hcl": CANONICAL_HIGHLIGHT,
+      "flows/broken.hcl": "flow {",
+    });
+    const history = new TransactionManager();
+    const remove = (label: string) =>
+      history.execute(
+        flowFileTransaction({
+          label: "delete",
+          fs,
+          path: flowPath(label),
+          edit: deleteFlowFile,
+          onLocked: () => Promise.resolve(),
+        }),
+      );
+    expect(await remove("broken")).toBe(false);
+    expect(fs.store.has("flows/broken.hcl")).toBe(true);
+    expect(await remove("tour")).toBe(true);
+    expect(fs.store.has("flows/tour.hcl")).toBe(false);
   });
 
   it("pushes nothing for a refused or empty edit", async () => {

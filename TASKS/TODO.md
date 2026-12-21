@@ -16,14 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Thorough architectural review of the "flows" system
-
-As in title, recenrly added major feature was the possibility to model processes using "Flows", see proposal 0008. This affected both frontend and backend, some a
-thorough review is in order. Focus on idiomatic Rust/Typescript architecture,
-locate code which is duplicated and could be grouped together. Search for
-security flaws or other logical inconsistencies.
-
-
 # Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a

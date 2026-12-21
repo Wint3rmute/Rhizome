@@ -4,6 +4,14 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Thorough architectural review of the "flows" system
+
+- **Report:** read the Flow code in `rhizome-core`, `rhizome-wasm`, the server and the web app; findings and a suggested order were handed to the project (`/mnt/project-files/flows-review/report.md`).
+- **Fixed from it (two stacked PRs):** compiler diagnostics for Flow files (E023–E026, W025–W027, also read by `rhizome check`); a Flow's id is now its file name and the `flow` block takes no label (`flow { full_name = "…" }`), so a label that differs from the file and a second Flow in one file cannot exist; editing a file the app cannot read as one Flow never overwrites it, and deleting only removes a file that holds a Flow; step labels must be non-empty and free of `/`; `FlowZoom` is range-checked when it arrives as data; `serialize_flows` (a second, different canonical form) is gone.
+- **Not done yet:** server-side compiles (database/storage, MCP) do not read Flow files; broken Flow files are not listed in the sidebar; the duplication the report lists (connection address built twice, rename follow-up written on the server and on the web, four readers of Flow files, three names for instance/connection); a shared `isTypingTarget`; generated WASM types; splitting `FlowWorkspace.svelte`.
+
+---
+
 ## Task — Remove duplication in the threads/comments code
 
 Behaviour unchanged; what was repeated is grouped.

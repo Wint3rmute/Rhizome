@@ -52,7 +52,7 @@ pub use mutation::{
 };
 pub use score::{CategoryScore, ScoreReport, score};
 pub use serialize::{
-    FlowParseError, ViewParseError, format_flow, parse_flows, parse_views, serialize_flows,
+    FlowParseError, FlowParseErrorKind, ViewParseError, format_flow, parse_flow, parse_views,
     serialize_model, serialize_views,
 };
 
@@ -893,8 +893,7 @@ system "sys2" {
             model_source(SINGLE_SYSTEM),
             Source {
                 filename: "flows/mission-signal-check.hcl".to_string(),
-                content: "flow \"mission-signal-check\" {\n  step \"start\" { view = \"s\" }\n}\n"
-                    .to_string(),
+                content: "flow {\n  step \"start\" { view = \"s\" }\n}\n".to_string(),
             },
         ];
         let result = compile(&sources);

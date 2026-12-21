@@ -32,7 +32,7 @@ export interface Source {
 // the resolved model, so the model and canvas keep working.
 //
 // Flow files under `flows/` are included so the project storage exposes them
-// to the web app (which parses them with `parse_flows`). The compiler does
+// to the web app (which parses them with `parse_flow`). The compiler does
 // not diagnose flows yet, so it ignores their sources.
 //
 // Doc files under `docs/` are never parsed — the compiler checks their
@@ -62,6 +62,14 @@ export function isFlowSource(path: string): boolean {
   return (
     segments.length === 2 && segments[0] === "flows" && path.endsWith(".hcl")
   );
+}
+
+/// The id of the Flow in `path` (a path accepted by `isFlowSource`): its file
+/// name without `.hcl`. A Flow file holds one unlabeled `flow` block, so the
+/// file name is the only id a Flow has.
+export function flowIdOfPath(path: string): string {
+  const name = path.split("/").pop() ?? "";
+  return name.replace(/\.hcl$/, "");
 }
 
 /// Mirrors `rhizome_core::is_project_source` plus the prototype `flows/`

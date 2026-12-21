@@ -1,4 +1,4 @@
-flow "mission-signal-check" {
+flow {
   full_name   = "Drone mission signal check"
   description = "Follow control, sensor and video links across the drone systems."
 

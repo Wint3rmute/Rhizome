@@ -8,12 +8,14 @@ different stories on the same views. The design is in
 
 ## Flow files
 
-Each Flow is one file under `flows/`, holding one `flow` block whose label
-matches the file name. Here is a shortened `flows/mission-signal-check.hcl`
-from the drone example:
+Each Flow is one file under `flows/`, holding one `flow` block. The file name
+is the Flow's id (it appears in links), so the block takes no label, and its
+`full_name` is the title the app shows. A file with a second `flow`, or a
+labeled one, is an error (E023). Here is a shortened
+`flows/mission-signal-check.hcl` from the drone example:
 
 ```hcl
-flow "mission-signal-check" {
+flow {
   full_name   = "Drone mission signal check"
   description = "Follow control, sensor and video links across the drone systems."
 

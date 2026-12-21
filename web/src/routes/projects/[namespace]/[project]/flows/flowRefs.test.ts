@@ -19,7 +19,7 @@ beforeAll(async () => {
   await init({ module_or_path: await nodeFs.readFile(wasmPath) });
 });
 
-const FLOW = `flow "tour" {
+const FLOW = `flow {
   full_name = "Home tour"
 
   # Start with the whole system.

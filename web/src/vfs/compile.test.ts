@@ -30,10 +30,7 @@ describe("readProjectSources", () => {
 
   it("includes flows/ .hcl files in the project sources", async () => {
     await fs.mkdir("flows", { recursive: true });
-    await fs.writeFile(
-      "flows/mission-signal-check.hcl",
-      'flow "mission-signal-check" {}',
-    );
+    await fs.writeFile("flows/mission-signal-check.hcl", "flow {}");
     await fs.writeFile("main.hcl", 'system "drone" {}');
 
     const sources = await readProjectSources(fs);
@@ -42,7 +39,7 @@ describe("readProjectSources", () => {
     ).toEqual([
       {
         filename: "flows/mission-signal-check.hcl",
-        content: 'flow "mission-signal-check" {}',
+        content: "flow {}",
       },
       { filename: "main.hcl", content: 'system "drone" {}' },
     ]);
@@ -56,13 +53,13 @@ describe("readProjectSources", () => {
     await fs.writeFile("system.hcl", 'system "old" {}');
     await fs.writeFile("nested/main.hcl", 'system "nested" {}');
     await fs.writeFile("nested/views/v.hcl", 'view "v" {}');
-    await fs.writeFile("nested/flows/f.hcl", 'flow "f" {}');
+    await fs.writeFile("nested/flows/f.hcl", "flow {}");
     await fs.mkdir("flows", { recursive: true });
     await fs.writeFile("flows/notes.md", "# not a flow");
     // A nested file under flows/ is not a Flow: handing it to the compiler
     // would read it as a model file and hide the model.
     await fs.mkdir("flows/nested", { recursive: true });
-    await fs.writeFile("flows/nested/f.hcl", 'flow "f" {}');
+    await fs.writeFile("flows/nested/f.hcl", "flow {}");
     await fs.writeFile("main.hcl", 'system "drone" {}');
 
     expect(await readProjectSources(fs)).toEqual([

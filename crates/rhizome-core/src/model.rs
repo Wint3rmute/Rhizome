@@ -908,9 +908,32 @@ pub struct FlowStep {
 
 /// A Flow step's zoom: a factor on the camera's fit-to-screen framing,
 /// between [`FlowZoom::MIN`] and [`FlowZoom::MAX`] (1.0 is the fit).
+///
+/// Deserializing checks the range (see [`FlowZoom::new`]), so a zoom that came
+/// in over WASM or JSON is as valid as one read from a file.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(try_from = "f64", into = "f64")]
 pub struct FlowZoom(pub f64);
+
+impl TryFrom<f64> for FlowZoom {
+    type Error = String;
+
+    fn try_from(value: f64) -> Result<Self, Self::Error> {
+        Self::new(value).ok_or_else(|| {
+            format!(
+                "zoom {value} must be between {} and {}",
+                Self::MIN,
+                Self::MAX
+            )
+        })
+    }
+}
+
+impl From<FlowZoom> for f64 {
+    fn from(zoom: FlowZoom) -> Self {
+        zoom.0
+    }
+}
 
 impl FlowZoom {
     /// Furthest a step zooms out of its fit.

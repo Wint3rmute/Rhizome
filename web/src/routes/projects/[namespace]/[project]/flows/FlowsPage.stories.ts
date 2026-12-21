@@ -22,7 +22,7 @@ const PROJECT_NAME = "Flows story";
 // derived synchronously because the meta args below need it.
 const PROJECT_ID = localProjectId(projectSlug(PROJECT_NAME));
 
-const BROKEN_FLOW = `flow "projected-check" {
+const BROKEN_FLOW = `flow {
   full_name = "Projected control link"
 
   step "projected" {

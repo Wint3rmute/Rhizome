@@ -1523,8 +1523,8 @@ mod tests {
         let dir = project_with_system_hcl("system \"s\" {}");
         let root = dir.path();
         std::fs::create_dir_all(root.join("flows/nested")).expect("mkdir");
-        std::fs::write(root.join("flows/tour.hcl"), "flow \"tour\" {}").expect("write");
-        std::fs::write(root.join("flows/nested/x.hcl"), "flow \"x\" {}").expect("write");
+        std::fs::write(root.join("flows/tour.hcl"), "flow {}").expect("write");
+        std::fs::write(root.join("flows/nested/x.hcl"), "flow {}").expect("write");
         std::fs::write(root.join("flows/notes.md"), "# notes").expect("write");
 
         let sources = load_sources(root).expect("loads");

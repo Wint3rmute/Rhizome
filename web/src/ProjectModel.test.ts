@@ -6,7 +6,7 @@ import { openProjectFs } from "./vfs/fs";
 
 beforeAll(initWasmForTests);
 
-const FLOW = `flow "mission-signal-check" {
+const FLOW = `flow {
   full_name   = "Drone mission signal check"
   description = "Follow control, sensor and video links across the drone systems."
 
@@ -35,7 +35,7 @@ const FLOW = `flow "mission-signal-check" {
 }
 `;
 
-const REORDERED_FLOW = `flow "mission-signal-check" {
+const REORDERED_FLOW = `flow {
   step "sensor-input" {
     view = "flight-controller"
     highlight {

@@ -7,7 +7,7 @@ import { createFromExample, seedFile, storedFiles } from "./helpers";
 // route and a missing target, step links open by label, and nothing the
 // reader does writes a view.
 
-const PROJECTED_FLOW = `flow "projected-check" {
+const PROJECTED_FLOW = `flow {
   full_name = "Projected control link"
 
   step "projected" {

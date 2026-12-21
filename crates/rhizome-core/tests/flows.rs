@@ -1,7 +1,12 @@
 use rhizome_core::{
-    DiagnosticCode, FlowDefinition, FlowHighlight, FlowStep, FlowZoom, Source, compile,
-    format_flow, is_flow_source, parse_flows, parse_views, serialize_flows, serialize_model,
+    DiagnosticCode, FlowDefinition, FlowHighlight, FlowParseError, FlowStep, FlowZoom, Source,
+    compile, format_flow, is_flow_source, parse_flow, parse_views, serialize_model,
 };
+
+/// The Flow of `hcl`, as the file `flows/tour.hcl` holds it.
+fn parse(hcl: &str) -> Result<FlowDefinition, FlowParseError> {
+    parse_flow(hcl, "tour")
+}
 
 const DRONE_FLOW: &str = include_str!("../../../examples/drone/flows/mission-signal-check.hcl");
 const DRONE_PROJECTED_VIEW: &str =
@@ -9,10 +14,7 @@ const DRONE_PROJECTED_VIEW: &str =
 
 #[test]
 fn drone_flow_round_trip_preserves_step_order_markdown_and_references() {
-    let flows = parse_flows(DRONE_FLOW).expect("drone Flow should parse");
-    assert_eq!(flows.len(), 1);
-
-    let flow = &flows[0];
+    let flow = parse_flow(DRONE_FLOW, "mission-signal-check").expect("drone Flow should parse");
     assert_eq!(flow.label, "mission-signal-check");
     assert_eq!(flow.full_name, "Drone mission signal check");
     assert_eq!(
@@ -57,11 +59,12 @@ fn drone_flow_round_trip_preserves_step_order_markdown_and_references() {
         ]
     );
 
-    let serialized = serialize_flows(&flows);
-    assert!(serialized.contains("description = <<-MD"), "{serialized}");
-    let reparsed = parse_flows(&serialized).expect("serialized Flow should parse");
-    assert_eq!(reparsed, flows);
-    assert_eq!(serialize_flows(&reparsed), serialized);
+    let serialized = format_flow(&flow);
+    assert_eq!(serialized, DRONE_FLOW);
+    let reparsed =
+        parse_flow(&serialized, "mission-signal-check").expect("serialized Flow should parse");
+    assert_eq!(reparsed, flow);
+    assert_eq!(format_flow(&reparsed), serialized);
 }
 
 #[test]
@@ -74,9 +77,9 @@ fn drone_projected_view_fixture_parses() {
 
 #[test]
 fn flow_defaults_round_trip_without_inventing_highlights() {
-    let flows = parse_flows(
+    let flow = parse(
         r#"
-flow "empty" {
+flow {
   step "first" {
     view = "overview"
   }
@@ -85,33 +88,34 @@ flow "empty" {
     )
     .expect("minimal Flow should parse");
 
-    assert_eq!(flows[0].full_name, "");
-    assert_eq!(flows[0].description, "");
-    assert_eq!(flows[0].steps[0].full_name, "");
-    assert_eq!(flows[0].steps[0].description, "");
-    assert_eq!(flows[0].steps[0].highlight, None);
+    assert_eq!(flow.label, "tour");
+    assert_eq!(flow.full_name, "");
+    assert_eq!(flow.description, "");
+    assert_eq!(flow.steps[0].full_name, "");
+    assert_eq!(flow.steps[0].description, "");
+    assert_eq!(flow.steps[0].highlight, None);
 
-    let serialized = serialize_flows(&flows);
-    assert_eq!(parse_flows(&serialized).expect("reparse"), flows);
+    let serialized = format_flow(&flow);
+    assert_eq!(parse(&serialized).expect("reparse"), flow);
 }
 
 #[test]
 fn reordered_steps_keep_their_new_reading_order() {
-    let mut flows = parse_flows(DRONE_FLOW).expect("drone Flow should parse");
-    flows[0].steps.swap(0, 5);
+    let mut flow = parse(DRONE_FLOW).expect("drone Flow should parse");
+    flow.steps.swap(0, 5);
 
-    let serialized = serialize_flows(&flows);
-    let reparsed = parse_flows(&serialized).expect("reordered Flow should parse");
-    assert_eq!(reparsed, flows);
-    assert_eq!(reparsed[0].steps[0].label, "video-output");
-    assert_eq!(reparsed[0].steps[5].label, "overview");
+    let serialized = format_flow(&flow);
+    let reparsed = parse(&serialized).expect("reordered Flow should parse");
+    assert_eq!(reparsed, flow);
+    assert_eq!(reparsed.steps[0].label, "video-output");
+    assert_eq!(reparsed.steps[5].label, "overview");
 }
 
 #[test]
-fn empty_highlight_block_remains_present() {
-    let flows = parse_flows(
+fn an_empty_highlight_block_parses_and_the_formatter_drops_it() {
+    let flow = parse(
         r#"
-flow "empty-highlight" {
+flow {
   step "first" {
     view = "overview"
     highlight {}
@@ -121,17 +125,20 @@ flow "empty-highlight" {
     )
     .expect("empty highlight should parse");
 
-    assert_eq!(flows[0].steps[0].highlight, Some(FlowHighlight::default()));
-    let serialized = serialize_flows(&flows);
-    assert!(serialized.contains("highlight {"), "{serialized}");
-    assert_eq!(parse_flows(&serialized).expect("reparse"), flows);
+    assert_eq!(flow.steps[0].highlight, Some(FlowHighlight::default()));
+    let serialized = format_flow(&flow);
+    assert!(!serialized.contains("highlight"), "{serialized}");
+    assert_eq!(
+        parse(&serialized).expect("reparse").steps[0].highlight,
+        None
+    );
 }
 
 #[test]
 fn heredoc_and_quoted_descriptions_keep_their_line_endings() {
-    let flows = parse_flows(
+    let flow = parse(
         r#"
-flow "markdown" {
+flow {
   description = "quoted\n"
 
   step "heredoc" {
@@ -150,13 +157,13 @@ flow "markdown" {
     )
     .expect("Markdown descriptions should parse");
 
-    assert_eq!(flows[0].description, "quoted\n");
-    assert_eq!(flows[0].steps[0].description, "line\n");
-    assert_eq!(flows[0].steps[1].description, "line\n");
+    assert_eq!(flow.description, "quoted\n");
+    assert_eq!(flow.steps[0].description, "line\n");
+    assert_eq!(flow.steps[1].description, "line\n");
 
-    let serialized = serialize_flows(&flows);
+    let serialized = format_flow(&flow);
     assert!(serialized.contains("description = <<-MD"), "{serialized}");
-    assert_eq!(parse_flows(&serialized).expect("reparse"), flows);
+    assert_eq!(parse(&serialized).expect("reparse"), flow);
 }
 
 #[test]
@@ -164,81 +171,104 @@ fn parser_rejects_unknown_structure_with_a_line() {
     let cases = [
         (
             "top-level attribute",
-            "mystery = true\nflow \"f\" {}\n",
+            "mystery = true\nflow {}\n",
             "unexpected top-level attribute 'mystery'",
             1,
         ),
         (
             "top-level block",
-            "flow \"f\" {}\n\nstep \"s\" {}\n",
+            "flow {}\n\nstep \"s\" {}\n",
             "unexpected top-level block 'step'",
             3,
         ),
         (
             "unknown Flow attribute",
-            "flow \"f\" {\n  mystery = true\n}\n",
+            "flow {\n  mystery = true\n}\n",
             "mystery",
             1,
         ),
         (
             "unknown Flow block",
-            "flow \"f\" {\n  stage \"s\" {}\n}\n",
-            "unexpected block type 'stage' inside flow `f`",
+            "flow {\n  stage \"s\" {}\n}\n",
+            "unexpected block type 'stage' inside flow `tour`",
             2,
         ),
         (
             "unknown step block",
-            "flow \"f\" {\n  step \"s\" {\n    view = \"v\"\n    highlite {}\n  }\n}\n",
+            "flow {\n  step \"s\" {\n    view = \"v\"\n    highlite {}\n  }\n}\n",
             "unexpected block type 'highlite' inside step `s`",
             4,
         ),
         (
             "duplicate highlight",
-            "flow \"f\" {\n  step \"s\" {\n    view = \"v\"\n    highlight {}\n    highlight {}\n  }\n}\n",
+            "flow {\n  step \"s\" {\n    view = \"v\"\n    highlight {}\n    highlight {}\n  }\n}\n",
             "more than one highlight",
             5,
         ),
         (
-            "flow label count",
-            "flow \"f\" \"extra\" {}\n",
-            "flow block must have exactly one label",
+            "flow label",
+            "flow \"extra\" {}\n",
+            "the `flow` block takes no label",
             1,
         ),
         (
+            "second flow",
+            "flow {}\n\nflow {}\n",
+            "exactly one `flow` block",
+            3,
+        ),
+        ("no flow", "", "must hold one `flow` block", 0),
+        (
+            "empty step label",
+            "flow {\n  step \"\" {}\n}\n",
+            "must not be empty or contain `/`",
+            2,
+        ),
+        (
+            "step label with a slash",
+            "flow {\n  step \"a/b\" {}\n}\n",
+            "must not be empty or contain `/`",
+            2,
+        ),
+        (
             "step label count",
-            "flow \"f\" {\n  step \"s\" \"extra\" {}\n}\n",
+            "flow {\n  step \"s\" \"extra\" {}\n}\n",
             "step block must have exactly one label",
             2,
         ),
         (
             "highlight label",
-            "flow \"f\" {\n  step \"s\" {\n    highlight \"x\" {}\n  }\n}\n",
+            "flow {\n  step \"s\" {\n    highlight \"x\" {}\n  }\n}\n",
             "highlight block does not take a label",
             3,
         ),
         (
             "highlight child",
-            "flow \"f\" {\n  step \"s\" {\n    highlight {\n      note {}\n    }\n  }\n}\n",
+            "flow {\n  step \"s\" {\n    highlight {\n      note {}\n    }\n  }\n}\n",
             "unexpected block type 'note' inside highlight",
             4,
         ),
     ];
 
     for (name, hcl, expected, line) in cases {
-        let error = parse_flows(hcl).expect_err(name);
+        let error = parse(hcl).expect_err(name);
         assert!(
             error.message.contains(expected),
             "{name}: expected {expected:?} in {:?}",
             error.message
         );
-        assert_eq!(error.line, Some(line), "{name}: wrong error line");
+        assert_eq!(
+            error.line,
+            (line > 0).then_some(line),
+            "{name}: wrong error line"
+        );
     }
 }
 
 #[test]
 fn missing_view_parses_as_empty_for_later_diagnostics() {
-    let flows = parse_flows("flow \"f\" {\n  step \"s\" {}\n}\n").expect("parse");
-    assert_eq!(flows[0].steps[0].view, "");
+    let flow = parse("flow {\n  step \"s\" {}\n}\n").expect("parse");
+    assert_eq!(flow.steps[0].view, "");
 }
 
 #[test]
@@ -293,9 +323,9 @@ fn flow_classification_is_root_relative_and_preserves_other_sources() {
 
 #[test]
 fn markdown_template_markers_round_trip_as_literal_text() {
-    let flows = parse_flows(
+    let flow = parse(
         r#"
-flow "markers" {
+flow {
   description = "flow $${name} %%{ if ok }"
 
   step "heredoc" {
@@ -314,14 +344,14 @@ flow "markers" {
     )
     .expect("escaped template markers should parse");
 
-    assert_eq!(flows[0].description, "flow ${name} %{ if ok }");
-    assert_eq!(flows[0].steps[0].description, "${name} %{ if ok }\n");
-    assert_eq!(flows[0].steps[1].description, "step ${name} %{ if ok }");
+    assert_eq!(flow.description, "flow ${name} %{ if ok }");
+    assert_eq!(flow.steps[0].description, "${name} %{ if ok }\n");
+    assert_eq!(flow.steps[1].description, "step ${name} %{ if ok }");
 
-    let serialized = serialize_flows(&flows);
+    let serialized = format_flow(&flow);
     assert!(serialized.contains("$${name}"), "{serialized}");
     assert!(serialized.contains("%%{ if ok }"), "{serialized}");
-    assert_eq!(parse_flows(&serialized).expect("reparse"), flows);
+    assert_eq!(parse(&serialized).expect("reparse"), flow);
 }
 
 #[test]
@@ -368,8 +398,8 @@ fn indented_markdown_descriptions_round_trip_without_losing_indentation() {
         "  indented\n\n  after a blank line\n",
         "  partly\nindented\n",
     ] {
-        let flows = vec![FlowDefinition {
-            label: "indent".to_owned(),
+        let flow = FlowDefinition {
+            label: "tour".to_owned(),
             steps: vec![FlowStep {
                 label: "step".to_owned(),
                 view: "overview".to_owned(),
@@ -377,25 +407,22 @@ fn indented_markdown_descriptions_round_trip_without_losing_indentation() {
                 ..FlowStep::default()
             }],
             ..FlowDefinition::default()
-        }];
-        let serialized = serialize_flows(&flows);
-        let reparsed = parse_flows(&serialized).expect("reparse");
-        assert_eq!(
-            reparsed[0].steps[0].description, description,
-            "{serialized}"
-        );
+        };
+        let serialized = format_flow(&flow);
+        let reparsed = parse(&serialized).expect("reparse");
+        assert_eq!(reparsed.steps[0].description, description, "{serialized}");
     }
 }
 
 #[test]
 fn format_flow_writes_the_drone_example_byte_for_byte() {
-    let flows = parse_flows(DRONE_FLOW).expect("drone Flow should parse");
-    assert_eq!(format_flow(&flows[0]), DRONE_FLOW);
+    let flow = parse(DRONE_FLOW).expect("drone Flow should parse");
+    assert_eq!(format_flow(&flow), DRONE_FLOW);
 }
 
 #[test]
 fn format_flow_keeps_a_reorder_and_skips_defaults() {
-    let mut flow = parse_flows(DRONE_FLOW).expect("drone Flow should parse")[0].clone();
+    let mut flow = parse(DRONE_FLOW).expect("drone Flow should parse");
     flow.steps.swap(0, 4);
     flow.steps[1].highlight = Some(FlowHighlight::default());
     flow.steps[2].full_name = String::new();
@@ -405,16 +432,16 @@ fn format_flow_keeps_a_reorder_and_skips_defaults() {
     assert!(!text.contains("highlight {}"), "{text}");
     assert!(!text.contains("full_name   = \"\""), "{text}");
 
-    let reparsed = parse_flows(&text).expect("formatted Flow should parse");
+    let reparsed = parse(&text).expect("formatted Flow should parse");
     let mut expected = flow.clone();
     expected.steps[1].highlight = None;
-    assert_eq!(reparsed, vec![expected]);
-    assert_eq!(reparsed[0].steps[0].label, "sensor-input");
+    assert_eq!(reparsed, expected);
+    assert_eq!(reparsed.steps[0].label, "sensor-input");
     assert_eq!(
-        reparsed[0].steps[0].description,
+        reparsed.steps[0].description,
         "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n"
     );
-    assert_eq!(format_flow(&reparsed[0]), text);
+    assert_eq!(format_flow(&reparsed), text);
 }
 
 #[test]
@@ -431,24 +458,31 @@ fn format_flow_writes_a_new_flow_with_one_bare_step() {
     };
     assert_eq!(
         format_flow(&flow),
-        "flow \"new-flow\" {\n  full_name   = \"New Flow\"\n\n  step \"step-1\" {\n    view        = \"mission\"\n  }\n}\n"
+        "flow {\n  full_name   = \"New Flow\"\n\n  step \"step-1\" {\n    view        = \"mission\"\n  }\n}\n"
     );
 }
 
 #[test]
 fn flow_step_zoom_round_trips_and_is_checked() {
-    let text = "flow \"z\" {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n  step \"fit\" {\n    view        = \"mission\"\n    zoom        = 1\n  }\n}\n";
-    let flows = parse_flows(text).expect("parse");
-    assert_eq!(flows[0].steps[0].zoom, FlowZoom::new(2.5));
-    assert_eq!(flows[0].steps[1].zoom, FlowZoom::new(1.0));
+    let text = "flow {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n  step \"fit\" {\n    view        = \"mission\"\n    zoom        = 1\n  }\n}\n";
+    let flow = parse(text).expect("parse");
+    assert_eq!(flow.steps[0].zoom, FlowZoom::new(2.5));
+    assert_eq!(flow.steps[1].zoom, FlowZoom::new(1.0));
     // 1.0 is the fit: written back without it.
     assert_eq!(
-        format_flow(&flows[0]),
-        "flow \"z\" {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n\n  step \"fit\" {\n    view        = \"mission\"\n  }\n}\n"
+        format_flow(&flow),
+        "flow {\n  step \"near\" {\n    view        = \"mission\"\n    zoom        = 2.5\n  }\n\n  step \"fit\" {\n    view        = \"mission\"\n  }\n}\n"
+    );
+    // Out-of-range zooms are refused when a Flow comes in as data, too.
+    assert!(serde_json::from_value::<FlowZoom>(serde_json::json!(1e9)).is_err());
+    assert!(serde_json::from_value::<FlowZoom>(serde_json::json!(0)).is_err());
+    assert_eq!(
+        serde_json::from_value::<FlowZoom>(serde_json::json!(2.5)).ok(),
+        FlowZoom::new(2.5)
     );
     for bad in ["0.4", "10.5", "-1"] {
-        let err = parse_flows(&format!(
-            "flow \"z\" {{\n  step \"s\" {{\n    zoom = {bad}\n  }}\n}}\n"
+        let err = parse(&format!(
+            "flow {{\n  step \"s\" {{\n    zoom = {bad}\n  }}\n}}\n"
         ))
         .expect_err("out of range");
         assert!(err.to_string().contains("between 0.5 and 10"), "{err}");
@@ -564,7 +598,7 @@ fn the_drone_flow_has_no_diagnostics() {
 fn a_complete_flow_is_clean() {
     let diagnostics = flow_diagnostics(
         "tour",
-        r#"flow "tour" {
+        r#"flow {
   step "start" {
     view        = "main"
     description = "Look at it."
@@ -582,21 +616,23 @@ fn a_complete_flow_is_clean() {
 
 #[test]
 fn e023_two_flows_in_one_file() {
-    let diagnostics = flow_diagnostics("tour", "flow \"tour\" {}\n\nflow \"second\" {}\n");
+    let diagnostics = flow_diagnostics("tour", "flow {}\n\nflow {}\n");
     assert_eq!(codes(&diagnostics), ["E023"]);
 }
 
 #[test]
-fn e023_a_flow_label_that_differs_from_the_file() {
-    let diagnostics = flow_diagnostics("tour", "flow \"other\" {}\n");
-    assert!(codes(&diagnostics).contains(&"E023"), "{diagnostics:?}");
+fn e023_a_flow_block_with_a_label_or_no_flow_block() {
+    let labeled = flow_diagnostics("tour", "flow \"tour\" {}\n");
+    assert_eq!(codes(&labeled), ["E023"]);
+    let none = flow_diagnostics("tour", "");
+    assert_eq!(codes(&none), ["E023"]);
 }
 
 #[test]
 fn e024_a_repeated_step_label() {
     let diagnostics = flow_diagnostics(
         "tour",
-        r#"flow "tour" {
+        r#"flow {
   step "a" {
     view        = "main"
     description = "One."
@@ -616,7 +652,7 @@ fn e024_a_repeated_step_label() {
 fn e025_a_step_without_a_view_or_with_an_unknown_one() {
     let diagnostics = flow_diagnostics(
         "tour",
-        r#"flow "tour" {
+        r#"flow {
   step "none" {
     description = "No view."
   }
@@ -639,7 +675,7 @@ fn e025_a_step_without_a_view_or_with_an_unknown_one() {
 fn e026_a_highlight_that_names_nothing_in_the_views_system() {
     let diagnostics = flow_diagnostics(
         "tour",
-        r#"flow "tour" {
+        r#"flow {
   step "wrong" {
     view        = "main"
     description = "Wrong names."
@@ -657,12 +693,12 @@ fn e026_a_highlight_that_names_nothing_in_the_views_system() {
 
 #[test]
 fn w025_and_w026_an_empty_flow_and_an_undescribed_step() {
-    let empty = flow_diagnostics("tour", "flow \"tour\" {}\n");
+    let empty = flow_diagnostics("tour", "flow {}\n");
     assert_eq!(codes(&empty), ["W025"]);
 
     let bare = flow_diagnostics(
         "tour",
-        "flow \"tour\" {\n  step \"a\" {\n    view = \"main\"\n  }\n}\n",
+        "flow {\n  step \"a\" {\n    view = \"main\"\n  }\n}\n",
     );
     assert_eq!(codes(&bare), ["W026"]);
 }
@@ -671,7 +707,7 @@ fn w025_and_w026_an_empty_flow_and_an_undescribed_step() {
 fn w027_a_highlight_the_view_does_not_show() {
     let diagnostics = flow_diagnostics(
         "tour",
-        r#"flow "tour" {
+        r#"flow {
   step "hidden" {
     view        = "main"
     description = "Not placed."
@@ -690,6 +726,6 @@ fn w027_a_highlight_the_view_does_not_show() {
 
 #[test]
 fn a_flow_file_that_does_not_parse_is_e000_and_keeps_the_model() {
-    let diagnostics = flow_diagnostics("tour", "flow \"tour\" {\n  unknown = 1\n}\n");
+    let diagnostics = flow_diagnostics("tour", "flow {\n  unknown = 1\n}\n");
     assert_eq!(codes(&diagnostics), ["E000"]);
 }

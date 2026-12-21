@@ -22,10 +22,15 @@ import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectStore } from "./ProjectState.svelte";
 import {
   compile_system,
-  parse_flows,
+  parse_flow,
   type FlowDefinition,
 } from "./rhizome_wasm_wrapper";
-import { isFlowSource, readProjectSources, type Source } from "./vfs/compile";
+import {
+  flowIdOfPath,
+  isFlowSource,
+  readProjectSources,
+  type Source,
+} from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
 
 export class ProjectModel {
@@ -76,17 +81,18 @@ export class ProjectModel {
       : (this.model.to_js() as RawModelPayload),
   );
 
-  /** Parsed Flows discovered in `flows/*.hcl` project sources. A malformed
-   * flow file is skipped here until compiler Flow diagnostics land (0008);
-   * it must never hide the model or the other Flows. */
+  /** Parsed Flows discovered in `flows/*.hcl` project sources, each with the
+   * file name as its id (`label`). A malformed Flow file is skipped here (the
+   * compiler reports it as a diagnostic); it must never hide the model or
+   * the other Flows. */
   flows = $derived.by((): FlowDefinition[] => {
     const flows: FlowDefinition[] = [];
     for (const source of this.sources) {
       if (!isFlowSource(source.filename)) continue;
       try {
-        flows.push(...parse_flows(source.content));
+        flows.push(parse_flow(source.content, flowIdOfPath(source.filename)));
       } catch {
-        // Invalid flow HCL: leave it for the future diagnostics pass.
+        // Invalid Flow HCL: it shows up as a diagnostic.
       }
     }
     return flows;
