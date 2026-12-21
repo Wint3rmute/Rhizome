@@ -238,6 +238,39 @@ shown, and how guests appear.
 
 ---
 
+# Task: Live sync 8: save and reload only the files that changed
+
+After Live sync 1 to 3. Today every save is one `PUT /api/projects/{p}/files`
+carrying every file of the project, and every tab following the project
+answers the `saved` notice with a full `GET /files`. A diagram drag (saved
+100 ms after the last move) therefore costs one full-project upload, plus one
+full-project download in each other open tab. Send and fetch only the files
+that changed.
+
+1. Measure first: log the PUT body size and the follower GET size for a drag
+   on the largest example project, to put numbers in the PR.
+2. Server: a `PATCH /api/projects/{p}/files` taking
+   `{base_revision, changes: {path: content | null}}` (`null` deletes),
+   applied under the project lock with the same version check, revision and
+   audit hints as `PUT`. Keep `PUT` for imports and whole-tree writes. Check
+   that the version (`storage::project_version`) and the revision history
+   still behave with a partial write in both storage backends.
+3. Client: `ServerProjectStore` diffs the new snapshot against the last saved
+   one and sends only the changed paths. Fall back to `PUT` when most files
+   changed.
+4. Notice: `saved` gains `paths` (changed and deleted files) and `previous`
+   (the version it replaced). A follower whose applied version equals
+   `previous` fetches only those paths and patches its snapshot. Anything
+   else (a missed notice, no `paths`, e.g. a folder-mode outside edit from
+   Live sync 6) falls back to the full reload done today.
+
+**Done when:** a diagram drag uploads only the layout file and another tab
+downloads only that file (asserted on request bodies in an e2e test), a
+missed notice still ends in a full reload, and `just test`, `just lint` and
+`just build` pass.
+
+---
+
 ## Task — Bump Playwright to 1.65
 
 `@playwright/test` and `playwright` are at 1.64.1 (in `web/package.json`, and
