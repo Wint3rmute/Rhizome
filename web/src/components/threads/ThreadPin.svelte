@@ -1,6 +1,7 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
+  import { tick } from "svelte";
   import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
   import { HAIRLINE } from "../../routes/projects/[namespace]/[project]/modeling/primitives/stroke";
   import { getThreadIconSize } from "../../threads/iconSize.svelte";
@@ -17,6 +18,7 @@
   import Icon from "../Icon.svelte";
   import { HOVER_REST_MS } from "../hoverRest";
   import CommentBody from "./CommentBody.svelte";
+  import CommentComposer from "./CommentComposer.svelte";
 
   type Point = { x: number; y: number };
   const id = $props.id();
@@ -59,6 +61,16 @@
     );
     busy = false;
     if (failure === null) onDismiss();
+  }
+
+  // An unsent reply outlives the popup, which only renders while open.
+  let draft = $state("");
+  let comments: HTMLElement | undefined = $state();
+  async function reply(body: string) {
+    await store.reply(thread.id, body);
+    draft = "";
+    await tick();
+    comments?.scrollTo({ top: comments.scrollHeight });
   }
 
   const radius = $derived(getThreadIconSize() / 2);
@@ -298,7 +310,8 @@
   function isolate(node: HTMLElement) {
     const events = ["mousedown", "pointerdown"];
     // Wheel over a pin zooms the canvas. Wheel over comments scrolls them.
-    if (node.matches("[popover]")) events.push("wheel");
+    // A right click there is the browser's (paste), not "New comment".
+    if (node.matches("[popover]")) events.push("wheel", "contextmenu");
     for (const event of events) node.addEventListener(event, stop);
     return {
       destroy() {
@@ -431,6 +444,11 @@
           if (event.pointerType !== "touch") clearTimeout(hoverTimer);
         }}
         onpointerleave={hoverOut}
+        onfocusin={() => {
+          // Someone writing a reply must not lose it by moving the pointer.
+          clearTimeout(hoverTimer);
+          pinned = true;
+        }}
         use:isolate
       >
         {#if expanded}
@@ -454,7 +472,7 @@
               <Icon icon={builtin("x")} class="size-4" />
             </button>
           </header>
-          <div class="overflow-auto overscroll-contain">
+          <div bind:this={comments} class="overflow-auto overscroll-contain">
             {#each thread.comments as comment (comment.id)}
               <article class="px-3 py-2.5">
                 <div class="mb-1 flex justify-between gap-2 text-sm">
@@ -474,7 +492,19 @@
           {#if failure}
             <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
           {/if}
-          <footer class="flex justify-end gap-1 px-2 py-1">
+          {#if canComment}
+            <div class="reply flex-none px-2 py-2">
+              <CommentComposer
+                compact
+                initial={draft}
+                submitLabel="Reply"
+                placeholder="Reply… @mention"
+                onInput={(text) => (draft = text)}
+                onSubmit={reply}
+              />
+            </div>
+          {/if}
+          <footer class="flex flex-none justify-end gap-1 px-2 py-1">
             {#if canComment}
               <button
                 class="btn btn-ghost btn-xs"
@@ -558,6 +588,7 @@
     bottom: auto;
   }
   article + article,
+  .reply,
   footer {
     border-top: 1px solid var(--line);
   }

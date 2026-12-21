@@ -2,6 +2,7 @@
   // A Markdown comment box with @mention completion: typing `@` and the
   // start of a handle lists matching users and groups; Enter or a click puts
   // the handle in. Ctrl/Cmd+Enter submits.
+  import { tick } from "svelte";
   import { SharingClient, type Handle } from "../../account/sharing";
   import { completeMention, mentionAt } from "../../threads/threads";
 
@@ -16,6 +17,10 @@
     /** Looks handles up; the browser's server by default. */
     sharing?: SharingClient;
     autofocus?: boolean;
+    /** One line that grows, with the button beside it (the pin's popup). */
+    compact?: boolean;
+    /** Told the text as it is typed, so a host can keep an unsent draft. */
+    onInput?: (text: string) => void;
   }
 
   let {
@@ -26,6 +31,8 @@
     initial = "",
     sharing = new SharingClient(),
     autofocus = false,
+    compact = false,
+    onInput,
   }: Props = $props();
 
   // svelte-ignore state_referenced_locally
@@ -69,6 +76,7 @@
     const caret = field.selectionStart;
     const done = completeMention(text, mention.start, caret, handle.handle);
     text = done.text;
+    onInput?.(text);
     mention = null;
     suggestions = [];
     const target = field;
@@ -90,6 +98,11 @@
       failure = error instanceof Error ? error.message : String(error);
     } finally {
       busy = false;
+    }
+    if (compact) {
+      // Sending disabled the box; give the caret back for the next reply.
+      await tick();
+      field?.focus();
     }
   }
 
@@ -127,22 +140,31 @@
 </script>
 
 <form
-  class="flex flex-col gap-2"
+  class={["flex gap-2", compact ? "flex-wrap items-end" : "flex-col"]}
   data-testid="comment-composer"
   onsubmit={(event) => {
     event.preventDefault();
     void submit();
   }}
 >
-  <div class="relative">
+  <div class={["relative", compact && "min-w-0 flex-1"]}>
     <textarea
       bind:this={field}
       bind:value={text}
-      class="textarea textarea-sm w-full min-h-20"
+      class={[
+        "textarea textarea-sm w-full",
+        compact
+          ? "block min-h-8 max-h-32 resize-none field-sizing-content"
+          : "min-h-20",
+      ]}
+      rows={compact ? 1 : undefined}
       aria-label="Comment"
       {placeholder}
       disabled={busy}
-      oninput={track}
+      oninput={() => {
+        onInput?.(text);
+        track();
+      }}
       onclick={track}
       onkeyup={(event) => {
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") track();
@@ -178,7 +200,12 @@
     {/if}
   </div>
   {#if failure !== null}
-    <p class="text-xs text-error" role="alert">{failure}</p>
+    <p
+      class={["text-xs text-error", compact && "order-last w-full"]}
+      role="alert"
+    >
+      {failure}
+    </p>
   {/if}
   <div class="flex justify-end gap-2">
     {#if onCancel}
