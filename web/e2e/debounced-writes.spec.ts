@@ -89,12 +89,12 @@ test("a burst of canvas nudges persists as a single layout write", async ({
   await expect(page.getByTestId("node-inspector")).toBeVisible();
 
   // Creating the node scheduled a layout write of its own; wait for it, then
-  // wait out the 500ms leading-edge cooldown so the burst below starts idle.
+  // wait out the 100ms leading-edge cooldown so the burst below starts idle.
   // A persisted leading write does not mean the cooldown has expired: if
   // press #1 lands inside the creation window, the whole burst collapses
   // into that window's single trailing write (count 1 instead of 2).
   await expect.poll(() => lastPersisted(page, VIEW)).toContain("e2e-debounce");
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(300);
   const before = await persistedVersions(page, VIEW);
 
   const startX = xOf(before[before.length - 1] ?? "");
