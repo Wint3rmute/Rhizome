@@ -167,17 +167,29 @@ export const MarkdownSyntax: Story = {
     // One retried block: Monaco tokenizes lazily, so lines and embedded
     // fences get their colors at different moments. The text paints before the
     // tokenizer chunk has loaded, which can take seconds on a busy CI runner.
+    // Compared as one object, so a failure names every token that is off.
     await waitFor(() => {
       const body = style(/Some/);
       const code = style(/`code`/).color;
-      void expect(body.fontWeight).toBe("400");
-      void expect(style(/Heading/).fontWeight).toBe("700");
-      void expect(style(/bold/).fontWeight).toBe("700");
-      void expect(style(/italic/).fontStyle).toBe("italic");
-      void expect(style(/Signal/).fontWeight).toBe("700");
-      void expect(code).not.toBe(body.color);
-      void expect(style(/https/).color).not.toBe(body.color);
-      void expect(style(/plain/).color).toBe(code);
+      void expect({
+        body: body.fontWeight,
+        heading: style(/Heading/).fontWeight,
+        bold: style(/bold/).fontWeight,
+        italic: style(/italic/).fontStyle,
+        tableHeader: style(/Signal/).fontWeight,
+        codeHasHue: code !== body.color,
+        linkHasHue: style(/https/).color !== body.color,
+        fenceMatchesCode: style(/plain/).color === code,
+      }).toEqual({
+        body: "400",
+        heading: "700",
+        bold: "700",
+        italic: "italic",
+        tableHeader: "700",
+        codeHasHue: true,
+        linkHasHue: true,
+        fenceMatchesCode: true,
+      });
     }, TOKENIZED);
   },
 };
