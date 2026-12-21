@@ -41,6 +41,8 @@
     /** Whether thread pins show. Omit to hide the
      * toggle (folder mode has no threads). */
     threadsVisible?: boolean | undefined;
+    /** The app-wide cinematic mode. Omit to hide the toggle. */
+    cinematic?: boolean | undefined;
   }
 
   let {
@@ -55,6 +57,7 @@
     onaddcomponent,
     onaddannotation,
     threadsVisible = $bindable(undefined),
+    cinematic = $bindable(undefined),
   }: Props = $props();
 
   // Snap controls show only when the caller opts into snapping by passing
@@ -139,6 +142,15 @@
       pressed={threadsVisible}
       title="Show the discussion threads pinned on this view"
       ontoggle={() => (threadsVisible = !threadsVisible)}
+    />
+  {/if}
+  {#if cinematic !== undefined}
+    <ToolbarToggle
+      label="Cinematic"
+      pressed={cinematic}
+      title="Toggle cinematic mode - tilts every diagram"
+      ontoggle={() => (cinematic = !cinematic)}
+      data-testid="toolbar-cinematic-toggle"
     />
   {/if}
   <button

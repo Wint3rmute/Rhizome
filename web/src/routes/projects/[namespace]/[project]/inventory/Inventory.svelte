@@ -57,6 +57,7 @@
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
+  import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import CreateComponentModal from "../modeling/CreateComponentModal.svelte";
   import type { CreateComponentRequest } from "../modeling/createComponent";
   import CreateSystemModal from "../modeling/CreateSystemModal.svelte";
@@ -285,6 +286,7 @@
   // Minimal toolbar state for the diagram preview (same subset as explore:
   // only "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on,
   // matching modeling.
+  const cinematic = createCinematicOptions();
   let previewGridVisible = $state(true);
   let previewViewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
 
@@ -1395,6 +1397,7 @@
             {projectId}
             diagramPath={`${selectedDefinition.label}.hcl`}
             gridVisible={previewGridVisible}
+            {cinematic}
             onSelectComponent={handleSelectNode}
             linkLabel={(node) => `${node.label}, open in inventory`}
           >
@@ -1431,6 +1434,7 @@
           </DiagramViewer>
           <DiagramToolbar
             bind:gridVisible={previewGridVisible}
+            bind:cinematic={cinematic.enabled}
             onzoomtofill={() => previewViewer?.zoomToFill()}
           />
         {:else}

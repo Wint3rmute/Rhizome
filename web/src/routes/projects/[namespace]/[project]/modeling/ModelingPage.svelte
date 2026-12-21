@@ -32,7 +32,6 @@
     getUndoTransitionMs,
   } from "../../../../../TransitionState.svelte";
   import { getThreadsSidebarRequest } from "../../../../../commands/threadsSidebarRequest.svelte";
-  import { getCinematicRequest } from "../../../../../commands/cinematicRequest.svelte";
   import {
     handleLockLost,
     projectLock,
@@ -186,11 +185,8 @@
   import { viewLabelOf } from "../../../../../threads/threads";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import ViewerPanel from "./ViewerPanel.svelte";
-  import {
-    cinematicCoverRect,
-    DEFAULT_CINEMATIC,
-    type CinematicOptions,
-  } from "./cinematic";
+  import { cinematicCoverRect, type CinematicOptions } from "./cinematic";
+  import { createCinematicOptions } from "./cinematicOptions.svelte";
   import { fitCamera, sceneBounds } from "./blend";
   import {
     buildEditorScene,
@@ -427,7 +423,7 @@
 
   // Cinematic view state (Viewer section under Filters). One composite
   // object, transient, not persisted.
-  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
+  let cinematic: CinematicOptions = createCinematicOptions();
 
   // Under the cinematic tilt the grid must cover the inverse-projected
   // viewport, not just the flat viewBox.
@@ -442,18 +438,6 @@
       cinematic,
     ),
   );
-
-  // The palette's "Toggle cinematic mode" row (project layout) flips the
-  // Viewer switch here. Stale requests from a previously open project are
-  // recorded but ignored, so they never ambush this one.
-  let lastCinematicGeneration = 0;
-  $effect(() => {
-    const { generation, projectId: target } = getCinematicRequest();
-    if (generation === lastCinematicGeneration) return;
-    lastCinematicGeneration = generation;
-    if (target !== projectId) return;
-    cinematic.enabled = !cinematic.enabled;
-  });
 
   // Whether dragging/resizing snaps position/size to snapGridSize-unit
   // increments. Toggled via the "Snap" on/off swap (or the `S` shortcut
