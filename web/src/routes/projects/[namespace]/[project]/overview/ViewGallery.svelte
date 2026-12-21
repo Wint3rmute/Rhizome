@@ -23,10 +23,8 @@
   import EmptyState from "../../../../../components/EmptyState.svelte";
   import { builtin, ICON_STROKE_EMPHASIS } from "../../../../../iconHelper";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
-  import {
-    DEFAULT_CINEMATIC,
-    type CinematicOptions,
-  } from "../modeling/cinematic";
+  import { type CinematicOptions } from "../modeling/cinematic";
+  import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import {
     GALLERY_INTERVAL_MS,
     galleryAutoplays,
@@ -66,8 +64,8 @@
   // Fills the window over the page; Escape or the same button restores it.
   let maximized = $state(false);
   // Cinematic mode with the same default perspective as the modeling
-  // Viewer widget. Transient: it resets on reload, like everywhere else.
-  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
+  // Viewer widget; the on/off switch is the app-wide one.
+  let cinematic: CinematicOptions = createCinematicOptions();
   // The background grid, on by default like the modeling canvas. Transient
   // too: it resets on reload.
   let gridVisible = $state(true);

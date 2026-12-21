@@ -177,6 +177,9 @@ export const SidebarToggles: Story = {
     // The tilted view is clipped to the stage, so the sidebar stays on top.
     const tilted = canvasElement.querySelector(".diagram-cinematic");
     await expect(tilted?.closest(".overflow-hidden")).not.toBeNull();
+    // The switch is app-wide and remembered: leave it off for other stories.
+    await userEvent.click(cinematic);
+    await expect(cinematic).not.toBeChecked();
   },
 };
 

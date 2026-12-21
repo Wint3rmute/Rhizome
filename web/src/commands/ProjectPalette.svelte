@@ -13,7 +13,7 @@
   import { exportProject } from "../components/projectActions";
   import { actionItems } from "./actionItems";
   import { requestThreadsSidebarToggle } from "./threadsSidebarRequest.svelte";
-  import { requestCinematicToggle } from "./cinematicRequest.svelte";
+  import { toggleCinematic } from "../CinematicState.svelte";
   import { commandItems, projectsListItem } from "./commandItems";
   import { requestDiagnosticsPanelToggle } from "./diagnosticsPanelRequest.svelte";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
@@ -48,9 +48,13 @@
   // Whether the page is Code. A file row's destination depends on it (see
   // openFile), so it is read off the pathname the same way scope is.
   let onCodePage = $derived(projectSubpage(pathname) === "code");
-  // The cinematic toggle only exists where its state lives (ModelingPage).
-  // Everywhere else the row stays out of the palette.
+  // The app-wide cinematic switch is offered where diagrams are shown.
   let onModelingPage = $derived(projectSubpage(pathname) === "modeling");
+  let onDiagramPage = $derived(
+    ["overview", "modeling", "inventory", "flows"].includes(
+      projectSubpage(pathname) ?? "",
+    ),
+  );
 
   const FILES_GROUP = "Files";
   const VIEWS_GROUP = "Views";
@@ -80,9 +84,7 @@
         onModelingPage && hasAccounts()
           ? () => requestThreadsSidebarToggle(projectId)
           : undefined,
-      onToggleCinematic: onModelingPage
-        ? () => requestCinematicToggle(projectId)
-        : undefined,
+      onToggleCinematic: onDiagramPage ? () => toggleCinematic() : undefined,
     }),
     ...fileItems(entries, scope).map<PaletteItem>((item) => ({
       ...item,

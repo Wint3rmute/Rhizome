@@ -28,10 +28,8 @@
   import Markdown from "../../../../../components/Markdown.svelte";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import { projectParams } from "../../../../../vfs/projectId";
-  import {
-    DEFAULT_CINEMATIC,
-    type CinematicOptions,
-  } from "../modeling/cinematic";
+  import type { CinematicOptions } from "../modeling/cinematic";
+  import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
   import type { DiagramNode } from "../modeling/scene";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
@@ -301,7 +299,7 @@
     safeSetItem(DOC_POPUPS_KEY, String(docPopups));
   });
   // Cinematic mode: the played view in the Modeling viewer's isometric tilt.
-  let cinematic: CinematicOptions = $state({ ...DEFAULT_CINEMATIC });
+  let cinematic: CinematicOptions = createCinematicOptions();
   const componentDocs = new ComponentDocs();
   $effect(() => componentDocs.load(projectModel.fs));
   let stageEl = $state<HTMLDivElement | null>(null);
