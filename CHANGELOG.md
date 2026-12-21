@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: pin Flows toggles to a sidebar footer and add Cinematic mode
 - **web**: drop the Exit button from the Flow player
 - **web**: fade a Flow step's highlights in 500ms after the camera lands
 - **web**: join the documentation popup to the cursor with a line, like a comment's popup
