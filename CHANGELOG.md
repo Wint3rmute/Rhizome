@@ -32,6 +32,7 @@
 
 ### Fix
 
+- **web**: keep the Cinematic Flows view from drawing over the sidebar
 - **web**: keep the Modeling URL naming the open view when the view list loads late
 - **web**: highlight a Flow connection's label together with its route, after the camera lands
 - **web**: draw the documentation popup's line as thick as a comment popup's
