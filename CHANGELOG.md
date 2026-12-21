@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show the live connection in the status bar, with a details popup
 - **web**: show other people's edits, the lock and deletions at once
 
 ### Fix
