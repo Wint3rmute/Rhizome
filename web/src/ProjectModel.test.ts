@@ -110,6 +110,23 @@ describe("ProjectModel flows", () => {
     ]);
   });
 
+  it("lists a Flow file that does not parse as broken, keeping the others", async () => {
+    const project = await createProjectWithFiles(
+      `broken-flow-${String(Date.now())}-${String(Math.random())}`,
+      [
+        { path: "main.hcl", content: 'system "mission" {}\n' },
+        { path: "flows/good.hcl", content: REORDERED_FLOW },
+        { path: "flows/broken.hcl", content: 'flow {\n  step "x" {\n' },
+      ],
+    );
+    const model = new ProjectModel();
+    await model.open(project.id);
+    expect(model.flows.map((flow) => flow.label)).toEqual(["good"]);
+    expect(model.brokenFlows).toEqual([
+      { id: "broken", path: "flows/broken.hcl" },
+    ]);
+  });
+
   it("leaves projects without flows unchanged", async () => {
     const project = await createProjectWithFiles(
       `no-flows-${String(Date.now())}-${String(Math.random())}`,

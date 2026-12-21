@@ -52,6 +52,21 @@ async function ensureFlowsProject(): Promise<Project> {
   ]);
 }
 
+// A separate project, so the other stories' lists stay as they are.
+const BROKEN_PROJECT_NAME = "Flows broken story";
+const BROKEN_PROJECT_ID = localProjectId(projectSlug(BROKEN_PROJECT_NAME));
+
+async function ensureBrokenFlowProject(): Promise<Project> {
+  await init();
+  const existing = await projectStore.listProjects();
+  const found = existing.find((p) => p.id === BROKEN_PROJECT_ID);
+  if (found) return found;
+  return createProjectWithFiles(BROKEN_PROJECT_NAME, [
+    { path: "main.hcl", content: 'system "mission" {}\n' },
+    { path: "flows/launch-checklist.hcl", content: 'flow {\n  step "x" {\n' },
+  ]);
+}
+
 const meta = {
   title: "Pages/Flows",
   component: FlowWorkspace,
@@ -72,6 +87,26 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+/** A Flow file that does not parse is listed with an error badge, and
+ * opening it explains that it has to be fixed in the Code page. */
+export const BrokenFlow: Story = {
+  args: { projectId: BROKEN_PROJECT_ID, flowLabel: "launch-checklist" },
+  loaders: [ensureBrokenFlowProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("flow-card-broken")).toBeVisible();
+    await expect(await canvas.findByTestId("flow-broken")).toHaveTextContent(
+      "launch-checklist has syntax errors",
+    );
+    await expect(
+      canvas.getByRole("link", { name: "Open in Code page" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("flows%2Flaunch-checklist.hcl"),
+    );
+  },
+};
 
 /** Nothing picked yet: the list and a hint. */
 export const List: Story = {
