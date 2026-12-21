@@ -7,6 +7,7 @@
 
 ### Fix
 
+- **web**: retry the live connection when an attempt hangs
 - **web**: refuse a save over a change the page has not loaded yet
 
 ## 0.22.0 (2026-12-21)
