@@ -50,6 +50,8 @@ function makeFakeServer() {
     holderTab: null as string | null,
     lockedBy: null as string | null,
     role: undefined as string | undefined,
+    threads: undefined as number | undefined,
+    activity: undefined as number | undefined,
   };
   const sockets: FakeSocket[] = [];
   const calls: { method: string; url: string; tab: string | null }[] = [];
@@ -63,6 +65,8 @@ function makeFakeServer() {
     hang: false,
     /** Whether new sockets come with a session cookie. */
     session: true,
+    /** The account's unread count, told on connect; none without one. */
+    unread: undefined as number | undefined,
     connect(url: string): LiveSocket {
       const socket: FakeSocket = {
         url,
@@ -94,7 +98,11 @@ function makeFakeServer() {
           return;
         }
         socket.onopen?.({});
-        deliver(socket, { type: "welcome", session: socket.session });
+        deliver(socket, {
+          type: "welcome",
+          session: socket.session,
+          ...(server.unread !== undefined && { unread: server.unread }),
+        });
       });
       return socket;
     },
@@ -136,6 +144,19 @@ function makeFakeServer() {
         version,
         yours: socket.session && socket.tab === tab,
       }));
+    },
+    /** A comment or another event: the followers get the new cursors. */
+    comment(threads: number, activity: number): void {
+      project.threads = threads;
+      project.activity = activity;
+      broadcast(() => ({ type: "cursors", threads, activity }));
+    },
+    /** The account's unread count moved: every socket hears it. */
+    notify(unread: number): void {
+      server.unread = unread;
+      for (const socket of server.open()) {
+        deliver(socket, { type: "inbox", unread });
+      }
     },
     /** A new role for every follower: they get a fresh state. */
     grant(role: string): void {
@@ -186,6 +207,10 @@ function makeFakeServer() {
       version: project.version,
       ...lockFields(socket),
       ...(project.role !== undefined && { role: project.role }),
+      ...(project.threads !== undefined && {
+        threads: project.threads,
+        activity: project.activity,
+      }),
     };
   }
   function broadcast(
@@ -632,6 +657,63 @@ describe("ProjectLock", () => {
     expect(lock.version).toBe("v1");
 
     lock.stop();
+    await vi.advanceTimersByTimeAsync(LIVE_IDLE_CLOSE_MS);
+    expect(server.open()).toHaveLength(0);
+    expect(lock.status).toBe("off");
+  });
+
+  it("follows threads and activity as they change", async () => {
+    const server = makeFakeServer();
+    server.project.threads = 1;
+    server.project.activity = 2;
+    const lock = follow(server);
+    await settle();
+    expect([lock.threadsCursor, lock.activityCursor]).toEqual([1, 2]);
+
+    server.comment(5, 5);
+    await settle();
+    expect([lock.threadsCursor, lock.activityCursor]).toEqual([5, 5]);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("keeps the socket open for the inbox without a project", async () => {
+    const server = makeFakeServer();
+    server.unread = 2;
+    const lock = new ProjectLock(new LiveStatusTracker());
+    const unwatch = lock.watchInbox("http://server", (url) =>
+      server.connect(url),
+    );
+    await settle();
+    expect(server.open()).toHaveLength(1);
+    expect(lock.unread).toBe(2);
+
+    server.notify(3);
+    await settle();
+    expect(lock.unread).toBe(3);
+
+    // Opening and leaving a project reuses the socket, and the bell keeps
+    // it open after the project is gone.
+    lock.start(
+      "local/drone",
+      "http://server",
+      (input, init) => server.fetch(input, init),
+      me,
+      (url) => server.connect(url),
+    );
+    await settle();
+    lock.stop();
+    await vi.advanceTimersByTimeAsync(LIVE_IDLE_CLOSE_MS);
+    expect(server.sockets).toHaveLength(1);
+    expect(server.open()).toHaveLength(1);
+
+    // A dropped socket reconnects for the inbox alone.
+    server.drop();
+    await vi.advanceTimersByTimeAsync(LIVE_RECONNECT_MS);
+    expect(server.open()).toHaveLength(1);
+
+    unwatch();
+    unwatch();
     await vi.advanceTimersByTimeAsync(LIVE_IDLE_CLOSE_MS);
     expect(server.open()).toHaveLength(0);
     expect(lock.status).toBe("off");

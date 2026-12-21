@@ -6,6 +6,11 @@
 //! membership change all reach open tabs the same way, and no handler has to
 //! remember to publish. Reads pass straight through.
 //!
+//! Writes that record an event (a save, a comment, a new member, …) also
+//! announce the project's new cursors, and the ones that can reach someone's
+//! inbox (comments, roles, marking read) poke every socket to re-read its
+//! unread count.
+//!
 //! It forwards every method of the trait, including the ones with a default
 //! body: a forgotten one would quietly answer the default ("folder mode
 //! has no history") instead of the wrapped store's. `clippy::missing_trait_methods`
@@ -78,11 +83,36 @@ impl LiveStore {
             .project_version(project, holder.actor.as_ref())
             .await
         {
-            Ok(version) => self.saved(project, holder, version),
+            Ok(version) => {
+                self.saved(project, holder, version);
+                self.recorded(project, holder.actor.as_ref()).await;
+            }
             // The write went through; subscribers catch up on the next
             // notice or reconnect.
             Err(err) => tracing::warn!(%project, %err, "cannot read the version to announce"),
         }
+    }
+
+    /// Announces `project`'s newest events after a write that may have
+    /// recorded one, read as `actor` (who just wrote, so may read them).
+    /// Does nothing when nobody listens or the store keeps no events.
+    async fn recorded(&self, project: &ProjectAddress, actor: Option<&Actor>) {
+        if !self.hub.has_subscribers(project) {
+            return;
+        }
+        match self.inner.cursors(project, actor).await {
+            Ok(Some(cursors)) => self.hub.publish_cursors(project, cursors),
+            Ok(None) => {}
+            // The write went through; subscribers catch up on reconnect.
+            Err(err) => tracing::warn!(%project, %err, "cannot read the cursors to announce"),
+        }
+    }
+
+    /// [`LiveStore::recorded`] for a thread or comment change, which can
+    /// also notify people: their sockets re-read their inbox.
+    async fn commented(&self, project: &ProjectAddress, holder: &Holder) {
+        self.recorded(project, holder.actor.as_ref()).await;
+        self.hub.inbox_changed();
     }
 
     /// Announces that `project` now lives at `to`.
@@ -192,6 +222,7 @@ impl Store for LiveStore {
             .save_project(project, holder, base_version, files, hints)
             .await?;
         self.saved(project, holder, version.clone());
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(version)
     }
 
@@ -207,6 +238,7 @@ impl Store for LiveStore {
             .write_project(project, holder, base_version, files)
             .await?;
         self.saved(project, holder, version.clone());
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(version)
     }
 
@@ -304,6 +336,7 @@ impl Store for LiveStore {
     ) -> Result<String, ManageError> {
         let version = self.inner.restore_revision(project, holder, number).await?;
         self.saved(project, holder, version.clone());
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(version)
     }
 
@@ -321,7 +354,12 @@ impl Store for LiveStore {
         holder: &Holder,
         baseline: NewBaseline,
     ) -> Result<Baseline, ManageError> {
-        self.inner.create_baseline(project, holder, baseline).await
+        let baseline = self
+            .inner
+            .create_baseline(project, holder, baseline)
+            .await?;
+        self.recorded(project, holder.actor.as_ref()).await;
+        Ok(baseline)
     }
 
     async fn delete_baseline(
@@ -330,7 +368,9 @@ impl Store for LiveStore {
         holder: &Holder,
         slug: &str,
     ) -> Result<(), ManageError> {
-        self.inner.delete_baseline(project, holder, slug).await
+        self.inner.delete_baseline(project, holder, slug).await?;
+        self.recorded(project, holder.actor.as_ref()).await;
+        Ok(())
     }
 
     async fn embed_links(
@@ -347,7 +387,9 @@ impl Store for LiveStore {
         holder: &Holder,
         link: NewEmbedLink,
     ) -> Result<(String, EmbedLink), ManageError> {
-        self.inner.create_embed_link(project, holder, link).await
+        let created = self.inner.create_embed_link(project, holder, link).await?;
+        self.recorded(project, holder.actor.as_ref()).await;
+        Ok(created)
     }
 
     async fn revoke_embed_link(
@@ -356,7 +398,9 @@ impl Store for LiveStore {
         holder: &Holder,
         id: i64,
     ) -> Result<(), ManageError> {
-        self.inner.revoke_embed_link(project, holder, id).await
+        self.inner.revoke_embed_link(project, holder, id).await?;
+        self.recorded(project, holder.actor.as_ref()).await;
+        Ok(())
     }
 
     async fn embed_view(&self, token: &str) -> Result<Option<EmbedView>, ManageError> {
@@ -385,7 +429,9 @@ impl Store for LiveStore {
         holder: &Holder,
         thread: NewThread,
     ) -> Result<Thread, ManageError> {
-        self.inner.create_thread(project, holder, thread).await
+        let thread = self.inner.create_thread(project, holder, thread).await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn reply_to_thread(
@@ -395,9 +441,12 @@ impl Store for LiveStore {
         thread: i64,
         body: String,
     ) -> Result<Thread, ManageError> {
-        self.inner
+        let thread = self
+            .inner
             .reply_to_thread(project, holder, thread, body)
-            .await
+            .await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn move_thread(
@@ -407,9 +456,12 @@ impl Store for LiveStore {
         thread: i64,
         anchor: crate::threads::Anchor,
     ) -> Result<Thread, ManageError> {
-        self.inner
+        let thread = self
+            .inner
             .move_thread(project, holder, thread, anchor)
-            .await
+            .await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn resolve_thread(
@@ -419,9 +471,12 @@ impl Store for LiveStore {
         thread: i64,
         resolved: bool,
     ) -> Result<Thread, ManageError> {
-        self.inner
+        let thread = self
+            .inner
             .resolve_thread(project, holder, thread, resolved)
-            .await
+            .await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn edit_comment(
@@ -431,9 +486,12 @@ impl Store for LiveStore {
         comment: i64,
         body: String,
     ) -> Result<Thread, ManageError> {
-        self.inner
+        let thread = self
+            .inner
             .edit_comment(project, holder, comment, body)
-            .await
+            .await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn delete_comment(
@@ -442,7 +500,9 @@ impl Store for LiveStore {
         holder: &Holder,
         comment: i64,
     ) -> Result<Thread, ManageError> {
-        self.inner.delete_comment(project, holder, comment).await
+        let thread = self.inner.delete_comment(project, holder, comment).await?;
+        self.commented(project, holder).await;
+        Ok(thread)
     }
 
     async fn delete_activity_event(
@@ -453,7 +513,9 @@ impl Store for LiveStore {
     ) -> Result<(), ManageError> {
         self.inner
             .delete_activity_event(project, holder, event)
-            .await
+            .await?;
+        self.commented(project, holder).await;
+        Ok(())
     }
 
     async fn inbox(&self, actor: &Actor, page: crate::events::Page) -> Result<Inbox, ManageError> {
@@ -461,7 +523,9 @@ impl Store for LiveStore {
     }
 
     async fn mark_read(&self, actor: &Actor, ids: Option<Vec<i64>>) -> Result<i64, ManageError> {
-        self.inner.mark_read(actor, ids).await
+        let unread = self.inner.mark_read(actor, ids).await?;
+        self.hub.inbox_changed();
+        Ok(unread)
     }
 
     async fn set_visibility(
@@ -510,6 +574,8 @@ impl Store for LiveStore {
     ) -> Result<(), ManageError> {
         self.inner.set_member(project, holder, handle, role).await?;
         self.hub.publish(project, Notice::Refresh);
+        // A new role notifies its member.
+        self.hub.inbox_changed();
         Ok(())
     }
 
@@ -544,6 +610,7 @@ impl Store for LiveStore {
     ) -> Result<String, CreateProjectError> {
         let version = self.inner.create_project(project, holder).await?;
         self.saved(project, holder, version.clone());
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(version)
     }
 

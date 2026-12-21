@@ -11,10 +11,16 @@
 // (`GET /api/live`, see `crates/rhizome-server/src/live_api.rs`): this tab
 // subscribes to the open project and gets its full state at once, then a
 // message whenever a save makes a new version, the lock changes hands, or
-// the project moves, is deleted or stops being visible. Every page follows
+// the project moves, is deleted or stops being visible, and the newest
+// thread and activity events whenever a comment or the feed changes. Every
+// page follows
 // the fields below, so none of them talk to the socket themselves. A
 // dropped socket reconnects with backoff, and the state it gets on
 // resubscribing catches the tab up.
+//
+// The same socket carries the signed-in account's unread notification
+// count (`unread`), for the navbar's bell, which keeps the socket open
+// through `watchInbox` also when no project is open.
 //
 // While this tab holds the lock it still renews the lease with heartbeats
 // (the server frees abandoned locks on its own, so a closed tab needs no
@@ -44,7 +50,10 @@ export const LIVE_RECONNECT_MAX_MS = 30_000;
 /** A hidden tab closes its socket after this long, so the server can idle. */
 export const LIVE_HIDDEN_CLOSE_MS = 5 * 60_000;
 
-/** The socket closes once no project was followed for this long. */
+/**
+ * The socket closes once no project was followed (and no inbox watched) for
+ * this long.
+ */
 export const LIVE_IDLE_CLOSE_MS = 10_000;
 
 /**
@@ -95,6 +104,7 @@ interface LiveMessage {
   threads?: unknown;
   activity?: unknown;
   to?: unknown;
+  unread?: unknown;
 }
 
 export class ProjectLock {
@@ -141,6 +151,11 @@ export class ProjectLock {
    * unknown, or access taken away.
    */
   unavailable = $state(false);
+  /**
+   * The signed-in account's unread notifications, as the socket last told
+   * it; null before it did, or without an account.
+   */
+  unread: number | null = $state(null);
   /** Where the live connection stands. */
   status: LiveStatus = $state("off");
   /** Failed connection attempts in a row (0 while connected). */
@@ -190,6 +205,10 @@ export class ProjectLock {
   private ownVersion: string | null = null;
   /** A project this tab is renaming or deleting itself, if any. */
   private ownMove: string | null = null;
+  /** How many components watch the inbox (see `watchInbox`). */
+  private inboxWatchers = 0;
+  /** The server the inbox is watched on. */
+  private inboxServer: string | null = null;
 
   /**
    * Starts tracking `projectId` against `serverUrl` (null in browser-only
@@ -238,17 +257,52 @@ export class ProjectLock {
       this.post({ type: "unsubscribe", project: this.projectId });
       this.live.following([]);
     }
-    if (this.socket !== null) {
-      this.clearTimer("idle");
-      this.idleTimer = setTimeout(() => {
-        this.idleTimer = null;
-        if (this.projectId === null) this.shutDown();
-      }, LIVE_IDLE_CLOSE_MS);
-    }
     this.projectId = null;
     this.serverUrl = null;
+    this.scheduleIdleClose();
     this.clearState();
     this.wake();
+  }
+
+  /**
+   * Keeps the socket open for the account's unread count (`unread`) until
+   * the returned function is called, also while no project is open.
+   * `connect` opens the socket (tests pass their own).
+   */
+  watchInbox(
+    serverUrl: string,
+    connect: LiveConnect = browserSocket,
+  ): () => void {
+    this.inboxWatchers += 1;
+    this.inboxServer = serverUrl;
+    if (this.socket === null && this.serverUrl === null) {
+      this.connect = connect;
+      this.clearTimer("idle");
+      this.watchVisibility();
+      this.open();
+    }
+    let watching = true;
+    return () => {
+      if (!watching) return;
+      watching = false;
+      this.inboxWatchers -= 1;
+      this.scheduleIdleClose();
+    };
+  }
+
+  /** Where the socket goes: the open project's server, or the inbox's. */
+  private target(): string | null {
+    return this.serverUrl ?? (this.inboxWatchers > 0 ? this.inboxServer : null);
+  }
+
+  /** Closes the socket after a while once nothing needs it any more. */
+  private scheduleIdleClose(): void {
+    if (this.socket === null || this.target() !== null) return;
+    this.clearTimer("idle");
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.target() === null) this.shutDown();
+    }, LIVE_IDLE_CLOSE_MS);
   }
 
   /** Closes the socket for good and drops every timer and listener. */
@@ -306,7 +360,7 @@ export class ProjectLock {
 
   /** Opens the socket to the current server. */
   private open(): void {
-    const serverUrl = this.serverUrl;
+    const serverUrl = this.target();
     if (serverUrl === null) return;
     this.parked = false;
     this.clearTimer("reconnect");
@@ -351,7 +405,7 @@ export class ProjectLock {
       this.socket = null;
       this.socketServer = null;
       this.wake();
-      if (this.parked || this.serverUrl === null) {
+      if (this.parked || this.target() === null) {
         this.status = "off";
         this.live.stopped();
         return;
@@ -397,7 +451,7 @@ export class ProjectLock {
 
   /** Reconnects now: the next attempt starts at once. */
   reconnect(): void {
-    if (this.serverUrl === null) return;
+    if (this.target() === null) return;
     this.closeSocket();
     this.open();
   }
@@ -416,7 +470,7 @@ export class ProjectLock {
         return;
       }
       this.clearTimer("hidden");
-      if (this.parked && this.serverUrl !== null) this.open();
+      if (this.parked && this.target() !== null) this.open();
     };
     document.addEventListener("visibilitychange", this.visibilityListener);
   }
@@ -450,6 +504,11 @@ export class ProjectLock {
   private receive(message: LiveMessage): void {
     if (message.type === "welcome") {
       this.socketSession = message.session === true;
+      this.unread = typeof message.unread === "number" ? message.unread : null;
+      return;
+    }
+    if (message.type === "inbox") {
+      if (typeof message.unread === "number") this.unread = message.unread;
       return;
     }
     if (message.project !== this.projectId || this.projectId === null) return;
@@ -471,6 +530,9 @@ export class ProjectLock {
         return;
       case "lock":
         this.applyLock(message);
+        return;
+      case "cursors":
+        this.applyCursors(message);
         return;
       // This tab's own rename or deletion: the page goes on by itself.
       case "moved":
@@ -496,11 +558,15 @@ export class ProjectLock {
     }
     this.applyLock(state);
     this.role = typeof state.role === "string" ? state.role : null;
-    this.threadsCursor =
-      typeof state.threads === "number" ? state.threads : null;
-    this.activityCursor =
-      typeof state.activity === "number" ? state.activity : null;
+    this.applyCursors(state);
     this.unavailable = false;
+  }
+
+  private applyCursors(cursors: LiveMessage): void {
+    this.threadsCursor =
+      typeof cursors.threads === "number" ? cursors.threads : null;
+    this.activityCursor =
+      typeof cursors.activity === "number" ? cursors.activity : null;
   }
 
   private applyLock(lock: LiveMessage): void {

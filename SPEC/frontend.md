@@ -622,12 +622,15 @@ resolved threads to the list and the canvas when pins are enabled. Selecting a t
 any comment), resolve or reopen the thread, or use As it was then to see the starting revision. Comments are Markdown
 (`CommentBody.svelte`, sanitized) written in `CommentComposer.svelte`, which
 completes `@mentions` from the server's handles. The threads are shared state
-(`threads/projectThreads.svelte.ts`), reloaded when the polled state's
+(`threads/projectThreads.svelte.ts`), reloaded when the live socket's
 `threads` cursor moves; `?thread=<id>` on Modeling opens a thread on its view.
 `/projects/<ns>/<slug>/threads` (`ProjectThreadsPage.svelte`, linked from
 Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
-counts unread mentions, replies and new roles, polls every minute, and leads
-to the thread or project. Pins do not show in embeds.
+counts unread mentions, replies and new roles, and leads to the thread or
+project. It keeps the live socket open, also outside a project, and reads the
+inbox again whenever the socket reports a different unread count; it does
+not poll. The Overview's activity feed reloads when the `activity` cursor
+moves. Pins do not show in embeds.
 Resolved pins are hidden by default and have a dashed outline when shown.
 Direct links still open discussions when their resolved pins are hidden.
 Circular pins, initials and count badges use the same SVG camera as the model.

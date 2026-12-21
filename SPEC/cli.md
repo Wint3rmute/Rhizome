@@ -347,8 +347,11 @@ The server exposes the routes below. The project routes that take a body
   (`lockedBy`, `lockExpiresAt`) and whether that is this tab (`lockedByYou`),
   and in database mode two cursors, `threads` (the newest thread or comment
   event) and `activity` (the newest event of the project). Then it sends
-  `saved {version, yours}`, `lock`, `moved {to}`, `deleted` and
-  `unavailable` as they happen. Reads and writes stay on the REST routes. A
+  `saved {version, yours}`, `lock`, `moved {to}`, `deleted`,
+  `unavailable` and `cursors {threads, activity}` (a thread, comment or
+  other event was recorded) as they happen. For a signed-in account in
+  database mode, `welcome` carries the account's `unread` notification
+  count and `inbox {unread}` follows whenever it changes. Reads and writes stay on the REST routes. A
   page on another origin may not open it. The protocol is described in
   `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's

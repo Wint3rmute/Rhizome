@@ -138,7 +138,7 @@
     <div class="lg:col-span-12">
       <ActivityFeed
         {projectId}
-        refreshKey={projectModel.output}
+        refreshKey={projectLock.activityCursor ?? projectModel.output}
         canDelete={projectLock.role === "owner"}
       />
     </div>

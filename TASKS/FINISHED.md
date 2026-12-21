@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 4: comments, activity and the inbox
+
+- **`cursors {project, threads, activity}`** replaces the two notices the task sketched (`threads` and `activity`): one message carries both cursors, as `state` already does. `LiveStore` reads the cursors after every write that can record an event (saves, file tools, thread and comment changes, deleted feed entries, baselines, embed links), and the hub announces them only when they moved. Thread pins and the Threads page follow `threadsCursor` as before; the Overview's activity feed now reloads on `activityCursor`.
+- **The inbox** rides the same socket. `welcome` carries the signed-in account's `unread` count, and `inbox {unread}` follows when it changes. Writes that can notify someone (thread and comment changes, new roles, marking read, deleted feed entries) poke every open socket; each socket of a signed-in account re-reads its own count and only speaks when it moved.
+- **Web:** `projectLock` gains `unread` and `watchInbox(server)`, which keeps the socket open without a project (the bell is in the navbar). `InboxBell` drops its 60 s poll and reloads the list when the socket reports a count different from the one shown; stories pass `live: false`.
+- **Tests:** hub and socket tests (cursors deduplicated, inbox counts after a mention and after marking read, a role notification racing the role's `state`), `projectLock` unit tests for cursors and the inbox-only socket, and an e2e where a comment reaches a second person's diagram pin and bell within 1 s.
+
+---
+
 ## Task — Live sync 3: connection status in the network activity indicator
 
 - **`liveStatus.ts`**: a pure tracker next to `netActivity.ts` (state, since when, projects followed, last notice, attempt, next retry). `projectLock` reports its socket to it. `NetActivityTracker` also keeps the requests in flight and the last failed one; a refusal like a 409 is listed there with its status but does not turn the pill red.

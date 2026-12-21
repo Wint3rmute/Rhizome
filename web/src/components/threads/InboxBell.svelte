@@ -2,7 +2,9 @@
   // The bell in the navbar (database mode, signed in): how many
   // notifications are unread, and the inbox under it. Mentions, replies in
   // your threads and new roles land here; a click opens what it is about and
-  // marks it read.
+  // marks it read. The live socket tells it when the unread count moves,
+  // and it reads the inbox again then.
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -15,15 +17,16 @@
     ThreadsClient,
     type InboxNotification,
   } from "../../threads/threads";
+  import { projectLock } from "../../collab/projectLock.svelte";
 
   interface Props {
     /** Talks to the server; a browser client by default. */
     client?: ThreadsClient;
-    /** How often the unread count is re-read, in ms; 0 never. */
-    pollMs?: number;
+    /** Whether to follow the live socket (stories turn it off). */
+    live?: boolean;
   }
 
-  let { client = new ThreadsClient(), pollMs = 60_000 }: Props = $props();
+  let { client = new ThreadsClient(), live = true }: Props = $props();
 
   const bellIcon = builtin("bell");
   const unreadIcon = builtin("bell-dot");
@@ -40,7 +43,7 @@
       unread = inbox.unread;
       next = inbox.next;
     } catch {
-      // The bell stays as it was; the next poll tries again.
+      // The bell stays as it was; the next live update tries again.
     } finally {
       loaded = true;
     }
@@ -59,11 +62,20 @@
 
   $effect(() => {
     void load();
-    if (pollMs <= 0) return;
-    const timer = setInterval(() => void load(), pollMs);
-    return () => {
-      clearInterval(timer);
-    };
+  });
+
+  // The bell keeps the socket open, also away from any project.
+  $effect(() => {
+    if (!live) return;
+    return projectLock.watchInbox("/");
+  });
+
+  // A count that differs from the one shown means the list changed.
+  $effect(() => {
+    if (!live) return;
+    const told = projectLock.unread;
+    if (told === null || untrack(() => loaded && told === unread)) return;
+    void load();
   });
 
   async function markAll(): Promise<void> {
