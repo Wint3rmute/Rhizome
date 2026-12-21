@@ -31,6 +31,7 @@
 
 ### Fix
 
+- **web**: keep the Modeling URL naming the open view when the view list loads late
 - **web**: highlight a Flow connection's label together with its route, after the camera lands
 - **web**: draw the documentation popup's line as thick as a comment popup's
 - **web**: move the camera once per Flow step and fade highlights in a second after it lands
