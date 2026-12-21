@@ -182,6 +182,31 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(page.getByTestId("thread-view")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(preview).not.toBeVisible();
+
+  // She answers straight from the pin. Writing keeps a hovered discussion
+  // open, and an unsent reply survives closing it.
+  await page.mouse.move(0, 0);
+  await marker.hover();
+  const reply = preview.getByLabel("Comment");
+  await reply.click();
+  await reply.pressSequentially("Then ship");
+  await page.mouse.move(0, 0);
+  // Longer than the hover-close grace period.
+  await page.waitForTimeout(500);
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).not.toBeVisible();
+  await marker.click();
+  await expect(reply).toHaveValue("Then ship");
+  await reply.pressSequentially(" it.");
+  await preview.getByRole("button", { name: "Reply" }).click();
+  await expect(preview.getByRole("article")).toHaveCount(3);
+  await expect(preview).toContainText("Then ship it.");
+  await expect(reply).toHaveValue("");
+  await expect(reply).toBeFocused();
+  await expect(page.getByTestId("thread-pin-count")).toHaveText("3");
+  await page.keyboard.press("Escape");
+
   await marker.click();
   await preview.getByRole("button", { name: "Open in sidebar" }).click();
   await expect(preview).not.toBeVisible();
