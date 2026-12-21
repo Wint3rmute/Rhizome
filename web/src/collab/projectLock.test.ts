@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   followVersion,
   LIVE_HIDDEN_CLOSE_MS,
+  LIVE_CONNECT_TIMEOUT_MS,
   LIVE_IDLE_CLOSE_MS,
   LIVE_RECONNECT_MAX_MS,
   LIVE_RECONNECT_MS,
@@ -58,6 +59,8 @@ function makeFakeServer() {
     calls,
     /** Refuses new sockets, as an unreachable server does. */
     down: false,
+    /** Neither opens nor refuses new sockets, as a stuck proxy does. */
+    hang: false,
     /** Whether new sockets come with a session cookie. */
     session: true,
     connect(url: string): LiveSocket {
@@ -83,6 +86,7 @@ function makeFakeServer() {
         },
       };
       sockets.push(socket);
+      if (server.hang) return socket;
       later(() => {
         if (server.down) {
           socket.closed = true;
@@ -523,6 +527,25 @@ describe("ProjectLock", () => {
     expect(live.snapshot().projects).toEqual([]);
     lock.shutDown();
     expect(live.snapshot().state).toBe("off");
+  });
+
+  it("gives up an attempt that never opens and tries again", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const server = makeFakeServer();
+    server.hang = true;
+    const lock = follow(server);
+    await vi.advanceTimersByTimeAsync(LIVE_CONNECT_TIMEOUT_MS - 1);
+    expect(lock.status).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lock.status).toBe("reconnecting");
+    expect(server.sockets[0]?.closed).toBe(true);
+
+    server.hang = false;
+    await vi.advanceTimersByTimeAsync(LIVE_RECONNECT_MS);
+    expect(lock.status).toBe("open");
+    expect(lock.version).toBe("v1");
+    lock.stop();
+    lock.shutDown();
   });
 
   it("caps the reconnect delay", async () => {
