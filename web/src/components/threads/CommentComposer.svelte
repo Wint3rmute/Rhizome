@@ -154,7 +154,7 @@
       class={[
         "textarea textarea-sm w-full",
         compact
-          ? "block min-h-8 max-h-32 resize-none field-sizing-content"
+          ? "block min-h-7 max-h-32 resize-none py-1 leading-[18px] field-sizing-content"
           : "min-h-20",
       ]}
       rows={compact ? 1 : undefined}

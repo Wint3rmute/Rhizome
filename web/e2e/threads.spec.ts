@@ -189,6 +189,11 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await marker.hover();
   const reply = preview.getByLabel("Comment");
   await reply.click();
+  // On one line the box and its button are the same height.
+  const heightOf = (element: Element) => (element as HTMLElement).offsetHeight;
+  expect(await reply.evaluate(heightOf)).toBe(
+    await preview.getByRole("button", { name: "Reply" }).evaluate(heightOf),
+  );
   await reply.pressSequentially("Then ship");
   await page.mouse.move(0, 0);
   // Longer than the hover-close grace period.
