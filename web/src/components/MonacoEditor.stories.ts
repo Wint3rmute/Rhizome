@@ -121,3 +121,58 @@ export const MarkdownUnwrappedOverflows: Story = {
     });
   },
 };
+
+const MARKDOWN_SAMPLE = [
+  "# Heading",
+  "",
+  "Some **bold**, *italic* and `code`.",
+  "A [link](https://example.com) in a sentence.",
+  "",
+  "- a list item",
+  "> a quote",
+  "",
+  "| Pin | Signal |",
+  "| --- | ------ |",
+  "| 1   | VCC    |",
+  "",
+  "```",
+  "plain fenced code",
+  "```",
+  "",
+].join("\n");
+
+// The theme's Markdown rules, asserted as painted: headings and table headers
+// stand out by weight, markup by weight, slant or hue.
+export const MarkdownSyntax: Story = {
+  args: {
+    language: "markdown",
+    value: MARKDOWN_SAMPLE,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const textarea = await canvas.findByLabelText(EDITOR_CONTENT);
+    await waitForRendered(textarea, /plain\s+fenced\s+code/);
+    const style = (text: RegExp) => {
+      const { lines } = rendered(textarea);
+      const span = [...lines.querySelectorAll("span > span")].find((node) =>
+        text.test(node.textContent),
+      );
+      if (!span) throw new Error(`no token matching ${String(text)}`);
+      return getComputedStyle(span);
+    };
+    // One retried block: Monaco tokenizes lazily, so lines and embedded
+    // fences get their colors at different moments.
+    await waitFor(() => {
+      const body = style(/Some/);
+      const code = style(/`code`/).color;
+      void expect(body.fontWeight).toBe("400");
+      void expect(style(/Heading/).fontWeight).toBe("700");
+      void expect(style(/bold/).fontWeight).toBe("700");
+      void expect(style(/italic/).fontStyle).toBe("italic");
+      void expect(style(/Signal/).fontWeight).toBe("700");
+      void expect(code).not.toBe(body.color);
+      void expect(style(/https/).color).not.toBe(body.color);
+      void expect(style(/plain/).color).toBe(code);
+    });
+  },
+};
