@@ -62,3 +62,23 @@ test("another tab sees edits, the lock and a deletion at once", async ({
   await expect(watcher).toHaveURL(/\/projects$/, AT_ONCE);
   await expect(watcher.getByText("This project was deleted")).toBeVisible();
 });
+
+test("an edit made outside the app reaches an open tab at once", async ({
+  page,
+  dataDir,
+}) => {
+  const main = join(dataDir, "drone", "main.hcl");
+  await mkdir(join(dataDir, "drone"), { recursive: true });
+  await writeFile(main, 'system "quad" {\n  full_name = "Quadcopter"\n}\n');
+  await page.goto("/projects/local/drone/code");
+  const code = page.locator(".monaco-editor .view-lines");
+  await expect(code).toContainText("Quadcopter");
+  // Give the server a moment to start watching the folder.
+  await expect(
+    page.getByRole("button", { name: /^Connection: Live/ }),
+  ).toBeVisible();
+
+  // Another program (a text editor, git pull) changes the file.
+  await writeFile(main, 'system "quad" {\n  full_name = "Octocopter"\n}\n');
+  await expect(code).toContainText("Octocopter", AT_ONCE);
+});

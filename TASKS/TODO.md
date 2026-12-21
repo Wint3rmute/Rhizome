@@ -164,27 +164,6 @@ polished workflow.
 
 ---
 
-# Task: Live sync 6: folder mode notices outside edits
-
-Needs Live sync 1. In folder mode the data folder can change under the server
-(git pull, a text editor). Watch it with `notify`, which adds no new crate:
-`notify` 9 is already in `Cargo.lock` through `rhizome-cli`, and both crates
-end up in the same binary.
-
-1. Watch only projects that have subscribers, and debounce events per
-   project.
-2. On an event, recompute the version (`storage::project_version`) and
-   publish `saved` only when it differs from the last one published. The
-   server's own writes also trigger the watcher, and this check turns them
-   into no-ops.
-3. A project folder removed or renamed outside the app publishes `deleted`.
-
-**Done when:** editing a file in the data folder with another program
-reaches a subscribed tab within 1 s, a server save sends exactly one `saved`,
-and `just test`, `just lint` and `just build` pass.
-
----
-
 # Task: Live sync 7: show who else is viewing
 
 After Live sync 1 to 5. Presence on the socket: each subscription announces

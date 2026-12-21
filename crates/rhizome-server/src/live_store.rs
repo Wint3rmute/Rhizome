@@ -138,6 +138,10 @@ impl Store for LiveStore {
         self.inner.database_pool()
     }
 
+    fn project_dir(&self, project: &ProjectAddress) -> Option<std::path::PathBuf> {
+        self.inner.project_dir(project)
+    }
+
     async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
         self.inner.list_projects(viewer).await
     }

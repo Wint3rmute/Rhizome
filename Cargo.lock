@@ -2215,6 +2215,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "mime_guess",
+ "notify",
  "percent-encoding",
  "reqwest",
  "rhizome-core",

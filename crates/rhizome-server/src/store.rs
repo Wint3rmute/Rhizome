@@ -254,6 +254,13 @@ pub trait Store: Send + Sync + fmt::Debug {
         None
     }
 
+    /// The directory holding `project`'s files, when the store keeps them
+    /// as plain files that other programs can change (folder mode), so live
+    /// updates can watch it. `None` elsewhere.
+    fn project_dir(&self, _project: &ProjectAddress) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Every project `viewer` can see, sorted by address.
     async fn list_projects(&self, viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>>;
 
@@ -816,6 +823,12 @@ fn summary_of(meta: storage::ProjectMeta) -> ProjectSummary {
 impl Store for FolderStore {
     fn mode(&self) -> &'static str {
         "folder"
+    }
+
+    fn project_dir(&self, project: &ProjectAddress) -> Option<std::path::PathBuf> {
+        local_slug(project)
+            .filter(|slug| storage::is_address(slug))
+            .map(|slug| self.data_dir.join(slug))
     }
 
     async fn list_projects(&self, _viewer: Option<&Actor>) -> anyhow::Result<Vec<ProjectSummary>> {
