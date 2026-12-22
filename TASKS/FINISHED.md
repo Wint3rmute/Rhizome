@@ -19,6 +19,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 2: saves without an answer
+
+A save whose answer was lost may have landed. The store kept its old idea of what the server had, so undoing that change saved nothing, and it dropped the version, so the next save could overwrite someone else's edit.
+
+- **Store:** the file set of an unanswered save (a network error or a 5xx) stays in `LoadedProject.sent`. Before the project is saved again, or read again after `invalidate()`, the store reads what the server has and merges file by file (`vfs/reconcile.ts`). A state the lost save wrote counts as this tab's own. Edits to different files are both kept. Where both sides changed one file the server's version stays, the edit is refused and a toast names the file.
+- **Versions:** every save of a known project carries a base version again, and a snapshot counts as saved only at a version the server named.
+- **Tests:** a save that landed without an answer and is then undone, a 502 after a stored save, an unsent edit next to someone else's (same file and another), a first save that never arrived, and a project deleted meanwhile; unit tests for the merge.
+
+---
+
 ## Task — Live sync audit 1: queued writes after a refused save
 
 A save refused with a 409 dropped the store's snapshot, but writes already waiting (a debounced one on the page, or one queued in the store) still ran. They were made on the old text and landed on the freshly loaded version, over the other person's edit.

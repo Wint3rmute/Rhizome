@@ -15,6 +15,11 @@
 // the mutation and every one queued behind it, and drops the snapshot, so the
 // next read starts from the server's truth.
 //
+// A save that got no answer (the network dropped, the server failed) may or
+// may not have landed. The snapshot keeps the edit, and before the project is
+// saved again the store reads what the server has and merges the two file by
+// file (./reconcile), so neither the edit nor someone else's is lost.
+//
 // When another tab saves, the live state passes on which files changed
 // (`noteSaved`). The reload that follows fetches only those, with
 // `GET .../files?paths=`, when this tab is at the version that save
@@ -37,6 +42,7 @@ import {
   ProjectSchema,
 } from "./types";
 import { generateId } from "./ids";
+import { type FileEntry, mergeFiles } from "./reconcile";
 import { pathOfNode, projectFiles } from "./tree";
 import {
   DuplicateProjectError,
@@ -65,9 +71,14 @@ interface LoadedProject {
   /**
    * The server's version of the stored tree, the base the next save is
    * checked against; null when there is none to check (a project not
-   * saved yet, or a save whose answer never came).
+   * saved yet).
    */
   version: string | null;
+  /**
+   * The file sets (as canonical JSON) of saves that are not answered. While
+   * there is one, `stored` and `version` may be behind the server.
+   */
+  sent: string[];
 }
 
 /** A save someone else made, as the live state announced it. */
@@ -87,10 +98,11 @@ interface Patchable {
   paths: string[];
 }
 
-/** One entry of a canonical file set (`projectFiles`). */
-interface FileEntry {
-  path: string;
-  content?: string;
+/** Thrown for a save that may have landed: no answer, or the server failed. */
+function isUncertain(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 500;
 }
 
 /**
@@ -150,6 +162,11 @@ export interface ServerProjectStoreOptions {
    * saves from everyone else's).
    */
   onSave?: (projectId: string) => (version: string | null) => void;
+  /**
+   * Called when edits whose save got no answer had to be dropped, because
+   * the same files changed on the server too, with their paths.
+   */
+  onConflict?: (projectId: string, paths: string[]) => void;
   /**
    * The namespace new projects go in: `local` in folder mode (the default),
    * the account's handle in database mode, where asking may make a guest
@@ -218,12 +235,16 @@ function parseFiles(raw: unknown): ServerFile[] {
 /**
  * The nodes of a project tree. A node's id is the project id plus its path,
  * unique across the store like every node id (see ./types); parents the
- * listing leaves out are added as directories.
+ * listing leaves out are added as directories. `idOf` names the nodes
+ * otherwise, always the same id for one path.
  */
-export function nodesOf(project: Project, files: ServerFile[]): FsNode[] {
+export function nodesOf(
+  project: Project,
+  files: ServerFile[],
+  idOf: (path: string) => string = (path) => `${project.id}/${path}`,
+): FsNode[] {
   const nodes: FsNode[] = [];
   const seen = new Set<string>();
-  const idOf = (path: string): string => `${project.id}/${path}`;
   const add = (path: string, file: ServerFile | null): void => {
     if (seen.has(path)) return;
     seen.add(path);
@@ -272,6 +293,7 @@ export class ServerProjectStore implements ProjectStore {
   private readonly onSave: (
     projectId: string,
   ) => (version: string | null) => void;
+  private readonly onConflict: (projectId: string, paths: string[]) => void;
   private readonly namespace: () => Promise<string>;
   /**
    * Database mode (a namespace was given): whoever creates a project there
@@ -322,6 +344,9 @@ export class ServerProjectStore implements ProjectStore {
   // Projects invalidate() dropped that the next load patches rather than
   // fetches whole.
   private readonly patchable = new Map<string, Patchable>();
+  // Snapshots invalidate() dropped that hold edits the server may not have:
+  // the next load merges them with what it reads.
+  private readonly unresolved = new Map<string, LoadedProject>();
 
   constructor(baseUrl: string, opts: ServerProjectStoreOptions = {}) {
     this.origin = baseUrl.replace(/\/+$/, "");
@@ -331,6 +356,7 @@ export class ServerProjectStore implements ProjectStore {
     this.headers = opts.headers ?? identityHeaders;
     this.onPersisted = opts.onPersisted;
     this.onSave = opts.onSave ?? (() => () => undefined);
+    this.onConflict = opts.onConflict ?? (() => undefined);
     this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
     this.ownsCreated = opts.namespace !== undefined;
   }
@@ -424,6 +450,7 @@ export class ServerProjectStore implements ProjectStore {
         data: { version: 1, projects: [unsaved], nodes: [] },
         stored: "[]",
         version: null,
+        sent: [],
       };
       this.loaded.set(projectId, fresh);
       return fresh;
@@ -433,10 +460,14 @@ export class ServerProjectStore implements ProjectStore {
     if (pending === undefined) {
       const patch = this.patchable.get(projectId);
       this.patchable.delete(projectId);
-      pending =
-        patch === undefined
-          ? this.fetchProject(projectId)
-          : this.fetchPatched(projectId, patch);
+      const unresolved = this.pins.has(projectId)
+        ? undefined
+        : this.unresolved.get(projectId);
+      if (unresolved !== undefined)
+        pending = this.loadUnresolved(projectId, unresolved);
+      else if (patch !== undefined)
+        pending = this.fetchPatched(projectId, patch);
+      else pending = this.fetchProject(projectId);
       this.pendingLoads.set(projectId, pending);
     }
     try {
@@ -488,7 +519,98 @@ export class ServerProjectStore implements ProjectStore {
       data,
       stored: filesJson(projectId, data),
       version: typeof body?.version === "string" ? body.version : null,
+      sent: [],
     };
+  }
+
+  /**
+   * `local` with the server's state merged in, and the paths taken from the
+   * server (see `mergeFiles`); null when the project is gone from there.
+   */
+  private async reconcile(
+    projectId: string,
+    local: LoadedProject,
+  ): Promise<{ loaded: LoadedProject; remote: string[] } | null> {
+    const head = await this.fetchProject(projectId);
+    if (head === null) {
+      // The save that would have created it never landed.
+      return local.version === null && this.unsaved.has(projectId)
+        ? { loaded: { ...local, sent: [] }, remote: [] }
+        : null;
+    }
+    this.unsaved.delete(projectId);
+    const files = projectFiles(projectId, local.data.nodes);
+    const merged = mergeFiles(
+      JSON.parse(local.stored) as FileEntry[],
+      files,
+      JSON.parse(head.stored) as FileEntry[],
+      local.sent.map((sent) => JSON.parse(sent) as FileEntry[]),
+    );
+    if (merged.conflicts.length > 0)
+      this.onConflict(projectId, merged.conflicts);
+    return {
+      loaded: {
+        data:
+          merged.remote.length === 0
+            ? local.data
+            : this.withFiles(projectId, local.data, head.data, merged.files),
+        stored: head.stored,
+        version: head.version,
+        sent: [],
+      },
+      remote: merged.remote,
+    };
+  }
+
+  /** `data` holding `files`; nodes at a path it already has keep their id. */
+  private withFiles(
+    projectId: string,
+    data: VfsData,
+    head: VfsData,
+    files: FileEntry[],
+  ): VfsData {
+    const project = data.projects[0] ?? head.projects[0];
+    if (project === undefined) return head;
+    const ids = new Map<string, string>();
+    const stamps = new Map<string, string>();
+    for (const [nodes, known] of [
+      [head.nodes, false],
+      [data.nodes, true],
+    ] as const) {
+      for (const node of nodes) {
+        const path = pathOfNode(projectId, node.id, nodes);
+        if (path === undefined) continue;
+        if (known) ids.set(path, node.id);
+        if (node.kind === "file") stamps.set(path, node.updatedAt);
+      }
+    }
+    const idOf = (path: string): string => {
+      const id = ids.get(path) ?? this.newId();
+      ids.set(path, id);
+      return id;
+    };
+    const listed = files.map((file): ServerFile => {
+      const updatedAt = stamps.get(file.path);
+      return updatedAt === undefined ? file : { ...file, updatedAt };
+    });
+    return { ...data, nodes: nodesOf(project, listed, idOf) };
+  }
+
+  /** Loads a project whose dropped snapshot holds edits of its own. */
+  private async loadUnresolved(
+    projectId: string,
+    local: LoadedProject,
+  ): Promise<LoadedProject | null> {
+    let loaded: LoadedProject | null = local;
+    try {
+      loaded = (await this.reconcile(projectId, local))?.loaded ?? null;
+    } catch (error) {
+      // Still no answer: go on from what is here.
+      if (!isUncertain(error)) throw error;
+    }
+    if (this.unresolved.get(projectId) === local)
+      this.unresolved.delete(projectId);
+    return loaded;
   }
 
   /**
@@ -539,6 +661,7 @@ export class ServerProjectStore implements ProjectStore {
       data,
       stored: filesJson(projectId, data),
       version: patch.version,
+      sent: [],
     };
   }
 
@@ -587,7 +710,7 @@ export class ServerProjectStore implements ProjectStore {
     if (query === "") this.pins.delete(projectId);
     else this.pins.set(projectId, query);
     // The cached tree is the other state's.
-    this.loaded.delete(projectId);
+    this.drop(projectId);
     this.patchable.delete(projectId);
     this.remoteSaves.delete(projectId);
     this.pendingLoads.delete(projectId);
@@ -603,19 +726,31 @@ export class ServerProjectStore implements ProjectStore {
     this.epoch += 1;
   }
 
+  /** Forgets a snapshot, setting it aside when it holds unsaved edits. */
+  private drop(projectId: string): void {
+    const loaded = this.loaded.get(projectId);
+    if (loaded === undefined) return;
+    this.loaded.delete(projectId);
+    if (
+      loaded.sent.length > 0 ||
+      filesJson(projectId, loaded.data) !== loaded.stored
+    )
+      this.unresolved.set(projectId, loaded);
+  }
+
   invalidate(): void {
     this.invalidateList();
     this.patchable.clear();
     for (const [id, loaded] of [...this.loaded]) {
       if (this.unsaved.has(id)) continue;
-      this.loaded.delete(id);
+      this.drop(id);
       // What changed since this snapshot is known: fetch only that.
       const save = this.remoteSaves.get(id);
       if (save === undefined) continue;
       if (
         loaded.version === save.previous &&
         !this.pins.has(id) &&
-        filesJson(id, loaded.data) === loaded.stored
+        !this.unresolved.has(id)
       ) {
         this.patchable.set(id, {
           base: loaded,
@@ -690,9 +825,9 @@ export class ServerProjectStore implements ProjectStore {
    * Runs `op` on the project's snapshot and saves the project when its file
    * set changed. A refused save drops the snapshot: the server never took
    * that state, so the next read starts from the truth. A save that never
-   * got an answer (`fetch` rejects with a TypeError: offline, or the page is
-   * unloading) keeps it, since nothing says it is wrong, and the next
-   * mutation saves it again.
+   * got an answer (offline, the page is unloading, or the server failed)
+   * keeps it, since nothing says it is wrong. The next mutation first finds
+   * out what the server has (`reconcile`), then saves it again.
    */
   private mutateProject<T>(
     projectId: string,
@@ -714,39 +849,80 @@ export class ServerProjectStore implements ProjectStore {
           409,
         );
       }
-      const loaded = (await this.load(projectId)) ?? {
+      const changedElsewhere = (): Error => {
+        this.refusals.set(projectId, refusals + 1);
+        return statusError(
+          `Project "${projectId}" changed while its last save had no answer`,
+          409,
+        );
+      };
+      let loaded = (await this.load(projectId)) ?? {
         data: emptyVfsData(),
         stored: "[]",
         version: null,
+        sent: [],
       };
+      let remote: string[] = [];
+      let offline: Error | null = null;
+      if (loaded.sent.length > 0 && !isUnloading()) {
+        try {
+          const reconciled = await this.reconcile(projectId, loaded);
+          if (reconciled === null) {
+            this.loaded.delete(projectId);
+            throw changedElsewhere();
+          }
+          ({ loaded, remote } = reconciled);
+          this.loaded.set(projectId, loaded);
+        } catch (error) {
+          if (!isUncertain(error)) throw error;
+          offline = error as Error;
+        }
+      }
+      if (remote.length > 0) {
+        // The caller composed this mutation before it saw the server's
+        // changes: it may only touch the files they left alone.
+        const before = filesJson(projectId, loaded.data);
+        let after: string;
+        try {
+          after = filesJson(projectId, op(loaded.data).data);
+        } catch {
+          throw changedElsewhere();
+        }
+        const edits = mergeFiles(
+          JSON.parse(before) as FileEntry[],
+          JSON.parse(before) as FileEntry[],
+          JSON.parse(after) as FileEntry[],
+          [],
+        ).remote;
+        if (edits.some((path) => remote.includes(path)))
+          throw changedElsewhere();
+      }
       const { data, value } = op(loaded.data); // throws for unknown projects
-      const next: LoadedProject = {
-        data,
-        stored: loaded.stored,
-        version: loaded.version,
-      };
+      const next: LoadedProject = { ...loaded, data };
       this.loaded.set(projectId, next);
+      // Kept here, and saved once the server answers again.
+      if (offline !== null) throw offline;
       const files = filesJson(projectId, data);
       if (files !== loaded.stored) {
+        next.sent = [files];
         const saved = this.onSave(projectId);
         try {
           next.version = await this.saveFiles(
             projectId,
             files,
             loaded.stored,
-            next.version,
+            loaded.version,
           );
           saved(next.version);
         } catch (error) {
           saved(null);
           if (isLockRefusal(error)) this.refusals.set(projectId, refusals + 1);
-          if (!(error instanceof TypeError)) this.loaded.delete(projectId);
-          // No answer: the write may have landed, so its version is
-          // unknown and the next save goes with the lock alone.
-          else next.version = null;
+          if (!isUncertain(error)) this.loaded.delete(projectId);
           throw error;
         }
         next.stored = files;
+        // An answer that names no version leaves it unknown.
+        if (next.version !== null) next.sent = [];
         if (this.unsaved.delete(projectId) && this.ownsCreated)
           this.invalidateList();
       }
@@ -826,6 +1002,7 @@ export class ServerProjectStore implements ProjectStore {
         data: { version: 1, projects: [created], nodes: [] },
         stored: "[]",
         version: null,
+        sent: [],
       });
       return created;
     });
@@ -896,8 +1073,9 @@ export class ServerProjectStore implements ProjectStore {
 
   /** Re-keys everything held for `oldId` to `renamed`. */
   private moveCaches(oldId: string, renamed: Project): void {
-    const loaded = this.loaded.get(oldId);
+    const loaded = this.loaded.get(oldId) ?? this.unresolved.get(oldId);
     this.loaded.delete(oldId);
+    this.unresolved.delete(oldId);
     this.patchable.delete(oldId);
     this.remoteSaves.delete(oldId);
     if (loaded !== undefined) {
@@ -911,6 +1089,7 @@ export class ServerProjectStore implements ProjectStore {
           })),
         },
         stored: loaded.stored,
+        sent: loaded.sent,
         // Folder mode's version hashes the address too: the next save goes
         // with the lock alone.
         version: null,
@@ -941,6 +1120,7 @@ export class ServerProjectStore implements ProjectStore {
       }
       this.unsaved.delete(id);
       this.loaded.delete(id);
+      this.unresolved.delete(id);
       this.patchable.delete(id);
       this.remoteSaves.delete(id);
       this.local.delete(id);

@@ -28,6 +28,7 @@
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { trackedFetch } from "./netActivity";
+  import { toastState } from "./ToastState.svelte";
   import { projectLock } from "./collab/projectLock.svelte";
   import type { ProjectStore } from "./vfs/store";
   import type { Project } from "./vfs/types";
@@ -58,6 +59,12 @@
         onSave: (projectId) => {
           projectLock.beginSave(projectId);
           return (version) => projectLock.endSave(projectId, version);
+        },
+        onConflict: (_, paths) => {
+          toastState.show(
+            `Changed elsewhere before your edit was saved, so your edit was dropped: ${paths.join(", ")}`,
+            "warning",
+          );
         },
         fetch: trackedFetch,
         // Database mode creates projects in the account's namespace.
