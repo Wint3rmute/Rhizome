@@ -356,6 +356,30 @@ function readdressed(loaded: LoadedProject, project: Project): LoadedProject {
   };
 }
 
+/** The paths whose entries differ between two canonical file sets. */
+function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
+  if (a === b) return [];
+  const rest = new Map(a.map((entry) => [entry.path, entry]));
+  const changed: string[] = [];
+  for (const entry of b) {
+    const old = rest.get(entry.path);
+    rest.delete(entry.path);
+    if (old === undefined || old.content !== entry.content)
+      changed.push(entry.path);
+  }
+  return [...changed, ...rest.keys()];
+}
+
+/** What a tab's snapshots of a project took over from the server. */
+interface TakenIn {
+  /** How often they did. */
+  count: number;
+  /** How much of it whoever shows the project was told to read. */
+  announced: number;
+  /** When (by `count`) each path last was. */
+  paths: Map<string, number>;
+}
+
 /** The `ProjectStore` of folder mode. See the top of this file. */
 export class ServerProjectStore implements ProjectStore {
   private readonly origin: string;
@@ -426,6 +450,11 @@ export class ServerProjectStore implements ProjectStore {
   // Snapshots invalidate() dropped that hold edits the server may not have:
   // the next load merges them with what it reads.
   private readonly unresolved = new Map<string, LoadedProject>();
+  // What the last dropped snapshot showed, to tell what the next one changes.
+  private readonly dropped = new Map<string, FileEntry[]>();
+  // A mutation may have been composed before a snapshot took in someone
+  // else's change, however long it was queued: it may not touch those files.
+  private readonly takenIn = new Map<string, TakenIn>();
 
   constructor(baseUrl: string, opts: ServerProjectStoreOptions = {}) {
     this.origin = baseUrl.replace(/\/+$/, "");
@@ -475,6 +504,27 @@ export class ServerProjectStore implements ProjectStore {
     if (state === "saved") this.unsavedEdits.delete(projectId);
     else this.unsavedEdits.set(projectId, state);
     this.onUnsaved(projectId, state !== "saved");
+  }
+
+  /** Notes that the snapshot of `projectId` now has others' `paths`. */
+  private noteTakenIn(projectId: string, paths: string[]): void {
+    if (paths.length === 0) return;
+    const taken = this.takenIn.get(projectId) ?? {
+      count: 0,
+      announced: 0,
+      paths: new Map<string, number>(),
+    };
+    this.takenIn.set(projectId, taken);
+    taken.count += 1;
+    for (const path of paths) taken.paths.set(path, taken.count);
+  }
+
+  /** Has whoever shows `projectId` read what its snapshot took in. */
+  private announceTakenIn(projectId: string): void {
+    const taken = this.takenIn.get(projectId);
+    if (taken === undefined || taken.announced === taken.count) return;
+    taken.announced = taken.count;
+    this.onRemoteMerged(projectId);
   }
 
   /** Queues `task` behind every mutation still running. */
@@ -616,6 +666,17 @@ export class ServerProjectStore implements ProjectStore {
       )
         this.noteEdits(projectId, "saved");
       this.loaded.set(projectId, loaded);
+      const shown = this.dropped.get(projectId);
+      this.dropped.delete(projectId);
+      if (shown !== undefined) {
+        this.noteTakenIn(
+          projectId,
+          changedPaths(shown, filesOf(projectId, loaded.data)),
+        );
+        // Whoever dropped the old one reads this one.
+        const taken = this.takenIn.get(projectId);
+        if (taken !== undefined) taken.announced = taken.count;
+      }
       return loaded;
     } finally {
       if (this.pendingLoads.get(projectId) === pending) {
@@ -897,6 +958,7 @@ export class ServerProjectStore implements ProjectStore {
     const loaded = this.loaded.get(projectId);
     if (loaded === undefined) return;
     this.loaded.delete(projectId);
+    this.dropped.set(projectId, filesOf(projectId, loaded.data));
     if (!this.isClean(projectId, loaded))
       this.unresolved.set(projectId, loaded);
   }
@@ -912,6 +974,7 @@ export class ServerProjectStore implements ProjectStore {
       this.remoteSaves,
       this.patchable,
       this.unresolved,
+      this.dropped,
     ]) {
       kept.delete(projectId);
     }
@@ -1056,6 +1119,7 @@ export class ServerProjectStore implements ProjectStore {
       );
     }
     const refusals = this.refusals.get(projectId) ?? 0;
+    const seen = this.takenIn.get(projectId)?.announced ?? 0;
     return this.enqueue(async () => {
       if ((this.refusals.get(projectId) ?? 0) !== refusals) {
         throw statusError(
@@ -1077,7 +1141,6 @@ export class ServerProjectStore implements ProjectStore {
         version: null,
         sent: [],
       };
-      let remote: string[] = [];
       let offline: Error | null = null;
       if (loaded.sent.length > 0 && !isUnloading()) {
         try {
@@ -1086,14 +1149,16 @@ export class ServerProjectStore implements ProjectStore {
             this.loaded.delete(projectId);
             throw changedElsewhere();
           }
-          ({ loaded, remote } = reconciled);
+          loaded = reconciled.loaded;
           this.loaded.set(projectId, loaded);
+          this.noteTakenIn(projectId, reconciled.remote);
         } catch (error) {
           if (!isUncertain(error)) throw error;
           offline = error as Error;
         }
       }
-      if (remote.length > 0) {
+      const taken = this.takenIn.get(projectId);
+      if (taken !== undefined && taken.count > seen) {
         // The caller composed this mutation before it saw the server's
         // changes: it may only touch the files they left alone.
         const before = filesOf(projectId, loaded.data);
@@ -1101,11 +1166,14 @@ export class ServerProjectStore implements ProjectStore {
         try {
           after = filesOf(projectId, op(loaded.data).data);
         } catch {
+          this.announceTakenIn(projectId);
           throw changedElsewhere();
         }
-        const edits = mergeFiles(before, before, after, []).remote;
-        if (edits.some((path) => remote.includes(path)))
+        const edits = changedPaths(before, after);
+        if (edits.some((path) => (taken.paths.get(path) ?? 0) > seen)) {
+          this.announceTakenIn(projectId);
           throw changedElsewhere();
+        }
       }
       const { data, value } = op(loaded.data); // throws for unknown projects
       const next: LoadedProject = { ...loaded, data };
@@ -1133,12 +1201,13 @@ export class ServerProjectStore implements ProjectStore {
           );
           if (isLockRefusal(error)) this.refusals.set(projectId, refusals + 1);
           if (!isUncertain(error)) this.loaded.delete(projectId);
+          this.announceTakenIn(projectId);
           throw error;
         }
         next.stored = files;
         next.sent = [];
         this.noteEdits(projectId, "saved");
-        if (remote.length > 0) this.onRemoteMerged(projectId);
+        this.announceTakenIn(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
           this.invalidateList();
       } else if (this.unsavedEdits.has(projectId)) {
