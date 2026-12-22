@@ -2,6 +2,8 @@
 
 ### Feat
 
+- **web**: save edits the server missed as soon as it is back
+- **web**: ask before closing a page with edits the server has not saved
 - **web**: pan, pinch-zoom and drag diagrams by touch on tablets
 - **web**: add comments with the C key instead of new components
 - **web**: write component docs, Flow steps and canvas notes as rich text
@@ -18,6 +20,8 @@
 
 ### Fix
 
+- **web**: say when the server can't be reached instead of switching to projects kept in the browser
+- **web**: stop waiting for a server that hangs after 30 seconds
 - **web**: show other people's changes after a reconnect even when there was nothing left to save
 - **web**: keep showing "Not saved" while an edit is still waiting, also after another was refused
 - **web**: rename a new project after a lost connection without making a second one
