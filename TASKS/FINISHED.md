@@ -19,6 +19,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 12: reconnects keep the lock and the newest state
+
+- **Lease:** subscribing renews the lease of a lock the tab holds, instead of waiting up to 5 s for the next renewal. The idle minute is untouched.
+- **Missed notices:** a socket that fell behind starts following afresh, then gets the state and the list of viewers. What was still queued is dropped, since it is older.
+- **Back button:** `ProjectLock` parks its socket on `pagehide` and reopens it on `pageshow`, keeping the version it knew, so a change made meanwhile reloads the pages.
+- **Background tabs:** a tab opened hidden closes its socket after five minutes too.
+- **Tests:** lease right after subscribing, 300 notices before the socket runs, a page brought back, a tab opened hidden.
+
+---
+
 ## Task — Live sync audit 11: partial sync for any file name
 
 A file called `__proto__` was silently left out of partial saves, and a name holding a line break was read as two paths.

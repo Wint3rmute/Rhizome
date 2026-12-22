@@ -95,6 +95,13 @@ export type LiveConnect = (url: string) => LiveSocket;
 /** Where the live connection stands. */
 export type LiveStatus = "off" | "connecting" | "open" | "reconnecting";
 
+/** Whether this tab is in the background. */
+function isHidden(): boolean {
+  return (
+    typeof document !== "undefined" && document.visibilityState === "hidden"
+  );
+}
+
 const browserSocket: LiveConnect = (url) =>
   new WebSocket(url) as unknown as LiveSocket;
 
@@ -282,6 +289,8 @@ export class ProjectLock {
   /** Closed on purpose (idle, hidden tab): reconnect only when needed. */
   private parked = false;
   private visibilityListener: (() => void) | null = null;
+  private pageHideListener: (() => void) | null = null;
+  private pageShowListener: (() => void) | null = null;
   /** Callers of `refresh()` waiting for the next state. */
   private waiting: (() => void)[] = [];
   /** This tab's saves in flight, by project (not reactive: nothing shows it). */
@@ -416,6 +425,14 @@ export class ProjectLock {
       document.removeEventListener("visibilitychange", this.visibilityListener);
     }
     this.visibilityListener = null;
+    if (typeof window !== "undefined") {
+      if (this.pageHideListener !== null)
+        window.removeEventListener("pagehide", this.pageHideListener);
+      if (this.pageShowListener !== null)
+        window.removeEventListener("pageshow", this.pageShowListener);
+    }
+    this.pageHideListener = null;
+    this.pageShowListener = null;
     this.status = "off";
     this.reconnectAttempt = 0;
     this.parked = false;
@@ -467,6 +484,8 @@ export class ProjectLock {
     if (serverUrl === null) return;
     this.parked = false;
     this.clearTimer("reconnect");
+    // Also in a tab opened in the background, which never gets hidden.
+    this.parkWhenHidden();
     this.status = this.reconnectAttempt === 0 ? "connecting" : "reconnecting";
     this.live.connecting(this.reconnectAttempt);
     let socket: LiveSocket;
@@ -577,24 +596,51 @@ export class ProjectLock {
     this.open();
   }
 
-  /** Closes a hidden tab's socket after a while, and reopens it on return. */
+  /**
+   * Closes a hidden tab's socket after a while, and reopens it on return.
+   * A page that goes away closes it at once: the server renews this tab's
+   * lease only while it is open, so a held lock lapses with the lease. The
+   * browser may keep the page and show it again (the back button). What it
+   * knew of the project is kept for that, so the state it then gets tells
+   * whether anything changed.
+   */
   private watchVisibility(): void {
+    if (this.pageHideListener === null && typeof window !== "undefined") {
+      this.pageHideListener = () => {
+        this.park();
+      };
+      this.pageShowListener = () => {
+        this.unpark();
+      };
+      window.addEventListener("pagehide", this.pageHideListener);
+      window.addEventListener("pageshow", this.pageShowListener);
+    }
     if (this.visibilityListener !== null || typeof document === "undefined")
       return;
     this.visibilityListener = () => {
       this.sendPresence();
       if (document.visibilityState === "hidden") {
-        this.clearTimer("hidden");
-        this.hiddenTimer = setTimeout(() => {
-          this.hiddenTimer = null;
-          this.park();
-        }, LIVE_HIDDEN_CLOSE_MS);
+        this.parkWhenHidden();
         return;
       }
       this.clearTimer("hidden");
-      if (this.parked && this.target() !== null) this.open();
+      this.unpark();
     };
     document.addEventListener("visibilitychange", this.visibilityListener);
+  }
+
+  /** Parks a tab that stays hidden for `LIVE_HIDDEN_CLOSE_MS` from now. */
+  private parkWhenHidden(): void {
+    if (this.hiddenTimer !== null || !isHidden()) return;
+    this.hiddenTimer = setTimeout(() => {
+      this.hiddenTimer = null;
+      this.park();
+    }, LIVE_HIDDEN_CLOSE_MS);
+  }
+
+  /** Reopens the socket `park` closed, when something still needs it. */
+  private unpark(): void {
+    if (this.parked && this.target() !== null) this.open();
   }
 
   /** Closes the socket on purpose, until the tab needs it again. */
@@ -629,9 +675,12 @@ export class ProjectLock {
 
   /** Sends the tab's name, view and visibility to the server. */
   private sendPresence(): void {
-    const hidden =
-      typeof document !== "undefined" && document.visibilityState === "hidden";
-    this.post({ type: "presence", name: this.me, view: this.view, hidden });
+    this.post({
+      type: "presence",
+      name: this.me,
+      view: this.view,
+      hidden: isHidden(),
+    });
   }
 
   private subscribe(projectId: string): void {
