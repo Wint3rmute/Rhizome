@@ -264,6 +264,55 @@ describe("ServerProjectStore", () => {
     expect(await fs.readFile("main.hcl")).toBe("theirs");
   });
 
+  it("refuses the writes queued behind a refused one", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("main.hcl")).toBe("a");
+    await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+      "main.hcl",
+      "theirs",
+    );
+    server.locks.clear();
+    // Two edits typed on top of the old text, both queued before the first
+    // one is answered.
+    const results = await Promise.allSettled([
+      fs.writeFile("main.hcl", "mine"),
+      fs.writeFile("main.hcl", "mine, longer"),
+    ]);
+    expect(results).toMatchObject([
+      { status: "rejected", reason: { status: 409 } },
+      { status: "rejected", reason: { status: 409 } },
+    ]);
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
+
+    // An edit made after the refusal goes through, on top of their text.
+    await fs.writeFile("b.md", "b2");
+    const files = server.projects.get("drone")?.files;
+    expect(files?.get("main.hcl")).toBe("theirs");
+    expect(files?.get("b.md")).toBe("b2");
+  });
+
+  it("keeps the queued writes of other projects after a refusal", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a" });
+    server.seed("apollo", { "main.hcl": "a" });
+    server.locks.set("drone", { tab: "tab-b", name: "bob" });
+    const store = tab(server);
+    const drone = openProjectFs(store, "local/drone");
+    const apollo = openProjectFs(store, "local/apollo");
+    await drone.readFile("main.hcl");
+    await apollo.readFile("main.hcl");
+    const [refused, saved] = await Promise.allSettled([
+      drone.writeFile("main.hcl", "b"),
+      apollo.writeFile("main.hcl", "b"),
+    ]);
+    expect(refused.status).toBe("rejected");
+    expect(saved.status).toBe("fulfilled");
+    expect(server.projects.get("apollo")?.files.get("main.hcl")).toBe("b");
+  });
+
   it("saves without a base after a save that got no answer", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": "a" });

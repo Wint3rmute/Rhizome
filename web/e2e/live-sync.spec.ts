@@ -1,4 +1,4 @@
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerAppDialog, editProjectFiles } from "./helpers";
 import { expect, test } from "./fixtures";
@@ -81,6 +81,55 @@ test("an edit made outside the app reaches an open tab at once", async ({
   // Another program (a text editor, git pull) changes the file.
   await writeFile(main, 'system "quad" {\n  full_name = "Octocopter"\n}\n');
   await expect(code).toContainText("Octocopter", AT_ONCE);
+});
+
+test("typing on top of a refused save does not overwrite the other edit", async ({
+  page,
+  dataDir,
+}) => {
+  const main = join(dataDir, "drone", "main.hcl");
+  const outside = 'system "quad" {\n  full_name = "Octocopter"\n}\n';
+  await mkdir(join(dataDir, "drone"), { recursive: true });
+  await writeFile(main, 'system "quad" {\n  full_name = "Quadcopter"\n}\n');
+  await page.goto("/projects/local/drone/code");
+  const code = page.locator(".monaco-editor .view-lines");
+  await expect(code).toContainText("Quadcopter");
+
+  // The first save leaves with the old version and is held on its way.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let saves = 0;
+  await page.route("**/api/projects/local/drone/files*", async (route) => {
+    if (route.request().method() !== "GET") {
+      saves += 1;
+      if (saves === 1) await held;
+    }
+    await route.continue();
+  });
+  await code.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("# mine");
+  await expect.poll(() => saves).toBe(1);
+
+  // Meanwhile the file changes elsewhere, and more is typed here.
+  await writeFile(main, outside);
+  await page.keyboard.type(" and more");
+  release();
+
+  await expect(
+    page.getByText("The project changed elsewhere, so it was reloaded"),
+  ).toBeVisible();
+  await expect(code).toContainText("Octocopter");
+  await expect(code).not.toContainText("mine");
+  // Longer than the editor waits before it saves the rest of a burst.
+  await page.waitForTimeout(1_000);
+  expect(await readFile(main, "utf8")).toBe(outside);
+
+  // An edit made after the reload is saved as usual.
+  await code.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("# later");
+  await expect.poll(() => readFile(main, "utf8")).toBe(`# later${outside}`);
 });
 
 test("a moved node sends and fetches only its view file", async ({

@@ -12,8 +12,8 @@
 // compare-and-swapped against the version the snapshot is
 // at: the one `GET .../files` read it at, then each save's answer. A refused
 // write (409: someone else holds the lock, or the project moved on) rejects
-// the mutation and drops the snapshot, so the next read starts from the
-// server's truth.
+// the mutation and every one queued behind it, and drops the snapshot, so the
+// next read starts from the server's truth.
 //
 // When another tab saves, the live state passes on which files changed
 // (`noteSaved`). The reload that follows fetches only those, with
@@ -46,7 +46,7 @@ import {
 } from "./slug";
 import { LOCAL_NAMESPACE, projectParams } from "./projectId";
 import { isUnloading, KEEPALIVE_LIMIT_BYTES } from "./unloading";
-import { type FetchLike, statusError } from "./vfsStore";
+import { type FetchLike, isLockRefusal, statusError } from "./vfsStore";
 import { identityHeaders } from "../collab/identity";
 import { takeSaveHints } from "./saveHints";
 
@@ -302,6 +302,10 @@ export class ServerProjectStore implements ProjectStore {
   // Mutations run one at a time, each starting from the state the previous
   // one left (see VfsProjectStore).
   private writeChain: Promise<unknown> = Promise.resolve();
+  // How many saves of each project were refused. A mutation still queued
+  // when one is was composed from the snapshot that refusal dropped, so it
+  // is refused too instead of landing on top of what the server has now.
+  private readonly refusals = new Map<string, number>();
   // Bumped by invalidate(): a read that started before it must not refill
   // the caches with what the invalidation just discarded.
   private epoch = 0;
@@ -702,7 +706,14 @@ export class ServerProjectStore implements ProjectStore {
         ),
       );
     }
+    const refusals = this.refusals.get(projectId) ?? 0;
     return this.enqueue(async () => {
+      if ((this.refusals.get(projectId) ?? 0) !== refusals) {
+        throw statusError(
+          `Project "${projectId}" changed before this edit was saved`,
+          409,
+        );
+      }
       const loaded = (await this.load(projectId)) ?? {
         data: emptyVfsData(),
         stored: "[]",
@@ -728,6 +739,7 @@ export class ServerProjectStore implements ProjectStore {
           saved(next.version);
         } catch (error) {
           saved(null);
+          if (isLockRefusal(error)) this.refusals.set(projectId, refusals + 1);
           if (!(error instanceof TypeError)) this.loaded.delete(projectId);
           // No answer: the write may have landed, so its version is
           // unknown and the next save goes with the lock alone.

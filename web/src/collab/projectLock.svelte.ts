@@ -208,6 +208,14 @@ export class ProjectLock {
    * it; null before it did, or without an account.
    */
   unread: number | null = $state(null);
+  /** Refused writes whose pages are still reloading (`handleLockLost`). */
+  private recoveries = $state(0);
+  /**
+   * True from a refused write until the page shows the server's state again.
+   * What the editors hold meanwhile is based on the old state, so they stay
+   * read-only and drop the writes they have waiting.
+   */
+  recovering = $derived(this.recoveries > 0);
   /** Where the live connection stands. */
   status: LiveStatus = $state("off");
   /** Failed connection attempts in a row (0 while connected). */
@@ -215,11 +223,12 @@ export class ProjectLock {
 
   /**
    * True when editors go read-only: someone else holds the project, the
-   * caller is only a Viewer (they may read, never take the lock), or the
-   * page shows a past revision.
+   * caller is only a Viewer (they may read, never take the lock), the page
+   * shows a past revision, or a refused write is being recovered from.
    */
   readonly = $derived(
     (this.lockedBy !== null && !this.lockedByYou) ||
+      this.recovering ||
       this.role === "viewer" ||
       projectPin.pin !== null,
   );
@@ -683,7 +692,10 @@ export class ProjectLock {
    */
   refresh(): Promise<void> {
     const { projectId } = this;
-    if (projectId === null || this.status !== "open") return Promise.resolve();
+    // A socket still connecting asks for the state itself once it is open.
+    const open = this.status === "open";
+    if (projectId === null || !(open || this.status === "connecting"))
+      return Promise.resolve();
     return new Promise((resolve) => {
       const timer = setTimeout(done, LIVE_REFRESH_TIMEOUT_MS);
       function done(): void {
@@ -691,8 +703,23 @@ export class ProjectLock {
         resolve();
       }
       this.waiting.push(done);
-      this.subscribe(projectId);
+      if (open) this.subscribe(projectId);
     });
+  }
+
+  /**
+   * Runs `recover` with the editors read-only (see `recovering`). Answers
+   * whether it was the last one running, so one refusal that hits several
+   * queued writes is reported once.
+   */
+  async whileRecovering(recover: () => Promise<unknown>): Promise<boolean> {
+    this.recoveries += 1;
+    try {
+      await recover();
+    } finally {
+      this.recoveries -= 1;
+    }
+    return this.recoveries === 0;
   }
 
   private savingOpenProject(): boolean {
@@ -718,13 +745,16 @@ export class ProjectLock {
    * with the version it made, or null when it failed. The version is this
    * tab's own, so followers never reload it. A socket opened before the
    * tab had a session cannot tell this tab's lock from anyone else's, and
-   * the save has just created one: reconnecting picks the cookie up.
+   * the save has just created one (also when it was refused): reconnecting
+   * picks the cookie up.
    */
   endSave(projectId: string, version: string | null): void {
     this.saving[projectId] = Math.max((this.saving[projectId] ?? 0) - 1, 0);
-    if (version === null || projectId !== this.projectId) return;
-    this.ownVersion = version;
-    if (this.version === version) this.versionMine = true;
+    if (projectId !== this.projectId) return;
+    if (version !== null) {
+      this.ownVersion = version;
+      if (this.version === version) this.versionMine = true;
+    }
     if (!this.socketSession && this.status === "open") {
       this.socketSession = true;
       this.reconnect();
@@ -786,22 +816,27 @@ export function followVersion(
  * Handles a refused write: re-reads the lock state, reloads the caller, and
  * tells the user what happened. The caller passes its own reload (and, for
  * draft-holding editors, draft cleanup first): the shared cache was already
- * dropped by the store, so `reload` starts from the truth.
+ * dropped by the store, so `reload` starts from the truth. Every editor is
+ * read-only until then (`projectLock.recovering`).
  *
  * A refusal because the lock was lost also flips the project read-only
  * through the refreshed state — the editor stays that way until the holder
- * lets go.
+ * lets go. A refusal because the project moved on leaves the lock free or
+ * with this tab, and is told apart by that.
  */
 export async function handleLockLost(
   reload: () => Promise<unknown>,
 ): Promise<void> {
-  await projectLock.refresh();
-  await reload();
-  const holder = projectLock.lockedBy;
+  const last = await projectLock.whileRecovering(async () => {
+    await projectLock.refresh();
+    await reload();
+  });
+  if (!last) return;
+  const holder = projectLock.lockedByYou ? null : projectLock.lockedBy;
   toastState.show(
     holder !== null
       ? `This project is locked by ${holder} — your change was not saved`
-      : "The project changed elsewhere — reloaded",
+      : "The project changed elsewhere, so it was reloaded — your last change was not saved",
     "warning",
     8000,
   );

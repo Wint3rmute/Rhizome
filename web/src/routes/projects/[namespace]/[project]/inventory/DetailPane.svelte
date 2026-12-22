@@ -215,10 +215,18 @@
     if (step === "wait") return;
     docAppliedVersion = current;
     if (step === "adopt") return;
+    dropDocEdit();
+  });
+  // A refused save, here or anywhere on the page, reloads the project: the
+  // text still waiting was written on top of the old one.
+  $effect(() => {
+    if (projectLock.recovering) dropDocEdit();
+  });
+  function dropDocEdit(): void {
     scheduleDocSave.cancel();
     lastScheduledDocText = null;
     docMode = "view";
-  });
+  }
   onDestroy(() => scheduleDocSave.flush());
 
   function commitName(input: HTMLInputElement): void {

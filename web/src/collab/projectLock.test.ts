@@ -433,6 +433,26 @@ describe("ProjectLock", () => {
     lock.shutDown();
   });
 
+  it("knows its lock after a first save that was refused", async () => {
+    const server = makeFakeServer();
+    server.session = false;
+    const lock = follow(server);
+    await settle();
+
+    // The refused save made the session and took the lock all the same.
+    lock.beginSave("local/drone");
+    server.hold(MY_TAB, "alice");
+    server.session = true;
+    lock.endSave("local/drone", null);
+    const refreshed = lock.refresh();
+    await settle();
+    await refreshed;
+    expect(lock.holding).toBe(true);
+    expect(lock.readonly).toBe(false);
+    lock.stop();
+    lock.shutDown();
+  });
+
   it("keeps viewers read-only even while nobody holds the project", async () => {
     const server = makeFakeServer();
     server.project.role = "viewer";
@@ -780,6 +800,30 @@ describe("ProjectLock", () => {
     await vi.advanceTimersByTimeAsync(LIVE_IDLE_CLOSE_MS);
     expect(server.open()).toHaveLength(0);
     expect(lock.status).toBe("off");
+  });
+
+  it("is read-only while a refused write is recovered from", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    expect(lock.readonly).toBe(false);
+    let reloaded = (): void => undefined;
+    const reload = new Promise<void>((resolve) => (reloaded = resolve));
+    // Two queued writes refused together: only the last one to recover
+    // reports it.
+    const first = lock.whileRecovering(() => Promise.resolve());
+    const second = lock.whileRecovering(() => reload);
+    expect(lock.readonly).toBe(true);
+    expect(await first).toBe(false);
+    expect(lock.readonly).toBe(true);
+    reloaded();
+    expect(await second).toBe(true);
+    expect(lock.readonly).toBe(false);
+    // A reload that fails must not leave the editors stuck.
+    await expect(
+      lock.whileRecovering(() => Promise.reject(new Error("offline"))),
+    ).rejects.toThrow("offline");
+    expect(lock.readonly).toBe(false);
   });
 
   it("decides follower reloads from version, authorship and busyness", () => {
