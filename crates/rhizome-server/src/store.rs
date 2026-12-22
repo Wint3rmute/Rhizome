@@ -154,7 +154,7 @@ pub(crate) fn apply_changes(
         .into_iter()
         .map(|file| (file.path, file.content))
         .collect();
-    let mut paths = Vec::with_capacity(changes.len());
+    let mut paths = std::collections::BTreeSet::new();
     for (raw, content) in changes {
         let path = match storage::normalize_relative(&raw) {
             Ok(path) if !path.is_empty() => path,
@@ -182,15 +182,17 @@ pub(crate) fn apply_changes(
                 tree.remove(&path);
             }
         }
-        paths.push(path);
+        if !paths.insert(path) {
+            return Err(WriteProjectError::Malformed(format!(
+                "two changes name the file `{raw}`"
+            )));
+        }
     }
-    paths.sort();
-    paths.dedup();
     let files = tree
         .into_iter()
         .map(|(path, content)| ProjectFileJson { path, content })
         .collect();
-    Ok((files, paths))
+    Ok((files, paths.into_iter().collect()))
 }
 
 /// Saves `snapshot` with `changes` applied: the second half of

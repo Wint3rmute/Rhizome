@@ -662,8 +662,12 @@ export class ProjectLock {
         return;
       case "saved":
         if (typeof message.version === "string") {
-          const paths = Array.isArray(message.paths)
-            ? message.paths.filter((p) => typeof p === "string")
+          // All of them or none: a reload fetches just these.
+          const listed: unknown[] | null = Array.isArray(message.paths)
+            ? message.paths
+            : null;
+          const paths = listed?.every((p) => typeof p === "string")
+            ? listed
             : undefined;
           this.moveHead({
             version: message.version,

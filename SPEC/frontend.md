@@ -452,7 +452,7 @@ At start-up the app asks `GET /api/instance` which mode it runs in. No answer
   project-relative) when a directory was added or removed, most files
   changed, or the server holds nothing yet. When another tab's save names
   its files (`saved {previous, paths}`) and this tab is at `previous`, the
-  reload fetches only those (`GET .../files?paths=`); otherwise the whole
+  reload fetches only those (`GET .../files?path=`); otherwise the whole
   tree.
   A rename is one `PATCH` of the project (`{ name }`), which moves it to the
   new slug, and `DELETE` removes it: to the trash in database mode, where the

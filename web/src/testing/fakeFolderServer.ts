@@ -1,5 +1,5 @@
 // A fake rhizome-server in folder mode, behind `fetch`: the per-project API
-// (`GET /api/projects`, `GET|PUT|PATCH .../files` with `?paths=`, `PATCH`
+// (`GET /api/projects`, `GET|PUT|PATCH .../files` with `?path=`, `PATCH`
 // and `DELETE` on a project) over an in-memory data dir, recording every call.
 //
 // It follows the real server's rules where the store depends on them: only
@@ -149,7 +149,8 @@ export function makeFakeFolderServer(): FakeFolderServer {
   ): Response {
     const parsedUrl = new URL(url, "http://fake");
     const path = parsedUrl.pathname;
-    const only = parsedUrl.searchParams.get("paths")?.split("\n");
+    const asked = parsedUrl.searchParams.getAll("path");
+    const only = asked.length === 0 ? null : asked;
     if (path === "/api/projects" && method === "GET") {
       const list = [...projects.keys()].sort().flatMap((slug) => {
         const project = listed(slug);
@@ -226,6 +227,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
               ? { path }
               : { path, content, updatedAt: project.updatedAt },
           ),
+        ...(only !== null && {
+          missing: only.filter((path) => !project.files.has(path)),
+        }),
       });
     }
     if (action === "files" && (method === "PUT" || method === "PATCH")) {

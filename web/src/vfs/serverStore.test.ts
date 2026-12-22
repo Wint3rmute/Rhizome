@@ -1085,12 +1085,83 @@ describe("ServerProjectStore", () => {
     expect(await fs.readFile("main.hcl")).toBe("system {}");
     await expect(fs.readFile("views/b.hcl")).rejects.toThrow();
     expect(sent(server)).toEqual([
-      `GET /api/projects/local/drone/files?paths=${encodeURIComponent("views/a.hcl\nviews/b.hcl")}`,
+      `GET /api/projects/local/drone/files?path=views%2Fa.hcl&path=views%2Fb.hcl`,
     ]);
     // The patched snapshot is the next save's base.
     server.locks.clear();
     await fs.writeFile("main.hcl", "system { }");
     expect(server.projects.get("drone")?.version).toBe(4);
+  });
+
+  it("syncs files of any name through partial saves and reloads", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "m", "a.md": "a", "b.md": "b" });
+    const odd = [
+      "__proto__",
+      "constructor",
+      "two\nlines.md",
+      "two",
+      "lines.md",
+      'q"uo,te [é] #?&%.md',
+    ];
+    const writer = openProjectFs(tab(server, "tab-a"), "local/drone");
+    const store = tab(server, "tab-b");
+    const follower = openProjectFs(store, "local/drone");
+    await follower.readFile("a.md");
+    await writer.readFile("a.md");
+    const onServer = () =>
+      [...(server.projects.get("drone")?.files ?? [])].sort();
+    /** What the follower holds after it reloads just `path`. */
+    const followed = async (path: string) => {
+      const version = server.projects.get("drone")?.version ?? 0;
+      store.noteSaved("local/drone", {
+        version: `v${String(version)}`,
+        previous: `v${String(version - 1)}`,
+        paths: [path],
+      });
+      server.calls.length = 0;
+      store.invalidate();
+      const nodes = await store.listNodes("local/drone");
+      expect(sent(server)).toEqual([
+        `GET /api/projects/local/drone/files?path=${encodeURIComponent(path)}`,
+      ]);
+      return nodes
+        .map((node) => [node.name, node.kind === "file" ? node.content : null])
+        .sort();
+    };
+    for (const step of ["created", "edited", null]) {
+      for (const path of odd) {
+        server.calls.length = 0;
+        if (step === null) await writer.rm(path);
+        else await writer.writeFile(path, `${step} ${path}`);
+        expect(server.calls.at(-1)?.method).toBe("PATCH");
+        expect(server.projects.get("drone")?.files.get(path)).toBe(
+          step === null ? undefined : `${step} ${path}`,
+        );
+        expect(await followed(path)).toEqual(onServer());
+      }
+    }
+  });
+
+  it("reads the whole project when an answer leaves a file out", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "m", "a.md": "a", "b.md": "b" });
+    const store = tab(server, "tab-b", "bob", async (input, init) => {
+      const response = await server.fetch(input, init);
+      if (!(input as string).includes("?path=")) return response;
+      const body = (await response.json()) as object;
+      return Response.json({ ...body, files: [], missing: [] });
+    });
+    const fs = openProjectFs(store, "local/drone");
+    expect(await fs.readFile("a.md")).toBe("a");
+    await openProjectFs(tab(server), "local/drone").writeFile("a.md", "a2");
+    store.noteSaved("local/drone", {
+      version: "v2",
+      previous: "v1",
+      paths: ["a.md"],
+    });
+    store.invalidate();
+    expect(await fs.readFile("a.md")).toBe("a2");
   });
 
   it("reloads the whole tree when a save it was not told about came between", async () => {
@@ -1133,7 +1204,7 @@ describe("ServerProjectStore", () => {
     follower.invalidate();
     expect(await fs.readFile("b.md")).toBe("b5");
     expect(sent(server)).toEqual([
-      "GET /api/projects/local/drone/files?paths=c.md",
+      `GET /api/projects/local/drone/files?path=c.md`,
       "GET /api/projects/local/drone/files",
     ]);
   });

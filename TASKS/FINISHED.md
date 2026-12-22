@@ -19,6 +19,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 11: partial sync for any file name
+
+A file called `__proto__` was silently left out of partial saves, and a name holding a line break was read as two paths.
+
+- **Changes:** collected in a `Map`, so no file name has a special meaning.
+- **`GET …/files?path=`:** takes each path as its own parameter instead of lines, refuses paths not spelled as the tree spells them, and lists the ones that do not exist as `missing`. A tab reads the whole project when a path it asked for is neither answered nor missing.
+- **`PATCH …/files`:** refuses two spellings of one file.
+- **Tests:** odd names created, edited, deleted and followed, in the client against the fake server and in the server.
+
+---
+
 ## Task — Live sync audit 10: "Project Saved" only when it is
 
 Partial saves (`PATCH …/files`) were not counted as uploads, so the bar read "Project Saved" while one was on its way or after it failed.

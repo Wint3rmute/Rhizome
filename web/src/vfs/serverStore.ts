@@ -22,7 +22,7 @@
 //
 // When another tab saves, the live state passes on which files changed
 // (`noteSaved`). The reload that follows fetches only those, with
-// `GET .../files?paths=`, when this tab is at the version that save
+// `GET .../files?path=`, when this tab is at the version that save
 // replaced; anything else reloads the whole tree.
 //
 // Renaming and deleting are one request each (`PATCH` and `DELETE` on the
@@ -119,44 +119,46 @@ export function fileChanges(
   sent: string[] = [],
 ): Record<string, string | null> | null {
   if (sent.length > 0) {
-    const all: Record<string, string | null> = {};
+    const all = new Map<string, string | null>();
     for (const base of [stored, ...sent]) {
       if (base === next) continue;
       const changes = fileChanges(base, next);
       if (changes === null) return null;
-      Object.assign(all, changes);
+      for (const [path, content] of Object.entries(changes))
+        all.set(path, content);
     }
-    return all;
+    return Object.fromEntries(all);
   }
   if (stored === "[]") return null;
   const before = JSON.parse(stored) as FileEntry[];
   const after = JSON.parse(next) as FileEntry[];
   const dirs = (entries: FileEntry[]): string =>
-    entries
-      .filter((entry) => entry.content === undefined)
-      .map((entry) => entry.path)
-      .join("\n");
+    JSON.stringify(
+      entries
+        .filter((entry) => entry.content === undefined)
+        .map((entry) => entry.path),
+    );
   if (dirs(before) !== dirs(after)) return null;
   const old = new Map(
     before.flatMap((entry) =>
       entry.content === undefined ? [] : [[entry.path, entry.content] as const],
     ),
   );
-  const changes: Record<string, string | null> = {};
-  let count = 0;
+  // Not a plain object: a file may be called `__proto__`.
+  const changes = new Map<string, string | null>();
   for (const entry of after) {
     if (entry.content === undefined) continue;
     if (old.get(entry.path) !== entry.content) {
-      changes[entry.path] = entry.content;
-      count += 1;
+      changes.set(entry.path, entry.content);
     }
     old.delete(entry.path);
   }
   for (const path of old.keys()) {
-    changes[path] = null;
-    count += 1;
+    changes.set(path, null);
   }
-  return count * 2 > Math.max(before.length, after.length) ? null : changes;
+  return changes.size * 2 > Math.max(before.length, after.length)
+    ? null
+    : Object.fromEntries(changes);
 }
 
 /** Options for `ServerProjectStore`; every one has a browser default. */
@@ -724,18 +726,33 @@ export class ServerProjectStore implements ProjectStore {
     projectId: string,
     patch: Patchable,
   ): Promise<LoadedProject | null> {
+    const query = patch.paths
+      .map((path) => `path=${encodeURIComponent(path)}`)
+      .join("&");
     const response = await this.fetchImpl(
-      `${this.projectUrl(projectId)}/files?paths=${encodeURIComponent(patch.paths.join("\n"))}`,
+      `${this.projectUrl(projectId)}/files?${query}`,
       { headers: this.headers() },
     );
     const body = response.ok
       ? ((await responseJson(response)) as {
           version?: unknown;
           files?: unknown;
+          missing?: unknown;
         } | null)
       : null;
     // A save that came after: the patch would miss it.
     if (body?.version !== patch.version) return this.fetchProject(projectId);
+    // Every path has to be answered, as a file or as gone: an answer that
+    // leaves one out must not pass for the project's newest state.
+    const received = parseFiles(body.files);
+    const answered = new Set<unknown>([
+      ...received
+        .filter((file) => file.content !== undefined)
+        .map((file) => file.path),
+      ...(Array.isArray(body.missing) ? (body.missing as unknown[]) : []),
+    ]);
+    if (!patch.paths.every((path) => answered.has(path)))
+      return this.fetchProject(projectId);
     const project = patch.base.data.projects[0];
     if (project === undefined) return this.fetchProject(projectId);
     const changed = new Set(patch.paths);
@@ -753,7 +770,7 @@ export class ServerProjectStore implements ProjectStore {
           const stamp = updatedAt.get(entry.path);
           return stamp === undefined ? entry : { ...entry, updatedAt: stamp };
         }),
-      ...parseFiles(body.files).filter((file) => changed.has(file.path)),
+      ...received.filter((file) => changed.has(file.path)),
     ];
     const data: VfsData = {
       version: 1,

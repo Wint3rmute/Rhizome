@@ -224,7 +224,5 @@ test("a moved node sends and fetches only its view file", async ({
     .poll(async () => (await watched.first().boundingBox())?.x ?? 0, AT_ONCE)
     // The canvas is zoomed to fit, so the step is not 10 px here.
     .toBeGreaterThan(before + 1);
-  expect(reads).toEqual([
-    `?paths=${encodeURIComponent("views/collapsed.hcl")}`,
-  ]);
+  expect(reads).toEqual([`?path=${encodeURIComponent("views/collapsed.hcl")}`]);
 });

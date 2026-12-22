@@ -235,8 +235,9 @@ The server exposes the routes below. The project routes that take a body
   `?revision=<n>` or `?baseline=<slug>` reads the tree as it was then and
   adds `revision` (the number read) and `baseline`; `version` stays the
   newest revision's. Naming both is 400, an unknown revision or baseline 404.
-  `?paths=` (paths separated by newlines) answers only those entries of the
-  newest tree, leaving out the ones that do not exist.
+  `?path=` (once per path) answers only those entries of the
+  newest tree and lists the ones that do not exist as `missing`. A path must
+  be spelled as the tree spells it (no `./`, no empty segment), or it is 400.
 - `GET /api/projects/{namespace}/{slug}/revisions?before=&limit=` — the
   project's revisions, newest first, as `{ revisions: [{ number, createdAt,
   author, authorName, via, agent, client, hold, details, modelDiff }], next }`.
