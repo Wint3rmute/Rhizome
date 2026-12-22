@@ -137,6 +137,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
     return lock !== undefined && lock.tab !== tab ? lock.name : null;
   };
 
+  // The versions each project's last saver made out of each other.
+  const chains = new Map<string, { tab: string | null; versions: string[] }>();
+
   function handle(
     method: string,
     url: string,
@@ -228,6 +231,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
     if (action === "files" && (method === "PUT" || method === "PATCH")) {
       const parsed = JSON.parse(body ?? "{}") as {
         base_revision?: string;
+        in_flight?: boolean;
         files?: { path: string; content?: string }[];
         changes?: Record<string, string | null>;
       };
@@ -245,9 +249,17 @@ export function makeFakeFolderServer(): FakeFolderServer {
       // A project that is not there (any more) is at version 0, so a save
       // based on what used to be at the address is stale too.
       const current = existing === undefined ? "v0" : versionOf(existing);
+      // A closing tab's own saves count as its base (see save_chain.rs).
+      const chain = chains.get(slug);
+      const follows =
+        parsed.in_flight === true &&
+        chain?.tab === tab &&
+        chain.versions.at(-1) === current &&
+        chain.versions.includes(parsed.base_revision ?? "");
       if (
         parsed.base_revision !== undefined &&
-        parsed.base_revision !== current
+        parsed.base_revision !== current &&
+        !follows
       ) {
         return json({ version: current, message: "stale" }, 409);
       }
@@ -272,6 +284,10 @@ export function makeFakeFolderServer(): FakeFolderServer {
       written.version += 1;
       written.updatedAt = at;
       projects.set(slug, written);
+      const made = versionOf(written);
+      if (chain?.tab === tab && chain.versions.at(-1) === current)
+        chain.versions.push(made);
+      else chains.set(slug, { tab, versions: [current, made] });
       return json({ version: versionOf(written), ...lockFields(slug, tab) });
     }
     return new Response("not found", { status: 404 });

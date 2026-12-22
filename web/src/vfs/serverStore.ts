@@ -109,12 +109,25 @@ function isUncertain(error: unknown): boolean {
  * The files `next` changes in `stored` (both canonical file sets as JSON):
  * each changed or new file's content, `null` for a deleted one. Null when
  * the whole tree is the better save: the server holds nothing yet, a
- * directory was added or removed, or most files changed.
+ * directory was added or removed, or most files changed. The server may
+ * hold one of the `sent` file sets instead of `stored`: the files that
+ * `next` changes in those are named too, so the result is `next` either way.
  */
 export function fileChanges(
   stored: string,
   next: string,
+  sent: string[] = [],
 ): Record<string, string | null> | null {
+  if (sent.length > 0) {
+    const all: Record<string, string | null> = {};
+    for (const base of [stored, ...sent]) {
+      if (base === next) continue;
+      const changes = fileChanges(base, next);
+      if (changes === null) return null;
+      Object.assign(all, changes);
+    }
+    return all;
+  }
   if (stored === "[]") return null;
   const before = JSON.parse(stored) as FileEntry[];
   const after = JSON.parse(next) as FileEntry[];
@@ -766,30 +779,29 @@ export class ServerProjectStore implements ProjectStore {
   // ── Saving ───────────────────────────────────────────────────────────────
 
   /**
-   * Saves `files` as the project's tree, checked against `base` (the
-   * version the snapshot was at; null skips the check), and answers the
-   * version the server stored, or null when it named none. Sends only what
-   * changed since `stored` when it can (see `fileChanges`).
+   * Saves `files` as the project's tree, checked against the version `from`
+   * is at (none for a project not saved yet), and answers the version the
+   * server stored, or null when it named none. Sends only what changed since
+   * then when it can (see `fileChanges`).
    */
   private async saveFiles(
     projectId: string,
     files: string,
-    stored: string,
-    base: string | null,
+    from: LoadedProject,
   ): Promise<string | null> {
     // While the page is unloading the write goes out as one `keepalive`
-    // request, which the browser finishes after the page is gone. It
-    // carries no base version, only the project lock guards it: the base
-    // may already be stale because of a write of ours still in flight.
+    // request, which the browser finishes after the page is gone. A write of
+    // ours may still be in flight, and move the project on from the version
+    // known here: `in_flight` tells the server to accept that, and only that.
     const leaving = isUnloading();
-    const baseVersion = leaving ? null : base;
     // What the save did, for the server's audit trail: only described,
     // never applied.
     const hints = takeSaveHints();
     const send = (method: "PUT" | "PATCH", payload: object) => {
       const body = JSON.stringify({
         ...payload,
-        ...(baseVersion !== null && { base_revision: baseVersion }),
+        ...(from.version !== null && { base_revision: from.version }),
+        ...(leaving && from.version !== null && { in_flight: true }),
         ...(hints !== undefined && { hints }),
       });
       return this.fetchImpl(`${this.projectUrl(projectId)}/files`, {
@@ -801,14 +813,19 @@ export class ServerProjectStore implements ProjectStore {
           : {}),
       });
     };
-    const changes = fileChanges(stored, files);
+    const changes = fileChanges(from.stored, files, leaving ? from.sent : []);
     let response =
       changes === null
         ? await send("PUT", { files: JSON.parse(files) as unknown })
         : await send("PATCH", { changes });
-    // Only `PUT` creates a project (folder mode lists one once it holds
-    // `main.hcl`): the whole tree then.
-    if (changes !== null && response.status === 404) {
+    // Folder mode lists a project once it holds `main.hcl`, and only `PUT`
+    // can change it before: the whole tree then. The version goes with it, so
+    // a project that was deleted or moved is not made again (409).
+    if (
+      changes !== null &&
+      response.status === 404 &&
+      (from.version !== null || this.unsaved.has(projectId))
+    ) {
       response = await send("PUT", { files: JSON.parse(files) as unknown });
     }
     if (!response.ok) {
@@ -903,16 +920,12 @@ export class ServerProjectStore implements ProjectStore {
       // Kept here, and saved once the server answers again.
       if (offline !== null) throw offline;
       const files = filesJson(projectId, data);
-      if (files !== loaded.stored) {
-        next.sent = [files];
+      if ([loaded.stored, ...loaded.sent].some((held) => held !== files)) {
+        // Only an unloading page gets here with saves still unanswered.
+        next.sent = [...loaded.sent, files];
         const saved = this.onSave(projectId);
         try {
-          next.version = await this.saveFiles(
-            projectId,
-            files,
-            loaded.stored,
-            loaded.version,
-          );
+          next.version = await this.saveFiles(projectId, files, loaded);
           saved(next.version);
         } catch (error) {
           saved(null);
@@ -1090,9 +1103,8 @@ export class ServerProjectStore implements ProjectStore {
         },
         stored: loaded.stored,
         sent: loaded.sent,
-        // Folder mode's version hashes the address too: the next save goes
-        // with the lock alone.
-        version: null,
+        // A version does not depend on the address.
+        version: loaded.version,
       });
     }
     this.local.delete(oldId);

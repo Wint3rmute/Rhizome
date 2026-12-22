@@ -287,18 +287,22 @@ The server exposes the routes below. The project routes that take a body
   is gone. Answered with `Cache-Control: no-store`; the last use is recorded
   at most once a minute. 404 in folder mode.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
-  (`{ base_revision?, files: [{ path, content? }], hints? }`), creating the
+  (`{ base_revision?, in_flight?, files: [{ path, content? }], hints? }`), creating the
   project when needed. `hints` say what the save did, for the audit trail
   only: `label` (the undo label), `actions` (the core's logged actions),
   `renames` (rename effects) and `moved` (files moved, old path to new);
   anything else in them is dropped. `base_revision` is the `version` the save started from.
+  A page being closed adds `in_flight: true` when an earlier save of the same
+  tab may not be answered yet: the base then also stands for the versions
+  that tab's own saves made out of it, and nobody else's.
   Editors only (403). The lock is taken first (free projects auto-acquire); a stale `base_revision` is
-  refused with 409 and the current version, and an address a project in the
+  refused with 409 and the current version (so is any base for a project that
+  is gone: a stale page cannot bring it back), and an address a project in the
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
   directory is ever touched.
 - `PATCH /api/projects/{namespace}/{slug}/files` — change only some files
-  (`{ base_revision?, changes: { path: content | null }, hints? }`, `null`
+  (`{ base_revision?, in_flight?, changes: { path: content | null }, hints? }`, `null`
   deletes the file): a `PUT` of the stored tree with the changes applied,
   directories a new file needs added, with the same lock, checks, revision
   and answer. Without `base_revision` it is checked against the version read

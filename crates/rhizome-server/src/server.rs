@@ -38,6 +38,7 @@ use crate::live::Hub;
 use crate::live_store::LiveStore;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
+use crate::save_chain::SaveChains;
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
 use crate::settings::InstanceSettings;
 use crate::store::{
@@ -57,6 +58,9 @@ pub(crate) struct AppState {
     sentry: Option<sentry::Endpoint>,
     /// Where the store announces changes to the open live sockets.
     pub(crate) hub: Hub,
+    /// The web app's recent saves. Held while one is made, so that the next
+    /// one sees it.
+    saves: Arc<tokio::sync::Mutex<SaveChains>>,
 }
 
 /// The file database mode keeps in its data dir.
@@ -207,6 +211,7 @@ pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) 
             store,
             sentry,
             hub: hub.clone(),
+            saves: Arc::default(),
         })
         .layer(middleware::from_fn(crate::metrics::track_metrics))
         .layer(
@@ -854,6 +859,11 @@ struct WriteFilesRequest {
     /// number of the revision it started from), from `GET .../files`, the
     /// previous save or a lock response. `None` skips the check (lock-only).
     base_revision: Option<String>,
+    /// Whether an earlier save of the same tab may still be under way (the
+    /// page is closing): `base_revision` then also stands for the versions
+    /// that tab's own saves made out of it.
+    #[serde(default)]
+    in_flight: bool,
     /// Every file and directory the project should hold; entries absent
     /// from the payload are deleted.
     files: Vec<storage::ProjectFileJson>,
@@ -868,6 +878,8 @@ struct WriteFilesRequest {
 /// exist yet. The lock is taken first (free projects are auto-acquired;
 /// held-by-other is 409 naming the holder), then an optional base-version
 /// check, then the write — only this project's directory is ever touched.
+/// A base version of a project that is gone is stale (409): a page that still shows
+/// a project deleted or moved elsewhere cannot bring it back.
 /// Saving needs the Editor role (403 otherwise), creating a project an
 /// address in the caller's namespace or a group they own.
 async fn write_project_files(
@@ -881,17 +893,42 @@ async fn write_project_files(
         Ok(request) => request,
         Err((status, message)) => return error_response(status, message),
     };
+    let holder = caller.holder();
+    let mut saves = state.saves.lock().await;
+    let base = request
+        .base_revision
+        .map(|base| saved_base(&saves, &address, &holder, base, request.in_flight));
     let written = state
         .store
         .save_project(
             &address,
-            &caller.holder(),
-            request.base_revision,
+            &holder,
+            base.clone(),
             request.files,
             events::save_hints(request.hints),
         )
         .await;
+    if let (Some(previous), Ok(version)) = (base, &written) {
+        saves.note(&address, &holder.id, &previous, version);
+    }
+    drop(saves);
     saved_response(&state, &address, &caller, written)
+}
+
+/// The version a save has to replace: `base`, or what the tab's own saves
+/// made out of it when one may be in flight (see [`SaveChains`]).
+fn saved_base(
+    saves: &SaveChains,
+    project: &ProjectAddress,
+    holder: &Holder,
+    base: String,
+    in_flight: bool,
+) -> String {
+    if in_flight {
+        saves.follow(project, &holder.id, base)
+    } else {
+        base
+    }
 }
 
 /// Body of `PATCH /api/projects/{namespace}/{slug}/files`: only the files
@@ -901,6 +938,9 @@ struct PatchFilesRequest {
     /// As in [`WriteFilesRequest`]; `None` checks against the version the
     /// server reads before applying the changes.
     base_revision: Option<String>,
+    /// As in [`WriteFilesRequest`].
+    #[serde(default)]
+    in_flight: bool,
     /// Each changed file's new content, or `null` to delete it.
     changes: std::collections::BTreeMap<String, Option<String>>,
     /// As in [`WriteFilesRequest`].
@@ -923,17 +963,26 @@ async fn patch_project_files(
         Ok(request) => request,
         Err((status, message)) => return error_response(status, message),
     };
+    let holder = caller.holder();
+    let mut saves = state.saves.lock().await;
+    let base = request
+        .base_revision
+        .map(|base| saved_base(&saves, &address, &holder, base, request.in_flight));
     let written = state
         .store
         .patch_project(
             &address,
-            &caller.holder(),
-            request.base_revision,
+            &holder,
+            base,
             request.changes.into_iter().collect(),
             events::save_hints(request.hints),
         )
         .await
-        .map(|patched| patched.version);
+        .map(|patched| {
+            saves.note(&address, &holder.id, &patched.previous, &patched.version);
+            patched.version
+        });
+    drop(saves);
     saved_response(&state, &address, &caller, written)
 }
 
@@ -3857,6 +3906,142 @@ mod tests {
             .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert!(!tmp.path().join("nowhere").exists());
+    }
+
+    /// A tab with a project of two files, in folder and in database mode:
+    /// the project's namespace in the API and its version.
+    async fn saved_projects(tmp: &tempfile::TempDir) -> Vec<(Tab, String, String)> {
+        let folder = tempfile::tempdir_in(tmp.path()).unwrap();
+        let mut projects = Vec::new();
+        for (app, database) in [(app_at(&folder), false), (database_app(tmp).await, true)] {
+            let mut tab = Tab::new(&app, "alice");
+            let namespace = if database {
+                tab.handle().await
+            } else {
+                "local".to_owned()
+            };
+            let namespace = format!("/api/projects/{namespace}");
+            let payload = json!({ "files": [
+                { "path": "main.hcl", "content": "system \"q\" {}\n" },
+                { "path": "a.md", "content": "a\n" },
+            ]});
+            let saved = tab
+                .send("PUT", &format!("{namespace}/drone/files"), Some(&payload))
+                .await;
+            assert_eq!(saved.status(), StatusCode::OK);
+            let version = body_json(saved).await["version"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            projects.push((tab, namespace, version));
+        }
+        // It goes with `tmp`.
+        let _ = folder.keep();
+        projects
+    }
+
+    /// Patches `a.md` to `content` on top of `base`: the answer's status and
+    /// the version it names.
+    async fn patch_a(
+        tab: &mut Tab,
+        project: &str,
+        (base, in_flight): (&str, bool),
+        content: &str,
+    ) -> (StatusCode, String) {
+        let payload = json!({
+            "base_revision": base,
+            "in_flight": in_flight,
+            "changes": { "a.md": content },
+        });
+        let response = tab
+            .send("PATCH", &format!("{project}/files"), Some(&payload))
+            .await;
+        let status = response.status();
+        let version = body_json(response).await["version"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        (status, version)
+    }
+
+    #[tokio::test]
+    async fn a_rename_keeps_the_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (mut tab, namespace, version) in saved_projects(&tmp).await {
+            let renamed = tab
+                .send(
+                    "PATCH",
+                    &format!("{namespace}/drone"),
+                    Some(&json!({ "name": "Quad" })),
+                )
+                .await;
+            assert_eq!(renamed.status(), StatusCode::OK);
+            let quad = format!("{namespace}/quad");
+            let (status, _) = patch_a(&mut tab, &quad, (&version, false), "b\n").await;
+            assert_eq!(status, StatusCode::OK, "{namespace}");
+            let (status, _) = patch_a(&mut tab, &quad, (&version, false), "c\n").await;
+            assert_eq!(status, StatusCode::CONFLICT, "{namespace}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_last_save_of_a_closing_tab_follows_its_own_saves_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (mut tab, namespace, base) in saved_projects(&tmp).await {
+            let drone = format!("{namespace}/drone");
+            // The save in flight landed; the closing page does not know.
+            let (status, _) = patch_a(&mut tab, &drone, (&base, false), "b\n").await;
+            assert_eq!(status, StatusCode::OK);
+            let (status, _) = patch_a(&mut tab, &drone, (&base, false), "c\n").await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            let (status, last) = patch_a(&mut tab, &drone, (&base, true), "c\n").await;
+            assert_eq!(status, StatusCode::OK, "{namespace}");
+
+            // Another tab saves in between: that save stays.
+            tab.send("POST", &format!("{drone}/release"), None).await;
+            let mut other = tab.sibling("other-tab");
+            let (status, theirs) = patch_a(&mut other, &drone, (&last, false), "theirs\n").await;
+            assert_eq!(status, StatusCode::OK);
+            other.send("POST", &format!("{drone}/release"), None).await;
+            for base in [&base, &last] {
+                let (status, current) = patch_a(&mut tab, &drone, (base, true), "d\n").await;
+                assert_eq!(status, StatusCode::CONFLICT, "{namespace}");
+                assert_eq!(current, theirs);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_save_based_on_a_project_that_is_gone_does_not_bring_it_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (mut tab, namespace, version) in saved_projects(&tmp).await {
+            let renamed = tab
+                .send(
+                    "PATCH",
+                    &format!("{namespace}/drone"),
+                    Some(&json!({ "name": "Quad" })),
+                )
+                .await;
+            assert_eq!(renamed.status(), StatusCode::OK);
+            let payload = json!({
+                "base_revision": version,
+                "files": [{ "path": "main.hcl", "content": "system \"q\" {}\n" }],
+            });
+            let saved = tab
+                .send("PUT", &format!("{namespace}/drone/files"), Some(&payload))
+                .await;
+            assert_eq!(saved.status(), StatusCode::CONFLICT, "{namespace}");
+            // Nothing is left at the old address, not even a lock.
+            let old = tab
+                .sibling("other-tab")
+                .send(
+                    "PUT",
+                    &format!("{namespace}/drone/files"),
+                    Some(&json!({ "files": payload["files"] })),
+                )
+                .await;
+            assert_eq!(old.status(), StatusCode::OK, "{namespace}");
+        }
     }
 
     #[tokio::test]

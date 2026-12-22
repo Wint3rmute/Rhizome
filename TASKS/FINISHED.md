@@ -19,6 +19,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 3: version checks across renames, closing tabs and deleted projects
+
+Some saves went out without a version, so nothing stopped them from overwriting another edit.
+
+- **Renames:** a renamed project keeps its version, in folder mode (the hash covers project-relative paths only) and in database mode (the head revision).
+- **Closing tabs:** the last save now names its version too, with `in_flight: true`. The server remembers which versions each tab's saves made out of each other (`save_chain.rs`), so a save of the same tab still under way does not refuse it, and anyone else's save does. The changes it sends also undo what the save in flight may have written.
+- **Deleted or moved projects:** a save with a base version never creates a project, and leaves no directory or lock behind. The page's whole-tree retry after a 404 names its version.
+- **Tests:** server tests in folder and database mode for a rename, a closing tab with and without another tab's save in between, and a project that moved away; store tests for the same.
+
+---
+
 ## Task — Live sync audit 2: saves without an answer
 
 A save whose answer was lost may have landed. The store kept its old idea of what the server had, so undoing that change saved nothing, and it dropped the version, so the next save could overwrite someone else's edit.
