@@ -210,6 +210,7 @@ struct ViewScope<'a> {
     model: &'a Model,
     prefix: String,
     keys: Vec<String>,
+    addresses: Vec<String>,
     placed: HashSet<usize>,
     hidden: HashSet<&'a str>,
 }
@@ -229,6 +230,7 @@ impl<'a> ViewScope<'a> {
             model,
             prefix: format!("{}/", view.system),
             keys,
+            addresses: model.connection_addresses(),
             placed,
             hidden: view
                 .connections
@@ -263,13 +265,11 @@ impl<'a> ViewScope<'a> {
         if !path.starts_with(&self.prefix) {
             return Target::Missing;
         }
-        let found = (0..self.model.connections.len())
-            .map(ConnectionId)
-            .find(|id| {
-                self.model
-                    .connection_ref(*id)
-                    .is_some_and(|r| format!("{}/{}", r.scope_path, r.label) == path)
-            });
+        let found = self
+            .addresses
+            .iter()
+            .position(|address| address == path)
+            .map(ConnectionId);
         let Some(id) = found else {
             return Target::Missing;
         };
