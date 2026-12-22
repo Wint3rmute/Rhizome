@@ -19,6 +19,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 1: queued writes after a refused save
+
+A save refused with a 409 dropped the store's snapshot, but writes already waiting (a debounced one on the page, or one queued in the store) still ran. They were made on the old text and landed on the freshly loaded version, over the other person's edit.
+
+- **Store:** a refusal also refuses every write of that project queued before it (`ServerProjectStore.refusals`). Writes made after it work as usual, and other projects are not affected.
+- **Pages:** Code, the Inventory documentation editor and Modeling cancel their waiting write. Every editor is read-only until the reload is done (`projectLock.recovering`). Modeling now reloads the open view too, not only the model.
+- **Message:** a save refused because the project moved on no longer says "locked by" with your own name. Several writes refused together show one message.
+- **Tests:** store tests for queued writes, a `projectLock` test, and an e2e that types on while the first save is held and the file changes on disk.
+
+---
+
 ## Task — Flows review, part 3: missing tests
 
 - **Views gone from under a Flow:** the server's compiles now include `flows/`, so MCP `check_project` reports E023 to E026 and W025 to W027. Writes are still validated against the model and views alone, so a broken Flow refuses none. MCP's own file writes cannot rename or empty a view (E016). The Code editor did not recompile after deleting or renaming a file; it does now.

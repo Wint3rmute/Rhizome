@@ -227,11 +227,13 @@
   let lastWrittenContent = "";
   let fileLoaded = $state(false);
 
-  // Runs when a debounced write or file-tree op is refused for a lock:
-  // drops the editor draft (it was never persisted), reloads the shared
+  // Runs when a debounced write or file-tree op is refused:
+  // drops the write still waiting and the editor draft (both were made on
+  // the old text, and neither was persisted), reloads the shared
   // model and the tree, resets the editor to the file on disk, and tells
   // the user who holds the project.
   async function handleCodeLockLost(): Promise<void> {
+    scheduleFileWrite.cancel();
     if (loadedPath !== null) projectModel.clearDraft(loadedPath);
     await handleLockLost(async () => {
       await projectModel.reload();

@@ -320,12 +320,14 @@
   // buttons. Canvas drags still move nodes locally but never persist.
   const readonly = $derived(projectLock.readonly);
 
-  // Runs when a write is refused for a lock (or the page was already
-  // read-only): drops undo history (every entry would refuse the same way),
-  // reloads the model, and tells the user who holds the project.
+  // Runs when a write is refused (or the page was already read-only): drops
+  // the layout write still waiting and the undo history (both belong to the
+  // old state), reloads the model and the open view, and tells the user who
+  // holds the project.
   async function handleModelingLockLost(): Promise<void> {
+    scheduleLayoutWrite.cancel();
     resetUndoHistory();
-    await handleLockLost(() => projectModel.reload());
+    await handleLockLost(() => reloadFromServer({ keepGesture: false }));
   }
 
   // Reports a failed write: lock refusals go through the lock-loss path
@@ -4925,7 +4927,12 @@
   let appliedVersion: string | null = $state(null);
   let lastFollowerProjectId: string | null | undefined = undefined;
 
-  async function reloadForFollower(): Promise<void> {
+  //
+  // Also run after a refused write, then without `keepGesture`: what the
+  // canvas holds was drawn on the state the server refused.
+  async function reloadFromServer({
+    keepGesture = true,
+  }: { keepGesture?: boolean } = {}): Promise<void> {
     const idAtStart = projectId;
     const pathAtStart = fullDiagramPath;
     // Drop the queued layout write: it belongs to the old revision.
@@ -4958,7 +4965,7 @@
     // A gesture that started while the read was in flight owns the canvas
     // now: keep its state so the save effect can persist it (last-writer
     // wins), rather than yanking it away mid-drag.
-    if (diagramEditStamp !== stampAtStart) return;
+    if (keepGesture && diagramEditStamp !== stampAtStart) return;
     // Tween into the remote state like a view switch ("nodes": positions
     // tween, camera stays — yanking the follower's camera would be rude),
     // instead of cutting: the blend engine matches nodes/edges by stable id
@@ -4991,7 +4998,7 @@
     });
     if (step === "wait") return;
     appliedVersion = current;
-    if (step === "reload") void reloadForFollower();
+    if (step === "reload") void reloadFromServer();
   });
 </script>
 
