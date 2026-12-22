@@ -114,6 +114,20 @@ interface Reconciled {
   rejected: LoadedProject | null;
 }
 
+/** What a read of a project came to. */
+interface ReadProject {
+  loaded: LoadedProject | null;
+  /** What became of the unsaved edits it took in, when there were some. */
+  outcome?: Reconciled;
+  /** Whether the server did not answer, so `loaded` is this tab's own copy. */
+  outdated: boolean;
+}
+
+/** A read of a project without unsaved edits. */
+function plainRead(loaded: LoadedProject | null): ReadProject {
+  return { loaded, outdated: false };
+}
+
 /** A save someone else made, as the live state announced it. */
 export interface RemoteSave {
   /** The project's version after it. */
@@ -472,10 +486,7 @@ export class ServerProjectStore implements ProjectStore {
   // Loaded projects, and the loads in flight (so concurrent first reads of
   // one project share one request).
   private readonly loaded = new Map<string, LoadedProject>();
-  private readonly pendingLoads = new Map<
-    string,
-    Promise<LoadedProject | null>
-  >();
+  private readonly pendingLoads = new Map<string, Promise<ReadProject>>();
   // Projects created here that the server does not know yet: nothing has
   // been saved for them, so there is nothing to read back.
   private readonly unsaved = new Map<string, Project>();
@@ -492,9 +503,10 @@ export class ServerProjectStore implements ProjectStore {
   // when one is was composed from the snapshot that refusal dropped, so it
   // is refused too instead of landing on top of what the server has now.
   private readonly refusals = new Map<string, number>();
-  // Bumped by invalidate(): a read that started before it must not refill
-  // the caches with what the invalidation just discarded.
-  private epoch = 0;
+  // Bumped when the list is dropped: a read of it that started before must
+  // not bring it back. (A read of a project is overtaken once it is not the
+  // one in `pendingLoads` any more.)
+  private listEpoch = 0;
   // Projects pinned to a past state: the `revision=`/`baseline=` query their
   // reads carry. A pinned project is read-only.
   private readonly pins = new Map<string, string>();
@@ -619,12 +631,12 @@ export class ServerProjectStore implements ProjectStore {
 
   private async loadList(): Promise<Map<string, Project>> {
     if (this.list !== null) return this.list;
-    const epoch = this.epoch;
+    const epoch = this.listEpoch;
     this.pendingList ??= this.fetchList();
     const pending = this.pendingList;
     try {
       const list = await pending;
-      if (this.epoch !== epoch) return list;
+      if (this.listEpoch !== epoch) return list;
       this.list ??= list;
       return this.list;
     } finally {
@@ -706,11 +718,8 @@ export class ServerProjectStore implements ProjectStore {
       this.loaded.set(projectId, fresh);
       return fresh;
     }
-    const epoch = this.epoch;
     let pending = this.pendingLoads.get(projectId);
-    const local = this.unresolved.has(projectId);
     if (pending === undefined) {
-      this.outdatedReads.delete(projectId);
       const patch = this.patchable.get(projectId);
       this.patchable.delete(projectId);
       const unresolved = this.pins.has(projectId)
@@ -719,25 +728,37 @@ export class ServerProjectStore implements ProjectStore {
       if (unresolved !== undefined)
         pending = this.loadUnresolved(projectId, unresolved);
       else if (patch !== undefined)
-        pending = this.fetchPatched(projectId, patch);
-      else pending = this.fetchProject(projectId);
+        pending = this.fetchPatched(projectId, patch).then(plainRead);
+      else pending = this.fetchProject(projectId).then(plainRead);
       this.pendingLoads.set(projectId, pending);
     }
     try {
-      const loaded = await pending;
-      if (this.epoch !== epoch) return loaded;
+      const { loaded, outcome, outdated } = await pending;
+      // Whoever settles first caches it; the rest share that one.
+      const existing = this.loaded.get(projectId);
+      if (existing !== undefined) return existing;
+      // What was dropped meanwhile must not come back, and unsaved edits
+      // stay set aside for the read that will be the last.
+      if (this.pendingLoads.get(projectId) !== pending) return loaded;
+      if (outcome !== undefined) {
+        this.unresolved.delete(projectId);
+        this.settle(projectId, outcome);
+      }
+      if (outdated) {
+        this.unresolved.delete(projectId);
+        this.outdatedReads.add(projectId);
+      } else this.outdatedReads.delete(projectId);
       if (loaded === null) {
         // It is gone, so it must not stay listed either.
         this.local.delete(projectId);
         this.list?.delete(projectId);
+        if (this.unsavedEdits.has(projectId))
+          this.noteEdits(projectId, "saved");
         return null;
       }
-      // Whoever settles first caches it; the rest share that one.
-      const existing = this.loaded.get(projectId);
-      if (existing !== undefined) return existing;
       if (
         this.unsavedEdits.get(projectId) === "refused" ||
-        (local && this.isClean(projectId, loaded))
+        (outcome !== undefined && this.isClean(projectId, loaded))
       )
         this.noteEdits(projectId, "saved");
       this.loaded.set(projectId, loaded);
@@ -754,6 +775,18 @@ export class ServerProjectStore implements ProjectStore {
       if (this.pendingLoads.get(projectId) === pending) {
         this.pendingLoads.delete(projectId);
       }
+    }
+  }
+
+  /** `load`, until nothing overtakes it: an edit has to start from there. */
+  private async loadToEdit(projectId: string): Promise<LoadedProject | null> {
+    for (;;) {
+      const loaded = await this.load(projectId);
+      const overtaken =
+        loaded === null
+          ? this.unresolved.has(projectId)
+          : this.loaded.get(projectId) !== loaded;
+      if (!overtaken) return loaded;
     }
   }
 
@@ -900,20 +933,15 @@ export class ServerProjectStore implements ProjectStore {
   private async loadUnresolved(
     projectId: string,
     local: LoadedProject,
-  ): Promise<LoadedProject | null> {
-    let loaded: LoadedProject | null = local;
+  ): Promise<ReadProject> {
     try {
       const outcome = await this.reconcile(projectId, local);
-      this.settle(projectId, outcome);
-      loaded = outcome.loaded;
+      return { loaded: outcome.loaded, outcome, outdated: false };
     } catch (error) {
       // Still no answer: go on from what is here, for now (see `outdated`).
       if (!isUncertain(error)) throw error;
-      this.outdatedReads.add(projectId);
+      return { loaded: local, outdated: true };
     }
-    if (this.unresolved.get(projectId) === local)
-      this.unresolved.delete(projectId);
-    return loaded;
   }
 
   /**
@@ -1039,7 +1067,6 @@ export class ServerProjectStore implements ProjectStore {
     this.patchable.delete(projectId);
     this.remoteSaves.delete(projectId);
     this.pendingLoads.delete(projectId);
-    this.epoch += 1;
     return Promise.resolve();
   }
 
@@ -1048,7 +1075,7 @@ export class ServerProjectStore implements ProjectStore {
   private invalidateList(): void {
     this.list = null;
     this.pendingList = null;
-    this.epoch += 1;
+    this.listEpoch += 1;
   }
 
   /** Whether the server is known to have everything in `loaded`. */
@@ -1264,7 +1291,7 @@ export class ServerProjectStore implements ProjectStore {
           409,
         );
       };
-      let loaded = (await this.load(projectId)) ?? {
+      let loaded = (await this.loadToEdit(projectId)) ?? {
         data: emptyVfsData(),
         stored: [],
         version: null,
