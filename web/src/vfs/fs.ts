@@ -117,7 +117,8 @@ export function openProjectFs(
     },
 
     async writeFile(path, content) {
-      const nodes = await store.listNodes(projectId);
+      const since = store.startEdit?.(projectId);
+      const nodes = await store.listNodes(projectId, since);
       const { dirname, basename } = splitBasename(path);
       const parent = resolveDirectory(nodes, dirname);
       if (parent === undefined) {
@@ -131,7 +132,8 @@ export function openProjectFs(
         await localWrite(
           projectId,
           [{ path: splitPath(path).join("/"), before: null, after: content }],
-          () => store.createFile(projectId, parent.id, basename, content),
+          () =>
+            store.createFile(projectId, parent.id, basename, content, since),
         );
         return;
       }
@@ -145,41 +147,48 @@ export function openProjectFs(
       await localWrite(
         projectId,
         [{ path: splitPath(path).join("/"), before, after: content }],
-        () => store.updateFileContent(projectId, existing.id, content),
+        () => store.updateFileContent(projectId, existing.id, content, since),
       );
     },
 
     async writeFiles(entries) {
-      const old = new Map(filesUnder(await store.listNodes(projectId), ""));
+      const since = store.startEdit?.(projectId);
+      const old = new Map(
+        filesUnder(await store.listNodes(projectId, since), ""),
+      );
       const writes = entries.flatMap(({ path: at, content }) => {
         if (content === undefined) return [];
         const path = splitPath(at).join("/");
         return [{ path, before: old.get(path) ?? null, after: content }];
       });
       await localWrite(projectId, writes, () =>
-        store.writeFiles(projectId, entries),
+        store.writeFiles(projectId, entries, since),
       );
     },
 
     async replaceFiles(files) {
-      const old = new Map(filesUnder(await store.listNodes(projectId), ""));
+      const since = store.startEdit?.(projectId);
+      const old = new Map(
+        filesUnder(await store.listNodes(projectId, since), ""),
+      );
       const writes = files.flatMap(({ path: at, content }) => {
         const path = splitPath(at).join("/");
         const before = old.get(path) ?? null;
         return before === content ? [] : [{ path, before, after: content }];
       });
       await localWrite(projectId, writes, () =>
-        store.replaceFiles(projectId, files),
+        store.replaceFiles(projectId, files, since),
       );
     },
 
     async mkdir(path, options = {}) {
+      const since = store.startEdit?.(projectId);
       const segments = splitPath(path);
       if (segments.length === 0) return; // the root always "exists"
 
       if (!options.recursive) {
         const { dirname, basename } = splitBasename(path);
-        const nodes = await store.listNodes(projectId);
+        const nodes = await store.listNodes(projectId, since);
         const parent = resolveDirectory(nodes, dirname);
         if (parent === undefined) {
           throw new VfsError("ENOENT", `no such directory, mkdir '${path}'`);
@@ -190,7 +199,7 @@ export function openProjectFs(
         if (existing !== undefined) {
           throw new VfsError("EEXIST", `file already exists, mkdir '${path}'`);
         }
-        await store.createDirectory(projectId, parent.id, basename);
+        await store.createDirectory(projectId, parent.id, basename, since);
         return;
       }
 
@@ -198,7 +207,7 @@ export function openProjectFs(
       // whatever's missing and reusing whatever already exists.
       let parentId: string | null = null;
       for (const segment of segments) {
-        const nodes = await store.listNodes(projectId);
+        const nodes = await store.listNodes(projectId, since);
         const existing = nodes.find(
           (n) => n.parentId === parentId && n.name === segment,
         );
@@ -207,6 +216,7 @@ export function openProjectFs(
             projectId,
             parentId,
             segment,
+            since,
           );
           parentId = created.id;
         } else if (isDirectory(existing)) {
@@ -254,7 +264,8 @@ export function openProjectFs(
     },
 
     async rm(path, options = {}) {
-      const nodes = await store.listNodes(projectId);
+      const since = store.startEdit?.(projectId);
+      const nodes = await store.listNodes(projectId, since);
       const node = resolveNode(nodes, path);
       if (node === undefined) {
         if (options.force) return;
@@ -277,12 +288,13 @@ export function openProjectFs(
         after: null,
       }));
       await localWrite(projectId, writes, () =>
-        store.deleteNode(projectId, node.id),
+        store.deleteNode(projectId, node.id, since),
       );
     },
 
     async rename(oldPath, newPath) {
-      const nodes = await store.listNodes(projectId);
+      const since = store.startEdit?.(projectId);
+      const nodes = await store.listNodes(projectId, since);
       const node = resolveNode(nodes, oldPath);
       if (node === undefined) {
         throw new VfsError(
@@ -339,10 +351,10 @@ export function openProjectFs(
             ]);
       await localWrite(projectId, writes, async () => {
         if (newParent.id !== node.parentId) {
-          await store.moveNode(projectId, node.id, newParent.id);
+          await store.moveNode(projectId, node.id, newParent.id, since);
         }
         if (basename !== node.name) {
-          await store.renameNode(projectId, node.id, basename);
+          await store.renameNode(projectId, node.id, basename, since);
         }
       });
     },

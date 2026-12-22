@@ -2,7 +2,7 @@
 // store depends on the instance (browser-only, or a server), which is known
 // only once `GET /api/instance` has answered; forwarding lets the store be
 // one constant that every module can import when it loads.
-import type { ProjectStore } from "./store";
+import type { EditStart, ProjectStore } from "./store";
 import type { FileReplacement } from "./operations";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 
@@ -41,22 +41,29 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).deleteProject(id);
   }
 
-  async listNodes(projectId: string): Promise<FsNode[]> {
-    return (await this.store()).listNodes(projectId);
+  async listNodes(projectId: string, since?: EditStart): Promise<FsNode[]> {
+    return (await this.store()).listNodes(projectId, since);
+  }
+
+  /** Before the store exists nothing was shown that could be outdated. */
+  startEdit(projectId: string): EditStart {
+    return this.target?.startEdit?.(projectId) ?? { refusals: 0, takenIn: 0 };
   }
 
   async writeFiles(
     projectId: string,
     entries: { path: string; content?: string }[],
+    since?: EditStart,
   ): Promise<void> {
-    return (await this.store()).writeFiles(projectId, entries);
+    return (await this.store()).writeFiles(projectId, entries, since);
   }
 
   async replaceFiles(
     projectId: string,
     files: readonly FileReplacement[],
+    since?: EditStart,
   ): Promise<void> {
-    return (await this.store()).replaceFiles(projectId, files);
+    return (await this.store()).replaceFiles(projectId, files, since);
   }
 
   async createFile(
@@ -64,44 +71,69 @@ export class DeferredProjectStore implements ProjectStore {
     parentId: string | null,
     name: string,
     content: string,
+    since?: EditStart,
   ): Promise<FsFile> {
-    return (await this.store()).createFile(projectId, parentId, name, content);
+    return (await this.store()).createFile(
+      projectId,
+      parentId,
+      name,
+      content,
+      since,
+    );
   }
 
   async createDirectory(
     projectId: string,
     parentId: string | null,
     name: string,
+    since?: EditStart,
   ): Promise<FsDirectory> {
-    return (await this.store()).createDirectory(projectId, parentId, name);
+    return (await this.store()).createDirectory(
+      projectId,
+      parentId,
+      name,
+      since,
+    );
   }
 
   async updateFileContent(
     projectId: string,
     fileId: string,
     content: string,
+    since?: EditStart,
   ): Promise<void> {
-    return (await this.store()).updateFileContent(projectId, fileId, content);
+    return (await this.store()).updateFileContent(
+      projectId,
+      fileId,
+      content,
+      since,
+    );
   }
 
   async renameNode(
     projectId: string,
     nodeId: string,
     name: string,
+    since?: EditStart,
   ): Promise<void> {
-    return (await this.store()).renameNode(projectId, nodeId, name);
+    return (await this.store()).renameNode(projectId, nodeId, name, since);
   }
 
   async moveNode(
     projectId: string,
     nodeId: string,
     newParentId: string | null,
+    since?: EditStart,
   ): Promise<void> {
-    return (await this.store()).moveNode(projectId, nodeId, newParentId);
+    return (await this.store()).moveNode(projectId, nodeId, newParentId, since);
   }
 
-  async deleteNode(projectId: string, nodeId: string): Promise<void> {
-    return (await this.store()).deleteNode(projectId, nodeId);
+  async deleteNode(
+    projectId: string,
+    nodeId: string,
+    since?: EditStart,
+  ): Promise<void> {
+    return (await this.store()).deleteNode(projectId, nodeId, since);
   }
 
   async pin(projectId: string, query: string): Promise<void> {
