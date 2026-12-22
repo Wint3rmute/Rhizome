@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { afterNavigate } from "$app/navigation";
   import { MediaQuery } from "svelte/reactivity";
+  import { netActivity, wouldLoseEdits } from "../netActivity";
   import { getCurrentProject } from "../ProjectState.svelte";
   import ApplicationSidebar from "../components/ApplicationSidebar.svelte";
   import Navbar from "../components/Navbar.svelte";
@@ -22,6 +23,11 @@
   afterNavigate(() => {
     if (!desktop.current) sidebarOpen = false;
   });
+  // Edits the server has not taken live only in this page: the browser asks
+  // before it is closed or reloaded.
+  function keepEdits(event: BeforeUnloadEvent) {
+    if (wouldLoseEdits(netActivity.snapshot())) event.preventDefault();
+  }
   function dismissDrawer(event: KeyboardEvent) {
     if (!desktop.current && sidebarOpen && event.key === "Escape") {
       sidebarOpen = false;
@@ -30,7 +36,7 @@
   }
 </script>
 
-<svelte:window onkeydown={dismissDrawer} />
+<svelte:window onkeydown={dismissDrawer} onbeforeunload={keepEdits} />
 
 {#if data.serverReachable}
   <div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">

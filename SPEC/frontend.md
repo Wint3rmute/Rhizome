@@ -457,7 +457,9 @@ Vite dev server on its own) is browser-only and never asks for one. A `server`
 build, the one `rhizome web` serves, asks `GET /api/instance` at start-up which
 mode the server runs in. While the server does not answer (within 10 seconds),
 the app shows only that it can't reach it, and keeps trying; it never falls
-back to browser-only mode.
+back to browser-only mode. A project request is given up after 30 seconds, and
+the browser asks before closing or reloading a page whose edits the server has
+not taken (`wouldLoseEdits` in `web/src/netActivity.ts`).
 
 - **Browser-only**: one JSON document in `localStorage` under
   `rhizome:vfs:v1`.

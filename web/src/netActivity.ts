@@ -100,6 +100,27 @@ export function isUploading(activity: NetActivitySnapshot): boolean {
   return activity.requests.some((r) => r.label === LABEL_UPLOADING);
 }
 
+/** A save on its way for longer than this may not make it. */
+export const SLOW_SAVE_MS = 3_000;
+
+/**
+ * Whether closing the page now would lose edits: the server did not take
+ * some, or has had one for `SLOW_SAVE_MS` without an answer (later edits
+ * wait behind it). A save that just went out is left to the page's own
+ * closing (vfs/unloading.ts), so ordinary use never asks.
+ */
+export function wouldLoseEdits(
+  activity: NetActivitySnapshot,
+  now: number = Date.now(),
+): boolean {
+  return (
+    activity.unsaved.length > 0 ||
+    activity.requests.some(
+      (r) => r.label === LABEL_UPLOADING && now - r.since >= SLOW_SAVE_MS,
+    )
+  );
+}
+
 /** Whether `url` is the project list, `GET /api/projects` (no project). */
 function isProjectList(url: string): boolean {
   const q = url.split("?")[0]?.split("#")[0] ?? url;

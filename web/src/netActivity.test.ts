@@ -6,6 +6,8 @@ import {
   isUploading,
   labelForRequest,
   NetActivityTracker,
+  SLOW_SAVE_MS,
+  wouldLoseEdits,
 } from "./netActivity";
 
 function okResponse(): Response {
@@ -341,5 +343,36 @@ describe("NetActivityTracker details", () => {
       status: null,
       at: 3_000,
     });
+  });
+});
+
+describe("wouldLoseEdits", () => {
+  it("is true while the server has not taken some edits", () => {
+    const tracker = new NetActivityTracker();
+    expect(wouldLoseEdits(tracker.snapshot())).toBe(false);
+    tracker.setUnsaved("local/drone", true);
+    expect(wouldLoseEdits(tracker.snapshot())).toBe(true);
+    tracker.setUnsaved("local/drone", false);
+    expect(wouldLoseEdits(tracker.snapshot())).toBe(false);
+  });
+
+  it("is true for a save without an answer, not for a fresh one or a read", async () => {
+    const tracker = new NetActivityTracker(() => 1_000);
+    const read = deferred();
+    const save = deferred();
+    const url = "/api/projects/local/drone/files";
+    const reading = tracker.track(url, "GET", () => read.promise);
+    expect(wouldLoseEdits(tracker.snapshot(), 1_000 + SLOW_SAVE_MS)).toBe(
+      false,
+    );
+    const saving = tracker.track(url, "PATCH", () => save.promise);
+    expect(wouldLoseEdits(tracker.snapshot(), 1_000)).toBe(false);
+    expect(wouldLoseEdits(tracker.snapshot(), 1_000 + SLOW_SAVE_MS)).toBe(true);
+    read.resolve(okResponse());
+    save.resolve(okResponse());
+    await Promise.all([reading, saving]);
+    expect(wouldLoseEdits(tracker.snapshot(), 1_000 + SLOW_SAVE_MS)).toBe(
+      false,
+    );
   });
 });
