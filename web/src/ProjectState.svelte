@@ -28,6 +28,7 @@
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { netActivity, trackedFetch } from "./netActivity";
+  import { withTimeout } from "./requestTimeout";
   import { toastState } from "./ToastState.svelte";
   import { projectLock } from "./collab/projectLock.svelte";
   import type { ProjectStore } from "./vfs/store";
@@ -83,7 +84,7 @@
         onUnsaved: (projectId, unsaved) => {
           netActivity.setUnsaved(projectId, unsaved);
         },
-        fetch: trackedFetch,
+        fetch: withTimeout(trackedFetch),
         // Database mode creates projects in the account's namespace.
         ...(hasAccounts() && {
           namespace: async () => (await ensureAccount()).handle,
@@ -119,7 +120,9 @@
     const projectId = embedProjectIdOf(location.pathname);
     const token = shareTokenFromHash(location.hash);
     if (projectId === null || token === null) return null;
-    const client = new EmbedLinksClient({ fetch: trackedFetch });
+    const client = new EmbedLinksClient({
+      fetch: withTimeout(trackedFetch),
+    });
     const store = await client.view(token).then(
       (view) => new EmbedProjectStore(projectId, view),
       (error: unknown) =>
