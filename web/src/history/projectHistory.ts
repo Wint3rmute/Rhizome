@@ -10,8 +10,18 @@
 // state. A `fileTransaction` records the text of every file it changed,
 // before and after, and `undo`/`redo` write those files. A page that is open
 // re-reads what it shows after it asks the history to step.
+//
+// Whole files are written back, so an entry must not run once someone else
+// changed one of its files: the history checks that each file still holds
+// what this tab left in it, and forgets its entries otherwise.
 
+import { toastState } from "../ToastState.svelte";
 import type { ProjectFs } from "../vfs/fs";
+import {
+  localWritesSettled,
+  onLocalWrite,
+  type LocalWrite,
+} from "../vfs/localWrites";
 import { TransactionManager, type Transaction } from "./TransactionManager";
 
 /** How many undo steps (and, independently, redo steps) are kept. */
@@ -23,7 +33,15 @@ const histories = new Map<string, TransactionManager>();
 export function projectHistory(projectId: string): TransactionManager {
   let history = histories.get(projectId);
   if (history === undefined) {
-    history = new TransactionManager(UNDO_HISTORY_LIMIT);
+    history = new TransactionManager(UNDO_HISTORY_LIMIT, {
+      onStale: () => {
+        toastState.show(
+          "Can't undo or redo: this project was changed elsewhere since",
+          "warning",
+        );
+      },
+      settled: () => localWritesSettled(projectId),
+    });
     histories.set(projectId, history);
   }
   return history;
@@ -35,12 +53,20 @@ export function dropProjectHistory(projectId: string): void {
   histories.delete(projectId);
 }
 
+onLocalWrite({
+  wrote(projectId, writes) {
+    const history = histories.get(projectId);
+    for (const { path, before, after } of writes) {
+      history?.noteWrite(path, before, after);
+    }
+  },
+  refused(projectId) {
+    histories.get(projectId)?.clear();
+  },
+});
+
 /** One file an edit changed. `null` means the file does not exist. */
-export interface FileChange {
-  path: string;
-  before: string | null;
-  after: string | null;
-}
+export type FileChange = LocalWrite;
 
 /** The text of `path`, or `null` when it does not exist. */
 export async function readFileOrNull(
@@ -118,6 +144,16 @@ export function fileTransaction(options: {
     async undo(): Promise<void> {
       if (changes === undefined) return;
       await applyFileChanges(options.fs, changes, "undo");
+    },
+    async valid(_direction, written): Promise<boolean> {
+      for (const { path, before, after } of changes ?? []) {
+        const now = await readFileOrNull(options.fs, path);
+        if (now === before || now === after) continue;
+        // A later edit of this tab's own (a layout change) is not in the way.
+        if (written.has(path) && written.get(path) === now) continue;
+        return false;
+      }
+      return true;
     },
   };
 }

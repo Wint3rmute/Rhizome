@@ -1,3 +1,5 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, type Page, test } from "./fixtures";
 import {
   createNewProject,
@@ -51,4 +53,49 @@ test("an Inventory rename is undone from Modeling", async ({ page }) => {
   // Redo, from the page that did not make the edit, writes it again.
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(() => mainFile(page)).toContain('component "cube"');
+});
+
+test.describe("folder mode", () => {
+  test.use({ serverMode: "folder" });
+
+  test("undo leaves a change made elsewhere alone", async ({
+    page,
+    dataDir,
+  }) => {
+    const id = await createNewProject(page, "E2E remote undo");
+    await replaceModel(page, MODEL);
+    await seedView(
+      page,
+      id,
+      "main.hcl",
+      'view "main" {\n  system = "home"\n}\n',
+    );
+
+    await page.goto(`/projects/${id}/inventory/box`);
+    const name = page.getByLabel("Definition name");
+    await name.fill("cube");
+    await name.press("Enter");
+    await page.getByTestId("rename-confirm").click();
+    await expect(name).toHaveValue("cube");
+    await expect.poll(() => mainFile(page)).toContain('component "cube"');
+
+    // Another program edits the file this tab just changed.
+    const main = join(dataDir, id.split("/").pop() ?? "", "main.hcl");
+    const theirs = `${await readFile(main, "utf8")}
+component "theirs" {
+  leaf = true
+}
+`;
+    await writeFile(main, theirs);
+    await expect(page.getByText("theirs").first()).toBeAttached();
+
+    await page.getByRole("link", { name: "Modeling" }).first().click();
+    await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+    await page
+      .getByTestId("diagram-canvas")
+      .click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Control+z");
+    await expect(page.getByText(/Can't undo or redo/)).toBeVisible();
+    expect(await readFile(main, "utf8")).toBe(theirs);
+  });
 });

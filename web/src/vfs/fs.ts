@@ -9,6 +9,7 @@
 // filesystem's syscalls resolve a path down to an inode without ever
 // handing the inode number back to userland.
 import type { ProjectStore } from "./store";
+import { filesUnder, localWrite } from "./localWrites";
 import { noteMovedFile } from "./saveHints";
 import { type FsNode, isDirectory, isFile } from "./types";
 import {
@@ -105,7 +106,11 @@ export function openProjectFs(
         (n) => n.parentId === parent.id && n.name === basename,
       );
       if (existing === undefined) {
-        await store.createFile(projectId, parent.id, basename, content);
+        await localWrite(
+          projectId,
+          [{ path: splitPath(path).join("/"), before: null, after: content }],
+          () => store.createFile(projectId, parent.id, basename, content),
+        );
         return;
       }
       if (isDirectory(existing)) {
@@ -114,11 +119,24 @@ export function openProjectFs(
           `illegal operation on a directory, open '${path}'`,
         );
       }
-      await store.updateFileContent(projectId, existing.id, content);
+      const before = isFile(existing) ? existing.content : null;
+      await localWrite(
+        projectId,
+        [{ path: splitPath(path).join("/"), before, after: content }],
+        () => store.updateFileContent(projectId, existing.id, content),
+      );
     },
 
     async writeFiles(entries) {
-      await store.writeFiles(projectId, entries);
+      const old = new Map(filesUnder(await store.listNodes(projectId), ""));
+      const writes = entries.flatMap(({ path: at, content }) => {
+        if (content === undefined) return [];
+        const path = splitPath(at).join("/");
+        return [{ path, before: old.get(path) ?? null, after: content }];
+      });
+      await localWrite(projectId, writes, () =>
+        store.writeFiles(projectId, entries),
+      );
     },
 
     async mkdir(path, options = {}) {
@@ -218,7 +236,14 @@ export function openProjectFs(
         }
       }
 
-      await store.deleteNode(projectId, node.id);
+      const writes = filesUnder(nodes, path).map(([at, before]) => ({
+        path: at,
+        before,
+        after: null,
+      }));
+      await localWrite(projectId, writes, () =>
+        store.deleteNode(projectId, node.id),
+      );
     },
 
     async rename(oldPath, newPath) {
@@ -259,18 +284,32 @@ export function openProjectFs(
       }
 
       noteMovedFile(oldPath, newPath);
-      if (newParent.id !== node.parentId) {
-        if (wouldCreateCycle(projectId, node.id, newParent.id, nodes)) {
-          throw new VfsError(
-            "EINVAL",
-            `cannot move '${oldPath}' into its own subdirectory, rename '${oldPath}' -> '${newPath}'`,
-          );
+      if (
+        newParent.id !== node.parentId &&
+        wouldCreateCycle(projectId, node.id, newParent.id, nodes)
+      ) {
+        throw new VfsError(
+          "EINVAL",
+          `cannot move '${oldPath}' into its own subdirectory, rename '${oldPath}' -> '${newPath}'`,
+        );
+      }
+      const from = splitPath(oldPath).join("/");
+      const to = splitPath(newPath).join("/");
+      const writes =
+        from === to
+          ? []
+          : filesUnder(nodes, oldPath).flatMap(([at, text]) => [
+              { path: at, before: text, after: null },
+              { path: to + at.slice(from.length), before: null, after: text },
+            ]);
+      await localWrite(projectId, writes, async () => {
+        if (newParent.id !== node.parentId) {
+          await store.moveNode(projectId, node.id, newParent.id);
         }
-        await store.moveNode(projectId, node.id, newParent.id);
-      }
-      if (basename !== node.name) {
-        await store.renameNode(projectId, node.id, basename);
-      }
+        if (basename !== node.name) {
+          await store.renameNode(projectId, node.id, basename);
+        }
+      });
     },
 
     async stat(path) {
