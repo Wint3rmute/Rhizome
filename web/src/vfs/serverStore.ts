@@ -758,6 +758,10 @@ export class ServerProjectStore implements ProjectStore {
       this.unresolved.set(projectId, loaded);
   }
 
+  version(projectId: string): string | null {
+    return this.loaded.get(projectId)?.version ?? null;
+  }
+
   invalidate(): void {
     this.invalidateList();
     this.patchable.clear();

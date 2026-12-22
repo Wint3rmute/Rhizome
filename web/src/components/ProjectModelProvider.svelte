@@ -21,6 +21,11 @@
   $effect(() => {
     void model.open(projectId);
   });
+
+  // Changes made elsewhere reach the model whichever page is open.
+  $effect(() => {
+    void model.catchUp();
+  });
 </script>
 
 {@render children()}
