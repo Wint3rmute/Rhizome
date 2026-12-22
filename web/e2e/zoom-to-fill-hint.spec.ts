@@ -28,8 +28,8 @@ test("zoom to fill flashes a hint via toolbar click and via F", async ({
 });
 
 // Zoom to fill glides the camera with the view-transition system instead of
-// snapping: right after the click the viewBox is still between the start and
-// the fitted frame, and it settles on a different frame later.
+// snapping: halfway through the transition the viewBox is between the start
+// and the fitted frame.
 test("zoom to fill animates the camera instead of snapping", async ({
   page,
 }) => {
@@ -40,37 +40,38 @@ test("zoom to fill animates the camera instead of snapping", async ({
   );
   // The suite runs with reduced motion, which makes every transition cut.
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A fake clock, so the test decides when animation frames run. Sampling
+  // them as they happen raced the key press on a busy machine.
+  await page.clock.install();
   await page.goto(`/projects/${id}/modeling`);
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toBeVisible();
   await page.waitForTimeout(1500);
 
+  const viewBox = async () => (await canvas.getAttribute("viewBox")) ?? "";
+  const opened = await viewBox();
   const box = await canvas.boundingBox();
   if (!box) throw new Error("canvas has no box");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 600);
-  await page.waitForTimeout(300);
-  const zoomed = await canvas.getAttribute("viewBox");
+  await expect(canvas).not.toHaveAttribute("viewBox", opened);
+  const zoomed = await viewBox();
 
-  // Sample every frame inside the page so a slow test runner can't miss it.
-  const samples = page.evaluate(
-    (testId) =>
-      new Promise<string[]>((resolve) => {
-        const el = document.querySelector(`[data-testid="${testId}"]`);
-        const seen: string[] = [];
-        const t0 = performance.now();
-        const frame = () => {
-          seen.push(el?.getAttribute("viewBox") ?? "");
-          if (performance.now() - t0 < 1500) requestAnimationFrame(frame);
-          else resolve(seen);
-        };
-        frame();
-      }),
-    "diagram-canvas",
-  );
+  // Time stands still from here until runFor. The target only has to be
+  // later than the page's clock.
+  await page.clock.pauseAt(Date.now() + 60_000);
   await page.keyboard.press("f");
-  const seen = [...new Set(await samples)];
-  expect(seen[0]).toBe(zoomed);
-  // start frame, at least one in-between frame, and the fitted frame
-  expect(seen.length).toBeGreaterThan(2);
+  await expect(page.getByTestId("activity-hint")).toHaveText("Zoomed to fill");
+  // No frame has run yet, so the camera has not moved.
+  await expect(canvas).toHaveAttribute("viewBox", zoomed);
+
+  // Half of the default 800ms transition, then well past its end.
+  await page.clock.runFor(400);
+  const midway = await viewBox();
+  await page.clock.runFor(800);
+  const fitted = await viewBox();
+
+  expect(fitted).not.toBe(zoomed);
+  expect(midway).not.toBe(zoomed);
+  expect(midway).not.toBe(fitted);
 });
