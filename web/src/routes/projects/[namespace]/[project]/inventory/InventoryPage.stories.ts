@@ -1,3 +1,4 @@
+import { loadRichEditor } from "../../../../../components/editor/loadRichEditor";
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import init from "rhizome";
@@ -390,6 +391,7 @@ export const DocumentationTab: Story = {
   tags: ["no-vrt"],
   args: { requestedLabel: "battery" },
   loaders: [ensureInventoryProject],
+  beforeEach: loadRichEditor,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // The deep link opens battery with its tags before the Markdown heading.

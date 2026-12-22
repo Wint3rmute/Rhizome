@@ -363,14 +363,14 @@ export function setMarkdown(editor: Editor, markdown: string): Source {
     ...block,
     nodes: parse(editor, block.raw),
   }));
+  // Filled, because an empty document still holds an empty paragraph.
+  const content = editor.schema.topNodeType.createAndFill(
+    null,
+    parsed.flatMap(({ nodes }) => nodes),
+  );
   editor
     .chain()
-    .setContent(
-      parsed.flatMap(({ nodes }) =>
-        nodes.map((node) => node.toJSON() as object),
-      ),
-      { emitUpdate: false },
-    )
+    .setContent(content?.toJSON() as object, { emitUpdate: false })
     .setTextSelection(Number.MAX_SAFE_INTEGER)
     .run();
   const { doc, selection, plugins } = editor.state;

@@ -83,6 +83,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// The note on the canvas; the inspector's text box says the same.
+const NOTE = ["New note", { selector: "tspan" }] as const;
+
 // The note's hit box: its text is `pointer-events: none`, so a click has to
 // land on the transparent rect behind it (as a real one does).
 function noteHitBox(note: Element): Element {
@@ -109,7 +112,7 @@ async function nodeWithSelectedNote(canvasElement: HTMLElement): Promise<{
   // on an <input>, where the page's shortcuts are (rightly) disarmed.
   await userEvent.click(node);
   await userEvent.keyboard("n");
-  const note = await scoped.findByText("New note");
+  const note = await scoped.findByText(...NOTE);
   // A `setup()` session: the direct API starts each call from a clean
   // keyboard state, so a held modifier would not survive into the click.
   // The modifier has to be pressed and released through the *keyboard* API:
@@ -156,7 +159,10 @@ export const ArrowsMoveBoth: Story = {
     // The canvas keys its notes by position, so a moved note is a brand new
     // <text> — re-query instead of holding on to the old element.
     const after = Number(
-      scoped.getByText("New note").closest("text")?.getAttribute("x") ?? "NaN",
+      scoped
+        .getByText(...NOTE)
+        .closest("text")
+        ?.getAttribute("x") ?? "NaN",
     );
     await expect(after - grid(before)).toBe(10);
   },
@@ -198,7 +204,7 @@ export const DraggingTheNoteMovesBoth: Story = {
 
     // The canvas keys its notes by position, so a moved note is a brand new
     // <text> — re-query instead of holding on to the old element.
-    const noteAfter = rectOf(within(canvasElement).getByText("New note"));
+    const noteAfter = rectOf(within(canvasElement).getByText(...NOTE));
     await expect(nodeOrigin(node).x - nodeBefore.x).toBe(DELTA.x);
     await expect(noteAfter.x - noteBefore.x).toBe(DELTA.x);
   },
