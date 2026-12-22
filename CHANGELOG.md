@@ -19,6 +19,7 @@
 
 ### Perf
 
+- **web**: save and reload only the files that changed
 - **web**: save diagram moves sooner, 100 ms after the last change
 
 ## 0.22.0 (2026-12-21)
