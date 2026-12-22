@@ -78,7 +78,6 @@
   import { deleteFlowFile, onFlow } from "./flowSave";
   import {
     buildFlowScene,
-    connectionRef,
     displayName,
     flowModelOf,
     flowViewOf,
@@ -187,7 +186,7 @@
         .filter((key) => key.startsWith(prefix))
         .map((ref): HighlightCandidate => ({ kind: "instance", ref })),
       ...model.connections
-        .map(connectionRef)
+        .map((conn) => conn.address)
         .filter((ref) => ref.startsWith(prefix))
         .map((ref): HighlightCandidate => ({ kind: "connection", ref })),
     ];
