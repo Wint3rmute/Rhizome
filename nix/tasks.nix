@@ -318,7 +318,7 @@ let
       name = "test-rust";
       runtimeInputs = taskInputs."test-rust";
       text = ''
-        exec ${pkgs.cargo}/bin/cargo test --quiet --all
+        exec ${pkgs.cargo}/bin/cargo test --quiet --all "$@"
       '';
     };
 
@@ -399,7 +399,7 @@ let
         set -euo pipefail
       '' + playwrightEnv + ''
         cd web || exit 1
-        exec ${pkgs.nodejs}/bin/npm run test
+        exec ${pkgs.nodejs}/bin/npm run test -- "$@"
       '';
     };
 
@@ -432,7 +432,7 @@ let
           RHIZOME_BIN="$(cd .. && nix build --no-link --print-out-paths .#rhizome)/bin/rhizome"
         fi
         export RHIZOME_BIN
-        exec ${pkgs.nodejs}/bin/npm run test:e2e
+        exec ${pkgs.nodejs}/bin/npm run test:e2e -- "$@"
       '';
     };
 
