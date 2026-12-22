@@ -11,8 +11,8 @@ pub mod diagnostics;
 pub mod diff;
 pub mod empty_project;
 pub mod examples;
-pub mod flow_refs;
-pub mod flow_validate;
+pub mod flow;
+mod hcl_util;
 pub mod model;
 pub mod mutation;
 pub mod parse;
@@ -35,10 +35,11 @@ pub use diff::{
     diff_models_with_hints, diff_sources, model_of_sources,
 };
 pub use examples::{ExampleFile, ExampleProject, example_projects};
-pub use flow_refs::{
+pub use flow::refs::{
     FlowStepUse, FlowTarget, flow_steps_using, removed_flow_targets, rename_view_in_flows,
     rewrite_flow_refs,
 };
+pub use flow::{FlowParseError, FlowParseErrorKind, format_flow, parse_flow};
 pub use model::{
     Annotation, Component, ComponentId, ComponentKind, ComponentParent, Connection,
     ConnectionEndpoint, ConnectionId, ConnectionLayout, ConnectionRef, ConnectionSide, Field,
@@ -51,10 +52,7 @@ pub use mutation::{
     apply_renames_to_views, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
-pub use serialize::{
-    FlowParseError, FlowParseErrorKind, ViewParseError, format_flow, parse_flow, parse_views,
-    serialize_model, serialize_views,
-};
+pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -147,7 +145,7 @@ pub fn project_files(root: &Path) -> Vec<PathBuf> {
 /// Flows are not part of [`project_files`]: that walk feeds the model and
 /// view tools (the book embeds, the language server), which do not read
 /// Flows. The CLI adds these to the sources it compiles so that Flow
-/// diagnostics ([`flow_validate`]) reach `rhizome check`. A missing `flows/`
+/// diagnostics ([`flow::validate`]) reach `rhizome check`. A missing `flows/`
 /// directory is an empty list.
 #[must_use]
 pub fn flow_files(root: &Path) -> Vec<PathBuf> {
@@ -261,7 +259,7 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 ///    appended to the result but never clear the model, so one bad view file
 ///    cannot hide the others or the model itself.
 /// 3. Each Flow file (`flows/*.hcl`) is parsed and checked against the model
-///    and the saved views (see [`flow_validate`]), again without clearing the
+///    and the saved views (see [`flow::validate`]), again without clearing the
 ///    model. The Flows themselves are read through [`parse_flows`].
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
@@ -325,12 +323,14 @@ pub fn compile(sources: &[Source]) -> CompileResult {
     }
 
     for source in flow_sources {
-        result.diagnostics.extend(flow_validate::validate_flow_file(
-            model,
-            &views_by_label,
-            &source.filename,
-            &source.content,
-        ));
+        result
+            .diagnostics
+            .extend(flow::validate::validate_flow_file(
+                model,
+                &views_by_label,
+                &source.filename,
+                &source.content,
+            ));
     }
 
     result
