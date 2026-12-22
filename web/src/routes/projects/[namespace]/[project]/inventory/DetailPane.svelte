@@ -22,10 +22,7 @@
   // `DetailPane` does not become a second reason to load Monaco.
   import type * as monaco from "monaco-editor";
   import { onDestroy } from "svelte";
-  import {
-    projectLock,
-    followRemote,
-  } from "../../../../../collab/projectLock.svelte";
+  import { projectLock } from "../../../../../collab/projectLock.svelte";
   import type { ComponentPatch, SystemPatch } from "../../../../../actionLog";
   import { createDebounced } from "../../../../../debounce";
   import type { InventoryDefinition } from "./inventory";
@@ -196,22 +193,10 @@
     }
   });
 
-  // Follower reload for the doc editor: the parent re-reads the file, but
-  // only this pane can reach its own debouncer. On a remote change (never
-  // this tab's own writes) cancel the queued save — it was composed
-  // against the old revision — and drop to view mode so the fresh doc
-  // shows. At most one debounce window of typing is lost, by directive.
-  let docAppliedChanges: number | null = $state(null);
-  $effect(() => {
-    const current = projectLock.remoteChanges;
-    const step = followRemote(docAppliedChanges, current, false);
-    if (step === "wait") return;
-    docAppliedChanges = current;
-    if (step === "adopt") return;
-    dropDocEdit();
-  });
-  // A refused save, here or anywhere on the page, reloads the project: the
-  // text still waiting was written on top of the old one.
+  // A refused save, here or anywhere on the page, and a change made elsewhere
+  // reload the project: the text still waiting was written on top of the old
+  // one, so it is dropped and the fresh doc shows. At most one debounce window
+  // of typing is lost, by directive.
   $effect(() => {
     if (projectLock.recovering) dropDocEdit();
   });

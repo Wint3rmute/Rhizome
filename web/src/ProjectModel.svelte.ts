@@ -14,11 +14,13 @@
 // It deliberately does NOT own project metadata (that stays in
 // ProjectState.svelte, which Navbar — outside this context tree — still
 // reads) nor diagram layouts/docs (pages read those from `fs` themselves).
-import { createContext } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { createContext, untrack } from "svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { CompileResultJS } from "rhizome";
 import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
+import { projectLock, type ProjectLock } from "./collab/projectLock.svelte";
+import { projectPin } from "./history/pin.svelte";
 import { projectStore } from "./ProjectState.svelte";
 import {
   compile_system,
@@ -32,6 +34,12 @@ import {
   type Source,
 } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
+import type { ProjectStore } from "./vfs/store";
+
+/** First delay before a reload that failed is tried again; doubles up to
+ * `RELOAD_RETRY_MAX_MS`. */
+export const RELOAD_RETRY_MS = 1_000;
+const RELOAD_RETRY_MAX_MS = 15_000;
 
 /** A `flows/*.hcl` file that does not parse. */
 export interface BrokenFlow {
@@ -39,6 +47,21 @@ export interface BrokenFlow {
   id: string;
   /** The file's path in the project. */
   path: string;
+}
+
+/**
+ * What a page that keeps project state of its own beside the model (an editor
+ * buffer, a canvas) does when someone else changed the project.
+ */
+export interface ProjectFollower {
+  /** Whether the project must not change under the page now (an open dialog,
+   * a drag). Read reactively: the reload happens once no page is busy. */
+  busy?(): boolean;
+  /** Drops what the page has waiting to be written: it was composed on the
+   * state about to be replaced. */
+  before?(): void;
+  /** Reads the page's own state again, after the model. */
+  after?(): Promise<void> | void;
 }
 
 export class ProjectModel {
@@ -117,6 +140,106 @@ export class ProjectModel {
 
   private openedFor: string | null = null;
 
+  // ── Following changes made elsewhere ─────────────────────────────────────
+  //
+  // The model is what every page shows, so it follows the live state for all
+  // of them: a change heard on Overview is there when Modeling opens.
+
+  /** The `ProjectLock.remoteChanges` the sources include. */
+  private applied = $state(0);
+  /** Whether the version the sources came with was compared with the first
+   * one the live state told: a save may have gone in between. */
+  private compared = $state(false);
+  /** The last read failed, so the sources are older than they should be. */
+  private stale = $state(false);
+  /** Counts reads, so an older one never replaces a newer one's result. */
+  private reads = 0;
+  private shown = 0;
+  /** The project being caught up with, if any. */
+  private catching: string | null = null;
+  private followers = new SvelteSet<ProjectFollower>();
+  private busy = $derived(
+    [...this.followers].some((follower) => follower.busy?.() ?? false),
+  );
+
+  constructor(
+    private readonly store: ProjectStore = projectStore,
+    private readonly lock: ProjectLock = projectLock,
+  ) {}
+
+  /** Has `follower` take part in reloads until the returned function runs. */
+  addFollower(follower: ProjectFollower): () => void {
+    this.followers.add(follower);
+    return () => {
+      this.followers.delete(follower);
+    };
+  }
+
+  /** Whether the live state knows of a change the sources do not include. */
+  private behind(): boolean {
+    const id = this.projectId;
+    if (id === null || !this.ready || id !== this.lock.projectId) return false;
+    // A past state does not change.
+    if (projectPin.pin !== null) return false;
+    if (this.stale || this.applied !== this.lock.remoteChanges) return true;
+    const version = this.lock.version;
+    if (this.compared || version === null) return false;
+    const read = this.store.version?.(id) ?? null;
+    return read !== null && read !== version;
+  }
+
+  /**
+   * Reads the project again when it changed elsewhere, and has the pages do
+   * the same. Runs until the sources include every change known; a read that
+   * fails is retried. Editors are read-only meanwhile, since what they hold
+   * is based on the old state. Call it from an effect: it reads what it
+   * depends on before it does anything.
+   */
+  async catchUp(): Promise<void> {
+    const id = this.projectId;
+    const behind = this.behind();
+    if (id === null || this.busy || this.catching === id) return;
+    if (!behind) {
+      if (this.ready && this.lock.version !== null) this.compared = true;
+      return;
+    }
+    this.catching = id;
+    try {
+      // Untracked: the caller's effect must not follow what the pages read.
+      await untrack(() =>
+        this.lock.whileRecovering(() => this.catchUpWith(id)),
+      );
+    } finally {
+      // Another project may have been opened, and have its own by now.
+      if (this.catching === id) this.catching = null;
+    }
+  }
+
+  private async catchUpWith(id: string): Promise<void> {
+    let delay = RELOAD_RETRY_MS;
+    const open = (): boolean => this.openedFor === id;
+    while (open() && this.behind() && !this.busy) {
+      const changes = this.lock.remoteChanges;
+      for (const follower of this.followers) follower.before?.();
+      this.store.invalidate();
+      if (await this.reload()) {
+        if (!open()) return;
+        this.applied = changes;
+        this.compared = true;
+        delay = RELOAD_RETRY_MS;
+        await Promise.all(
+          [...this.followers].map(async (follower) => {
+            await follower.after?.();
+          }),
+        );
+      } else {
+        const wait = delay;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        delay = Math.min(delay * 2, RELOAD_RETRY_MAX_MS);
+      }
+    }
+  }
+
   /** Binds to `id` and loads its sources; a no-op if already open. */
   async open(id: string | null): Promise<void> {
     if (id === this.openedFor) return;
@@ -130,34 +253,41 @@ export class ProjectModel {
       return;
     }
     this.ready = false;
-    const fs = openProjectFs(projectStore, id);
-    this.fs = fs;
-    try {
-      const loaded = await readProjectSources(fs);
-      // A newer `open` may have resolved while we read; ignore stale results.
-      if (this.projectId === id) {
-        this.persisted = loaded;
-        this.ready = true;
-      }
-    } catch {
-      if (this.projectId === id) {
-        this.persisted = [];
-        this.ready = true;
-      }
-    }
+    this.fs = openProjectFs(this.store, id);
+    this.persisted = [];
+    this.applied = this.lock.remoteChanges;
+    this.compared = false;
+    await this.reload();
+    if (this.openedFor === id) this.ready = true;
   }
 
-  /** Re-reads the persisted sources (after a mutation) — drafts are kept. */
-  async reload(): Promise<void> {
+  /**
+   * Re-reads the persisted sources (after a mutation); drafts are kept.
+   * Answers whether it could: when not, the sources stay as they are and are
+   * read again later (`catchUp`).
+   */
+  async reload(): Promise<boolean> {
     const id = this.projectId;
     const fs = this.fs;
-    if (id === null || fs === null) return;
+    if (id === null || fs === null) return true;
+    this.reads += 1;
+    const read = this.reads;
+    let loaded: Source[] | null = null;
     try {
-      const loaded = await readProjectSources(fs);
-      if (this.projectId === id) this.persisted = loaded;
-    } catch {
-      if (this.projectId === id) this.persisted = [];
+      loaded = await readProjectSources(fs);
+    } catch (error) {
+      console.warn(`ProjectModel: cannot read "${id}"`, error);
     }
+    // The project was switched, or a read that started later already answered.
+    if (this.fs !== fs || read < this.shown) return loaded !== null;
+    if (loaded === null) {
+      this.stale = true;
+      return false;
+    }
+    this.shown = read;
+    this.persisted = loaded;
+    this.stale = false;
+    return true;
   }
 
   /** Overlays an in-editor buffer over the persisted source with that name. */

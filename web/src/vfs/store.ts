@@ -96,6 +96,9 @@ export interface ProjectStore {
    * follower tab would keep rendering its stale snapshot forever.
    */
   invalidate(): void;
+  /** The server's version of `projectId` that reads answer from, or null
+   * when none is known. Only server stores have versions. */
+  version?(projectId: string): string | null;
   /**
    * Pins `projectId`'s reads to a past state (`revision=12` or
    * `baseline=pdr`, see ../history/history.ts), or back to the newest with

@@ -499,13 +499,13 @@ Unlock button frees the project at once with `POST .../release`. On the Modeling
 held elsewhere: node/annotation drags, resizes, port and connection
 gestures, mutating shortcuts, and mutating context-menu rows never start
 (the canvas shows `not-allowed`), while selection, panning, zooming, and
-detail-view jumps stay live as read-only navigation. Followers also reload without writing: each page
-tracks the changes this tab did not make and, when there is one (also while
-this tab holds the lock: another program may have changed the folder),
-silently re-reads (store cache invalidated first, pending debounced writes
-cancelled rather than flushed so they cannot clobber the remote edit) —
-skipped while a modal, canvas gesture, or auto-layout is in flight and
-done once that ends. A page never reloads its own saves. A project deleted
+detail-view jumps stay live as read-only navigation. Followers also reload without writing: the shared
+project model tracks the changes this tab did not make and, when there is one
+(also while this tab holds the lock: another program may have changed the
+folder), silently reads the project again, whichever page is open. Pending
+debounced writes are cancelled rather than flushed so they cannot clobber the
+remote edit, and editors are read-only until the read succeeds (it is retried).
+It waits while a modal, canvas gesture, or auto-layout is in flight. A page never reloads its own saves. A project deleted
 elsewhere, or taken away from the viewer, toasts and returns to the project
 list.
 

@@ -100,6 +100,10 @@ export class DeferredProjectStore implements ProjectStore {
     await (await this.store()).pin?.(projectId, query);
   }
 
+  version(projectId: string): string | null {
+    return this.target?.version?.(projectId) ?? null;
+  }
+
   /** Nothing is cached before the store exists, so there is nothing to drop. */
   invalidate(): void {
     this.target?.invalidate();

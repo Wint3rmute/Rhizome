@@ -35,7 +35,6 @@
   import {
     handleLockLost,
     projectLock,
-    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { createDebounced } from "../../../../../debounce";
@@ -327,7 +326,12 @@
   async function handleModelingLockLost(): Promise<void> {
     scheduleLayoutWrite.cancel();
     resetUndoHistory();
-    await handleLockLost(() => reloadFromServer({ keepGesture: false }));
+    await handleLockLost(async () => {
+      projectStore.invalidate();
+      await projectModel.reload();
+      scheduleLayoutWrite.cancel();
+      await reloadView({ keepGesture: false });
+    });
   }
 
   // Reports a failed write: lock refusals go through the lock-loss path
@@ -4938,31 +4942,21 @@
     return () => clearTimeout(timeout);
   });
 
-  // ── Follower auto-reload on remote version change ─────────────────────────
+  // ── Reload after a remote change or a refused write ───────────────────────
   //
-  // Another tab wrote and the poll saw a new version while this tab holds no
-  // lock: invalidate the store cache first (or every re-read hits the stale
-  // snapshot), reload the model and the view list, then re-read the open
-  // view's layout through the same apply path as the load effect. Silent —
-  // no toast; the badge already names the holder. At most one debounce
-  // window of layout writes is lost: the queued write is cancelled, never
-  // flushed, since it was composed against the old revision.
-  let appliedChanges: number | null = $state(null);
-  let lastFollowerProjectId: string | null | undefined = undefined;
-
+  // The model is fresh; the view list and the open view's layout are read
+  // again through the same apply path as the load effect. Silent: the badge
+  // already names the holder. At most one debounce window of layout writes is
+  // lost: the queued write is cancelled, never flushed, since it was composed
+  // against the old revision.
   //
-  // Also run after a refused write, then without `keepGesture`: what the
-  // canvas holds was drawn on the state the server refused.
-  async function reloadFromServer({
+  // After a refused write without `keepGesture`: what the canvas holds was
+  // drawn on the state the server refused.
+  async function reloadView({
     keepGesture = true,
   }: { keepGesture?: boolean } = {}): Promise<void> {
     const idAtStart = projectId;
     const pathAtStart = fullDiagramPath;
-    // Drop the queued layout write: it belongs to the old revision.
-    scheduleLayoutWrite.cancel();
-    projectStore.invalidate();
-    await projectModel.reload();
-    if (projectId !== idAtStart) return;
     await refreshDiagramEntries();
     if (projectId !== idAtStart) return;
     // The open view may have been deleted remotely: fall back through the
@@ -5002,25 +4996,21 @@
     resetDiagramHistory();
   }
 
-  $effect(() => {
-    const id = projectId ?? null;
-    if (id !== lastFollowerProjectId) {
-      lastFollowerProjectId = id;
-      appliedChanges = null;
-    }
-    const current = projectLock.remoteChanges;
-    const busy =
-      createModal.open ||
-      newViewModal.open ||
-      newConnectionRequest !== null ||
-      deleteConnectionRequest !== null ||
-      interaction.type !== "idle" ||
-      autoLayoutRunning;
-    const step = followRemote(appliedChanges, current, busy);
-    if (step === "wait") return;
-    appliedChanges = current;
-    if (step === "reload") void reloadFromServer();
-  });
+  $effect(() =>
+    projectModel.addFollower({
+      busy: () =>
+        createModal.open ||
+        newViewModal.open ||
+        newConnectionRequest !== null ||
+        deleteConnectionRequest !== null ||
+        interaction.type !== "idle" ||
+        autoLayoutRunning,
+      before: () => {
+        scheduleLayoutWrite.cancel();
+      },
+      after: () => reloadView(),
+    }),
+  );
 </script>
 
 <svelte:window onkeydown={onDiagramKeyDown} onpagehide={flushLayoutWrite} />

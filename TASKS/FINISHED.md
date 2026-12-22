@@ -19,6 +19,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 8: one place that follows changes
+
+Each page followed changes made elsewhere itself, so a change heard on Overview, or while moving between pages, was missing on the next one. A reload that failed emptied the model until someone saved again.
+
+- **Shared model:** `ProjectModel.catchUp` reads the project again for every page and counts a change as applied only after a read that worked. Failed reads are retried and the model shown stays.
+- **First load:** the version read over REST is compared with the first one the live connection tells, so a save in between is not missed.
+- **Pages:** Code, Inventory and Modeling only add what is theirs (`addFollower`): when not to reload, what to drop before and what to read after. Editors are read-only during the reload.
+- **Order:** an older read never replaces a newer one; a change during a reload causes one more.
+- **Tests:** `ProjectModel` tests for each case, and an e2e that changes the folder while moving through the pages.
+
+---
+
 ## Task — Live sync audit 7: undo after someone else's change
 
 Undo and redo write whole files back, so one step could wipe out what someone else changed in the same file since.

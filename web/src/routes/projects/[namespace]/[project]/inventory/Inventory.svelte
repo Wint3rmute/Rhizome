@@ -47,7 +47,6 @@
   import {
     handleLockLost,
     projectLock,
-    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -191,11 +190,6 @@
     );
   }
 
-  // The version this page has applied. Null seeds on mount and on project
-  // switch (never reloads); the follower effect advances it only when it
-  // actually reloads, so a busy skip retries on the next poll.
-  let appliedChanges: number | null = $state(null);
-  let lastFollowerProjectId: string | null | undefined = undefined;
   let model = $derived(projectModel.model);
   let raw = $derived(projectModel.raw);
   // Whether the model has been read (or found unreadable) — see `modelReady`
@@ -607,43 +601,22 @@
   // the modals are mutually exclusive, so the type enforces the invariant.
   let openCreator = $state<"entity" | "system" | "protocol" | null>(null);
 
-  // Follower reload: another tab wrote and the poll saw a new version.
-  // Invalidates the store cache first so the model and the doc re-read
-  // from the truth, then reloads both. Silent — the badge names the
-  // holder. The doc's pending debounced write is owned by DetailPane,
-  // which watches the version itself and drops to view mode; the parent
-  // cannot reach that debouncer, so it only re-reads the file.
-  async function reloadForFollower(): Promise<void> {
-    const idAtStart = projectId;
-    if (!idAtStart) return;
-    const labelAtStart = selectedDefinition?.label ?? null;
-    projectStore.invalidate();
-    await projectModel.reload();
-    if (projectId !== idAtStart) return;
-    if (labelAtStart === null) return;
-    if (selectedDefinition?.label !== labelAtStart) return;
-    const fs = openProjectFs(projectStore, idAtStart);
-    const fresh = await fs
-      .readFile(`docs/${labelAtStart}.md`)
-      .catch(() => null);
-    if (projectId !== idAtStart) return;
-    if (selectedDefinition?.label !== labelAtStart) return;
-    selectedDoc = { content: fresh, label: labelAtStart };
-  }
-
-  $effect(() => {
-    const id = projectId ?? null;
-    if (id !== lastFollowerProjectId) {
-      lastFollowerProjectId = id;
-      appliedChanges = null;
-    }
-    const current = projectLock.remoteChanges;
-    const busy = openCreator !== null || pendingRename !== null;
-    const step = followRemote(appliedChanges, current, busy);
-    if (step === "wait") return;
-    appliedChanges = current;
-    if (step === "reload") void reloadForFollower();
-  });
+  // Someone else changed the project: the open doc is read again. Its pending
+  // write is DetailPane's to drop.
+  $effect(() =>
+    projectModel.addFollower({
+      busy: () => openCreator !== null || pendingRename !== null,
+      async after() {
+        const id = projectId;
+        const label = selectedDefinition?.label ?? null;
+        if (!id || label === null) return;
+        const fs = openProjectFs(projectStore, id);
+        const fresh = await fs.readFile(`docs/${label}.md`).catch(() => null);
+        if (projectId !== id || selectedDefinition?.label !== label) return;
+        selectedDoc = { content: fresh, label };
+      },
+    }),
+  );
 
   // Parents the modal's inspector shows alongside the new definition's key.
   // Nothing is ever placed under them from here — the modal needs the list,

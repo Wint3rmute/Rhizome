@@ -183,9 +183,9 @@ export class ProjectLock {
   /** The project's content-hash version, or null when unknown. */
   version: string | null = $state(null);
   /**
-   * Counts the changes of the open project that this tab did not make. A
-   * page that shows the project reads it again when this moved since it last
-   * did (see `followRemote`), whoever holds the lock: in folder mode another
+   * Counts the changes of the open project that this tab did not make. The
+   * shared model reads the project again when this moved since it last did
+   * (`ProjectModel.catchUp`), whoever holds the lock: in folder mode another
    * program can change the files at any time.
    */
   remoteChanges = $state(0);
@@ -790,18 +790,15 @@ export class ProjectLock {
   }
 
   /**
-   * Runs `recover` with the editors read-only (see `recovering`). Answers
-   * whether it was the last one running, so one refusal that hits several
-   * queued writes is reported once.
+   * Runs `recover` with the editors read-only (see `recovering`).
    */
-  async whileRecovering(recover: () => Promise<unknown>): Promise<boolean> {
+  async whileRecovering(recover: () => Promise<unknown>): Promise<void> {
     this.recoveries += 1;
     try {
       await recover();
     } finally {
       this.recoveries -= 1;
     }
-    return this.recoveries === 0;
   }
 
   private savingOpenProject(): boolean {
@@ -879,24 +876,8 @@ export class ProjectLock {
  */
 export const projectLock = new ProjectLock();
 
-/**
- * What a page that shows the project does, given `projectLock.remoteChanges`
- * now and when it last read the project (`applied`, null before it did):
- * - `wait`: nothing yet (no change, or the page is `busy`; the page's effect
- *   runs again once it is not busy, since the count still differs);
- * - `adopt`: take the count as applied without reloading (the page has just
- *   read the project);
- * - `reload`: someone else changed the project; read it again.
- */
-export function followRemote(
-  applied: number | null,
-  current: number,
-  busy: boolean,
-): "wait" | "adopt" | "reload" {
-  if (current === applied) return "wait";
-  if (applied === null) return "adopt";
-  return busy ? "wait" : "reload";
-}
+/** Refused writes being handled (see `handleLockLost`). */
+let lost = 0;
 
 /**
  * Handles a refused write: re-reads the lock state, reloads the caller, and
@@ -913,11 +894,17 @@ export function followRemote(
 export async function handleLockLost(
   reload: () => Promise<unknown>,
 ): Promise<void> {
-  const last = await projectLock.whileRecovering(async () => {
-    await projectLock.refresh();
-    await reload();
-  });
-  if (!last) return;
+  lost += 1;
+  try {
+    await projectLock.whileRecovering(async () => {
+      await projectLock.refresh();
+      await reload();
+    });
+  } finally {
+    lost -= 1;
+  }
+  // One message for writes refused together.
+  if (lost > 0) return;
   const holder = projectLock.lockedByYou ? null : projectLock.lockedBy;
   toastState.show(
     holder !== null

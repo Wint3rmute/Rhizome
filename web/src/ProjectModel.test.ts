@@ -1,8 +1,11 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { ProjectModel } from "./ProjectModel.svelte";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ProjectLock } from "./collab/projectLock.svelte";
+import { ProjectModel, RELOAD_RETRY_MS } from "./ProjectModel.svelte";
 import { createProjectWithFiles, projectStore } from "./ProjectState.svelte";
 import { initWasmForTests } from "./testing/wasmInit";
+import { makeFakeFolderServer } from "./testing/fakeFolderServer";
 import { openProjectFs } from "./vfs/fs";
+import { ServerProjectStore } from "./vfs/serverStore";
 
 beforeAll(initWasmForTests);
 
@@ -137,5 +140,149 @@ describe("ProjectModel flows", () => {
     expect(model.flows).toEqual([]);
     expect(model.errors).toEqual([]);
     expect(model.model).toBeDefined();
+  });
+});
+
+describe("ProjectModel following changes made elsewhere", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const ID = "local/drone";
+  const named = (name: string) => `system "${name}" {}\n`;
+
+  /** A model opened on `one`, and how others change the project. */
+  async function opened() {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": named("one") });
+    /** Requests held back until `release` runs them, newest last. */
+    const held: (() => void)[] = [];
+    const net = { hold: false, down: false };
+    const store = new ServerProjectStore("http://rhizome-server", {
+      fetch: async (input, init) => {
+        if (net.down) throw new TypeError("offline");
+        const answer = await server.fetch(input, init);
+        if (net.hold) await new Promise<void>((resolve) => held.push(resolve));
+        return answer;
+      },
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+    });
+    const lock = new ProjectLock();
+    lock.projectId = ID;
+    const model = new ProjectModel(store, lock);
+    await model.open(ID);
+    lock.version = store.version(ID);
+    await model.catchUp();
+    const change = (name: string): void => {
+      server.seed("drone", { "main.hcl": named(name) });
+      lock.remoteChanges += 1;
+    };
+    const system = () => model.systems[0]?.label;
+    return { server, held, net, store, lock, model, change, system };
+  }
+
+  it("reads the project again once per change, for every page", async () => {
+    const { server, model, lock, change, system } = await opened();
+    expect(system()).toBe("one");
+    const before = server.calls.length;
+    await model.catchUp();
+    expect(server.calls).toHaveLength(before);
+
+    const steps: string[] = [];
+    model.addFollower({
+      before: () => steps.push(`before ${String(lock.readonly)}`),
+      after: () => {
+        steps.push(`after ${String(system())}`);
+      },
+    });
+    change("two");
+    await Promise.all([model.catchUp(), model.catchUp()]);
+    expect(system()).toBe("two");
+    expect(steps).toEqual(["before true", "after two"]);
+    expect(lock.readonly).toBe(false);
+    // A page opened now has nothing to catch up with.
+    const after = server.calls.length;
+    await model.catchUp();
+    expect(server.calls).toHaveLength(after);
+  });
+
+  it("notices a save between its first read and the first live state", async () => {
+    const { server, store, lock } = await opened();
+    server.seed("drone", { "main.hcl": named("two") });
+    const other = new ProjectModel(store, lock);
+    await other.open(ID); // from what the store read before
+    expect(other.systems[0]?.label).toBe("one");
+    lock.version = "another version";
+    await other.catchUp();
+    expect(other.systems[0]?.label).toBe("two");
+  });
+
+  it("waits while a page is busy", async () => {
+    const { model, change, system } = await opened();
+    let busy = true;
+    const leave = model.addFollower({ busy: () => busy });
+    change("two");
+    await model.catchUp();
+    expect(system()).toBe("one");
+    busy = false;
+    leave();
+    await model.catchUp();
+    expect(system()).toBe("two");
+  });
+
+  it("goes on when the project changes during the reload", async () => {
+    const { model, change, system, held, net } = await opened();
+    net.hold = true;
+    change("two");
+    const done = model.catchUp();
+    await vi.waitFor(() => {
+      expect(held).toHaveLength(1);
+    });
+    change("three");
+    net.hold = false;
+    held[0]?.();
+    await done;
+    expect(system()).toBe("three");
+  });
+
+  it("keeps the newest of two reloads that answer in reverse", async () => {
+    const { server, store, model, system, held, net } = await opened();
+    net.hold = true;
+    server.seed("drone", { "main.hcl": named("two") });
+    store.invalidate();
+    const older = model.reload();
+    await vi.waitFor(() => {
+      expect(held).toHaveLength(1);
+    });
+    server.seed("drone", { "main.hcl": named("three") });
+    store.invalidate();
+    const newer = model.reload();
+    await vi.waitFor(() => {
+      expect(held).toHaveLength(2);
+    });
+    held[1]?.();
+    await newer;
+    expect(system()).toBe("three");
+    held[0]?.();
+    await older;
+    expect(system()).toBe("three");
+  });
+
+  it("keeps the model through a failed reload and tries again", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { model, lock, change, system, net } = await opened();
+    net.down = true;
+    change("two");
+    const done = model.catchUp();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(system()).toBe("one");
+    expect(lock.readonly).toBe(true);
+    net.down = false;
+    // No further save has to happen for it to recover.
+    await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
+    await done;
+    expect(system()).toBe("two");
+    expect(lock.readonly).toBe(false);
   });
 });

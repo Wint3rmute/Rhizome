@@ -97,6 +97,35 @@ test("an edit made outside the app reaches an open tab at once", async ({
   await expect(code).not.toContainText("mine");
 });
 
+test("a change heard on one page is there on the next one", async ({
+  page,
+  dataDir,
+}) => {
+  const main = join(dataDir, "drone", "main.hcl");
+  const model = (label: string) =>
+    `component "${label}" {}\nsystem "home" {\n  instance "${label}" { source = "${label}" }\n}\n`;
+  await mkdir(join(dataDir, "drone", "views"), { recursive: true });
+  await writeFile(
+    join(dataDir, "drone", "views", "main.hcl"),
+    'view "main" {\n  system = "home"\n}\n',
+  );
+  await writeFile(main, model("mine"));
+  await page.goto("/projects/local/drone/overview");
+  await expect(
+    page.getByRole("button", { name: /^Connection: Live/ }),
+  ).toBeVisible();
+  for (const [link, label] of [
+    ["Inventory", "first"],
+    ["Code", "second"],
+    ["Modeling", "third"],
+  ] as const) {
+    // Navigate right after the change, not once this page shows it.
+    await writeFile(main, model(label));
+    await page.getByRole("link", { name: link, exact: true }).first().click();
+    await expect(page.getByText(label).first()).toBeAttached();
+  }
+});
+
 test("typing on top of a refused save does not overwrite the other edit", async ({
   page,
   dataDir,

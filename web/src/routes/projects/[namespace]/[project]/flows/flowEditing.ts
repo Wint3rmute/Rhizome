@@ -17,7 +17,7 @@ import { isTypingTarget } from "../../../../../shortcuts/registry";
 export interface FlowProject {
   /** The open project's files; `null` while none is open. */
   fs: ProjectFs | null;
-  reload(): Promise<void>;
+  reload(): Promise<unknown>;
 }
 
 /** Which step the editor shows before and after an edit, so undo and redo

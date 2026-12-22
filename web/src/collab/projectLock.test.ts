@@ -3,7 +3,6 @@
 // network.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  followRemote,
   LIVE_HIDDEN_CLOSE_MS,
   LIVE_CONNECT_TIMEOUT_MS,
   LIVE_IDLE_CLOSE_MS,
@@ -921,30 +920,20 @@ describe("ProjectLock", () => {
     expect(lock.readonly).toBe(false);
     let reloaded = (): void => undefined;
     const reload = new Promise<void>((resolve) => (reloaded = resolve));
-    // Two queued writes refused together: only the last one to recover
-    // reports it.
+    // Two at once: read-only until both are done.
     const first = lock.whileRecovering(() => Promise.resolve());
     const second = lock.whileRecovering(() => reload);
     expect(lock.readonly).toBe(true);
-    expect(await first).toBe(false);
+    await first;
     expect(lock.readonly).toBe(true);
     reloaded();
-    expect(await second).toBe(true);
+    await second;
     expect(lock.readonly).toBe(false);
     // A reload that fails must not leave the editors stuck.
     await expect(
       lock.whileRecovering(() => Promise.reject(new Error("offline"))),
     ).rejects.toThrow("offline");
     expect(lock.readonly).toBe(false);
-  });
-
-  it("decides follower reloads from what changed and busyness", () => {
-    expect(followRemote(1, 1, false)).toBe("wait");
-    // The page has just read the project: there is nothing to reload.
-    expect(followRemote(null, 2, true)).toBe("adopt");
-    // A busy page waits; its effect runs again once it is not busy.
-    expect(followRemote(1, 2, true)).toBe("wait");
-    expect(followRemote(1, 2, false)).toBe("reload");
   });
 
   it("sends no heartbeats while holding: the socket keeps the lease", async () => {
