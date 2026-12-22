@@ -451,8 +451,13 @@ new-project dialog; browser-only and folder mode keep every project in `local`
 (`/projects/local/drone/modeling`). Ids saved before namespaces existed are
 read as `local/<slug>`.
 
-At start-up the app asks `GET /api/instance` which mode it runs in. No answer
-(a static build, the Vite dev server, Storybook) means browser-only mode.
+Whether there is a server is fixed when the app is built, by
+`VITE_RHIZOME_BACKEND` (`web/src/backend.ts`). A `none` build (Storybook, the
+Vite dev server on its own) is browser-only and never asks for one. A `server`
+build, the one `rhizome web` serves, asks `GET /api/instance` at start-up which
+mode the server runs in. While the server does not answer (within 10 seconds),
+the app shows only that it can't reach it, and keeps trying; it never falls
+back to browser-only mode.
 
 - **Browser-only**: one JSON document in `localStorage` under
   `rhizome:vfs:v1`.

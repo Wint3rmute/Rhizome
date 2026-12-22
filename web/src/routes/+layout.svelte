@@ -10,8 +10,10 @@
   import ApplicationPalette from "../commands/ApplicationPalette.svelte";
   import ToastContainer from "../components/ToastContainer.svelte";
   import DialogHost from "../components/DialogHost.svelte";
+  import ServerUnreachable from "../components/ServerUnreachable.svelte";
+  import type { LayoutProps } from "./$types";
 
-  let { children } = $props();
+  let { data, children }: LayoutProps = $props();
   const desktop = new MediaQuery("(min-width: 64rem)");
   // Override the default until we cross a project boundary or resize.
   // Switching between tabs in the same project preserves the user's choice.
@@ -30,44 +32,48 @@
 
 <svelte:window onkeydown={dismissDrawer} />
 
-<div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">
-  <Navbar {sidebarOpen} toggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
-  <WelcomeBanner />
-  <div
-    class="drawer flex-1 min-h-0 grid-rows-1"
-    class:drawer-open={desktop.current && sidebarOpen}
-  >
-    <input
-      type="checkbox"
-      class="drawer-toggle"
-      hidden
-      checked={!desktop.current && sidebarOpen}
-    />
+{#if data.serverReachable}
+  <div class="h-screen w-screen flex flex-col bg-base-100 text-base-content">
+    <Navbar {sidebarOpen} toggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
+    <WelcomeBanner />
     <div
-      class="drawer-side h-full max-lg:absolute transition-none *:transition-none"
-      inert={!sidebarOpen}
+      class="drawer flex-1 min-h-0 grid-rows-1"
+      class:drawer-open={desktop.current && sidebarOpen}
     >
-      {#if !desktop.current}
-        <button
-          type="button"
-          class="drawer-overlay"
-          aria-label="Dismiss sidebar"
-          title="Dismiss sidebar"
-          onclick={() => (sidebarOpen = false)}
-        ></button>
-      {/if}
-      <ApplicationSidebar />
+      <input
+        type="checkbox"
+        class="drawer-toggle"
+        hidden
+        checked={!desktop.current && sidebarOpen}
+      />
+      <div
+        class="drawer-side h-full max-lg:absolute transition-none *:transition-none"
+        inert={!sidebarOpen}
+      >
+        {#if !desktop.current}
+          <button
+            type="button"
+            class="drawer-overlay"
+            aria-label="Dismiss sidebar"
+            title="Dismiss sidebar"
+            onclick={() => (sidebarOpen = false)}
+          ></button>
+        {/if}
+        <ApplicationSidebar />
+      </div>
+      <div
+        class="drawer-content flex flex-col min-h-0"
+        inert={!desktop.current && sidebarOpen}
+      >
+        {@render children()}
+      </div>
     </div>
-    <div
-      class="drawer-content flex flex-col min-h-0"
-      inert={!desktop.current && sidebarOpen}
-    >
-      {@render children()}
-    </div>
+    {#if !getCurrentProject()}
+      <ApplicationPalette />
+    {/if}
+    <ToastContainer />
+    <DialogHost />
   </div>
-  {#if !getCurrentProject()}
-    <ApplicationPalette />
-  {/if}
-  <ToastContainer />
-  <DialogHost />
-</div>
+{:else}
+  <ServerUnreachable />
+{/if}

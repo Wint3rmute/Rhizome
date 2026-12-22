@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LoadFailed from "../../../../components/LoadFailed.svelte";
   import EmptyState from "../../../../components/EmptyState.svelte";
   import { builtin } from "../../../../iconHelper";
   import { goto } from "$app/navigation";
@@ -47,6 +48,8 @@
   // needs only metadata and the pages need the model.
   let loadedId: string | null = null;
   let loading = $state(true);
+  // The project could not be looked up: the server did not answer.
+  let failed = $state(false);
 
   // Leaving all project routes unmounts this layout: drop the active
   // project so nothing (navbar links, tour flow) keeps acting on it.
@@ -110,7 +113,14 @@
 
   /** Loads the project's metadata, or goes where it lives now. */
   async function openProject(id: string): Promise<void> {
-    await setCurrentProject(id);
+    failed = false;
+    try {
+      await setCurrentProject(id);
+    } catch (error) {
+      console.warn(`Could not look up "${id}"`, error);
+      if (loadedId === id) failed = true;
+      return;
+    }
     // An old address (the project was renamed or moved since): follow it
     // to the same page of the project's new one.
     if (getCurrentProject() === null && hasAccounts() && !shared) {
@@ -214,7 +224,12 @@
   <title>{tabTitle}</title>
 </svelte:head>
 
-{#if loading || appliedPin !== pinKey}
+{#if failed}
+  <LoadFailed
+    what="this project"
+    retry={() => void openProject(data.projectId)}
+  />
+{:else if loading || appliedPin !== pinKey}
   <div class="flex-1 flex items-center justify-center text-base-content/60">
     Loading project…
   </div>

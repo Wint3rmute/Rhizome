@@ -156,7 +156,8 @@ The server exposes the routes below. The project routes that take a body
   `database` or `folder`. In database mode `features` is `["accounts"]`,
   plus `"embedLinks"` while an admin leaves embed links on, and
   `loginProviders` is `["guest"]`; folder mode has neither. The web app reads
-  it at start-up and treats no answer as browser-only mode.
+  it at start-up and shows that the server is unreachable while it gets no
+  answer.
 - `GET /api/me` — `{ user, displayName }`. `user` is the signed-in account,
   `{ handle, displayName, isAdmin, isGuest, deactivated, createdAt }`, or
   `null` (always in folder mode); `displayName` is the last name the session

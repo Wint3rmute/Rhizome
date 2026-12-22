@@ -18,10 +18,17 @@ export class DeferredProjectStore implements ProjectStore {
   /** The real store, built by the first call that needs it. */
   private store(): Promise<ProjectStore> {
     if (this.target !== null) return Promise.resolve(this.target);
-    this.pending ??= this.build().then((store) => {
-      this.target = store;
-      return store;
-    });
+    this.pending ??= this.build().then(
+      (store) => {
+        this.target = store;
+        return store;
+      },
+      (error: unknown) => {
+        // Not kept: the next call tries again.
+        this.pending = null;
+        throw error;
+      },
+    );
     return this.pending;
   }
 

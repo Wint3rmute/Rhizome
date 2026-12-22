@@ -2,6 +2,7 @@
   import { dialogState } from "../DialogState.svelte";
   import PageShell from "./PageShell.svelte";
   import EmptyState from "./EmptyState.svelte";
+  import LoadFailed from "./LoadFailed.svelte";
   import { builtin } from "../iconHelper";
 
   const folderIcon = builtin("folder-open");
@@ -73,6 +74,8 @@
 
   let localProjects = $state<Project[]>([]);
   let localLoading = $state(true);
+  // The list could not be read, and there is none from before to show.
+  let failed = $state(false);
   let showExampleModal = $state(false);
   let importInput = $state<HTMLInputElement | undefined>(undefined);
 
@@ -90,6 +93,17 @@
       groupHandles ?? localGroups,
     ),
   );
+
+  /** Loads the list, or shows that the server did not answer. */
+  async function load() {
+    failed = false;
+    try {
+      await refresh();
+    } catch (error) {
+      console.warn("Could not read the project list", error);
+      failed = localLoading;
+    }
+  }
 
   async function refresh() {
     // Others create, move and delete projects too.
@@ -117,7 +131,7 @@
     }
     // The restored project is back in the list: drop the cached one.
     projectStore.invalidate();
-    await refresh();
+    await load();
   }
 
   async function restoreProject(project: TrashedProject) {
@@ -148,11 +162,13 @@
     // Skip the store read entirely when the caller supplied explicit
     // `projects` (Storybook): the effect stays subscribed to the prop so
     // switching between controlled/uncontrolled stays consistent.
-    if (projects === null) void refresh();
+    if (projects === null) void load();
   });
 </script>
 
-{#if effectiveLoading}
+{#if failed}
+  <LoadFailed what="your projects" retry={() => void load()} />
+{:else if effectiveLoading}
   <PageShell>
     <p class="text-base-content/60">Loading…</p>
   </PageShell>

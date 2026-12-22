@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { sentrySvelteKit } from "@sentry/sveltekit/vite";
 import { enhancedImages } from "@sveltejs/enhanced-img";
@@ -41,8 +41,24 @@ export default defineConfig(({ mode }) => {
           adapter: "other",
         };
 
+  // No default for something that gets shipped: a server's build taken for a
+  // browser-only one would quietly keep projects in the browser. A plugin, as
+  // `svelte-kit sync` reads this config too without building anything.
+  const requireBackend: Plugin = {
+    name: "rhizome:require-backend",
+    apply: "build",
+    buildStart() {
+      const backend = env.VITE_RHIZOME_BACKEND;
+      if (backend !== "server" && backend !== "none")
+        this.error(
+          'Set VITE_RHIZOME_BACKEND to "server" (served by a rhizome server) or "none" (browser-only), see src/backend.ts',
+        );
+    },
+  };
+
   return {
     plugins: [
+      requireBackend,
       // Before `sveltekit()`, as the Sentry docs require.
       sentrySvelteKit(sentry),
       tailwindcss(),
