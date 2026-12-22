@@ -500,7 +500,8 @@ held elsewhere: node/annotation drags, resizes, port and connection
 gestures, mutating shortcuts, and mutating context-menu rows never start
 (the canvas shows `not-allowed`), while selection, panning, zooming, and
 detail-view jumps stay live as read-only navigation. Followers also reload without writing: each page
-tracks the project's version and, when someone else's save moves it,
+tracks the changes this tab did not make and, when there is one (also while
+this tab holds the lock: another program may have changed the folder),
 silently re-reads (store cache invalidated first, pending debounced writes
 cancelled rather than flushed so they cannot clobber the remote edit) —
 skipped while a modal, canvas gesture, or auto-layout is in flight and

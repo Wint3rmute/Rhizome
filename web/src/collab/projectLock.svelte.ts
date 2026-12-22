@@ -164,6 +164,15 @@ export interface RemoteSaveNotice {
   paths?: string[];
 }
 
+/** The project's head moved, as a message told it. */
+interface HeadChange {
+  version: string;
+  /** Whether the server recognised this tab as the one that saved. */
+  yours: boolean;
+  /** The save, when the message was about one. */
+  save?: RemoteSaveNotice;
+}
+
 export class ProjectLock {
   /** The open project, or null when no project layout is mounted. */
   projectId: string | null = $state(null);
@@ -174,10 +183,12 @@ export class ProjectLock {
   /** The project's content-hash version, or null when unknown. */
   version: string | null = $state(null);
   /**
-   * Whether `version` came from this tab's own save, so a follower never
-   * reloads what it wrote itself, also once it let the lock go.
+   * Counts the changes of the open project that this tab did not make. A
+   * page that shows the project reads it again when this moved since it last
+   * did (see `followRemote`), whoever holds the lock: in folder mode another
+   * program can change the files at any time.
    */
-  versionMine = $state(false);
+  remoteChanges = $state(0);
   /** Who holds the project (their display name), or null when it is free. */
   lockedBy: string | null = $state(null);
   /** Whether the holder is this tab, as the server reports it. */
@@ -275,8 +286,21 @@ export class ProjectLock {
   private waiting: (() => void)[] = [];
   /** This tab's saves in flight, by project (not reactive: nothing shows it). */
   private saving: Record<string, number> = {};
-  /** The version this tab's last save of the open project made. */
+  /**
+   * The version this tab's last save of the open project made, until someone
+   * else changes the project. A version is a hash of the files in folder
+   * mode, so one that comes back later may be someone else's undo.
+   */
   private ownVersion: string | null = null;
+  /**
+   * What happened to the project while a save of ours was on its way. The
+   * server's folder watch can see our save before the server announces it as
+   * ours, and a socket without a session never hears that it is, so whose
+   * change it was is only clear once the save is answered.
+   */
+  private undecided: HeadChange[] = [];
+  /** The versions our saves made since `undecided` was last empty. */
+  private answered: string[] = [];
   /**
    * Told of every save of the open project made elsewhere, before the
    * version changes (which reloads the pages): the server store uses it
@@ -400,8 +424,9 @@ export class ProjectLock {
 
   private clearState(): void {
     this.version = null;
-    this.versionMine = false;
     this.ownVersion = null;
+    this.undecided = [];
+    this.answered = [];
     this.ownMove = null;
     this.lockedBy = null;
     this.lockedByYou = false;
@@ -637,25 +662,18 @@ export class ProjectLock {
         return;
       case "saved":
         if (typeof message.version === "string") {
-          // A save while one of ours is in flight is ours: the lock keeps
-          // anyone else out, and a refused save of ours reloads anyway.
-          const mine =
-            message.yours === true ||
-            this.savingOpenProject() ||
-            message.version === this.ownVersion;
-          // Before the version changes: that is what reloads the pages.
-          if (!mine) {
-            const paths = Array.isArray(message.paths)
-              ? message.paths.filter((p) => typeof p === "string")
-              : undefined;
-            this.onRemoteSave?.(this.projectId, {
+          const paths = Array.isArray(message.paths)
+            ? message.paths.filter((p) => typeof p === "string")
+            : undefined;
+          this.moveHead({
+            version: message.version,
+            yours: message.yours === true,
+            save: {
               version: message.version,
               ...(typeof message.previous === "string" &&
                 paths !== undefined && { previous: message.previous, paths }),
-            });
-          }
-          this.version = message.version;
-          this.versionMine = mine;
+            },
+          });
         }
         return;
       case "lock":
@@ -685,14 +703,43 @@ export class ProjectLock {
   }
 
   private applyState(state: LiveMessage): void {
-    if (typeof state.version === "string" && state.version !== this.version) {
-      this.version = state.version;
-      this.versionMine = state.version === this.ownVersion;
-    }
+    if (typeof state.version === "string")
+      this.moveHead({ version: state.version, yours: false });
     this.applyLock(state);
     this.role = typeof state.role === "string" ? state.role : null;
     this.applyCursors(state);
     this.unavailable = false;
+  }
+
+  /** Applies a change of the project's head, or keeps it for `endSave`. */
+  private moveHead(change: HeadChange): void {
+    if (this.savingOpenProject()) this.undecided.push(change);
+    else this.applyHead(change);
+  }
+
+  private applyHead({ version, yours, save }: HeadChange): void {
+    if (this.projectId === null || version === this.version) return;
+    const mine =
+      yours || version === this.ownVersion || this.answered.includes(version);
+    const first = this.version === null;
+    if (mine) {
+      this.ownVersion = version;
+    } else if (!first) {
+      this.ownVersion = null;
+      // Before the pages hear of it: that is what reloads them.
+      if (save !== undefined) this.onRemoteSave?.(this.projectId, save);
+      this.remoteChanges += 1;
+    }
+    this.version = version;
+  }
+
+  /**
+   * The project store calls this when it took in changes that others made to
+   * `projectId` before a save of this tab went out, which no message may tell
+   * of any more: the pages do not show them yet.
+   */
+  noteRemoteChange(projectId: string): void {
+    if (projectId === this.projectId) this.remoteChanges += 1;
   }
 
   private applyCursors(cursors: LiveMessage): void {
@@ -778,7 +825,8 @@ export class ProjectLock {
   /**
    * The project store calls this once a save of `projectId` is answered:
    * with the version it made, or null when it failed. The version is this
-   * tab's own, so followers never reload it. A socket opened before the
+   * tab's own, so followers never reload it, and what else happened to the
+   * project meanwhile was someone else's doing. A socket opened before the
    * tab had a session cannot tell this tab's lock from anyone else's, and
    * the save has just created one (also when it was refused): reconnecting
    * picks the cookie up.
@@ -788,7 +836,13 @@ export class ProjectLock {
     if (projectId !== this.projectId) return;
     if (version !== null) {
       this.ownVersion = version;
-      if (this.version === version) this.versionMine = true;
+      this.answered.push(version);
+    }
+    if (!this.savingOpenProject()) {
+      const { undecided } = this;
+      this.undecided = [];
+      for (const change of undecided) this.applyHead(change);
+      this.answered = [];
     }
     if (!this.socketSession && this.status === "open") {
       this.socketSession = true;
@@ -826,25 +880,22 @@ export class ProjectLock {
 export const projectLock = new ProjectLock();
 
 /**
- * What a follower does with the project's `current` version, given the one
- * it last `applied`:
- * - `wait`: nothing yet (no version, no change, or the page is `busy`; the
- *   follower's effect runs again once it is not busy, since the version
- *   still differs);
- * - `adopt`: take `current` as applied without reloading (the first version
- *   seen, or one the follower wrote itself: `mine`, because it holds the
- *   lock or the save was its own);
+ * What a page that shows the project does, given `projectLock.remoteChanges`
+ * now and when it last read the project (`applied`, null before it did):
+ * - `wait`: nothing yet (no change, or the page is `busy`; the page's effect
+ *   runs again once it is not busy, since the count still differs);
+ * - `adopt`: take the count as applied without reloading (the page has just
+ *   read the project);
  * - `reload`: someone else changed the project; read it again.
  */
-export function followVersion(
-  applied: string | null,
-  current: string | null,
-  opts: { mine: boolean; busy: boolean },
+export function followRemote(
+  applied: number | null,
+  current: number,
+  busy: boolean,
 ): "wait" | "adopt" | "reload" {
-  if (current === null || current === applied) return "wait";
-  if (applied === null || opts.mine) return "adopt";
-  if (opts.busy) return "wait";
-  return "reload";
+  if (current === applied) return "wait";
+  if (applied === null) return "adopt";
+  return busy ? "wait" : "reload";
 }
 
 /**

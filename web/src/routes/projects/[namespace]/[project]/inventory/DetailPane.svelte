@@ -24,7 +24,7 @@
   import { onDestroy } from "svelte";
   import {
     projectLock,
-    followVersion,
+    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import type { ComponentPatch, SystemPatch } from "../../../../../actionLog";
   import { createDebounced } from "../../../../../debounce";
@@ -197,23 +197,16 @@
   });
 
   // Follower reload for the doc editor: the parent re-reads the file, but
-  // only this pane can reach its own debouncer. On a remote version (never
-  // the holder's own writes) cancel the queued save — it was composed
+  // only this pane can reach its own debouncer. On a remote change (never
+  // this tab's own writes) cancel the queued save — it was composed
   // against the old revision — and drop to view mode so the fresh doc
   // shows. At most one debounce window of typing is lost, by directive.
-  let docAppliedVersion: string | null = $state(null);
+  let docAppliedChanges: number | null = $state(null);
   $effect(() => {
-    const current = projectLock.version;
-    if (current === null) {
-      docAppliedVersion = null;
-      return;
-    }
-    const step = followVersion(docAppliedVersion, current, {
-      mine: projectLock.holding || projectLock.versionMine,
-      busy: false,
-    });
+    const current = projectLock.remoteChanges;
+    const step = followRemote(docAppliedChanges, current, false);
     if (step === "wait") return;
-    docAppliedVersion = current;
+    docAppliedChanges = current;
     if (step === "adopt") return;
     dropDocEdit();
   });

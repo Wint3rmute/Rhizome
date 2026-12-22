@@ -19,6 +19,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 6: whose change it was
+
+A tab that held the lock took every new version for its own, so a file changed on disk by another program never showed, and the next save was refused. A version hash that came back later counted as its own too.
+
+- **Attribution:** a change is this tab's own when the server says so or when it is the version its last save made. The lock says nothing about it. Someone else's change ends the claim on an older version.
+- **While saving:** what arrives while a save is on its way waits for the answer (`ProjectLock.undecided`), then counts as own or not.
+- **Pages:** Code, Inventory, its documentation editor and Modeling follow one count of changes made elsewhere (`projectLock.remoteChanges`, `followRemote`). A save that first merged other people's edits counts as one.
+- **Server:** the folder watch no longer announces a version it read before a save that was announced meanwhile.
+- **Tests:** `projectLock` tests for each case, a hub test, and the e2e for outside edits also runs while the tab holds the project.
+
+---
+
 ## Task — Live sync audit 5: access that ends while a tab is open
 
 A live socket kept the account it was opened with. After signing out, a deactivation or leaving a group it went on delivering saves, comments and who is viewing.

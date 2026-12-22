@@ -342,15 +342,30 @@ impl Hub {
         })
     }
 
+    /// The version of `project` as last announced, if any was.
+    fn announced_version(&self, project: &ProjectAddress) -> Option<String> {
+        self.channels().get(project)?.version.clone()
+    }
+
     /// Records `version` as `project`'s and, when it moved, announces it as
-    /// a save nobody's tab made (`by` matches no holder).
-    fn folder_version(&self, project: &ProjectAddress, version: String) {
+    /// a save nobody's tab made (`by` matches no holder). Answers `false`,
+    /// doing nothing, when a save was announced since `before`: `version` was
+    /// read before or during it, and may be that save's own or older.
+    fn folder_version(
+        &self,
+        project: &ProjectAddress,
+        before: Option<&String>,
+        version: String,
+    ) -> bool {
         let mut channels = self.channels();
         let Some(channel) = channels.get_mut(project) else {
-            return;
+            return true;
         };
+        if channel.version.as_ref() != before {
+            return false;
+        }
         if channel.version.as_ref() == Some(&version) {
-            return;
+            return true;
         }
         channel.version = Some(version.clone());
         let sender = channel.sender.clone();
@@ -360,15 +375,30 @@ impl Hub {
             by: String::new(),
             change: None,
         });
+        true
     }
 
     /// Reads `project`'s version after its folder changed and announces a
     /// save when it moved, or a deletion when the folder is gone.
     async fn check_folder(&self, project: &ProjectAddress) {
-        match self.inner.store.project_version(project, None).await {
-            Ok(version) => self.folder_version(project, version),
-            Err(ProjectError::Unknown(_)) => self.publish(project, Notice::Deleted),
-            Err(err) => tracing::warn!(%project, %err, "cannot read a watched project's version"),
+        loop {
+            let before = self.announced_version(project);
+            match self.inner.store.project_version(project, None).await {
+                Ok(version) => {
+                    if self.folder_version(project, before.as_ref(), version) {
+                        return;
+                    }
+                    // A save went through meanwhile: read again.
+                }
+                Err(ProjectError::Unknown(_)) => {
+                    self.publish(project, Notice::Deleted);
+                    return;
+                }
+                Err(err) => {
+                    tracing::warn!(%project, %err, "cannot read a watched project's version");
+                    return;
+                }
+            }
         }
     }
 
@@ -729,6 +759,29 @@ mod tests {
         assert_eq!(next(&mut sub).await, saved);
         tokio::time::sleep(FOLDER_SETTLE * 3).await;
         assert!(sub.receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_version_read_before_a_save_was_announced_is_not_news() {
+        let (_tmp, _store, hub) = hub();
+        let mut sub = hub.subscribe(&drone());
+        let saved = |version: &str| Notice::Saved {
+            version: version.to_owned(),
+            by: "alice#tab".to_owned(),
+            change: None,
+        };
+        hub.publish(&drone(), saved("v1"));
+        let before = hub.announced_version(&drone());
+        hub.publish(&drone(), saved("v2"));
+
+        assert!(!hub.folder_version(&drone(), before.as_ref(), "v1".to_owned()));
+        assert_eq!(next(&mut sub).await, saved("v1"));
+        assert_eq!(next(&mut sub).await, saved("v2"));
+        assert!(sub.receiver.try_recv().is_err());
+        // Nothing happened in between: it is.
+        let before = hub.announced_version(&drone());
+        assert!(hub.folder_version(&drone(), before.as_ref(), "v3".to_owned()));
+        assert!(matches!(next(&mut sub).await, Notice::Saved { version, .. } if version == "v3"));
     }
 
     #[tokio::test]

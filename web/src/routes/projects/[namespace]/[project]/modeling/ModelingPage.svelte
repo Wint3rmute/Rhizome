@@ -35,7 +35,7 @@
   import {
     handleLockLost,
     projectLock,
-    followVersion,
+    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { createDebounced } from "../../../../../debounce";
@@ -4924,7 +4924,7 @@
   // no toast; the badge already names the holder. At most one debounce
   // window of layout writes is lost: the queued write is cancelled, never
   // flushed, since it was composed against the old revision.
-  let appliedVersion: string | null = $state(null);
+  let appliedChanges: number | null = $state(null);
   let lastFollowerProjectId: string | null | undefined = undefined;
 
   //
@@ -4982,9 +4982,9 @@
     const id = projectId ?? null;
     if (id !== lastFollowerProjectId) {
       lastFollowerProjectId = id;
-      appliedVersion = null;
+      appliedChanges = null;
     }
-    const current = projectLock.version;
+    const current = projectLock.remoteChanges;
     const busy =
       createModal.open ||
       newViewModal.open ||
@@ -4992,12 +4992,9 @@
       deleteConnectionRequest !== null ||
       interaction.type !== "idle" ||
       autoLayoutRunning;
-    const step = followVersion(appliedVersion, current, {
-      mine: projectLock.holding || projectLock.versionMine,
-      busy,
-    });
+    const step = followRemote(appliedChanges, current, busy);
     if (step === "wait") return;
-    appliedVersion = current;
+    appliedChanges = current;
     if (step === "reload") void reloadFromServer();
   });
 </script>

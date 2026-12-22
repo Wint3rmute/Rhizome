@@ -81,6 +81,20 @@ test("an edit made outside the app reaches an open tab at once", async ({
   // Another program (a text editor, git pull) changes the file.
   await writeFile(main, 'system "quad" {\n  full_name = "Octocopter"\n}\n');
   await expect(code).toContainText("Octocopter", AT_ONCE);
+
+  // Also while this tab holds the project; its own saves reload nothing.
+  await code.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("# mine");
+  await expect.poll(() => readFile(main, "utf8")).toContain("# mine");
+  await expect(
+    page.getByTestId("lock-badge").getByRole("button").first(),
+  ).not.toHaveAttribute("aria-label", "Not locked");
+  await page.keyboard.type(" too");
+  await expect.poll(() => readFile(main, "utf8")).toContain("# mine too");
+  await writeFile(main, 'system "quad" {\n  full_name = "Hexacopter"\n}\n');
+  await expect(code).toContainText("Hexacopter", AT_ONCE);
+  await expect(code).not.toContainText("mine");
 });
 
 test("typing on top of a refused save does not overwrite the other edit", async ({

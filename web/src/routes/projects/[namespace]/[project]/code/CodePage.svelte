@@ -15,7 +15,7 @@
   import {
     handleLockLost,
     projectLock,
-    followVersion,
+    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import { createDebounced } from "../../../../../debounce";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -78,7 +78,7 @@
   // The version this page has applied. Null seeds on mount and on project
   // switch (never reloads); the follower effect below advances it only
   // when it actually reloads, so a busy skip retries on the next poll.
-  let appliedVersion: string | null = $state(null);
+  let appliedChanges: number | null = $state(null);
 
   async function refreshEntries(): Promise<void> {
     entries = await fs.readdir(".", { recursive: true });
@@ -114,7 +114,7 @@
     selectedPath = null;
     // A new project starts unseen: without the reset the follower effect
     // below would read the old version against the new one.
-    appliedVersion = null;
+    appliedChanges = null;
     void refreshEntries().then(() => {
       selectedPath = firstHclPath();
     });
@@ -302,15 +302,12 @@
   }
 
   $effect(() => {
-    const current = projectLock.version;
+    const current = projectLock.remoteChanges;
     // The Code page has no non-blocking modals and no canvas gestures:
     // prompts/confirms block the thread, so nothing is ever busy here.
-    const step = followVersion(appliedVersion, current, {
-      mine: projectLock.holding || projectLock.versionMine,
-      busy: false,
-    });
+    const step = followRemote(appliedChanges, current, false);
     if (step === "wait") return;
-    appliedVersion = current;
+    appliedChanges = current;
     if (step === "reload") void reloadForFollower();
   });
 
