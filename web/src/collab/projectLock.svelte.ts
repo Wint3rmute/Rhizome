@@ -144,6 +144,17 @@ interface LiveMessage {
   to?: unknown;
   unread?: unknown;
   viewers?: unknown;
+  previous?: unknown;
+  paths?: unknown;
+}
+
+/** A save made elsewhere, as `onRemoteSave` hears of it. */
+export interface RemoteSaveNotice {
+  version: string;
+  /** The version it replaced, when it named its files. */
+  previous?: string;
+  /** The files it changed or deleted. */
+  paths?: string[];
 }
 
 export class ProjectLock {
@@ -243,6 +254,13 @@ export class ProjectLock {
   private saving: Record<string, number> = {};
   /** The version this tab's last save of the open project made. */
   private ownVersion: string | null = null;
+  /**
+   * Told of every save of the open project made elsewhere, before the
+   * version changes (which reloads the pages): the server store uses it
+   * to fetch only the files that save changed.
+   */
+  onRemoteSave: ((projectId: string, save: RemoteSaveNotice) => void) | null =
+    null;
   /** A project this tab is renaming or deleting itself, if any. */
   private ownMove: string | null = null;
   /** What this tab shows, as others see it (see `setView`). */
@@ -575,13 +593,25 @@ export class ProjectLock {
         return;
       case "saved":
         if (typeof message.version === "string") {
-          this.version = message.version;
           // A save while one of ours is in flight is ours: the lock keeps
           // anyone else out, and a refused save of ours reloads anyway.
-          this.versionMine =
+          const mine =
             message.yours === true ||
             this.savingOpenProject() ||
             message.version === this.ownVersion;
+          // Before the version changes: that is what reloads the pages.
+          if (!mine) {
+            const paths = Array.isArray(message.paths)
+              ? message.paths.filter((p) => typeof p === "string")
+              : undefined;
+            this.onRemoteSave?.(this.projectId, {
+              version: message.version,
+              ...(typeof message.previous === "string" &&
+                paths !== undefined && { previous: message.previous, paths }),
+            });
+          }
+          this.version = message.version;
+          this.versionMine = mine;
         }
         return;
       case "lock":

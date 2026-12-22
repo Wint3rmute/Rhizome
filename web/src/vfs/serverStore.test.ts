@@ -288,8 +288,11 @@ describe("ServerProjectStore", () => {
       fs.rename("views/a.hcl", "views/b.hcl"),
     );
     await fs.writeFile("main.hcl", "b");
-    const puts = server.calls.filter((call) => call.method === "PUT");
-    const hints = puts.map(
+    const saves = server.calls.filter(
+      (call) => call.method !== "GET" && call.url.endsWith("/files"),
+    );
+    expect(saves.map((save) => save.method)).toEqual(["PUT", "PATCH"]);
+    const hints = saves.map(
       (put) => (JSON.parse(put.body ?? "{}") as { hints?: unknown }).hints,
     );
     expect(hints).toEqual([
@@ -538,6 +541,154 @@ describe("ServerProjectStore", () => {
     expect(projects.map((p) => p.id)).toEqual(["local/drone"]);
     const nodes = await second.listNodes("local/drone");
     expect(nodes.map((n) => n.name)).toEqual(["main.hcl"]);
+  });
+
+  it("sends only the files that changed, and the whole tree when that is smaller", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", {
+      "main.hcl": "system {}",
+      views: null,
+      "views/a.hcl": "a",
+      "views/b.hcl": "b",
+    });
+    const store = tab(server);
+    const fs = openProjectFs(store, "local/drone");
+    await fs.writeFile("views/a.hcl", "a2");
+    await fs.rm("views/b.hcl");
+    // A new directory, or most files changing, is a whole-tree save.
+    await fs.writeFiles([
+      { path: "docs" },
+      { path: "docs/note.md", content: "hi" },
+    ]);
+    const saves = server.calls.filter((call) => call.method !== "GET");
+    expect(
+      saves.map((call) => [
+        call.method,
+        JSON.parse(call.body ?? "{}") as unknown,
+      ]),
+    ).toEqual([
+      ["PATCH", { base_revision: "v1", changes: { "views/a.hcl": "a2" } }],
+      ["PATCH", { base_revision: "v2", changes: { "views/b.hcl": null } }],
+      [
+        "PUT",
+        {
+          base_revision: "v3",
+          files: [
+            { path: "docs" },
+            { path: "docs/note.md", content: "hi" },
+            { path: "main.hcl", content: "system {}" },
+            { path: "views" },
+            { path: "views/a.hcl", content: "a2" },
+          ],
+        },
+      ],
+    ]);
+    expect(
+      [...(server.projects.get("drone")?.files.keys() ?? [])].sort(),
+    ).toEqual(["docs", "docs/note.md", "main.hcl", "views", "views/a.hcl"]);
+  });
+
+  it("saves the whole tree when the server refuses a patch", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "m", "a.md": "a", "b.md": "b" });
+    const fs = openProjectFs(tab(server), "local/drone");
+    expect(await fs.readFile("a.md")).toBe("a");
+    // Without `main.hcl` the server no longer lists the project, and only a
+    // whole-tree save may make it one again.
+    server.projects.get("drone")?.files.delete("main.hcl");
+    await fs.writeFile("a.md", "z");
+    expect(
+      server.calls
+        .filter((call) => call.method !== "GET")
+        .map((call) => call.method),
+    ).toEqual(["PATCH", "PUT"]);
+    expect(server.projects.get("drone")?.files.get("a.md")).toBe("z");
+  });
+
+  it("reloads only the files another tab's save named", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", {
+      "main.hcl": "system {}",
+      views: null,
+      "views/a.hcl": "a",
+      "views/b.hcl": "b",
+    });
+    const writer = tab(server, "tab-a");
+    const follower = tab(server, "tab-b");
+    const fs = openProjectFs(follower, "local/drone");
+    expect(await fs.readFile("views/a.hcl")).toBe("a");
+    const writing = openProjectFs(writer, "local/drone");
+    await writing.writeFile("views/a.hcl", "a2");
+    await writing.rm("views/b.hcl");
+
+    // Two saves, announced one after the other, before the reload.
+    follower.noteSaved("local/drone", {
+      version: "v2",
+      previous: "v1",
+      paths: ["views/a.hcl"],
+    });
+    follower.noteSaved("local/drone", {
+      version: "v3",
+      previous: "v2",
+      paths: ["views/b.hcl"],
+    });
+    server.calls.length = 0;
+    follower.invalidate();
+    expect(await fs.readFile("views/a.hcl")).toBe("a2");
+    expect(await fs.readFile("main.hcl")).toBe("system {}");
+    await expect(fs.readFile("views/b.hcl")).rejects.toThrow();
+    expect(sent(server)).toEqual([
+      `GET /api/projects/local/drone/files?paths=${encodeURIComponent("views/a.hcl\nviews/b.hcl")}`,
+    ]);
+    // The patched snapshot is the next save's base.
+    server.locks.clear();
+    await fs.writeFile("main.hcl", "system { }");
+    expect(server.projects.get("drone")?.version).toBe(4);
+  });
+
+  it("reloads the whole tree when a save it was not told about came between", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const follower = tab(server, "tab-b");
+    const fs = openProjectFs(follower, "local/drone");
+    expect(await fs.readFile("b.md")).toBe("b");
+    const writing = openProjectFs(tab(server, "tab-a"), "local/drone");
+    await writing.writeFile("b.md", "b2");
+    await writing.writeFile("c.md", "c2");
+    // Only the second save reached this tab.
+    follower.noteSaved("local/drone", {
+      version: "v3",
+      previous: "v2",
+      paths: ["c.md"],
+    });
+    server.calls.length = 0;
+    follower.invalidate();
+    expect(await fs.readFile("b.md")).toBe("b2");
+    expect(sent(server)).toEqual(["GET /api/projects/local/drone/files"]);
+
+    // A save that named no files (an edit on disk) reloads everything too.
+    await writing.writeFile("c.md", "c3");
+    follower.noteSaved("local/drone", { version: "v4" });
+    server.calls.length = 0;
+    follower.invalidate();
+    expect(await fs.readFile("c.md")).toBe("c3");
+    expect(sent(server)).toEqual(["GET /api/projects/local/drone/files"]);
+
+    // So does a fetch that finds the project moved on again.
+    await writing.writeFile("c.md", "c4");
+    follower.noteSaved("local/drone", {
+      version: "v5",
+      previous: "v4",
+      paths: ["c.md"],
+    });
+    await writing.writeFile("b.md", "b5");
+    server.calls.length = 0;
+    follower.invalidate();
+    expect(await fs.readFile("b.md")).toBe("b5");
+    expect(sent(server)).toEqual([
+      "GET /api/projects/local/drone/files?paths=c.md",
+      "GET /api/projects/local/drone/files",
+    ]);
   });
 
   it("sees another writer's changes only after invalidate", async () => {

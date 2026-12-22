@@ -128,6 +128,71 @@ pub struct ProjectSnapshot {
     pub files: Vec<ProjectFile>,
 }
 
+/// What [`Store::patch_project`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Patched {
+    /// The version the changes were applied to.
+    pub previous: String,
+    /// The project's version after them.
+    pub version: String,
+    /// The files changed or deleted, normalized and sorted.
+    pub paths: Vec<String>,
+}
+
+/// `files` (a stored tree) with `changes` applied, as a whole tree to save,
+/// and the paths changed.
+///
+/// # Errors
+///
+/// [`WriteProjectError::Malformed`] when a path is not a writable project
+/// path or names a directory.
+pub(crate) fn apply_changes(
+    files: Vec<ProjectFile>,
+    changes: Vec<(String, Option<String>)>,
+) -> Result<(Vec<ProjectFileJson>, Vec<String>), WriteProjectError> {
+    let mut tree: std::collections::BTreeMap<String, Option<String>> = files
+        .into_iter()
+        .map(|file| (file.path, file.content))
+        .collect();
+    let mut paths = Vec::with_capacity(changes.len());
+    for (raw, content) in changes {
+        let path = match storage::normalize_relative(&raw) {
+            Ok(path) if !path.is_empty() => path,
+            _ => {
+                return Err(WriteProjectError::Malformed(format!(
+                    "path `{raw}` is not a file inside the project"
+                )));
+            }
+        };
+        if matches!(tree.get(&path), Some(None)) {
+            return Err(WriteProjectError::Malformed(format!(
+                "`{path}` is a directory, not a file"
+            )));
+        }
+        match content {
+            Some(content) => {
+                let mut parent = path.as_str();
+                while let Some((dir, _)) = parent.rsplit_once('/') {
+                    tree.entry(dir.to_owned()).or_insert(None);
+                    parent = dir;
+                }
+                tree.insert(path.clone(), Some(content));
+            }
+            None => {
+                tree.remove(&path);
+            }
+        }
+        paths.push(path);
+    }
+    paths.sort();
+    paths.dedup();
+    let files = tree
+        .into_iter()
+        .map(|(path, content)| ProjectFileJson { path, content })
+        .collect();
+    Ok((files, paths))
+}
+
 /// The answer to taking or renewing a lock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockOutcome {
@@ -345,6 +410,41 @@ pub trait Store: Send + Sync + fmt::Debug {
     ) -> Result<String, WriteProjectError> {
         self.save_project(project, holder, base_version, files, serde_json::Map::new())
             .await
+    }
+
+    /// Changes only the files in `changes` (a path to its new content, or
+    /// `None` to delete it) and leaves the rest of the tree as it is:
+    /// [`Store::save_project`] with the stored tree and the changes applied,
+    /// so the lock, the version check, the revision and the audit trail are
+    /// those of a whole save. Directories a new file needs are added. With
+    /// no `base_version` the version read here is the base, so a write
+    /// that slipped in between is refused rather than overwritten. The
+    /// project must exist.
+    async fn patch_project(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        base_version: Option<String>,
+        changes: Vec<(String, Option<String>)>,
+        hints: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Patched, WriteProjectError> {
+        let snapshot = self
+            .read_project(project, holder.actor.as_ref())
+            .await
+            .map_err(|err| match err {
+                ProjectError::Unknown(name) => WriteProjectError::Unknown(name),
+                ProjectError::Io(err) => WriteProjectError::Io(err),
+            })?;
+        let (files, paths) = apply_changes(snapshot.files, changes)?;
+        let previous = base_version.unwrap_or(snapshot.version);
+        let version = self
+            .save_project(project, holder, Some(previous.clone()), files, hints)
+            .await?;
+        Ok(Patched {
+            previous,
+            version,
+            paths,
+        })
     }
 
     /// Renames the project to `name`, which also moves it to the address
@@ -1215,6 +1315,114 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn a_patch_changes_only_the_files_it_names() {
+        let (tmp, store) = store_with_drone();
+        let drone = ProjectAddress::local("drone");
+        std::fs::write(tmp.path().join("drone/views/a.hcl"), "a\n").unwrap();
+        std::fs::write(tmp.path().join("drone/views/b.hcl"), "b\n").unwrap();
+        let before = store.project_version(&drone, None).await.unwrap();
+
+        let patched = store
+            .patch_project(
+                &drone,
+                &who("alice"),
+                Some(before.clone()),
+                vec![
+                    ("views/a.hcl".to_owned(), Some("a2\n".to_owned())),
+                    ("./views/b.hcl".to_owned(), None),
+                    ("docs/new.md".to_owned(), Some("# New\n".to_owned())),
+                ],
+                serde_json::Map::new(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(patched.previous, before);
+        assert_eq!(
+            patched.version,
+            store.project_version(&drone, None).await.unwrap()
+        );
+        assert_ne!(patched.version, before);
+        assert_eq!(patched.paths, ["docs/new.md", "views/a.hcl", "views/b.hcl"]);
+        let dir = tmp.path().join("drone");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("main.hcl")).unwrap(),
+            "system \"q\" {}\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("views/a.hcl")).unwrap(),
+            "a2\n"
+        );
+        assert!(!dir.join("views/b.hcl").exists());
+        assert!(dir.join("views").is_dir());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("docs/new.md")).unwrap(),
+            "# New\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_patch_is_refused_like_a_save() {
+        let (_tmp, store) = store_with_drone();
+        let drone = ProjectAddress::local("drone");
+        let change = || vec![("main.hcl".to_owned(), Some("x\n".to_owned()))];
+
+        assert!(matches!(
+            store
+                .patch_project(
+                    &drone,
+                    &who("alice"),
+                    Some("old".to_owned()),
+                    change(),
+                    serde_json::Map::new()
+                )
+                .await,
+            Err(WriteProjectError::StaleVersion { .. })
+        ));
+        store.acquire_lock(&drone, &who("alice")).await.unwrap();
+        assert!(matches!(
+            store
+                .patch_project(&drone, &who("bob"), None, change(), serde_json::Map::new())
+                .await,
+            Err(WriteProjectError::Locked { .. })
+        ));
+        for (path, content) in [
+            ("views", Some("x")),
+            ("../escape.hcl", Some("x")),
+            (".git/config", None),
+            ("", None),
+        ] {
+            assert!(
+                matches!(
+                    store
+                        .patch_project(
+                            &drone,
+                            &who("alice"),
+                            None,
+                            vec![(path.to_owned(), content.map(str::to_owned))],
+                            serde_json::Map::new(),
+                        )
+                        .await,
+                    Err(WriteProjectError::Malformed(_))
+                ),
+                "{path:?}"
+            );
+        }
+        assert!(matches!(
+            store
+                .patch_project(
+                    &ProjectAddress::local("nowhere"),
+                    &who("alice"),
+                    None,
+                    change(),
+                    serde_json::Map::new()
+                )
+                .await,
+            Err(WriteProjectError::Unknown(_))
+        ));
     }
 
     #[tokio::test]

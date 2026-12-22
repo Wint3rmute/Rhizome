@@ -152,7 +152,9 @@ pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) 
         )
         .route(
             "/api/projects/{namespace}/{slug}/files",
-            get(read_project_files).put(write_project_files),
+            get(read_project_files)
+                .put(write_project_files)
+                .patch(patch_project_files),
         )
         .route("/api/live", get(crate::live_api::live))
         .merge(history_api::routes())
@@ -734,15 +736,25 @@ async fn in_trash(state: &AppState, address: &ProjectAddress, viewer: Option<&Ac
     }
 }
 
+/// The query of `GET …/files` naming some files only.
+#[derive(Debug, Default, serde::Deserialize)]
+struct FilesQuery {
+    /// The paths to answer, one per line; the whole tree when absent.
+    paths: Option<String>,
+}
+
 /// Handles `GET /api/projects/{namespace}/{slug}/files`: the project's whole
 /// tree with contents, in the shape `PUT` takes back (`path`, plus `content`
-/// for files), and the version a save names as its base. A renamed or moved
-/// project answers 308 to its new address.
+/// for files), and the version a save names as its base. `?paths=` (one
+/// path per line) answers only those entries of the head, leaving out the
+/// ones that do not exist: what a tab that knows which files a save changed
+/// fetches. A renamed or moved project answers 308 to its new address.
 async fn read_project_files(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
     caller: Option<Extension<Caller>>,
     Query(query): Query<history_api::StateQuery>,
+    Query(only): Query<FilesQuery>,
 ) -> Response {
     let address = address_of(path);
     let viewer = caller.and_then(|Extension(caller)| caller.actor());
@@ -754,7 +766,15 @@ async fn read_project_files(
         return history_api::past_files(&state, &address, viewer.as_ref(), &at).await;
     }
     match state.store.read_project(&address, viewer.as_ref()).await {
-        Ok(snapshot) => Json(snapshot_json(&snapshot)).into_response(),
+        Ok(mut snapshot) => {
+            if let Some(paths) = only.paths {
+                let wanted: std::collections::HashSet<&str> = paths.lines().collect();
+                snapshot
+                    .files
+                    .retain(|file| wanted.contains(file.path.as_str()));
+            }
+            Json(snapshot_json(&snapshot)).into_response()
+        }
         Err(err) => unreadable_response(&state, &address, viewer.as_ref(), "/files", &err).await,
     }
 }
@@ -871,9 +891,63 @@ async fn write_project_files(
             events::save_hints(request.hints),
         )
         .await;
+    saved_response(&state, &address, &caller, written)
+}
+
+/// Body of `PATCH /api/projects/{namespace}/{slug}/files`: only the files
+/// that changed.
+#[derive(Debug, serde::Deserialize)]
+struct PatchFilesRequest {
+    /// As in [`WriteFilesRequest`]; `None` checks against the version the
+    /// server reads before applying the changes.
+    base_revision: Option<String>,
+    /// Each changed file's new content, or `null` to delete it.
+    changes: std::collections::BTreeMap<String, Option<String>>,
+    /// As in [`WriteFilesRequest`].
+    #[serde(default)]
+    hints: Option<Value>,
+}
+
+/// Handles `PATCH /api/projects/{namespace}/{slug}/files`: writes only the
+/// files named, as a whole save of the tree with those applied (the lock,
+/// the version check, the revision and the answer are those of `PUT`). The
+/// project must exist; `PUT` creates one.
+async fn patch_project_files(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String)>,
+    Extension(caller): Extension<Caller>,
+    payload: Result<Json<PatchFilesRequest>, JsonRejection>,
+) -> Response {
+    let address = address_of(path);
+    let request = match json_body(payload) {
+        Ok(request) => request,
+        Err((status, message)) => return error_response(status, message),
+    };
+    let written = state
+        .store
+        .patch_project(
+            &address,
+            &caller.holder(),
+            request.base_revision,
+            request.changes.into_iter().collect(),
+            events::save_hints(request.hints),
+        )
+        .await
+        .map(|patched| patched.version);
+    saved_response(&state, &address, &caller, written)
+}
+
+/// The answer to a save: the lock and the new version, or why it was
+/// refused.
+fn saved_response(
+    state: &AppState,
+    address: &ProjectAddress,
+    caller: &Caller,
+    written: Result<String, storage::WriteProjectError>,
+) -> Response {
     match written {
         Ok(version) => {
-            let mut body = lock_fields(state.store.lock_info(&address).as_ref(), Some(&caller));
+            let mut body = lock_fields(state.store.lock_info(address).as_ref(), Some(caller));
             body.insert("version".to_owned(), json!(version));
             (StatusCode::OK, Json(Value::Object(body))).into_response()
         }
@@ -881,7 +955,7 @@ async fn write_project_files(
             error_response(StatusCode::NOT_FOUND, "unknown project")
         }
         Err(storage::WriteProjectError::Locked { holder, .. }) => {
-            locked_response(&address, &holder)
+            locked_response(address, &holder)
         }
         Err(storage::WriteProjectError::StaleVersion { current }) => (
             StatusCode::CONFLICT,
@@ -3708,6 +3782,81 @@ mod tests {
             std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
             "system \"mine\" {}\n"
         );
+    }
+
+    #[tokio::test]
+    async fn patch_files_writes_only_the_named_files_and_get_reads_them_back() {
+        let tmp = data_dir_with_drone();
+        std::fs::create_dir_all(tmp.path().join("drone/views")).unwrap();
+        std::fs::write(tmp.path().join("drone/views/a.hcl"), "a\n").unwrap();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
+        let base = storage::project_version(tmp.path(), "drone").unwrap();
+        let main = std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap();
+
+        let payload = json!({
+            "base_revision": base,
+            "changes": { "views/a.hcl": "a2\n", "views/b.hcl": "b\n" },
+        });
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
+        let version = storage::project_version(tmp.path(), "drone").unwrap();
+        assert_eq!(body["version"], json!(version));
+        assert_eq!(body["lockedByYou"], json!(true));
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("drone/main.hcl")).unwrap(),
+            main
+        );
+
+        // Another tab asks for just those files; one of them is gone by now.
+        let payload = json!({ "base_revision": version, "changes": { "views/b.hcl": null } });
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!tmp.path().join("drone/views/b.hcl").exists());
+        let response = alice
+            .send(
+                "GET",
+                "/api/projects/local/drone/files?paths=views%2Fa.hcl%0Aviews%2Fb.hcl",
+                None,
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
+        assert_eq!(
+            body["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|file| (
+                    file["path"].as_str().unwrap(),
+                    file["content"].as_str().unwrap()
+                ))
+                .collect::<Vec<_>>(),
+            [("views/a.hcl", "a2\n")]
+        );
+        assert_eq!(
+            body["version"],
+            json!(storage::project_version(tmp.path(), "drone").unwrap())
+        );
+
+        // A stale base is refused as with PUT.
+        let payload = json!({ "base_revision": base, "changes": { "views/a.hcl": "x\n" } });
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        // A project that does not exist is not created by a patch.
+        let payload = json!({ "changes": { "main.hcl": "x\n" } });
+        let response = alice
+            .send("PATCH", "/api/projects/local/nowhere/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(!tmp.path().join("nowhere").exists());
     }
 
     #[tokio::test]

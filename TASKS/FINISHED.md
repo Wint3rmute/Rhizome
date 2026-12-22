@@ -4,6 +4,20 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync 8: save and reload only the files that changed
+
+Before, every save sent the whole project and every other open tab fetched it whole again. For a node moved on the largest example, apollo-11, that was a 58 KB upload plus 58 KB per other tab. It is now the 8.7 KB view file. For drone it went from 39 KB to 3 KB.
+
+- **Server:** `PATCH …/files` takes `{base_revision?, changes: {path: content | null}}`. It is a whole save of the stored tree with the changes applied (`Store::patch_project`, a default method over `read_project` and `save_project`), so the lock, the version check, the revision and the audit hints are the same in both storage modes. Without a base it is checked against the version it read, so a write in between is refused rather than overwritten. `GET …/files?paths=` answers only the named files. The `saved` notice of a patch carries `previous` and `paths`.
+- **Web:** `ServerProjectStore` sends a `PATCH` with the changed files. It sends a `PUT` instead when a directory changed, when most files changed, when the server holds nothing yet, or when the patch answers 404. `projectLock.onRemoteSave` passes another tab's `saved` to the store before the version moves. `invalidate()` then keeps the snapshot when it is at `previous`, and the next load fetches only those paths. Chained saves are merged. A missed notice, a notice without paths (an edit on disk) or a fetch that finds a newer version reloads everything.
+- **Tests:**
+  - Store tests in both storage modes and a server route test.
+  - A live store test for the notice.
+  - Unit tests for the diff, the patched reload, the fallbacks and `projectLock`.
+  - An e2e test: a node nudged in one tab sends only `views/collapsed.hcl` and the other tab fetches only that.
+
+---
+
 ## Task — Live sync 7: show who else is viewing
 
 Scoped with Mateusz: one avatar per person (never yourself), the open view in the tooltip, guests by display name with a "guest" marker, overlapping initials in the navbar (office-suite style) with "+N" past three and a list on click, a ring on the lock holder, and background tabs dimmed at once.

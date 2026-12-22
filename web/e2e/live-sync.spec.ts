@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerAppDialog, editProjectFiles } from "./helpers";
 import { expect, test } from "./fixtures";
@@ -81,4 +81,58 @@ test("an edit made outside the app reaches an open tab at once", async ({
   // Another program (a text editor, git pull) changes the file.
   await writeFile(main, 'system "quad" {\n  full_name = "Octocopter"\n}\n');
   await expect(code).toContainText("Octocopter", AT_ONCE);
+});
+
+test("a moved node sends and fetches only its view file", async ({
+  page,
+  browser,
+  baseURL,
+  dataDir,
+}) => {
+  await cp(
+    join(import.meta.dirname, "../../examples/weather-service"),
+    join(dataDir, "weather"),
+    { recursive: true },
+  );
+  const view = "/projects/local/weather/modeling/collapsed.hcl";
+  const files = "/api/projects/local/weather/files";
+
+  const watcher = await (await browser.newContext({ baseURL })).newPage();
+  await watcher.goto(view);
+  const watched = watcher.getByTestId("diagram-canvas").getByText("user");
+  await expect(watched.first()).toBeVisible();
+  const reads: string[] = [];
+  watcher.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === files) reads.push(url.search);
+  });
+
+  await page.goto(view);
+  const label = page.getByTestId("diagram-canvas").getByText("user").first();
+  await expect(label).toBeVisible();
+  const box = await label.boundingBox();
+  if (!box) throw new Error("the node has no box");
+  const before = (await watched.first().boundingBox())?.x ?? 0;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const saved = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === files && request.method() !== "GET",
+  );
+  await page.keyboard.press("ArrowRight");
+  const request = await saved;
+
+  // Only the view's layout goes up …
+  expect(request.method()).toBe("PATCH");
+  const body = request.postDataJSON() as { changes: Record<string, string> };
+  expect(Object.keys(body.changes)).toEqual(["views/collapsed.hcl"]);
+  expect(body.changes["views/collapsed.hcl"]).toContain('node "app/user"');
+
+  // … and only it comes down to the other tab, which shows the move.
+  await expect
+    .poll(async () => (await watched.first().boundingBox())?.x ?? 0, AT_ONCE)
+    // The canvas is zoomed to fit, so the step is not 10 px here.
+    .toBeGreaterThan(before + 1);
+  expect(reads).toEqual([
+    `?paths=${encodeURIComponent("views/collapsed.hcl")}`,
+  ]);
 });

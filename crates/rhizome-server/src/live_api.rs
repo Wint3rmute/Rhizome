@@ -648,15 +648,23 @@ impl Connection {
             Delivery::Lagged => return self.send_state(socket, &project).await,
         };
         match notice {
-            Notice::Saved { version, by } => {
+            Notice::Saved {
+                version,
+                by,
+                change,
+            } => {
                 let yours = self
                     .caller
                     .as_ref()
                     .is_some_and(|caller| caller.holder().id == by);
-                let fields = Map::from_iter([
+                let mut fields = Map::from_iter([
                     ("version".to_owned(), json!(version)),
                     ("yours".to_owned(), json!(yours)),
                 ]);
+                if let Some(change) = change {
+                    fields.insert("previous".to_owned(), json!(change.previous));
+                    fields.insert("paths".to_owned(), json!(change.paths));
+                }
                 send(socket, &message("saved", &project, fields)).await
             }
             Notice::Lock(info) => {

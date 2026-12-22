@@ -235,6 +235,8 @@ The server exposes the routes below. The project routes that take a body
   `?revision=<n>` or `?baseline=<slug>` reads the tree as it was then and
   adds `revision` (the number read) and `baseline`; `version` stays the
   newest revision's. Naming both is 400, an unknown revision or baseline 404.
+  `?paths=` (paths separated by newlines) answers only those entries of the
+  newest tree, leaving out the ones that do not exist.
 - `GET /api/projects/{namespace}/{slug}/revisions?before=&limit=` — the
   project's revisions, newest first, as `{ revisions: [{ number, createdAt,
   author, authorName, via, agent, client, hold, details, modelDiff }], next }`.
@@ -295,6 +297,12 @@ The server exposes the routes below. The project routes that take a body
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
   directory is ever touched.
+- `PATCH /api/projects/{namespace}/{slug}/files` — change only some files
+  (`{ base_revision?, changes: { path: content | null }, hints? }`, `null`
+  deletes the file): a `PUT` of the stored tree with the changes applied,
+  directories a new file needs added, with the same lock, checks, revision
+  and answer. Without `base_revision` it is checked against the version read
+  before applying the changes. Only for a project that exists (404).
 - `DELETE /api/projects/{namespace}/{slug}/activity/{event}` — removes one
   feed entry and the inbox entries pointing at it. Owners (and admins) only;
   saves answer 400. Records an `admin.event_deleted` event holding only the
@@ -352,7 +360,8 @@ The server exposes the routes below. The project routes that take a body
   (`lockedBy`, `lockExpiresAt`) and whether that is this tab (`lockedByYou`),
   and in database mode two cursors, `threads` (the newest thread or comment
   event) and `activity` (the newest event of the project). Then it sends
-  `saved {version, yours}`, `lock`, `moved {to}`, `deleted`,
+  `saved {version, yours, previous?, paths?}` (a `PATCH` names the version
+  it replaced and the files it changed), `lock`, `moved {to}`, `deleted`,
   `unavailable` and `cursors {threads, activity}` (a thread, comment or
   other event was recorded) as they happen. For a signed-in account in
   database mode, `welcome` carries the account's `unread` notification
