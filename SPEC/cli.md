@@ -55,8 +55,9 @@ self-contained.
 **Database mode** is the default: every project and its whole history live in
 one SQLite database, `<data-dir>/rhizome.db`, created (and migrated) on start.
 A new data dir starts empty. Every save is a revision: the project's
-`version` is the number of its newest revision (`"1"` after the first save),
-and a save based on an older revision is refused. Deleting a project moves it
+`version` names its newest revision and the project itself (`"1-…"` after the
+first save), and a save based on an older revision, or on another project that
+used to be at the address, is refused. Deleting a project moves it
 to the trash, where it can be restored or deleted for good; until then its
 address stays taken. Projects live in their creator's namespace (the
 account's username, see **Accounts** below) and a project's name is its slug.
@@ -293,6 +294,7 @@ The server exposes the routes below. The project routes that take a body
   only: `label` (the undo label), `actions` (the core's logged actions),
   `renames` (rename effects) and `moved` (files moved, old path to new);
   anything else in them is dropped. `base_revision` is the `version` the save started from.
+  `"0"` stands for no project: the save creates it, and is refused when there is one by now.
   A page being closed adds `in_flight: true` when an earlier save of the same
   tab may not be answered yet: the base then also stands for the versions
   that tab's own saves made out of it, and nobody else's.

@@ -309,11 +309,11 @@ impl DatabaseStore {
             Value::from(format!("Restore revision {number}")),
         );
         details.insert("restoredFrom".to_owned(), Value::from(number));
-        let restored = self
+        let version = self
             .commit(project, Some(&row), holder, (&head, &tree), details)
             .await
             .map_err(io)?;
-        Ok(restored.to_string())
+        Ok(version)
     }
 
     /// See [`crate::store::Store::baselines`].
@@ -434,8 +434,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::super::tests::{
-        DEMO_MODEL, actor, agent, at, content, dir, drone, file, grant, project_kinds, store,
-        store_with_drone, tab,
+        DEMO_MODEL, actor, agent, at, content, dir, drone, file, grant, number_of, project_kinds,
+        store, store_with_drone, tab, version_now,
     };
     use super::*;
     use crate::access::Role;
@@ -451,7 +451,7 @@ mod tests {
             .save_project(
                 &drone(),
                 &tab("alice"),
-                Some("1".to_owned()),
+                Some(version_now(&store, &drone()).await),
                 vec![
                     file("main.hcl", "system \"pump\" {}\n"),
                     dir("views"),
@@ -461,7 +461,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(version, "2");
+        assert_eq!(number_of(&version), "2");
         let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
         store
     }
@@ -530,7 +530,7 @@ mod tests {
         assert_eq!(past.revision, 1);
         assert_eq!(past.baseline, None);
         // Saves are based on the head, whatever was read.
-        assert_eq!(past.snapshot.version, "2");
+        assert_eq!(number_of(&past.snapshot.version), "2");
         assert_eq!(
             content_at(&store, &At::Revision(1), "main.hcl").await,
             "system \"q\" {}\n"
@@ -562,7 +562,7 @@ mod tests {
             .restore_revision(&drone(), &tab("alice"), 1)
             .await
             .unwrap();
-        assert_eq!(version, "3");
+        assert_eq!(number_of(&version), "3");
         assert_eq!(
             content(&store, &drone(), "main.hcl").await,
             "system \"q\" {}\n"
@@ -576,13 +576,11 @@ mod tests {
             "system \"pump\" {}\n"
         );
         // The head already holds revision 1's content: nothing to add.
-        assert_eq!(
-            store
-                .restore_revision(&drone(), &tab("alice"), 1)
-                .await
-                .unwrap(),
-            "3"
-        );
+        let version = store
+            .restore_revision(&drone(), &tab("alice"), 1)
+            .await
+            .unwrap();
+        assert_eq!(number_of(&version), "3");
         assert!(matches!(
             store.restore_revision(&drone(), &tab("alice"), 9).await,
             Err(ManageError::Missing(_))
@@ -612,13 +610,11 @@ mod tests {
             Err(ManageError::Locked { .. })
         ));
         let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
-        assert_eq!(
-            store
-                .restore_revision(&drone(), &tab("bob"), 1)
-                .await
-                .unwrap(),
-            "3"
-        );
+        let version = store
+            .restore_revision(&drone(), &tab("bob"), 1)
+            .await
+            .unwrap();
+        assert_eq!(number_of(&version), "3");
     }
 
     #[tokio::test]
@@ -866,7 +862,7 @@ mod tests {
             .write_project(
                 &project,
                 &tab("alice"),
-                Some("1".to_owned()),
+                Some(version_now(&store, &project).await),
                 vec![file(
                     "main.hcl",
                     &format!("{DEMO_MODEL}system \"lab\" {{}}\n"),

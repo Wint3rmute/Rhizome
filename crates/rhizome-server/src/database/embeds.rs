@@ -343,7 +343,7 @@ impl DatabaseStore {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{
-        dir, drone, file, grant, make, project_kinds, store_with_drone, tab,
+        dir, drone, file, grant, make, project_kinds, store_with_drone, tab, version_now,
     };
     use super::*;
     use crate::access::Visibility;
@@ -364,12 +364,13 @@ mod tests {
     /// as revision 2.
     async fn private_drone() -> DatabaseStore {
         let store = store_with_drone().await;
+        let base = version_now(&store, &drone()).await;
         make(&store, &drone(), Visibility::Private).await;
         store
             .save_project(
                 &drone(),
                 &tab("alice"),
-                Some("1".to_owned()),
+                Some(base),
                 vec![
                     file("main.hcl", "system \"q\" {}\n"),
                     dir("views"),

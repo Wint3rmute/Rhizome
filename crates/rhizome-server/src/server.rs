@@ -2093,32 +2093,39 @@ mod tests {
             )
             .await;
         assert_eq!(created.status(), StatusCode::OK);
-        assert_eq!(body_json(created).await["version"], json!("1"));
+        let created = body_json(created).await;
+        assert_eq!(revision_in(&created), "1");
 
         let saved = alice
             .send(
                 "PUT",
                 &format!("{project}/files"),
                 Some(&json!({
-                    "base_revision": "1",
+                    "base_revision": created["version"],
                     "files": [{ "path": "main.hcl", "content": "system \"r\" {}\n" }],
                 })),
             )
             .await;
-        assert_eq!(body_json(saved).await["version"], json!("2"));
+        assert_eq!(revision_in(&body_json(saved).await), "2");
 
         let stale = alice
             .send(
                 "PUT",
                 &format!("{project}/files"),
-                Some(&json!({ "base_revision": "1", "files": files })),
+                Some(&json!({ "base_revision": created["version"], "files": files })),
             )
             .await;
         assert_eq!(stale.status(), StatusCode::CONFLICT);
-        assert_eq!(body_json(stale).await["version"], json!("2"));
+        assert_eq!(revision_in(&body_json(stale).await), "2");
 
         let polled = alice.send("GET", &project, None).await;
-        assert_eq!(body_json(polled).await["version"], json!("2"));
+        assert_eq!(revision_in(&body_json(polled).await), "2");
+    }
+
+    /// The number of the revision that `body`, an answer of a database
+    /// server, names as the project's version.
+    fn revision_in(body: &Value) -> &str {
+        body["version"].as_str().unwrap().split_once('-').unwrap().0
     }
 
     /// The `PUT …/files` body of a project holding an empty `main.hcl`.
@@ -2490,7 +2497,7 @@ mod tests {
         assert_eq!(past.status(), StatusCode::OK);
         let past = body_json(past).await;
         assert_eq!(past["revision"], json!(1));
-        assert_eq!(past["version"], json!("2"));
+        assert_eq!(revision_in(&past), "2");
         assert_eq!(past["files"][0]["content"], json!("one"));
         let both = ada
             .send(
@@ -2505,7 +2512,7 @@ mod tests {
             .send("POST", &format!("{project}/revisions/1/restore"), None)
             .await;
         assert_eq!(restored.status(), StatusCode::OK);
-        assert_eq!(body_json(restored).await["version"], json!("3"));
+        assert_eq!(revision_in(&body_json(restored).await), "3");
         let head = ada.send("GET", &format!("{project}/files"), None).await;
         let head = body_json(head).await;
         assert_eq!(head["files"][0]["content"], json!("one"));
@@ -3062,7 +3069,7 @@ mod tests {
         assert_eq!(body_json(restored).await["id"], json!(id));
         let back = anonymous_get(&app, &project).await;
         assert_eq!(back.status(), StatusCode::OK);
-        assert_eq!(body_json(back).await["version"], json!("1"));
+        assert_eq!(revision_in(&body_json(back).await), "1");
 
         alice.send("DELETE", &project, None).await;
         let purged = alice
@@ -4037,6 +4044,96 @@ mod tests {
                 assert_eq!(status, StatusCode::CONFLICT, "{namespace}");
                 assert_eq!(current, theirs);
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stale_tab_does_not_save_into_a_new_project_at_the_old_address() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut stale = Tab::new(&app, "alice");
+        let namespace = format!("/api/projects/{}", stale.handle().await);
+        let mut other = stale.sibling("other-tab");
+        let files = |text: &str| json!([{ "path": "main.hcl", "content": text }]);
+        // Gone from its address: renamed, or deleted for good, which frees
+        // its row id as well.
+        for gone in ["renamed", "purged"] {
+            let project = format!("{namespace}/{gone}");
+            let url = format!("{project}/files");
+            let created = stale
+                .send("PUT", &url, Some(&json!({ "files": files("old\n") })))
+                .await;
+            let first = body_json(created).await["version"].clone();
+            // A save of the stale tab, so that its chain leads on from `first`.
+            let saved = json!({ "base_revision": first, "files": files("old 2\n") });
+            let second = body_json(stale.send("PUT", &url, Some(&saved)).await).await;
+            stale
+                .send("POST", &format!("{project}/release"), None)
+                .await;
+
+            let moved = if gone == "renamed" {
+                let name = json!({ "name": "Quad" });
+                other.send("PATCH", &project, Some(&name)).await
+            } else {
+                other.send("DELETE", &project, None).await;
+                let trashed = project.replace("/projects/", "/trash/");
+                other.send("DELETE", &trashed, None).await
+            };
+            assert!(moved.status().is_success(), "{gone}");
+            // As many saves as the old one had.
+            let created = other
+                .send("PUT", &url, Some(&json!({ "files": files("new\n") })))
+                .await;
+            assert_eq!(created.status(), StatusCode::OK, "{gone}");
+            let version = body_json(created).await["version"].clone();
+            let saved = json!({ "base_revision": version, "files": files("new 2\n") });
+            let current = body_json(other.send("PUT", &url, Some(&saved)).await).await;
+            other
+                .send("POST", &format!("{project}/release"), None)
+                .await;
+
+            for base in [&first, &second["version"]] {
+                for in_flight in [false, true] {
+                    let mut save = json!({
+                        "base_revision": base,
+                        "in_flight": in_flight,
+                        "files": files("stale\n"),
+                    });
+                    let put = stale.send("PUT", &url, Some(&save)).await;
+                    assert_eq!(put.status(), StatusCode::CONFLICT, "{gone}");
+                    assert_eq!(body_json(put).await["version"], current["version"]);
+                    save["changes"] = json!({ "main.hcl": "stale\n" });
+                    let patch = stale.send("PATCH", &url, Some(&save)).await;
+                    assert_eq!(patch.status(), StatusCode::CONFLICT, "{gone}");
+                }
+            }
+            let now = body_json(stale.send("GET", &url, None).await).await;
+            assert_eq!(now["files"][0]["content"], json!("new 2\n"), "{gone}");
+        }
+    }
+
+    #[tokio::test]
+    async fn creating_a_project_never_replaces_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (mut tab, namespace, version) in saved_projects(&tmp).await {
+            let save = json!({
+                "base_revision": "0",
+                "files": [{ "path": "main.hcl", "content": "system \"mine\" {}\n" }],
+            });
+            let url = format!("{namespace}/drone/files");
+            let refused = tab.send("PUT", &url, Some(&save)).await;
+            assert_eq!(refused.status(), StatusCode::CONFLICT, "{namespace}");
+            assert_eq!(body_json(refused).await["version"], json!(version));
+
+            let url = format!("{namespace}/new/files");
+            let created = tab.send("PUT", &url, Some(&save)).await;
+            assert_eq!(created.status(), StatusCode::OK, "{namespace}");
+            // Its page closes before the answer: the next save follows it.
+            let mut next = save.clone();
+            next["in_flight"] = json!(true);
+            next["files"][0]["content"] = json!("system \"mine2\" {}\n");
+            let saved = tab.send("PUT", &url, Some(&next)).await;
+            assert_eq!(saved.status(), StatusCode::OK, "{namespace}");
         }
     }
 

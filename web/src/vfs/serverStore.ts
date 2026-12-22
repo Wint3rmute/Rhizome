@@ -356,6 +356,10 @@ function readdressed(loaded: LoadedProject, project: Project): LoadedProject {
   };
 }
 
+/** The version a save names that creates its project: refused when there is
+ * one at the address by now. */
+const NO_PROJECT_VERSION = "0";
+
 /** The paths whose entries differ between two canonical file sets. */
 function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
   if (a === b) return [];
@@ -1058,8 +1062,8 @@ export class ServerProjectStore implements ProjectStore {
     const send = (method: "PUT" | "PATCH", payload: object) => {
       const body = JSON.stringify({
         ...payload,
-        ...(from.version !== null && { base_revision: from.version }),
-        ...(leaving && from.version !== null && { in_flight: true }),
+        base_revision: from.version ?? NO_PROJECT_VERSION,
+        ...(leaving && { in_flight: true }),
         ...(hints !== undefined && { hints }),
       });
       return this.fetchImpl(`${this.projectUrl(projectId)}/files`, {

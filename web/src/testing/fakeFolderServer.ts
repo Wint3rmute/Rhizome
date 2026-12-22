@@ -253,9 +253,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
         );
       }
       const existing = projects.get(slug);
-      // A project that is not there (any more) is at version 0, so a save
+      // A project that is not there (any more) is at version "0", so a save
       // based on what used to be at the address is stale too.
-      const current = existing === undefined ? "v0" : versionOf(existing);
+      const current = existing === undefined ? "0" : versionOf(existing);
       // A closing tab's own saves count as its base (see save_chain.rs).
       const chain = chains.get(slug);
       const follows =

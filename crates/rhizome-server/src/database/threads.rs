@@ -1217,7 +1217,7 @@ mod tests {
 
     use super::super::tests::{
         DEMO_MODEL, DEMO_VIEW, agent, at, crew_owned_by_alice, dir, drone, file, grant, make,
-        project_kinds, store, store_with_drone, tab, user,
+        project_kinds, store, store_with_drone, tab, user, version_now,
     };
     use super::*;
     use crate::store::Store;
@@ -1738,7 +1738,7 @@ mod tests {
             .save_project(
                 &demo,
                 &tab("alice"),
-                Some("3".to_owned()),
+                Some(version_now(&store, &demo).await),
                 vec![
                     file("main.hcl", &model),
                     dir("views"),

@@ -3156,7 +3156,7 @@ mod tests {
         let checked = json!({ "project": "ada/drone", "revision": 1 });
         let checked = result_value(&call("check_project", checked).await);
         assert_eq!(checked["revision"], json!(1));
-        assert_eq!(checked["version"], json!("2"));
+        assert!(checked["version"].as_str().unwrap().starts_with("2-"));
 
         let missing = json!({ "project": "ada/drone", "path": "main.hcl", "revision": 9 });
         let missing = call("read_file", missing).await;
