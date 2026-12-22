@@ -404,7 +404,8 @@ test("comments on what is under the pointer with C", async ({
   rhizome,
 }) => {
   await signIn(page, rhizome, "ada", "Ada Lovelace", true);
-  await createFromExample(page, /Quadcopter Drone/, "Quad");
+  const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
 
   const battery = batteryOn(page);
   await expect(battery).toBeVisible();
