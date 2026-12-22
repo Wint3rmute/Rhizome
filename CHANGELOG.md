@@ -16,6 +16,7 @@
 
 ### Fix
 
+- **web**: don't overwrite other people's edits after a rename or when closing a tab
 - **web**: don't lose or overwrite edits when the connection drops during a save
 - **web**: keep other people's edits when a save of yours is refused
 - **web**: update diagnostics after deleting or renaming a file in Code
