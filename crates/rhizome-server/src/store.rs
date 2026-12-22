@@ -193,6 +193,37 @@ pub(crate) fn apply_changes(
     Ok((files, paths))
 }
 
+/// Saves `snapshot` with `changes` applied: the second half of
+/// [`Store::patch_project`]. The tree comes from the snapshot, so the save is
+/// based on the snapshot's version. When `base_version` names another one it
+/// is refused, even if the project is back at that version by now: the files
+/// the patch does not name would come from the snapshot in between.
+async fn save_patch<S: Store + ?Sized>(
+    store: &S,
+    project: &ProjectAddress,
+    holder: &Holder,
+    (snapshot, base_version): (ProjectSnapshot, Option<String>),
+    changes: Vec<(String, Option<String>)>,
+    hints: serde_json::Map<String, serde_json::Value>,
+) -> Result<Patched, WriteProjectError> {
+    let (files, paths) = apply_changes(snapshot.files, changes)?;
+    let previous = if base_version.is_none_or(|base| base == snapshot.version) {
+        snapshot.version
+    } else {
+        // No project is at this version. The store refuses it like any
+        // stale save, after the checks that come first (access, the lock).
+        String::new()
+    };
+    let version = store
+        .save_project(project, holder, Some(previous.clone()), files, hints)
+        .await?;
+    Ok(Patched {
+        previous,
+        version,
+        paths,
+    })
+}
+
 /// The answer to taking or renewing a lock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockOutcome {
@@ -416,9 +447,10 @@ pub trait Store: Send + Sync + fmt::Debug {
     /// `None` to delete it) and leaves the rest of the tree as it is:
     /// [`Store::save_project`] with the stored tree and the changes applied,
     /// so the lock, the version check, the revision and the audit trail are
-    /// those of a whole save. Directories a new file needs are added. With
-    /// no `base_version` the version read here is the base, so a write
-    /// that slipped in between is refused rather than overwritten. The
+    /// those of a whole save. Directories a new file needs are added. The
+    /// save is always checked against the version of the tree read here,
+    /// so a write that slipped in between is refused rather than
+    /// overwritten; a `base_version` has to be that same version. The
     /// project must exist.
     async fn patch_project(
         &self,
@@ -435,16 +467,15 @@ pub trait Store: Send + Sync + fmt::Debug {
                 ProjectError::Unknown(name) => WriteProjectError::Unknown(name),
                 ProjectError::Io(err) => WriteProjectError::Io(err),
             })?;
-        let (files, paths) = apply_changes(snapshot.files, changes)?;
-        let previous = base_version.unwrap_or(snapshot.version);
-        let version = self
-            .save_project(project, holder, Some(previous.clone()), files, hints)
-            .await?;
-        Ok(Patched {
-            previous,
-            version,
-            paths,
-        })
+        save_patch(
+            self,
+            project,
+            holder,
+            (snapshot, base_version),
+            changes,
+            hints,
+        )
+        .await
     }
 
     /// Renames the project to `name`, which also moves it to the address
@@ -1362,6 +1393,114 @@ mod tests {
             std::fs::read_to_string(dir.join("docs/new.md")).unwrap(),
             "# New\n"
         );
+    }
+
+    /// Bytes no text file holds.
+    const BINARY: &[u8] = &[0x89, b'P', b'N', b'G', 0xff, 0xfe, 0x00];
+
+    #[tokio::test]
+    async fn a_save_leaves_files_the_app_cannot_show_alone() {
+        let (tmp, store) = store_with_drone();
+        let drone = ProjectAddress::local("drone");
+        let dir = tmp.path().join("drone");
+        std::fs::create_dir_all(dir.join("media/raw")).unwrap();
+        std::fs::write(dir.join("logo.png"), BINARY).unwrap();
+        std::fs::write(dir.join("media/raw/photo.jpg"), BINARY).unwrap();
+        std::fs::write(dir.join("media/raw/.keep"), "").unwrap();
+        std::fs::write(dir.join("media/notes.md"), "n\n").unwrap();
+        std::fs::write(dir.join("old.md"), "o\n").unwrap();
+        let kept = || {
+            for path in ["logo.png", "media/raw/photo.jpg"] {
+                assert_eq!(std::fs::read(dir.join(path)).unwrap(), BINARY, "{path}");
+            }
+            assert!(dir.join("media/raw/.keep").exists());
+        };
+
+        for changes in [
+            vec![("main.hcl".to_owned(), Some("system \"r\" {}\n".to_owned()))],
+            vec![],
+            vec![("old.md".to_owned(), None)],
+        ] {
+            store
+                .patch_project(&drone, &who("alice"), None, changes, serde_json::Map::new())
+                .await
+                .unwrap();
+            kept();
+        }
+        assert!(!dir.join("old.md").exists());
+
+        // A whole-tree save that does not list their directory either.
+        let main = ProjectFileJson {
+            path: "main.hcl".to_owned(),
+            content: Some("system \"r\" {}\n".to_owned()),
+        };
+        store
+            .write_project(&drone, &who("alice"), None, vec![main])
+            .await
+            .unwrap();
+        kept();
+        assert!(!dir.join("media/notes.md").exists());
+        assert!(!dir.join("views").exists());
+    }
+
+    #[tokio::test]
+    async fn a_save_does_not_replace_a_file_the_app_cannot_show() {
+        let (tmp, store) = store_with_drone();
+        let drone = ProjectAddress::local("drone");
+        let dir = tmp.path().join("drone");
+        std::fs::write(dir.join("logo.png"), BINARY).unwrap();
+        std::fs::create_dir(dir.join("media")).unwrap();
+        std::fs::write(dir.join("media/photo.jpg"), BINARY).unwrap();
+        for path in ["logo.png", "logo.png/a.md", "media"] {
+            let changes = vec![
+                (path.to_owned(), Some("text".to_owned())),
+                ("main.hcl".to_owned(), Some("changed\n".to_owned())),
+            ];
+            assert!(
+                matches!(
+                    store
+                        .patch_project(&drone, &who("alice"), None, changes, serde_json::Map::new())
+                        .await,
+                    Err(WriteProjectError::Malformed(_))
+                ),
+                "{path}"
+            );
+        }
+        assert_eq!(std::fs::read(dir.join("logo.png")).unwrap(), BINARY);
+        // A refused save changes nothing else either.
+        assert_eq!(
+            std::fs::read_to_string(dir.join("main.hcl")).unwrap(),
+            "system \"q\" {}\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_patch_never_brings_back_files_from_a_moment_in_between() {
+        let (tmp, store) = store_with_drone();
+        let drone = ProjectAddress::local("drone");
+        let main = tmp.path().join("drone/main.hcl");
+        let original = std::fs::read_to_string(&main).unwrap();
+        let base = store.project_version(&drone, None).await.unwrap();
+
+        // Changed on disk, read by the patch, then changed back.
+        std::fs::write(&main, "in between\n").unwrap();
+        let snapshot = store.read_project(&drone, None).await.unwrap();
+        std::fs::write(&main, &original).unwrap();
+
+        let saved = save_patch(
+            &store,
+            &drone,
+            &who("alice"),
+            (snapshot, Some(base.clone())),
+            vec![("notes.md".to_owned(), Some("n\n".to_owned()))],
+            serde_json::Map::new(),
+        )
+        .await;
+        assert!(
+            matches!(saved, Err(WriteProjectError::StaleVersion { ref current }) if *current == base),
+            "{saved:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), original);
     }
 
     #[tokio::test]
