@@ -1793,6 +1793,17 @@ pub fn write_project(
     let _project_guard = PROJECT_WRITE_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // A save based on some version of the project never creates it: it was
+    // deleted or moved since.
+    let root = data_dir.join(project_id);
+    if let Some(expected) = base_version
+        && !root.is_dir()
+    {
+        let current = hash_dir_version(data_dir, project_id)?;
+        if current != expected {
+            return Err(WriteProjectError::StaleVersion { current });
+        }
+    }
 
     match locks.acquire(project_id, holder) {
         AcquireOutcome::Acquired | AcquireOutcome::Renewed => {}
@@ -1816,7 +1827,6 @@ pub fn write_project(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     });
 
-    let root = data_dir.join(project_id);
     match fs::symlink_metadata(&root) {
         Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
         Ok(_) => {

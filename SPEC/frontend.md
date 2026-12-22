@@ -484,7 +484,10 @@ popover: the state and since when, the projects followed, the last update,
 the reconnect attempt and next try, a "Reconnect now" button, the requests in
 flight and the last failed one (`NetStatus.svelte`, `liveStatus.ts`). Each save is checked
 against the version the page read or last saved (`base_revision`), so a
-save over a change the page has not reloaded yet is refused. While the
+save over a change the page has not reloaded yet is refused. That includes
+the last save of a closing page, which names the version it knows and says
+that an earlier save of its own may be in flight, and a save after a rename,
+which keeps the version. While the
 holder's socket is open the server renews its 15 s lease (the tab sends no
 heartbeats); a socket that drops and reconnects within the lease keeps the
 lock, and a minute without edits frees the project anyway. A page whose project is held by someone else goes

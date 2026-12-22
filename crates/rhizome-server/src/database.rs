@@ -1061,6 +1061,13 @@ impl Store for DatabaseStore {
             None if !storage::is_address(&project.slug) => {
                 return Err(WriteProjectError::Unknown(project.to_string()));
             }
+            // A save based on some version of the project never creates it:
+            // it was deleted for good or moved since.
+            None if base_version.as_ref().is_some_and(|base| base != "0") => {
+                return Err(WriteProjectError::StaleVersion {
+                    current: "0".to_owned(),
+                });
+            }
             Some(_) | None => {
                 if let Some(reason) = refuse_creation(project, &context) {
                     return Err(WriteProjectError::Forbidden(reason));

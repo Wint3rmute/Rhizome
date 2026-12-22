@@ -1,7 +1,7 @@
 // What the server store sends and how it treats the answers, against a fake
 // folder-mode server (../testing/fakeFolderServer). The storage-agnostic
 // rules are store.contract.test.ts's job.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./types";
 import { ServerProjectStore } from "./serverStore";
 import {
@@ -15,6 +15,12 @@ import {
   type FakeFolderServer,
   makeFakeFolderServer,
 } from "../testing/fakeFolderServer";
+
+const page = vi.hoisted(() => ({ unloading: false }));
+vi.mock("./unloading", async (original) => ({
+  ...(await original<typeof import("./unloading")>()),
+  isUnloading: () => page.unloading,
+}));
 
 const BASE = "http://rhizome-server";
 
@@ -469,6 +475,103 @@ describe("ServerProjectStore", () => {
     await expect(fs.writeFile("main.hcl", "mine 2")).rejects.toMatchObject({
       status: 409,
     });
+    expect(server.projects.has("drone")).toBe(false);
+  });
+
+  describe("while the page is closing", () => {
+    afterEach(() => {
+      page.unloading = false;
+    });
+
+    /** A store whose first save is held back until `land` is called. */
+    function held(server: FakeFolderServer) {
+      let land: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        land = resolve;
+      });
+      let first = true;
+      const fetchImpl: FakeFolderServer["fetch"] = async (input, init) => {
+        if ((init?.method ?? "GET") !== "GET" && first) {
+          first = false;
+          const answer = await server.fetch(input, init);
+          await gate; // landed, but the page has no answer yet
+          return answer;
+        }
+        return server.fetch(input, init);
+      };
+      const store = tab(server, "tab-a", "alice", fetchImpl);
+      return { land, fs: openProjectFs(store, "local/drone") };
+    }
+
+    it("saves on top of its own save in flight", async () => {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const { land, fs } = held(server);
+      await fs.readFile("main.hcl");
+      const inFlight = fs.writeFile("main.hcl", "a2");
+      await vi.waitFor(() => {
+        expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("a2");
+      });
+      page.unloading = true;
+      // One edit undoes the save in flight, the other is new.
+      await fs.writeFile("main.hcl", "a");
+      await fs.writeFile("b.md", "b2");
+      land();
+      await inFlight;
+      const files = server.projects.get("drone")?.files;
+      expect(files?.get("main.hcl")).toBe("a");
+      expect(files?.get("b.md")).toBe("b2");
+      const saves = server.calls.filter((call) => call.method !== "GET");
+      expect(JSON.parse(saves[1]?.body ?? "{}")).toEqual({
+        base_revision: "v1",
+        in_flight: true,
+        changes: { "main.hcl": "a" },
+      });
+    });
+
+    it("does not save over someone else's edit", async () => {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const fs = openProjectFs(tab(server), "local/drone");
+      await fs.readFile("main.hcl");
+      const other = openProjectFs(tab(server, "tab-b", "bob"), "local/drone");
+      await other.writeFile("main.hcl", "theirs");
+      server.locks.delete("drone");
+      page.unloading = true;
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(server.projects.get("drone")?.files.get("main.hcl")).toBe(
+        "theirs",
+      );
+    });
+  });
+
+  it("does not save over an edit made after renaming the project", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const store = tab(server);
+    await store.listNodes("local/drone");
+    await store.renameProject("local/drone", "Quad");
+    const other = openProjectFs(tab(server, "tab-b", "bob"), "local/quad");
+    await other.writeFile("main.hcl", "theirs");
+    server.locks.delete("quad");
+    const fs = openProjectFs(store, "local/quad");
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await fs.readFile("main.hcl")).toBe("theirs");
+  });
+
+  it("does not bring back a project deleted before a queued save", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const fs = openProjectFs(tab(server), "local/drone");
+    await fs.readFile("main.hcl");
+    server.projects.delete("drone");
+    const saves = [fs.writeFile("main.hcl", "1"), fs.writeFile("b.md", "2")];
+    for (const save of saves)
+      await expect(save).rejects.toMatchObject({ status: 409 });
     expect(server.projects.has("drone")).toBe(false);
   });
 

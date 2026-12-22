@@ -90,6 +90,9 @@ pub mod locks;
 /// Forwarding of browser Sentry envelopes to Sentry.
 pub mod sentry;
 
+/// The saves each tab made out of each other, for the last one of a closing tab.
+pub(crate) mod save_chain;
+
 /// Live project updates: the hub that tells open tabs what changed.
 pub(crate) mod live;
 
