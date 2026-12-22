@@ -4,7 +4,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./types";
 import { nodePaths } from "./tree";
-import { type RejectedDraft, ServerProjectStore } from "./serverStore";
+import {
+  type RejectedDraft,
+  RESAVE_MAX_MS,
+  RESAVE_MS,
+  ServerProjectStore,
+} from "./serverStore";
 import {
   DuplicateProjectError,
   InvalidProjectNameError,
@@ -2459,4 +2464,159 @@ describe("ServerProjectStore", () => {
     });
     expect((await store.listProjects()).map((p) => p.id)).toEqual(["local/ok"]);
   });
+});
+
+describe("saving waiting edits again", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A tab whose edit of `main.hcl` could not be saved. */
+  async function waiting() {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const unsaved = new Set<string>();
+    const store = new ServerProjectStore(BASE, {
+      fetch: server.fetch,
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      onUnsaved: (id, waits) => {
+        if (waits) unsaved.add(id);
+        else unsaved.delete(id);
+      },
+    });
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    server.networkDown = true;
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+    const remote = async (path: string, text: string) => {
+      await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+        path,
+        text,
+      );
+      server.locks.clear();
+    };
+    const filesNow = () =>
+      Object.fromEntries(server.projects.get("drone")?.files ?? []);
+    return { server, store, fs, unsaved, remote, filesNow };
+  }
+
+  it("sends them once the server answers, without another edit", async () => {
+    const { server, unsaved, filesNow } = await waiting();
+    server.networkDown = false;
+    await vi.advanceTimersByTimeAsync(RESAVE_MS);
+    expect(filesNow()["main.hcl"]).toBe("mine");
+    expect(unsaved.size).toBe(0);
+    // Nothing is left to do.
+    const calls = server.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * RESAVE_MAX_MS);
+    expect(server.calls.length).toBe(calls);
+  });
+
+  it("waits longer each time the server stays away", async () => {
+    const { server, unsaved, filesNow } = await waiting();
+    const before = server.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * RESAVE_MAX_MS);
+    const tries = server.calls.length - before;
+    expect(tries).toBeGreaterThan(8);
+    expect(tries).toBeLessThan(16);
+    expect(unsaved.size).toBe(1);
+    server.networkDown = false;
+    await vi.advanceTimersByTimeAsync(RESAVE_MAX_MS);
+    expect(filesNow()["main.hcl"]).toBe("mine");
+  });
+
+  it("does not wait when it is told that the server is back", async () => {
+    const { server, store, unsaved, filesNow } = await waiting();
+    server.networkDown = false;
+    await store.retryUnsaved();
+    expect(filesNow()["main.hcl"]).toBe("mine");
+    expect(unsaved.size).toBe(0);
+  });
+
+  it("keeps what others saved meanwhile", async () => {
+    const { server, store, fs, remote, filesNow } = await waiting();
+    server.networkDown = false;
+    await remote("b.md", "theirs");
+    await store.retryUnsaved();
+    expect(filesNow()).toMatchObject({ "main.hcl": "mine", "b.md": "theirs" });
+    expect(await fs.readFile("b.md")).toBe("theirs");
+  });
+
+  it("holds on to them while someone else has the project", async () => {
+    const { server, store, fs, unsaved, filesNow } = await waiting();
+    server.networkDown = false;
+    server.locks.set("drone", { tab: "tab-b", name: "bob" });
+    await store.retryUnsaved();
+    expect(filesNow()["main.hcl"]).toBe("a");
+    expect(unsaved.size).toBe(1);
+    expect(await fs.readFile("main.hcl")).toBe("mine");
+    server.locks.clear();
+    await vi.advanceTimersByTimeAsync(RESAVE_MAX_MS);
+    expect(filesNow()["main.hcl"]).toBe("mine");
+    expect(unsaved.size).toBe(0);
+  });
+
+  it("sends edits a reload has set aside", async () => {
+    const { server, store, unsaved, filesNow } = await waiting();
+    store.invalidate();
+    server.networkDown = false;
+    await vi.advanceTimersByTimeAsync(RESAVE_MS);
+    expect(filesNow()["main.hcl"]).toBe("mine");
+    expect(unsaved.size).toBe(0);
+  });
+
+  it("sends nothing to a project that is gone", async () => {
+    const { server, store, unsaved } = await waiting();
+    server.projects.delete("drone");
+    server.networkDown = false;
+    await store.retryUnsaved();
+    expect(server.projects.has("drone")).toBe(false);
+    expect(await store.listNodes("local/drone")).toEqual([]);
+    expect(unsaved.size).toBe(0);
+  });
+
+  it.each(["GET", "PATCH"])(
+    "hands edits over once when the project goes during its %s",
+    async (method) => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const rejected: RejectedDraft[] = [];
+      const unsaved = new Set<string>();
+      let evictOn: string | null = null;
+      const store: ServerProjectStore = new ServerProjectStore(BASE, {
+        fetch: (input, init) => {
+          if (evictOn === (init?.method ?? "GET")) {
+            evictOn = null;
+            server.projects.delete("drone");
+            store.evict("local/drone");
+          }
+          return server.fetch(input, init);
+        },
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onRejected: (draft) => rejected.push(draft),
+        onUnsaved: (id, waits) => {
+          if (waits) unsaved.add(id);
+          else unsaved.delete(id);
+        },
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      server.networkDown = true;
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+      server.networkDown = false;
+      evictOn = method;
+      await store.retryUnsaved();
+      await vi.advanceTimersByTimeAsync(RESAVE_MAX_MS);
+      await store.listNodes("local/drone");
+      expect(evictOn).toBeNull();
+      expect(rejected.map((draft) => draft.files[2]?.content)).toEqual([
+        "mine",
+      ]);
+      expect(unsaved.size).toBe(0);
+    },
+  );
 });
