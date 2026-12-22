@@ -258,6 +258,22 @@ pub fn removed_flow_targets(before: &Model, after: &Model) -> Vec<FlowTarget> {
     targets
 }
 
+/// [`removed_flow_targets`] for an edit that takes the model file from
+/// `before` to `after`. Empty when either does not resolve.
+#[must_use]
+pub fn removed_flow_targets_between(before: &str, after: &str) -> Vec<FlowTarget> {
+    let model = |content: &str| {
+        crate::model_of_sources(&[crate::Source {
+            filename: crate::PROJECT_MARKER.to_owned(),
+            content: content.to_owned(),
+        }])
+    };
+    match (model(before), model(after)) {
+        (Some(before), Some(after)) => removed_flow_targets(&before, &after),
+        _ => Vec::new(),
+    }
+}
+
 fn display_name(full_name: &str, label: &str) -> String {
     if full_name.is_empty() {
         label.to_owned()

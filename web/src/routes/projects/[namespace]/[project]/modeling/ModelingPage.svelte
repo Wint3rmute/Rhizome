@@ -63,7 +63,6 @@
     renameOpenView,
   } from "./renames";
   import {
-    componentDeleteTargets,
     flowStepDetails,
     flowStepLines,
     flowStepsUsing,
@@ -132,6 +131,7 @@
     applyModelMutation,
     checkModelMutation,
   } from "../../../../../history/applyMutation";
+  import { removed_flow_targets } from "../../../../../rhizome_wasm_wrapper";
   import type { ModelMutationOp } from "../../../../../history/applyMutation";
   import {
     fileTransaction,
@@ -4293,18 +4293,10 @@
     if (!(await canApplyModelOp({ kind: "delete_instance", path: key }))) {
       return;
     }
+    const { content } = await readMainContent();
     const steps = await flowStepsUsing(
       fs,
-      componentDeleteTargets(
-        key,
-        model?.component_keys() ?? [],
-        connections.map((conn) => ({
-          scopePath: conn.scope_path,
-          label: conn.label,
-          from: conn.from,
-          to: conn.to,
-        })),
-      ),
+      removed_flow_targets(content, { kind: "delete_instance", path: key }),
     );
     if (
       !(await dialogState.confirm({

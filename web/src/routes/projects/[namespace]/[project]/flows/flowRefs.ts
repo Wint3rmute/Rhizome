@@ -3,8 +3,8 @@
 //
 // - `flowStepsUsing` is the one helper behind every delete dialog (a view,
 //   an instance, a connection, a system): it lists the steps that still open
-//   or highlight what the delete takes away (`componentDeleteTargets` for an
-//   instance or a system). The delete leaves the reference in the Flow file;
+//   or highlight what the delete takes away (`removed_flow_targets` for an
+//   instance). The delete leaves the reference in the Flow file;
 //   the player shows it as missing.
 // - `renameViewInFlows` points the steps that open a renamed view at its new
 //   label, returning the file changes for the rename's history entry.
@@ -47,44 +47,6 @@ export async function flowStepsUsing(
     }
   }
   return steps;
-}
-
-/** A model connection as a delete sees it: its address and the indices of
- * the components its ends sit on. */
-export interface ConnectionEnds {
-  scopePath: string;
-  label: string;
-  from: number;
-  to: number;
-}
-
-function within(key: string, ancestor: string): boolean {
-  return key === ancestor || key.startsWith(`${ancestor}/`);
-}
-
-/** What deleting the component at `key` (or the system labeled `key`) takes
- * away from Flow steps: the component and everything inside it, plus every
- * connection with an end on any of those (`keys` are the model's component
- * keys, index-aligned with the connections' ends). */
-export function componentDeleteTargets(
-  key: string,
-  keys: readonly string[],
-  connections: readonly ConnectionEnds[],
-): FlowTarget[] {
-  const removed = (index: number): boolean => {
-    const end = keys[index];
-    return end !== undefined && within(end, key);
-  };
-  const targets: FlowTarget[] = [{ kind: "component", name: key }];
-  for (const conn of connections) {
-    if (removed(conn.from) || removed(conn.to)) {
-      targets.push({
-        kind: "connection",
-        name: `${conn.scopePath}/${conn.label}`,
-      });
-    }
-  }
-  return targets;
 }
 
 /** Each step as the delete dialogs list it: "Flow name: step title". */

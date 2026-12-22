@@ -2469,24 +2469,13 @@ fn flow_steps_left(
     let Some(hcl) = &result.hcl else {
         return Vec::new();
     };
-    let after: Vec<rhizome_core::Source> = before
+    let Some(main) = before
         .iter()
-        .map(|source| rhizome_core::Source {
-            filename: source.filename.clone(),
-            content: if source.filename == rhizome_core::PROJECT_MARKER {
-                hcl.clone()
-            } else {
-                source.content.clone()
-            },
-        })
-        .collect();
-    let (Some(old), Some(new)) = (
-        rhizome_core::model_of_sources(before),
-        rhizome_core::model_of_sources(&after),
-    ) else {
+        .find(|source| source.filename == rhizome_core::PROJECT_MARKER)
+    else {
         return Vec::new();
     };
-    let targets = rhizome_core::removed_flow_targets(&old, &new);
+    let targets = rhizome_core::removed_flow_targets_between(&main.content, hcl);
     if targets.is_empty() {
         return Vec::new();
     }

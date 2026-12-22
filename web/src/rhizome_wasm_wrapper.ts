@@ -9,6 +9,7 @@ import {
   type ModelJS,
   parse_flow as wasm_parse_flow,
   parse_views as wasm_parse_views,
+  removed_flow_targets as wasm_removed_flow_targets,
   rename_view_in_flows as wasm_rename_view_in_flows,
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
@@ -254,6 +255,15 @@ export function flow_steps_using(
   targets: readonly FlowTarget[],
 ): FlowStepUse[] {
   return wasm_flow_steps_using(hcl, label, targets) as FlowStepUse[];
+}
+
+/** What Flow steps can no longer address once `op` is applied to the model
+ * file `content`; empty when the op is refused. */
+export function removed_flow_targets(
+  content: string,
+  op: unknown,
+): FlowTarget[] {
+  return wasm_removed_flow_targets(content, op) as FlowTarget[];
 }
 
 export interface ExampleFile {
