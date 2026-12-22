@@ -11,7 +11,7 @@ import type { Transaction } from "../../../../../history/TransactionManager";
 import type { ProjectFs } from "../../../../../vfs/fs";
 import { isLockRefusal } from "../../../../../vfs/vfsStore";
 import { flowFileTransaction, flowPath, type FlowFileEdit } from "./flowSave";
-import { isTypingTarget } from "./playback";
+import { isTypingTarget } from "../../../../../shortcuts/registry";
 
 /** What the editor needs of the open project. */
 export interface FlowProject {

@@ -436,14 +436,3 @@ export function displayName(item: {
   const name = item.full_name?.trim();
   return name !== undefined && name !== "" ? name : item.label;
 }
-
-/** Whether a key press should be left to the focused element. */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
-}
