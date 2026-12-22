@@ -1969,7 +1969,11 @@
       await handleModelingLockLost();
       return false;
     }
-    if (!undone) return false;
+    if (!undone) {
+      // The project changed elsewhere: the layout steps are as stale.
+      resetDiagramHistory();
+      return false;
+    }
     await followViewRename(info, "undo");
     await reloadAfterHistory();
     flashActivity("Undo");
@@ -2009,7 +2013,11 @@
       await handleModelingLockLost();
       return false;
     }
-    if (!redone) return false;
+    if (!redone) {
+      // The project changed elsewhere: the layout steps are as stale.
+      resetDiagramHistory();
+      return false;
+    }
     await followViewRename(info, "redo");
     await reloadAfterHistory();
     flashActivity("Redo");
@@ -4950,7 +4958,7 @@
         (e) => e.isFile() && `${VIEW_LAYOUT_DIR}/${e.path}` === pathAtStart,
       )
     ) {
-      resetUndoHistory();
+      resetDiagramHistory();
       selectView(firstDiagramPath(), true);
       return;
     }
@@ -4973,9 +4981,10 @@
     // every other scene change. Reduced-motion users still cut (see advance).
     presentMode = "nodes";
     applyLayoutFile(layout);
-    // Stored undo steps name the pre-remote model; keeping them would let
-    // Ctrl+Z paint the old diagram over the new one.
-    resetUndoHistory();
+    // Layout-only undo steps hold the canvas from before the remote change;
+    // keeping them would let Ctrl+Z paint it over the new one. The shared
+    // history checks its files itself.
+    resetDiagramHistory();
   }
 
   $effect(() => {

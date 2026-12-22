@@ -25,6 +25,12 @@ export interface Transaction {
   do(): Promise<boolean> | boolean;
   /** Restores the pre-`do()` state. Only called after a `true` `do()`. */
   undo(): Promise<void> | void;
+  /** Whether the step can be taken without writing over a change made
+   * elsewhere. `written` holds what this tab last wrote to each file. */
+  valid?(
+    direction: "undo" | "redo",
+    written: ReadonlyMap<string, string | null>,
+  ): Promise<boolean>;
   /** What the entry did, for the page that undoes or redoes it to show (e.g.
    * which entity a rename moved). Never required to undo or redo. */
   info?: unknown;
@@ -36,9 +42,22 @@ export class TransactionManager {
   private readonly limit: number;
   private readonly seqs = new WeakMap<Transaction, number>();
   private seqCounter = 0;
+  private readonly onStale: () => void;
+  private readonly settled: () => Promise<void>;
+  private readonly written = new Map<string, string | null>();
+  // Steps run one at a time: each checks the files the one before it wrote.
+  private steps: Promise<unknown> = Promise.resolve();
 
-  constructor(limit = 100) {
+  /** `onStale` runs when a step is dropped because the project changed
+   * elsewhere (see `Transaction.valid`); `settled` waits for the writes under
+   * way, so a step checks the files as they leave them. */
+  constructor(
+    limit = 100,
+    hooks: { onStale?: () => void; settled?: () => Promise<void> } = {},
+  ) {
     this.limit = limit;
+    this.onStale = hooks.onStale ?? (() => undefined);
+    this.settled = hooks.settled ?? (() => Promise.resolve());
   }
 
   get canUndo(): boolean {
@@ -97,20 +116,71 @@ export class TransactionManager {
     return true;
   }
 
-  /** Steps one entry back. Returns `false` when there is nothing to undo. */
-  async undo(): Promise<boolean> {
+  /**
+   * Notes that this tab replaces the text `before` of `path` with `after`.
+   * When `before` is not what this tab last wrote there, someone else changed
+   * the file in between, and the entries recorded until now would undo that
+   * change too: they are forgotten. An unknown `before` (`undefined`) tells
+   * nothing.
+   */
+  noteWrite(
+    path: string,
+    before: string | null | undefined,
+    after: string | null,
+  ): void {
+    if (
+      before !== undefined &&
+      this.written.has(path) &&
+      this.written.get(path) !== before
+    ) {
+      this.clear();
+    }
+    this.written.set(path, after);
+  }
+
+  private step(run: () => Promise<boolean>): Promise<boolean> {
+    const result = this.steps.then(run);
+    this.steps = result.catch(() => undefined);
+    return result;
+  }
+
+  /** Whether `tx` may run; if not, forgets every entry. */
+  private async check(
+    tx: Transaction,
+    direction: "undo" | "redo",
+  ): Promise<boolean> {
+    if ((await tx.valid?.(direction, this.written)) ?? true) return true;
+    this.clear();
+    this.onStale();
+    return false;
+  }
+
+  /** Steps one entry back. Returns `false` when there is nothing to undo, or
+   * when undoing would write over a change made elsewhere. */
+  undo(): Promise<boolean> {
+    return this.step(() => this.undoNow());
+  }
+
+  /** Steps one entry forward. Returns `false` when there is nothing to redo,
+   * or when redoing would write over a change made elsewhere. */
+  redo(): Promise<boolean> {
+    return this.step(() => this.redoNow());
+  }
+
+  private async undoNow(): Promise<boolean> {
+    await this.settled();
     const tx = this.undoStack.pop();
-    if (!tx) return false;
+    if (!tx || !(await this.check(tx, "undo"))) return false;
     await withSaveLabel(`Undo ${tx.label}`, () => tx.undo());
     this.redoStack.push(tx);
     while (this.redoStack.length > this.limit) this.redoStack.shift();
     return true;
   }
 
-  /** Steps one entry forward. Returns `false` when there is nothing to redo. */
-  async redo(): Promise<boolean> {
+  private async redoNow(): Promise<boolean> {
+    await this.settled();
     const tx = this.redoStack.pop();
-    if (!tx) return false;
+    if (!tx || !(await this.check(tx, "redo"))) return false;
     const applied = await withSaveLabel(`Redo ${tx.label}`, () => tx.do());
     if (!applied) {
       // A redo that refuses leaves the stacks untouched apart from the
@@ -126,6 +196,7 @@ export class TransactionManager {
   clear(): void {
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.written.clear();
   }
 }
 

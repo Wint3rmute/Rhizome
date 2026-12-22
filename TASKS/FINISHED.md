@@ -19,6 +19,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 7: undo after someone else's change
+
+Undo and redo write whole files back, so one step could wipe out what someone else changed in the same file since.
+
+- **Check before a step:** each file of an entry must still hold what this tab left in it (`Transaction.valid`). If not, the shared history is forgotten, nothing is written and a toast says why.
+- **Own edits are told apart:** every edit goes through `openProjectFs`, which reports it (`vfs/localWrites.ts`). An edit made on top of someone else's change forgets the older steps; a refused one forgets them all, in every editor.
+- **Kept otherwise:** Modeling no longer drops the shared history on each remote change, so steps on files nobody else touched stay undoable. Quick repeated presses run one after the other.
+- **Tests:** `projectHistory` tests for undo, redo, several files and overlapping saves; e2e with a disk edit between a rename and its undo.
+
+---
+
 ## Task — Live sync audit 6: whose change it was
 
 A tab that held the lock took every new version for its own, so a file changed on disk by another program never showed, and the next save was refused. A version hash that came back later counted as its own too.
