@@ -199,8 +199,9 @@ describe("ServerProjectStore", () => {
       "PUT /api/projects/local/drone-system/files",
     ]);
     const put = server.calls.at(-1);
-    // A fresh project has no version on the server, so none is sent.
+    // "0": there is no such project on the server.
     expect(JSON.parse(put?.body ?? "{}")).toEqual({
+      base_revision: "0",
       files: [{ path: "main.hcl", content: "system {}" }],
     });
     expect(put?.tab).toBe("tab-a");
@@ -223,6 +224,7 @@ describe("ServerProjectStore", () => {
     const puts = server.calls.filter((call) => call.method === "PUT");
     expect(puts).toHaveLength(1);
     expect(JSON.parse(puts[0]?.body ?? "{}")).toEqual({
+      base_revision: "0",
       files: [
         { path: "docs" },
         { path: "docs/note.md", content: "hi" },
@@ -635,6 +637,20 @@ describe("ServerProjectStore", () => {
       expect(await history.redo()).toBe(true);
       expect(filesNow()).toEqual(after);
     });
+  });
+
+  it("does not replace a project someone else created at the same address", async () => {
+    const server = makeFakeFolderServer();
+    const store = tab(server);
+    const mine = await store.createProject("Drone");
+    const theirs = tab(server, "tab-b", "bob");
+    const made = await theirs.createProject("Drone");
+    await openProjectFs(theirs, made.id).writeFile("main.hcl", "theirs");
+    server.locks.clear();
+    await expect(
+      openProjectFs(store, mine.id).writeFile("main.hcl", "mine"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
   });
 
   it("creates a project again when its first save never arrived", async () => {

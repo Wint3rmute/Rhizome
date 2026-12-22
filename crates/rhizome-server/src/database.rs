@@ -5,8 +5,9 @@
 //! the whole tree as a new revision whose files point at blobs keyed by the
 //! SHA-256 of their content, so a save adds blobs only for the files that
 //! changed, and every earlier revision stays readable. The project's version
-//! is its newest (head) revision's number; a save names the revision it
-//! started from, and a save based on an older one is refused.
+//! is its newest (head) revision's number and what tells the project from any
+//! other at the same address; a save names the version it started from, and a
+//! save based on an older one, or on another project, is refused.
 //!
 //! Locks stay in memory, as in folder mode, keyed by the project's address,
 //! and every revision records the lock hold it was saved under. One writer
@@ -53,8 +54,8 @@ use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManag
 use crate::model_diffs;
 use crate::storage::{
     self, ConfinedPathError, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError,
-    FileWriteResult, MutateProjectError, ProjectEntry, ProjectError, ProjectFile, ProjectFileJson,
-    ReadFileError, RenameProjectError, WriteProjectError,
+    FileWriteResult, MutateProjectError, NO_PROJECT_VERSION, ProjectEntry, ProjectError,
+    ProjectFile, ProjectFileJson, ReadFileError, RenameProjectError, WriteProjectError,
 };
 use crate::threads::{Cursors, Inbox, NewThread, Reason, Thread};
 mod activity;
@@ -120,10 +121,19 @@ impl ProjectRow {
         }
     }
 
-    /// The version a save names as its base: the head revision's number.
+    /// The version a save names as its base.
     fn version(&self) -> String {
-        self.head_revision.to_string()
+        version_of(self.id, &self.created_at, self.head_revision)
     }
+}
+
+/// The version of a project at its revision `number`: the number, then what
+/// tells this project from any other one that is or was at the same address.
+/// The row id alone does not, since the id of a project deleted for good can
+/// be given out again.
+fn version_of(id: i64, created_at: &str, number: i64) -> String {
+    let identity = storage::file_version(&format!("{id} {created_at}"));
+    format!("{number}-{identity}")
 }
 
 /// One entry of a project's head revision.
@@ -738,7 +748,7 @@ impl DatabaseStore {
     /// replaces, so unchanged files keep the revision they last changed in.
     /// The save's event carries `details` (what the save did, from the web
     /// app's hints or the MCP tool) and the files it changed. Restarts the
-    /// holder's idle timer and returns the new revision's number.
+    /// holder's idle timer and returns the project's new version.
     async fn commit(
         &self,
         project: &ProjectAddress,
@@ -746,7 +756,7 @@ impl DatabaseStore {
         holder: &Holder,
         (old, tree): (&Head, &Tree),
         details: Map<String, Value>,
-    ) -> Result<i64, sqlx::Error> {
+    ) -> Result<String, sqlx::Error> {
         let key = project.to_string();
         let now = now();
         let hold = self
@@ -761,8 +771,9 @@ impl DatabaseStore {
         };
 
         let mut tx = self.pool.begin().await?;
-        let (project_id, number) = if let Some(row) = existing {
-            (row.id, row.head_revision.saturating_add(1))
+        let (project_id, created_at, number) = if let Some(row) = existing {
+            let number = row.head_revision.saturating_add(1);
+            (row.id, row.created_at.as_str(), number)
         } else {
             let id = sqlx::query_scalar!(
                 "INSERT INTO projects (namespace, slug, name, head_revision, created_at, updated_at)
@@ -778,7 +789,7 @@ impl DatabaseStore {
             // A project that comes to live here takes the address over from
             // any project that used to.
             Self::drop_redirect(&mut tx, project).await?;
-            (id, 1)
+            (id, now.as_str(), 1)
         };
         let actor = holder.actor.as_ref();
         let author_id = actor.map(|actor| actor.user_id);
@@ -835,7 +846,7 @@ impl DatabaseStore {
         tx.commit().await?;
 
         let _ = self.locks.note_edit(&key, holder);
-        Ok(number)
+        Ok(version_of(project_id, created_at, number))
     }
 
     /// The lock `project` is held under, with the project's version: what a
@@ -1067,9 +1078,12 @@ impl Store for DatabaseStore {
             }
             // A save based on some version of the project never creates it:
             // it was deleted for good or moved since.
-            None if base_version.as_ref().is_some_and(|base| base != "0") => {
+            None if base_version
+                .as_ref()
+                .is_some_and(|base| base != NO_PROJECT_VERSION) =>
+            {
                 return Err(WriteProjectError::StaleVersion {
-                    current: "0".to_owned(),
+                    current: NO_PROJECT_VERSION.to_owned(),
                 });
             }
             Some(_) | None => {
@@ -1086,10 +1100,9 @@ impl Store for DatabaseStore {
                 project: project.to_string(),
                 holder: name,
             })?;
-        // A project that does not exist yet is at revision 0.
         let current = existing
             .as_ref()
-            .map_or_else(|| "0".to_owned(), ProjectRow::version);
+            .map_or_else(|| NO_PROJECT_VERSION.to_owned(), ProjectRow::version);
         if base_version.is_some_and(|base| base != current) {
             return Err(WriteProjectError::StaleVersion { current });
         }
@@ -1102,11 +1115,11 @@ impl Store for DatabaseStore {
             let _ = self.locks.note_edit(&project.to_string(), holder);
             return Ok(current);
         }
-        let number = self
+        let version = self
             .commit(project, existing.as_ref(), holder, (&head, &tree), hints)
             .await
             .map_err(io)?;
-        Ok(number.to_string())
+        Ok(version)
     }
 
     async fn rename_project(
@@ -1911,11 +1924,11 @@ impl Store for DatabaseStore {
                 .map(|dir| ((*dir).to_owned(), None)),
         );
         let details = tool_details("create_project");
-        let number = self
+        let version = self
             .commit(project, None, holder, (&Head::new(), &tree), details)
             .await
             .map_err(io)?;
-        Ok(number.to_string())
+        Ok(version)
     }
 
     async fn project_entries(
@@ -2164,6 +2177,16 @@ mod tests {
     use crate::accounts::Actor;
     use serde_json::json;
 
+    /// The revision's number in a project's version.
+    pub(super) fn number_of(version: &str) -> &str {
+        version.split_once('-').unwrap().0
+    }
+
+    /// The version of `project` now.
+    pub(super) async fn version_now(store: &DatabaseStore, project: &ProjectAddress) -> String {
+        store.project_version(project, None).await.unwrap()
+    }
+
     /// The row id of the account [`store`] makes for `name`.
     pub(super) fn user_id(name: &str) -> i64 {
         match name {
@@ -2295,7 +2318,7 @@ system "demo" {
             )
             .await
             .unwrap();
-        assert_eq!(version, "1");
+        assert_eq!(number_of(&version), "1");
         // Saving took the lock; let go so others can write.
         let _ = store.release_lock(&drone(), &tab("alice")).await.unwrap();
         store
@@ -2416,12 +2439,15 @@ system "demo" {
         assert_eq!(listed[0].name, "drone");
 
         let snapshot = store.read_project(&drone(), None).await.unwrap();
-        assert_eq!(snapshot.version, "1");
+        assert_eq!(number_of(&snapshot.version), "1");
         let paths: Vec<&str> = snapshot.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["main.hcl", "views", "views/main.hcl"]);
         assert!(snapshot.files[0].updated_at.is_some());
         assert_eq!(snapshot.files[1].updated_at, None);
-        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "1");
+        assert_eq!(
+            number_of(&store.project_version(&drone(), None).await.unwrap()),
+            "1"
+        );
     }
 
     #[tokio::test]
@@ -2433,7 +2459,7 @@ system "demo" {
         else {
             panic!("alice holds drone");
         };
-        assert_eq!(version, "1");
+        assert_eq!(number_of(&version), "1");
         let version = store
             .write_project(
                 &drone(),
@@ -2443,7 +2469,7 @@ system "demo" {
             )
             .await
             .unwrap();
-        assert_eq!(version, "2");
+        assert_eq!(number_of(&version), "2");
 
         let history = revisions(&store, &drone()).await;
         assert_eq!(history.len(), 2);
@@ -2487,10 +2513,12 @@ system "demo" {
                 vec![file("main.hcl", model)],
             )
         };
-        assert_eq!(save("1", "system \"a\" {}\n").await.unwrap(), "2");
+        let base = version_now(&store, &drone()).await;
+        let saved = save(&base, "system \"a\" {}\n").await.unwrap();
+        assert_eq!(number_of(&saved), "2");
         assert!(matches!(
-            save("1", "system \"b\" {}\n").await,
-            Err(WriteProjectError::StaleVersion { ref current }) if current == "2"
+            save(&base, "system \"b\" {}\n").await,
+            Err(WriteProjectError::StaleVersion { ref current }) if number_of(current) == "2"
         ));
         assert_eq!(
             content(&store, &drone(), "main.hcl").await,
@@ -2511,10 +2539,15 @@ system "demo" {
             })
             .collect();
         let version = store
-            .write_project(&drone(), &tab("alice"), Some("1".to_owned()), files)
+            .write_project(
+                &drone(),
+                &tab("alice"),
+                Some(version_now(&store, &drone()).await),
+                files,
+            )
             .await
             .unwrap();
-        assert_eq!(version, "1");
+        assert_eq!(number_of(&version), "1");
         assert_eq!(revisions(&store, &drone()).await.len(), 1);
     }
 
@@ -2555,11 +2588,12 @@ system "demo" {
     #[tokio::test]
     async fn a_patch_is_one_revision_that_leaves_the_other_files_alone() {
         let store = store_with_drone().await;
+        let base = version_now(&store, &drone()).await;
         let patched = store
             .patch_project(
                 &drone(),
                 &tab("alice"),
-                Some("1".to_owned()),
+                Some(base.clone()),
                 vec![(
                     "views/main.hcl".to_owned(),
                     Some("view \"main\" {\n  system = \"r\"\n}\n".to_owned()),
@@ -2569,8 +2603,8 @@ system "demo" {
             .await
             .unwrap();
         assert_eq!(
-            (patched.previous.as_str(), patched.version.as_str()),
-            ("1", "2")
+            (patched.previous.as_str(), number_of(&patched.version)),
+            (base.as_str(), "2")
         );
         assert_eq!(revisions(&store, &drone()).await.len(), 2);
         let entries = store
@@ -2588,9 +2622,9 @@ system "demo" {
         assert_eq!(revision_of("views/main.hcl"), Some(2));
         assert!(matches!(
             store
-                .patch_project(&drone(), &tab("alice"), Some("1".to_owned()), vec![], Map::new())
+                .patch_project(&drone(), &tab("alice"), Some(base), vec![], Map::new())
                 .await,
-            Err(WriteProjectError::StaleVersion { ref current }) if current == "2"
+            Err(WriteProjectError::StaleVersion { ref current }) if number_of(current) == "2"
         ));
     }
 
@@ -2705,7 +2739,7 @@ system "demo" {
     async fn mcp_saves_are_recorded_as_an_agents() {
         let store = store().await;
         let version = store.create_project(&drone(), &agent()).await.unwrap();
-        assert_eq!(version, "1");
+        assert_eq!(number_of(&version), "1");
         assert!(matches!(
             store.create_project(&drone(), &agent()).await,
             Err(CreateProjectError::Exists(_))
@@ -2730,7 +2764,10 @@ system "demo" {
             .await
             .unwrap();
         assert_eq!(created.version, storage::file_version("# Q\n"));
-        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "2");
+        assert_eq!(
+            number_of(&store.project_version(&drone(), None).await.unwrap()),
+            "2"
+        );
         // The missing parents came along.
         let snapshot = store.read_project(&drone(), None).await.unwrap();
         assert!(
@@ -2764,7 +2801,10 @@ system "demo" {
             content(&store, &drone(), "docs/notes/q.md").await,
             "# Quad\n"
         );
-        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "3");
+        assert_eq!(
+            number_of(&store.project_version(&drone(), None).await.unwrap()),
+            "3"
+        );
 
         // A stale version and a broken model are refused without a revision.
         assert!(matches!(
@@ -2801,7 +2841,10 @@ system "demo" {
                 .await,
             Err(FileWriteError::Refused(_))
         ));
-        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "3");
+        assert_eq!(
+            number_of(&store.project_version(&drone(), None).await.unwrap()),
+            "3"
+        );
     }
 
     #[tokio::test]
@@ -2871,7 +2914,10 @@ system "demo" {
                 .await
                 .is_err()
         );
-        assert_eq!(store.project_version(&demo, None).await.unwrap(), "2");
+        assert_eq!(
+            number_of(&store.project_version(&demo, None).await.unwrap()),
+            "2"
+        );
 
         store
             .mutate(
@@ -2886,7 +2932,10 @@ system "demo" {
             .unwrap();
         let view = content(&store, &demo, "views/main.hcl").await;
         assert!(view.contains(r#"node "lab/router""#), "{view}");
-        assert_eq!(store.project_version(&demo, None).await.unwrap(), "3");
+        assert_eq!(
+            number_of(&store.project_version(&demo, None).await.unwrap()),
+            "3"
+        );
 
         // A refused op leaves the project as it was.
         assert!(matches!(
@@ -2902,7 +2951,10 @@ system "demo" {
                 .await,
             Err(MutateProjectError::NotApplied | MutateProjectError::Refused(_))
         ));
-        assert_eq!(store.project_version(&demo, None).await.unwrap(), "3");
+        assert_eq!(
+            number_of(&store.project_version(&demo, None).await.unwrap()),
+            "3"
+        );
     }
 
     #[tokio::test]
@@ -2915,7 +2967,10 @@ system "demo" {
         assert_eq!(renamed.address, at("quad-copter"));
         assert!(store.read_project(&drone(), None).await.is_err());
         let quad = at("quad-copter");
-        assert_eq!(store.project_version(&quad, None).await.unwrap(), "1");
+        assert_eq!(
+            number_of(&store.project_version(&quad, None).await.unwrap()),
+            "1"
+        );
         assert_eq!(revisions(&store, &quad).await.len(), 1);
         // The old address is free again; the new one starts unlocked.
         assert!(store.lock_info(&drone()).is_none());
@@ -3028,7 +3083,7 @@ system "demo" {
             []
         );
         let snapshot = store.read_project(&drone(), None).await.unwrap();
-        assert_eq!(snapshot.version, "1");
+        assert_eq!(number_of(&snapshot.version), "1");
         assert_eq!(snapshot.files.len(), 3);
         assert!(matches!(
             store
@@ -3065,7 +3120,7 @@ system "demo" {
             .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
             .await
             .unwrap();
-        assert_eq!(version, "1");
+        assert_eq!(number_of(&version), "1");
     }
 
     #[tokio::test]
@@ -3097,7 +3152,10 @@ system "demo" {
 
         let store = DatabaseStore::new(crate::db::open(&path).await.unwrap());
         assert_eq!(content(&store, &drone(), "main.hcl").await, "x");
-        assert_eq!(store.project_version(&drone(), None).await.unwrap(), "1");
+        assert_eq!(
+            number_of(&store.project_version(&drone(), None).await.unwrap()),
+            "1"
+        );
     }
 
     #[tokio::test]
@@ -3107,7 +3165,7 @@ system "demo" {
             .write_project(
                 &drone(),
                 &tab("alice"),
-                Some("1".to_owned()),
+                Some(version_now(&store, &drone()).await),
                 vec![
                     file("main.hcl", "system \"q\" {}\n"),
                     dir("flows"),
@@ -3451,7 +3509,10 @@ system "demo" {
             store.moved_to(&quad, None).await.unwrap(),
             Some(crew_quad.clone())
         );
-        assert_eq!(store.project_version(&crew_quad, None).await.unwrap(), "1");
+        assert_eq!(
+            number_of(&store.project_version(&crew_quad, None).await.unwrap()),
+            "1"
+        );
 
         // Only to namespaces the caller owns.
         assert!(matches!(

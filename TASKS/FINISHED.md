@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 20: a version names its project
+
+In database mode a project's version was only its newest revision's number. When a project was renamed, or deleted for good, and another one was made at its address, a tab left open on the old one could save into the new one, as soon as both had as many revisions.
+
+- **Server:** a version is the revision's number and what tells the project from any other (its row and when it was made: a row number alone can be given out again). The recent saves of a closing tab are told apart the same way.
+- **Creating a project:** a save based on `"0"` creates the project and is refused when there is one by now, in both modes. The web app sends it for a project it has just made, where it used to name no version, which replaces whatever is there.
+- **Tests:** a stale tab against a new project at the address of a renamed one and of one deleted for good, by `PUT` and `PATCH`, with and without a save in flight; two people creating the same project.
+
+---
+
 ## Task — Live sync audit 19: undo and redo all or nothing
 
 An undo over several files saved them one by one, after checking them against the copy this tab already had. When an earlier save had gone unanswered, the first files were undone before the store found out that someone else had changed the next one.

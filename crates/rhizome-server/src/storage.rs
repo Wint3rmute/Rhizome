@@ -674,6 +674,10 @@ pub(crate) fn normalize_relative(relative: &str) -> Result<String, ConfinedPathE
 /// on 64 bits is the safe wire format.
 pub const VERSION_LEN: usize = 16;
 
+/// The version of a project that is not there, in both modes: a save based on
+/// it creates the project and is refused when there is one.
+pub const NO_PROJECT_VERSION: &str = "0";
+
 /// Hex-encodes a SHA-256 digest (64 lowercase chars).
 fn hex_digest(digest: &[u8]) -> String {
     const HEX: [u8; 16] = *b"0123456789abcdef";
@@ -1836,9 +1840,17 @@ pub fn write_project(
     let _project_guard = PROJECT_WRITE_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let root = data_dir.join(project_id);
+    // A save that creates the project never replaces one.
+    let creates = base_version == Some(NO_PROJECT_VERSION);
+    if creates && resolve_project(data_dir, project_id).is_ok() {
+        return Err(WriteProjectError::StaleVersion {
+            current: hash_dir_version(data_dir, project_id)?,
+        });
+    }
+    let base_version = base_version.filter(|_| !creates);
     // A save based on some version of the project never creates it: it was
     // deleted or moved since.
-    let root = data_dir.join(project_id);
     if let Some(expected) = base_version
         && !root.is_dir()
     {
