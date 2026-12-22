@@ -167,8 +167,7 @@ async function rightClickAt(page: Page, locator: Locator) {
 }
 
 // A component spawned at a spot on the canvas, as a sibling of whatever else
-// is there: `C` spawns under the pointer (and only with nothing selected),
-// and the click on empty canvas in between is what keeps the next spawn from
+// is there: a double-click spawns under the pointer, and the click on empty canvas in between is what keeps the next spawn from
 // nesting inside the last one.
 async function spawnComponentAt(
   page: Page,
@@ -180,8 +179,10 @@ async function spawnComponentAt(
   const rect = await boxOf(canvas);
   // Well above the row of nodes, so this click never lands on one.
   await clickAt(page, canvas);
-  await page.mouse.move(rect.x + rect.width * fx, rect.y + rect.height * 0.2);
-  await page.keyboard.press("c");
+  await page.mouse.dblclick(
+    rect.x + rect.width * fx,
+    rect.y + rect.height * 0.2,
+  );
   const modal = page.getByTestId("create-component-modal");
   await expect(modal).toBeVisible();
   await modal.locator("#new-comp-name").fill(label);

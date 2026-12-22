@@ -3,7 +3,7 @@ import { expect, type Locator, test } from "./fixtures";
 
 // Entities spawned by a keyboard shortcut land under the pointer, so a
 // keyboard-driven workflow never has to interleave mouse placement: the
-// pointer is aimed once, then every `C`/`N` drops an entity right there.
+// pointer is aimed once, then every `N` drops a note right there.
 
 // A point in the lower-left quadrant of the canvas, as screen coordinates —
 // far from the viewport center, so "placed at the center" and "placed under
@@ -37,26 +37,6 @@ test("N spawns an annotation under the pointer", async ({ page }) => {
   const textBox = await note.boundingBox();
   if (!textBox) throw new Error("annotation text has no bounding box");
   expectNoteAnchor(textBox, point);
-});
-
-test("C spawns a component centered under the pointer", async ({ page }) => {
-  const canvas = await openNewDiagram(page, "E2E spawn cursor");
-  const point = await offCenterPoint(canvas);
-  await page.mouse.move(point.x, point.y);
-  await page.keyboard.press("c");
-
-  const modal = page.getByTestId("create-component-modal");
-  await expect(modal).toBeVisible();
-  await modal.locator("#new-comp-name").fill("e2e-spawned");
-  await modal.getByRole("button", { name: "Create definition" }).click();
-  await expect(modal).toBeHidden();
-
-  // The node box is centered on the pointer, and snaps to the 10-unit grid
-  // (on by default), so each axis may land up to half a cell off it.
-  const nodeBox = await canvas.getByText("e2e-spawned").boundingBox();
-  if (!nodeBox) throw new Error("created node has no bounding box");
-  expect(nodeBox.x + nodeBox.width / 2).toBeCloseTo(point.x, -1);
-  expect(nodeBox.y + nodeBox.height / 2).toBeCloseTo(point.y, -1);
 });
 
 test("pointer off the canvas falls back to the viewport center", async ({
