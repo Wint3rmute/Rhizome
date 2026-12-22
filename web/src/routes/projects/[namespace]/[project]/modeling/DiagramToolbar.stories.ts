@@ -40,14 +40,14 @@ export const Default: Story = {
   args: fullArgs,
   play: async ({ canvasElement }) => {
     // The full modeling toolbar shows subtle kbd hints for every action
-    // that has a single-key shortcut (C/N/G/F). Snap has none: S only means
+    // that has a single-key shortcut (N/G/F). Snap has none: S only means
     // "new view from selection".
     const canvas = within(canvasElement);
     const toolbar = canvas.getByTestId("diagram-toolbar");
     await expect(toolbar).toBeInTheDocument();
     const scope = within(toolbar);
     await expect(scope.queryByText("S")).not.toBeInTheDocument();
-    await expect(scope.getByText("C")).toBeInTheDocument();
+    await expect(scope.queryByText("C")).not.toBeInTheDocument();
     await expect(scope.getByText("N")).toBeInTheDocument();
     await expect(scope.getByText("G")).toBeInTheDocument();
     await expect(scope.getByText("F")).toBeInTheDocument();

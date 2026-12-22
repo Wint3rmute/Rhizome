@@ -16,7 +16,6 @@
 
   // Hints and aria-keyshortcuts come from the shortcut registry, the same
   // entries the page's key handler matches on.
-  const COMPONENT = "modeling.new-component";
   const NOTE = "modeling.new-note";
   const GRID = "modeling.toggle-grid";
   const FILL = "modeling.zoom-to-fill";
@@ -100,11 +99,9 @@
     <button
       onclick={onaddcomponent}
       class="btn btn-ghost btn-sm"
-      title="Add a new component to the model ({shortcutHint(COMPONENT)})"
-      aria-keyshortcuts={ariaKeyShortcuts(COMPONENT)}
+      title="Add a new component to the model"
     >
       + Component
-      <Kbd shortcut={COMPONENT} />
     </button>
   {/if}
   {#if onaddannotation}

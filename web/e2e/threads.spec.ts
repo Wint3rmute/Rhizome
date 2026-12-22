@@ -398,3 +398,23 @@ test("a new comment reaches another person's diagram and bell at once", async ({
     timeout: 1_000,
   });
 });
+
+test("comments on what is under the pointer with C", async ({
+  page,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  await createFromExample(page, /Quadcopter Drone/, "Quad");
+
+  const battery = batteryOn(page);
+  await expect(battery).toBeVisible();
+  const box = await battery.boundingBox();
+  if (!box) throw new Error("battery has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.press("c");
+
+  const form = page.getByTestId("new-thread-form");
+  await expect(form).toContainText("New comment on");
+  await expect(form).toContainText("battery");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+});

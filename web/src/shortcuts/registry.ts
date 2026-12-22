@@ -253,13 +253,13 @@ export const SHORTCUTS = [
     mutates: true,
   },
   {
-    id: "modeling.new-component",
+    id: "modeling.new-comment",
     scope: "modeling",
     section: "Create and navigate",
     chords: [k("c")],
-    label: "New component at the pointer",
+    label: "New comment at the pointer",
+    // With a node selected, C cycles its color instead.
     when: NO_NODE_SELECTED,
-    mutates: true,
   },
   {
     id: "modeling.new-note",

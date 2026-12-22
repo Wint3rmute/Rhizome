@@ -2237,7 +2237,7 @@
   // (src/shortcuts/registry.ts): it owns the guards (not while typing, not
   // with a dialog open, editing keys frozen while someone else holds the
   // project) and the selection conditions that split the double meanings —
-  // C/F cycle color/font with a node selected and create/zoom without one.
+  // C cycles color with a node selected and comments without one.
   // This
   // page only supplies one action per Modeling shortcut; the map is typed
   // against the registry, so a missing or misspelt id does not compile.
@@ -2266,7 +2266,7 @@
       void handleDetailView(primarySelected).catch(reportDiagramError);
     },
     "modeling.new-note": () => addAnnotationHandler(),
-    "modeling.new-component": () => openCreateComponentModal(),
+    "modeling.new-comment": () => commentAtPointer(),
     "modeling.zoom-to-fill": () => zoomToFillExplicit(),
     "modeling.reset-view": () => reset_view(editor_state),
     "modeling.toggle-grid": () => {
@@ -2284,7 +2284,8 @@
           createModal.open ||
           newViewModal.open ||
           newConnectionRequest !== null ||
-          deleteConnectionRequest !== null,
+          deleteConnectionRequest !== null ||
+          threads.pending !== null,
         readonly,
         selection: {
           nodes: selected.size,
@@ -3220,7 +3221,7 @@
   let pinLayer = $state<ReturnType<typeof ThreadPinsLayer>>();
   function commentItems(
     event: MouseEvent,
-    connection?: string,
+    { connection, shortcut }: { connection?: string; shortcut?: string } = {},
   ): ContextMenuItem[] {
     if (!threads.canComment || !pinLayer || threadsView === null) return [];
     const at = svgPoint(root_svg, event.clientX, event.clientY);
@@ -3231,9 +3232,17 @@
     return [
       {
         label: "New comment",
+        ...(shortcut === undefined ? {} : { shortcut }),
         action: () => threads.place(hit, effectiveSystem),
       },
     ];
+  }
+
+  // `C`: a new thread on whatever is under the pointer (or the viewport
+  // center), as "New comment" in the context menu does for a right-click.
+  function commentAtPointer(): void {
+    if (!threads.canComment || !pinLayer || threadsView === null) return;
+    threads.place(pinLayer.hitAt(spawnAnchor()), effectiveSystem);
   }
 
   function openNodeContextMenu(event: MouseEvent, index: number): void {
@@ -3337,7 +3346,10 @@
     focusCanvas();
     selectedConnection = label;
     clearSelection();
-    const comments = commentItems(event, label);
+    const comments = commentItems(event, {
+      connection: label,
+      shortcut: shortcutHint("modeling.new-comment"),
+    });
     if (readonly && !comments.length) return;
     contextMenu = {
       x: event.clientX,
@@ -3360,7 +3372,7 @@
     focusCanvas();
     // Both "New …" rows spawn at the right-click point itself (explicitly,
     // rather than through the tracked pointer, which the menu may already be
-    // covering) — the same placement as the `C`/`N` keys they advertise.
+    // covering) — the same placement as the `N` key and a double-click.
     const world = svgPoint(root_svg, event.clientX, event.clientY);
     // Frozen while someone else holds the project: creation rows go,
     // view rows (zoom, reset, grid) stay — they are navigation.
@@ -3368,13 +3380,14 @@
       x: event.clientX,
       y: event.clientY,
       items: [
-        ...commentItems(event),
+        ...commentItems(event, {
+          shortcut: shortcutHint("modeling.new-comment"),
+        }),
         ...(readonly
           ? []
           : [
               {
                 label: "New component",
-                shortcut: shortcutHint("modeling.new-component"),
                 action: () =>
                   openCreateComponentModal(
                     nodeTopLeftAt(
