@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: add comments with the C key instead of new components
 - **web**: write component docs, Flow steps and canvas notes as rich text
 - require every view to have its own name
 - **web**: format comments as you write them, or switch to Markdown
