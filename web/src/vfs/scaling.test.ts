@@ -1,7 +1,7 @@
 // How the work of following and making a one-file change grows with the
-// project. The time per file must stay about the same: work that walks the
-// tree once per file takes four times as long per file in a tree four times
-// the size.
+// project: it may go through the files a few times, but not once per file.
+// Counted in passes over the files timed on the same machine, because the
+// times themselves are a few milliseconds and too noisy to compare by size.
 import { describe, expect, it } from "vitest";
 import { makeFakeFolderServer } from "../testing/fakeFolderServer";
 import { readProjectSources } from "./compile";
@@ -70,24 +70,32 @@ async function quickest(run: (turn: number) => Promise<void>): Promise<number> {
   return best;
 }
 
-describe("a change of one file in a large project", () => {
+/** Goes through all files of a project once: what linear work costs here. */
+function pass(files: [string, string | null][]): Promise<void> {
+  const sorted = files.toSorted(([a], [b]) => (a < b ? -1 : 1));
+  const byPath = new Map(
+    sorted.map(([path, content]) => [path.split("/").join("/"), content]),
+  );
+  expect(byPath.size).toBe(files.length);
+  return Promise.resolve();
+}
+
+describe.each(SIZES)("a change of one file among %i", (size) => {
   it.each([
     ["followed", followChange],
     ["saved", saveChange],
   ])(
-    "is %s in time that grows with the number of files",
+    "is %s in a few passes over the files",
     async (_, change) => {
-      const times: number[] = [];
-      for (const size of SIZES) {
-        const opened = await openProject(size);
-        times.push(await quickest((turn) => change(opened, turn)));
-      }
-      const [small = 0, , large = 0] = times;
-      // Four times the files: linear work takes 4 times as long, quadratic 16.
+      const opened = await openProject(size);
+      const files = [...opened.project.files];
+      const once = await quickest(() => pass(files));
+      const time = await quickest((turn) => change(opened, turn));
+      // It takes 2 to 5. Walking the tree once per file took hundreds.
       expect(
-        large / small,
-        `ms for ${SIZES.join("/")} files: ${times.map((ms) => ms.toFixed(1)).join("/")}`,
-      ).toBeLessThan(8);
+        time / once,
+        `passes: ${time.toFixed(1)} ms, with ${once.toFixed(1)} ms for one`,
+      ).toBeLessThan(30);
     },
     60_000,
   );
