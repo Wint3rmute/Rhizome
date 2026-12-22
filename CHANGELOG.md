@@ -17,6 +17,7 @@
 
 ### Fix
 
+- **web**: always underline warnings when a file opens in the Code editor
 - **web**: keep notifications and threads current after a slow or failed refresh
 - **web**: don't show what you have open to viewers of another project
 - **web**: keep the lock and the newest state across reconnects
