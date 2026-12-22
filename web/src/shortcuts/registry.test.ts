@@ -166,7 +166,7 @@ describe("matchShortcut", () => {
   });
 
   it("splits C and S on whether something is selected", () => {
-    expect(idFor(key("c"), "modeling")).toBe("modeling.new-component");
+    expect(idFor(key("c"), "modeling")).toBe("modeling.new-comment");
     expect(idFor(key("c"), "modeling", { selection: ONE_NODE })).toBe(
       "modeling.cycle-color",
     );
@@ -203,6 +203,10 @@ describe("matchShortcut", () => {
     const frozen = { readonly: true, selection: ONE_NODE };
     expect(idFor(key("Delete"), "modeling", frozen)).toBe(null);
     expect(idFor(key("c"), "modeling", frozen)).toBe(null);
+    // Commenting is not a model edit: it stays live.
+    expect(idFor(key("c"), "modeling", { readonly: true })).toBe(
+      "modeling.new-comment",
+    );
     expect(idFor(key("ArrowLeft"), "modeling", frozen)).toBe(null);
     expect(idFor(key("z", { ctrlKey: true }), "modeling", frozen)).toBe(null);
     expect(idFor(key("r"), "modeling", frozen)).toBe("modeling.reset-view");
