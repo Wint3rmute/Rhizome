@@ -28,34 +28,6 @@ polished workflow.
 
 ---
 
-## Task — Bump Playwright to 1.65
-
-`@playwright/test` and `playwright` are at 1.64.1 (in `web/package.json`, and
-`@playwright/test` again in `media/package.json` for the video tutorials). The Nix-provided browsers
-(`pkgs.playwright-driver.browsers`) must match the npm version, and
-`nix/tasks.nix` (`test-e2e`) fails fast on a mismatch. Bumping npm alone breaks
-e2e and VRT.
-
-**Status (2026-11-29): blocked on nixpkgs.** Both `nixos-unstable` and `master`
-still package `playwright-driver` 1.64.1 (browsers: Chromium revision 1248),
-while npm `playwright` 1.65.1 expects Chromium revision 1255, so bumping npm now
-fails the browser-match check in `test-e2e`. Re-check by reading
-`pkgs/development/web/playwright/driver.nix` on `nixos-unstable`. Note that
-`nix flake update nixpkgs` cannot run in the Claude cloud sandbox (the `github:`
-fetcher is blocked there); run it locally or in CI.
-
-1. Check whether the nixpkgs revision in `flake.lock` ships `playwright-driver`
-   1.65; if not, update the flake input (check `just` recipes still build) or
-   wait for nixpkgs.
-2. Bump `@playwright/test` and `playwright` to the same 1.65.x.
-3. Run e2e and VRT; browser upgrades can shift screenshots, so review every
-   diff before accepting baselines.
-
-**Done when:** `nix run .#test-e2e` (part of `just test`) passes the browser-match check, and `just vrt`
-shows only reviewed, intended changes (or none).
-
----
-
 ## Task — Bump TypeScript to 7 and @types/node to 26
 
 `typescript` 6.0.3 → 7.0.x (the native compiler) and `@types/node` 24 → 26.
