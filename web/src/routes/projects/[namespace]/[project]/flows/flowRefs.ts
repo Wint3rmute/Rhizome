@@ -9,7 +9,7 @@
 // - `renameViewInFlows` points the steps that open a renamed view at its new
 //   label, returning the file changes for the rename's history entry.
 //
-// The rules live in rhizome-core (`flow_refs.rs`); Flow files that do not
+// The rules live in rhizome-core (`flow/refs.rs`); Flow files that do not
 // parse are skipped, as they are already broken.
 import type { FileChange } from "../../../../../history/projectHistory";
 import {

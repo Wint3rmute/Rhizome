@@ -31,7 +31,7 @@ use super::{
     ApplyOutcome, LoggedAction, ModelOp, MutationError, PortJson, Scope, applied, find_definition,
     find_protocol, find_system, idle, resolve_scope, update_target,
 };
-use crate::flow_refs::{FlowRefKind, suffix_within};
+use crate::flow::refs::{FlowRefKind, suffix_within};
 use crate::model::{ComponentKind, ComponentParent, Model};
 use crate::parse::{Labeled, RawConnection, RawFile, RawInstance};
 use crate::resolve::{self, PathField, PathTarget, RawOwner};
@@ -241,7 +241,7 @@ pub fn apply_renames_to_flows(
     }) {
         return Ok(None);
     }
-    crate::flow_refs::rewrite_flow_refs(hcl, |kind, name| {
+    crate::flow::refs::rewrite_flow_refs(hcl, |kind, name| {
         let (slash, path) = name
             .strip_prefix('/')
             .map_or(("", name), |path| ("/", path));
