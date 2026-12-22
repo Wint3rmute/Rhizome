@@ -5,9 +5,9 @@ import { expect, type Page, test } from "./fixtures";
 // `docs/<label>.md` (rendered Markdown) with a viewer/editor toggle, and
 // saving persists to the project's VFS.
 //
-// Editing happens in the app's Monaco editor, so this drives Monaco rather than
-// a textarea: no form value to read, content read off the rendered lines, and
-// typing through the keyboard into the focused editor.
+// The editor has two modes. Its Markdown one is the app's Monaco editor: no
+// form value to read, content read off the rendered lines, and typing through
+// the keyboard into the focused editor.
 async function openInventory(page: Page) {
   const id = await createNewProject(page, "E2E inventory docs");
   await page.goto(`/projects/${id}/modeling`);
@@ -60,6 +60,9 @@ test("inventory writes documentation from the Description tab", async ({
   const viewer = page.getByTestId("inventory-doc-viewer");
   await expect(viewer).toContainText("No documentation yet");
   await page.getByTestId("inventory-doc-edit-button").click();
+  const rich = page.getByRole("textbox", { name: "Documentation" });
+  await expect(rich).toBeFocused();
+  await page.getByRole("button", { name: "Switch to Markdown" }).click();
 
   // The editor opens empty and takes the focus, so typing starts immediately.
   const { host, lines, input } = docEditor(page);
@@ -118,4 +121,47 @@ test("inventory writes documentation from the Description tab", async ({
   await page.getByTestId("inventory-doc-cancel-button").click();
   await expect(reopened.host).toBeHidden();
   await expect(viewer).toContainText("kept draft");
+});
+
+test("inventory documentation is written as rich text", async ({ page }) => {
+  await openInventory(page);
+  const viewer = page.getByTestId("inventory-doc-viewer");
+  await page.getByTestId("inventory-doc-edit-button").click();
+  const rich = page.getByRole("textbox", { name: "Documentation" });
+  await expect(rich).toBeFocused();
+  await page.getByRole("button", { name: "Heading" }).click();
+  await page.keyboard.type("Limits");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Keep it dry.");
+  await waitForStored(
+    page,
+    (files) => files["docs/e2e-docs.md"] === "## Limits\n\nKeep it dry.",
+  );
+  await page.getByTestId("inventory-doc-cancel-button").click();
+  await expect(viewer.getByRole("heading", { name: "Limits" })).toBeVisible();
+
+  // An existing text opens with the caret at its top, like a file.
+  await page.getByTestId("inventory-doc-edit-button").click();
+  await expect(rich).toBeFocused();
+  await page.keyboard.type("Hard ");
+  await waitForStored(
+    page,
+    (files) =>
+      files["docs/e2e-docs.md"] === "## Hard Limits\n\nKeep it dry.",
+  );
+  await page.getByTestId("inventory-doc-cancel-button").click();
+
+  // A table is more than the rich text can hold: Markdown opens instead.
+  await page.getByTestId("inventory-doc-edit-button").click();
+  await page.getByRole("button", { name: "Switch to Markdown" }).click();
+  const { lines, input } = docEditor(page);
+  await expect(input).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("| a |\n| - |\n| 1 |");
+  await expect(lines).toContainText("| 1 |");
+  await page.getByRole("button", { name: "Switch to rich text" }).click();
+  await expect(
+    page.getByText("This text has formatting only Markdown mode can keep."),
+  ).toBeVisible();
+  await expect(lines).toContainText("| 1 |");
 });

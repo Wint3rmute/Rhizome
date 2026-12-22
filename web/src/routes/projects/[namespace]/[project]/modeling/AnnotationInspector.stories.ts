@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import AnnotationInspector from "./AnnotationInspector.svelte";
+import { loadRichEditor } from "../../../../../components/editor/loadRichEditor";
 import { expect, within } from "storybook/test";
 
 const meta = {
@@ -18,6 +19,7 @@ const meta = {
     onscalechange: () => {},
     onscalecommitted: () => {},
   },
+  beforeEach: loadRichEditor,
 } satisfies Meta<typeof AnnotationInspector>;
 
 export default meta;
@@ -48,7 +50,7 @@ export const ScaledMarkdown: Story = {
 
 /**
  * Locked by someone else: the text and scale stay readable, but neither
- * the textarea nor the number input accepts edits.
+ * the text box nor the number input accepts edits.
  */
 export const Readonly: Story = {
   tags: ["no-vrt"],
@@ -60,10 +62,9 @@ export const Readonly: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByDisplayValue("Carries **raw** events"),
-    ).toBeInTheDocument();
-    await expect(canvas.getByTestId("annotation-text-input")).toBeDisabled();
+    const text = canvas.getByRole("textbox", { name: "Note text" });
+    await expect(text).toHaveTextContent("Carries raw events");
+    await expect(text).toHaveAttribute("contenteditable", "false");
     await expect(canvas.getByTestId("annotation-scale-input")).toBeDisabled();
   },
 };

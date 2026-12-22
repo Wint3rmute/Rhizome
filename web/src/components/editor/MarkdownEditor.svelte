@@ -6,7 +6,7 @@
   // The rich mode loads on demand. Until it has, or if it cannot, the box is
   // the plain one, and it is not swapped under someone already typing. A text
   // the rich mode would damage opens as Markdown, with a note.
-  import { onMount, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
   import type { Completion, CompletionItem, TextField } from "./completion";
   import { getEditorMode, setEditorMode } from "./editorMode";
   import { loadRichEditor, richEditor } from "./loadRichEditor";
@@ -22,6 +22,12 @@
     oninput?: (value: string) => void;
     /** Keys the completion list did not take. */
     onkeydown?: (event: KeyboardEvent) => void;
+    /** The focus left the box and its buttons. */
+    onblur?: () => void;
+    /** For long texts: an editor for the source in place of the plain box,
+     * given the text and a function to call with every edit. The box then
+     * fills the height of its flex column. */
+    source?: Snippet<[value: string, edit: (value: string) => void]>;
   }
 
   let {
@@ -33,12 +39,19 @@
     completion,
     oninput,
     onkeydown,
+    onblur,
+    source,
   }: Props = $props();
 
   let mode = $state<"rich" | "markdown">("markdown");
   let unsupported = $state(false);
   let failed = $state(false);
+  /** The rich mode is on its way: nothing to put up yet for a long text. */
+  let preparing = $state(false);
   let typed = false;
+  /** The text as last seen here, to tell a change made outside. */
+  // svelte-ignore state_referenced_locally
+  let seen = value;
   let field = $state.raw<TextField | null>(null);
   let area = $state<HTMLTextAreaElement | null>(null);
   /** Focus the box once it is there: on opening, or after a mode change. */
@@ -66,22 +79,32 @@
     }
   }
 
-  /** Back to the preferred mode, for a box that was just emptied. */
-  export function reset(): void {
-    typed = false;
-    if (mode === "markdown" && getEditorMode() === "rich") showRich();
-  }
+  // A text set from outside starts in the preferred mode again, if it can.
+  $effect(() => {
+    if (value === seen) return;
+    seen = value;
+    untrack(() => {
+      typed = false;
+      if (getEditorMode() !== "rich") return;
+      mode = "markdown";
+      showRich();
+    });
+  });
 
   export function focus(): void {
-    field?.focus();
+    if (field) field.focus();
+    else focusNext = true;
   }
 
   if (getEditorMode() === "rich") showRich();
   onMount(() => {
     if (mode === "rich" || unsupported || getEditorMode() !== "rich") return;
     let gone = false;
+    preparing = true;
     void prepareRich().then(() => {
-      if (!gone && !typed) showRich();
+      if (gone) return;
+      preparing = false;
+      if (!typed) showRich();
     });
     return () => (gone = true);
   });
@@ -115,6 +138,7 @@
         target.focus();
         target.setRangeText(insert, caret - length, caret, "end");
         value = target.value;
+        seen = value;
         oninput?.(value);
       },
     };
@@ -173,6 +197,7 @@
 
   function edited(): void {
     typed = true;
+    seen = value;
     oninput?.(value);
     track();
   }
@@ -203,8 +228,14 @@
   }
 </script>
 
-<div class="flex flex-col gap-1">
-  <div class="relative">
+<div
+  class={["flex flex-col gap-1", source && "flex-1 min-h-0"]}
+  onfocusout={(event) => {
+    const to = event.relatedTarget;
+    if (!(to instanceof Node && event.currentTarget.contains(to))) onblur?.();
+  }}
+>
+  <div class={["relative", source && "flex-1 min-h-0 flex flex-col"]}>
     {#if Rich}
       <Rich
         bind:value
@@ -213,14 +244,32 @@
         {placeholder}
         {disabled}
         autofocus={focusNext}
+        fill={source !== undefined}
         oninput={edited}
         oncaret={track}
         onkeydown={keydown}
       />
+    {:else if source}
+      {#if preparing}
+        <span class="loading loading-spinner loading-sm" role="status">
+          Loading the editor…
+        </span>
+      {:else}
+        {@render source(value, (next) => {
+          value = next;
+          edited();
+        })}
+      {/if}
     {:else}
       <textarea
         bind:this={area}
-        bind:value
+        bind:value={
+          () => value,
+          (next) => {
+            seen = next;
+            value = next;
+          }
+        }
         class="textarea textarea-sm w-full min-h-20"
         aria-label={label}
         {placeholder}

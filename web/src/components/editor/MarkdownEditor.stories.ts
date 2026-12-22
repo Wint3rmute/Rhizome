@@ -3,7 +3,12 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { loadRichEditor } from "./loadRichEditor";
 import MarkdownEditor from "./MarkdownEditor.svelte";
 import { setEditorMode } from "./editorMode";
-import { canEditRich, createEditor, toMarkdown } from "./richMarkdown";
+import {
+  canEditRich,
+  createEditor,
+  setMarkdown,
+  toMarkdown,
+} from "./richMarkdown";
 
 // The text box for Markdown: formatted text by default, its source for those
 // who prefer it. The value is Markdown in both.
@@ -162,6 +167,9 @@ export const KeepsMarkdown: Story = {
       "7. from seven\n8. eight",
       "```rust\nfn main() {}\n\nlet a_b = *c;\n```",
       "line\\\nbreak",
+      "one\ntwo *three\nfour*\n*five*\nsix",
+      "- an item\n  on two lines\n  - nested\n\n> quoted\n> twice",
+      "1\\) not a list\n\\- nor this\n\\=== nor a title",
       "above\n\n---\n\nbelow",
       "1 < 2 && a <b>tag</b> stays",
       "",
@@ -180,5 +188,60 @@ export const KeepsMarkdown: Story = {
     for (const markdown of refused) {
       await expect(canEditRich(markdown), markdown).toBe(false);
     }
+  },
+};
+
+const DOC = [
+  "Battery",
+  "=======",
+  "",
+  "The pack holds __5000 mAh__,",
+  "enough for *20 minutes*.",
+  "",
+  "",
+  "* star one",
+  "* star two",
+  "",
+  "## Limits",
+  "Keep it above 3.3 V,",
+  "and below 60 °C.",
+  "",
+  "***",
+  "",
+  "Last words.",
+  "",
+].join("\n");
+
+/** `markdown` after `from` was replaced by `to` in the rich mode. */
+function replaced(markdown: string, from: string, to: string): string {
+  const editor = createEditor("");
+  const source = setMarkdown(editor, markdown);
+  let at = -1;
+  editor.state.doc.descendants((node, pos) => {
+    const found = node.text?.indexOf(from) ?? -1;
+    if (at === -1 && found !== -1) at = pos + found;
+  });
+  editor.view.dispatch(editor.state.tr.insertText(to, at, at + from.length));
+  const saved = toMarkdown(editor.state.doc, source);
+  editor.destroy();
+  return saved;
+}
+
+/** An edit changes its own paragraph, and nothing else in the file. */
+export const KeepsTheRest: Story = {
+  play: async () => {
+    await expect(replaced(DOC, "Last", "Final")).toBe(
+      DOC.replace("Last", "Final"),
+    );
+    // Line breaks inside the edited paragraph stay, and so does the missing
+    // blank line above it.
+    await expect(replaced(DOC, "3.3", "3.5")).toBe(DOC.replace("3.3", "3.5"));
+    await expect(replaced(DOC, "minutes", "min")).toBe(
+      DOC.replace("minutes", "min").replace("__5000 mAh__", "**5000 mAh**"),
+    );
+    const windows = DOC.replaceAll("\n", "\r\n");
+    await expect(replaced(windows, "Last", "Final")).toBe(
+      windows.replace("Last", "Final"),
+    );
   },
 };

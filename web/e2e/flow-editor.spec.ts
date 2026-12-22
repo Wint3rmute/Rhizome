@@ -268,3 +268,27 @@ test("lists broken references so they can be removed", async ({ page }) => {
   await broken.getByRole("checkbox").uncheck();
   await expect(page.getByTestId("flow-editor-highlights")).toHaveCount(0);
 });
+
+test("a step description is written as rich text", async ({ page }) => {
+  const id = await createFromExample(page, /Quadcopter Drone/, "E2E editor");
+  const file = "flows/mission-signal-check.hcl";
+  const before = (await storedFiles(page))[file] ?? "";
+  await page.goto(`/projects/${id}/flows/mission-signal-check/edit`);
+  const text = page.getByRole("textbox", { name: "Step description" });
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Send the **first** command.");
+  await expect(text.locator("strong")).toHaveText("first");
+  // Saved once the box is left, also by way of its own buttons.
+  await page.getByRole("button", { name: "Switch to Markdown" }).click();
+  await expect(text).toHaveValue("Send the **first** command.");
+  expect((await storedFiles(page))[file]).toBe(before);
+  await page.getByLabel("Step title").focus();
+  await waitForStored(page, (files) =>
+    (files[file] ?? "").includes("Send the **first** command."),
+  );
+  await page.getByLabel("Step title").blur();
+  await page.keyboard.press("Control+z");
+  await waitForStored(page, (files) => files[file] === before);
+  await expect(text).toHaveValue(/ground station\.$/);
+});

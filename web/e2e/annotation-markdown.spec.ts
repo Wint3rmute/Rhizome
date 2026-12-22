@@ -11,7 +11,7 @@ test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
   await page.getByRole("button", { name: "+ Note" }).click();
   const inspector = page.getByTestId("annotation-inspector");
   await expect(inspector).toBeVisible();
-  const editor = page.getByTestId("annotation-text-input");
+  const editor = page.getByRole("textbox", { name: "Note text" });
   await expect(editor).toBeVisible();
   // The inspector editor autofocuses on open: typing flows straight in.
   await expect(editor).toBeFocused();
@@ -19,7 +19,8 @@ test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
   await expect(noteText).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("# Ingest path\n\nCarries **raw** events");
+  // Markdown typed into the rich text turns into what it means.
+  await page.keyboard.type("# Ingest path\nCarries **raw** events");
   // The canvas re-renders live as the inspector text changes.
   await expect(canvas.getByText("Ingest path")).toBeVisible();
   await expect(canvas.getByText("# Ingest path")).toBeHidden();
@@ -39,7 +40,7 @@ test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
 
   // A bullet list renders with a bullet prefix, not `- ` source.
   await page.getByRole("button", { name: "+ Note" }).click();
-  const editor2 = page.getByTestId("annotation-text-input");
+  const editor2 = page.getByRole("textbox", { name: "Note text" });
   await expect(editor2).toBeVisible();
   // Waiting on focus (not just visibility) is what keeps this deterministic:
   // the inspector is already mounted from the note above, so `toBeVisible`
@@ -49,12 +50,19 @@ test("markdown note renders styled runs, not raw syntax", async ({ page }) => {
   // failing the `not.toBeFocused` assertion. Asserting the documented autofocus
   // synchronises on it, exactly as the first note does above.
   await expect(editor2).toBeFocused();
-  await editor2.fill("- fast\n- slow");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("- fast\nslow");
   // Escape commits the edit and leaves the field.
   await page.keyboard.press("Escape");
   await expect(editor2).not.toBeFocused();
   await expect(canvas.getByText("fast")).toBeVisible();
   await expect(canvas.getByText("- fast")).toBeHidden();
+  // Picking the first note again shows its own text, not this one's.
+  // By position: a note's hit area covers its text, and the notes overlap.
+  const line = await canvas.getByText("raw").boundingBox();
+  if (!line) throw new Error("note has no bounding box");
+  await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
+  await expect(editor).toContainText("Carries raw events");
 });
 
 test("double-clicking a note focuses the inspector editor", async ({
@@ -63,7 +71,7 @@ test("double-clicking a note focuses the inspector editor", async ({
   const canvas = await openNewDiagram(page, "E2E markdown notes");
 
   await page.getByRole("button", { name: "+ Note" }).click();
-  const editor = page.getByTestId("annotation-text-input");
+  const editor = page.getByRole("textbox", { name: "Note text" });
   await expect(editor).toBeFocused();
   // Leave the field so the double-click has somewhere to jump from.
   await page.keyboard.press("Tab");

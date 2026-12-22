@@ -10,9 +10,11 @@
   // Fills the right `Pane` of the Inventory workspace, which owns the panel
   // header, width and hide/restore rail — this component only owns the tabs and
   // their content. The Description tab edits `docs/<label>.md` in the app's
-  // `MonacoEditor`, the same component the Code page uses for these very files.
+  // `MarkdownEditor`, whose Markdown mode here is the `MonacoEditor` the Code
+  // page uses for these very files.
   import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
+  import MarkdownEditor from "../../../../../components/editor/MarkdownEditor.svelte";
   import MonacoEditor from "../../../../../components/MonacoEditor.svelte";
   import ComponentStyleFields from "../../../../../components/ComponentStyleFields.svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -150,7 +152,7 @@
   let activeTab = $state<Tab>("Description");
 
   // The live Monaco instance while the doc editor is mounted. Only used to put
-  // the cursor in the document when the editor opens — see the effect below.
+  // the cursor in the document when it opens — see the effect below.
   let docEditor = $state<monaco.editor.IStandaloneCodeEditor | undefined>(
     undefined,
   );
@@ -346,19 +348,32 @@
       {#if activeTab === "Description"}
         {#if docMode === "edit"}
           <div class="flex-1 min-h-0 flex flex-col gap-2">
-            <!-- Monaco, not a textarea: the Code page already edits Markdown in
-                 it, so docs read and write the same way wherever you open
-                 them. -->
             <div
               data-testid="inventory-doc-editor"
-              class="flex-1 min-h-[200px] overflow-hidden border border-base-300"
+              class="flex-1 min-h-[200px] flex flex-col"
             >
-              <MonacoEditor
+              <MarkdownEditor
                 bind:value={editText}
-                bind:editor={docEditor}
-                language="markdown"
-                options={DOC_EDITOR_OPTIONS}
-              />
+                label="Documentation"
+                placeholder="Write the documentation…"
+                autofocus
+              >
+                {#snippet source(text, edit)}
+                  <!-- Monaco, not a textarea: the Code page already edits
+                       Markdown in it, so docs read and write the same way
+                       wherever you open them. -->
+                  <div
+                    class="flex-1 min-h-0 overflow-hidden border border-base-300"
+                  >
+                    <MonacoEditor
+                      bind:value={() => text, edit}
+                      bind:editor={docEditor}
+                      language="markdown"
+                      options={DOC_EDITOR_OPTIONS}
+                    />
+                  </div>
+                {/snippet}
+              </MarkdownEditor>
             </div>
             <div class="flex gap-2 items-center">
               <span

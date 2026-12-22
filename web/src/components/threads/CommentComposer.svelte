@@ -59,8 +59,6 @@
     // Sending disabled the box; give the caret back for the next comment. The
     // host may have taken the box away by now.
     await tick();
-    editor?.reset();
-    await tick();
     editor?.focus();
   }
 

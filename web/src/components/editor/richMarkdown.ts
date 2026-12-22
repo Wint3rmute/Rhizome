@@ -5,8 +5,13 @@
 // through prosemirror-markdown. The stored text is always Markdown.
 //
 // Loaded on demand by `MarkdownEditor.svelte`: this module pulls in Tiptap.
-import { Editor, type Extensions, type JSONContent } from "@tiptap/core";
-import { DOMParser as SchemaParser, type Node } from "@tiptap/pm/model";
+import { Editor, type Extensions, Mark } from "@tiptap/core";
+import {
+  DOMParser as SchemaParser,
+  Fragment,
+  type Node,
+} from "@tiptap/pm/model";
+import { EditorState } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { BulletList, OrderedList } from "@tiptap/extension-list";
 import { Code } from "@tiptap/extension-code";
@@ -15,7 +20,11 @@ import {
   MarkdownSerializer,
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
-import { renderMarkdown, renderMarkdownInline } from "../markdownRenderer";
+import {
+  markdownBlocks,
+  renderMarkdown,
+  renderMarkdownInline,
+} from "../markdownRenderer";
 
 /** Whether a list's items sit on adjacent lines, kept so saving a loose list
  * does not tighten it. Marked wraps the items of a loose list in `<p>`. */
@@ -28,7 +37,18 @@ const tight = {
   },
 };
 
+/** A line break in the source that readers see as a space: a space here, and
+ * a line break again when saved, so editing keeps hard-wrapped text wrapped. */
+const SoftBreak = Mark.create({
+  name: "softBreak",
+  inclusive: false,
+  excludes: "",
+  parseHTML: () => [{ tag: "span[data-soft-break]" }],
+  renderHTML: () => ["span", { "data-soft-break": "" }, 0],
+});
+
 const extensions: Extensions = [
+  SoftBreak,
   StarterKit.configure({
     // Markdown has no underline.
     underline: false,
@@ -84,6 +104,37 @@ type LinkState = MarkdownSerializerState & {
   inAutolink?: boolean | undefined;
 };
 
+function isBreak(node: Node): boolean {
+  return (
+    node.type.name === "hardBreak" ||
+    (node.marks.some((mark) => mark.type.name === "softBreak") &&
+      /^\s+$/.test(node.text ?? ""))
+  );
+}
+
+/** Text, escaped where it starts a line and would read as a list or so. */
+const text: NodeRule = (state: LinkState, node, parent, index) => {
+  const last = index === parent.childCount - 1;
+  if (isBreak(node)) {
+    if (index > 0 && !last) state.text("\n", false);
+    return;
+  }
+  if (state.inAutolink) {
+    state.text(node.text ?? "", false);
+    return;
+  }
+  const starts =
+    index === 0
+      ? parent.type.name === "paragraph"
+      : isBreak(parent.child(index - 1));
+  let escaped = state.esc(node.text ?? "", starts);
+  if (starts) {
+    escaped = escaped.replace(/^(\s*\d+)(?=\)(\s|$))/, "$1\\");
+    escaped = escaped.replace(/^=/, "\\=");
+  }
+  state.text(escaped, false);
+};
+
 const link = markRule("link");
 const serializer = new MarkdownSerializer(
   {
@@ -93,7 +144,7 @@ const serializer = new MarkdownSerializer(
     horizontalRule: rule("horizontal_rule"),
     hardBreak: rule("hard_break"),
     listItem: rule("list_item"),
-    text: rule("text"),
+    text,
     bulletList(state, node) {
       state.renderList(node, "  ", () => "- ");
     },
@@ -126,6 +177,7 @@ const serializer = new MarkdownSerializer(
       expelEnclosingWhitespace: true,
     },
     code: markRule("code"),
+    softBreak: { open: "", close: "", mixable: true },
     // A bare URL stays bare: no brackets, and nothing in it escaped.
     link: {
       ...link,
@@ -154,13 +206,129 @@ const serializer = new MarkdownSerializer(
   { hardBreakNodeName: "hardBreak" },
 );
 
-/** The document as Markdown. */
-export function toMarkdown(doc: Node): string {
-  return serializer.serialize(doc).trim();
+/** The Markdown a document was loaded from, block by block. */
+export interface Source {
+  blocks: {
+    /** Null when the block is not exactly one node here. */
+    node: Node | null;
+    raw: string;
+    /** The blank lines after it. */
+    gap: string;
+  }[];
+  /** Blank lines before the first block. */
+  lead: string;
+  crlf: boolean;
 }
 
-/** What `markdown` renders to, as editor content. */
-export function toContent(editor: Editor, markdown: string): JSONContent {
+/**
+ * For each of `nodes`, which block of the source it is: the same content, or
+ * an edited one in the place of what stands between two that match.
+ */
+function matchBlocks(
+  nodes: readonly Node[],
+  { blocks }: Source,
+): { index: number; same: boolean }[] {
+  const found: { index: number; same: boolean }[] = [];
+  let previous = -1;
+  for (const node of nodes) {
+    // The next block first: two of the same text are then told apart.
+    const index = blocks[previous + 1]?.node?.eq(node)
+      ? previous + 1
+      : blocks.findIndex((block) => block.node?.eq(node));
+    found.push({ index, same: index !== -1 });
+    if (index !== -1) previous = index;
+  }
+  for (let start = 0; start < found.length; start++) {
+    if (found[start]?.same) continue;
+    let end = start;
+    while (end < found.length && !found[end]?.same) end++;
+    const before = found[start - 1]?.index ?? -1;
+    const after = found[end]?.index ?? blocks.length;
+    if (after - before - 1 === end - start) {
+      for (let at = start; at < end; at++) {
+        found[at] = { index: before + 1 + at - start, same: false };
+      }
+    }
+    start = end;
+  }
+  return found;
+}
+
+/**
+ * The document as Markdown. Blocks that still say what they said in `source`
+ * keep its exact text, so an edit changes the edited paragraph and not the
+ * whole file.
+ */
+export function toMarkdown(doc: Node, source?: Source): string {
+  const plain = serializer.serialize(doc).trim();
+  if (!source || source.blocks.length === 0 || plain === "") return plain;
+  const nodes: Node[] = [];
+  doc.forEach((node) => {
+    if (!node.isTextblock || node.childCount > 0) nodes.push(node);
+  });
+  const found = matchBlocks(nodes, source);
+  const texts = nodes.map((node, at) => {
+    const { index, same } = found[at] ?? { index: -1, same: false };
+    return same
+      ? (source.blocks[index]?.raw ?? "")
+      : serializer.serialize(doc.copy(Fragment.from(node))).trim();
+  });
+  const join = (keepGaps: boolean) =>
+    texts
+      .map((block, at) => {
+        if (at === texts.length - 1) return block;
+        const index = found[at]?.index ?? -1;
+        const kept =
+          keepGaps && index !== -1 && found[at + 1]?.index === index + 1;
+        return block + (kept ? (source.blocks[index]?.gap ?? "") : "\n\n");
+      })
+      .join("");
+  // Text kept from the source may read differently next to a changed block.
+  const wanted = visible(plain);
+  const body =
+    [join(true), join(false)].find((text) => visible(text) === wanted) ?? plain;
+  const saved = source.lead + body + (source.blocks.at(-1)?.gap ?? "");
+  return source.crlf ? saved.replace(/\n/g, "\r\n") : saved;
+}
+
+const INLINE = "a, code, del, em, span, strong";
+
+/** Whether `node` is running text, or an element inside it. */
+function isInline(node: ChildNode | null): boolean {
+  return node instanceof Element ? node.matches(INLINE) : node !== null;
+}
+
+/** Marks the line breaks inside running text; see `SoftBreak`. */
+function markSoftBreaks(body: HTMLElement): void {
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const text of texts) {
+    if (!text.data.includes("\n") || text.parentElement?.closest("pre")) {
+      continue;
+    }
+    const lines = text.data.split(/[ \t]*\n[ \t]*/);
+    const opens = !isInline(text.previousSibling);
+    const closes = !isInline(text.nextSibling);
+    text.replaceWith(
+      ...lines.flatMap((line, at) => {
+        if (at === 0) return [line];
+        // At either end it only separates tags, not words.
+        const edge =
+          (opens && at === 1 && lines[0] === "") ||
+          (closes && at === lines.length - 1 && line === "");
+        if (edge) return ["\n", line];
+        const soft = document.createElement("span");
+        soft.dataset.softBreak = "";
+        soft.textContent = " ";
+        return [soft, line];
+      }),
+    );
+  }
+}
+
+/** The editor's nodes for what `markdown` renders to. */
+function parse(editor: Editor, markdown: string): Node[] {
   const { body } = new DOMParser().parseFromString(
     renderMarkdown(markdown),
     "text/html",
@@ -169,9 +337,12 @@ export function toContent(editor: Editor, markdown: string): JSONContent {
   for (const code of body.querySelectorAll("pre > code")) {
     code.textContent = code.textContent.replace(/\n$/, "");
   }
-  return SchemaParser.fromSchema(editor.schema)
+  markSoftBreaks(body);
+  const nodes: Node[] = [];
+  SchemaParser.fromSchema(editor.schema)
     .parse(body)
-    .toJSON() as JSONContent;
+    .forEach((node) => nodes.push(node));
+  return nodes;
 }
 
 /** An editor on `element` (none: off screen) with the caret at the end. */
@@ -184,14 +355,35 @@ export function createEditor(
   return editor;
 }
 
-/** Replaces the whole text, as a load rather than an edit. */
-export function setMarkdown(editor: Editor, markdown: string): void {
+/** Loads a text in place of the current one, with nothing to undo. Returns
+ * what `toMarkdown` needs to keep the parts nobody edits. */
+export function setMarkdown(editor: Editor, markdown: string): Source {
+  const { lead, blocks } = markdownBlocks(markdown);
+  const parsed = blocks.map((block) => ({
+    ...block,
+    nodes: parse(editor, block.raw),
+  }));
   editor
     .chain()
-    .setMeta("addToHistory", false)
-    .setContent(toContent(editor, markdown), { emitUpdate: false })
+    .setContent(
+      parsed.flatMap(({ nodes }) =>
+        nodes.map((node) => node.toJSON() as object),
+      ),
+      { emitUpdate: false },
+    )
     .setTextSelection(Number.MAX_SAFE_INTEGER)
     .run();
+  const { doc, selection, plugins } = editor.state;
+  editor.view.updateState(EditorState.create({ doc, selection, plugins }));
+  return {
+    lead,
+    blocks: parsed.map(({ raw, gap, nodes }) => ({
+      node: nodes.length === 1 ? (nodes[0] ?? null) : null,
+      raw,
+      gap,
+    })),
+    crlf: markdown.includes("\r\n"),
+  };
 }
 
 /** `html` with the differences a reader cannot see taken out. */

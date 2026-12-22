@@ -26,6 +26,7 @@
   import { projectLock } from "../../../../../collab/projectLock.svelte";
   import EmptyState from "../../../../../components/EmptyState.svelte";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
+  import MarkdownEditor from "../../../../../components/editor/MarkdownEditor.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
   import { projectParams } from "../../../../../vfs/projectId";
   import type { CinematicOptions } from "../modeling/cinematic";
@@ -637,14 +638,15 @@
               Link label <code>{playback.step.label}</code>
               {#if playback.step.view}· View: {playback.step.view}{/if}
             </p>
-            <textarea
-              class="textarea textarea-sm w-full font-mono"
-              aria-label="Step description (Markdown)"
-              placeholder="What happens in this step (Markdown)"
-              rows="6"
-              bind:value={edit.descriptionDraft}
-              disabled={readonly}
-              onchange={edit.saveDescription}></textarea>
+            {#key playback.step.label}
+              <MarkdownEditor
+                label="Step description"
+                placeholder="What happens in this step"
+                bind:value={edit.descriptionDraft}
+                disabled={readonly}
+                onblur={edit.saveDescription}
+              />
+            {/key}
             {#if readonly}
               <p
                 role="status"

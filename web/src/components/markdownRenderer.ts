@@ -99,3 +99,25 @@ export function renderMarkdown(
 export function renderMarkdownInline(md: string): string {
   return marked.parseInline(md, { async: false });
 }
+
+/**
+ * The source of `md` cut into its top-level blocks (paragraphs, lists, …),
+ * each with the blank lines after it. Joined again they are `md`, with `\n`
+ * for every line ending.
+ */
+export function markdownBlocks(md: string): {
+  lead: string;
+  blocks: { raw: string; gap: string }[];
+} {
+  let lead = "";
+  const blocks: { raw: string; gap: string }[] = [];
+  for (const token of marked.lexer(md)) {
+    const raw = token.type === "space" ? "" : token.raw.replace(/\s+$/, "");
+    const gap = token.raw.slice(raw.length);
+    const last = blocks.at(-1);
+    if (raw !== "") blocks.push({ raw, gap });
+    else if (last) last.gap += gap;
+    else lead += gap;
+  }
+  return { lead, blocks };
+}
