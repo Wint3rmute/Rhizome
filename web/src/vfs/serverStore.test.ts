@@ -313,19 +313,163 @@ describe("ServerProjectStore", () => {
     expect(server.projects.get("apollo")?.files.get("main.hcl")).toBe("b");
   });
 
-  it("saves without a base after a save that got no answer", async () => {
+  /** A fetch whose saves reach `server` or not, but never get their answer. */
+  function losing(server: FakeFolderServer) {
+    const net = { lose: null as "request" | "answer" | null };
+    const fetchImpl: FakeFolderServer["fetch"] = async (input, init) => {
+      const saving = (init?.method ?? "GET") !== "GET";
+      if (!saving || net.lose === null) return server.fetch(input, init);
+      if (net.lose === "answer") await server.fetch(input, init);
+      throw new TypeError("Failed to fetch");
+    };
+    return { net, fetchImpl };
+  }
+
+  it("undoes a change whose save landed without an answer", async () => {
     const server = makeFakeFolderServer();
-    server.seed("drone", { "main.hcl": "a" });
-    const store = tab(server);
-    const fs = openProjectFs(store, "local/drone");
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const { net, fetchImpl } = losing(server);
+    const fs = openProjectFs(
+      tab(server, "tab-a", "alice", fetchImpl),
+      "local/drone",
+    );
     expect(await fs.readFile("main.hcl")).toBe("a");
-    server.networkDown = true;
-    await expect(fs.writeFile("main.hcl", "b")).rejects.toThrow(TypeError);
-    server.networkDown = false;
-    await fs.writeFile("main.hcl", "c");
-    const put = server.calls.at(-1);
-    expect(put?.method).toBe("PUT");
-    expect(JSON.parse(put?.body ?? "{}")).not.toHaveProperty("base_revision");
+    net.lose = "answer";
+    await expect(fs.writeFile("main.hcl", "a2")).rejects.toThrow(TypeError);
+    net.lose = null;
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("a2");
+
+    // Back to what the store last knew the server to have: still a save.
+    await fs.writeFile("main.hcl", "a");
+    await fs.writeFile("b.md", "b2");
+    const reloaded = openProjectFs(tab(server, "tab-c"), "local/drone");
+    expect(await reloaded.readFile("main.hcl")).toBe("a");
+    expect(await reloaded.readFile("b.md")).toBe("b2");
+    // Every save after the lost one was checked against a version again.
+    const bases = server.calls
+      .filter((call) => call.method !== "GET")
+      .map(
+        (call) =>
+          (JSON.parse(call.body ?? "{}") as { base_revision?: string })
+            .base_revision,
+      );
+    expect(bases).toEqual(["v1", "v2", "v3"]);
+  });
+
+  it("does the same when the server fails after storing a save", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    let failing = false;
+    const store = tab(server, "tab-a", "alice", async (input, init) => {
+      const answer = await server.fetch(input, init);
+      return failing && init?.method !== undefined
+        ? new Response("bad gateway", { status: 502 })
+        : answer;
+    });
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    failing = true;
+    await expect(fs.writeFile("main.hcl", "a2")).rejects.toMatchObject({
+      status: 502,
+    });
+    failing = false;
+    await fs.writeFile("main.hcl", "a");
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("a");
+  });
+
+  it("keeps an unsent edit and someone else's edit of another file", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const { net, fetchImpl } = losing(server);
+    const store = tab(server, "tab-a", "alice", fetchImpl);
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    net.lose = "request";
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+    net.lose = null;
+    await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+      "b.md",
+      "theirs",
+    );
+    server.locks.clear();
+
+    // Reloading for their edit does not lose the unsent one.
+    store.invalidate();
+    expect(await fs.readFile("main.hcl")).toBe("mine");
+    expect(await fs.readFile("b.md")).toBe("theirs");
+    await fs.writeFile("c.md", "c2");
+    const files = server.projects.get("drone")?.files;
+    expect(Object.fromEntries(files ?? [])).toEqual({
+      "main.hcl": "mine",
+      "b.md": "theirs",
+      "c.md": "c2",
+    });
+  });
+
+  it("keeps someone else's edit over an unsent edit of the same file", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const { net, fetchImpl } = losing(server);
+    const dropped: string[][] = [];
+    const store = new ServerProjectStore(BASE, {
+      fetch: fetchImpl,
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      onConflict: (_, paths) => dropped.push(paths),
+    });
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    net.lose = "request";
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+    net.lose = null;
+    await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+      "main.hcl",
+      "theirs",
+    );
+    server.locks.clear();
+    // The retry was typed on top of the old text.
+    await expect(fs.writeFile("main.hcl", "mine 2")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
+    expect(dropped).toEqual([["main.hcl"]]);
+    expect(await fs.readFile("main.hcl")).toBe("theirs");
+    await fs.writeFile("b.md", "b2");
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
+  });
+
+  it("creates a project again when its first save never arrived", async () => {
+    const server = makeFakeFolderServer();
+    const { net, fetchImpl } = losing(server);
+    const store = tab(server, "tab-a", "alice", fetchImpl);
+    const project = await store.createProject("Drone");
+    const fs = openProjectFs(store, project.id);
+    net.lose = "request";
+    await expect(fs.writeFile("main.hcl", "a")).rejects.toThrow(TypeError);
+    net.lose = null;
+    await fs.writeFile("b.md", "b");
+    expect([...(server.projects.get("drone")?.files ?? [])]).toEqual([
+      ["b.md", "b"],
+      ["main.hcl", "a"],
+    ]);
+  });
+
+  it("does not bring back a project deleted while a save had no answer", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+    const { net, fetchImpl } = losing(server);
+    const fs = openProjectFs(
+      tab(server, "tab-a", "alice", fetchImpl),
+      "local/drone",
+    );
+    await fs.readFile("main.hcl");
+    net.lose = "request";
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+    net.lose = null;
+    server.projects.delete("drone");
+    await expect(fs.writeFile("main.hcl", "mine 2")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(server.projects.has("drone")).toBe(false);
   });
 
   it("tells the server what each save did", async () => {
