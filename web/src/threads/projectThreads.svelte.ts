@@ -2,6 +2,12 @@
 // page (proposal 0007, task 0007.7). Loaded once per project and re-read when
 // the live state says a thread changed (`projectLock.threadsCursor`); every
 // change made here updates the list straight from the server's answer.
+//
+// Answers can come out of order: only the read that started last counts, and
+// the cursor only moves once its threads are here, so that a failed read is
+// tried again.
+import { untrack } from "svelte";
+import { Retry } from "./retry";
 import {
   ThreadsClient,
   type Anchor,
@@ -19,6 +25,15 @@ export class ProjectThreads {
   error: string | null = $state(null);
   /** The cursor the list was last read at. */
   private cursor: number | null = null;
+  /** The last read failed, so the list is older than it should be. */
+  private stale = false;
+  /** Counts reads, so an older one never replaces a newer one's result. */
+  private reads = 0;
+  /** The read on its way, if any. */
+  private reading: { cursor: number | null; done: Promise<void> } | null = null;
+  /** Counts the changes made here. */
+  private changes = 0;
+  private readonly retry = new Retry();
   private readonly client: ThreadsClient;
 
   constructor(client: ThreadsClient = new ThreadsClient()) {
@@ -27,42 +42,83 @@ export class ProjectThreads {
 
   /** Clears the list so a story or test can seed it directly. */
   reset(): void {
-    this.projectId = null;
+    this.open(null);
+  }
+
+  private open(projectId: string | null): void {
+    this.projectId = projectId;
     this.threads = [];
     this.loaded = false;
     this.error = null;
     this.cursor = null;
+    this.stale = false;
+    this.reads += 1;
+    this.reading = null;
+    this.retry.reset();
   }
 
   /**
-   * Reads `projectId`'s threads when they are not loaded yet or `cursor`
-   * moved since. Never throws: a failure lands in `error`.
+   * Reads `projectId`'s threads when they are not loaded yet, `cursor` moved
+   * since, or the last read failed. Never throws: a failure lands in `error`
+   * and is tried again a few times.
    */
-  async load(projectId: string, cursor: number | null = null): Promise<void> {
-    if (projectId !== this.projectId) {
-      this.projectId = projectId;
-      this.threads = [];
-      this.loaded = false;
-      this.cursor = null;
-    } else if (this.loaded && cursor === this.cursor) {
-      return;
-    }
-    this.cursor = cursor;
+  load(projectId: string, cursor: number | null = null): Promise<void> {
+    // Untracked: an effect that calls this must not run again on the result.
+    return untrack(() => {
+      if (projectId !== this.projectId) this.open(projectId);
+      else if (this.reading?.cursor === cursor) return this.reading.done;
+      else if (
+        this.reading === null &&
+        this.loaded &&
+        !this.stale &&
+        cursor === this.cursor
+      )
+        return Promise.resolve();
+      this.retry.reset();
+      return this.startRead(projectId, cursor);
+    });
+  }
+
+  private startRead(projectId: string, cursor: number | null): Promise<void> {
+    this.retry.cancel();
+    this.reads += 1;
+    const done = this.read(projectId, cursor, this.reads);
+    this.reading = { cursor, done };
+    return done;
+  }
+
+  private async read(
+    projectId: string,
+    cursor: number | null,
+    read: number,
+  ): Promise<void> {
     try {
-      const threads = await this.client.threads(projectId);
-      if (this.projectId !== projectId) return;
+      let threads: Thread[];
+      let changes: number;
+      do {
+        // A change made here meanwhile may be missing from the answer.
+        changes = this.changes;
+        threads = await this.client.threads(projectId);
+        if (read !== this.reads) return;
+      } while (changes !== this.changes);
       this.threads = threads;
-      this.loaded = true;
+      this.cursor = cursor;
+      this.stale = false;
       this.error = null;
+      this.retry.reset();
     } catch (error) {
-      if (this.projectId !== projectId) return;
+      if (read !== this.reads) return;
       this.error = error instanceof Error ? error.message : String(error);
-      this.loaded = true;
+      this.stale = true;
+      this.retry.schedule(() => void this.startRead(projectId, cursor));
     }
+    this.loaded = true;
+    this.reading = null;
   }
 
   /** Puts `thread` in the list, replacing its older copy. */
   private upsert(thread: Thread): Thread {
+    this.changes += 1;
     const index = this.threads.findIndex((t) => t.id === thread.id);
     this.threads =
       index === -1

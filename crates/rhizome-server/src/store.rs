@@ -30,6 +30,7 @@ use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
 use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
+use crate::inboxes::Inboxes;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::storage::{
     self, CreateProjectError, DeleteProjectError, FileEdit, FileWriteError, FileWriteResult,
@@ -759,6 +760,17 @@ pub trait Store: Send + Sync + fmt::Debug {
         _page: crate::events::Page,
     ) -> Result<Inbox, ManageError> {
         Err(ManageError::Unsupported)
+    }
+
+    /// How many of `actor`'s notifications are unread.
+    async fn unread(&self, _actor: &Actor) -> Result<i64, ManageError> {
+        Err(ManageError::Unsupported)
+    }
+
+    /// Where to learn that an account's inbox changed; `None` for a store
+    /// without inboxes.
+    fn inboxes(&self) -> Option<&Inboxes> {
+        None
     }
 
     /// Marks `actor`'s notifications `ids` read, or all of them for

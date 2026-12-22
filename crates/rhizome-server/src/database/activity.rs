@@ -69,11 +69,12 @@ impl DatabaseStore {
             .await
             .map_err(io)?;
         unlock_events(&mut tx).await.map_err(io)?;
-        sqlx::query("DELETE FROM notifications WHERE event_id = ?")
-            .bind(event)
-            .execute(&mut *tx)
-            .await
-            .map_err(io)?;
+        let notified: Vec<i64> =
+            sqlx::query_scalar("DELETE FROM notifications WHERE event_id = ? RETURNING user_id")
+                .bind(event)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(io)?;
         sqlx::query("DELETE FROM events WHERE id = ?")
             .bind(event)
             .execute(&mut *tx)
@@ -81,6 +82,7 @@ impl DatabaseStore {
             .map_err(io)?;
         lock_events(&mut tx).await.map_err(io)?;
         tx.commit().await.map_err(io)?;
+        self.inboxes.changed(notified);
         Ok(())
     }
 }

@@ -16,10 +16,9 @@
 //!
 //! Threads, comments and the activity feed are announced as the project's
 //! newest event ids ([`Notice::Cursors`]), which the tab compares with what
-//! it shows. The inbox belongs to an account, not a project: whenever a
-//! write may have changed someone's notifications the hub pokes every open
-//! socket ([`Hub::inbox_changed`]), and each socket of a signed-in account
-//! re-reads its own unread count and tells its tab when it moved.
+//! it shows. The inbox belongs to an account, not a project, so it does not
+//! go through the hub: the store wakes the sockets of the accounts whose
+//! notifications a write changed (see [`crate::inboxes`]).
 //!
 //! What a socket may pass on can change while it is open. A signed-out
 //! session or a deactivated account pokes every socket
@@ -196,9 +195,6 @@ struct Inner {
     shutdown: watch::Sender<bool>,
     /// Set once the sweeper runs.
     sweeper: OnceLock<()>,
-    /// Counts writes that may have changed someone's inbox; every socket of
-    /// a signed-in account watches it.
-    inbox: watch::Sender<u64>,
     /// Counts what may have ended someone's session; every socket of a
     /// signed-in account watches it.
     sessions: watch::Sender<u64>,
@@ -215,7 +211,6 @@ impl Hub {
     /// A hub reading locks from `store`.
     pub(crate) fn new(store: Arc<dyn Store>) -> Self {
         let (shutdown, _) = watch::channel(false);
-        let (inbox, _) = watch::channel(0);
         let (sessions, _) = watch::channel(0);
         Self {
             inner: Arc::new(Inner {
@@ -223,7 +218,6 @@ impl Hub {
                 channels: Mutex::new(HashMap::new()),
                 shutdown,
                 sweeper: OnceLock::new(),
-                inbox,
                 sessions,
             }),
         }
@@ -464,18 +458,6 @@ impl Hub {
             .unwrap_or_default()
     }
 
-    /// Tells every open socket that someone's inbox may have changed.
-    pub(crate) fn inbox_changed(&self) {
-        self.inner
-            .inbox
-            .send_modify(|count| *count = count.wrapping_add(1));
-    }
-
-    /// What a socket watches to learn of [`Hub::inbox_changed`].
-    pub(crate) fn inbox_signal(&self) -> watch::Receiver<u64> {
-        self.inner.inbox.subscribe()
-    }
-
     /// Tells every open socket that a session may have ended (someone signed
     /// out, or their account was deactivated): each checks its own before it
     /// passes anything else on.
@@ -678,19 +660,6 @@ mod tests {
         };
         hub.publish_cursors(&drone(), next);
         assert_eq!(sub.receiver.recv().await.unwrap(), Notice::Cursors(next));
-    }
-
-    #[tokio::test]
-    async fn an_inbox_change_wakes_every_watcher() {
-        let (_tmp, _store, hub) = hub();
-        let mut first = hub.inbox_signal();
-        let mut second = hub.inbox_signal();
-        assert!(!first.has_changed().unwrap());
-
-        hub.inbox_changed();
-
-        first.changed().await.unwrap();
-        second.changed().await.unwrap();
     }
 
     #[tokio::test]

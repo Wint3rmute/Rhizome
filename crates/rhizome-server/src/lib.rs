@@ -68,6 +68,9 @@ pub mod history;
 pub(crate) mod model_diffs;
 pub mod threads;
 
+/// Tells open sockets that an account's inbox changed.
+pub mod inboxes;
+
 /// Embed links to one view of a project (proposal 0007).
 pub mod embeds;
 

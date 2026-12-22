@@ -7,9 +7,8 @@
 //! remember to publish. Reads pass straight through.
 //!
 //! Writes that record an event (a save, a comment, a new member, …) also
-//! announce the project's new cursors, and the ones that can reach someone's
-//! inbox (comments, roles, marking read) poke every socket to re-read its
-//! unread count.
+//! announce the project's new cursors. Whose inbox a write reached only the
+//! wrapped store knows, so it says so itself (see [`crate::inboxes`]).
 //!
 //! It forwards every method of the trait, including the ones with a default
 //! body: a forgotten one would quietly answer the default ("folder mode
@@ -118,13 +117,6 @@ impl LiveStore {
             // The write went through; subscribers catch up on reconnect.
             Err(err) => tracing::warn!(%project, %err, "cannot read the cursors to announce"),
         }
-    }
-
-    /// [`LiveStore::recorded`] for a thread or comment change, which can
-    /// also notify people: their sockets re-read their inbox.
-    async fn commented(&self, project: &ProjectAddress, holder: &Holder) {
-        self.recorded(project, holder.actor.as_ref()).await;
-        self.hub.inbox_changed();
     }
 
     /// Announces that `project` now lives at `to`.
@@ -467,7 +459,7 @@ impl Store for LiveStore {
         thread: NewThread,
     ) -> Result<Thread, ManageError> {
         let thread = self.inner.create_thread(project, holder, thread).await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -482,7 +474,7 @@ impl Store for LiveStore {
             .inner
             .reply_to_thread(project, holder, thread, body)
             .await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -497,7 +489,7 @@ impl Store for LiveStore {
             .inner
             .move_thread(project, holder, thread, anchor)
             .await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -512,7 +504,7 @@ impl Store for LiveStore {
             .inner
             .resolve_thread(project, holder, thread, resolved)
             .await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -527,7 +519,7 @@ impl Store for LiveStore {
             .inner
             .edit_comment(project, holder, comment, body)
             .await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -538,7 +530,7 @@ impl Store for LiveStore {
         comment: i64,
     ) -> Result<Thread, ManageError> {
         let thread = self.inner.delete_comment(project, holder, comment).await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(thread)
     }
 
@@ -551,7 +543,7 @@ impl Store for LiveStore {
         self.inner
             .delete_activity_event(project, holder, event)
             .await?;
-        self.commented(project, holder).await;
+        self.recorded(project, holder.actor.as_ref()).await;
         Ok(())
     }
 
@@ -560,9 +552,15 @@ impl Store for LiveStore {
     }
 
     async fn mark_read(&self, actor: &Actor, ids: Option<Vec<i64>>) -> Result<i64, ManageError> {
-        let unread = self.inner.mark_read(actor, ids).await?;
-        self.hub.inbox_changed();
-        Ok(unread)
+        self.inner.mark_read(actor, ids).await
+    }
+
+    async fn unread(&self, actor: &Actor) -> Result<i64, ManageError> {
+        self.inner.unread(actor).await
+    }
+
+    fn inboxes(&self) -> Option<&crate::inboxes::Inboxes> {
+        self.inner.inboxes()
     }
 
     async fn set_visibility(
@@ -611,8 +609,6 @@ impl Store for LiveStore {
     ) -> Result<(), ManageError> {
         self.inner.set_member(project, holder, handle, role).await?;
         self.hub.publish(project, Notice::Refresh);
-        // A new role notifies its member.
-        self.hub.inbox_changed();
         Ok(())
     }
 

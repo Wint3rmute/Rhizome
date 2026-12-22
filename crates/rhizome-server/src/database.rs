@@ -48,6 +48,7 @@ use crate::accounts::{
 use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::events::{self, Event, Kind, Origin};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
+use crate::inboxes::Inboxes;
 use crate::locks::{AcquireOutcome, HeartbeatOutcome, Holder, LockInfo, LockManager};
 use crate::model_diffs;
 use crate::storage::{
@@ -436,6 +437,8 @@ pub struct DatabaseStore {
     locks: LockManager,
     /// Held across every read-check-write: one writer at a time.
     writer: Arc<Mutex<()>>,
+    /// Tells the sockets of an account that its inbox changed.
+    inboxes: Arc<Inboxes>,
 }
 
 impl DatabaseStore {
@@ -447,6 +450,7 @@ impl DatabaseStore {
             pool,
             locks: LockManager::new(),
             writer: Arc::new(Mutex::new(())),
+            inboxes: Arc::default(),
         }
     }
 
@@ -1480,6 +1484,14 @@ impl Store for DatabaseStore {
         self.mark_inbox_read(actor, ids).await
     }
 
+    async fn unread(&self, actor: &Actor) -> Result<i64, ManageError> {
+        self.count_unread(actor.user_id).await
+    }
+
+    fn inboxes(&self) -> Option<&Inboxes> {
+        Some(&self.inboxes)
+    }
+
     async fn set_visibility(
         &self,
         project: &ProjectAddress,
@@ -1682,6 +1694,7 @@ impl Store for DatabaseStore {
                 (MemberKind::Group, before)
             }
         };
+        let mut notified = None;
         if before.as_deref() != Some(name) {
             let event = Event::new(Kind::MemberRoleChanged)
                 .project(row.id, project)
@@ -1703,10 +1716,12 @@ impl Store for DatabaseStore {
                     threads::notify(&mut tx, user.id, Reason::Member, event_id)
                         .await
                         .map_err(io)?;
+                    notified = Some(user.id);
                 }
             }
         }
         tx.commit().await.map_err(io)?;
+        self.inboxes.changed(notified);
         Ok(())
     }
 

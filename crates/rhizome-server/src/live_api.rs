@@ -90,7 +90,7 @@ use crate::locks::Holder;
 use crate::server::{AppState, StateError, lock_fields, message_response, project_state_fields};
 use crate::sessions::{Caller, valid_tab};
 use crate::storage::ProjectError;
-use crate::store::{ManageError, ProjectAddress};
+use crate::store::ProjectAddress;
 
 /// How often the server pings an idle socket. Proxies (Fly's among them)
 /// drop connections that stay silent for too long.
@@ -116,6 +116,17 @@ const SESSION_CHECK: Duration = Duration::from_secs(30);
 /// Tests wait for the check in real time.
 #[cfg(test)]
 const SESSION_CHECK: Duration = Duration::from_millis(500);
+
+/// How long a socket waits after its account's inbox changed before it counts
+/// what is unread, so that a burst of changes is counted once.
+const INBOX_SETTLE: Duration = Duration::from_millis(100);
+
+/// How long a socket waits before it counts again after that failed.
+#[cfg(not(test))]
+const INBOX_RETRY: Duration = Duration::from_secs(5);
+/// Tests wait for the retry in real time.
+#[cfg(test)]
+const INBOX_RETRY: Duration = Duration::from_millis(200);
 
 /// The largest message a tab may send. Its messages are a few short fields.
 const MAX_MESSAGE_BYTES: usize = 4 * 1024;
@@ -302,8 +313,10 @@ struct Connection {
     forwarders: u64,
     /// Where the forwarding tasks deliver.
     outbox: mpsc::Sender<Parcel>,
-    /// The account's unread count as last sent, while it has an inbox.
+    /// The account's unread count as last sent, if any was.
     unread: Option<i64>,
+    /// When to count what is unread (again), if at all.
+    count_at: Option<tokio::time::Instant>,
     /// This socket's number among the viewers.
     id: u64,
     /// What the tab last said it shows.
@@ -371,16 +384,19 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
         forwarders: 0,
         outbox,
         unread: None,
+        count_at: None,
         id: NEXT_SOCKET.fetch_add(1, Ordering::Relaxed),
         presence: Presence::default(),
     };
     // Watch before reading, so a change in between is not lost.
     let mut signals = Signals {
-        inbox: connection.state.hub.inbox_signal(),
+        inbox: connection.watch_inbox(),
         sessions: connection.state.hub.sessions_signal(),
         shutdown: connection.state.hub.shutdown_signal(),
     };
-    connection.unread = connection.read_unread().await;
+    if signals.inbox.is_some() {
+        connection.unread = connection.read_unread().await;
+    }
     let mut welcome = Map::from_iter([
         ("type".to_owned(), json!("welcome")),
         ("session".to_owned(), json!(connection.caller.is_some())),
@@ -400,8 +416,8 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
 
 /// What a socket watches besides the projects it follows.
 struct Signals {
-    /// Someone's inbox may have changed.
-    inbox: tokio::sync::watch::Receiver<u64>,
+    /// The account's inbox changed; `None` for a caller without one.
+    inbox: Option<tokio::sync::watch::Receiver<()>>,
     /// Someone's session may have ended.
     sessions: tokio::sync::watch::Receiver<u64>,
     /// The server shuts down.
@@ -450,9 +466,12 @@ impl Connection {
                 Some(parcel) = inbox.recv() => {
                     self.deliver(socket, parcel).await?;
                 }
-                Ok(()) = signals.inbox.changed(), if self.unread.is_some() => {
-                    self.send_unread(socket).await?;
+                () = until_changed(&mut signals.inbox) => {
+                    // Not pushed back by the next change, so that a steady
+                    // stream of them is still counted.
+                    self.count_in(INBOX_SETTLE);
                 }
+                () = until(self.count_at) => self.send_unread(socket).await?,
                 _ = ping.tick() => {
                     if heard.elapsed() > IDLE_LIMIT {
                         return Err(Closed);
@@ -534,25 +553,36 @@ impl Connection {
         }
     }
 
-    /// The caller's unread notification count, or `None` when they have no
-    /// inbox (signed out, folder mode) or it cannot be read.
-    async fn read_unread(&self) -> Option<i64> {
+    /// What to watch to learn that the caller's inbox changed, or `None`
+    /// when they have no inbox (signed out, folder mode).
+    fn watch_inbox(&self) -> Option<tokio::sync::watch::Receiver<()>> {
+        let account = self.caller.as_ref()?.account.as_ref()?;
+        Some(self.state.store.inboxes()?.watch(account.user.id))
+    }
+
+    /// Counts what is unread `wait` from now, unless that is due already.
+    fn count_in(&mut self, wait: Duration) {
+        if self.count_at.is_none() {
+            self.count_at = tokio::time::Instant::now().checked_add(wait);
+        }
+    }
+
+    /// The caller's unread notification count. When it cannot be read, that
+    /// is `None` and tried again after [`INBOX_RETRY`].
+    async fn read_unread(&mut self) -> Option<i64> {
+        self.count_at = None;
         let actor: Actor = self.caller.as_ref().and_then(Caller::actor)?;
-        let page = crate::events::Page {
-            before: None,
-            limit: 1,
-        };
-        match self.state.store.inbox(&actor, page).await {
-            Ok(inbox) => Some(inbox.unread),
-            Err(ManageError::Unsupported) => None,
+        match self.state.store.unread(&actor).await {
+            Ok(unread) => Some(unread),
             Err(err) => {
-                tracing::warn!(%err, "cannot read an inbox for a live socket");
+                tracing::warn!(%err, "cannot count what is unread for a live socket");
+                self.count_in(INBOX_RETRY);
                 None
             }
         }
     }
 
-    /// Re-reads the unread count and tells the tab when it moved.
+    /// Counts what is unread again and tells the tab when that moved.
     async fn send_unread(&mut self, socket: &mut WebSocket) -> Result<(), Closed> {
         let Some(unread) = self.read_unread().await else {
             return Ok(());
@@ -907,6 +937,24 @@ impl Connection {
                 send(socket, &message("cursors", &project, fields)).await
             }
         }
+    }
+}
+
+/// Waits for the next change of an inbox, for ever without one.
+async fn until_changed(inbox: &mut Option<tokio::sync::watch::Receiver<()>>) {
+    if let Some(changes) = inbox
+        && changes.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending::<()>().await;
+}
+
+/// Waits until `at`, for ever without one.
+async fn until(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -1495,6 +1543,32 @@ mod tests {
         assert_eq!(socket.next().await, json!({"type": "inbox", "unread": 0}));
         bob.send("PATCH", "/api/me/notifications", Some(json!({})))
             .await;
+        socket.quiet().await;
+    }
+
+    #[tokio::test]
+    async fn an_unread_count_that_cannot_be_read_is_read_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = Tab::new(&server, "ada");
+        ada.handle().await;
+        let pool = server.store.database_pool().unwrap();
+        let rename = |from: &str, to: &str| format!("ALTER TABLE {from} RENAME TO {to}");
+        sqlx::raw_sql(sqlx::AssertSqlSafe(rename("notifications", "away")))
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let mut socket = ada.open_raw(&server).await;
+        let welcome = socket.next().await;
+        assert_eq!(welcome["type"], json!("welcome"));
+        assert!(welcome.get("unread").is_none());
+
+        sqlx::raw_sql(sqlx::AssertSqlSafe(rename("away", "notifications")))
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(socket.next().await, json!({"type": "inbox", "unread": 0}));
         socket.quiet().await;
     }
 

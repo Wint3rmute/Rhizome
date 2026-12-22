@@ -19,6 +19,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 14: inbox and thread refreshes
+
+Every change to a thread or inbox made every signed-in socket count its unread notifications, and one failed or slow answer could leave the bell or the thread list out of date.
+
+- **Server:** the store wakes only the accounts whose notifications a write changed (`inboxes.rs`), after the commit. A socket counts with one `COUNT` query, once per burst (100 ms), and counts again 5 s after a failure, the first count included.
+- **Bell:** `threads/inbox.svelte.ts` keeps the newest read only, reads again when the count moved during a read, and does not bring back as unread what was just marked read.
+- **Threads:** `ProjectThreads` moves its cursor only once the threads are read, and reads again when a change was made here meanwhile.
+- **Failures:** both try again after 1, 2, 4, 8 and 16 s, then wait for the next change.
+- **Tests:** who is woken by a mention, a reply and marking read; an unread count that fails at first; answers out of order, failing and overlapping changes in `refresh.test.ts`.
+
+---
+
 ## Task — Live sync audit 13: presence stays inside its project
 
 What a tab showed was kept per socket, so going from a private project to a shared one told the shared one's viewers the private file's name for a moment.
