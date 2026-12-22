@@ -7,7 +7,12 @@
   import { builtin } from "../../iconHelper";
   import Icon from "../Icon.svelte";
   import type { TextField } from "./completion";
-  import { createEditor, setMarkdown, toMarkdown } from "./richMarkdown";
+  import {
+    createEditor,
+    setMarkdown,
+    type Source,
+    toMarkdown,
+  } from "./richMarkdown";
 
   interface Props {
     value: string;
@@ -15,6 +20,8 @@
     placeholder: string;
     disabled: boolean;
     autofocus: boolean;
+    /** Fill the height there is, instead of growing with the text. */
+    fill: boolean;
     field: TextField | null;
     /** An edit by the person writing. */
     oninput: () => void;
@@ -30,6 +37,7 @@
     placeholder,
     disabled,
     autofocus,
+    fill,
     field = $bindable(),
     oninput,
     oncaret,
@@ -41,14 +49,19 @@
   // Tiptap changes in place; a new object here makes what reads it follow.
   let revision = $state.raw({});
   /** The value as last loaded, and what it saves as untouched. */
-  let loaded = { value: "", saved: "" };
+  let loaded: { value: string; saved: string; source?: Source } = {
+    value: "",
+    saved: "",
+  };
   /** The value this editor last gave out or took in. */
   let current = "";
 
   function load(target: Editor, markdown: string): void {
-    setMarkdown(target, markdown);
-    loaded = { value: markdown, saved: toMarkdown(target.state.doc) };
+    const source = setMarkdown(target, markdown);
+    const saved = toMarkdown(target.state.doc, source);
+    loaded = { value: markdown, saved, source };
     current = markdown;
+    revision = {};
   }
 
   onMount(() => {
@@ -60,8 +73,7 @@
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": label,
-          class:
-            "textarea textarea-sm markdown prose prose-sm rich-text block h-auto w-full max-w-none overflow-auto wrap-break-word min-h-20 max-h-96",
+          class: `textarea textarea-sm markdown prose prose-sm rich-text block w-full max-w-none overflow-auto wrap-break-word min-h-20 ${fill ? "h-full" : "h-auto max-h-96"}`,
         },
         handleDOMEvents: {
           // True keeps the key from the editor, which has a use for Escape
@@ -72,12 +84,11 @@
       },
       onTransaction: () => (revision = {}),
       onUpdate: ({ editor: changed }) => {
-        const saved = toMarkdown(changed.state.doc);
+        const saved = toMarkdown(changed.state.doc, loaded.source);
         const next = saved === loaded.saved ? loaded.value : saved;
-        if (next !== current) {
-          current = next;
-          value = next;
-        }
+        if (next === current) return;
+        current = next;
+        value = next;
         oninput();
       },
       onSelectionUpdate: () => oncaret(),
@@ -108,7 +119,8 @@
       },
     };
     field = own;
-    if (autofocus) created.commands.focus("end");
+    // A long text is read from its top.
+    if (autofocus) created.commands.focus(fill ? "start" : "end");
     return () => {
       if (field === own) field = null;
       created.destroy();
@@ -129,10 +141,22 @@
 
   const empty = $derived((void revision, editor?.isEmpty ?? true));
 
-  const FORMATS = [
+  const FORMATS = $derived([
+    // For long texts, which have sections. Lucide's set here has no icon for
+    // it, nor for bold: their first letters do.
+    ...(fill
+      ? [
+          {
+            label: "Heading",
+            icon: null,
+            name: "heading",
+            run: (target: Editor) =>
+              target.chain().focus().toggleHeading({ level: 2 }).run(),
+          },
+        ]
+      : []),
     {
       label: "Bold",
-      // Lucide's set here has no bold icon.
       icon: null,
       name: "bold",
       run: (target: Editor) => target.chain().focus().toggleBold().run(),
@@ -167,7 +191,7 @@
       name: "blockquote",
       run: (target: Editor) => target.chain().focus().toggleBlockquote().run(),
     },
-  ];
+  ]);
 </script>
 
 <div class="mb-1 flex gap-1" role="toolbar" aria-label="Formatting">
@@ -184,15 +208,15 @@
       onclick={() => editor && format.run(editor)}
     >
       {#if format.icon === null}
-        <span class="text-sm font-bold">B</span>
+        <span class="text-sm font-bold">{format.label[0]}</span>
       {:else}
         <Icon icon={builtin(format.icon)} />
       {/if}
     </button>
   {/each}
 </div>
-<div class="relative" class:opacity-60={disabled}>
-  <div bind:this={host}></div>
+<div class={["relative", fill && "flex-1 min-h-0", disabled && "opacity-60"]}>
+  <div bind:this={host} class:h-full={fill}></div>
   {#if empty}
     <span
       class="rich-text-placeholder pointer-events-none absolute inset-x-0 top-0 truncate text-muted"

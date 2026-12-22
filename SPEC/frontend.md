@@ -663,14 +663,19 @@ source, with a switch under the box. The choice is kept in `localStorage`
 
 - Text enters the rich mode through the app's own renderer
   (`renderMarkdown`) and leaves it through `prosemirror-markdown`
-  (`richMarkdown.ts`). The value changes only when someone edits it.
+  (`richMarkdown.ts`). The value changes only when someone edits it, and an
+  edit rewrites only its own top-level block (paragraph, list, …): the others
+  keep their exact source, and lines wrapped in the source stay wrapped.
 - A text the rich mode would damage (tables, images, task lists, reference
   links, footnotes) opens as Markdown, with a note saying so.
 - The rich mode is a separate chunk loaded when the first box appears. Until
   then, or if it cannot load, the box is a plain Markdown one.
 - Name completion (`completion.ts`) is one interface for both modes: it reads
   the text before the caret and replaces the end of it with plain text.
-- The sidebar, a new comment and the pin popup all use this same box.
+- Comments (the sidebar, a new comment, the pin popup), Flow step
+  descriptions, component docs in Inventory and canvas notes all use this
+  same box. For docs its Markdown mode is Monaco, passed in as a snippet; the
+  box then fills the pane and has a heading button.
 
 **Embed links** (database mode, proposal 0007). The Embed dialog of
 Modeling shows Editors the open view's embed links

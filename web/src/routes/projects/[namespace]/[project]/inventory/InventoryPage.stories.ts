@@ -368,7 +368,8 @@ export const ClickingANodeFocusesThatComponent: Story = {
   },
 };
 
-// Presses "Edit" and waits for Monaco to exist. Its *content* is asserted in
+// Presses "Edit" on a text the rich mode cannot hold, and waits for Monaco to
+// exist. Its *content* is asserted in
 // e2e: this browser is ~414px wide, where the editor box collapses to zero and
 // Monaco paints nothing, so a content assertion here would pass vacuously.
 async function openDocEditor(canvas: ReturnType<typeof within>) {
@@ -405,9 +406,12 @@ export const DocumentationTab: Story = {
     ).toBeLessThan(1);
     await expect(canvas.getByRole("heading", { name: "Battery" })).toBeTruthy();
 
-    // "Edit" swaps the rendered doc for the app's editor — the same Monaco
-    // component the Code page uses for these very files.
-    await openDocEditor(canvas);
+    // "Edit" swaps the rendered doc for the app's rich text editor.
+    await userEvent.click(canvas.getByTestId("inventory-doc-edit-button"));
+    const text = await canvas.findByRole("textbox", { name: "Documentation" });
+    await expect(
+      within(text).getByRole("heading", { name: "Battery" }),
+    ).toBeTruthy();
     await userEvent.click(canvas.getByTestId("inventory-doc-cancel-button"));
     await expect(canvas.getByRole("heading", { name: "Battery" })).toBeTruthy();
   },

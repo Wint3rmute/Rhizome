@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import MarkdownEditor from "../../../../../components/editor/MarkdownEditor.svelte";
   import FieldLabel from "../../../../../components/FieldLabel.svelte";
   import type { Annotation } from "../../../../../rhizome_wasm_wrapper";
-  import { annotationSvgLines } from "./annotationMarkdown";
   import {
     MAX_ANNOTATION_SCALE,
     MIN_ANNOTATION_SCALE,
@@ -9,14 +10,13 @@
   } from "./geometry";
 
   // Inspector panel for a single selected view annotation: multi-line text
-  // plus the font-scale number input. Text binds directly to the annotation
-  // (like the old pop-up editor did) so the canvas re-renders live while
-  // typing; the page records one undo point per edit session via
+  // plus the font-scale number input. Text goes straight to the annotation
+  // so the canvas re-renders live while typing; the page records one undo point per edit session via
   // `ontexteditstart` and persists on `ontextcommitted`.
 
   interface Props {
     annotation: Annotation;
-    /** Fired once per text edit session (first keystroke after focus). */
+    /** Fired once per text edit session, just before its first change. */
     ontexteditstart: () => void;
     /** Fired when text is committed (blur or Escape) so the diagram persists. */
     ontextcommitted: () => void;
@@ -27,7 +27,7 @@
     /** Fired when scale editing ends (blur) so the diagram persists. */
     onscalecommitted: () => void;
     /**
-     * Freezes the textarea and the scale input via a disabled fieldset.
+     * Freezes the text and the scale input.
      * Nothing in this panel navigates, so the whole panel goes inert.
      */
     readonly?: boolean;
@@ -43,33 +43,33 @@
     readonly = false,
   }: Props = $props();
 
-  let textarea: HTMLTextAreaElement | null = $state(null);
+  let editor = $state<MarkdownEditor | null>(null);
+  let box = $state<HTMLElement | null>(null);
   // True once the current focus session recorded its undo point.
   let textArmed = false;
 
-  /** Focus the text editor with the caret at the end (double-click target). */
+  /** Focus the text editor (double-click target). */
   export function focusText(): void {
-    textarea?.focus();
-    if (textarea) {
-      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-    }
+    editor?.focus();
   }
 
-  function handleTextFocus(): void {
-    textArmed = false;
-  }
-
-  function handleTextInput(): void {
+  function handleTextInput(text: string): void {
     if (!textArmed) {
       textArmed = true;
       ontexteditstart();
     }
+    annotation.text = text;
   }
 
   function commitText(): void {
     textArmed = false;
     ontextcommitted();
   }
+
+  // Deselecting the note takes the editor away before its blur is told.
+  onDestroy(() => {
+    if (textArmed) commitText();
+  });
 
   // Draft scale text while the number input is being edited (null when idle).
   // Display falls back to the annotation's scale, so external changes (e.g.
@@ -106,8 +106,8 @@
   }
 </script>
 
-<!-- A fieldset (not a div) for the root: `disabled` freezes the textarea
-     and the scale input at once. Borders, padding, and the fieldset's
+<!-- A fieldset (not a div) for the root: `disabled` freezes every control
+     at once. Borders, padding, and the fieldset's
      minimum content width are zeroed so it lays out exactly like the div
      it replaces. -->
 <fieldset
@@ -123,22 +123,27 @@
   </div>
 
   <div class="form-control">
-    <FieldLabel for="annotation-text-input">Text</FieldLabel>
-    <textarea
-      id="annotation-text-input"
-      bind:this={textarea}
-      bind:value={annotation.text}
-      onfocus={handleTextFocus}
-      oninput={handleTextInput}
-      onblur={commitText}
-      onkeydown={(e) => {
-        if (e.key === "Escape") textarea?.blur();
-      }}
-      class="textarea textarea-sm w-full resize-y"
-      rows={Math.max(2, annotationSvgLines(annotation.text).length)}
-      placeholder="Markdown supported — Enter for a new line"
-      title="Enter inserts a newline. Markdown: **bold**, *italic*, # heading, - list"
-      data-testid="annotation-text-input"></textarea>
+    <span class="label label-text py-1 text-xs font-semibold text-muted">
+      Text
+    </span>
+    <div bind:this={box} class="note-text" data-testid="annotation-text-input">
+      {#key annotation}
+        <MarkdownEditor
+          bind:this={editor}
+          value={annotation.text}
+          label="Note text"
+          placeholder="Write a note…"
+          disabled={readonly}
+          oninput={handleTextInput}
+          onblur={commitText}
+          onkeydown={(event) => {
+            const focused = document.activeElement;
+            if (event.key !== "Escape" || !box?.contains(focused)) return;
+            if (focused instanceof HTMLElement) focused.blur();
+          }}
+        />
+      {/key}
+    </div>
   </div>
 
   <div class="form-control">
@@ -158,3 +163,11 @@
     />
   </div>
 </fieldset>
+
+<style>
+  /* The canvas starts a new line where the source does. */
+  .note-text :global([data-soft-break])::after {
+    content: "\A";
+    white-space: pre;
+  }
+</style>
