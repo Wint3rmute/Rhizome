@@ -20,6 +20,11 @@
 
 ### Refactor
 
+- **web**: split the Flows workspace into playback and edit controllers
+- **web**: return the step to show from a Flow edit
+- **web**: style highlighted routes through classes the canvas sets
+- generate the Flow types for TypeScript from Rust
+- say when a Flow step names no view
 - **web**: resolve a Flow step once when drawing it
 - take connection addresses and display names from one rule
 - **web**: name the two highlight kinds one way
