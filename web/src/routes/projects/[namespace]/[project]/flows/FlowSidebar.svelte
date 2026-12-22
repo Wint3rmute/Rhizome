@@ -117,7 +117,7 @@
     const applied = await runFlowEdit(projectId, projectModel, {
       label: `create Flow ${flow.label}`,
       flow: flow.label,
-      edit: (current) => (current === null ? flow : undefined),
+      edit: (current) => (current === null ? { flow } : undefined),
     });
     if (applied) onCreated(flow.label);
   }
