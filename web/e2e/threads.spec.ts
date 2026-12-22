@@ -1,6 +1,6 @@
 import type { Browser } from "@playwright/test";
 import { createFromExample } from "./helpers";
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Locator, type Page, test } from "./fixtures";
 
 // Threads on views and the inbox in database mode (proposal 0007, task
 // 0007.7): a thread pinned to a node in Modeling, a mention that reaches the
@@ -40,6 +40,28 @@ async function otherPerson(browser: Browser, baseURL: string): Promise<Page> {
   return context.newPage();
 }
 
+/** The battery on the open diagram. */
+function batteryOn(page: Page): Locator {
+  return page
+    .locator('[data-testid="diagram-node"][data-node-id$="/battery"]')
+    .first();
+}
+
+/** Opens New comment on the battery; its form and where the click landed. */
+async function commentOnBattery(page: Page) {
+  const battery = batteryOn(page);
+  await expect(battery).toBeVisible();
+  const box = await battery.boundingBox();
+  if (!box) throw new Error("battery has no box");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    button: "right",
+  });
+  await page.getByRole("menuitem", { name: "New comment" }).click();
+  const form = page.getByTestId("new-thread-form");
+  await expect(form).toContainText("battery");
+  return { form, box };
+}
+
 test("discusses a node in a thread and reaches a mentioned person's inbox", async ({
   page,
   browser,
@@ -53,22 +75,13 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
 
   // Ada shows the threads in Modeling and pins one to the battery.
   await page.goto(`/projects/${id}/modeling/drone.hcl`);
-  const battery = page
-    .locator('[data-testid="diagram-node"][data-node-id$="/battery"]')
-    .first();
+  const battery = batteryOn(page);
   await expect(battery).toBeVisible();
   const panel = page.getByTestId("threads-panel");
   const toggle = page.getByRole("button", { name: "Threads", exact: true });
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(panel).toHaveCount(0);
-  const box = await battery.boundingBox();
-  if (!box) throw new Error("battery has no box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
-    button: "right",
-  });
-  await page.getByRole("menuitem", { name: "New comment" }).click();
-  const form = page.getByTestId("new-thread-form");
-  await expect(form).toContainText("battery");
+  const { form } = await commentOnBattery(page);
   // The rich text editor is the default; completing a name puts the handle in
   // as the plain text the server reads mentions from.
   const editor = form.locator('[contenteditable="true"]');
@@ -101,33 +114,6 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(pin).not.toHaveAttribute("data-outdated");
   await page.keyboard.press("Escape");
   await expect(outline).toHaveAttribute("stroke", "var(--line-strong)");
-
-  // Hovering a pin opens its discussion; moving away closes it again.
-  await page.mouse.move(0, 0);
-  await pin.hover();
-  await expect(page.getByTestId("thread-preview")).toBeVisible();
-  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
-  await page.mouse.move(0, 0);
-  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
-
-  // Moving the pin off the battery detaches it. Reload before dragging
-  // back so this also checks that the new world position was saved.
-  async function dragTo(x: number, y: number) {
-    await pin.hover();
-    await page.mouse.down();
-    await page.mouse.move(x, y, { steps: 8 });
-    await page.mouse.up();
-  }
-  const stage = await page.getByTestId("diagram-canvas").boundingBox();
-  if (!stage) throw new Error("Missing diagram");
-  await dragTo(stage.x + 16, stage.y + stage.height / 2);
-  await expect(pin).toHaveAttribute("data-anchor", "point");
-  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
-  await page.reload();
-  await expect(pin).toHaveAttribute("data-anchor", "point");
-  await dragTo(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(pin).toHaveAttribute("data-anchor", "node");
-  await expect(page.getByTestId("thread-preview")).not.toBeVisible();
 
   // Grace's bell counts the mention; it leads to the thread.
   await grace.goto(`/projects/${id}/overview`);
@@ -262,8 +248,52 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   await expect(marker).toHaveCount(0);
   await preview.getByRole("button", { name: "Reopen" }).click();
   await expect(marker).toBeVisible();
+});
 
+test("moves, shows and hides a thread's pin", async ({ page, rhizome }) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
+  const { form, box } = await commentOnBattery(page);
+  await form.getByLabel("Comment").fill("Is this big enough?");
+  await form.getByRole("button", { name: "Start thread" }).click();
+  const marker = page.getByTestId("thread-pin");
+  await expect(marker).toHaveCount(1);
+
+  const outline = page.getByTestId("thread-pin-outline");
+  const preview = page.getByTestId("thread-preview");
+  const panel = page.getByTestId("threads-panel");
+  const toggle = page.getByRole("button", { name: "Threads", exact: true });
+  const showResolved = panel.getByRole("checkbox", { name: "Show resolved" });
   await page.keyboard.press("Escape");
+
+  // Hovering a pin opens its discussion; moving away closes it again.
+  await page.mouse.move(0, 0);
+  await marker.hover();
+  await expect(preview).toBeVisible();
+  await expect(outline).toHaveAttribute("stroke", "var(--accent)");
+  await page.mouse.move(0, 0);
+  await expect(preview).not.toBeVisible();
+
+  // Moving the pin off the battery detaches it. Reload before dragging
+  // back so this also checks that the new world position was saved.
+  async function dragTo(x: number, y: number) {
+    await marker.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  }
+  const stage = await page.getByTestId("diagram-canvas").boundingBox();
+  if (!stage) throw new Error("Missing diagram");
+  await dragTo(stage.x + 16, stage.y + stage.height / 2);
+  await expect(marker).toHaveAttribute("data-anchor", "point");
+  await expect(preview).not.toBeVisible();
+  await page.reload();
+  await expect(marker).toHaveAttribute("data-anchor", "point");
+  await dragTo(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(marker).toHaveAttribute("data-anchor", "node");
+  await expect(preview).not.toBeVisible();
+
   const palette = page.getByTestId("command-palette");
   const search = palette.getByTestId("command-palette-input");
 
@@ -347,26 +377,15 @@ test("a new comment reaches another person's diagram and bell at once", async ({
   await signIn(grace, rhizome, "grace", "Grace Hopper");
   const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
   const view = `/projects/${id}/modeling/drone.hcl`;
-  const battery = (on: Page) =>
-    on
-      .locator('[data-testid="diagram-node"][data-node-id$="/battery"]')
-      .first();
 
   // Grace has the same diagram open, with nothing to read yet.
   await grace.goto(view);
-  await expect(battery(grace)).toBeVisible();
+  await expect(batteryOn(grace)).toBeVisible();
   await expect(grace.getByTestId("thread-pin")).toHaveCount(0);
   await expect(grace.getByTestId("inbox-unread")).toHaveCount(0);
 
   await page.goto(view);
-  await expect(battery(page)).toBeVisible();
-  const box = await battery(page).boundingBox();
-  if (!box) throw new Error("battery has no box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
-    button: "right",
-  });
-  await page.getByRole("menuitem", { name: "New comment" }).click();
-  const form = page.getByTestId("new-thread-form");
+  const { form } = await commentOnBattery(page);
   await form.getByLabel("Comment").fill("Heavier battery, @grace?");
   await form.getByRole("button", { name: "Start thread" }).click();
   await expect(page.getByTestId("thread-pin")).toHaveCount(1);
