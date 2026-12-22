@@ -285,4 +285,40 @@ describe("ProjectModel following changes made elsewhere", () => {
     expect(system()).toBe("two");
     expect(lock.readonly).toBe(false);
   });
+
+  it("tries again when unsaved edits could not be merged with a change", async () => {
+    vi.useFakeTimers();
+    const { server, store, model, lock, system, net } = await opened();
+    server.projects.get("drone")?.files.set("notes.md", "n");
+    const fs = openProjectFs(store, ID);
+    net.down = true;
+    const draft = named("mine");
+    await expect(fs.writeFile("main.hcl", draft)).rejects.toThrow(TypeError);
+    await model.reload();
+    expect(system()).toBe("mine");
+
+    // Someone else's save, heard of while the server cannot be asked.
+    server.projects.get("drone")?.files.set("flows/tour.hcl", FLOW);
+    const drone = server.projects.get("drone");
+    if (drone) drone.version += 1;
+    lock.remoteChanges += 1;
+    const after = vi.fn();
+    model.addFollower({ after });
+    const done = model.catchUp();
+    await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
+    expect(system()).toBe("mine");
+    expect(model.flows).toEqual([]);
+    expect(lock.readonly).toBe(true);
+
+    net.down = false;
+    await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS * 2);
+    await done;
+    expect(model.flows.map((flow) => flow.label)).toEqual(["tour"]);
+    expect(system()).toBe("mine");
+    expect(lock.readonly).toBe(false);
+    expect(after).toHaveBeenCalledOnce();
+    // And the edit is saved with the next one.
+    await fs.writeFile("notes.md", "n2");
+    expect(server.projects.get("drone")?.files.get("main.hcl")).toBe(draft);
+  });
 });
