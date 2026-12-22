@@ -100,6 +100,14 @@ export class DeferredProjectStore implements ProjectStore {
     await (await this.store()).pin?.(projectId, query);
   }
 
+  evict(projectId: string, movedTo?: string): void {
+    this.target?.evict?.(projectId, movedTo);
+  }
+
+  async refreshList(): Promise<void> {
+    await (await this.store()).refreshList?.();
+  }
+
   version(projectId: string): string | null {
     return this.target?.version?.(projectId) ?? null;
   }

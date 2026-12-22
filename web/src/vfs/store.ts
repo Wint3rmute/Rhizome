@@ -96,6 +96,15 @@ export interface ProjectStore {
    * follower tab would keep rendering its stale snapshot forever.
    */
   invalidate(): void;
+  /**
+   * Forgets everything held for `projectId`, which is not at its address any
+   * more: deleted, out of this tab's sight, or moved to `movedTo` (edits not
+   * saved yet go with it). The project list is read again. Only server
+   * stores, whose projects others can change, have it.
+   */
+  evict?(projectId: string, movedTo?: string): void;
+  /** Reads the project list again; keeps the last one when that fails. */
+  refreshList?(): Promise<void>;
   /** The server's version of `projectId` that reads answer from, or null
    * when none is known. Only server stores have versions. */
   version?(projectId: string): string | null;

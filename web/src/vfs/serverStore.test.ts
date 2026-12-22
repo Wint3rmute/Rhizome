@@ -676,6 +676,113 @@ describe("ServerProjectStore", () => {
     expect(server.calls.at(-1)?.method).toBe("PUT");
   });
 
+  it("shows the moved project's files at its new address, not what was cached there", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "drone" });
+    server.seed("quad", { "main.hcl": "old quad" });
+    const store = tab(server);
+    const other = tab(server, "tab-b", "bob");
+    const main = async (id: string) =>
+      openProjectFs(store, id)
+        .readFile("main.hcl")
+        .catch(() => null);
+    expect(await main("local/quad")).toBe("old quad");
+    expect(await main("local/drone")).toBe("drone");
+    expect(await store.listProjects()).toHaveLength(2);
+
+    await other.deleteProject("local/quad");
+    await other.renameProject("local/drone", "Quad");
+    store.evict("local/drone", "local/quad");
+    expect(await main("local/quad")).toBe("drone");
+    expect(await main("local/drone")).toBeNull();
+    expect((await store.listProjects()).map((p) => p.id)).toEqual([
+      "local/quad",
+    ]);
+  });
+
+  it("takes edits without an answer along to the new address", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "drone" });
+    let down = false;
+    const store = tab(server, "tab-a", "alice", (input, init) =>
+      down
+        ? Promise.reject(new TypeError("offline"))
+        : server.fetch(input, init),
+    );
+    const fs = openProjectFs(store, "local/drone");
+    await fs.readFile("main.hcl");
+    down = true;
+    await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow("offline");
+    down = false;
+    await tab(server, "tab-b", "bob").renameProject("local/drone", "Quad");
+    store.evict("local/drone", "local/quad");
+    expect(await openProjectFs(store, "local/quad").readFile("main.hcl")).toBe(
+      "mine",
+    );
+  });
+
+  it("forgets a project that was deleted or taken away, also when it named it", async () => {
+    const server = makeFakeFolderServer();
+    const store = tab(server);
+    const project = await store.createProject("Drone");
+    const fs = openProjectFs(store, project.id);
+    // Not on the server yet: nobody else can have deleted it.
+    store.evict(project.id);
+    expect(await store.listProjects()).toHaveLength(1);
+    await fs.writeFile("main.hcl", "x");
+    server.locks.clear();
+    await tab(server, "tab-b", "bob").deleteProject(project.id);
+
+    store.evict(project.id);
+    await expect(fs.readFile("main.hcl")).rejects.toThrow("ENOENT");
+    expect(await store.listProjects()).toEqual([]);
+  });
+
+  it("drops projects others deleted when it reads the list again", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("apollo", { "main.hcl": "a" });
+    let down = false;
+    const store = tab(server, "tab-a", "alice", (input, init) =>
+      down
+        ? Promise.reject(new TypeError("offline"))
+        : server.fetch(input, init),
+    );
+    const made = await store.createProject("Drone System");
+    await openProjectFs(store, made.id).writeFile("main.hcl", "x");
+    await store.refreshList();
+    // Still under the name typed here.
+    expect((await store.listProjects()).map((p) => p.name)).toEqual([
+      "apollo",
+      "Drone System",
+    ]);
+
+    server.locks.clear();
+    const other = tab(server, "tab-b", "bob");
+    await other.deleteProject(made.id);
+    await other.deleteProject("local/apollo");
+    down = true;
+    await store.refreshList();
+    expect(await store.listProjects()).toHaveLength(2);
+    down = false;
+    await store.refreshList();
+    expect(await store.listProjects()).toEqual([]);
+  });
+
+  it("keeps the name a new project was given, which the server does not store", async () => {
+    const server = makeFakeFolderServer();
+    const store = new ServerProjectStore(BASE, {
+      fetch: server.fetch,
+      namespace: () => Promise.resolve("local"),
+    });
+    const project = await store.createProject("My drone");
+    await openProjectFs(store, project.id).writeFile("main.hcl", "x");
+    for (const read of [
+      () => store.listProjects(),
+      () => store.refreshList().then(() => store.listProjects()),
+    ])
+      expect((await read()).map((p) => p.name)).toEqual(["My drone"]);
+  });
+
   it("refuses to save a project that moved away while it was open", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": 'system "d" {}\n' });
