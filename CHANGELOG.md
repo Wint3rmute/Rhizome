@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: pan, pinch-zoom and drag diagrams by touch on tablets
 - **web**: add comments with the C key instead of new components
 - **web**: write component docs, Flow steps and canvas notes as rich text
 - require every view to have its own name
