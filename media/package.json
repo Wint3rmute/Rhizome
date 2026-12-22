@@ -15,7 +15,7 @@
     "remotion": "4.0.548"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.2",
     "@remotion/eslint-config-flat": "4.0.548",
     "@types/node": "^24.19.4",
     "@types/react": "19.3.0",
