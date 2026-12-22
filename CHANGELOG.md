@@ -14,11 +14,25 @@
 
 ### Fix
 
+- **web**: leave Flow shortcuts alone while typing in any text box
 - **web**: retry the live connection when an attempt hangs
 - **web**: refuse a save over a change the page has not loaded yet
 
+### Refactor
+
+- **web**: resolve a Flow step once when drawing it
+- take connection addresses and display names from one rule
+- **web**: name the two highlight kinds one way
+- compute a delete's Flow targets in the core for web and MCP
+- **web**: read Flow files through one function
+- follow renames to views and Flows with one core function
+- give Flow files their own module
+- keep one rule for a key lying inside another
+- build a connection's address in one place
+
 ### Perf
 
+- list removed Flow targets in linear time
 - **web**: save and reload only the files that changed
 - **web**: save diagram moves sooner, 100 ms after the last change
 
