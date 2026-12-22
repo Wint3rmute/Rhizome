@@ -1375,14 +1375,22 @@ export class ServerProjectStore implements ProjectStore {
 
   /** Re-keys everything held for `oldId` to `renamed`. */
   private moveCaches(oldId: string, renamed: Project): void {
-    const loaded = this.loaded.get(oldId) ?? this.unresolved.get(oldId);
+    const loaded = this.loaded.get(oldId);
+    const unresolved = this.unresolved.get(oldId);
+    const outdated = this.outdatedReads.has(oldId);
+    const edits = this.unsavedEdits.get(oldId);
     const unsaved = this.unsaved.get(renamed.id);
     this.forget(oldId);
     this.forget(renamed.id);
     if (unsaved !== undefined) this.unsaved.set(renamed.id, unsaved);
     if (loaded !== undefined) {
       this.loaded.set(renamed.id, readdressed(loaded, renamed));
+      if (outdated) this.outdatedReads.add(renamed.id);
     }
+    // Merged with what the server has when it is read, as at the old address.
+    if (unresolved !== undefined)
+      this.unresolved.set(renamed.id, readdressed(unresolved, renamed));
+    if (edits !== undefined) this.noteEdits(renamed.id, edits);
     this.local.set(renamed.id, renamed);
   }
 
