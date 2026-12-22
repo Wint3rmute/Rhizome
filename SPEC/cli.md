@@ -379,8 +379,10 @@ The server exposes the routes below. The project routes that take a body
   (sign-out, expiry, a deactivated account) the socket closes with code 4401
   and lets go of its tab's locks, and the tab reconnects as whoever it is by
   then. A tab may send
-  `presence {name, view, hidden}` (what it shows and whether it is in the
-  background); every subscriber then gets `presence {viewers}` with one
+  `presence {name, hidden, project, view}` (whether it is in the background
+  and what it shows of `project`; `subscribe {project, view}` takes the view
+  too). Only the viewers of that project are told the view. Every subscriber
+  then gets `presence {viewers}` with one
   entry per other person viewing the project, `{name, guest, view, hidden,
   holding}`, on subscribing and whenever it or the lock changes. Reads and writes stay on the REST routes. A
   page on another origin may not open it: scheme, host and port have to match,

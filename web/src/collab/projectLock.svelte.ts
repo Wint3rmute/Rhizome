@@ -319,8 +319,11 @@ export class ProjectLock {
     null;
   /** A project this tab is renaming or deleting itself, if any. */
   private ownMove: string | null = null;
-  /** What this tab shows, as others see it (see `setView`). */
-  private view: string | null = null;
+  /**
+   * What this tab shows of `project`, as its other viewers see it (see
+   * `setView`).
+   */
+  private view: { project: string; label: string | null } | null = null;
   /** How many components watch the inbox (see `watchInbox`). */
   private inboxWatchers = 0;
   /** The server the inbox is watched on. */
@@ -664,27 +667,41 @@ export class ProjectLock {
   }
 
   /**
-   * Tells others what this tab shows (`Modeling › drone.hcl`), for the
-   * list of who is viewing the project.
+   * Tells the other viewers of `project` what this tab shows of it
+   * (`Modeling › drone.hcl`), for the list of who is viewing the project.
    */
-  setView(view: string | null): void {
-    if (view === this.view) return;
-    this.view = view;
+  setView(project: string, label: string | null): void {
+    if (this.view?.project === project && this.view.label === label) return;
+    this.view = { project, label };
     this.sendPresence();
   }
 
-  /** Sends the tab's name, view and visibility to the server. */
+  /** What this tab shows of `project`, or null when that is not known. */
+  private viewOf(project: string | null): string | null {
+    return this.view?.project === project ? this.view.label : null;
+  }
+
+  /**
+   * Sends the tab's name and visibility to the server, and what it shows of
+   * the open project. The project is named, since the page may already show
+   * another than the one followed.
+   */
   private sendPresence(): void {
     this.post({
       type: "presence",
       name: this.me,
-      view: this.view,
+      project: this.projectId,
+      view: this.viewOf(this.projectId),
       hidden: isHidden(),
     });
   }
 
   private subscribe(projectId: string): void {
-    this.post({ type: "subscribe", project: projectId });
+    this.post({
+      type: "subscribe",
+      project: projectId,
+      view: this.viewOf(projectId),
+    });
     this.live.following([projectId]);
   }
 
