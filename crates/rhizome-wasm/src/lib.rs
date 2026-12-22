@@ -898,6 +898,13 @@ impl ModelJS {
         self.inner.component_keys()
     }
 
+    /// Each connection's address as Flow steps write it (`<scope>/<label>`),
+    /// index-aligned with [`ModelJS::connections`].
+    #[must_use]
+    pub fn connection_addresses(&self) -> Vec<String> {
+        self.inner.connection_addresses()
+    }
+
     /// Returns all connections as typed wrappers.
     #[must_use]
     pub fn connections(&self) -> Vec<ConnectionJS> {

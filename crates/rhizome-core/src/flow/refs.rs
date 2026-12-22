@@ -275,10 +275,11 @@ pub fn removed_flow_targets_between(before: &str, after: &str) -> Vec<FlowTarget
 }
 
 fn display_name(full_name: &str, label: &str) -> String {
-    if full_name.is_empty() {
+    let name = full_name.trim();
+    if name.is_empty() {
         label.to_owned()
     } else {
-        full_name.to_owned()
+        name.to_owned()
     }
 }
 

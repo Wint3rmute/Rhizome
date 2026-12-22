@@ -10,7 +10,6 @@ import {
 } from "../../../../../rhizome_wasm_wrapper";
 import {
   buildFlowScene,
-  connectionRef,
   flowModelOf,
   flowViewOf,
   isTargetShown,
@@ -55,7 +54,7 @@ function droneFlow() {
 
 describe("Flow playback", () => {
   it("addresses connections by owner path and label", () => {
-    const refs = flowModelOf(model).connections.map(connectionRef);
+    const refs = flowModelOf(model).connections.map((c) => c.address);
     expect(refs).toContain("mission/drone-control");
     expect(refs).toContain("quadcopter/drone/flight-controller/spi-imu");
   });

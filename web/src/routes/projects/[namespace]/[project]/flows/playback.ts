@@ -41,8 +41,8 @@ import type {
 
 /** A model connection as playback needs it: its address and endpoints. */
 export interface FlowConnection extends ProjectionEndpointRef {
-  /** Owner path (`ConnectionJS.scope_path`): a system or component key. */
-  scopePath: string;
+  /** As Flow highlights write it: `<scope>/<label>`. */
+  address: string;
 }
 
 /** The compiled model, flattened to what references resolve against. */
@@ -70,14 +70,15 @@ export interface FlowView {
 /** The compiled model as playback reads it. */
 export function flowModelOf(model: ModelJS | undefined): FlowModel {
   if (model === undefined) return { components: [], keys: [], connections: [] };
+  const addresses = model.connection_addresses();
   return {
     components: model.components(),
     keys: model.component_keys(),
-    connections: model.connections().map((conn: ConnectionJS) => ({
+    connections: model.connections().map((conn: ConnectionJS, i) => ({
       ...normalizeEndpointRef(
         conn as unknown as Parameters<typeof normalizeEndpointRef>[0],
       ),
-      scopePath: conn.scope_path,
+      address: addresses[i] ?? "",
     })),
   };
 }
@@ -207,15 +208,9 @@ export function missingTargets(
   );
 }
 
-/** Address of a connection as Flow highlights write it: owner + label. */
-export function connectionRef(conn: FlowConnection): string {
-  return `${conn.scopePath}/${conn.label}`;
-}
-
-function inSystemOf(model: FlowModel, system: string) {
-  const prefix = `${system}/`;
-  return (index: number): boolean =>
-    model.keys[index]?.startsWith(prefix) === true;
+/** Whether a component key or connection address is in `system`'s tree. */
+function inSystem(ref: string, system: string): boolean {
+  return ref.startsWith(`${system}/`);
 }
 
 function projectionContext(
@@ -229,15 +224,11 @@ function projectionContext(
   );
   return {
     placed,
-    inSystem: inSystemOf(model, view.system),
+    inSystem: (index) => inSystem(model.keys[index] ?? "", view.system),
     parentOf: (index) => model.components[index]?.parent_component_index,
     labelOf: (index) => model.components[index]?.label ?? `#${String(index)}`,
     isHidden: (label) => view.hidden.has(label),
   };
-}
-
-function belongsTo(ref: string, system: string): boolean {
-  return ref.startsWith(`${system}/`);
 }
 
 /** Resolves a step's highlight references against the model and view. */
@@ -253,7 +244,7 @@ export function resolveStep(
   const instances = (step.highlight?.instances ?? []).map(
     (ref): ResolvedInstance => {
       const index = indexByKey.get(ref);
-      if (index === undefined || !belongsTo(ref, view.system)) {
+      if (index === undefined || !inSystem(ref, view.system)) {
         return { kind: "instance", ref, status: "missing" };
       }
       return {
@@ -267,8 +258,8 @@ export function resolveStep(
 
   const connections = (step.highlight?.connections ?? []).map(
     (ref): ResolvedConnection => {
-      const conn = belongsTo(ref, view.system)
-        ? model.connections.find((c) => connectionRef(c) === ref)
+      const conn = inSystem(ref, view.system)
+        ? model.connections.find((c) => c.address === ref)
         : undefined;
       const kind = "connection";
       if (conn === undefined) return { kind, ref, status: "missing" };
@@ -376,8 +367,8 @@ export function buildFlowScene(
   const edgeRefs = new Map<string, string>();
   scene.edges.forEach((edge, i) => {
     const entry = drawn[i];
-    if (entry) edgeRefs.set(edge.id, connectionRef(entry.conn));
-    if (entry && highlighted.has(connectionRef(entry.conn))) {
+    if (entry) edgeRefs.set(edge.id, entry.conn.address);
+    if (entry && highlighted.has(entry.conn.address)) {
       edge.selected = true;
       ends.add(edge.from);
       ends.add(edge.to);
