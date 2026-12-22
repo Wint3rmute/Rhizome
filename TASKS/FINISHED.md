@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 24: saves take turns per project
+
+The server let the web app save only one project at a time: the record of recent saves, which lets the last save of a closing tab follow the one before it, was one lock held while the storage worked. It also kept every project ever saved.
+
+- **Save chains:** each project has its own turn, so a slow save holds up only the next save of the same project. The shared part is locked just to find a project.
+- **Bound:** the 1,024 projects saved last are remembered, 32 versions each. One being saved is never forgotten.
+- **Storage:** SQLite still writes one transaction at a time, and folder mode one project at a time, each for as long as its own write takes.
+- **Tests:** `PUT` and `PATCH` of one project while the storage of another one is held up, a second save of the slow project that waits for its turn, and the bound.
+
+---
+
 ## Task — Live sync audit 23: the live socket checks the whole origin
 
 The live socket is served only to pages of the server's own origin. Without `x-forwarded-proto` the scheme was not compared, so an `https` page could open a socket on a plain `http` server at the same host.
