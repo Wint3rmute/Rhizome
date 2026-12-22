@@ -15,8 +15,8 @@
 // the mutation and every one queued behind it, and drops the snapshot, so the
 // next read starts from the server's truth.
 //
-// A save that got no answer (the network dropped, the server failed) may or
-// may not have landed. The snapshot keeps the edit, and before the project is
+// A save that got no answer (the network dropped, the answer broke off, the
+// server failed) may or may not have landed. The snapshot keeps the edit, and before the project is
 // saved again the store reads what the server has and merges the two file by
 // file (./reconcile), so neither the edit nor someone else's is lost.
 //
@@ -98,9 +98,22 @@ interface Patchable {
   paths: string[];
 }
 
-/** Thrown for a save that may have landed: no answer, or the server failed. */
+/**
+ * Thrown for an answer that says it succeeded and then breaks off, or is not
+ * what the server sends. Nothing may be concluded from it: an empty project
+ * and half of one look the same.
+ */
+class IncompleteAnswerError extends Error {
+  constructor(what: string) {
+    super(`${what}: the server's answer was incomplete`);
+    this.name = "IncompleteAnswerError";
+  }
+}
+
+/** Thrown for a save that may have landed: no (whole) answer, or the server failed. */
 function isUncertain(error: unknown): boolean {
-  if (error instanceof TypeError) return true;
+  if (error instanceof TypeError || error instanceof IncompleteAnswerError)
+    return true;
   const status = (error as { status?: unknown } | null)?.status;
   return typeof status === "number" && status >= 500;
 }
@@ -236,17 +249,18 @@ function parseProject(raw: unknown): Project | null {
   return result.success ? result.data : null;
 }
 
-/** The files of a `GET .../files` answer, dropping malformed entries. */
-function parseFiles(raw: unknown): ServerFile[] {
-  if (!Array.isArray(raw)) return [];
+/** The files of a `GET .../files` answer, or null when it is not a whole one. */
+function parseFiles(raw: unknown): ServerFile[] | null {
+  if (!Array.isArray(raw)) return null;
   const files: ServerFile[] = [];
   for (const entry of raw as unknown[]) {
-    if (typeof entry !== "object" || entry === null) continue;
+    if (typeof entry !== "object" || entry === null) return null;
     const { path, content, updatedAt } = entry as Record<string, unknown>;
-    if (typeof path !== "string" || path === "") continue;
+    if (typeof path !== "string" || path === "") return null;
+    if (content !== undefined && typeof content !== "string") return null;
     files.push({
       path,
-      ...(typeof content === "string" ? { content } : {}),
+      ...(content !== undefined && { content }),
       ...(typeof updatedAt === "string" ? { updatedAt } : {}),
     });
   }
@@ -508,11 +522,10 @@ export class ServerProjectStore implements ProjectStore {
     const body = (await responseJson(response)) as {
       projects?: unknown;
     } | null;
+    if (!Array.isArray(body?.projects))
+      throw new IncompleteAnswerError("Project list fetch failed");
     const list = new Map<string, Project>();
-    const projects: unknown[] = Array.isArray(body?.projects)
-      ? (body.projects as unknown[])
-      : [];
-    for (const raw of projects) {
+    for (const raw of body.projects as unknown[]) {
       const project = parseProject(raw);
       if (project !== null) list.set(project.id, project);
     }
@@ -626,7 +639,10 @@ export class ServerProjectStore implements ProjectStore {
       version?: unknown;
       files?: unknown;
     } | null;
-    const listed = parseProject(body?.project);
+    const files = parseFiles(body?.files);
+    if (files === null || typeof body?.version !== "string")
+      throw new IncompleteAnswerError("Project fetch failed");
+    const listed = parseProject(body.project);
     // A renamed or moved project answers from its new address: it is not
     // here any more (the project layout follows it there).
     if (listed !== null && listed.id !== projectId) return null;
@@ -639,12 +655,12 @@ export class ServerProjectStore implements ProjectStore {
     const data: VfsData = {
       version: 1,
       projects: [project],
-      nodes: nodesOf(project, parseFiles(body?.files)),
+      nodes: nodesOf(project, files),
     };
     return {
       data,
       stored: filesOf(projectId, data),
-      version: typeof body?.version === "string" ? body.version : null,
+      version: body.version,
       sent: [],
     };
   }
@@ -765,7 +781,7 @@ export class ServerProjectStore implements ProjectStore {
     if (body?.version !== patch.version) return this.fetchProject(projectId);
     // Every path has to be answered, as a file or as gone: an answer that
     // leaves one out must not pass for the project's newest state.
-    const received = parseFiles(body.files);
+    const received = parseFiles(body.files) ?? [];
     const answered = new Set<unknown>([
       ...received
         .filter((file) => file.content !== undefined)
@@ -960,14 +976,14 @@ export class ServerProjectStore implements ProjectStore {
   /**
    * Saves `files` as the project's tree, checked against the version `from`
    * is at (none for a project not saved yet), and answers the version the
-   * server stored, or null when it named none. Sends only what changed since
+   * server stored. Sends only what changed since
    * then when it can (see `fileChanges`).
    */
   private async saveFiles(
     projectId: string,
     files: FileEntry[],
     from: LoadedProject,
-  ): Promise<string | null> {
+  ): Promise<string> {
     // While the page is unloading the write goes out as one `keepalive`
     // request, which the browser finishes after the page is gone. A write of
     // ours may still be in flight, and move the project on from the version
@@ -1010,11 +1026,13 @@ export class ServerProjectStore implements ProjectStore {
     if (!response.ok) {
       throw await this.httpError("Project save failed", response, projectId);
     }
-    this.onPersisted?.(new TextEncoder().encode(JSON.stringify(files)).length);
     const saved = (await responseJson(response)) as {
       version?: unknown;
     } | null;
-    return typeof saved?.version === "string" ? saved.version : null;
+    if (typeof saved?.version !== "string")
+      throw new IncompleteAnswerError("Project save failed");
+    this.onPersisted?.(new TextEncoder().encode(JSON.stringify(files)).length);
+    return saved.version;
   }
 
   /**
@@ -1118,8 +1136,7 @@ export class ServerProjectStore implements ProjectStore {
           throw error;
         }
         next.stored = files;
-        // An answer that names no version leaves it unknown.
-        if (next.version !== null) next.sent = [];
+        next.sent = [];
         this.noteEdits(projectId, "saved");
         if (remote.length > 0) this.onRemoteMerged(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
