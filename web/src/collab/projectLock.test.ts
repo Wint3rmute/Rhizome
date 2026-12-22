@@ -9,6 +9,7 @@ import {
   LIVE_IDLE_CLOSE_MS,
   LIVE_RECONNECT_MAX_MS,
   LIVE_RECONNECT_MS,
+  LIVE_SIGNED_OUT,
   type LiveSocket,
   ProjectLock,
 } from "./projectLock.svelte";
@@ -64,6 +65,8 @@ function makeFakeServer() {
     hang: false,
     /** Whether new sockets come with a session cookie. */
     session: true,
+    /** The account's handle, told on connect; undefined without accounts. */
+    account: undefined as string | null | undefined,
     /** The account's unread count, told on connect; none without one. */
     unread: undefined as number | undefined,
     connect(url: string): LiveSocket {
@@ -100,6 +103,7 @@ function makeFakeServer() {
         deliver(socket, {
           type: "welcome",
           session: socket.session,
+          ...(server.account !== undefined && { account: server.account }),
           ...(server.unread !== undefined && { unread: server.unread }),
         });
       });
@@ -649,6 +653,50 @@ describe("ProjectLock", () => {
     await settle();
     expect(lock.status).toBe("open");
     expect(lock.version).toBe("v1");
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("comes back at once as who it is when its session ended", async () => {
+    const server = makeFakeServer();
+    server.account = "ada";
+    server.unread = 3;
+    const lock = follow(server);
+    const accounts: (string | null)[] = [];
+    lock.onAccount = (handle) => accounts.push(handle);
+    await settle();
+    expect(lock.unread).toBe(3);
+
+    server.account = null;
+    server.unread = undefined;
+    const [socket] = server.open();
+    if (socket === undefined) throw new Error("no socket");
+    socket.closed = true;
+    socket.onclose?.({ code: LIVE_SIGNED_OUT });
+    expect(lock.unread).toBeNull();
+    await settle();
+    expect(lock.status).toBe("open");
+    expect(server.sockets).toHaveLength(2);
+    expect(accounts).toEqual(["ada", null]);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("opens a new socket when this tab's account changes", async () => {
+    const server = makeFakeServer();
+    server.account = null;
+    const lock = follow(server);
+    await settle();
+    lock.accountChanged(null);
+    expect(server.sockets).toHaveLength(1);
+    server.account = "ada";
+    lock.accountChanged("ada");
+    await settle();
+    expect(server.sockets).toHaveLength(2);
+    expect(server.open()).toHaveLength(1);
+    // The socket is Ada's now: nothing more to do.
+    lock.accountChanged("ada");
+    expect(server.sockets).toHaveLength(2);
     lock.stop();
     lock.shutDown();
   });

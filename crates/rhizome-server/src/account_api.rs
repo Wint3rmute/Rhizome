@@ -305,6 +305,7 @@ pub(crate) async fn logout(State(state): State<AppState>, headers: HeaderMap) ->
     {
         return account_error_response(&err);
     }
+    state.hub.sessions_changed();
     with_cookie(
         StatusCode::NO_CONTENT.into_response(),
         sessions::cleared_session_cookie(&headers),
@@ -367,6 +368,7 @@ pub(crate) async fn use_link(
     match accounts.use_sign_in_link(request.token.trim()).await {
         Ok(Some(user)) => {
             sign_in(
+                &state,
                 &accounts,
                 &headers,
                 user,
@@ -422,6 +424,7 @@ pub(crate) async fn setup(
         Ok(user) => {
             tracing::info!(handle = %user.handle, "created the first admin account");
             sign_in(
+                &state,
                 &accounts,
                 &headers,
                 user,
@@ -437,6 +440,7 @@ pub(crate) async fn setup(
 /// Starts a session for `user`, ending the one the request's cookie named,
 /// and answers `status` like `GET /api/me` with the new cookie.
 async fn sign_in(
+    state: &AppState,
     accounts: &Accounts,
     headers: &HeaderMap,
     user: User,
@@ -447,6 +451,7 @@ async fn sign_in(
     {
         return account_error_response(&err);
     }
+    state.hub.sessions_changed();
     match accounts.start_session(&user, method).await {
         Ok(new) => with_cookie(
             (
@@ -552,6 +557,7 @@ pub(crate) async fn update_user(
         .await
     {
         Ok(user) => {
+            state.hub.sessions_changed();
             tracing::info!(
                 handle = %user.handle,
                 by = %me.handle,

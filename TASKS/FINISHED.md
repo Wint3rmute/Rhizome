@@ -19,6 +19,19 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 5: access that ends while a tab is open
+
+A live socket kept the account it was opened with. After signing out, a deactivation or leaving a group it went on delivering saves, comments and who is viewing.
+
+- **Sessions:** signing out, signing in as someone else and deactivating an account make every socket check its session before it passes anything on. Sockets also check every 30 s, for sessions that expire and for `rhizome users deactivate`. An ended session closes the socket with code 4401, frees the locks of its tab, and the tab reconnects as whoever it is by then, so signing out in one tab shows in the others.
+- **Roles:** a change of a group's members or default role makes the subscribers of every project read it again as themselves. An Editor made a Viewer lets go of the lock at once.
+- **Moves:** `moved` names the new address only to those who may see the project there; others get `unavailable`.
+- **Errors:** a socket that cannot check access closes instead of going on.
+- **Origin:** the WebSocket's origin check compares the scheme too, as the proxy reports it in `X-Forwarded-Proto`.
+- **Tests:** server tests for each of these, `projectLock` tests for the reconnect, and an e2e that signs out in a second tab.
+
+---
+
 ## Task — Live sync audit 4: partial saves next to files the app cannot show
 
 In folder mode a save deleted every file its tree did not list, including images and other files that are not text, which the app never lists.

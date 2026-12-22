@@ -916,6 +916,31 @@ impl Accounts {
         }))
     }
 
+    /// The account of the live session `session_id` as it is now, or `None`
+    /// once the session ended, expired, or its account was deactivated.
+    /// Unlike [`Accounts::session`] this does not count as using the session.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database fails.
+    pub(crate) async fn session_user(&self, session_id: i64) -> Result<Option<User>, AccountError> {
+        let now = stamp(SystemTime::now());
+        let row = sqlx::query_as!(
+            UserRow,
+            r#"SELECT u.id, u.handle, u.display_name, u.email,
+                      u.is_admin AS "is_admin: bool", u.is_guest AS "is_guest: bool",
+                      u.created_at, u.deactivated_at
+               FROM sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.id = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+                 AND u.deactivated_at IS NULL"#,
+            session_id,
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(User::from))
+    }
+
     /// Ends the session the cookie `token` names (signing out). Unknown or
     /// already ended sessions are left alone.
     ///

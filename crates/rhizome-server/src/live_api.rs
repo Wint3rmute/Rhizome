@@ -18,8 +18,9 @@
 //!
 //! The server sends:
 //!
-//! * `welcome {session, unread?}` once the socket opens: whether the
-//!   request came with a session. A tab that had none yet sees
+//! * `welcome {session, account, unread?}` once the socket opens: whether
+//!   the request came with a session, and the handle of its account (null
+//!   without one). A tab that had none yet sees
 //!   `lockedByYou` false until it reconnects with the session its first
 //!   change creates. `unread` is the account's unread notification count,
 //!   for a signed-in account in database mode.
@@ -53,7 +54,14 @@
 //! [`LEASE_DURATION`]: crate::locks::LEASE_DURATION
 //!
 //! The upgrade goes through the session layer like every read, so the
-//! cookie says who is asking. A WebSocket cannot carry the CSRF header
+//! cookie says who is asking. That is only true for as long as the session
+//! is: the socket checks it whenever one may have ended (see
+//! [`Hub::sessions_changed`]) and every [`SESSION_CHECK`], and closes with
+//! [`SIGNED_OUT`] once it did, letting go of the locks of its tab. The tab
+//! then reconnects as whoever it is by now. When access cannot be checked,
+//! the socket closes too rather than go on without knowing.
+//!
+//! A WebSocket cannot carry the CSRF header
 //! either, so an upgrade from a page on another origin is refused
 //! (cross-site WebSocket hijacking).
 
@@ -76,6 +84,7 @@ use tokio::task::JoinHandle;
 
 use crate::accounts::Actor;
 use crate::live::{Hub, Notice, Viewer, until_shut_down};
+use crate::locks::Holder;
 use crate::server::{AppState, StateError, lock_fields, message_response, project_state_fields};
 use crate::sessions::{Caller, valid_tab};
 use crate::storage::ProjectError;
@@ -97,6 +106,15 @@ const LEASE_RENEWAL: Duration = Duration::from_secs(5);
 #[cfg(test)]
 const LEASE_RENEWAL: Duration = Duration::from_millis(100);
 
+/// How often an open socket checks that its session still lives. Whatever
+/// ends one in this process is noticed at once; this is for sessions that
+/// expire and accounts deactivated with `rhizome users`.
+#[cfg(not(test))]
+const SESSION_CHECK: Duration = Duration::from_secs(30);
+/// Tests wait for the check in real time.
+#[cfg(test)]
+const SESSION_CHECK: Duration = Duration::from_millis(500);
+
 /// The largest message a tab may send. Its messages are a few short fields.
 const MAX_MESSAGE_BYTES: usize = 4 * 1024;
 
@@ -115,6 +133,14 @@ static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
 /// The close code sent when the server shuts down: "service restart", so
 /// the tab reconnects.
 const SERVICE_RESTART: u16 = 1012;
+
+/// The close code sent when the socket's session ended: the tab reconnects
+/// at once, as whoever it is by now.
+const SIGNED_OUT: u16 = 4401;
+
+/// The close code sent when the server cannot tell whether the socket may go
+/// on ("internal error"): the tab reconnects after a while.
+const INTERNAL_ERROR: u16 = 1011;
 
 /// Gauge of open live sockets.
 pub(crate) const LIVE_SOCKETS_METRIC: &str = "rhizome_live_sockets";
@@ -138,9 +164,15 @@ pub(crate) async fn live(
         .on_upgrade(move |socket| serve(socket, state, caller))
 }
 
-/// Whether the upgrade comes from a page on this server's own origin. An
-/// upgrade without an `Origin` header does not come from a browser page, so
-/// it cannot ride on a visitor's cookie, and is let through.
+/// Whether the upgrade comes from a page on this server's own origin: the
+/// same scheme, host and port. An upgrade without an `Origin` header does
+/// not come from a browser page, so it cannot ride on a visitor's cookie,
+/// and is let through.
+///
+/// The server itself speaks plain HTTP. A proxy that serves it over HTTPS
+/// says so in `x-forwarded-proto`, which a page cannot set on a WebSocket.
+/// Without that header the scheme is not known, and only the host and the
+/// port are compared, each origin with its own scheme's default port.
 fn same_origin(headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
@@ -158,6 +190,14 @@ fn same_origin(headers: &HeaderMap) -> bool {
     let Some(name) = origin.host_str() else {
         return false;
     };
+    let forwarded = headers
+        .get("x-forwarded-proto")
+        .and_then(|proto| proto.to_str().ok())
+        // The first one is what the browser used.
+        .and_then(|proto| proto.split(',').next());
+    if forwarded.is_some_and(|proto| !proto.trim().eq_ignore_ascii_case(origin.scheme())) {
+        return false;
+    }
     let host = host.trim();
     let bare = origin.port().is_none() && host.eq_ignore_ascii_case(name);
     let with_port = origin
@@ -284,7 +324,6 @@ impl Drop for OpenSocket {
 /// Runs one socket until the tab goes away or the server shuts down.
 async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
     let _open = OpenSocket::new();
-    let mut shutdown = state.hub.shutdown_signal();
     let (outbox, mut inbox) = mpsc::channel(OUTBOX_CAPACITY);
     let mut connection = Connection {
         state,
@@ -296,25 +335,38 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
         presence: Presence::default(),
     };
     // Watch before reading, so a change in between is not lost.
-    let mut inbox_signal = connection.state.hub.inbox_signal();
+    let mut signals = Signals {
+        inbox: connection.state.hub.inbox_signal(),
+        sessions: connection.state.hub.sessions_signal(),
+        shutdown: connection.state.hub.shutdown_signal(),
+    };
     connection.unread = connection.read_unread().await;
     let mut welcome = Map::from_iter([
         ("type".to_owned(), json!("welcome")),
         ("session".to_owned(), json!(connection.caller.is_some())),
+        ("account".to_owned(), json!(connection.handle_of_account())),
     ]);
     if let Some(unread) = connection.unread {
         welcome.insert("unread".to_owned(), json!(unread));
     }
     let welcome = Value::Object(welcome);
     if send(&mut socket, &welcome).await.is_ok() {
-        let _ = connection
-            .run(&mut socket, &mut inbox, &mut inbox_signal, &mut shutdown)
-            .await;
+        let _ = connection.run(&mut socket, &mut inbox, &mut signals).await;
     }
     for (project, task) in connection.subscriptions.drain() {
         task.abort();
         connection.state.hub.remove_viewer(&project, connection.id);
     }
+}
+
+/// What a socket watches besides the projects it follows.
+struct Signals {
+    /// Someone's inbox may have changed.
+    inbox: tokio::sync::watch::Receiver<u64>,
+    /// Someone's session may have ended.
+    sessions: tokio::sync::watch::Receiver<u64>,
+    /// The server shuts down.
+    shutdown: tokio::sync::watch::Receiver<bool>,
 }
 
 impl Connection {
@@ -323,8 +375,7 @@ impl Connection {
         &mut self,
         socket: &mut WebSocket,
         inbox: &mut mpsc::Receiver<(ProjectAddress, Delivery)>,
-        inbox_signal: &mut tokio::sync::watch::Receiver<u64>,
-        shutdown: &mut tokio::sync::watch::Receiver<bool>,
+        signals: &mut Signals,
     ) -> Result<(), Closed> {
         let mut ping = tokio::time::interval(PING_INTERVAL);
         // The first ping goes out one interval from now, not at once.
@@ -332,8 +383,19 @@ impl Connection {
         let mut heard = Instant::now();
         let mut renewal = tokio::time::interval(LEASE_RENEWAL);
         renewal.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut session_check = tokio::time::interval(SESSION_CHECK);
+        session_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                // In order: nothing is passed on before a session that may
+                // have ended is checked.
+                biased;
+                Ok(()) = signals.sessions.changed() => self.check_session(socket).await?,
+                _ = session_check.tick() => self.check_session(socket).await?,
+                () = until_shut_down(&mut signals.shutdown) => {
+                    return Err(close(socket, SERVICE_RESTART, "the server is restarting").await);
+                }
+                _ = renewal.tick() => self.renew_leases().await,
                 message = socket.recv() => {
                     let Some(Ok(message)) = message else { return Err(Closed) };
                     heard = Instant::now();
@@ -349,23 +411,14 @@ impl Connection {
                 Some((project, delivery)) = inbox.recv() => {
                     self.deliver(socket, project, delivery).await?;
                 }
-                Ok(()) = inbox_signal.changed(), if self.unread.is_some() => {
+                Ok(()) = signals.inbox.changed(), if self.unread.is_some() => {
                     self.send_unread(socket).await?;
                 }
-                _ = renewal.tick() => self.renew_leases().await,
                 _ = ping.tick() => {
                     if heard.elapsed() > IDLE_LIMIT {
                         return Err(Closed);
                     }
                     socket.send(Message::Ping(Bytes::default())).await.map_err(|_| Closed)?;
-                }
-                () = until_shut_down(shutdown) => {
-                    let frame = CloseFrame {
-                        code: SERVICE_RESTART,
-                        reason: Utf8Bytes::from_static("the server is restarting"),
-                    };
-                    let _ = socket.send(Message::Close(Some(frame))).await;
-                    return Ok(());
                 }
             }
         }
@@ -376,20 +429,68 @@ impl Connection {
     /// socket cannot carry the tab's display name, so its own would replace
     /// the name others see.
     async fn renew_leases(&self) {
-        let Some(caller) = self.caller.as_ref().filter(|caller| caller.tab.is_some()) else {
-            return;
-        };
-        let mine = caller.holder().id;
-        let store = &self.state.store;
         for project in self.subscriptions.keys() {
-            let Some(lock) = store.lock_info(project) else {
-                continue;
-            };
-            if lock.holder.id != mine {
-                continue;
+            self.renew_lease(project).await;
+        }
+    }
+
+    /// Renews the lease on `project` when this tab holds it. Whoever may not
+    /// edit it any more lets go of the lock instead.
+    async fn renew_lease(&self, project: &ProjectAddress) {
+        if let Some(holder) = self.held(project)
+            && let Err(err) = self.state.store.heartbeat(project, &holder).await
+        {
+            tracing::warn!(%project, %err, "cannot renew a lease for a live socket");
+        }
+    }
+
+    /// The lock's holder when it is this tab that holds `project`.
+    fn held(&self, project: &ProjectAddress) -> Option<Holder> {
+        let caller = self.caller.as_ref().filter(|caller| caller.tab.is_some())?;
+        let lock = self.state.store.lock_info(project)?;
+        (lock.holder.id == caller.holder().id).then_some(lock.holder)
+    }
+
+    /// The handle of the account behind the socket, if any.
+    fn handle_of_account(&self) -> Option<&str> {
+        Some(&self.caller.as_ref()?.account.as_ref()?.user.handle)
+    }
+
+    /// Checks that the session the socket came with still lives, picking up
+    /// changes of its account. Closes the socket when it does not, or when
+    /// that cannot be told.
+    async fn check_session(&mut self, socket: &mut WebSocket) -> Result<(), Closed> {
+        let Some(accounts) = self.state.store.accounts() else {
+            return Ok(());
+        };
+        let Some(caller) = &mut self.caller else {
+            return Ok(());
+        };
+        let Some(account) = &mut caller.account else {
+            return Ok(());
+        };
+        match accounts.session_user(account.session_id).await {
+            Ok(Some(user)) => {
+                if account.user != user {
+                    caller.name.clone_from(&user.display_name);
+                    account.user = user;
+                    self.announce_everywhere();
+                }
+                Ok(())
             }
-            if let Err(err) = store.heartbeat(project, &lock.holder).await {
-                tracing::warn!(%project, %err, "cannot renew a lease for a live socket");
+            Ok(None) => {
+                for project in self.subscriptions.keys() {
+                    // Ignoring the answer: letting go comes first, and it
+                    // only fails to read a project the account cannot see.
+                    if let Some(holder) = self.held(project) {
+                        let _ = self.state.store.release_lock(project, &holder).await;
+                    }
+                }
+                Err(close(socket, SIGNED_OUT, "the session ended").await)
+            }
+            Err(err) => {
+                tracing::error!(%err, "cannot check the session of a live socket");
+                Err(close(socket, INTERNAL_ERROR, "cannot check the session").await)
             }
         }
     }
@@ -607,27 +708,37 @@ impl Connection {
         let store = Arc::clone(&self.state.store);
         match project_state_fields(store.as_ref(), project, self.caller.as_ref()).await {
             Ok(fields) => send(socket, &message("state", project, fields)).await,
+            Err(StateError::Unreadable(ProjectError::Unknown(_))) => {
+                self.send_gone(socket, project).await
+            }
+            // Whether the caller may (still) see the project is not known.
             Err(StateError::Unreadable(err)) => {
-                if let ProjectError::Io(err) = err {
-                    tracing::error!(%project, %err, "cannot read a project for a live socket");
-                }
-                let viewer = self.caller.as_ref().and_then(Caller::actor);
-                self.unsubscribe(project);
-                match store.moved_to(project, viewer.as_ref()).await {
-                    Ok(Some(to)) => {
-                        let fields = Map::from_iter([("to".to_owned(), json!(to.to_string()))]);
-                        send(socket, &message("moved", project, fields)).await
-                    }
-                    Ok(None) => send(socket, &message("unavailable", project, Map::new())).await,
-                    Err(err) => {
-                        tracing::error!(%project, ?err, "failed to look up a moved project");
-                        send(socket, &message("unavailable", project, Map::new())).await
-                    }
-                }
+                tracing::error!(%project, %err, "cannot read a project for a live socket");
+                Err(close(socket, INTERNAL_ERROR, "cannot read the project").await)
             }
             Err(StateError::Manage(err)) => {
                 tracing::error!(%project, %err, "cannot read a project's state for a live socket");
-                error(socket, "cannot read the project's state").await
+                Err(close(socket, INTERNAL_ERROR, "cannot read the project's state").await)
+            }
+        }
+    }
+
+    /// Ends the subscription to `project`, which this caller cannot see (any
+    /// more) at that address, and tells the tab where it went, when they may
+    /// see it there.
+    async fn send_gone(
+        &mut self,
+        socket: &mut WebSocket,
+        project: &ProjectAddress,
+    ) -> Result<(), Closed> {
+        self.unsubscribe(project);
+        let viewer = self.caller.as_ref().and_then(Caller::actor);
+        match self.state.store.moved_to(project, viewer.as_ref()).await {
+            Ok(Some(to)) => send(socket, &moved(project, &to)).await,
+            Ok(None) => send(socket, &message("unavailable", project, Map::new())).await,
+            Err(err) => {
+                tracing::error!(%project, ?err, "failed to look up a moved project");
+                send(socket, &message("unavailable", project, Map::new())).await
             }
         }
     }
@@ -675,15 +786,24 @@ impl Connection {
             }
             Notice::Presence => self.send_presence(socket, &project).await,
             Notice::Moved { to } => {
-                self.unsubscribe(&project);
-                let fields = Map::from_iter([("to".to_owned(), json!(to.to_string()))]);
-                send(socket, &message("moved", &project, fields)).await
+                // It may have moved out of the caller's sight.
+                let viewer = self.caller.as_ref().and_then(Caller::actor);
+                if self.state.store.project(&to, viewer.as_ref()).await.is_ok() {
+                    self.unsubscribe(&project);
+                    send(socket, &moved(&project, &to)).await
+                } else {
+                    self.send_gone(socket, &project).await
+                }
             }
             Notice::Deleted => {
                 self.unsubscribe(&project);
                 send(socket, &message("deleted", &project, Map::new())).await
             }
-            Notice::Refresh => self.send_state(socket, &project).await,
+            Notice::Refresh => {
+                // An Editor made a Viewer lets go of the lock at once.
+                self.renew_lease(&project).await;
+                self.send_state(socket, &project).await
+            }
             Notice::Cursors(cursors) => {
                 let fields = Map::from_iter([
                     ("threads".to_owned(), json!(cursors.threads)),
@@ -726,6 +846,22 @@ fn message(kind: &str, project: &ProjectAddress, fields: Map<String, Value>) -> 
     ]);
     body.extend(fields);
     Value::Object(body)
+}
+
+/// The news that `project` now lives at `to`.
+fn moved(project: &ProjectAddress, to: &ProjectAddress) -> Value {
+    let fields = Map::from_iter([("to".to_owned(), json!(to.to_string()))]);
+    message("moved", project, fields)
+}
+
+/// Closes the socket with `code` and `reason`.
+async fn close(socket: &mut WebSocket, code: u16, reason: &'static str) -> Closed {
+    let frame = CloseFrame {
+        code,
+        reason: Utf8Bytes::from_static(reason),
+    };
+    let _ = socket.send(Message::Close(Some(frame))).await;
+    Closed
 }
 
 /// Sends `value` as a text message.
@@ -782,6 +918,17 @@ mod tests {
             header::ORIGIN,
             "https://rhizome.example"
         )])));
+        // Behind a proxy the scheme has to match too.
+        let proxied = |origin: &str, proto: &str| {
+            let mut map = headers(&[(header::ORIGIN, origin), (header::HOST, "rhizome.example")]);
+            map.insert("x-forwarded-proto", HeaderValue::from_str(proto).unwrap());
+            same_origin(&map)
+        };
+        assert!(proxied("https://rhizome.example", "https"));
+        assert!(proxied("https://rhizome.example", "HTTPS, http"));
+        assert!(proxied("http://rhizome.example", "http"));
+        assert!(!proxied("http://rhizome.example", "https"));
+        assert!(!proxied("https://rhizome.example", "http"));
         // Not a browser page: nothing to hijack.
         assert!(same_origin(&headers(&[(header::HOST, "rhizome.example")])));
     }
@@ -1344,6 +1491,213 @@ mod tests {
         // Bob leaves.
         drop(bobs);
         adas.presence_where(|viewers| viewers == &json!([])).await;
+    }
+
+    /// Creates `<namespace>/drone` as `owner`, private, and frees its lock.
+    async fn private_drone(owner: &mut Tab, namespace: &str) -> String {
+        let project = format!("/api/projects/{namespace}/drone");
+        save_drone(owner, &project, "").await;
+        let (status, _) = owner
+            .send("PATCH", &project, Some(json!({ "visibility": "private" })))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        project
+    }
+
+    /// A tab signed in as the first admin, who may create groups.
+    async fn admin(server: &Server) -> Tab {
+        let accounts = server.store.accounts().unwrap();
+        let token = accounts.setup_token().await.unwrap().unwrap();
+        let mut ada = Tab::new(server, "ada");
+        let setup = json!({ "token": token, "handle": "ada", "displayName": "Ada" });
+        let (status, _) = ada.send("POST", "/api/setup", Some(setup)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        ada
+    }
+
+    /// Saves `main.hcl` as `content` and lets go of the lock.
+    async fn save_drone(tab: &mut Tab, project: &str, content: &str) {
+        let files = json!({ "files": [{ "path": "main.hcl", "content": content }] });
+        let (status, body) = tab
+            .send("PUT", &format!("{project}/files"), Some(files))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        tab.send("POST", &format!("{project}/release"), None).await;
+    }
+
+    impl Socket {
+        /// Asserts nothing at all arrives for a moment, `presence` included.
+        async fn silent(&mut self) {
+            let next = tokio::time::timeout(Duration::from_millis(300), self.stream.next()).await;
+            assert!(next.is_err(), "unexpected message {next:?}");
+        }
+
+        /// Reads until the server closes the socket, and answers the code.
+        async fn closed(&mut self) -> u16 {
+            let wait = async {
+                loop {
+                    if let WireMessage::Close(frame) = self.stream.next().await.unwrap().unwrap() {
+                        return frame.unwrap().code.into();
+                    }
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(5), wait)
+                .await
+                .expect("a close within 5 s")
+        }
+    }
+
+    #[tokio::test]
+    async fn leaving_a_group_ends_the_view_of_its_private_projects() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = admin(&server).await;
+        let mut bob = Tab::new(&server, "bob");
+        let bobs = bob.handle().await;
+        ada.send("POST", "/api/groups", Some(json!({ "handle": "crew" })))
+            .await;
+        let (status, _) = ada
+            .send(
+                "PUT",
+                "/api/groups/crew/members",
+                Some(json!({ "handle": bobs, "role": "member" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let project = private_drone(&mut ada, "crew").await;
+
+        let mut watcher = bob.open(&server).await;
+        assert_eq!(watcher.follow("crew/drone").await["type"], json!("state"));
+        assert_eq!(watcher.next_presence().await, json!([]));
+
+        let (status, _) = ada
+            .send("DELETE", &format!("/api/groups/crew/members/{bobs}"), None)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(watcher.next().await["type"], json!("unavailable"));
+        // Neither saves nor who is there reach him any more.
+        save_drone(&mut ada, &project, "system \"q\" {}\n").await;
+        let mut adas = ada.open(&server).await;
+        adas.follow("crew/drone").await;
+        assert_eq!(adas.next_presence().await, json!([]));
+        watcher.silent().await;
+    }
+
+    #[tokio::test]
+    async fn an_ended_session_closes_its_sockets_and_frees_its_locks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        for by_admin in [false, true] {
+            let mut ada = Tab::new(&server, "ada");
+            let handle = ada.handle().await;
+            private_drone(&mut ada, &handle).await;
+            let drone = ProjectAddress::new(&handle, "drone");
+            let (status, _) = ada
+                .send("POST", &format!("/api/projects/{handle}/drone/lock"), None)
+                .await;
+            assert_eq!(status, StatusCode::OK);
+            let mut socket = ada.open(&server).await;
+            let state = socket.follow(&format!("{handle}/drone")).await;
+            assert_eq!(state["lockedByYou"], json!(true));
+
+            if by_admin {
+                // As `rhizome users deactivate` does, outside the server.
+                let accounts = server.store.accounts().unwrap();
+                let by = crate::events::Origin::web(None);
+                accounts.set_active(&handle, false, &by).await.unwrap();
+            } else {
+                // From another tab of the same browser.
+                let mut other = Tab::new(&server, "other");
+                other.cookie = ada.cookie.clone();
+                let (status, _) = other.send("POST", "/api/auth/logout", None).await;
+                assert_eq!(status, StatusCode::NO_CONTENT);
+            }
+            assert_eq!(socket.closed().await, SIGNED_OUT);
+            assert!(server.store.lock_info(&drone).is_none());
+
+            // Coming back with the dead cookie is coming back as a visitor.
+            let mut again = ada.open_raw(&server).await;
+            let welcome = again.next().await;
+            assert_eq!(welcome["session"], json!(false));
+            assert_eq!(welcome["account"], json!(null));
+            let gone = again.follow(&format!("{handle}/drone")).await;
+            assert_eq!(gone["type"], json!("unavailable"));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_editor_made_a_viewer_lets_go_of_the_lock_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = Tab::new(&server, "ada");
+        let mut bob = Tab::new(&server, "bob");
+        let handle = ada.handle().await;
+        let bobs = bob.handle().await;
+        let project = private_drone(&mut ada, &handle).await;
+        let members = format!("{project}/members");
+        ada.send(
+            "PUT",
+            &members,
+            Some(json!({ "handle": bobs, "role": "editor" })),
+        )
+        .await;
+        bob.send("POST", &format!("{project}/lock"), None).await;
+        let mut socket = bob.open(&server).await;
+        let state = socket.follow(&format!("{handle}/drone")).await;
+        assert_eq!(state["lockedByYou"], json!(true));
+
+        ada.send(
+            "PUT",
+            &members,
+            Some(json!({ "handle": bobs, "role": "viewer" })),
+        )
+        .await;
+        let state = loop {
+            let message = socket.next().await;
+            if message["type"] == json!("state") {
+                break message;
+            }
+        };
+        assert_eq!(state["role"], json!("viewer"));
+        assert_eq!(state["lockedBy"], json!(null));
+        // Editing goes on for whoever still may.
+        save_drone(&mut ada, &project, "system \"q\" {}\n").await;
+    }
+
+    #[tokio::test]
+    async fn a_move_out_of_sight_does_not_say_where_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::database(&tmp).await;
+        let mut ada = admin(&server).await;
+        let mut bob = Tab::new(&server, "bob");
+        let bobs = bob.handle().await;
+        for (group, member) in [("crew", true), ("secret", false)] {
+            ada.send("POST", "/api/groups", Some(json!({ "handle": group })))
+                .await;
+            if member {
+                ada.send(
+                    "PUT",
+                    &format!("/api/groups/{group}/members"),
+                    Some(json!({ "handle": bobs, "role": "member" })),
+                )
+                .await;
+            }
+        }
+        let project = private_drone(&mut ada, "crew").await;
+        let mut watcher = bob.open(&server).await;
+        assert_eq!(watcher.follow("crew/drone").await["type"], json!("state"));
+        let mut adas = ada.open(&server).await;
+        adas.follow("crew/drone").await;
+
+        let (status, _) = ada
+            .send("PATCH", &project, Some(json!({ "namespace": "secret" })))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            watcher.next_but_lock().await,
+            json!({ "type": "unavailable", "project": "crew/drone" })
+        );
+        assert_eq!(adas.next_but_lock().await["to"], json!("secret/drone"));
     }
 
     #[tokio::test]

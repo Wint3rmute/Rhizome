@@ -135,6 +135,29 @@ test("a sign-in link from the CLI signs a browser in", async ({
   ).toHaveAttribute("title", "Not signed in");
 });
 
+test("signing out in one tab signs the others out", async ({
+  page,
+  context,
+  rhizome,
+}) => {
+  await rhizome("users", "add", "ada", "--name", "Ada Lovelace");
+  await page.goto((await rhizome("users", "sign-in-link", "ada")).trim());
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await createNewProject(page, "Drone");
+  const trigger = (tab: Page) =>
+    tab.getByTestId("account-menu").getByRole("button").first();
+  await expect(trigger(page)).toHaveAttribute("title", /Ada Lovelace/);
+
+  const other = await context.newPage();
+  await other.goto("/projects");
+  const content = await openAccountMenu(other);
+  await content.getByRole("button", { name: "Sign out" }).click();
+  await expect(trigger(other)).toHaveAttribute("title", "Not signed in");
+  // The first tab hears of it, without a reload.
+  await expect(trigger(page)).toHaveAttribute("title", "Not signed in");
+});
+
 test("an access token lets an MCP client in until it is revoked", async ({
   page,
 }) => {

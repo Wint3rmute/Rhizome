@@ -371,12 +371,20 @@ The server exposes the routes below. The project routes that take a body
   `unavailable` and `cursors {threads, activity}` (a thread, comment or
   other event was recorded) as they happen. For a signed-in account in
   database mode, `welcome` carries the account's `unread` notification
-  count and `inbox {unread}` follows whenever it changes. A tab may send
+  count and `inbox {unread}` follows whenever it changes, and `account` is its
+  handle (null without one). A change of members, a group's included, or of
+  the visibility sends `state` again with the new role, or `unavailable`;
+  `moved` names only an address the caller may see. When the session ends
+  (sign-out, expiry, a deactivated account) the socket closes with code 4401
+  and lets go of its tab's locks, and the tab reconnects as whoever it is by
+  then. A tab may send
   `presence {name, view, hidden}` (what it shows and whether it is in the
   background); every subscriber then gets `presence {viewers}` with one
   entry per other person viewing the project, `{name, guest, view, hidden,
   holding}`, on subscribing and whenever it or the lock changes. Reads and writes stay on the REST routes. A
-  page on another origin may not open it. The protocol is described in
+  page on another origin may not open it: scheme, host and port have to match,
+  the scheme as the proxy in front tells it in `X-Forwarded-Proto` (without
+  that header the scheme is not compared, so have the proxy send it). The protocol is described in
   `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409

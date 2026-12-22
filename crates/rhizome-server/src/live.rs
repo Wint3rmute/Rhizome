@@ -21,6 +21,12 @@
 //! socket ([`Hub::inbox_changed`]), and each socket of a signed-in account
 //! re-reads its own unread count and tells its tab when it moved.
 //!
+//! What a socket may pass on can change while it is open. A signed-out
+//! session or a deactivated account pokes every socket
+//! ([`Hub::sessions_changed`]) to check its own session, and a change of
+//! members or visibility makes the project's subscribers read it again as
+//! themselves ([`Notice::Refresh`]).
+//!
 //! In folder mode the data folder can also change under the server (a git
 //! pull, a text editor). While a project has subscribers its folder is
 //! watched with `notify`: after a burst of file events settles, the hub
@@ -193,6 +199,9 @@ struct Inner {
     /// Counts writes that may have changed someone's inbox; every socket of
     /// a signed-in account watches it.
     inbox: watch::Sender<u64>,
+    /// Counts what may have ended someone's session; every socket of a
+    /// signed-in account watches it.
+    sessions: watch::Sender<u64>,
 }
 
 /// Fans project changes out to the open sockets. Cheap to clone.
@@ -207,6 +216,7 @@ impl Hub {
     pub(crate) fn new(store: Arc<dyn Store>) -> Self {
         let (shutdown, _) = watch::channel(false);
         let (inbox, _) = watch::channel(0);
+        let (sessions, _) = watch::channel(0);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -214,6 +224,7 @@ impl Hub {
                 shutdown,
                 sweeper: OnceLock::new(),
                 inbox,
+                sessions,
             }),
         }
     }
@@ -433,6 +444,29 @@ impl Hub {
     /// What a socket watches to learn of [`Hub::inbox_changed`].
     pub(crate) fn inbox_signal(&self) -> watch::Receiver<u64> {
         self.inner.inbox.subscribe()
+    }
+
+    /// Tells every open socket that a session may have ended (someone signed
+    /// out, or their account was deactivated): each checks its own before it
+    /// passes anything else on.
+    pub(crate) fn sessions_changed(&self) {
+        self.inner
+            .sessions
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    /// What a socket watches to learn of [`Hub::sessions_changed`].
+    pub(crate) fn sessions_signal(&self) -> watch::Receiver<u64> {
+        self.inner.sessions.subscribe()
+    }
+
+    /// Tells the subscribers of every project that their role on it may have
+    /// changed ([`Notice::Refresh`]): a group's members changed, which can
+    /// reach any project the group is a member of.
+    pub(crate) fn access_changed(&self) {
+        for channel in self.channels().values() {
+            let _ = channel.sender.send(Notice::Refresh);
+        }
     }
 
     /// Tells the subscribers of every project in namespace `old` that it
