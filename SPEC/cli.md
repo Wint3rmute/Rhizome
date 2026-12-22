@@ -300,13 +300,15 @@ The server exposes the routes below. The project routes that take a body
   is gone: a stale page cannot bring it back), and an address a project in the
   trash holds with 409 `{ exists, inTrash }`. In database mode the save adds a
   revision, unless it changes nothing; in folder mode only this project's
-  directory is ever touched.
+  directory is ever touched, and what `GET .../files` leaves out (hidden
+  entries, symlinks, files that are not text) stays, with the directories it
+  is in. A save that would replace one of those is refused with 400.
 - `PATCH /api/projects/{namespace}/{slug}/files` — change only some files
   (`{ base_revision?, in_flight?, changes: { path: content | null }, hints? }`, `null`
   deletes the file): a `PUT` of the stored tree with the changes applied,
   directories a new file needs added, with the same lock, checks, revision
-  and answer. Without `base_revision` it is checked against the version read
-  before applying the changes. Only for a project that exists (404).
+  and answer. It is always checked against the version of the tree it was
+  applied to, so `base_revision` has to be that one. Only for a project that exists (404).
 - `DELETE /api/projects/{namespace}/{slug}/activity/{event}` — removes one
   feed entry and the inbox entries pointing at it. Owners (and admins) only;
   saves answer 400. Records an `admin.event_deleted` event holding only the

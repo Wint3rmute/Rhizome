@@ -1283,38 +1283,53 @@ fn plan(payload: &Value) -> Result<Vec<(String, ProjectPlan)>, SaveVfsError> {
     Ok(plans)
 }
 
+/// What a directory entry is to a save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OnDisk {
+    /// A directory.
+    Dir,
+    /// A file the project's tree lists.
+    File,
+    /// Something the tree leaves out: a hidden entry, a symlink, or a file
+    /// that is not UTF-8 text. Whoever sends a tree cannot know about it, so
+    /// its absence there does not mean it should go.
+    Opaque,
+}
+
 /// The entries physically under `root`, deepest first, as
-/// `(relative path, is_dir)`.
-fn disk_entries(root: &Path) -> Vec<(PathBuf, bool)> {
-    fn walk(dir: &Path, prefix: &Path, out: &mut Vec<(PathBuf, bool)>) {
-        let Ok(entries) = sorted_entries(dir) else {
-            return;
-        };
-        for (name, entry) in entries {
-            if is_hidden(&name) {
-                continue;
-            }
-            let Ok(metadata) = entry.path().symlink_metadata() else {
-                continue;
-            };
-            if metadata.file_type().is_symlink() {
-                continue;
-            }
+/// `(relative path, kind)`. Lists as [`OnDisk::File`] exactly the files
+/// `walk_project` does.
+fn disk_entries(root: &Path) -> Result<Vec<(PathBuf, OnDisk)>, std::io::Error> {
+    fn walk(
+        dir: &Path,
+        prefix: &Path,
+        out: &mut Vec<(PathBuf, OnDisk)>,
+    ) -> Result<(), std::io::Error> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
             let relative = prefix.join(&name);
-            if metadata.is_dir() {
-                walk(&entry.path(), &relative, out);
-                out.push((relative, true));
-            } else if metadata.is_file() {
-                out.push((relative, false));
+            let file_type = entry.file_type()?;
+            let hidden = name.to_str().is_none_or(is_hidden);
+            if hidden || file_type.is_symlink() {
+                out.push((relative, OnDisk::Opaque));
+            } else if file_type.is_dir() {
+                walk(&entry.path(), &relative, out)?;
+                out.push((relative, OnDisk::Dir));
+            } else if file_type.is_file() && fs::read_to_string(entry.path()).is_ok() {
+                out.push((relative, OnDisk::File));
+            } else {
+                out.push((relative, OnDisk::Opaque));
             }
         }
+        Ok(())
     }
     let mut out = Vec::new();
-    walk(root, Path::new(""), &mut out);
+    walk(root, Path::new(""), &mut out)?;
     // Deepest first, so a removed directory's children are already gone.
-    out.sort_by_key(|(path, is_dir)| (path.components().count(), !*is_dir));
+    out.sort_by_key(|(path, kind)| (path.components().count(), *kind != OnDisk::Dir));
     out.reverse();
-    out
+    Ok(out)
 }
 
 /// Writes `content` to `path` through a hidden temp file, so a crash cannot
@@ -1335,25 +1350,53 @@ pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), SaveVfsErro
     Ok(())
 }
 
-/// Makes `root` hold exactly the `plan` tree.
+/// Makes `root` hold exactly the `plan` tree, next to whatever the tree
+/// leaves out ([`OnDisk::Opaque`]): that stays, with the directories it is in.
 ///
 /// Removal comes first, and treats a *type* mismatch as stale too, so a file
 /// that became a directory (or the reverse) is replaced instead of colliding.
+/// A plan that would replace something the tree leaves out is refused before
+/// anything is touched.
 fn apply_plan(root: &Path, plan: &ProjectPlan) -> Result<(), SaveVfsError> {
     fs::create_dir_all(root)?;
 
-    for (relative, is_dir) in disk_entries(root) {
-        let stale = match plan.get(&relative) {
-            None => true,
-            Some(Wanted::Dir) => !is_dir,
-            Some(Wanted::File(_)) => is_dir,
+    let on_disk = disk_entries(root)?;
+    let mut kept_dirs: HashSet<&Path> = HashSet::new();
+    for (relative, kind) in &on_disk {
+        if *kind != OnDisk::Opaque {
+            continue;
+        }
+        if plan.contains_key(relative) {
+            return Err(SaveVfsError::Malformed(format!(
+                "`{}` is already there as a file that is not text",
+                relative.display()
+            )));
+        }
+        kept_dirs.extend(relative.ancestors().skip(1));
+    }
+    for dir in &kept_dirs {
+        if matches!(plan.get(*dir), Some(Wanted::File(_))) {
+            return Err(SaveVfsError::Malformed(format!(
+                "`{}` is a directory with files that are not text",
+                dir.display()
+            )));
+        }
+    }
+
+    for (relative, kind) in &on_disk {
+        let stale = match (plan.get(relative), kind) {
+            (_, OnDisk::Opaque)
+            | (Some(Wanted::Dir), OnDisk::Dir)
+            | (Some(Wanted::File(_)), OnDisk::File) => false,
+            _ => !kept_dirs.contains(relative.as_path()),
         };
         if !stale {
             continue;
         }
-        let path = root.join(&relative);
-        if is_dir {
-            fs::remove_dir_all(&path)?;
+        let path = root.join(relative);
+        if *kind == OnDisk::Dir {
+            // Its listed entries are gone already, and it holds no others.
+            fs::remove_dir(&path)?;
         } else {
             fs::remove_file(&path)?;
         }

@@ -19,6 +19,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 4: partial saves next to files the app cannot show
+
+In folder mode a save deleted every file its tree did not list, including images and other files that are not text, which the app never lists.
+
+- **Kept files:** a save leaves hidden entries, symlinks and files that are not UTF-8 text alone, with the directories they are in (`storage::apply_plan`). It is refused before touching anything when it would put a file in the place of one.
+- **One snapshot:** a partial save is checked against the version of the tree it was applied to, so a change that is undone while the save runs cannot bring files of the moment in between back (`store::save_patch`).
+- **Tests:** binary files next to a changed, an empty and a deleting partial save and a whole-tree save; refused replacements; a project that changes and changes back during a partial save.
+
+---
+
 ## Task — Live sync audit 3: version checks across renames, closing tabs and deleted projects
 
 Some saves went out without a version, so nothing stopped them from overwriting another edit.
