@@ -7,6 +7,7 @@
 // the cursor only moves once its threads are here, so that a failed read is
 // tried again.
 import { untrack } from "svelte";
+import { CommentDraft } from "./commentDraft.svelte";
 import { Retry } from "./retry";
 import {
   ThreadsClient,
@@ -33,6 +34,8 @@ export class ProjectThreads {
   private reading: { cursor: number | null; done: Promise<void> } | null = null;
   /** Counts the changes made here. */
   private changes = 0;
+  /** The unsent reply to each thread, shared by its pin and the sidebar. */
+  private drafts: Partial<Record<number, CommentDraft>> = {};
   private readonly retry = new Retry();
   private readonly client: ThreadsClient;
 
@@ -54,7 +57,13 @@ export class ProjectThreads {
     this.stale = false;
     this.reads += 1;
     this.reading = null;
+    this.drafts = {};
     this.retry.reset();
+  }
+
+  /** The reply being written to `thread`, kept while the project is open. */
+  draft(thread: number): CommentDraft {
+    return (this.drafts[thread] ??= new CommentDraft());
   }
 
   /**

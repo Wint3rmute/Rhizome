@@ -4,11 +4,12 @@
   // in. Ctrl/Cmd+Enter submits.
   import { tick } from "svelte";
   import { SharingClient } from "../../account/sharing";
+  import { CommentDraft } from "../../threads/commentDraft.svelte";
   import { mentionCompletion } from "../../threads/mentionCompletion";
   import MarkdownEditor from "../editor/MarkdownEditor.svelte";
 
   interface Props {
-    /** Called with the trimmed text; resolve to clear the box. */
+    /** Called with the trimmed text; reject to have it back in the box. */
     onSubmit: (body: string) => Promise<void>;
     onCancel?: (() => void) | undefined;
     submitLabel?: string;
@@ -18,8 +19,9 @@
     /** Looks handles up; the browser's server by default. */
     sharing?: SharingClient;
     autofocus?: boolean;
-    /** Told the text as it is typed, so a host can keep an unsent draft. */
-    onInput?: (text: string) => void;
+    /** Keeps the text for a host that may take the box away; `initial` does
+     * not apply then. */
+    draft?: CommentDraft;
   }
 
   let {
@@ -30,34 +32,16 @@
     initial = "",
     sharing = new SharingClient(),
     autofocus = false,
-    onInput,
+    draft = new CommentDraft(initial),
   }: Props = $props();
 
-  // svelte-ignore state_referenced_locally
-  let text = $state(initial);
-  let busy = $state(false);
-  let failure = $state<string | null>(null);
   let editor = $state<MarkdownEditor | null>(null);
   const completion = $derived(mentionCompletion(sharing));
 
   async function submit(): Promise<void> {
-    const body = text.trim();
-    if (body === "" || busy) return;
-    busy = true;
-    failure = null;
-    let sent = false;
-    try {
-      await onSubmit(body);
-      text = "";
-      sent = true;
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
-    } finally {
-      busy = false;
-    }
-    if (!sent) return;
-    // Sending disabled the box; give the caret back for the next comment. The
-    // host may have taken the box away by now.
+    if (!(await draft.submit(onSubmit))) return;
+    // Give the caret back for the next comment, unless the host has taken the
+    // box away by now.
     await tick();
     editor?.focus();
   }
@@ -83,18 +67,20 @@
 >
   <MarkdownEditor
     bind:this={editor}
-    bind:value={text}
+    bind:value={draft.text}
     label="Comment"
     {placeholder}
     {autofocus}
     {completion}
-    disabled={busy}
-    oninput={(typed) => onInput?.(typed)}
     onkeydown={keydown}
   />
-  {#if failure !== null}
+  {#if draft.sending !== null}
+    <p class="truncate text-xs text-muted" role="status">
+      Sending: {draft.sending}
+    </p>
+  {:else if draft.failure !== null}
     <p class="text-xs text-error" role="alert">
-      {failure}
+      {draft.failure}
     </p>
   {/if}
   <div class="flex justify-end gap-2">
@@ -106,7 +92,7 @@
     <button
       type="submit"
       class="btn btn-primary btn-sm"
-      disabled={busy || text.trim() === ""}
+      disabled={draft.sending !== null || draft.text.trim() === ""}
     >
       {submitLabel}
     </button>

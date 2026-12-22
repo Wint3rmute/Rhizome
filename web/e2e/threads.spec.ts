@@ -399,6 +399,121 @@ test("a new comment reaches another person's diagram and bell at once", async ({
   });
 });
 
+/** A comment by Ada on the battery, with its discussion open on the diagram. */
+async function openDiscussion(page: Page, rhizome: Rhizome) {
+  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
+  const id = await createFromExample(page, /Quadcopter Drone/, "Quad");
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
+  const { form } = await commentOnBattery(page);
+  await form.getByLabel("Comment").fill("Is this big enough?");
+  await form.getByRole("button", { name: "Start thread" }).click();
+  const preview = page.getByTestId("thread-preview");
+  await expect(preview).toContainText("Is this big enough?");
+  return {
+    preview,
+    marker: page.getByTestId("thread-pin"),
+    box: preview.getByLabel("Comment"),
+    send: preview.getByRole("button", { name: "Reply" }),
+  };
+}
+
+test("sends a reply once, however its discussion is closed and opened", async ({
+  page,
+  rhizome,
+}) => {
+  const { preview, marker, box, send } = await openDiscussion(page, rhizome);
+  // Replies wait for the test to let them go, or to fail them.
+  const waiting: ((fail: boolean) => void)[] = [];
+  await page.route(/\/threads\/\d+\/comments$/, async (route) => {
+    const fail = await new Promise<boolean>((resolve) => {
+      waiting.push(resolve);
+    });
+    if (fail) await route.fulfill({ status: 503, body: "Try again later" });
+    else await route.continue();
+  });
+  const answer = async (fail: boolean) => {
+    await expect.poll(() => waiting.length).toBe(1);
+    waiting.pop()?.(fail);
+  };
+  async function reopen() {
+    await page.keyboard.press("Escape");
+    await expect(preview).not.toBeVisible();
+    await marker.click();
+    await expect(preview).toBeVisible();
+  }
+
+  // Closed and opened again while it is on its way: it cannot go out twice,
+  // and what is written meanwhile stays.
+  await box.fill("First reply");
+  await send.click();
+  await reopen();
+  await expect(preview).toContainText("Sending");
+  await box.fill("Second reply");
+  await expect(send).toBeDisabled();
+  await answer(false);
+  await expect(preview.getByRole("article")).toHaveCount(2);
+  await expect(preview.getByRole("article").last()).toContainText(
+    "First reply",
+  );
+  await expect(box).toHaveText("Second reply");
+
+  // It fails while closed: the discussion says so and still has the text.
+  await send.click();
+  await page.keyboard.press("Escape");
+  await expect(preview).not.toBeVisible();
+  await answer(true);
+  await marker.click();
+  await expect(preview.getByRole("alert")).toContainText("Try again later");
+  await expect(box).toHaveText("Second reply");
+  await send.click();
+  await answer(false);
+  await expect(preview.getByRole("article")).toHaveCount(3);
+  await expect(preview.getByRole("alert")).toHaveCount(0);
+  await expect(box).toHaveText("");
+  await page.reload();
+  await expect(page.getByTestId("thread-pin-count")).toHaveText("3");
+});
+
+test("mentions someone from a discussion on the diagram", async ({
+  page,
+  rhizome,
+}) => {
+  await rhizome("users", "add", "grace", "--name", "Grace Hopper");
+  const { preview, box } = await openDiscussion(page, rhizome);
+  const canvas = page.getByTestId("thread-pin-outline");
+  const option = preview.getByRole("option", { name: /@grace/ });
+  const placed = await canvas.boundingBox();
+
+  for (const mode of ["rich", "markdown"]) {
+    if (mode === "markdown")
+      await preview.getByRole("button", { name: "Switch to Markdown" }).click();
+    const text = async (expected: string) => {
+      if (mode === "rich") await expect(box).toHaveText(expected);
+      else await expect(box).toHaveValue(expected);
+    };
+    await box.fill("");
+    await box.pressSequentially("@gr");
+    await option.click();
+    await text("@grace ");
+    await expect(box).toBeFocused();
+
+    await box.fill("");
+    await box.pressSequentially("@gr");
+    await expect(option).toBeVisible();
+    // Escape closes the list, not the discussion.
+    await page.keyboard.press("Escape");
+    await expect(option).toHaveCount(0);
+    await expect(preview).toBeVisible();
+    await box.pressSequentially("a");
+    await expect(option).toBeVisible();
+    await page.keyboard.press("Enter");
+    await text("@grace ");
+  }
+  // None of it reached the diagram underneath.
+  expect(await canvas.boundingBox()).toEqual(placed);
+  await expect(preview).toBeVisible();
+});
+
 test("comments on what is under the pointer with C", async ({
   page,
   rhizome,

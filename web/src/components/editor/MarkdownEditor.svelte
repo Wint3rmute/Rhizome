@@ -154,9 +154,12 @@
   let suggestions = $state<CompletionItem[]>([]);
   let active = $state(0);
   let lookup = 0;
+  /** What `suggestions` are for, or will be once they are here. */
+  let sought: string | null = null;
 
   function close(): void {
     lookup++;
+    sought = null;
     suggestions = [];
   }
 
@@ -174,7 +177,12 @@
       close();
       return;
     }
-    const seq = ++lookup;
+    // The caret moving with an edit asks for the same name again.
+    if (match.query === sought) return;
+    // The old suggestions are for another name: Enter must not pick one.
+    close();
+    sought = match.query;
+    const seq = lookup;
     completion
       .search(match.query)
       .then((found) => {

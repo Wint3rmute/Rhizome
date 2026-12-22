@@ -93,6 +93,7 @@
         {...sharing !== undefined && { sharing }}
         thenHref={thenHref?.(selected.revision) ?? null}
         onBack={() => (selectedId = null)}
+        draft={store.draft(selected.id)}
         onReply={async (body) => {
           await store.reply(selected.id, body);
         }}

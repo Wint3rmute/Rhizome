@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import type { Completion } from "./completion";
 import { loadRichEditor } from "./loadRichEditor";
 import MarkdownEditor from "./MarkdownEditor.svelte";
 import { setEditorMode } from "./editorMode";
@@ -24,6 +25,22 @@ const SAMPLE = [
 const TABLE = "| Part | Mass |\n| --- | --- |\n| Battery | 420 g |";
 const PEOPLE = ["@grace", "@crew_a"];
 
+const COMPLETION: Completion = {
+  label: "People",
+  match(before: string) {
+    const query = /(?:^|\s)@([a-z_]*)$/.exec(before)?.[1];
+    return query === undefined
+      ? null
+      : { query, start: before.length - query.length - 1 };
+  },
+  search: (query: string) =>
+    Promise.resolve(
+      PEOPLE.filter((name) => name.startsWith(`@${query}`)).map((insert) => ({
+        insert,
+      })),
+    ),
+};
+
 const meta = {
   title: "Components/MarkdownEditor",
   component: MarkdownEditor,
@@ -34,21 +51,7 @@ const meta = {
     label: "Text",
     placeholder: "Write something…",
     oninput: fn(),
-    completion: {
-      label: "People",
-      match(before: string) {
-        const query = /(?:^|\s)@([a-z_]*)$/.exec(before)?.[1];
-        return query === undefined
-          ? null
-          : { query, start: before.length - query.length - 1 };
-      },
-      search: (query: string) =>
-        Promise.resolve(
-          PEOPLE.filter((name) => name.startsWith(`@${query}`)).map(
-            (insert) => ({ insert }),
-          ),
-        ),
-    },
+    completion: COMPLETION,
   },
   beforeEach: async () => {
     setEditorMode("rich");
@@ -140,6 +143,29 @@ export const CompletesNames: Story = {
     await userEvent.type(source, " @gr");
     await userEvent.click(await canvas.findByRole("option"));
     await expect(source).toHaveValue("ask @crew_a or @grace first @grace ");
+  },
+};
+
+/** Suggestions for what was typed before are gone while new ones load. */
+export const DropsOldSuggestions: Story = {
+  args: {
+    completion: {
+      ...COMPLETION,
+      // Only the first letter is ever answered.
+      search: (query: string) =>
+        query.length > 1 ? new Promise(() => {}) : COMPLETION.search(query),
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Text" }));
+    await userEvent.keyboard("@g");
+    await canvas.findByRole("option", { name: "@grace" });
+    await userEvent.keyboard("u{Enter}");
+    await expect(canvas.queryByRole("option")).toBeNull();
+    await expect(args.oninput).not.toHaveBeenCalledWith(
+      expect.stringContaining("grace"),
+    );
   },
 };
 

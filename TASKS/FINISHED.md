@@ -19,6 +19,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 16: replies and mentions in the comment popup
+
+A reply still on its way when its popup closed could be sent twice, wiped what was written since, or failed without a word; and a click on a suggested name did nothing in the popup.
+
+- **Replies:** the text lives in a `CommentDraft`, one per thread in `ProjectThreads`, shared by the pin's popup and the sidebar. One comment goes out at a time and leaves the box at once; if it fails, it comes back with the reason, before anything newer.
+- **Mouse:** the popup keeps presses from the canvas with Svelte's `on`, which lets handlers inside run first. A plain listener stopped them for the buttons inside too: the suggestions, and the formatting buttons' hold on the caret.
+- **Suggestions:** the list for an earlier query goes as soon as another one is typed.
+- **Tests:** two browser tests (a delayed, a failed and a retried reply with the popup closed and opened; names picked with mouse and keyboard in both modes, with the diagram staying put), unit tests of the draft, and a story for late suggestions.
+
+---
+
 ## Task — Live sync audit 15: large projects follow a change quickly
 
 Following a change to one file looked the whole tree up again for every file, so with 2000 files each change kept the browser busy for 5 s.
