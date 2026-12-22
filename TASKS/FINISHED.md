@@ -4,6 +4,12 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Move TLS from `ring` to `aws-lc-rs`
+
+`reqwest`'s `rustls` feature supplies the provider, so the direct `rustls` dependency and the manual installation are gone, and `rustls` is no longer held back. `aws-lc-rs` builds in the Nix sandbox, static musl included, on x86_64 Linux; the binary grows by about 2 MB.
+
+---
+
 ## Task — Bump outdated Rust dependencies, nixpkgs and Playwright
 
 - **Crates:** `hcl-primitives` 0.2, `walkdir` 3, `lsp-server` 0.10, `lsp-types` 0.97, `tower-http` 0.7, `tokio-tungstenite` 0.30, plus a `cargo update`.
