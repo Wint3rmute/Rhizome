@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: offer to save edits as a new project when theirs is gone, instead of mixing them into another one
 - **server**: never delete files already in a folder when creating a project there
 - **cli**: serve live updates only to pages of the server's own address
 - **web**: keep saying that edits are not saved after renaming their project
