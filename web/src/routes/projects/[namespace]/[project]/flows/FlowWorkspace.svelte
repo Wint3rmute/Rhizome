@@ -17,6 +17,7 @@
   // `flows/<flow>.hcl` file as one entry on the project's shared history
   // (`flowEditing.ts`). Viewers, someone else's lock and a pinned revision
   // or baseline get no Edit button, and an edit link opens read-only.
+  import { isTypingTarget } from "../../../../../shortcuts/registry";
   import { tick } from "svelte";
   import Icon from "../../../../../components/Icon.svelte";
   import { builtin } from "../../../../../iconHelper";
@@ -81,7 +82,6 @@
     displayName,
     flowModelOf,
     flowViewOf,
-    isTypingTarget,
     missingReason,
     missingTargets,
     resolveStep,
