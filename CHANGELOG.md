@@ -2,6 +2,7 @@
 
 ### Feat
 
+- require every view to have its own name
 - **web**: format comments as you write them, or switch to Markdown
 - **web**: show who else has the project open in the navbar
 - **web**: make Markdown headings, code, links and tables stand out in the editor
