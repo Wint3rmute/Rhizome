@@ -16,7 +16,7 @@ import {
   type FlowDefinition,
   type FlowStep,
 } from "../../../../../rhizome_wasm_wrapper";
-import type { Source } from "../../../../../vfs/compile";
+import { isViewSource, type Source } from "../../../../../vfs/compile";
 import {
   isProjectionDrawn,
   normalizeEndpointRef,
@@ -50,6 +50,8 @@ export interface FlowModel {
   components: readonly DiagramStaticComponent[];
   /** Stable component keys (`system/a/b`), index-aligned with `components`. */
   keys: readonly string[];
+  /** Arena index by component key. */
+  indexByKey: ReadonlyMap<string, number>;
   connections: readonly FlowConnection[];
 }
 
@@ -69,11 +71,15 @@ export interface FlowView {
 
 /** The compiled model as playback reads it. */
 export function flowModelOf(model: ModelJS | undefined): FlowModel {
-  if (model === undefined) return { components: [], keys: [], connections: [] };
+  const indexByKey = componentKeyIndex(model);
+  if (model === undefined) {
+    return { components: [], keys: [], indexByKey, connections: [] };
+  }
   const addresses = model.connection_addresses();
   return {
     components: model.components(),
     keys: model.component_keys(),
+    indexByKey,
     connections: model.connections().map((conn: ConnectionJS, i) => ({
       ...normalizeEndpointRef(
         conn as unknown as Parameters<typeof normalizeEndpointRef>[0],
@@ -93,7 +99,7 @@ export function viewLayoutsOf(
 ): Map<string, DiagramLayout> {
   const out = new Map<string, DiagramLayout>();
   for (const source of sources) {
-    if (!source.filename.startsWith("views/")) continue;
+    if (!isViewSource(source.filename)) continue;
     try {
       const views = parse_views(source.content);
       const label = views[0]?.label;
@@ -166,6 +172,8 @@ export interface ResolvedConnection {
 export interface ResolvedStep {
   instances: ResolvedInstance[];
   connections: ResolvedConnection[];
+  /** What the targets were resolved against; the scene draws with it too. */
+  context: ProjectionContext;
 }
 
 /** Whether a resolved target is drawn somewhere on the canvas. */
@@ -238,12 +246,9 @@ export function resolveStep(
   view: FlowView,
 ): ResolvedStep {
   const context = projectionContext(model, view);
-  const indexByKey = new Map<string, number>();
-  model.keys.forEach((key, index) => indexByKey.set(key, index));
-
   const instances = (step.highlight?.instances ?? []).map(
     (ref): ResolvedInstance => {
-      const index = indexByKey.get(ref);
+      const index = model.indexByKey.get(ref);
       if (index === undefined || !inSystem(ref, view.system)) {
         return { kind: "instance", ref, status: "missing" };
       }
@@ -271,7 +276,7 @@ export function resolveStep(
     },
   );
 
-  return { instances, connections };
+  return { instances, connections, context };
 }
 
 export interface FlowScene {
@@ -295,7 +300,7 @@ export function buildFlowScene(
   model: FlowModel,
   view: FlowView,
 ): FlowScene {
-  const context = projectionContext(model, view);
+  const { context } = resolved;
   const highlighted = new Set(
     resolved.connections
       .filter((target) => isTargetShown(target))
@@ -318,8 +323,8 @@ export function buildFlowScene(
     ...view.portsByIndex,
   };
   const portsOf = (key: string) => {
-    const index = model.keys.indexOf(key);
-    return index === -1 ? undefined : model.components[index]?.ports;
+    const index = model.indexByKey.get(key);
+    return index === undefined ? undefined : model.components[index]?.ports;
   };
   for (const dot of projectedPortDots(
     refs.map(normalizeEndpointRef),

@@ -52,6 +52,12 @@ export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
   );
 }
 
+/// Whether `path` (relative to the project root) names a saved view: an
+/// `.hcl` file under `views/`, at any depth.
+export function isViewSource(path: string): boolean {
+  return path.startsWith("views/") && path.endsWith(".hcl");
+}
+
 /// Whether `path` names a Flow file: an `.hcl` file directly under `flows/`
 /// at the project root. Mirrors `rhizome_core::is_flow_source`; nested files
 /// are not Flows, so they must not reach the compiler either. Flow files are parsed separately from the model/view
@@ -100,7 +106,7 @@ export function isProjectSource(path: string): boolean {
   const segments = path.split("/").filter((s) => s !== "" && s !== ".");
   if (segments.length === 0 || segments.includes("..")) return false;
   if (segments.length === 1) return segments[0] === PROJECT_MARKER;
-  if (segments[0] === "views") return path.endsWith(".hcl");
+  if (segments[0] === "views") return isViewSource(path);
   if (segments[0] === "flows") return isFlowSource(path);
   if (segments[0] === "docs") return path.endsWith(".md");
   return false;
