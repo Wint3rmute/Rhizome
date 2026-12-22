@@ -798,6 +798,52 @@ describe("ProjectLock", () => {
     lock.shutDown();
   });
 
+  it("closes the socket of a tab opened in the background after a while", async () => {
+    const page = Object.assign(new EventTarget(), {
+      visibilityState: "hidden",
+    });
+    vi.stubGlobal("document", page);
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    expect(lock.status).toBe("open");
+    await vi.advanceTimersByTimeAsync(LIVE_HIDDEN_CLOSE_MS);
+    expect(server.open()).toHaveLength(0);
+    expect(lock.status).toBe("off");
+
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(lock.status).toBe("open");
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("follows the project again when the browser brings the page back", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(server.open()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(LIVE_RECONNECT_MAX_MS * 2);
+    expect(server.sockets).toHaveLength(1);
+
+    // Someone else saves and takes the lock while the page is away.
+    server.save("tab-b", "v2");
+    server.hold("tab-b", "bob");
+    window.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(server.open()).toHaveLength(1);
+    expect([lock.version, lock.lockedBy]).toEqual(["v2", "bob"]);
+    // The page shows the old files, so it has to read the project again.
+    expect(lock.remoteChanges).toBe(1);
+    lock.stop();
+    lock.shutDown();
+    window.dispatchEvent(new Event("pageshow"));
+    expect(server.sockets).toHaveLength(2);
+  });
+
   it("keeps the socket across a project switch and closes it when idle", async () => {
     const server = makeFakeServer();
     const lock = follow(server);

@@ -393,7 +393,8 @@ The server exposes the routes below. The project routes that take a body
   renewed every 5 s while the holding tab's live socket (`GET /api/live`)
   is open, without touching the idle timer; a renewal for a tab whose role
   dropped below Editor frees the lock. Once the socket closes the lease
-  lapses on its own, and a reconnect within it keeps the lock.
+  lapses on its own, and a reconnect within it keeps the lock: following
+  the project renews the lease at once.
 - `POST /api/projects/{namespace}/{slug}/release` — free the project when the
   calling tab holds it (the Unlock button). Anyone else's live lock is
   left alone (409); releasing a free project is a no-op (204).

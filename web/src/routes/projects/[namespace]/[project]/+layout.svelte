@@ -85,14 +85,6 @@
     });
   });
 
-  // A full document unload (reload, closed tab) never runs that teardown:
-  // close the live connection. The server renews this tab's lease only
-  // while it is open, so a held lock lapses with the lease.
-  function handlePageHide(): void {
-    projectLock.stop();
-    projectLock.shutDown();
-  }
-
   // Set once a version has been seen: losing access after that means the
   // project was taken away from this tab while open.
   let sawVersion = false;
@@ -220,8 +212,6 @@
 <svelte:head>
   <title>{tabTitle}</title>
 </svelte:head>
-
-<svelte:window onpagehide={handlePageHide} />
 
 {#if loading || appliedPin !== pinKey}
   <div class="flex-1 flex items-center justify-center text-base-content/60">

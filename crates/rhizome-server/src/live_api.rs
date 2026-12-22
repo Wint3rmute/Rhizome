@@ -248,6 +248,34 @@ enum Delivery {
     Lagged,
 }
 
+/// A delivery on its way to the socket.
+#[derive(Debug)]
+struct Parcel {
+    /// The project it is about.
+    project: ProjectAddress,
+    /// The number of the task that sent it (see [`Following`]).
+    forwarder: u64,
+    /// What it brings.
+    delivery: Delivery,
+}
+
+/// One followed project: the task that hands its notices to the socket.
+/// Dropping it ends the subscription.
+#[derive(Debug)]
+struct Following {
+    /// The task's number: what an earlier task of the same project still
+    /// has queued is stale.
+    forwarder: u64,
+    /// The forwarding task.
+    task: JoinHandle<()>,
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// Why the socket stops.
 #[derive(Debug)]
 struct Closed;
@@ -258,10 +286,12 @@ struct Connection {
     state: AppState,
     /// Who opened the socket, with the tab from `hello`.
     caller: Option<Caller>,
-    /// One forwarding task per followed project.
-    subscriptions: HashMap<ProjectAddress, JoinHandle<()>>,
+    /// The followed projects.
+    subscriptions: HashMap<ProjectAddress, Following>,
+    /// How many forwarding tasks were started, which numbers them.
+    forwarders: u64,
     /// Where the forwarding tasks deliver.
-    outbox: mpsc::Sender<(ProjectAddress, Delivery)>,
+    outbox: mpsc::Sender<Parcel>,
     /// The account's unread count as last sent, while it has an inbox.
     unread: Option<i64>,
     /// This socket's number among the viewers.
@@ -329,6 +359,7 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
         state,
         caller,
         subscriptions: HashMap::new(),
+        forwarders: 0,
         outbox,
         unread: None,
         id: NEXT_SOCKET.fetch_add(1, Ordering::Relaxed),
@@ -353,8 +384,7 @@ async fn serve(mut socket: WebSocket, state: AppState, caller: Option<Caller>) {
     if send(&mut socket, &welcome).await.is_ok() {
         let _ = connection.run(&mut socket, &mut inbox, &mut signals).await;
     }
-    for (project, task) in connection.subscriptions.drain() {
-        task.abort();
+    for (project, _) in connection.subscriptions.drain() {
         connection.state.hub.remove_viewer(&project, connection.id);
     }
 }
@@ -374,7 +404,7 @@ impl Connection {
     async fn run(
         &mut self,
         socket: &mut WebSocket,
-        inbox: &mut mpsc::Receiver<(ProjectAddress, Delivery)>,
+        inbox: &mut mpsc::Receiver<Parcel>,
         signals: &mut Signals,
     ) -> Result<(), Closed> {
         let mut ping = tokio::time::interval(PING_INTERVAL);
@@ -408,8 +438,8 @@ impl Connection {
                         Message::Close(_) => return Ok(()),
                     }
                 }
-                Some((project, delivery)) = inbox.recv() => {
-                    self.deliver(socket, project, delivery).await?;
+                Some(parcel) = inbox.recv() => {
+                    self.deliver(socket, parcel).await?;
                 }
                 Ok(()) = signals.inbox.changed(), if self.unread.is_some() => {
                     self.send_unread(socket).await?;
@@ -538,6 +568,7 @@ impl Connection {
                 }
                 // `lockedByYou` may read differently for the named tab.
                 let followed: Vec<ProjectAddress> = self.subscriptions.keys().cloned().collect();
+                self.renew_leases().await;
                 for project in followed {
                     self.send_state(socket, &project).await?;
                 }
@@ -571,6 +602,8 @@ impl Connection {
 
     /// Starts following `project`, then sends its state. Subscribing first
     /// means a change between the two is never lost, at worst told twice.
+    /// A tab that comes back holding the lock may be seconds from losing it,
+    /// so its lease is renewed at once, not at the next [`LEASE_RENEWAL`].
     async fn subscribe(
         &mut self,
         socket: &mut WebSocket,
@@ -580,9 +613,9 @@ impl Connection {
             if self.subscriptions.len() >= MAX_SUBSCRIPTIONS {
                 return error(socket, "too many projects followed on one socket").await;
             }
-            let task = forward(&self.state.hub, &project, self.outbox.clone());
-            self.subscriptions.insert(project.clone(), task);
+            self.forward(&project);
         }
+        self.renew_lease(&project).await;
         self.send_state(socket, &project).await?;
         // The state may have ended the subscription (no access).
         if self.subscriptions.contains_key(&project) {
@@ -592,10 +625,42 @@ impl Connection {
         Ok(())
     }
 
+    /// Hands `project`'s notices from now on to the socket. What an earlier
+    /// task of the same project still has queued is dropped.
+    fn forward(&mut self, project: &ProjectAddress) {
+        self.forwarders = self.forwarders.wrapping_add(1);
+        let following = Following {
+            forwarder: self.forwarders,
+            task: forward(
+                &self.state.hub,
+                project,
+                self.forwarders,
+                self.outbox.clone(),
+            ),
+        };
+        self.subscriptions.insert(project.clone(), following);
+    }
+
+    /// Reads `project` again for a tab that missed some of its notices. The
+    /// ones still queued are older than what is read now and would undo it,
+    /// so following starts over first.
+    async fn recover(
+        &mut self,
+        socket: &mut WebSocket,
+        project: &ProjectAddress,
+    ) -> Result<(), Closed> {
+        self.forward(project);
+        self.send_state(socket, project).await?;
+        // The state may have ended the subscription (no access).
+        if self.subscriptions.contains_key(project) {
+            self.send_presence(socket, project).await?;
+        }
+        Ok(())
+    }
+
     /// Stops following `project`.
     fn unsubscribe(&mut self, project: &ProjectAddress) {
-        if let Some(task) = self.subscriptions.remove(project) {
-            task.abort();
+        if self.subscriptions.remove(project).is_some() {
             self.state.hub.remove_viewer(project, self.id);
         }
     }
@@ -744,19 +809,20 @@ impl Connection {
     }
 
     /// Passes one delivery on to the tab, personalised for it.
-    async fn deliver(
-        &mut self,
-        socket: &mut WebSocket,
-        project: ProjectAddress,
-        delivery: Delivery,
-    ) -> Result<(), Closed> {
-        // A delivery that raced an unsubscribe is stale.
-        if !self.subscriptions.contains_key(&project) {
+    async fn deliver(&mut self, socket: &mut WebSocket, parcel: Parcel) -> Result<(), Closed> {
+        let Parcel {
+            project,
+            forwarder,
+            delivery,
+        } = parcel;
+        // A delivery that raced an unsubscribe or a recovery is stale.
+        let current = self.subscriptions.get(&project);
+        if current.is_none_or(|following| following.forwarder != forwarder) {
             return Ok(());
         }
         let notice = match delivery {
             Delivery::Notice(notice) => notice,
-            Delivery::Lagged => return self.send_state(socket, &project).await,
+            Delivery::Lagged => return self.recover(socket, &project).await,
         };
         match notice {
             Notice::Saved {
@@ -820,7 +886,8 @@ impl Connection {
 fn forward(
     hub: &Hub,
     project: &ProjectAddress,
-    outbox: mpsc::Sender<(ProjectAddress, Delivery)>,
+    forwarder: u64,
+    outbox: mpsc::Sender<Parcel>,
 ) -> JoinHandle<()> {
     let mut subscription = hub.subscribe(project);
     let project = project.clone();
@@ -831,7 +898,12 @@ fn forward(
                 Err(RecvError::Lagged(_)) => Delivery::Lagged,
                 Err(RecvError::Closed) => return,
             };
-            if outbox.send((project.clone(), delivery)).await.is_err() {
+            let parcel = Parcel {
+                project: project.clone(),
+                forwarder,
+                delivery,
+            };
+            if outbox.send(parcel).await.is_err() {
                 return;
             }
         }
@@ -1435,6 +1507,70 @@ mod tests {
         let last = expiry();
         tokio::time::sleep(LEASE_RENEWAL * 3).await;
         assert!(same(expiry(), last));
+    }
+
+    #[tokio::test]
+    async fn a_returning_holders_lease_is_renewed_with_the_subscription() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::folder(&tmp).await;
+        let drone = ProjectAddress::local("drone");
+        let mut alice = Tab::new(&server, "alice");
+        alice
+            .send("POST", "/api/projects/local/drone/lock", None)
+            .await;
+        let taken = server.store.lock_info(&drone).unwrap().expires_at;
+        // Right after a renewal tick: the next one is a whole period away.
+        let mut socket = alice.open(&server).await;
+        tokio::time::sleep(LEASE_RENEWAL + LEASE_RENEWAL / 4).await;
+        let state = socket.follow("local/drone").await;
+        assert_eq!(state["lockedByYou"], json!(true));
+        let renewed = server.store.lock_info(&drone).unwrap().expires_at;
+        assert!(renewed >= taken + LEASE_RENEWAL);
+    }
+
+    #[tokio::test]
+    async fn a_tab_that_missed_notices_gets_the_newest_state_and_nothing_older() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::folder(&tmp).await;
+        let drone = ProjectAddress::local("drone");
+        let mut watcher = Tab::new(&server, "bob").open(&server).await;
+        let version = watcher.follow("local/drone").await["version"].clone();
+        assert_eq!(watcher.next_presence().await, json!([]));
+
+        // A viewer arrives, then more notices than any buffer holds, all
+        // before the socket gets to run.
+        let ada = crate::live::Viewer {
+            person: "session:ada".to_owned(),
+            name: "Ada".to_owned(),
+            guest: false,
+            view: None,
+            hidden: false,
+            holder: None,
+        };
+        server.hub.set_viewer(&drone, u64::MAX, ada);
+        for n in 0..300 {
+            let notice = Notice::Saved {
+                version: format!("old-{n}"),
+                by: "someone".to_owned(),
+                change: None,
+            };
+            server.hub.publish(&drone, notice);
+        }
+
+        let state = watcher.next_any().await;
+        assert_eq!(state["type"], json!("state"), "{state}");
+        assert_eq!(state["version"], version);
+        assert_eq!(watcher.next_presence().await[0]["name"], json!("Ada"));
+        watcher.silent().await;
+
+        // It goes on following.
+        let notice = Notice::Saved {
+            version: "new".to_owned(),
+            by: "someone".to_owned(),
+            change: None,
+        };
+        server.hub.publish(&drone, notice);
+        assert_eq!(watcher.next().await["version"], json!("new"));
     }
 
     #[tokio::test]
