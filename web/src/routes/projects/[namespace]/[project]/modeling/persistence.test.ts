@@ -16,7 +16,7 @@ import {
   VIEW_LAYOUT_DIR,
   viewFileLabel,
   viewPathFromName,
-  viewPathTaken,
+  viewWithName,
   viewsToLayout,
   writeDiagramLayoutFile,
 } from "./persistence";
@@ -600,13 +600,6 @@ describe("mapLayoutToBoxes", () => {
 });
 
 describe("view paths and the selection-derived layout", () => {
-  const dirent = (path: string, kind: "file" | "dir"): Dirent => ({
-    name: path.split("/").pop() ?? path,
-    path,
-    isFile: () => kind === "file",
-    isDirectory: () => kind === "dir",
-  });
-
   const CHECKED: Record<string, StoredBox> = {
     "main/mcu": { x: 10, y: 20, width: 120, height: 80, textAlign: "top-left" },
     "main/imu": { x: 200, y: 20 },
@@ -627,28 +620,6 @@ describe("view paths and the selection-derived layout", () => {
       expect(viewPathFromName(name)).toBeNull();
     },
   );
-
-  it("is taken when a view file already sits at that path", () => {
-    expect(
-      viewPathTaken(
-        [dirent("main.hcl", "file"), dirent("over.hcl", "file")],
-        "over.hcl",
-      ),
-    ).toBe(true);
-  });
-
-  it("is free for a different view", () => {
-    expect(viewPathTaken([dirent("main.hcl", "file")], "overview.hcl")).toBe(
-      false,
-    );
-  });
-
-  it("is free for a directory of the same name", () => {
-    // `views/overview/` is a folder, so `views/overview.hcl` is still free.
-    expect(viewPathTaken([dirent("overview", "dir")], "overview.hcl")).toBe(
-      false,
-    );
-  });
 
   it("places only the selected components, at the boxes they have here", () => {
     // One assertion on the whole record, because "just the selection" and
@@ -738,5 +709,32 @@ describe("view labels", () => {
     );
     expect(relabelView(VIEW, "quadcopter")).toBe(VIEW);
     expect(relabelView("view {", "quad")).toBe("view {");
+  });
+});
+
+describe("viewWithName", () => {
+  const dirent = (path: string, kind: "file" | "dir"): Dirent => ({
+    name: path.split("/").pop() ?? path,
+    path,
+    isFile: () => kind === "file",
+    isDirectory: () => kind === "dir",
+  });
+  const entries = [
+    dirent("main.hcl", "file"),
+    dirent("sub", "dir"),
+    dirent("sub/deep.hcl", "file"),
+  ];
+
+  it("finds a view of that name in any folder", () => {
+    expect(viewWithName(entries, "deep.hcl")).toBe("sub/deep.hcl");
+    expect(viewWithName(entries, "other/main.hcl")).toBe("main.hcl");
+  });
+
+  it("is undefined for a free name", () => {
+    expect(viewWithName(entries, "sub.hcl")).toBeUndefined();
+  });
+
+  it("does not count the view being renamed", () => {
+    expect(viewWithName(entries, "main.hcl", "main.hcl")).toBeUndefined();
   });
 });

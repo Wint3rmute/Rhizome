@@ -303,10 +303,23 @@ pub fn compile(sources: &[Source]) -> CompileResult {
     };
 
     let mut views_by_label = std::collections::HashMap::new();
+    let mut files_by_label: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    let mut view_sources = view_sources;
+    view_sources.sort_by(|a, b| a.filename.cmp(&b.filename));
     for source in view_sources {
         match serialize::parse_views(&source.content) {
             Ok(views) => {
                 if let [view] = views.as_slice() {
+                    if let Some(first) = files_by_label.get(&view.label) {
+                        result.diagnostics.push(validate::duplicate_view_label(
+                            view,
+                            &source.filename,
+                            first,
+                        ));
+                    } else {
+                        files_by_label.insert(view.label.clone(), source.filename.clone());
+                    }
                     views_by_label.insert(view.label.clone(), view.clone());
                 }
                 result
@@ -918,10 +931,10 @@ system "sys2" {
         assert!(canonical.contains("system \"s\""), "{canonical}");
     }
 
-    /// Pins what happens today with two views of one name (Flows review part
-    /// 3, point 4): a Flow step is judged against whichever comes last.
+    /// Two views of one name are an error (E027) on the later file; until it
+    /// is fixed a Flow step is judged against whichever comes last.
     #[test]
-    fn a_step_on_a_shared_view_label_is_judged_against_the_later_file() {
+    fn views_that_share_a_label_are_an_error() {
         let file = |filename: &str, content: &str| Source {
             filename: filename.to_string(),
             content: content.to_string(),
@@ -943,7 +956,7 @@ system "sys2" {
             "view \"twin\" {\n  system = \"s\"\n}\n",
         );
 
-        for (views, unplaced) in [([&placing, &empty], true), ([&empty, &placing], false)] {
+        for views in [[&placing, &empty], [&empty, &placing]] {
             let mut sources = vec![model.clone(), flow.clone()];
             sources.extend(views.into_iter().cloned());
             let result = compile(&sources);
@@ -951,7 +964,15 @@ system "sys2" {
                 .diagnostics
                 .iter()
                 .any(|d| d.code == DiagnosticCode::W027);
-            assert_eq!(warned, unplaced, "{:?}", result.diagnostics);
+            // `views/twin.hcl` sorts after `views/sub/twin.hcl`.
+            assert!(!warned, "{:?}", result.diagnostics);
+            let duplicates: Vec<_> = result
+                .diagnostics
+                .iter()
+                .filter(|d| d.code == DiagnosticCode::E027)
+                .map(|d| d.file.clone())
+                .collect();
+            assert_eq!(duplicates, [Some(PathBuf::from("views/twin.hcl"))]);
         }
     }
 

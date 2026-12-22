@@ -112,11 +112,16 @@ export function viewLayoutsOf(
 }
 
 /**
- * The file a step's view is linked to, below `views/`. A step names a view by
- * label, so a view kept in a folder is linked to the wrong file.
+ * The file of the view a step names, below `views/`, wherever it is kept.
+ * A view that is gone is taken to have been at the top.
  */
-export function viewFileOf(label: string): string {
-  return `${label}.hcl`;
+export function viewFileOf(sources: readonly Source[], label: string): string {
+  const file = `${label}.hcl`;
+  const found = sources.find(
+    ({ filename }) =>
+      isViewSource(filename) && filename.split("/").pop() === file,
+  );
+  return found ? found.filename.slice("views/".length) : file;
 }
 
 /** One saved view, resolved onto the compiled model. */

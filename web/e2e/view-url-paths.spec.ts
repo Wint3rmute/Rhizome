@@ -109,6 +109,17 @@ test("a view nested in a folder keeps its whole path in the URL", async ({
   await expect(
     tree.getByRole("button", { name: "nested.hcl" }),
   ).toHaveAttribute("aria-current", "true");
+
+  // A view is named by its file name, so a folder does not make a second
+  // "main" possible.
+  await row.hover();
+  await row.getByTitle("New file").click();
+  await modal.locator("#new-view-name").fill("main");
+  await modal.getByRole("button", { name: "Create view" }).click();
+  await expect(
+    page.getByText('View "main.hcl" already has this name.'),
+  ).toBeVisible();
+  await expect(page).toHaveURL(`/projects/${id}/modeling/sub/nested.hcl`);
 });
 
 test("a legacy ?diagram= link still opens its view, then redirects to the path", async ({

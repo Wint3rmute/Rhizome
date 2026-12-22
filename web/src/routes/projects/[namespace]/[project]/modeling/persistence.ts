@@ -242,15 +242,23 @@ export function viewPathFromName(name: string): string | null {
 }
 
 /**
- * Whether a view file already sits at `path`. Writing there would replace it,
- * so the caller asks first — a view is a hand-arranged picture that no
- * confirmation dialog stands between the user and the loss of.
+ * The view file that already has the name `path` would give a view, in any
+ * folder: views are named by it, so two cannot share one. `renaming` is the
+ * view being renamed, which keeps no claim to its own.
  */
-export function viewPathTaken(
+export function viewWithName(
   entries: readonly Dirent[],
   path: string,
-): boolean {
-  return entries.some((entry) => entry.isFile() && entry.path === path);
+  renaming?: string,
+): string | undefined {
+  const name = viewNameFromPath(path);
+  return entries.find(
+    (entry) =>
+      entry.isFile() &&
+      entry.path.endsWith(".hcl") &&
+      entry.path !== renaming &&
+      viewNameFromPath(entry.path) === name,
+  )?.path;
 }
 
 /**

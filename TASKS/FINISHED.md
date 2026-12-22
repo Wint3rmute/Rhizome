@@ -10,7 +10,7 @@ Completed tasks are listed here, most recent first.
 - **Views are matched by label,** so renaming only the file of a view breaks no step (E016 reports the mismatch).
 - **Rename and delete** agree on a connection's address (test only).
 - **W027 and the player** agree on every view of the drone and on projected, hidden and delegation cases (test only).
-- **Shared view labels** are pinned down: the later file wins in both the compiler and the player, and a step's view is linked as a top-level file. Open: whether steps should name a view by path.
+- **Shared view labels** are an error (E027), decided over naming views by path. Modeling and Inventory no longer create or rename into one, MCP `create_file` refuses it, and the player's link to a step's view finds it in a folder.
 - **Remote images** in Markdown are no longer loaded (the welcome banner excepted).
 
 ---
