@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
+  import { on } from "svelte/events";
   import Outline from "../../routes/projects/[namespace]/[project]/modeling/primitives/Outline.svelte";
   import { HAIRLINE } from "../../routes/projects/[namespace]/[project]/modeling/primitives/stroke";
   import { getThreadIconSize } from "../../threads/iconSize.svelte";
@@ -64,11 +65,10 @@
   }
 
   // An unsent reply outlives the popup, which only renders while open.
-  let draft = $state("");
+  const draft = $derived(store.draft(thread.id));
   let comments: HTMLElement | undefined = $state();
   async function reply(body: string) {
     await store.reply(thread.id, body);
-    draft = "";
     await tick();
     comments?.scrollTo({ top: comments.scrollHeight });
   }
@@ -307,15 +307,18 @@
   function stop(event: Event) {
     event.stopPropagation();
   }
+  /** Keeps what happens on `node` from the canvas. */
   function isolate(node: HTMLElement) {
     const events = ["mousedown", "pointerdown"];
     // Wheel over a pin zooms the canvas. Wheel over comments scrolls them.
     // A right click there is the browser's (paste), not "New comment".
     if (node.matches("[popover]")) events.push("wheel", "contextmenu");
-    for (const event of events) node.addEventListener(event, stop);
+    // Svelte's `on` lets handlers inside `node` run first; a listener added
+    // directly would stop them too, as Svelte calls those from the page's root.
+    const off = events.map((event) => on(node, event, stop));
     return {
       destroy() {
-        for (const event of events) node.removeEventListener(event, stop);
+        for (const remove of off) remove();
       },
     };
   }
@@ -497,10 +500,9 @@
                  beside the pin. -->
             <div class="flex-none px-3 pb-2.5 [&_.textarea]:max-h-32">
               <CommentComposer
-                initial={draft}
+                {draft}
                 submitLabel="Reply"
                 placeholder="Reply… @mention"
-                onInput={(text) => (draft = text)}
                 onSubmit={reply}
               />
             </div>

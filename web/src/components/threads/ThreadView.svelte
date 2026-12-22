@@ -7,6 +7,7 @@
   import { when } from "../../account/activityText";
   import type { SharingClient } from "../../account/sharing";
   import { attemptResolve, type Thread } from "../../threads/threads";
+  import type { CommentDraft } from "../../threads/commentDraft.svelte";
   import CommentBody from "./CommentBody.svelte";
   import CommentComposer from "./CommentComposer.svelte";
 
@@ -19,6 +20,8 @@
     /** Whether they own the project or are an instance admin (delete comments). */
     owns?: boolean;
     onReply: (body: string) => Promise<void>;
+    /** The unsent reply, kept by the host. */
+    draft?: CommentDraft;
     onResolve: (resolved: boolean) => Promise<void>;
     onEdit: (comment: number, body: string) => Promise<void>;
     onDelete: (comment: number) => Promise<void>;
@@ -34,6 +37,7 @@
     canComment,
     owns = false,
     onReply,
+    draft,
     onResolve,
     onEdit,
     onDelete,
@@ -173,6 +177,7 @@
       submitLabel="Reply"
       placeholder="Reply… @mention people or groups"
       {...sharing !== undefined && { sharing }}
+      {...draft !== undefined && { draft }}
       onSubmit={onReply}
     />
   {/if}
