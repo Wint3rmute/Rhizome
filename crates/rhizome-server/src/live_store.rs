@@ -25,7 +25,7 @@ use crate::access::{Role, Visibility};
 use crate::accounts::Actor;
 use crate::embeds::{EmbedLink, EmbedView, NewEmbedLink};
 use crate::history::{At, Baseline, NewBaseline, PastSnapshot, RevisionInfo, RevisionPage};
-use crate::live::{Hub, Notice};
+use crate::live::{Change, Hub, Notice};
 use crate::locks::{Holder, LockInfo};
 use crate::storage::{
     CreateProjectError, DeleteProjectError, FileEdit, FileWriteError, FileWriteResult,
@@ -33,8 +33,8 @@ use crate::storage::{
     RenameProjectError, WriteProjectError,
 };
 use crate::store::{
-    LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSnapshot, ProjectSummary,
-    ReleaseOutcome, Store, TrashedProject,
+    LockOutcome, ManageError, Patched, ProjectAddress, ProjectMember, ProjectSnapshot,
+    ProjectSummary, ReleaseOutcome, Store, TrashedProject,
 };
 use crate::threads::{Cursors, Inbox, NewThread, Thread};
 
@@ -62,11 +62,23 @@ impl LiveStore {
     /// Announces a save by `holder` that left `project` at `version`, and
     /// the lock, which a save can take.
     fn saved(&self, project: &ProjectAddress, holder: &Holder, version: String) {
+        self.announce(project, holder, version, None);
+    }
+
+    /// [`LiveStore::saved`], naming the files the save changed when known.
+    fn announce(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        version: String,
+        change: Option<Change>,
+    ) {
         self.hub.publish(
             project,
             Notice::Saved {
                 version,
                 by: holder.id.clone(),
+                change,
             },
         );
         self.hub.publish_lock(project);
@@ -228,6 +240,27 @@ impl Store for LiveStore {
         self.saved(project, holder, version.clone());
         self.recorded(project, holder.actor.as_ref()).await;
         Ok(version)
+    }
+
+    async fn patch_project(
+        &self,
+        project: &ProjectAddress,
+        holder: &Holder,
+        base_version: Option<String>,
+        changes: Vec<(String, Option<String>)>,
+        hints: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Patched, WriteProjectError> {
+        let patched = self
+            .inner
+            .patch_project(project, holder, base_version, changes, hints)
+            .await?;
+        let change = Change {
+            previous: patched.previous.clone(),
+            paths: patched.paths.clone(),
+        };
+        self.announce(project, holder, patched.version.clone(), Some(change));
+        self.recorded(project, holder.actor.as_ref()).await;
+        Ok(patched)
     }
 
     async fn write_project(
@@ -739,11 +772,47 @@ mod tests {
             saved,
             Notice::Saved {
                 version,
-                by: agent().id
+                by: agent().id,
+                change: None
             }
         );
         // The write took the lock for the agent.
         assert_eq!(lock.map(|info| info.holder), Some(agent()));
+    }
+
+    #[tokio::test]
+    async fn a_patch_is_announced_with_the_files_it_changed() {
+        let (_tmp, store) = live();
+        let before = store.project_version(&drone(), None).await.unwrap();
+        let mut sub = store.hub().subscribe(&drone());
+
+        let patched = store
+            .patch_project(
+                &drone(),
+                &agent(),
+                None,
+                vec![(
+                    "views/main.hcl".to_owned(),
+                    Some("view \"v\" {}\n".to_owned()),
+                )],
+                serde_json::Map::new(),
+            )
+            .await
+            .unwrap();
+
+        let (saved, _lock) = saved_and_lock(&mut sub).await;
+        assert_eq!(
+            saved,
+            Notice::Saved {
+                version: patched.version,
+                by: agent().id,
+                change: Some(Change {
+                    previous: before,
+                    paths: vec!["views/main.hcl".to_owned()],
+                }),
+            }
+        );
+        assert!(sub.receiver.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -765,7 +834,8 @@ mod tests {
             saved,
             Notice::Saved {
                 version,
-                by: agent().id
+                by: agent().id,
+                change: None
             }
         );
         assert!(lock.is_some());

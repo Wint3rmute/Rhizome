@@ -49,7 +49,7 @@
       // shows, with its token (see ./vfs/embedStore.ts).
       const shared = await sharedEmbedStore();
       if (shared !== null) return shared;
-      return new ServerProjectStore("/", {
+      const store = new ServerProjectStore("/", {
         onPersisted: (bytes) => {
           reportVfsSizeBytes(bytes);
           // The first save makes a visitor's guest account (database mode).
@@ -65,6 +65,11 @@
           namespace: async () => (await ensureAccount()).handle,
         }),
       });
+      // Another tab's save names its files: the reload fetches only those.
+      projectLock.onRemoteSave = (projectId, save) => {
+        store.noteSaved(projectId, save);
+      };
+      return store;
     }
     // Null when third-party storage is blocked: evaluating
     // `globalThis.localStorage` itself would throw and crash module init.

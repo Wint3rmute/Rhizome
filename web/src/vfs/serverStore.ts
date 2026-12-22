@@ -7,11 +7,18 @@
 // Inside a project everything works as in the browser store: the same pure
 // operations (./operations) run on a snapshot holding just that project, and
 // a mutation that changes the project's file set saves it with one
-// `PUT .../files`, compare-and-swapped against the version the snapshot is
+// `PATCH .../files` carrying only the files that changed (or a whole-tree
+// `PUT .../files` when its directories changed or most of it did),
+// compare-and-swapped against the version the snapshot is
 // at: the one `GET .../files` read it at, then each save's answer. A refused
 // write (409: someone else holds the lock, or the project moved on) rejects
 // the mutation and drops the snapshot, so the next read starts from the
 // server's truth.
+//
+// When another tab saves, the live state passes on which files changed
+// (`noteSaved`). The reload that follows fetches only those, with
+// `GET .../files?paths=`, when this tab is at the version that save
+// replaced; anything else reloads the whole tree.
 //
 // Renaming and deleting are one request each (`PATCH` and `DELETE` on the
 // project): the server moves a renamed project's directory as a whole, so its
@@ -30,7 +37,7 @@ import {
   ProjectSchema,
 } from "./types";
 import { generateId } from "./ids";
-import { projectFiles } from "./tree";
+import { pathOfNode, projectFiles } from "./tree";
 import {
   DuplicateProjectError,
   InvalidProjectNameError,
@@ -61,6 +68,70 @@ interface LoadedProject {
    * saved yet, or a save whose answer never came).
    */
   version: string | null;
+}
+
+/** A save someone else made, as the live state announced it. */
+export interface RemoteSave {
+  /** The project's version after it. */
+  version: string;
+  /** The version it replaced, when it named the files it changed. */
+  previous?: string;
+  /** The files it changed or deleted. */
+  paths?: string[];
+}
+
+/** What to fetch instead of the whole tree: a save's files, on top of `base`. */
+interface Patchable {
+  base: LoadedProject;
+  version: string;
+  paths: string[];
+}
+
+/** One entry of a canonical file set (`projectFiles`). */
+interface FileEntry {
+  path: string;
+  content?: string;
+}
+
+/**
+ * The files `next` changes in `stored` (both canonical file sets as JSON):
+ * each changed or new file's content, `null` for a deleted one. Null when
+ * the whole tree is the better save: the server holds nothing yet, a
+ * directory was added or removed, or most files changed.
+ */
+export function fileChanges(
+  stored: string,
+  next: string,
+): Record<string, string | null> | null {
+  if (stored === "[]") return null;
+  const before = JSON.parse(stored) as FileEntry[];
+  const after = JSON.parse(next) as FileEntry[];
+  const dirs = (entries: FileEntry[]): string =>
+    entries
+      .filter((entry) => entry.content === undefined)
+      .map((entry) => entry.path)
+      .join("\n");
+  if (dirs(before) !== dirs(after)) return null;
+  const old = new Map(
+    before.flatMap((entry) =>
+      entry.content === undefined ? [] : [[entry.path, entry.content] as const],
+    ),
+  );
+  const changes: Record<string, string | null> = {};
+  let count = 0;
+  for (const entry of after) {
+    if (entry.content === undefined) continue;
+    if (old.get(entry.path) !== entry.content) {
+      changes[entry.path] = entry.content;
+      count += 1;
+    }
+    old.delete(entry.path);
+  }
+  for (const path of old.keys()) {
+    changes[path] = null;
+    count += 1;
+  }
+  return count * 2 > Math.max(before.length, after.length) ? null : changes;
 }
 
 /** Options for `ServerProjectStore`; every one has a browser default. */
@@ -237,6 +308,16 @@ export class ServerProjectStore implements ProjectStore {
   // Projects pinned to a past state: the `revision=`/`baseline=` query their
   // reads carry. A pinned project is read-only.
   private readonly pins = new Map<string, string>();
+  // Saves made elsewhere that named their files, merged while they chain
+  // (each one replaced the version the one before made), until the next
+  // invalidate() uses them.
+  private readonly remoteSaves = new Map<
+    string,
+    { previous: string; version: string; paths: Set<string> }
+  >();
+  // Projects invalidate() dropped that the next load patches rather than
+  // fetches whole.
+  private readonly patchable = new Map<string, Patchable>();
 
   constructor(baseUrl: string, opts: ServerProjectStoreOptions = {}) {
     this.origin = baseUrl.replace(/\/+$/, "");
@@ -346,7 +427,12 @@ export class ServerProjectStore implements ProjectStore {
     const epoch = this.epoch;
     let pending = this.pendingLoads.get(projectId);
     if (pending === undefined) {
-      pending = this.fetchProject(projectId);
+      const patch = this.patchable.get(projectId);
+      this.patchable.delete(projectId);
+      pending =
+        patch === undefined
+          ? this.fetchProject(projectId)
+          : this.fetchPatched(projectId, patch);
       this.pendingLoads.set(projectId, pending);
     }
     try {
@@ -401,6 +487,80 @@ export class ServerProjectStore implements ProjectStore {
     };
   }
 
+  /**
+   * `patch.base` with the files of `patch.paths` fetched again, when the
+   * server is still at `patch.version`; the whole tree otherwise.
+   */
+  private async fetchPatched(
+    projectId: string,
+    patch: Patchable,
+  ): Promise<LoadedProject | null> {
+    const response = await this.fetchImpl(
+      `${this.projectUrl(projectId)}/files?paths=${encodeURIComponent(patch.paths.join("\n"))}`,
+      { headers: this.headers() },
+    );
+    const body = response.ok
+      ? ((await responseJson(response)) as {
+          version?: unknown;
+          files?: unknown;
+        } | null)
+      : null;
+    // A save that came after: the patch would miss it.
+    if (body?.version !== patch.version) return this.fetchProject(projectId);
+    const project = patch.base.data.projects[0];
+    if (project === undefined) return this.fetchProject(projectId);
+    const changed = new Set(patch.paths);
+    const updatedAt = new Map<string, string>();
+    const nodes = patch.base.data.nodes;
+    for (const node of nodes) {
+      if (node.kind !== "file") continue;
+      const path = pathOfNode(projectId, node.id, nodes);
+      if (path !== undefined) updatedAt.set(path, node.updatedAt);
+    }
+    const files: ServerFile[] = [
+      ...projectFiles(projectId, patch.base.data.nodes)
+        .filter((entry) => !changed.has(entry.path))
+        .map((entry) => {
+          const stamp = updatedAt.get(entry.path);
+          return stamp === undefined ? entry : { ...entry, updatedAt: stamp };
+        }),
+      ...parseFiles(body.files).filter((file) => changed.has(file.path)),
+    ];
+    const data: VfsData = {
+      version: 1,
+      projects: [project],
+      nodes: nodesOf(project, files),
+    };
+    return {
+      data,
+      stored: filesJson(projectId, data),
+      version: patch.version,
+    };
+  }
+
+  /**
+   * Notes a save made in another tab, before the reload it causes: when it
+   * names its files, that reload fetches only those (see `invalidate`).
+   */
+  noteSaved(projectId: string, save: RemoteSave): void {
+    const { previous, paths } = save;
+    if (previous === undefined || paths === undefined) {
+      this.remoteSaves.delete(projectId);
+      return;
+    }
+    const before = this.remoteSaves.get(projectId);
+    if (before?.version === previous) {
+      for (const path of paths) before.paths.add(path);
+      before.version = save.version;
+    } else {
+      this.remoteSaves.set(projectId, {
+        previous,
+        version: save.version,
+        paths: new Set(paths),
+      });
+    }
+  }
+
   async listProjects(): Promise<Project[]> {
     const projects = new Map(await this.loadList());
     for (const project of this.local.values())
@@ -424,6 +584,8 @@ export class ServerProjectStore implements ProjectStore {
     else this.pins.set(projectId, query);
     // The cached tree is the other state's.
     this.loaded.delete(projectId);
+    this.patchable.delete(projectId);
+    this.remoteSaves.delete(projectId);
     this.pendingLoads.delete(projectId);
     this.epoch += 1;
     return Promise.resolve();
@@ -439,9 +601,26 @@ export class ServerProjectStore implements ProjectStore {
 
   invalidate(): void {
     this.invalidateList();
-    for (const id of [...this.loaded.keys()]) {
-      if (!this.unsaved.has(id)) this.loaded.delete(id);
+    this.patchable.clear();
+    for (const [id, loaded] of [...this.loaded]) {
+      if (this.unsaved.has(id)) continue;
+      this.loaded.delete(id);
+      // What changed since this snapshot is known: fetch only that.
+      const save = this.remoteSaves.get(id);
+      if (save === undefined) continue;
+      if (
+        loaded.version === save.previous &&
+        !this.pins.has(id) &&
+        filesJson(id, loaded.data) === loaded.stored
+      ) {
+        this.patchable.set(id, {
+          base: loaded,
+          version: save.version,
+          paths: [...save.paths].sort(),
+        });
+      }
     }
+    this.remoteSaves.clear();
     this.pendingLoads.clear();
   }
 
@@ -450,11 +629,13 @@ export class ServerProjectStore implements ProjectStore {
   /**
    * Saves `files` as the project's tree, checked against `base` (the
    * version the snapshot was at; null skips the check), and answers the
-   * version the server stored, or null when it named none.
+   * version the server stored, or null when it named none. Sends only what
+   * changed since `stored` when it can (see `fileChanges`).
    */
-  private async putProject(
+  private async saveFiles(
     projectId: string,
     files: string,
+    stored: string,
     base: string | null,
   ): Promise<string | null> {
     // While the page is unloading the write goes out as one `keepalive`
@@ -463,26 +644,34 @@ export class ServerProjectStore implements ProjectStore {
     // may already be stale because of a write of ours still in flight.
     const leaving = isUnloading();
     const baseVersion = leaving ? null : base;
-    const parsed = JSON.parse(files) as unknown;
     // What the save did, for the server's audit trail: only described,
     // never applied.
     const hints = takeSaveHints();
-    const body = JSON.stringify({
-      files: parsed,
-      ...(baseVersion !== null && { base_revision: baseVersion }),
-      ...(hints !== undefined && { hints }),
-    });
-    const response = await this.fetchImpl(
-      `${this.projectUrl(projectId)}/files`,
-      {
-        method: "PUT",
+    const send = (method: "PUT" | "PATCH", payload: object) => {
+      const body = JSON.stringify({
+        ...payload,
+        ...(baseVersion !== null && { base_revision: baseVersion }),
+        ...(hints !== undefined && { hints }),
+      });
+      return this.fetchImpl(`${this.projectUrl(projectId)}/files`, {
+        method,
         headers: { "content-type": "application/json", ...this.headers() },
         body,
         ...(leaving && body.length < KEEPALIVE_LIMIT_BYTES
           ? { keepalive: true }
           : {}),
-      },
-    );
+      });
+    };
+    const changes = fileChanges(stored, files);
+    let response =
+      changes === null
+        ? await send("PUT", { files: JSON.parse(files) as unknown })
+        : await send("PATCH", { changes });
+    // Only `PUT` creates a project (folder mode lists one once it holds
+    // `main.hcl`): the whole tree then.
+    if (changes !== null && response.status === 404) {
+      response = await send("PUT", { files: JSON.parse(files) as unknown });
+    }
     if (!response.ok) {
       throw await this.httpError("Project save failed", response, projectId);
     }
@@ -530,7 +719,12 @@ export class ServerProjectStore implements ProjectStore {
       if (files !== loaded.stored) {
         const saved = this.onSave(projectId);
         try {
-          next.version = await this.putProject(projectId, files, next.version);
+          next.version = await this.saveFiles(
+            projectId,
+            files,
+            loaded.stored,
+            next.version,
+          );
           saved(next.version);
         } catch (error) {
           saved(null);
@@ -692,6 +886,8 @@ export class ServerProjectStore implements ProjectStore {
   private moveCaches(oldId: string, renamed: Project): void {
     const loaded = this.loaded.get(oldId);
     this.loaded.delete(oldId);
+    this.patchable.delete(oldId);
+    this.remoteSaves.delete(oldId);
     if (loaded !== undefined) {
       this.loaded.set(renamed.id, {
         data: {
@@ -733,6 +929,8 @@ export class ServerProjectStore implements ProjectStore {
       }
       this.unsaved.delete(id);
       this.loaded.delete(id);
+      this.patchable.delete(id);
+      this.remoteSaves.delete(id);
       this.local.delete(id);
       this.list?.delete(id);
       return known?.name ?? id;

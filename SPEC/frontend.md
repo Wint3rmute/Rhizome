@@ -446,8 +446,14 @@ At start-up the app asks `GET /api/instance` which mode it runs in. No answer
   nothing is loaded up front. `GET /api/projects` lists the projects, and a
   project's files are fetched when it is opened
   (`GET /api/projects/{namespace}/{slug}/files`). Each change saves that one
-  project through `PUT .../files`
-  (`{ base_revision?, files: [{ path, content? }] }`, paths project-relative).
+  project through `PATCH .../files` with only the files that changed
+  (`{ base_revision?, changes: { path: content | null } }`), or through
+  `PUT .../files` (`{ base_revision?, files: [{ path, content? }] }`, paths
+  project-relative) when a directory was added or removed, most files
+  changed, or the server holds nothing yet. When another tab's save names
+  its files (`saved {previous, paths}`) and this tab is at `previous`, the
+  reload fetches only those (`GET .../files?paths=`); otherwise the whole
+  tree.
   A rename is one `PATCH` of the project (`{ name }`), which moves it to the
   new slug, and `DELETE` removes it: to the trash in database mode, where the
   projects page lists it (`vfs/trash.ts`, `TrashPanel`) with Restore and

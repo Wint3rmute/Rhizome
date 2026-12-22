@@ -130,13 +130,18 @@ function makeFakeServer() {
       project.lockedBy = name;
       broadcast((socket) => ({ type: "lock", ...lockFields(socket) }));
     },
-    /** A save by `tab` making `version`. */
-    save(tab: string, version: string): void {
+    /** A save by `tab` making `version`, naming its files when given. */
+    save(
+      tab: string,
+      version: string,
+      change?: { previous: string; paths: string[] },
+    ): void {
       project.version = version;
       broadcast((socket) => ({
         type: "saved",
         version,
         yours: socket.session && socket.tab === tab,
+        ...change,
       }));
     },
     /** A comment or another event: the followers get the new cursors. */
@@ -362,6 +367,34 @@ describe("ProjectLock", () => {
     await settle();
     expect(lock.version).toBe("v3");
     expect(lock.versionMine).toBe(true);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("passes on which files someone else's save changed, before the version moves", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    const heard: unknown[] = [];
+    lock.onRemoteSave = (projectId, save) => {
+      heard.push([projectId, save, lock.version]);
+    };
+
+    server.save("tab-b", "v2", { previous: "v1", paths: ["views/a.hcl"] });
+    await settle();
+    server.save("tab-b", "v3");
+    await settle();
+    server.save(MY_TAB, "v4", { previous: "v3", paths: ["main.hcl"] });
+    await settle();
+
+    expect(heard).toEqual([
+      [
+        lock.projectId,
+        { version: "v2", previous: "v1", paths: ["views/a.hcl"] },
+        "v1",
+      ],
+      [lock.projectId, { version: "v3" }, "v2"],
+    ]);
     lock.stop();
     lock.shutDown();
   });

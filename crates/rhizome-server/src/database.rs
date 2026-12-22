@@ -2532,6 +2532,48 @@ system "demo" {
     }
 
     #[tokio::test]
+    async fn a_patch_is_one_revision_that_leaves_the_other_files_alone() {
+        let store = store_with_drone().await;
+        let patched = store
+            .patch_project(
+                &drone(),
+                &tab("alice"),
+                Some("1".to_owned()),
+                vec![(
+                    "views/main.hcl".to_owned(),
+                    Some("view \"main\" {\n  system = \"r\"\n}\n".to_owned()),
+                )],
+                Map::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            (patched.previous.as_str(), patched.version.as_str()),
+            ("1", "2")
+        );
+        assert_eq!(revisions(&store, &drone()).await.len(), 2);
+        let entries = store
+            .project_entries(&drone(), None)
+            .await
+            .unwrap()
+            .unwrap();
+        let revision_of = |wanted: &str| {
+            entries.iter().find_map(|entry| match entry {
+                ProjectEntry::File { path, revision, .. } if path == wanted => Some(*revision),
+                _ => None,
+            })
+        };
+        assert_eq!(revision_of("main.hcl"), Some(1));
+        assert_eq!(revision_of("views/main.hcl"), Some(2));
+        assert!(matches!(
+            store
+                .patch_project(&drone(), &tab("alice"), Some("1".to_owned()), vec![], Map::new())
+                .await,
+            Err(WriteProjectError::StaleVersion { ref current }) if current == "2"
+        ));
+    }
+
+    #[tokio::test]
     async fn saves_are_refused_while_someone_else_holds_the_project() {
         let store = store_with_drone().await;
         grant(&store, &drone(), "bob", Role::Editor).await;

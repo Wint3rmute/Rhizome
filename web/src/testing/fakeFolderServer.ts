@@ -1,6 +1,6 @@
 // A fake rhizome-server in folder mode, behind `fetch`: the per-project API
-// (`GET /api/projects`, `GET|PUT .../files`, `PATCH` and `DELETE` on a
-// project) over an in-memory data dir, recording every call.
+// (`GET /api/projects`, `GET|PUT|PATCH .../files` with `?paths=`, `PATCH`
+// and `DELETE` on a project) over an in-memory data dir, recording every call.
 //
 // It follows the real server's rules where the store depends on them: only
 // the `local` namespace exists; a project is listed and readable once it
@@ -144,7 +144,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
     tab: string | null,
     name: string,
   ): Response {
-    const path = new URL(url, "http://fake").pathname;
+    const parsedUrl = new URL(url, "http://fake");
+    const path = parsedUrl.pathname;
+    const only = parsedUrl.searchParams.get("paths")?.split("\n");
     if (path === "/api/projects" && method === "GET") {
       const list = [...projects.keys()].sort().flatMap((slug) => {
         const project = listed(slug);
@@ -214,18 +216,24 @@ export function makeFakeFolderServer(): FakeFolderServer {
       return json({
         project: entry(slug, project),
         version: versionOf(project),
-        files: [...project.files].map(([path, content]) =>
-          content === null
-            ? { path }
-            : { path, content, updatedAt: project.updatedAt },
-        ),
+        files: [...project.files]
+          .filter(([path]) => only?.includes(path) ?? true)
+          .map(([path, content]) =>
+            content === null
+              ? { path }
+              : { path, content, updatedAt: project.updatedAt },
+          ),
       });
     }
-    if (action === "files" && method === "PUT") {
+    if (action === "files" && (method === "PUT" || method === "PATCH")) {
       const parsed = JSON.parse(body ?? "{}") as {
         base_revision?: string;
         files?: { path: string; content?: string }[];
+        changes?: Record<string, string | null>;
       };
+      // A patch only changes a project that is there.
+      if (method === "PATCH" && project === null)
+        return json({ message: "unknown project" }, 404);
       const holder = heldElsewhere(slug, tab);
       if (holder !== null) {
         return json(
@@ -251,9 +259,16 @@ export function makeFakeFolderServer(): FakeFolderServer {
         createdAt: at,
         updatedAt: at,
       };
-      written.files = new Map(
-        (parsed.files ?? []).map((file) => [file.path, file.content ?? null]),
-      );
+      if (method === "PUT") {
+        written.files = new Map(
+          (parsed.files ?? []).map((file) => [file.path, file.content ?? null]),
+        );
+      } else {
+        for (const [file, content] of Object.entries(parsed.changes ?? {})) {
+          if (content === null) written.files.delete(file);
+          else written.files.set(file, content);
+        }
+      }
       written.version += 1;
       written.updatedAt = at;
       projects.set(slug, written);

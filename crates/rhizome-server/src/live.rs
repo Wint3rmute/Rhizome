@@ -67,6 +67,15 @@ pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(1);
 /// version is read again: a git pull or an editor's save is a burst.
 pub(crate) const FOLDER_SETTLE: Duration = Duration::from_millis(200);
 
+/// The files one save changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Change {
+    /// The version the save replaced.
+    pub previous: String,
+    /// The files changed or deleted.
+    pub paths: Vec<String>,
+}
+
 /// What happened to a project, as its subscribers are told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Notice {
@@ -78,6 +87,9 @@ pub(crate) enum Notice {
         /// [`Holder::id`](crate::locks::Holder::id)), so the socket can
         /// tell the saving tab that the save was its own.
         by: String,
+        /// Which files it changed, when the save named them (a patch), so
+        /// a tab at the version before can fetch just those.
+        change: Option<Change>,
     },
     /// Someone took or let go of the lock, or it lapsed.
     Lock(Option<LockInfo>),
@@ -335,6 +347,7 @@ impl Hub {
         let _ = sender.send(Notice::Saved {
             version,
             by: String::new(),
+            change: None,
         });
     }
 
@@ -655,7 +668,8 @@ mod tests {
             next(&mut sub).await,
             Notice::Saved {
                 version,
-                by: String::new()
+                by: String::new(),
+                change: None
             }
         );
         // The burst was one change.
@@ -674,6 +688,7 @@ mod tests {
         let saved = Notice::Saved {
             version,
             by: "alice#tab".to_owned(),
+            change: None,
         };
         hub.publish(&drone(), saved.clone());
 

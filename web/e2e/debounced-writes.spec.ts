@@ -8,9 +8,10 @@ import { createNewProject, answerAppDialog } from "./helpers";
 // collapse into a single trailing write — and switching away mid-burst must
 // not swallow the tail of it.
 //
-// Writes are counted by recording every project upload the app sends and
-// reading the file's content out of each one: a rewrite of identical content
-// isn't a write, so the count is of real changes to that one file.
+// Writes are counted by recording every project upload the app sends (a
+// whole-tree `PUT` or a `PATCH` of the changed files) and reading the file's
+// content out of each one: a rewrite of identical content isn't a write, so
+// the count is of real changes to that one file.
 const VIEW = "views/main.hcl";
 const MAIN = "main.hcl";
 
@@ -20,11 +21,22 @@ async function instrumentVfsWrites(page: Page): Promise<void> {
   const sent: { path: string; content?: string }[][] = [];
   uploads.set(page, sent);
   page.on("request", (request) => {
-    if (request.method() !== "PUT" || !request.url().endsWith("/files")) return;
-    const body = request.postDataJSON() as {
-      files: { path: string; content?: string }[];
-    };
-    sent.push(body.files);
+    if (!request.url().endsWith("/files")) return;
+    if (request.method() === "PUT") {
+      const body = request.postDataJSON() as {
+        files: { path: string; content?: string }[];
+      };
+      sent.push(body.files);
+    } else if (request.method() === "PATCH") {
+      const body = request.postDataJSON() as {
+        changes: Record<string, string | null>;
+      };
+      sent.push(
+        Object.entries(body.changes).map(([path, content]) =>
+          content === null ? { path } : { path, content },
+        ),
+      );
+    }
   });
   return Promise.resolve();
 }
