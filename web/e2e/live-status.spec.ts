@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WebSocketRoute } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -69,4 +69,74 @@ test("the bar shows a dropped connection and reconnects it", async ({
   // The next scheduled try is at least 2 s away by now.
   await expect(cell).toHaveText(/Project Saved/, { timeout: 1_500 });
   await expect(details).toContainText("Live updates: Live");
+});
+
+test("the bar does not say saved while an edit is not", async ({
+  page,
+  dataDir,
+}) => {
+  await mkdir(join(dataDir, "drone"), { recursive: true });
+  await writeFile(join(dataDir, "drone", "main.hcl"), 'system "quad" {}\n');
+  // With more than one file, a save sends only what changed.
+  for (const name of ["a.md", "b.md", "c.md"])
+    await writeFile(join(dataDir, "drone", name), name);
+  await page.goto("/projects/local/drone/code");
+  const bar = page.getByTestId("diagnostics-status-bar");
+  const cell = bar.getByTestId("net-activity");
+  const live = bar.getByRole("button", { name: "Connection: Live" });
+  await expect(live).toBeVisible();
+  await expect(cell).toHaveText(/Project Saved/);
+
+  // What happens to the next save: held until `release`, then `end`.
+  let release: (() => void) | null = null;
+  const letGo = async () => {
+    await expect.poll(() => release !== null).toBe(true);
+    release?.();
+    release = null;
+  };
+  let end: "answer" | "error" | "offline" = "answer";
+  await page.route("**/api/projects/local/drone/files", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await new Promise<void>((resolve) => (release = resolve));
+    if (end === "answer") await route.continue();
+    else if (end === "error") await route.fulfill({ status: 500, body: "{}" });
+    else await route.abort();
+  });
+  const editor = page.locator(".monaco-editor .view-lines");
+  const type = async (text: string) => {
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText(text);
+    await expect.poll(() => release !== null).toBe(true);
+  };
+
+  await type("# one");
+  await expect(cell).toHaveText(/Saving…|Uploading…/);
+  await expect(cell).toHaveText("Uploading…");
+  await letGo();
+  await expect(cell).toHaveText(/Project Saved/);
+
+  for (const [how, answer] of [
+    ["error", "500"],
+    ["offline", "no answer"],
+  ] as const) {
+    end = how;
+    await type(`# ${how}`);
+    await letGo();
+    await expect(cell).toHaveText("Not saved");
+    await live.click();
+    const details = bar.getByTestId("net-status-details");
+    await expect(details.getByTestId("net-status-unsaved")).toBeVisible();
+    await expect(details.getByTestId("net-status-failure")).toContainText(
+      `Uploading (${answer})`,
+    );
+    // The next edit takes it along.
+    end = "answer";
+    await type("# again");
+    await letGo();
+    await expect(cell).toHaveText(/Project Saved/);
+  }
+  await expect
+    .poll(() => readFile(join(dataDir, "drone", "main.hcl"), "utf8"))
+    .toContain("# offline# again");
 });

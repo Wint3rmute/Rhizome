@@ -479,7 +479,8 @@ marked. A dropped socket reconnects with backoff (1 s doubling to 30 s, with
 jitter) and the state it gets on resubscribing catches the tab up; a tab
 hidden for 5 minutes closes it until it is shown again. The status bar's
 network cell shows "Reconnecting…" or "Disconnected" while the socket is
-down (connected and idle it reads "Project Saved"), and opens a details
+down (connected and idle it reads "Project Saved", and "Not saved" while the
+server has not taken the last edits), and opens a details
 popover: the state and since when, the projects followed, the last update,
 the reconnect attempt and next try, a "Reconnect now" button, the requests in
 flight and the last failed one (`NetStatus.svelte`, `liveStatus.ts`). Each save is checked

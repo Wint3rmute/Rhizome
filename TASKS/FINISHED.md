@@ -19,6 +19,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 10: "Project Saved" only when it is
+
+Partial saves (`PATCH …/files`) were not counted as uploads, so the bar read "Project Saved" while one was on its way or after it failed.
+
+- **Requests:** `PATCH` on a project's files is an upload; on the project itself it is "Updating project…".
+- **Edits not saved:** the project store tells the tracker (`onUnsaved`), since one failed request does not say what became of the edit. The bar reads "Saving…" at once, and "Not saved" until a later save lands or a refused edit is dropped by the reload. The details popup says the same.
+- **Tests:** tracker and store tests for 409, 500 and no answer, two stories without screenshots, and an e2e with a delayed, a failed and an aborted save.
+
+---
+
 ## Task — Live sync audit 9: projects that moved, went or are not yours any more
 
 A tab kept what it had read of a project after someone else renamed, moved or deleted it. A follower of a rename landed on "Project not found", and a deleted project stayed in the list until a hard reload.

@@ -3,6 +3,7 @@ import {
   ACTIVITY_FADE_OUT_MS,
   ACTIVITY_INDICATOR_DELAY_MS,
   errorLabelForActiveLabel,
+  isUploading,
   labelForRequest,
   NetActivityTracker,
 } from "./netActivity";
@@ -32,6 +33,16 @@ describe("labelForRequest", () => {
   it("maps tracked endpoints to labels", () => {
     expect(labelForRequest("https://x/api/projects/local/d/files", "PUT")).toBe(
       "Uploading…",
+    );
+    expect(
+      labelForRequest("https://x/api/projects/local/d/files", "PATCH"),
+    ).toBe("Uploading…");
+    expect(labelForRequest("https://x/api/projects/local/d", "PATCH")).toBe(
+      "Updating project…",
+    );
+    // A project may be called "files".
+    expect(labelForRequest("https://x/api/projects/files/d", "PATCH")).toBe(
+      "Updating project…",
     );
     expect(labelForRequest("https://x/api/projects", "GET")).toBe("Syncing…");
     expect(labelForRequest("https://x/api/projects/local/d/files", "GET")).toBe(
@@ -189,6 +200,39 @@ describe("NetActivityTracker", () => {
       visible: false,
       error: null,
     });
+  });
+
+  it("follows a PATCH from the start to its refusal", async () => {
+    const tracker = new NetActivityTracker();
+    const gate = deferred();
+    const task = tracker.track(
+      "https://x/api/projects/local/d/files",
+      "PATCH",
+      () => gate.promise,
+    );
+    expect(isUploading(tracker.snapshot())).toBe(true);
+    await vi.advanceTimersByTimeAsync(ACTIVITY_INDICATOR_DELAY_MS);
+    expect(tracker.visible).toBe(true);
+    gate.resolve(new Response("{}", { status: 409 }));
+    await task;
+    expect(isUploading(tracker.snapshot())).toBe(false);
+    expect(tracker.lastFailure).toMatchObject({
+      label: "Uploading…",
+      status: 409,
+    });
+  });
+
+  it("knows which projects have edits that were not saved", () => {
+    const tracker = new NetActivityTracker();
+    let heard = 0;
+    tracker.subscribe(() => (heard += 1));
+    tracker.setUnsaved("local/d", true);
+    tracker.setUnsaved("local/d", true);
+    expect(tracker.snapshot().unsaved).toEqual(["local/d"]);
+    tracker.setUnsaved("local/other", false);
+    tracker.setUnsaved("local/d", false);
+    expect(tracker.snapshot().unsaved).toEqual([]);
+    expect(heard).toBe(2);
   });
 
   it("leaves background noise untracked", async () => {
