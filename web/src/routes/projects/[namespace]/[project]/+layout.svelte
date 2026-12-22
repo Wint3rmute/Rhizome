@@ -128,7 +128,8 @@
 
   // What this tab shows, for other people's list of who is viewing.
   $effect(() => {
-    projectLock.setView(viewLabel(page.url.pathname, data.projectId, basePath));
+    const id = data.projectId;
+    projectLock.setView(id, viewLabel(page.url.pathname, id, basePath));
   });
 
   /** Goes to the page this one is, under the project's new address. */

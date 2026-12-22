@@ -19,6 +19,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 13: presence stays inside its project
+
+What a tab showed was kept per socket, so going from a private project to a shared one told the shared one's viewers the private file's name for a moment.
+
+- **Server:** the view belongs to the subscription. `subscribe` carries it and `presence` names its project; a view of no followed project is dropped.
+- **Client:** `ProjectLock.setView(project, label)`; a new project is followed without the old one's view.
+- **Tests:** every list a viewer of the second project gets, on one socket that switches and then follows both.
+
+---
+
 ## Task — Live sync audit 12: reconnects keep the lock and the newest state
 
 - **Lease:** subscribing renews the lease of a lock the tab holds, instead of waiting up to 5 s for the next renewal. The idle minute is untouched.

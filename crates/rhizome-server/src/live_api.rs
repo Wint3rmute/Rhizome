@@ -12,9 +12,11 @@
 //! * `{"type":"subscribe","project":"<namespace>/<slug>"}` and
 //!   `{"type":"unsubscribe","project":"…"}`.
 //! * `{"type":"ping"}`, answered with `{"type":"pong"}`.
-//! * `{"type":"presence","name":"…","view":"…","hidden":false}`: the tab's
-//!   display name (used without an account), what it shows and whether it
-//!   is in the background, for others' list of who is viewing.
+//! * `{"type":"presence","name":"…","hidden":false,"project":"…","view":"…"}`:
+//!   the tab's display name (used without an account), whether it is in the
+//!   background and what it shows of `project`, for others' list of who is
+//!   viewing. A view is told to the viewers of its own project alone;
+//!   `subscribe` takes one too.
 //!
 //! The server sends:
 //!
@@ -219,6 +221,8 @@ enum ClientMessage {
     Subscribe {
         /// `<namespace>/<slug>`.
         project: String,
+        /// What the tab shows of it.
+        view: Option<String>,
     },
     /// Stops following a project.
     Unsubscribe {
@@ -231,7 +235,11 @@ enum ClientMessage {
     Presence {
         /// The tab's display name, used without an account.
         name: Option<String>,
-        /// What the tab shows.
+        /// The project `view` is about, `<namespace>/<slug>`. Its viewers
+        /// alone are told the view; without it, or when the tab does not
+        /// follow it, nobody is.
+        project: Option<String>,
+        /// What the tab shows of `project`.
         view: Option<String>,
         /// Whether the tab is in the background.
         #[serde(default)]
@@ -268,6 +276,8 @@ struct Following {
     forwarder: u64,
     /// The forwarding task.
     task: JoinHandle<()>,
+    /// What the tab shows of the project, which only its viewers are told.
+    view: Option<String>,
 }
 
 impl Drop for Following {
@@ -300,13 +310,12 @@ struct Connection {
     presence: Presence,
 }
 
-/// What a tab says about itself for the list of who is viewing.
+/// What a tab says about itself for the list of who is viewing, whichever
+/// project it is. What it shows belongs to one project (see [`Following`]).
 #[derive(Debug, Default)]
 struct Presence {
     /// Its display name.
     name: Option<String>,
-    /// What it shows.
-    view: Option<String>,
     /// Whether it is in the background.
     hidden: bool,
 }
@@ -575,11 +584,11 @@ impl Connection {
                 self.announce_everywhere();
                 Ok(())
             }
-            ClientMessage::Subscribe { project } => {
+            ClientMessage::Subscribe { project, view } => {
                 let Some(project) = ProjectAddress::parse(&project) else {
                     return error(socket, "a project is `<namespace>/<slug>`").await;
                 };
-                self.subscribe(socket, project).await
+                self.subscribe(socket, project, presence_text(view)).await
             }
             ClientMessage::Unsubscribe { project } => {
                 if let Some(project) = ProjectAddress::parse(&project) {
@@ -588,12 +597,22 @@ impl Connection {
                 Ok(())
             }
             ClientMessage::Ping => send(socket, &json!({"type": "pong"})).await,
-            ClientMessage::Presence { name, view, hidden } => {
+            ClientMessage::Presence {
+                name,
+                project,
+                view,
+                hidden,
+            } => {
                 self.presence = Presence {
                     name: presence_text(name),
-                    view: presence_text(view),
                     hidden,
                 };
+                let project = project.as_deref().and_then(ProjectAddress::parse);
+                if let Some(project) = project
+                    && let Some(following) = self.subscriptions.get_mut(&project)
+                {
+                    following.view = presence_text(view);
+                }
                 self.announce_everywhere();
                 Ok(())
             }
@@ -608,12 +627,15 @@ impl Connection {
         &mut self,
         socket: &mut WebSocket,
         project: ProjectAddress,
+        view: Option<String>,
     ) -> Result<(), Closed> {
-        if !self.subscriptions.contains_key(&project) {
+        if let Some(following) = self.subscriptions.get_mut(&project) {
+            following.view = view;
+        } else {
             if self.subscriptions.len() >= MAX_SUBSCRIPTIONS {
                 return error(socket, "too many projects followed on one socket").await;
             }
-            self.forward(&project);
+            self.forward(&project, view);
         }
         self.renew_lease(&project).await;
         self.send_state(socket, &project).await?;
@@ -627,7 +649,7 @@ impl Connection {
 
     /// Hands `project`'s notices from now on to the socket. What an earlier
     /// task of the same project still has queued is dropped.
-    fn forward(&mut self, project: &ProjectAddress) {
+    fn forward(&mut self, project: &ProjectAddress, view: Option<String>) {
         self.forwarders = self.forwarders.wrapping_add(1);
         let following = Following {
             forwarder: self.forwarders,
@@ -637,6 +659,7 @@ impl Connection {
                 self.forwarders,
                 self.outbox.clone(),
             ),
+            view,
         };
         self.subscriptions.insert(project.clone(), following);
     }
@@ -649,7 +672,9 @@ impl Connection {
         socket: &mut WebSocket,
         project: &ProjectAddress,
     ) -> Result<(), Closed> {
-        self.forward(project);
+        let following = self.subscriptions.get_mut(project);
+        let view = following.and_then(|following| following.view.take());
+        self.forward(project, view);
         self.send_state(socket, project).await?;
         // The state may have ended the subscription (no access).
         if self.subscriptions.contains_key(project) {
@@ -665,8 +690,9 @@ impl Connection {
         }
     }
 
-    /// This tab as others see it, when it has a session.
-    fn viewer(&self) -> Option<Viewer> {
+    /// This tab as the other viewers of `project` see it, when it has a
+    /// session.
+    fn viewer(&self, project: &ProjectAddress) -> Option<Viewer> {
         let caller = self.caller.as_ref()?;
         let (person, name, guest) = caller.account.as_ref().map_or_else(
             || {
@@ -689,7 +715,10 @@ impl Connection {
             person,
             name,
             guest,
-            view: self.presence.view.clone(),
+            view: self
+                .subscriptions
+                .get(project)
+                .and_then(|following| following.view.clone()),
             hidden: self.presence.hidden,
             holder: caller.tab.is_some().then(|| caller.holder().id),
         })
@@ -697,7 +726,7 @@ impl Connection {
 
     /// Tells the hub what this tab shows of `project`.
     fn announce(&self, project: &ProjectAddress) {
-        if let Some(viewer) = self.viewer() {
+        if let Some(viewer) = self.viewer(project) {
             self.state.hub.set_viewer(project, self.id, viewer);
         }
     }
@@ -716,7 +745,7 @@ impl Connection {
         socket: &mut WebSocket,
         project: &ProjectAddress,
     ) -> Result<(), Closed> {
-        let me = self.viewer().map(|viewer| viewer.person);
+        let me = self.viewer(project).map(|viewer| viewer.person);
         let holder = self
             .state
             .store
@@ -1230,7 +1259,7 @@ mod tests {
 
         /// Reads `presence` lists until one satisfies `wanted`, and answers
         /// it; earlier lists may still be on their way.
-        async fn presence_where(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        async fn presence_where(&mut self, mut wanted: impl FnMut(&Value) -> bool) -> Value {
             loop {
                 let viewers = self.next_presence().await;
                 if wanted(&viewers) {
@@ -1608,8 +1637,13 @@ mod tests {
             .await;
 
         // Bob says what he shows, then puts the tab in the background.
-        bobs.send(json!({"type": "presence", "view": "Modeling › main", "hidden": true}))
-            .await;
+        bobs.send(json!({
+            "type": "presence",
+            "project": project,
+            "view": "Modeling › main",
+            "hidden": true,
+        }))
+        .await;
         adas.presence_where(|viewers| {
             viewers[0]["view"] == json!("Modeling › main") && viewers[0]["hidden"] == json!(true)
         })
@@ -1627,6 +1661,68 @@ mod tests {
         // Bob leaves.
         drop(bobs);
         adas.presence_where(|viewers| viewers == &json!([])).await;
+    }
+
+    #[tokio::test]
+    async fn what_a_tab_shows_of_one_project_stays_out_of_the_others() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::folder(&tmp).await;
+        std::fs::create_dir_all(tmp.path().join("shared")).unwrap();
+        std::fs::write(tmp.path().join("shared/main.hcl"), "").unwrap();
+        let mut ada = Tab::new(&server, "ada");
+        let mut bob = Tab::new(&server, "bob");
+        // Any write gives a tab its session.
+        for (tab, project) in [(&mut ada, "drone"), (&mut bob, "shared")] {
+            let lock = format!("/api/projects/local/{project}/lock");
+            assert_eq!(tab.send("POST", &lock, None).await.0, StatusCode::OK);
+        }
+        let mut bobs = bob.open(&server).await;
+        bobs.follow("local/shared").await;
+        assert_eq!(bobs.next_presence().await, json!([]));
+
+        // Ada shows a file of her drone, then goes to the shared project on
+        // the same socket, and says what she shows there only later.
+        let mut adas = ada.open(&server).await;
+        adas.send(json!({
+            "type": "subscribe",
+            "project": "local/drone",
+            "view": "Code › secret.hcl",
+        }))
+        .await;
+        adas.send(json!({"type": "unsubscribe", "project": "local/drone"}))
+            .await;
+        adas.follow("local/shared").await;
+        // Both at once, as a tab may: each keeps its own view.
+        adas.follow("local/drone").await;
+        for (project, view) in [
+            ("local/drone", "Code › secret.hcl"),
+            ("local/shared", "Overview"),
+            ("local/drone", "Modeling › secret.hcl"),
+        ] {
+            adas.send(json!({"type": "presence", "project": project, "view": view}))
+                .await;
+        }
+        // Of no project: nobody is told.
+        adas.send(json!({"type": "presence", "view": "Code › secret.hcl"}))
+            .await;
+        adas.send(json!({"type": "presence", "hidden": true})).await;
+
+        // Everything Bob is told of Ada, until the last of it.
+        let mut views = Vec::new();
+        bobs.presence_where(|viewers| {
+            views.push(viewers[0]["view"].clone());
+            viewers[0]["hidden"] == json!(true)
+        })
+        .await;
+        assert!(
+            views
+                .iter()
+                .all(|view| view == &Value::Null || view == &json!("Overview")),
+            "{views:?}"
+        );
+        assert_eq!(views.last(), Some(&json!("Overview")));
+        let drones = server.hub.viewers(&ProjectAddress::local("drone"));
+        assert_eq!(drones[0].1.view.as_deref(), Some("Modeling › secret.hcl"));
     }
 
     /// Creates `<namespace>/drone` as `owner`, private, and frees its lock.

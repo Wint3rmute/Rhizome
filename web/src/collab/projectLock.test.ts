@@ -316,8 +316,14 @@ describe("ProjectLock", () => {
     expect(socket?.url).toBe("ws://server/api/live");
     expect(socket?.sent).toEqual([
       { type: "hello", tab: MY_TAB },
-      { type: "presence", name: "alice", view: null, hidden: false },
-      { type: "subscribe", project: "local/drone" },
+      {
+        type: "presence",
+        name: "alice",
+        project: "local/drone",
+        view: null,
+        hidden: false,
+      },
+      { type: "subscribe", project: "local/drone", view: null },
     ]);
     expect(lock.version).toBe("v1");
     expect(lock.lockedBy).toBeNull();
@@ -875,14 +881,15 @@ describe("ProjectLock", () => {
     const server = makeFakeServer();
     const lock = follow(server);
     await settle();
-    lock.setView("Modeling › drone.hcl");
-    lock.setView("Modeling › drone.hcl");
+    lock.setView("local/drone", "Modeling › drone.hcl");
+    lock.setView("local/drone", "Modeling › drone.hcl");
     const presence = server.sockets[0]?.sent.filter(
       (m) => m.type === "presence",
     );
     expect(presence?.at(-1)).toEqual({
       type: "presence",
       name: "alice",
+      project: "local/drone",
       view: "Modeling › drone.hcl",
       hidden: false,
     });
@@ -899,6 +906,38 @@ describe("ProjectLock", () => {
     ]);
     lock.stop();
     expect(lock.viewers).toEqual([]);
+    lock.shutDown();
+  });
+
+  it("never tells a project's viewers what it showed of another", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    lock.setView("local/drone", "Code › secret.hcl");
+    const before = server.sockets[0]?.sent.length;
+    // The next project opens on the same socket before its page is known.
+    lock.start(
+      "local/shared",
+      "http://server",
+      (input, init) => server.fetch(input, init),
+      me,
+      (url) => server.connect(url),
+    );
+    lock.setView("local/shared", "Overview");
+    await settle();
+    expect(server.sockets).toHaveLength(1);
+    expect(server.sockets[0]?.sent.slice(before)).toEqual([
+      { type: "unsubscribe", project: "local/drone" },
+      { type: "subscribe", project: "local/shared", view: null },
+      {
+        type: "presence",
+        name: "alice",
+        project: "local/shared",
+        view: "Overview",
+        hidden: false,
+      },
+    ]);
+    lock.stop();
     lock.shutDown();
   });
 
