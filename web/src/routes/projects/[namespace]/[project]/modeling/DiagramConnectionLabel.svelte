@@ -58,7 +58,10 @@
   let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
 </script>
 
-<g data-testid="diagram-connection-label">
+<g
+  data-testid="diagram-connection-label"
+  class:diagram-label--highlighted={selected}
+>
   <Outline
     box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
     fill="var(--surface)"

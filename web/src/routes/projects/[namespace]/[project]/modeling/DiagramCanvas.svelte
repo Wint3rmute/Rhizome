@@ -495,6 +495,7 @@
       ? "none"
       : undefined}
     class:cursor-pointer={edgeInteractive}
+    class:diagram-edge--highlighted={conn.selected}
     onclick={onEdgeClick ? (event) => onEdgeClick?.(event, conn) : undefined}
     oncontextmenu={onEdgeContextMenu
       ? (event) => onEdgeContextMenu?.(event, conn.label)
@@ -504,6 +505,7 @@
       <path d={path} stroke="transparent" stroke-width="14" fill="none" />
     {/if}
     <path
+      class="diagram-edge-line"
       d={path}
       stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
       stroke-width={conn.selected ? EMPHASIS : HAIRLINE}
@@ -514,6 +516,7 @@
     {#if conn.noArrow !== true}
       {#if conn.doubleArrow === true}
         <polygon
+          class="diagram-edge-head"
           points={arrowHead(
             b.x,
             b.y,
@@ -525,6 +528,7 @@
         />
       {/if}
       <polygon
+        class="diagram-edge-head"
         points={conn.reverseArrow === true || conn.doubleArrow === true
           ? arrowHead(
               a.x,
