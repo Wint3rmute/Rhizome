@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor, within } from "storybook/test";
+import * as monaco from "monaco-editor";
 import MonacoEditorHost from "./MonacoEditorHost.svelte";
 
 // The one editor the app uses, on every surface that edits text: the Code page
@@ -122,8 +123,6 @@ export const MarkdownUnwrappedOverflows: Story = {
   },
 };
 
-const TOKENIZED = { timeout: 10_000 };
-
 const MARKDOWN_SAMPLE = [
   "# Heading",
   "",
@@ -155,41 +154,48 @@ export const MarkdownSyntax: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const textarea = await canvas.findByLabelText(EDITOR_CONTENT);
-    await waitForRendered(textarea, /plain\s+fenced\s+code/);
-    const style = (text: RegExp) => {
-      const { lines } = rendered(textarea);
-      const span = [...lines.querySelectorAll("span > span")].find((node) =>
-        text.test(node.textContent),
-      );
-      if (!span) throw new Error(`no token matching ${String(text)}`);
-      return getComputedStyle(span);
-    };
-    // One retried block: Monaco tokenizes lazily, so lines and embedded
-    // fences get their colors at different moments. The text paints before the
-    // tokenizer chunk has loaded, which can take seconds on a busy CI runner.
-    // Compared as one object, so a failure names every token that is off.
-    await waitFor(() => {
-      const body = style(/Some/);
-      const code = style(/`code`/).color;
-      void expect({
-        body: body.fontWeight,
-        heading: style(/Heading/).fontWeight,
-        bold: style(/bold/).fontWeight,
-        italic: style(/italic/).fontStyle,
-        tableHeader: style(/Signal/).fontWeight,
-        codeHasHue: code !== body.color,
-        linkHasHue: style(/https/).color !== body.color,
-        fenceMatchesCode: style(/plain/).color === code,
-      }).toEqual({
-        body: "400",
-        heading: "700",
-        bold: "700",
-        italic: "italic",
-        tableHeader: "700",
-        codeHasHue: true,
-        linkHasHue: true,
-        fenceMatchesCode: true,
+    // Monaco repaints new token colors on an animation frame, which the
+    // Vitest browser can withhold from a busy run for longer than any timeout.
+    // Forcing the paint keeps this story about the theme.
+    const repaint = setInterval(() => {
+      for (const editor of monaco.editor.getEditors()) editor.render(true);
+    }, 100);
+    try {
+      await waitForRendered(textarea, /plain\s+fenced\s+code/);
+      const style = (text: RegExp) => {
+        const { lines } = rendered(textarea);
+        const span = [...lines.querySelectorAll("span > span")].find((node) =>
+          text.test(node.textContent),
+        );
+        if (!span) throw new Error(`no token matching ${String(text)}`);
+        return getComputedStyle(span);
+      };
+      // Compared as one object, so a failure names every token that is off.
+      await waitFor(() => {
+        const body = style(/Some/);
+        const code = style(/`code`/).color;
+        void expect({
+          body: body.fontWeight,
+          heading: style(/Heading/).fontWeight,
+          bold: style(/bold/).fontWeight,
+          italic: style(/italic/).fontStyle,
+          tableHeader: style(/Signal/).fontWeight,
+          codeHasHue: code !== body.color,
+          linkHasHue: style(/https/).color !== body.color,
+          fenceMatchesCode: style(/plain/).color === code,
+        }).toEqual({
+          body: "400",
+          heading: "700",
+          bold: "700",
+          italic: "italic",
+          tableHeader: "700",
+          codeHasHue: true,
+          linkHasHue: true,
+          fenceMatchesCode: true,
+        });
       });
-    }, TOKENIZED);
+    } finally {
+      clearInterval(repaint);
+    }
   },
 };
