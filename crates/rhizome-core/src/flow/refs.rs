@@ -472,6 +472,98 @@ system "s" {
         assert_eq!(removed_flow_targets(&before, &before), Vec::new());
     }
 
+    /// A connection in the system (`ab`), one in a component placed once
+    /// (`wire`) and one in a definition placed twice (`inner`).
+    const SCOPES: &str = r#"
+component "box" {
+  leaf = true
+  port "p" {}
+}
+component "rig" {
+  instance "x" { source = "box" }
+  instance "y" { source = "box" }
+  connection "wire" {
+    from = "x/p"
+    to = "y/p"
+  }
+}
+component "unit" {
+  instance "x" { source = "box" }
+  instance "y" { source = "box" }
+  connection "inner" {
+    from = "x/p"
+    to = "y/p"
+  }
+}
+system "s" {
+  instance "a" { source = "box" }
+  instance "rig" { source = "rig" }
+  instance "u1" { source = "unit" }
+  instance "u2" { source = "unit" }
+  connection "ab" {
+    from = "a/p"
+    to = "rig/x/p"
+  }
+}
+"#;
+
+    #[test]
+    fn rename_and_delete_agree_on_a_connections_address() {
+        use crate::mutation::{ModelOp, RenameEffect, mutate_to_hcl};
+
+        for (scope_path, label, addresses) in [
+            ("s", "ab", &["s/ab"][..]),
+            // A definition's connection is also known under the definition's
+            // own name, which both report.
+            ("s/rig", "wire", &["rig/wire", "s/rig/wire"][..]),
+            ("s/u2", "inner", &["s/u1/inner", "s/u2/inner", "unit/inner"]),
+        ] {
+            let renamed = mutate_to_hcl(
+                "main.hcl",
+                SCOPES,
+                &ModelOp::RenameConnection {
+                    scope_path: scope_path.into(),
+                    label: label.into(),
+                    new_label: "renamed".into(),
+                },
+            )
+            .expect("rename applies");
+            let mut by_rename: Vec<String> = renamed
+                .renames
+                .into_iter()
+                .filter_map(|effect| match effect {
+                    RenameEffect::ConnectionPath { from, .. } => Some(from),
+                    _ => None,
+                })
+                .collect();
+            by_rename.sort();
+
+            let deleted = mutate_to_hcl(
+                "main.hcl",
+                SCOPES,
+                &ModelOp::DeleteConnectionByLabel {
+                    label: label.into(),
+                    scope_path: Some(scope_path.into()),
+                    remove_ports: false,
+                    ports: None,
+                },
+            )
+            .expect("delete applies");
+            let mut by_delete: Vec<String> =
+                removed_flow_targets_between(SCOPES, &deleted.hcl.expect("applied"))
+                    .into_iter()
+                    .filter_map(|target| match target {
+                        FlowTarget::Connection(path) => Some(path),
+                        _ => None,
+                    })
+                    .collect();
+            by_delete.sort();
+
+            assert_eq!(by_rename, addresses, "rename of `{label}`");
+            assert_eq!(by_delete, addresses, "delete of `{label}`");
+        }
+    }
+
     #[test]
     fn flow_targets_travel_as_tagged_json() {
         let target: FlowTarget =
