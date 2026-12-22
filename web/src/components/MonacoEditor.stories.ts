@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import * as monaco from "monaco-editor";
 import MonacoEditorHost from "./MonacoEditorHost.svelte";
 
@@ -201,5 +201,38 @@ export const MarkdownSyntax: Story = {
     } finally {
       clearInterval(repaint);
     }
+  },
+};
+
+/** Diagnostics that arrive before the text they are about underline it. */
+export const TextAfterMarkers: Story = {
+  tags: ["no-vrt"],
+  args: {
+    incoming: 'project {}\n\ncomponent "battery" {}\n',
+    markers: [
+      {
+        severity: monaco.MarkerSeverity.Warning,
+        message: "no ports",
+        startLineNumber: 3,
+        startColumn: 1,
+        endLineNumber: 3,
+        endColumn: 23,
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const textarea = await canvas.findByLabelText(EDITOR_CONTENT);
+    const editor = monaco.editor
+      .getEditors()
+      .find((one) => one.getDomNode()?.contains(textarea));
+    const underlined = () =>
+      editor
+        ?.getModel()
+        ?.getAllDecorations()
+        .filter(({ options }) => options.className?.startsWith("squiggly"))
+        .map(({ range }) => [range.startLineNumber, range.endColumn]);
+    await userEvent.click(canvas.getByRole("button", { name: "Load" }));
+    await waitFor(() => expect(underlined()).toEqual([[3, 23]]));
   },
 };
