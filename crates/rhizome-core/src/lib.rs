@@ -260,7 +260,7 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 ///    cannot hide the others or the model itself.
 /// 3. Each Flow file (`flows/*.hcl`) is parsed and checked against the model
 ///    and the saved views (see [`flow::validate`]), again without clearing the
-///    model. The Flows themselves are read through [`parse_flows`].
+///    model. The Flows themselves are read through [`parse_flow`].
 ///
 /// Returns a [`CompileResult`] with the optional model and all diagnostics.
 ///

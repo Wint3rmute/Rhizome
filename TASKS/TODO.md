@@ -16,40 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Flows review, part 3: missing tests
-
-From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
-section "Tests missing"), as it stands after the diagnostics and the
-id-from-filename PRs. Red/green: each test must fail without the fix it
-covers where there is one. At least one commit per point.
-
-1. **A view renamed or deleted outside the app is reported.** Renaming a view
-   file in the Code editor, by import or through MCP `create_file` /
-   `edit_file` leaves steps pointing at nothing; E025 must report it on the
-   next compile. Needs the server to compile Flow files first (today
-   `is_project_source` leaves `flows/` out of the database and storage
-   compiles); add that, check what it does to Flow writes (an error must not
-   make the editor's save fail), then test it end to end (core, MCP, e2e).
-2. **Rename and delete agree on a connection's address.** One test feeds
-   `connection_paths` (rename) and `connection_ref` (delete) the same model,
-   with connections in a system, a component and a reused definition, and
-   asserts the same `scope/label`. After part 1 point 1 it tests the one method.
-3. **Visibility rules match the player.** `flow_validate`'s W027 and the TS
-   projection resolver implement the same rules twice. Run both over the drone
-   example (every view and step) and a seeded projected, hidden and delegation
-   case, and assert the same shown/hidden answer for each highlight.
-4. **View label collisions.** Two files under `views/` labeled alike overwrite
-   each other in `viewLayoutsOf`, and `threadThenHref` builds the Modeling link
-   from the label, which is wrong for a nested view. Add tests that pin down
-   the current behaviour, then decide with the owner whether steps should name
-   a view by path (this is a design question, not part of the test work).
-5. **A Flow description cannot load remote content.** Flow descriptions use
-   the same Markdown renderer as comments; a `![](https://…)` must render no
-   remote request (see the threads review, point 3). A Vitest case on
-   `renderMarkdown` and an e2e check on the player.
-
----
-
 # Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a

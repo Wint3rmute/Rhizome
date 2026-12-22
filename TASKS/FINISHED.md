@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Flows review, part 3: missing tests
+
+- **Views gone from under a Flow:** the server's compiles now include `flows/`, so MCP `check_project` reports E023 to E026 and W025 to W027. Writes are still validated against the model and views alone, so a broken Flow refuses none. MCP's own file writes cannot rename or empty a view (E016). The Code editor did not recompile after deleting or renaming a file; it does now.
+- **Views are matched by label,** so renaming only the file of a view breaks no step (E016 reports the mismatch).
+- **Rename and delete** agree on a connection's address (test only).
+- **W027 and the player** agree on every view of the drone and on projected, hidden and delegation cases (test only).
+- **Shared view labels** are pinned down: the later file wins in both the compiler and the player, and a step's view is linked as a top-level file. Open: whether steps should name a view by path.
+- **Remote images** in Markdown are no longer loaded (the welcome banner excepted).
+
+---
+
 ## Task — Flows review, part 2: Rust and TypeScript idioms
 
 - **Generated types:** `tsify` derives `FlowDefinition`, `FlowStep` and `FlowHighlight` into the WASM package's `.d.ts` (core feature `typescript`). The hand-written copies and the fallbacks they forced are gone: 28 fewer lines of production TypeScript (test fixtures grew by 22, since they now spell out whole values).
