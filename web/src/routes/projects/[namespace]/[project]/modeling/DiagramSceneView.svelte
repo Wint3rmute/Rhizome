@@ -216,7 +216,7 @@
   bind:clientHeight={viewportHeight}
 >
   <svg
-    class="diagram-stage"
+    class="diagram-stage diagram-text"
     width="100%"
     height="100%"
     viewBox="{stage.camera.x} {stage.camera.y} {Math.max(viewportWidth, 1) /

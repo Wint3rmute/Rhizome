@@ -86,7 +86,7 @@
     /** Auto-layout is writing positions; node and resize cursors become `wait`. */
     busy?: boolean | undefined;
     onNodePointerDown?:
-      ((event: MouseEvent, index: number) => void) | undefined;
+      ((event: PointerEvent, index: number) => void) | undefined;
     onNodeClick?: ((index: number) => void) | undefined;
     onNodeDblClick?: ((event: MouseEvent, index: number) => void) | undefined;
     onNodeContextMenu?:
@@ -95,7 +95,7 @@
       ((index: number | null, event?: MouseEvent) => void) | undefined;
     onPortPointerDown?:
       | ((
-          event: MouseEvent,
+          event: PointerEvent,
           index: number,
           portLabel: string | null,
           worldPoint: { x: number; y: number },
@@ -104,10 +104,10 @@
     /** Perimeter-slider drag of a port dot (plain left-drag). Alt/Shift+drag
      * on a port still starts a connection via `onPortPointerDown`. */
     onPortDragStart?:
-      | ((event: MouseEvent, index: number, portLabel: string) => void)
+      | ((event: PointerEvent, index: number, portLabel: string) => void)
       | undefined;
     onResizePointerDown?:
-      | ((event: MouseEvent, index: number, handle: ResizeHandle) => void)
+      | ((event: PointerEvent, index: number, handle: ResizeHandle) => void)
       | undefined;
     onEdgeClick?:
       | ((
@@ -118,12 +118,12 @@
     onEdgeContextMenu?:
       ((event: MouseEvent, label: string) => void) | undefined;
     onNotePointerDown?:
-      ((event: MouseEvent, index: number) => void) | undefined;
+      ((event: PointerEvent, index: number) => void) | undefined;
     onNoteDblClick?: ((event: MouseEvent, index: number) => void) | undefined;
     onNoteContextMenu?:
       ((event: MouseEvent, index: number) => void) | undefined;
     onNoteResizePointerDown?:
-      | ((event: MouseEvent, index: number, handle: ResizeHandle) => void)
+      | ((event: PointerEvent, index: number, handle: ResizeHandle) => void)
       | undefined;
     /** Ignore hits while a transition is moving nodes out from under the cursor. */
     frozen?: boolean | undefined;
@@ -285,7 +285,7 @@
         ? "wait"
         : "grab"
       : undefined}
-    onmousedown={onNodePointerDown
+    onpointerdown={onNodePointerDown
       ? (event) => onNodePointerDown?.(event, node.index)
       : undefined}
     ondblclick={onNodeDblClick
@@ -363,7 +363,7 @@
           height={handle.height}
           fill="transparent"
           style="cursor: {busy ? 'wait' : handle.cursor}"
-          onmousedown={onResizePointerDown
+          onpointerdown={onResizePointerDown
             ? (event) => onResizePointerDown?.(event, node.index, handle.handle)
             : undefined}
         />
@@ -388,7 +388,7 @@
               r="8"
               fill="transparent"
               class="cursor-crosshair"
-              onmousedown={onPortPointerDown
+              onpointerdown={onPortPointerDown
                 ? (event) =>
                     onPortPointerDown?.(
                       event,
@@ -626,7 +626,7 @@
             onmouseleave={() => {
               if (hoveredPortKey === portKey) hoveredPortKey = null;
             }}
-            onmousedown={(event) => {
+            onpointerdown={(event) => {
               // Plain left-drag moves the port along the outline;
               // Alt/Shift+drag starts a connection from the existing port.
               if (event.button !== 0) return;
@@ -668,7 +668,7 @@
       ? "none"
       : undefined}
     class:cursor-grab={notesInteractive}
-    onmousedown={onNotePointerDown
+    onpointerdown={onNotePointerDown
       ? (event) => onNotePointerDown?.(event, note.index)
       : undefined}
     oncontextmenu={onNoteContextMenu
@@ -706,7 +706,7 @@
         fill="var(--accent)"
         fill-opacity="0.9"
         style="cursor: nesw-resize"
-        onmousedown={onNoteResizePointerDown
+        onpointerdown={onNoteResizePointerDown
           ? (event) => onNoteResizePointerDown?.(event, note.index, "top-right")
           : undefined}
       />

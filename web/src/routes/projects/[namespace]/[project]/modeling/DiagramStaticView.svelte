@@ -68,6 +68,7 @@
 </script>
 
 <svg
+  class="diagram-text"
   version="1.1"
   width="100%"
   height="100%"

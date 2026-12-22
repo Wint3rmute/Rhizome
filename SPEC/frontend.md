@@ -131,6 +131,20 @@ impl CompileResultJS {
    overlay panel.
 7. "Export SVG" serialises the current SVG DOM to a downloadable file.
 
+## Touch input
+
+The Modeling canvas and the embedded diagram view work with fingers
+(`touchGestures.ts`); the browser does not scroll or zoom the page under them.
+
+- Two fingers pan and pinch-zoom the diagram.
+- One finger pans, also when it starts on a component, note or port that is not
+  selected. A tap selects it (a tap on empty canvas clears the selection).
+- A selected component or note drags with one finger, and its resize and
+  connect handles work the same way. A wobble of a few pixels is still a tap.
+- There is no touch marquee selection.
+
+Diagram text cannot be selected, by finger or mouse.
+
 ## Drawing a connection
 
 Dragging an arrow from one component to another opens the **New connection**
