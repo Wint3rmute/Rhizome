@@ -1799,11 +1799,12 @@ static PROJECT_WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// Then, under `PROJECT_WRITE_LOCK` + `FILE_WRITE_LOCK` (+ `MODEL_WRITE_LOCK`
 /// when the payload touches model HCL), the on-disk version is compared
 /// against `base_version` (a mismatch is refused with
-/// [`WriteProjectError::StaleVersion` carrying the current version; `None`
-/// skips the check), the payload is validated, and the directory is brought
-/// to exactly the described state through `write_atomic` — entries absent
-/// from the payload are deleted. A successful write resets the lock's idle
-/// timer and the new version is returned for chaining.
+/// [`WriteProjectError::StaleVersion`] carrying the current version; `None`
+/// skips the check, and [`NO_PROJECT_VERSION`] demands that nothing is
+/// there), the payload is validated, and the directory is brought to exactly
+/// the described state through `write_atomic` — entries absent from the
+/// payload are deleted. A successful write resets the lock's idle timer and
+/// the new version is returned for chaining.
 ///
 /// The extra file/model locks serialize with the generic MCP file tools
 /// (`create_file`/`edit_file`) and the model writer
@@ -1841,9 +1842,10 @@ pub fn write_project(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root = data_dir.join(project_id);
-    // A save that creates the project never replaces one.
+    // A save that creates the project never replaces anything, listed as a
+    // project or not.
     let creates = base_version == Some(NO_PROJECT_VERSION);
-    if creates && resolve_project(data_dir, project_id).is_ok() {
+    if creates && is_taken(&root)? {
         return Err(WriteProjectError::StaleVersion {
             current: hash_dir_version(data_dir, project_id)?,
         });
@@ -1882,6 +1884,12 @@ pub fn write_project(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     });
 
+    if creates {
+        create_project_dir(data_dir, project_id, files)?;
+        let _ = locks.note_edit(project_id, holder);
+        return hash_dir_version(data_dir, project_id);
+    }
+
     match fs::symlink_metadata(&root) {
         Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
         Ok(_) => {
@@ -1902,15 +1910,64 @@ pub fn write_project(
 
     let plan = plan_project_files(&root, files)?;
 
-    apply_plan(&root, &plan).map_err(|err| match err {
-        SaveVfsError::Malformed(message) => WriteProjectError::Malformed(message),
-        SaveVfsError::Io(err) => WriteProjectError::Io(err),
-    })?;
+    apply_plan(&root, &plan).map_err(apply_error)?;
 
     // The tree changed: the idle timer restarts. (Always held here — the
     // acquire above succeeded.)
     let _ = locks.note_edit(project_id, holder);
     hash_dir_version(data_dir, project_id)
+}
+
+/// Why a plan could not be written, as an error of a project's save.
+fn apply_error(err: SaveVfsError) -> WriteProjectError {
+    match err {
+        SaveVfsError::Malformed(message) => WriteProjectError::Malformed(message),
+        SaveVfsError::Io(err) => WriteProjectError::Io(err),
+    }
+}
+
+/// Whether anything at all is at `path`, a dangling symlink included.
+fn is_taken(path: &Path) -> Result<bool, std::io::Error> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
+/// Makes the directory of a new project hold `files`, all of them or none.
+///
+/// The tree is put together in a hidden directory, which no listing shows,
+/// and renamed into place. The rename fails on anything with content that
+/// turned up at the address meanwhile, and a creation that breaks off leaves
+/// the address free.
+fn create_project_dir(
+    data_dir: &Path,
+    project_id: &str,
+    files: &[ProjectFileJson],
+) -> Result<(), WriteProjectError> {
+    let root = data_dir.join(project_id);
+    let staged = data_dir.join(format!(".{project_id}.new{TEMP_SUFFIX}"));
+    let plan = plan_project_files(&root, files)?;
+    // Left by a server that was stopped halfway.
+    if is_taken(&staged)? {
+        fs::remove_dir_all(&staged)?;
+    }
+    let created = apply_plan(&staged, &plan)
+        .map_err(apply_error)
+        .and_then(|()| {
+            if is_taken(&root)? {
+                return Err(WriteProjectError::StaleVersion {
+                    current: hash_dir_version(data_dir, project_id)?,
+                });
+            }
+            fs::rename(&staged, &root).map_err(WriteProjectError::Io)
+        });
+    if created.is_err() {
+        // The first error is the one worth reporting.
+        let _ = fs::remove_dir_all(&staged);
+    }
+    created
 }
 
 /// Why a project was not created. Every variant leaves the data dir without
@@ -1950,9 +2007,8 @@ pub enum CreateProjectError {
 /// empty-project layout ([`rhizome_core::empty_project`]) — the same files the
 /// web editor writes for "new project".
 ///
-/// Refuses an id that is already taken instead of overwriting it. The
-/// directory is claimed with a non-recursive `create_dir`, so two concurrent
-/// creations of one id cannot both succeed.
+/// Refuses an id that is already taken instead of overwriting it, as any
+/// [`write_project`] based on [`NO_PROJECT_VERSION`] does.
 ///
 /// Returns the new project's content-hash version.
 ///
@@ -1975,16 +2031,6 @@ pub fn create_project(
     if !is_address(project_id) {
         return Err(CreateProjectError::InvalidId(project_id.to_owned()));
     }
-    fs::create_dir_all(data_dir)?;
-    let root = data_dir.join(project_id);
-    match fs::create_dir(&root) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(CreateProjectError::Exists(project_id.to_owned()));
-        }
-        Err(err) => return Err(CreateProjectError::Io(err)),
-    }
-
     let mut files = vec![ProjectFileJson {
         path: EMPTY_PROJECT_MAIN_FILE.to_owned(),
         content: Some(EMPTY_PROJECT_HCL.to_owned()),
@@ -1994,25 +2040,19 @@ pub fn create_project(
         content: None,
     }));
 
-    write_project(data_dir, locks, project_id, holder, None, &files).map_err(|err| {
-        // Do not leave an empty shell behind: it would block a retry as
-        // `Exists`. Only an empty directory is removed, never a partial one.
-        let _ = fs::remove_dir(&root);
-        match err {
-            WriteProjectError::Locked { project, holder } => {
-                CreateProjectError::Locked { project, holder }
-            }
-            WriteProjectError::Io(err) => CreateProjectError::Io(err),
-            WriteProjectError::Forbidden(message) => CreateProjectError::Forbidden(message),
-            WriteProjectError::Unknown(message)
-            | WriteProjectError::Malformed(message)
-            | WriteProjectError::Trashed(message) => {
-                CreateProjectError::Io(std::io::Error::other(message))
-            }
-            WriteProjectError::StaleVersion { current } => CreateProjectError::Io(
-                std::io::Error::other(format!("unexpected version mismatch ({current})")),
-            ),
+    let version = Some(NO_PROJECT_VERSION);
+    write_project(data_dir, locks, project_id, holder, version, &files).map_err(|err| match err {
+        WriteProjectError::Locked { project, holder } => {
+            CreateProjectError::Locked { project, holder }
         }
+        WriteProjectError::Io(err) => CreateProjectError::Io(err),
+        WriteProjectError::Forbidden(message) => CreateProjectError::Forbidden(message),
+        WriteProjectError::Unknown(message)
+        | WriteProjectError::Malformed(message)
+        | WriteProjectError::Trashed(message) => {
+            CreateProjectError::Io(std::io::Error::other(message))
+        }
+        WriteProjectError::StaleVersion { .. } => CreateProjectError::Exists(project_id.to_owned()),
     })
 }
 
@@ -3953,6 +3993,99 @@ mod tests {
             before,
             "a refused write must leave the file untouched"
         );
+    }
+
+    #[test]
+    fn write_project_never_creates_over_an_existing_directory() {
+        // Neither directory is a listed project: notes somebody keeps next to
+        // their projects, and a project whose creation broke off.
+        for kept in ["notes.md", "docs/guide.md"] {
+            let dir = tempfile::tempdir().unwrap();
+            let kept = dir.path().join("drone").join(kept);
+            write_file(&kept, "# keep me\n");
+            let locks = crate::locks::LockManager::new();
+
+            let refused = write_project(
+                dir.path(),
+                &locks,
+                "drone",
+                &who("alice"),
+                Some(NO_PROJECT_VERSION),
+                &[project_file("main.hcl", Some("system \"drone\" {}\n"))],
+            );
+
+            assert!(
+                matches!(refused, Err(WriteProjectError::StaleVersion { .. })),
+                "{refused:?}"
+            );
+            assert_eq!(fs::read_to_string(&kept).unwrap(), "# keep me\n");
+            assert!(!dir.path().join("drone/main.hcl").exists());
+        }
+    }
+
+    #[test]
+    fn write_project_never_creates_over_an_empty_directory_or_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("empty")).unwrap();
+        write_file(&dir.path().join("file"), "mine\n");
+        let locks = crate::locks::LockManager::new();
+        for slug in ["empty", "file"] {
+            let refused = write_project(
+                dir.path(),
+                &locks,
+                slug,
+                &who("alice"),
+                Some(NO_PROJECT_VERSION),
+                &[project_file("main.hcl", Some("system \"drone\" {}\n"))],
+            );
+            assert!(
+                matches!(refused, Err(WriteProjectError::StaleVersion { .. })),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(fs::read_dir(dir.path().join("empty")).unwrap().count(), 0);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("file")).unwrap(),
+            "mine\n"
+        );
+    }
+
+    #[test]
+    fn a_creation_that_fails_halfway_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let locks = crate::locks::LockManager::new();
+        // Too long for a file name, so writing it fails after the others.
+        let too_long = format!("views/{}.hcl", "x".repeat(300));
+        let files = |last: &str| {
+            [
+                project_file("main.hcl", Some("system \"drone\" {}\n")),
+                project_file("views", None),
+                project_file(last, Some("view \"main\" {}\n")),
+            ]
+        };
+        let create = |last: &str| {
+            write_project(
+                dir.path(),
+                &locks,
+                "drone",
+                &who("alice"),
+                Some(NO_PROJECT_VERSION),
+                &files(last),
+            )
+        };
+
+        let failed = create(&too_long);
+
+        assert!(
+            matches!(failed, Err(WriteProjectError::Io(_))),
+            "{failed:?}"
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        // Nothing is in the way of another attempt.
+        let version = create("views/main.hcl").unwrap();
+        assert_eq!(version, project_version(dir.path(), "drone").unwrap());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
