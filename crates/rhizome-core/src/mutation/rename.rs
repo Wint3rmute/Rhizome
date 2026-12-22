@@ -784,7 +784,7 @@ impl Snapshot {
         let model = resolve::resolve_lenient(raw.clone());
         let placed_in = systems_of_connections(&model);
         let keys = model.component_keys();
-        let connection_paths = connection_paths(&model, &keys);
+        let connection_paths = model.connection_addresses();
         Self {
             systems: model.systems.iter().map(|s| s.label.clone()).collect(),
             keys,
@@ -931,33 +931,6 @@ impl Snapshot {
 
 /// For each connection, the index of the system its copy is placed in, or
 /// `None` for copies inside a definition no system places.
-/// `<scope>/<label>` per connection of `model` (empty when no system or
-/// component declares it), where `keys` are the model's component keys.
-fn connection_paths(model: &Model, keys: &[String]) -> Vec<String> {
-    let mut paths = vec![String::new(); model.connections.len()];
-    let scoped = model
-        .systems
-        .iter()
-        .map(|s| (s.label.as_str(), &s.connections))
-        .chain(
-            model
-                .components
-                .iter()
-                .zip(keys)
-                .map(|(c, key)| (key.as_str(), &c.connections)),
-        );
-    for (scope, ids) in scoped {
-        for id in ids {
-            if let (Some(slot), Some(connection)) =
-                (paths.get_mut(id.0), model.connections.get(id.0))
-            {
-                *slot = format!("{scope}/{}", connection.label);
-            }
-        }
-    }
-    paths
-}
-
 fn systems_of_connections(model: &Model) -> Vec<Option<usize>> {
     let mut placed = vec![None; model.connections.len()];
     for (index, system) in model.systems.iter().enumerate() {

@@ -206,6 +206,35 @@ impl Model {
         Some(self.component_key(ComponentId(owner), &mut HashMap::new()))
     }
 
+    /// Every connection's address as Flow steps write it, `<scope>/<label>`
+    /// (see [`ConnectionRef`]), index-aligned with [`Model::connections`].
+    /// Empty when no system or component declares the connection.
+    #[must_use]
+    pub fn connection_addresses(&self) -> Vec<String> {
+        let keys = self.component_keys();
+        let mut addresses = vec![String::new(); self.connections.len()];
+        let scopes = self
+            .systems
+            .iter()
+            .map(|s| (s.label.as_str(), &s.connections))
+            .chain(
+                self.components
+                    .iter()
+                    .zip(&keys)
+                    .map(|(c, key)| (key.as_str(), &c.connections)),
+            );
+        for (scope, ids) in scopes {
+            for id in ids {
+                if let (Some(slot), Some(connection)) =
+                    (addresses.get_mut(id.0), self.connections.get(id.0))
+                {
+                    *slot = format!("{scope}/{}", connection.label);
+                }
+            }
+        }
+        addresses
+    }
+
     /// The [`ConnectionRef`] that addresses connection `id`.
     #[must_use]
     pub fn connection_ref(&self, id: ConnectionId) -> Option<ConnectionRef> {

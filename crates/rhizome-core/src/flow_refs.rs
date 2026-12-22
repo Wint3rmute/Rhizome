@@ -19,7 +19,7 @@ use hcl::edit::expr::Expression;
 use hcl::edit::structure::{Block, Body};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ConnectionId, Model};
+use crate::model::Model;
 use crate::parse_flow;
 
 /// Which kind of name a Flow step holds.
@@ -238,14 +238,8 @@ pub fn flow_steps_using(
 /// nothing.
 #[must_use]
 pub fn removed_flow_targets(before: &Model, after: &Model) -> Vec<FlowTarget> {
-    let connection_refs = |model: &Model| -> Vec<String> {
-        (0..model.connections.len())
-            .filter_map(|i| model.connection_ref(ConnectionId(i)))
-            .map(|r| format!("{}/{}", r.scope_path, r.label))
-            .collect()
-    };
     let kept_keys = after.component_keys();
-    let kept_connections = connection_refs(after);
+    let kept_connections = after.connection_addresses();
     let mut targets: Vec<FlowTarget> = before
         .component_keys()
         .into_iter()
@@ -253,9 +247,10 @@ pub fn removed_flow_targets(before: &Model, after: &Model) -> Vec<FlowTarget> {
         .map(FlowTarget::Component)
         .collect();
     targets.extend(
-        connection_refs(before)
+        before
+            .connection_addresses()
             .into_iter()
-            .filter(|path| !kept_connections.contains(path))
+            .filter(|path| !path.is_empty() && !kept_connections.contains(path))
             .map(FlowTarget::Connection),
     );
     targets
