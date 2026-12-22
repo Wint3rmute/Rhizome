@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 21: a change heard of while offline
+
+When this tab had unsaved edits and heard of someone else's change, but the server did not answer the read that would bring it in, the tab went on from its own copy and counted the change as read. It showed up only after another change.
+
+- **Store:** still answers from its own copy, so the unsaved edits stay visible, and says that it is `outdated`.
+- **Model:** treats such a read as one that failed: it shows the edits and tries again, further and further apart, until the server answers.
+- **Tests:** an unsaved edit, someone else's new Flow, no answer, then the network back with no further notification.
+
+---
+
 ## Task — Live sync audit 20: a version names its project
 
 In database mode a project's version was only its newest revision's number. When a project was renamed, or deleted for good, and another one was made at its address, a tab left open on the old one could save into the new one, as soon as both had as many revisions.

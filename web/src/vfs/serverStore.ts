@@ -454,6 +454,9 @@ export class ServerProjectStore implements ProjectStore {
   // Snapshots invalidate() dropped that hold edits the server may not have:
   // the next load merges them with what it reads.
   private readonly unresolved = new Map<string, LoadedProject>();
+  // Projects read from this tab's own copy, since the server did not answer
+  // what it has besides the unsaved edits in there.
+  private readonly outdatedReads = new Set<string>();
   // What the last dropped snapshot showed, to tell what the next one changes.
   private readonly dropped = new Map<string, FileEntry[]>();
   // A mutation may have been composed before a snapshot took in someone
@@ -640,6 +643,7 @@ export class ServerProjectStore implements ProjectStore {
     let pending = this.pendingLoads.get(projectId);
     const local = this.unresolved.has(projectId);
     if (pending === undefined) {
+      this.outdatedReads.delete(projectId);
       const patch = this.patchable.get(projectId);
       this.patchable.delete(projectId);
       const unresolved = this.pins.has(projectId)
@@ -746,6 +750,7 @@ export class ServerProjectStore implements ProjectStore {
         : null;
     }
     this.unsaved.delete(projectId);
+    this.outdatedReads.delete(projectId);
     const merged = mergeFiles(
       local.stored,
       filesOf(projectId, local.data),
@@ -812,8 +817,9 @@ export class ServerProjectStore implements ProjectStore {
     try {
       loaded = (await this.reconcile(projectId, local))?.loaded ?? null;
     } catch (error) {
-      // Still no answer: go on from what is here.
+      // Still no answer: go on from what is here, for now (see `outdated`).
       if (!isUncertain(error)) throw error;
+      this.outdatedReads.add(projectId);
     }
     if (this.unresolved.get(projectId) === local)
       this.unresolved.delete(projectId);
@@ -982,6 +988,7 @@ export class ServerProjectStore implements ProjectStore {
     ]) {
       kept.delete(projectId);
     }
+    this.outdatedReads.delete(projectId);
     this.list?.delete(projectId);
     if (this.unsavedEdits.has(projectId)) this.noteEdits(projectId, "saved");
   }
@@ -1011,6 +1018,10 @@ export class ServerProjectStore implements ProjectStore {
 
   version(projectId: string): string | null {
     return this.loaded.get(projectId)?.version ?? null;
+  }
+
+  outdated(projectId: string): boolean {
+    return this.outdatedReads.has(projectId);
   }
 
   invalidate(): void {

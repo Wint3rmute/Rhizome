@@ -263,8 +263,8 @@ export class ProjectModel {
 
   /**
    * Re-reads the persisted sources (after a mutation); drafts are kept.
-   * Answers whether it could: when not, the sources stay as they are and are
-   * read again later (`catchUp`).
+   * Answers whether it could: when not, the sources stay as they are, or as
+   * this tab's unsaved edits made them, and are read again later (`catchUp`).
    */
   async reload(): Promise<boolean> {
     const id = this.projectId;
@@ -286,8 +286,9 @@ export class ProjectModel {
     }
     this.shown = read;
     this.persisted = loaded;
-    this.stale = false;
-    return true;
+    // This tab's unsaved edits are shown, but not what changed elsewhere.
+    this.stale = this.store.outdated?.(id) ?? false;
+    return !this.stale;
   }
 
   /** Overlays an in-editor buffer over the persisted source with that name. */

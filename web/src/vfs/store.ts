@@ -118,6 +118,10 @@ export interface ProjectStore {
   /** The server's version of `projectId` that reads answer from, or null
    * when none is known. Only server stores have versions. */
   version?(projectId: string): string | null;
+  /** Whether reads of `projectId` answer from this tab's own copy, which has
+   * edits not saved yet, because the server could not be asked what else
+   * changed. `invalidate` and read again to have it asked again. */
+  outdated?(projectId: string): boolean;
   /**
    * Pins `projectId`'s reads to a past state (`revision=12` or
    * `baseline=pdr`, see ../history/history.ts), or back to the newest with

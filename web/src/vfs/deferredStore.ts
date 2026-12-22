@@ -120,6 +120,10 @@ export class DeferredProjectStore implements ProjectStore {
     return this.target?.version?.(projectId) ?? null;
   }
 
+  outdated(projectId: string): boolean {
+    return this.target?.outdated?.(projectId) ?? false;
+  }
+
   /** Nothing is cached before the store exists, so there is nothing to drop. */
   invalidate(): void {
     this.target?.invalidate();
