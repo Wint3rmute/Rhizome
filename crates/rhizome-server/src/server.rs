@@ -10,6 +10,7 @@
 //! namespace is a user's or a group's handle, and the store checks the
 //! caller's role on every project it touches ([`crate::access`]).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -741,25 +742,35 @@ async fn in_trash(state: &AppState, address: &ProjectAddress, viewer: Option<&Ac
     }
 }
 
-/// The query of `GET …/files` naming some files only.
-#[derive(Debug, Default, serde::Deserialize)]
-struct FilesQuery {
-    /// The paths to answer, one per line; the whole tree when absent.
-    paths: Option<String>,
+/// The paths a `GET …/files` query asks for, one `path=` each, or `None` for
+/// the whole tree. A path that is not spelled the way the tree spells it would
+/// never match and read as missing, so it is refused.
+fn wanted_paths(query: Vec<(String, String)>) -> Result<Option<BTreeSet<String>>, String> {
+    let mut wanted = BTreeSet::new();
+    for (key, path) in query {
+        if key != "path" {
+            continue;
+        }
+        if path.is_empty() || storage::normalize_relative(&path).as_ref() != Ok(&path) {
+            return Err(format!("`{path}` is not the path of a project file"));
+        }
+        wanted.insert(path);
+    }
+    Ok((!wanted.is_empty()).then_some(wanted))
 }
 
 /// Handles `GET /api/projects/{namespace}/{slug}/files`: the project's whole
 /// tree with contents, in the shape `PUT` takes back (`path`, plus `content`
-/// for files), and the version a save names as its base. `?paths=` (one
-/// path per line) answers only those entries of the head, leaving out the
-/// ones that do not exist: what a tab that knows which files a save changed
-/// fetches. A renamed or moved project answers 308 to its new address.
+/// for files), and the version a save names as its base. `?path=` (once
+/// per path) answers only those entries of the head, and lists the ones that
+/// do not exist as `missing`: what a tab that knows which files a save
+/// changed fetches. A renamed or moved project answers 308 to its new address.
 async fn read_project_files(
     State(state): State<AppState>,
     Path(path): Path<(String, String)>,
     caller: Option<Extension<Caller>>,
     Query(query): Query<history_api::StateQuery>,
-    Query(only): Query<FilesQuery>,
+    Query(only): Query<Vec<(String, String)>>,
 ) -> Response {
     let address = address_of(path);
     let viewer = caller.and_then(|Extension(caller)| caller.actor());
@@ -770,15 +781,19 @@ async fn read_project_files(
     if at != At::Head {
         return history_api::past_files(&state, &address, viewer.as_ref(), &at).await;
     }
+    let wanted = match wanted_paths(only) {
+        Ok(wanted) => wanted,
+        Err(message) => return message_response(StatusCode::BAD_REQUEST, message),
+    };
     match state.store.read_project(&address, viewer.as_ref()).await {
         Ok(mut snapshot) => {
-            if let Some(paths) = only.paths {
-                let wanted: std::collections::HashSet<&str> = paths.lines().collect();
-                snapshot
-                    .files
-                    .retain(|file| wanted.contains(file.path.as_str()));
-            }
-            Json(snapshot_json(&snapshot)).into_response()
+            let Some(mut wanted) = wanted else {
+                return Json(snapshot_json(&snapshot)).into_response();
+            };
+            snapshot.files.retain(|file| wanted.remove(&file.path));
+            let mut body = snapshot_json(&snapshot);
+            body.insert("missing".to_owned(), json!(wanted));
+            Json(body).into_response()
         }
         Err(err) => unreadable_response(&state, &address, viewer.as_ref(), "/files", &err).await,
     }
@@ -3870,7 +3885,7 @@ mod tests {
         let response = alice
             .send(
                 "GET",
-                "/api/projects/local/drone/files?paths=views%2Fa.hcl%0Aviews%2Fb.hcl",
+                "/api/projects/local/drone/files?path=views%2Fa.hcl&path=views%2Fb.hcl",
                 None,
             )
             .await;
@@ -3888,10 +3903,24 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("views/a.hcl", "a2\n")]
         );
+        assert_eq!(body["missing"], json!(["views/b.hcl"]));
         assert_eq!(
             body["version"],
             json!(storage::project_version(tmp.path(), "drone").unwrap())
         );
+
+        // Paths that could not match what the tree holds are refused, not
+        // reported as missing.
+        for query in ["./views/a.hcl", "views//a.hcl", "", "main.hcl&path=../x"] {
+            let response = alice
+                .send(
+                    "GET",
+                    &format!("/api/projects/local/drone/files?path={query}"),
+                    None,
+                )
+                .await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        }
 
         // A stale base is refused as with PUT.
         let payload = json!({ "base_revision": base, "changes": { "views/a.hcl": "x\n" } });
@@ -4042,6 +4071,42 @@ mod tests {
                 .await;
             assert_eq!(old.status(), StatusCode::OK, "{namespace}");
         }
+    }
+
+    #[tokio::test]
+    async fn partial_saves_and_reads_carry_files_of_any_name() {
+        let tmp = data_dir_with_drone();
+        let app = app_at(&tmp);
+        let mut alice = Tab::new(&app, "alice");
+        for path in ["__proto__", "two\nlines.md", "q\"uo,te [é] #&%.md"] {
+            for content in [Some("one"), Some("two"), None] {
+                let response = alice
+                    .send(
+                        "PATCH",
+                        "/api/projects/local/drone/files",
+                        Some(&json!({ "changes": { path: content } })),
+                    )
+                    .await;
+                assert_eq!(response.status(), StatusCode::OK, "{path}");
+                let query: String = url::form_urlencoded::byte_serialize(path.as_bytes()).collect();
+                let uri = format!("/api/projects/local/drone/files?path={query}");
+                let body = body_json(alice.send("GET", &uri, None).await).await;
+                let read = (&body["files"][0]["path"], &body["files"][0]["content"]);
+                if content.is_some() {
+                    assert_eq!(read, (&json!(path), &json!(content)));
+                    assert_eq!(body["missing"], json!([]));
+                } else {
+                    assert_eq!(body["files"], json!([]));
+                    assert_eq!(body["missing"], json!([path]));
+                }
+            }
+        }
+        // One file under two spellings: which content counts is unclear.
+        let payload = json!({ "changes": { "a.md": "1", "./a.md": "2" } });
+        let response = alice
+            .send("PATCH", "/api/projects/local/drone/files", Some(&payload))
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
