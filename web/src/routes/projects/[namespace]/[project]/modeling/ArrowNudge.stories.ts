@@ -174,6 +174,10 @@ export const MultiSelectionMovesRigidly: Story = {
   },
 };
 
+// The note on the canvas: the inspector's editor shows the same text, once it
+// has loaded.
+const NOTE = ["New note", { selector: "tspan" }] as const;
+
 export const SelectedNote: Story = {
   play: async ({ canvasElement }) => {
     const scoped = within(canvasElement);
@@ -186,7 +190,7 @@ export const SelectedNote: Story = {
     );
     await userEvent.keyboard("n");
 
-    const note = await scoped.findByText("New note");
+    const note = await scoped.findByText(...NOTE);
     // `N` focuses the note's editor; click the note so the canvas (not a text
     // field) has focus, the way a mouse user would before nudging. The note's
     // text is `pointer-events: none` — its hit box (the transparent rect) is
@@ -197,7 +201,7 @@ export const SelectedNote: Story = {
     // Re-queried every time: the canvas keys its notes by position, so moving
     // one swaps in a brand new <text> and a captured reference would go stale.
     const anchor = () => {
-      const text = scoped.getByText("New note").closest("text");
+      const text = scoped.getByText(...NOTE).closest("text");
       return Number(text?.getAttribute("x") ?? Number.NaN);
     };
 

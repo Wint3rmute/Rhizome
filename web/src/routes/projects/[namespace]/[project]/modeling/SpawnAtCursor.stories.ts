@@ -50,6 +50,10 @@ system "demo" {
 }
 `;
 
+// The note on the canvas: the inspector's editor shows the same text, once it
+// has loaded.
+const NOTE = ["New note", { selector: "tspan" }] as const;
+
 // Recreate from scratch every run: the page seeds a diagram file on load, so
 // an existing project can't be trusted to still match the fixture.
 async function ensureProject(): Promise<Project> {
@@ -109,7 +113,7 @@ export const AnnotationUnderPointer: Story = {
     await userEvent.pointer([{ target: canvas, coords: pointer }]);
     await userEvent.keyboard("n");
 
-    const note = await scoped.findByText("New note");
+    const note = await scoped.findByText(...NOTE);
     await expectNoteAt(
       note,
       canvas,
@@ -147,7 +151,7 @@ export const AnnotationFallsBackToCenter: Story = {
     ]);
     await userEvent.keyboard("n");
 
-    const note = await scoped.findByText("New note");
+    const note = await scoped.findByText(...NOTE);
     const [viewX, viewY, viewWidth, viewHeight] = viewBoxOf(canvas);
     await expectNoteAt(note, canvas, {
       x: viewX + viewWidth / 2,
