@@ -4,7 +4,7 @@
   // your threads and new roles land here; a click opens what it is about and
   // marks it read. The live socket tells it when the unread count moves,
   // and it reads the inbox again then.
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -17,6 +17,7 @@
     ThreadsClient,
     type InboxNotification,
   } from "../../threads/threads";
+  import { Inbox } from "../../threads/inbox.svelte";
   import { projectLock } from "../../collab/projectLock.svelte";
 
   interface Props {
@@ -31,37 +32,13 @@
   const bellIcon = builtin("bell");
   const unreadIcon = builtin("bell-dot");
 
-  let notifications = $state<InboxNotification[]>([]);
-  let unread = $state(0);
-  let next = $state<number | null>(null);
-  let loaded = $state(false);
-
-  async function load(): Promise<void> {
-    try {
-      const inbox = await client.inbox({ limit: 20 });
-      notifications = inbox.notifications;
-      unread = inbox.unread;
-      next = inbox.next;
-    } catch {
-      // The bell stays as it was; the next live update tries again.
-    } finally {
-      loaded = true;
-    }
-  }
-
-  async function more(): Promise<void> {
-    if (next === null) return;
-    try {
-      const inbox = await client.inbox({ before: next, limit: 20 });
-      notifications = [...notifications, ...inbox.notifications];
-      next = inbox.next;
-    } catch {
-      // Keep what is shown.
-    }
-  }
+  const inbox = untrack(() => new Inbox(client));
+  let notifications = $derived(inbox.notifications);
+  let unread = $derived(inbox.unread);
+  onDestroy(() => inbox.dispose());
 
   $effect(() => {
-    void load();
+    untrack(() => void inbox.load());
   });
 
   // The bell keeps the socket open, also away from any project.
@@ -74,14 +51,8 @@
   $effect(() => {
     if (!live) return;
     const told = projectLock.unread;
-    if (told === null || untrack(() => loaded && told === unread)) return;
-    void load();
+    untrack(() => inbox.follow(told));
   });
-
-  async function markAll(): Promise<void> {
-    unread = await client.markRead();
-    notifications = notifications.map((n) => ({ ...n, read: true }));
-  }
 
   function hrefOf(notification: InboxNotification): ResolvedPathname | null {
     const target = notificationTarget(notification);
@@ -101,11 +72,7 @@
   }
 
   async function openOne(notification: InboxNotification): Promise<void> {
-    if (!notification.read) {
-      notification.read = true;
-      notifications = [...notifications];
-      unread = await client.markRead([notification.id]).catch(() => unread);
-    }
+    if (!notification.read) await inbox.markRead([notification.id]);
     const href = hrefOf(notification);
     if (href !== null) {
       (document.activeElement as HTMLElement | null)?.blur();
@@ -127,7 +94,7 @@
       ? `Notifications, ${String(unread)} unread`
       : "Notifications"}
     title="Notifications"
-    onfocus={() => void load()}
+    onfocus={() => void inbox.load()}
   >
     <Icon icon={unread > 0 ? unreadIcon : bellIcon} class="h-4 w-4" />
     {#if unread > 0}
@@ -149,13 +116,18 @@
     >
       <span class="text-sm font-semibold">Notifications</span>
       {#if unread > 0}
-        <button class="btn btn-ghost btn-xs" onclick={() => void markAll()}>
+        <button
+          class="btn btn-ghost btn-xs"
+          onclick={() => void inbox.markRead()}
+        >
           Mark all read
         </button>
       {/if}
     </div>
-    {#if !loaded}
-      <p class="px-3 py-4 text-sm text-base-content/60">Loading…</p>
+    {#if !inbox.loaded}
+      <p class="px-3 py-4 text-sm text-base-content/60">
+        {inbox.failed ? "Notifications could not be loaded." : "Loading…"}
+      </p>
     {:else if notifications.length === 0}
       <p
         class="px-3 py-4 text-sm text-base-content/60"
@@ -197,9 +169,9 @@
             </button>
           </li>
         {/each}
-        {#if next !== null}
+        {#if inbox.next !== null}
           <li>
-            <button class="justify-center" onclick={() => void more()}>
+            <button class="justify-center" onclick={() => void inbox.more()}>
               Show older
             </button>
           </li>

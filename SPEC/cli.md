@@ -372,8 +372,9 @@ The server exposes the routes below. The project routes that take a body
   `unavailable` and `cursors {threads, activity}` (a thread, comment or
   other event was recorded) as they happen. For a signed-in account in
   database mode, `welcome` carries the account's `unread` notification
-  count and `inbox {unread}` follows whenever it changes, and `account` is its
-  handle (null without one). A change of members, a group's included, or of
+  count and `inbox {unread}` follows whenever it changes (`welcome` leaves it
+  out when it cannot be read, and `inbox` then follows once it can), and
+  `account` is its handle (null without one). A change of members, a group's included, or of
   the visibility sends `state` again with the new role, or `unavailable`;
   `moved` names only an address the caller may see. When the session ends
   (sign-out, expiry, a deactivated account) the socket closes with code 4401

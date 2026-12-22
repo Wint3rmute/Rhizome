@@ -646,7 +646,8 @@ Overview) lists every thread by view. The navbar's bell (`InboxBell.svelte`)
 counts unread mentions, replies and new roles, and leads to the thread or
 project. It keeps the live socket open, also outside a project, and reads the
 inbox again whenever the socket reports a different unread count; it does
-not poll. The Overview's activity feed reloads when the `activity` cursor
+not poll. A read of the inbox or of a project's threads that fails is tried
+again a few times, waiting longer each time. The Overview's activity feed reloads when the `activity` cursor
 moves. Pins do not show in embeds.
 Resolved pins are hidden by default and have a dashed outline when shown.
 Direct links still open discussions when their resolved pins are hidden.

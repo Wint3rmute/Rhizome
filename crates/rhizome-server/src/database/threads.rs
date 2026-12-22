@@ -373,10 +373,14 @@ impl DatabaseStore {
         let event_id = events::record(&mut tx, &Origin::of(holder), event)
             .await
             .map_err(io)?;
-        for (user, reason) in change.recipients {
-            notify(&mut tx, user, reason, event_id).await.map_err(io)?;
+        for (user, reason) in &change.recipients {
+            notify(&mut tx, *user, *reason, event_id)
+                .await
+                .map_err(io)?;
         }
         tx.commit().await.map_err(io)?;
+        self.inboxes
+            .changed(change.recipients.iter().map(|(user, _)| *user));
         self.thread_in(project, project_id, change.thread).await
     }
 
@@ -800,13 +804,7 @@ impl DatabaseStore {
         .fetch_all(&self.pool)
         .await
         .map_err(io)?;
-        let unread = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) AS "count!: i64" FROM notifications WHERE user_id = ? AND read_at IS NULL"#,
-            actor.user_id,
-        )
-        .fetch_one(&self.pool)
-        .await
-        .map_err(io)?;
+        let unread = self.count_unread(actor.user_id).await?;
         let full = i64::try_from(rows.len()).unwrap_or(i64::MAX) >= count;
         let notifications: Vec<Notification> = rows
             .into_iter()
@@ -876,9 +874,15 @@ impl DatabaseStore {
                 .map_err(io)?;
             }
         }
+        self.inboxes.changed([actor.user_id]);
+        self.count_unread(actor.user_id).await
+    }
+
+    /// How many of `user`'s notifications are unread.
+    pub(super) async fn count_unread(&self, user: i64) -> Result<i64, ManageError> {
         sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "count!: i64" FROM notifications WHERE user_id = ? AND read_at IS NULL"#,
-            actor.user_id,
+            user,
         )
         .fetch_one(&self.pool)
         .await
@@ -1548,6 +1552,24 @@ mod tests {
         grant(&store, &drone(), "bob", Role::Viewer).await;
         assert_eq!(inbox_of(&store, "bob").await, (vec![Reason::Member], 1));
 
+        // Each change wakes the people it reaches, and nobody else.
+        let mut watched = Vec::new();
+        for name in ["alice", "bob", "carol"] {
+            let id = user(&store, name).await.id;
+            watched.push(Store::inboxes(&store).unwrap().watch(id));
+        }
+        let mut woken = move || -> Vec<bool> {
+            watched
+                .iter_mut()
+                .map(|inbox| {
+                    let changed = inbox.has_changed().unwrap();
+                    inbox.mark_unchanged();
+                    changed
+                })
+                .collect()
+        };
+        assert_eq!(woken(), [false, false, false]);
+
         // carol is an admin, who reads every project; @nobody is no one.
         let thread = store
             .create_thread(
@@ -1563,6 +1585,7 @@ mod tests {
         );
         assert_eq!(inbox_of(&store, "carol").await, (vec![Reason::Mention], 1));
         assert_eq!(inbox_of(&store, "alice").await, (vec![], 0));
+        assert_eq!(woken(), [false, true, true]);
 
         // A reply reaches everyone taking part, not its author.
         store
@@ -1570,6 +1593,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(inbox_of(&store, "alice").await, (vec![Reason::Reply], 1));
+        assert_eq!(woken(), [true, false, false]);
         store
             .reply_to_thread(&drone(), &tab("alice"), thread.id, "Thanks".to_owned())
             .await
@@ -1592,6 +1616,7 @@ mod tests {
         let next = inbox.next.unwrap();
         assert_eq!(store.mark_read(&bob, Some(vec![next])).await.unwrap(), 2);
         assert_eq!(store.mark_read(&bob, None).await.unwrap(), 0);
+        assert_eq!(woken(), [false, true, false]);
     }
 
     /// `alice/demo` with a thread on the router node and one on the
