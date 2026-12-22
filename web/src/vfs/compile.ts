@@ -64,6 +64,25 @@ export function isFlowSource(path: string): boolean {
   );
 }
 
+const FLOWS_DIR = "flows";
+
+/// Every Flow file of the project as it is stored, sorted by path.
+export async function flowSources(fs: ProjectFs): Promise<Source[]> {
+  // No flows directory: no Flow.
+  const entries = await fs.readdir(FLOWS_DIR).catch(() => []);
+  const paths = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${FLOWS_DIR}/${entry.path}`)
+    .filter(isFlowSource)
+    .sort((a, b) => a.localeCompare(b));
+  return Promise.all(
+    paths.map(async (path) => ({
+      filename: path,
+      content: await fs.readFile(path),
+    })),
+  );
+}
+
 /// The id of the Flow in `path` (a path accepted by `isFlowSource`): its file
 /// name without `.hcl`. A Flow file holds one unlabeled `flow` block, so the
 /// file name is the only id a Flow has.

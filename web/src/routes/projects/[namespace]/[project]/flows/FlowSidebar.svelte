@@ -18,7 +18,6 @@
   import { builtin } from "../../../../../iconHelper";
   import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import type { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
-  import { flowIdOfPath, isFlowSource } from "../../../../../vfs/compile";
   import { projectParams } from "../../../../../vfs/projectId";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import NewFlowModal from "./NewFlowModal.svelte";
@@ -109,9 +108,10 @@
 
   async function create(data: { name: string; view: string }): Promise<void> {
     // The file name is the id, so a malformed Flow file still holds its id.
-    const taken = projectModel.sources
-      .filter((source) => isFlowSource(source.filename))
-      .map((source) => flowIdOfPath(source.filename));
+    const taken = [
+      ...projectModel.flows.map((flow) => flow.label),
+      ...projectModel.brokenFlows.map((broken) => broken.id),
+    ];
     const flow = createFlow(data.name, data.view, taken);
     creating = false;
     const applied = await runFlowEdit(projectId, projectModel, {
