@@ -14,6 +14,9 @@
 
 ### Fix
 
+- **web**: update diagnostics after deleting or renaming a file in Code
+- **web**: don't load remote images in descriptions, docs and comments
+- **server**: report Flow problems when checking a project over MCP
 - **web**: leave Flow shortcuts alone while typing in any text box
 - **web**: retry the live connection when an attempt hangs
 - **web**: refuse a save over a change the page has not loaded yet
