@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: bring in others' changes that arrive while a save is waiting for the connection
 - **web**: never save into another project that took over an address
 - **web**: undo and redo a change over several files completely or not at all
 - **web**: never overwrite someone else's change with an edit made before it
