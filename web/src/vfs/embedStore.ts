@@ -85,6 +85,10 @@ export class EmbedProjectStore implements ProjectStore {
     return readOnly();
   }
 
+  abandonProject(): Promise<void> {
+    return readOnly();
+  }
+
   deleteProject(): Promise<void> {
     return readOnly();
   }

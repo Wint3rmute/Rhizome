@@ -290,6 +290,11 @@ export class VfsProjectStore implements ProjectStore {
     });
   }
 
+  /** Nobody else creates projects in this browser's storage. */
+  abandonProject(id: string): Promise<void> {
+    return this.deleteProject(id);
+  }
+
   async deleteProject(id: string): Promise<void> {
     const project = await this.mutate((data) => {
       const result = ops.deleteProject(data, id);

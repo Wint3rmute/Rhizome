@@ -51,6 +51,12 @@ export interface ProjectStore {
    * (`InvalidProjectNameError`).
    */
   renameProject(id: string, name: string): Promise<Project>;
+  /**
+   * Gives up on a project of `createProject` whose files could not be saved,
+   * so that its name is free again. Never touches a project that someone else
+   * created at the address, unlike `deleteProject`.
+   */
+  abandonProject(id: string): Promise<void>;
   /** Also deletes every node belonging to the project. Rejects if `id` doesn't exist. */
   deleteProject(id: string): Promise<void>;
 

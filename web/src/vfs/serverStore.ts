@@ -889,9 +889,47 @@ export class ServerProjectStore implements ProjectStore {
       // The name typed here was the other project's, and so are the edits
       // still queued.
       this.local.delete(projectId);
+      this.invalidateList();
       this.refusals.set(projectId, (this.refusals.get(projectId) ?? 0) + 1);
       this.reject(projectId, outcome.rejected);
     }
+  }
+
+  /**
+   * Finds out what became of the save that creates `projectId`, whose files
+   * are `held`, and goes on from there: the project is there with all of them
+   * (`saved`) or not all (`changed`), it is not there (`open`), someone else
+   * created one first (`lost`, and the page goes on with that one), or there
+   * was no answer (`unknown`).
+   */
+  private async settleCreation(
+    projectId: string,
+    held: LoadedProject,
+  ): Promise<"saved" | "changed" | "open" | "lost" | "unknown"> {
+    let outcome: Reconciled;
+    try {
+      outcome = await this.reconcile(projectId, held);
+    } catch (error) {
+      if (!isUncertain(error)) throw error;
+      return "unknown";
+    }
+    this.settle(projectId, outcome);
+    const { loaded } = outcome;
+    if (loaded === null) this.loaded.delete(projectId);
+    else this.loaded.set(projectId, loaded);
+    if (outcome.rejected !== null) {
+      this.noteTakenIn(
+        projectId,
+        changedPaths(
+          filesOf(projectId, held.data),
+          loaded === null ? [] : filesOf(projectId, loaded.data),
+        ),
+      );
+      return "lost";
+    }
+    if (!outcome.exists || loaded === null) return "open";
+    this.noteTakenIn(projectId, outcome.remote);
+    return this.isClean(projectId, loaded) ? "saved" : "changed";
   }
 
   /** `data` holding `files`; nodes at a path it already has keep their id. */
@@ -1364,6 +1402,25 @@ export class ServerProjectStore implements ProjectStore {
           saved(next.version);
         } catch (error) {
           saved(null);
+          if (
+            loaded.version === null &&
+            this.unsaved.has(projectId) &&
+            isLockRefusal(error) &&
+            !isUnloading()
+          ) {
+            // The address is taken, by whom or what remains to be seen.
+            const state = await this.settleCreation(projectId, next);
+            const kept = state !== "saved" && state !== "lost";
+            this.noteEdits(projectId, kept ? "failed" : "saved");
+            this.announceTakenIn(projectId);
+            if (state === "saved") return value;
+            if (state !== "lost") throw error;
+            const name = data.projects[0]?.name ?? projectId;
+            const { project: slug } = projectParams(projectId);
+            throw Object.assign(new DuplicateProjectError(slug, name), {
+              status: 409,
+            });
+          }
           this.noteEdits(
             projectId,
             isLockRefusal(error) ? "refused" : "failed",
@@ -1551,24 +1608,47 @@ export class ServerProjectStore implements ProjectStore {
     this.local.set(renamed.id, renamed);
   }
 
+  /** See `ProjectStore.abandonProject`. */
+  abandonProject(id: string): Promise<void> {
+    return this.enqueue(async () => {
+      // Saved, or someone else's by now: neither is this tab's to take back.
+      if (!this.unsaved.has(id)) return;
+      const held = this.loaded.get(id);
+      if (held !== undefined && held.sent.length > 0) {
+        try {
+          const { exists, rejected, remote } = await this.reconcile(id, held);
+          // It did land, and nobody has worked on it since.
+          if (exists && rejected === null && remote.length === 0)
+            await this.deleteOnServer(id);
+        } catch (error) {
+          // It stays there, if it is, with all its files.
+          if (!isUncertain(error)) throw error;
+        }
+      }
+      this.forget(id);
+    });
+  }
+
+  private async deleteOnServer(id: string): Promise<void> {
+    const response = await this.fetchImpl(this.projectUrl(id), {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (response.status === 404) {
+      throw new Error(`No project with id "${id}"`);
+    }
+    if (!response.ok) {
+      throw await this.httpError("Project delete failed", response, id);
+    }
+  }
+
   async deleteProject(id: string): Promise<void> {
     const name = await this.enqueue(async () => {
       const known =
         this.local.get(id) ??
         this.loaded.get(id)?.data.projects[0] ??
         this.list?.get(id);
-      if (!this.unsaved.has(id)) {
-        const response = await this.fetchImpl(this.projectUrl(id), {
-          method: "DELETE",
-          headers: this.headers(),
-        });
-        if (response.status === 404) {
-          throw new Error(`No project with id "${id}"`);
-        }
-        if (!response.ok) {
-          throw await this.httpError("Project delete failed", response, id);
-        }
-      }
+      if (!this.unsaved.has(id)) await this.deleteOnServer(id);
       this.forget(id);
       return known?.name ?? id;
     });

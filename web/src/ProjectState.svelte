@@ -248,7 +248,7 @@
       await populateProjectFiles(fs, files);
     } catch (error) {
       // Release the newly claimed name so the user can retry the import.
-      await projectStore.deleteProject(project.id);
+      await projectStore.abandonProject(project.id);
       throw error;
     }
     return project;

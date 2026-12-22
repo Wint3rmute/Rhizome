@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 30: losing the race for a new project's address
+
+When someone else created a project first, the tab that came second kept its own placeholder: its edits were dropped, every later save was refused, and giving up on an import could delete the other person's project.
+
+- **After a refusal:** the first save's 409 has the server asked what is there. With someone else's project there, the page goes on with that one, and the tab's files are handed over like other edits that lost their project (audit 26). With no project there (the address is locked or in the trash) the files stay and can be saved again. When the project turns out to be this tab's own, it is saved.
+- **Giving up:** `abandonProject` replaces the deletion after a failed import. It takes back only a project of this tab, also one whose save got no answer.
+- **Tests:** each of these against the fake server.
+
+---
+
 ## Task — Live sync audit 29: a read that is overtaken leaves unsaved edits alone
 
 Reading a project again merges the edits this tab could not save yet. When that read was overtaken, by a refresh of the project list, another reload or a look at a past state, its result was thrown away, and the edits with it.
