@@ -1138,6 +1138,101 @@ describe("ServerProjectStore", () => {
       },
     );
 
+    it.each(["listed", "not listed"])(
+      "goes on with the project that was created first (%s before)",
+      async (listing) => {
+        const { store, fs, theirs, rejected, unsaved, filesNow } =
+          await stranded(true);
+        if (listing === "listed") await store.listProjects();
+        const made = await theirs.createProject("Drone");
+        await openProjectFs(theirs, made.id).writeFiles(entries);
+        const refused = fs.writeFile("main.hcl", "mine");
+        await expect(refused).rejects.toBeInstanceOf(DuplicateProjectError);
+        await expect(refused).rejects.toMatchObject({ status: 409 });
+        expect(rejected.map((draft) => draft.files)).toEqual([
+          [{ path: "main.hcl", content: "mine" }],
+        ]);
+        expect([...unsaved]).toEqual([]);
+        // What is there now is theirs, to read and to edit.
+        expect(await fs.readFile("main.hcl")).toBe("bob's");
+        expect((await store.listProjects()).map((p) => p.name)).toEqual([
+          "drone",
+        ]);
+        expect(filesNow()).toEqual(bobs);
+      },
+    );
+
+    it("keeps its edits when the address is refused without a project", async () => {
+      const { server, fs, rejected, filesNow } = await stranded(true);
+      server.locks.set("drone", { tab: "tab-b", name: "bob" });
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await fs.readFile("main.hcl")).toBe("mine");
+      server.locks.clear();
+      await fs.writeFile("b.md", "b");
+      expect(filesNow()).toEqual({ "main.hcl": "mine", "b.md": "b" });
+      expect(rejected).toEqual([]);
+    });
+
+    it("takes a refusal of its own project's second try for a save", async () => {
+      const { server, fs, rejected, lose, filesNow } = await stranded(true);
+      await lose("request");
+      // The request is sent twice on the way, and only the second answered.
+      const own = server.fetch;
+      let first = true;
+      server.fetch = async (input, init) => {
+        if (init?.method === "PUT" && first) {
+          first = false;
+          await own(input, init);
+        }
+        return own(input, init);
+      };
+      await fs.writeFile("main.hcl", "mine");
+      expect(filesNow()).toEqual({ "main.hcl": "mine", "notes.md": "mine" });
+      expect(rejected).toEqual([]);
+    });
+
+    describe("giving up on a new project", () => {
+      it("leaves someone else's alone", async () => {
+        const { server, store, fs, theirs } = await stranded(true);
+        const made = await theirs.createProject("Drone");
+        await openProjectFs(theirs, made.id).writeFiles(entries);
+        server.locks.clear();
+        await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow();
+        await store.abandonProject(made.id);
+        expect(server.projects.has("drone")).toBe(true);
+      });
+
+      it("leaves someone else's alone after a save without an answer", async () => {
+        const { server, store, theirs, lose } = await stranded(true);
+        await lose("request");
+        const made = await theirs.createProject("Drone");
+        await openProjectFs(theirs, made.id).writeFiles(entries);
+        server.locks.clear();
+        await store.abandonProject(made.id);
+        expect(server.projects.has("drone")).toBe(true);
+      });
+
+      it("takes back its own, also when the save had no answer", async () => {
+        const { server, store } = await stranded(true);
+        const { net, fetchImpl } = losing(server);
+        const own = tab(server, "tab-a", "alice", fetchImpl);
+        const made = await own.createProject("Rover");
+        net.lose = "answer";
+        await expect(
+          openProjectFs(own, made.id).writeFile("main.hcl", "a"),
+        ).rejects.toThrow(TypeError);
+        expect(server.projects.has("rover")).toBe(true);
+        net.lose = null;
+        await own.abandonProject(made.id);
+        expect(server.projects.has("rover")).toBe(false);
+        await own.createProject("Rover");
+        await store.abandonProject("local/drone");
+        expect(await store.listProjects()).toEqual([]);
+      });
+    });
+
     it("knows its own new project, also after someone edited it", async () => {
       const { server, theirs, rejected } = await stranded(true);
       const { net, fetchImpl } = losing(server);

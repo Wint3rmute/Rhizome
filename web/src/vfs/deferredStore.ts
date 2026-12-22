@@ -37,6 +37,10 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).renameProject(id, name);
   }
 
+  async abandonProject(id: string): Promise<void> {
+    return (await this.store()).abandonProject(id);
+  }
+
   async deleteProject(id: string): Promise<void> {
     return (await this.store()).deleteProject(id);
   }
