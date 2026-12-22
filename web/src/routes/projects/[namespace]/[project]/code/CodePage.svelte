@@ -549,6 +549,7 @@
       await fs.rename(path, newPath);
       if (selectedPath === path) selectedPath = newPath;
       await refreshEntries();
+      await projectModel.reload();
     } catch (error) {
       if (isLockRefusal(error)) {
         await handleCodeLockLost();
@@ -579,6 +580,7 @@
       }
       await refreshEntries();
       if (selectedPath === null) selectedPath = firstHclPath();
+      await projectModel.reload();
     } catch (error) {
       if (isLockRefusal(error)) {
         await handleCodeLockLost();
