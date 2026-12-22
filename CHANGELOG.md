@@ -16,6 +16,7 @@
 
 ### Fix
 
+- **web**: follow projects that others rename, move or delete
 - **web**: show other people's changes when you switch pages
 - **web**: redo right after an undo while it is still saving
 - **web**: don't undo other people's changes together with your own
