@@ -118,7 +118,7 @@ fn validate_step(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let at = format!("flow `{}` step `{}`", flow.label, step.label);
-    if step.view.is_empty() {
+    let Some(named) = &step.view else {
         diagnostics.push(diagnostic(
             DiagnosticCode::E025,
             file,
@@ -126,13 +126,13 @@ fn validate_step(
             format!("{at} does not name a view"),
         ));
         return;
-    }
-    let Some(view) = views.get(&step.view) else {
+    };
+    let Some(view) = views.get(named) else {
         diagnostics.push(diagnostic(
             DiagnosticCode::E025,
             file,
             step.line,
-            format!("{at} names the view `{}`, which does not exist", step.view),
+            format!("{at} names the view `{named}`, which does not exist"),
         ));
         return;
     };

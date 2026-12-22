@@ -426,7 +426,7 @@ fn a_flow_with_an_out_of_range_zoom_is_refused_via_wasm() {
         label: "tour".to_owned(),
         steps: vec![rhizome_core::FlowStep {
             label: "a".to_owned(),
-            view: "main".to_owned(),
+            view: Some("main".to_owned()),
             zoom: Some(rhizome_core::FlowZoom(1e9)),
             ..rhizome_core::FlowStep::default()
         }],

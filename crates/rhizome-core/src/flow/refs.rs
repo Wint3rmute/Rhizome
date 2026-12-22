@@ -199,25 +199,16 @@ pub fn flow_steps_using(
     let flow = parse_flow(hcl, label).map_err(|e| anyhow::anyhow!("{}", e.message))?;
     let mut uses = Vec::new();
     for step in &flow.steps {
-        let mut names: Vec<(FlowRefKind, &str)> = vec![(FlowRefKind::View, &step.view)];
-        if let Some(highlight) = &step.highlight {
-            names.extend(
-                highlight
-                    .instances
-                    .iter()
-                    .map(|name| (FlowRefKind::Instance, name.as_str())),
-            );
-            names.extend(
-                highlight
-                    .connections
-                    .iter()
-                    .map(|name| (FlowRefKind::Connection, name.as_str())),
-            );
-        }
-        let refs: Vec<String> = names
-            .into_iter()
+        let instances = step.highlight.iter().flat_map(|h| &h.instances);
+        let connections = step.highlight.iter().flat_map(|h| &h.connections);
+        let refs: Vec<String> = step
+            .view
+            .iter()
+            .map(|name| (FlowRefKind::View, name))
+            .chain(instances.map(|name| (FlowRefKind::Instance, name)))
+            .chain(connections.map(|name| (FlowRefKind::Connection, name)))
             .filter(|(kind, name)| targets.iter().any(|t| t.names(*kind, name)))
-            .map(|(_, name)| name.to_owned())
+            .map(|(_, name)| name.clone())
             .collect();
         if refs.is_empty() {
             continue;
