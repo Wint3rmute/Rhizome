@@ -103,6 +103,48 @@ test("a private project opens only to its members and admins, and follows a rena
   await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
 });
 
+test("open tabs follow a rename, and forget a project taken from them", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  await createNewProject(page, "Drone");
+  await letGo(page);
+  await page.goto("/projects/ada/drone/settings");
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  await grace.goto("/projects/ada/drone/overview");
+  await expect(grace).toHaveURL(/\/projects\/ada\/drone\/overview$/);
+  await expect(
+    grace.getByRole("button", { name: /^Connection: Live/ }),
+  ).toBeVisible();
+
+  // The same project, only spelled differently: its next news still counts.
+  const rename = async (name: string) => {
+    await page.goto("/projects/ada/drone/settings");
+    await page.getByRole("button", { name: "Rename project" }).click();
+    await answerAppDialog(page, name);
+  };
+  await rename("DRONE");
+  await expect(page.getByText("DRONE").first()).toBeVisible();
+  await rename("Quad");
+  // Grace's tab goes along and shows the project there, without a reload.
+  await expect(grace).toHaveURL(/\/projects\/ada\/quad\/overview$/);
+  await expect(grace.getByText("Project not found")).toBeHidden();
+  await expect(grace.getByTestId("lock-badge").first()).toBeVisible();
+
+  // Ada makes it private while Grace looks at it.
+  await page.goto("/projects/ada/quad/settings");
+  await page.getByRole("radio", { name: /Private/ }).check();
+  await expect(grace).toHaveURL(/\/projects$/);
+  await expect(grace.getByText("Quad", { exact: true })).toHaveCount(0);
+  // Not even from what the tab had read.
+  await grace.goBack();
+  await expect(grace.getByText("Project not found")).toBeVisible();
+});
+
 test("a new project shows the personal namespace even without groups", async ({
   page,
   rhizome,

@@ -19,6 +19,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 9: projects that moved, went or are not yours any more
+
+A tab kept what it had read of a project after someone else renamed, moved or deleted it. A follower of a rename landed on "Project not found", and a deleted project stayed in the list until a hard reload.
+
+- **`ProjectStore.evict`:** drops the snapshot, loads, names and pins of one address, and of the new one after a move. Edits still waiting for an answer go along to the new address.
+- **Project page:** evicts before it follows a move or leaves. If the server does not know a project that the page opened from its cache, the address is looked up again.
+- **Project list:** read again on each visit; names typed here no longer keep a project alive that others deleted.
+- **Own renames:** a rename that keeps the address no longer makes the tab ignore the next move or deletion.
+- **Tests:** `serverStore` tests, and an e2e with a rename and access taken away while someone looks on.
+
+---
+
 ## Task — Live sync audit 8: one place that follows changes
 
 Each page followed changes made elsewhere itself, so a change heard on Overview, or while moving between pages, was missing on the next one. A reload that failed emptied the model until someone saved again.

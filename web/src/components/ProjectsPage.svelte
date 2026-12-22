@@ -92,6 +92,8 @@
   );
 
   async function refresh() {
+    // Others create, move and delete projects too.
+    await projectStore.refreshList?.();
     localProjects = await listProjectsByRecency();
     if (hasTrash) localTrash = await trashClient.list();
     if (groupHandles === undefined && hasAccounts() && getAccount() !== null) {

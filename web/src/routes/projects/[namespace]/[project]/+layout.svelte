@@ -96,6 +96,9 @@
   // Set once a version has been seen: losing access after that means the
   // project was taken away from this tab while open.
   let sawVersion = false;
+  // Whether the project was looked up again since the server said it is not
+  // there (see below).
+  let reopened = false;
 
   $effect(() => {
     const id = data.projectId;
@@ -105,23 +108,28 @@
     // A new project starts unseen, so the old one's access is not carried
     // over to it.
     sawVersion = false;
-    setCurrentProject(id).then(async () => {
-      // An old address (the project was renamed or moved since): follow it
-      // to the same page of the project's new one.
-      if (getCurrentProject() === null && hasAccounts() && !shared) {
-        const target = await new SharingClient().movedTo(id).catch(() => null);
-        if (target !== null && loadedId === id) {
-          followMove(id, target);
-          return;
-        }
-      }
-      if (loadedId === id) loading = false;
-    });
+    reopened = false;
+    void openProject(id);
     // Follow this project's live state (nothing to follow for local/memory
     // backends): the badge and every editor's read-only flag follow it.
     // An embed link's page reads only what its token shows: no lock.
     if (!shared) projectLock.start(id, getServerBaseUrl(), trackedFetch);
   });
+
+  /** Loads the project's metadata, or goes where it lives now. */
+  async function openProject(id: string): Promise<void> {
+    await setCurrentProject(id);
+    // An old address (the project was renamed or moved since): follow it
+    // to the same page of the project's new one.
+    if (getCurrentProject() === null && hasAccounts() && !shared) {
+      const target = await new SharingClient().movedTo(id).catch(() => null);
+      if (target !== null && loadedId === id) {
+        followMove(id, target);
+        return;
+      }
+    }
+    if (loadedId === id) loading = false;
+  }
 
   // The app's base path, for rewriting project URLs.
   const basePath = resolve("/").replace(/\/$/, "");
@@ -150,6 +158,7 @@
     if (target === null || target === id) return;
     // Untracked: the toast list and the URL must not re-run this effect.
     untrack(() => {
+      projectStore.evict?.(id, target);
       toastState.show(`This project moved to ${target}`, "info");
       followMove(id, target);
     });
@@ -162,9 +171,22 @@
     if (projectLock.version !== null) sawVersion = true;
     const deleted = projectLock.deleted;
     const gone = projectLock.unavailable && sawVersion;
-    if (!deleted && !gone) return;
+    if (!deleted && !gone) {
+      // The server does not know the project this page opened from what it
+      // had cached: forget that and look the address up again.
+      if (projectLock.unavailable && project !== null && !reopened) {
+        reopened = true;
+        untrack(() => {
+          projectStore.evict?.(data.projectId);
+          loading = true;
+          void openProject(data.projectId);
+        });
+      }
+      return;
+    }
     sawVersion = false;
     untrack(() => {
+      projectStore.evict?.(data.projectId);
       toastState.show(
         deleted
           ? "This project was deleted"

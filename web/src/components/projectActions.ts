@@ -209,6 +209,8 @@ export async function promptRenameProject(project: Project): Promise<void> {
     return;
   }
   if (renamed.id === project.id) {
+    // The page stays, so what others do to the project next is news again.
+    projectLock.noteOwnMove(null);
     await refreshCurrentProject();
   } else {
     await goto(

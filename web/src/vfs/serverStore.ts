@@ -300,6 +300,22 @@ function filesJson(projectId: string, data: VfsData): string {
   return JSON.stringify(projectFiles(projectId, data.nodes));
 }
 
+/** `loaded` as the snapshot of `project`, wherever that lives now. A version
+ * does not depend on the address. */
+function readdressed(loaded: LoadedProject, project: Project): LoadedProject {
+  return {
+    ...loaded,
+    data: {
+      ...loaded.data,
+      projects: [project],
+      nodes: loaded.data.nodes.map((node) => ({
+        ...node,
+        projectId: project.id,
+      })),
+    },
+  };
+}
+
 /** The `ProjectStore` of folder mode. See the top of this file. */
 export class ServerProjectStore implements ProjectStore {
   private readonly origin: string;
@@ -440,6 +456,8 @@ export class ServerProjectStore implements ProjectStore {
   }
 
   private async fetchList(): Promise<Map<string, Project>> {
+    // What this page knows of projects the server has had before it answers.
+    const saved = [...this.local].filter(([id]) => !this.unsaved.has(id));
     const response = await this.fetchImpl(`${this.origin}/api/projects`, {
       headers: this.headers(),
     });
@@ -457,7 +475,42 @@ export class ServerProjectStore implements ProjectStore {
       const project = parseProject(raw);
       if (project !== null) list.set(project.id, project);
     }
+    for (const [id, known] of saved) {
+      if (this.local.get(id) !== known) continue;
+      const listed = list.get(id);
+      if (listed === undefined) {
+        // A project without `main.hcl` is never listed.
+        if (this.listable(id)) this.local.delete(id);
+        continue;
+      }
+      // The server names a project after its slug when it is created, and
+      // folder mode knows no other name: the one typed here stays.
+      if (!this.ownsCreated) continue;
+      if (listed.name === projectParams(id).project)
+        this.local.set(id, { ...listed, name: known.name });
+      else this.local.delete(id);
+    }
     return list;
+  }
+
+  /** Whether the server would list `projectId`, going by its files here. */
+  private listable(projectId: string): boolean {
+    const nodes = this.loaded.get(projectId)?.data.nodes;
+    return (
+      nodes === undefined ||
+      nodes.some((node) => node.parentId === null && node.name === "main.hcl")
+    );
+  }
+
+  async refreshList(): Promise<void> {
+    const last = this.list;
+    this.invalidateList();
+    try {
+      await this.loadList();
+    } catch (error) {
+      if (last === null) throw error;
+      this.list ??= last;
+    }
   }
 
   /** The project's snapshot, loaded on first use; null when it does not exist. */
@@ -492,7 +545,13 @@ export class ServerProjectStore implements ProjectStore {
     }
     try {
       const loaded = await pending;
-      if (loaded === null || this.epoch !== epoch) return loaded;
+      if (this.epoch !== epoch) return loaded;
+      if (loaded === null) {
+        // It is gone, so it must not stay listed either.
+        this.local.delete(projectId);
+        this.list?.delete(projectId);
+        return null;
+      }
       // Whoever settles first caches it; the rest share that one.
       const existing = this.loaded.get(projectId);
       if (existing !== undefined) return existing;
@@ -756,6 +815,44 @@ export class ServerProjectStore implements ProjectStore {
       filesJson(projectId, loaded.data) !== loaded.stored
     )
       this.unresolved.set(projectId, loaded);
+  }
+
+  /** Drops all state kept for `projectId`. */
+  private forget(projectId: string): void {
+    for (const kept of [
+      this.loaded,
+      this.pendingLoads,
+      this.unsaved,
+      this.local,
+      this.pins,
+      this.remoteSaves,
+      this.patchable,
+      this.unresolved,
+    ]) {
+      kept.delete(projectId);
+    }
+    this.list?.delete(projectId);
+  }
+
+  evict(projectId: string, movedTo?: string): void {
+    // Nobody else can have changed what the server never had.
+    if (this.unsaved.has(projectId)) return;
+    this.drop(projectId);
+    const edits = this.unresolved.get(projectId);
+    this.forget(projectId);
+    // Edits still queued were made at the old address.
+    this.refusals.set(projectId, (this.refusals.get(projectId) ?? 0) + 1);
+    if (movedTo !== undefined) {
+      // Whatever used to be at the new address is not there any more.
+      this.forget(movedTo);
+      const project = edits?.data.projects[0];
+      if (edits !== undefined && project !== undefined)
+        this.unresolved.set(
+          movedTo,
+          readdressed(edits, { ...project, id: movedTo }),
+        );
+    }
+    this.invalidateList();
   }
 
   version(projectId: string): string | null {
@@ -1099,29 +1196,14 @@ export class ServerProjectStore implements ProjectStore {
   /** Re-keys everything held for `oldId` to `renamed`. */
   private moveCaches(oldId: string, renamed: Project): void {
     const loaded = this.loaded.get(oldId) ?? this.unresolved.get(oldId);
-    this.loaded.delete(oldId);
-    this.unresolved.delete(oldId);
-    this.patchable.delete(oldId);
-    this.remoteSaves.delete(oldId);
+    const unsaved = this.unsaved.get(renamed.id);
+    this.forget(oldId);
+    this.forget(renamed.id);
+    if (unsaved !== undefined) this.unsaved.set(renamed.id, unsaved);
     if (loaded !== undefined) {
-      this.loaded.set(renamed.id, {
-        data: {
-          ...loaded.data,
-          projects: [renamed],
-          nodes: loaded.data.nodes.map((node) => ({
-            ...node,
-            projectId: renamed.id,
-          })),
-        },
-        stored: loaded.stored,
-        sent: loaded.sent,
-        // A version does not depend on the address.
-        version: loaded.version,
-      });
+      this.loaded.set(renamed.id, readdressed(loaded, renamed));
     }
-    this.local.delete(oldId);
     this.local.set(renamed.id, renamed);
-    this.list?.delete(oldId);
   }
 
   async deleteProject(id: string): Promise<void> {
@@ -1142,13 +1224,7 @@ export class ServerProjectStore implements ProjectStore {
           throw await this.httpError("Project delete failed", response, id);
         }
       }
-      this.unsaved.delete(id);
-      this.loaded.delete(id);
-      this.unresolved.delete(id);
-      this.patchable.delete(id);
-      this.remoteSaves.delete(id);
-      this.local.delete(id);
-      this.list?.delete(id);
+      this.forget(id);
       return known?.name ?? id;
     });
     console.log(`ServerProjectStore: deleted project "${name}" (${id})`);
