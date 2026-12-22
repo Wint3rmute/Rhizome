@@ -60,6 +60,7 @@
           projectLock.beginSave(projectId);
           return (version) => projectLock.endSave(projectId, version);
         },
+        onRemoteMerged: (projectId) => projectLock.noteRemoteChange(projectId),
         onConflict: (_, paths) => {
           toastState.show(
             `Changed elsewhere before your edit was saved, so your edit was dropped: ${paths.join(", ")}`,

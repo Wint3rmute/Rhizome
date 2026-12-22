@@ -47,7 +47,7 @@
   import {
     handleLockLost,
     projectLock,
-    followVersion,
+    followRemote,
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -194,7 +194,7 @@
   // The version this page has applied. Null seeds on mount and on project
   // switch (never reloads); the follower effect advances it only when it
   // actually reloads, so a busy skip retries on the next poll.
-  let appliedVersion: string | null = $state(null);
+  let appliedChanges: number | null = $state(null);
   let lastFollowerProjectId: string | null | undefined = undefined;
   let model = $derived(projectModel.model);
   let raw = $derived(projectModel.raw);
@@ -635,16 +635,13 @@
     const id = projectId ?? null;
     if (id !== lastFollowerProjectId) {
       lastFollowerProjectId = id;
-      appliedVersion = null;
+      appliedChanges = null;
     }
-    const current = projectLock.version;
+    const current = projectLock.remoteChanges;
     const busy = openCreator !== null || pendingRename !== null;
-    const step = followVersion(appliedVersion, current, {
-      mine: projectLock.holding || projectLock.versionMine,
-      busy,
-    });
+    const step = followRemote(appliedChanges, current, busy);
     if (step === "wait") return;
-    appliedVersion = current;
+    appliedChanges = current;
     if (step === "reload") void reloadForFollower();
   });
 

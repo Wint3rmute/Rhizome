@@ -181,6 +181,11 @@ export interface ServerProjectStoreOptions {
    */
   onConflict?: (projectId: string, paths: string[]) => void;
   /**
+   * Called after a save that first took in what others had changed in the
+   * project meanwhile: whoever shows it has to read it again.
+   */
+  onRemoteMerged?: (projectId: string) => void;
+  /**
    * The namespace new projects go in: `local` in folder mode (the default),
    * the account's handle in database mode, where asking may make a guest
    * account first.
@@ -307,6 +312,7 @@ export class ServerProjectStore implements ProjectStore {
     projectId: string,
   ) => (version: string | null) => void;
   private readonly onConflict: (projectId: string, paths: string[]) => void;
+  private readonly onRemoteMerged: (projectId: string) => void;
   private readonly namespace: () => Promise<string>;
   /**
    * Database mode (a namespace was given): whoever creates a project there
@@ -370,6 +376,7 @@ export class ServerProjectStore implements ProjectStore {
     this.onPersisted = opts.onPersisted;
     this.onSave = opts.onSave ?? (() => () => undefined);
     this.onConflict = opts.onConflict ?? (() => undefined);
+    this.onRemoteMerged = opts.onRemoteMerged ?? (() => undefined);
     this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
     this.ownsCreated = opts.namespace !== undefined;
   }
@@ -936,6 +943,7 @@ export class ServerProjectStore implements ProjectStore {
         next.stored = files;
         // An answer that names no version leaves it unknown.
         if (next.version !== null) next.sent = [];
+        if (remote.length > 0) this.onRemoteMerged(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
           this.invalidateList();
       }

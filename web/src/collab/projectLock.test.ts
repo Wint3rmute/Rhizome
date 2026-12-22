@@ -3,7 +3,7 @@
 // network.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  followVersion,
+  followRemote,
   LIVE_HIDDEN_CLOSE_MS,
   LIVE_CONNECT_TIMEOUT_MS,
   LIVE_IDLE_CLOSE_MS,
@@ -365,12 +365,75 @@ describe("ProjectLock", () => {
     server.save("tab-b", "v2");
     await settle();
     expect(lock.version).toBe("v2");
-    expect(lock.versionMine).toBe(false);
+    expect(lock.remoteChanges).toBe(1);
 
     server.save(MY_TAB, "v3");
     await settle();
     expect(lock.version).toBe("v3");
-    expect(lock.versionMine).toBe(true);
+    expect(lock.remoteChanges).toBe(1);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("notices a change by another program while it holds the lock", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    server.hold(MY_TAB, "alice");
+    server.save("", "v2");
+    await settle();
+    expect(lock.holding).toBe(true);
+    expect(lock.remoteChanges).toBe(1);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("does not take a version that comes back for its own", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+    lock.beginSave("local/drone");
+    server.save(MY_TAB, "a");
+    lock.endSave("local/drone", "a");
+    await settle();
+    expect(lock.remoteChanges).toBe(0);
+
+    // Another tab changes the project and changes it back.
+    server.save("tab-b", "b");
+    await settle();
+    server.save("tab-b", "a");
+    await settle();
+    expect(lock.remoteChanges).toBe(2);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("decides whose save it was once its own is answered", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    await settle();
+
+    // The folder watch saw our save before the server announced it as ours.
+    lock.beginSave("local/drone");
+    server.save("", "v2");
+    await settle();
+    lock.endSave("local/drone", "v2");
+    server.save(MY_TAB, "v2");
+    await settle();
+    expect(lock.version).toBe("v2");
+    expect(lock.remoteChanges).toBe(0);
+
+    // Someone else's change while ours is on its way (it will be refused).
+    const heard: string[] = [];
+    lock.onRemoteSave = (_, save) => heard.push(save.version);
+    lock.beginSave("local/drone");
+    server.save("", "v3");
+    await settle();
+    expect(lock.remoteChanges).toBe(0);
+    lock.endSave("local/drone", null);
+    expect(lock.version).toBe("v3");
+    expect(lock.remoteChanges).toBe(1);
+    expect(heard).toEqual(["v3"]);
     lock.stop();
     lock.shutDown();
   });
@@ -415,7 +478,7 @@ describe("ProjectLock", () => {
     server.hold(MY_TAB, "alice");
     server.save(MY_TAB, "v2");
     await settle();
-    expect(lock.versionMine).toBe(true);
+    expect(lock.remoteChanges).toBe(0);
     expect(lock.holding).toBe(true);
     expect(lock.readonly).toBe(false);
 
@@ -426,13 +489,14 @@ describe("ProjectLock", () => {
     expect(server.open()).toHaveLength(1);
     expect(server.open()[0]?.session).toBe(true);
     expect(lock.holding).toBe(true);
-    expect(lock.versionMine).toBe(true);
+    expect(lock.version).toBe("v2");
+    expect(lock.remoteChanges).toBe(0);
 
     // With nothing in flight, someone else's save is theirs again.
     server.hold(null, null);
     server.save("tab-b", "v3");
     await settle();
-    expect(lock.versionMine).toBe(false);
+    expect(lock.remoteChanges).toBe(1);
     lock.stop();
     lock.shutDown();
   });
@@ -571,7 +635,7 @@ describe("ProjectLock", () => {
     expect(lock.status).toBe("open");
     expect(lock.reconnectAttempt).toBe(0);
     expect(lock.version).toBe("v2");
-    expect(lock.versionMine).toBe(false);
+    expect(lock.remoteChanges).toBe(1);
     lock.stop();
     lock.shutDown();
   });
@@ -874,17 +938,13 @@ describe("ProjectLock", () => {
     expect(lock.readonly).toBe(false);
   });
 
-  it("decides follower reloads from version, authorship and busyness", () => {
-    const idle = { mine: false, busy: false };
-    expect(followVersion("v1", null, idle)).toBe("wait");
-    expect(followVersion("v1", "v1", idle)).toBe("wait");
-    // The first version seen, and this tab's own saves, are taken as they
-    // are: there is nothing to reload.
-    expect(followVersion(null, "v2", idle)).toBe("adopt");
-    expect(followVersion("v1", "v2", { mine: true, busy: true })).toBe("adopt");
+  it("decides follower reloads from what changed and busyness", () => {
+    expect(followRemote(1, 1, false)).toBe("wait");
+    // The page has just read the project: there is nothing to reload.
+    expect(followRemote(null, 2, true)).toBe("adopt");
     // A busy page waits; its effect runs again once it is not busy.
-    expect(followVersion("v1", "v2", { mine: false, busy: true })).toBe("wait");
-    expect(followVersion("v1", "v2", idle)).toBe("reload");
+    expect(followRemote(1, 2, true)).toBe("wait");
+    expect(followRemote(1, 2, false)).toBe("reload");
   });
 
   it("sends no heartbeats while holding: the socket keeps the lease", async () => {
