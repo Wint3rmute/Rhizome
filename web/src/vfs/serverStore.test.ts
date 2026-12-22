@@ -545,6 +545,66 @@ describe("ServerProjectStore", () => {
     );
   });
 
+  describe("a rename here while edits are not saved", () => {
+    /** A tab whose edit of `main.hcl` got no answer. */
+    async function failed() {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b" });
+      const { net, fetchImpl } = losing(server);
+      const unsaved = new Set<string>();
+      const store = new ServerProjectStore(BASE, {
+        fetch: fetchImpl,
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onUnsaved: (id, waiting) => {
+          if (waiting) unsaved.add(id);
+          else unsaved.delete(id);
+        },
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      net.lose = "request";
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+      net.lose = null;
+      expect([...unsaved]).toEqual(["local/drone"]);
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("quad")?.files ?? []);
+      return { server, store, unsaved, filesNow };
+    }
+
+    it("still says so at the new address, until they are", async () => {
+      const { store, unsaved, filesNow } = await failed();
+      const quad = await store.renameProject("local/drone", "Quad");
+      expect([...unsaved]).toEqual([quad.id]);
+      const fs = openProjectFs(store, quad.id);
+      expect(await fs.readFile("main.hcl")).toBe("mine");
+      await fs.writeFile("b.md", "b2");
+      expect(filesNow()).toEqual({ "main.hcl": "mine", "b.md": "b2" });
+      expect([...unsaved]).toEqual([]);
+    });
+
+    it("brings them along when the project was to be read again", async () => {
+      const { server, store, unsaved, filesNow } = await failed();
+      await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+        "theirs.md",
+        "t",
+      );
+      server.locks.clear();
+      store.invalidate();
+      const quad = await store.renameProject("local/drone", "Quad");
+      expect([...unsaved]).toEqual([quad.id]);
+      const fs = openProjectFs(store, quad.id);
+      expect(await fs.readFile("theirs.md")).toBe("t");
+      expect(await fs.readFile("main.hcl")).toBe("mine");
+      await fs.writeFile("b.md", "b2");
+      expect(filesNow()).toEqual({
+        "main.hcl": "mine",
+        "b.md": "b2",
+        "theirs.md": "t",
+      });
+      expect([...unsaved]).toEqual([]);
+    });
+  });
+
   describe("undo and redo of an edit over several files", () => {
     afterEach(() => {
       dropProjectHistory("local/drone");

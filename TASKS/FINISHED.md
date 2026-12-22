@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 22: unsaved edits follow a rename
+
+When a save had failed and the project was then renamed in the same tab, the edits moved to the new address but the note that they were not saved did not: the status bar said everything was saved.
+
+- **Store:** the state of the last edits moves with the project. Edits set aside until the project is read again stay set aside at the new address, so they are merged with what others changed meanwhile.
+- **Tests:** a failed save, a rename, and the save that recovers, with and without someone else's change in between.
+
+---
+
 ## Task — Live sync audit 21: a change heard of while offline
 
 When this tab had unsaved edits and heard of someone else's change, but the server did not answer the read that would bring it in, the tab went on from its own copy and counted the change as read. It showed up only after another change.
