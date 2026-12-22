@@ -27,6 +27,7 @@ Following a change to one file looked the whole tree up again for every file, so
 - **Saves and reloads:** `ServerProjectStore` keeps its file sets as sorted entries, worked out once per tree, instead of JSON it wrote and parsed again to compare.
 - **Reads:** `ProjectFs.readFiles(path?)` reads every file under a folder at once. The compiler, Flows, docs, export, renames and the Code page's comparison use it.
 - **Browser work, 500 / 1000 / 2000 files:** following a change went from 259 / 1193 / 5104 ms to 7 / 9 / 19 ms, saving one from 75 / 356 / 1006 ms to 3 / 4 / 8 ms.
+- **Warnings in the Code editor:** with files read sooner, diagnostics more often arrive before a file's text, and then their underlines were lost until the next change. `MonacoEditor` draws them again with the text, and the Code page measures them in its own text.
 - **Server work (debug build, database mode), measured and left alone:** a partial read takes 30 / 42 / 60 ms for a 1 KB answer and a partial write 0.3 / 0.5 / 1.0 s. Both grow in line with the project's size.
 - **Tests:** `scaling.test.ts` bounds the growth from 500 to 2000 files; a partial reload holds the same nodes, times and folders as a full one after edits, additions and deletions.
 

@@ -136,12 +136,10 @@
   $effect(() => {
     if (editor && value !== editor.getValue()) {
       editor.setValue(value);
-      // `setValue` drops model decorations (glyph-margin icons) while the
-      // marker squiggles survive via `setModelMarkers`, so the glyphs for
-      // the current markers are re-applied here. Without this a file switch
-      // that resolves its markers before its text (diagnostics are cached,
-      // file reads are not) paints no glyphs until the next marker change.
-      applyGlyphDecorations();
+      // `setValue` drops what was drawn for the markers, so it is drawn again.
+      // Without this a file switch that resolves its markers before its text
+      // shows neither underlines nor glyphs until the next marker change.
+      applyMarkers();
     }
   });
 
@@ -182,13 +180,14 @@
       })),
     );
   }
-  $effect(() => {
+  function applyMarkers(): void {
     const model = editor?.getModel();
     if (!model) return;
     monaco.editor.setModelMarkers(model, "rhizome", markers);
     editor?.updateOptions({ glyphMargin: markers.length > 0 });
     applyGlyphDecorations();
-  });
+  }
+  $effect(applyMarkers);
 </script>
 
 <div bind:this={editor_div} class="w-full h-full"></div>

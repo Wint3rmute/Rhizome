@@ -329,19 +329,15 @@
   // shared compile, so unsaved keystrokes (via the draft overlay) update
   // markers per keystroke without an extra compile.
   const markers = $derived.by(() => {
-    const list =
-      loadedPath === null
-        ? []
-        : diagnosticsToMarkers(projectModel.diagnostics, loadedPath, (line) => {
-            // Monaco throws for lines outside the model (an empty model
-            // while the file loads, or a shorter file mid-switch): fall back
-            // to the zero-width anchor instead, like `revealLine` clamps.
-            const model = editor?.getModel();
-            if (model === null || model === undefined) return undefined;
-            if (line < 1 || line > model.getLineCount()) return undefined;
-            return model.getLineLength(line);
-          });
-    return list;
+    if (loadedPath === null) return [];
+    // Measured in the page's text, not the editor's: the diagnostics can be
+    // here before the file is, and the widths have to follow once it is.
+    const lines = content.split(/\r\n|\r|\n/);
+    return diagnosticsToMarkers(
+      projectModel.diagnostics,
+      loadedPath,
+      (line) => lines[line - 1]?.length,
+    );
   });
 
   // Hover for a marker line: the diagnostic message plus its reference doc.
