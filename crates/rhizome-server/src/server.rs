@@ -47,7 +47,7 @@ use crate::store::{
     ProjectSummary, ReleaseOutcome, Store,
 };
 use crate::{
-    account_api, activity_api, ard, events, group_api, history_api, llms, sentry, storage,
+    account_api, activity_api, ard, events, group_api, history_api, llms, origin, sentry, storage,
 };
 
 /// Shared axum state: where projects live and where browser errors go.
@@ -57,6 +57,8 @@ pub(crate) struct AppState {
     pub(crate) store: Arc<dyn Store>,
     /// Where `/api/sentry` forwards envelopes; `None` logs them instead.
     sentry: Option<sentry::Endpoint>,
+    /// The origin of the web app's pages, when it is configured.
+    pub(crate) public_origin: Option<origin::PublicOrigin>,
     /// Where the store announces changes to the open live sockets.
     pub(crate) hub: Hub,
     /// The web app's recent saves. Held while one is made, so that the next
@@ -120,14 +122,18 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
 /// it, so an edit through MCP and an edit through the web contend on the
 /// same per-project locks (proposal 0004).
 pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> Router {
-    live_app(store, sentry).0
+    live_app(store, sentry, None).0
 }
 
 /// [`app_with_store`], with the hub its live sockets listen to, so the
 /// server can close them when it shuts down. The store is wrapped in a
 /// [`LiveStore`] here, before the HTTP handlers and the MCP tools get it,
 /// so every change made through either is announced.
-pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> (Router, Hub) {
+pub(crate) fn live_app(
+    store: Arc<dyn Store>,
+    sentry: Option<sentry::Endpoint>,
+    public_origin: Option<origin::PublicOrigin>,
+) -> (Router, Hub) {
     crate::metrics::handle();
     let live = LiveStore::new(store);
     let hub = live.hub();
@@ -211,6 +217,7 @@ pub(crate) fn live_app(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) 
         .with_state(AppState {
             store,
             sentry,
+            public_origin,
             hub: hub.clone(),
             saves: Arc::default(),
         })
@@ -1585,6 +1592,7 @@ pub async fn run(
     metrics_addr: &str,
     mode: Mode,
     sentry: Option<sentry::Endpoint>,
+    public_origin: Option<origin::PublicOrigin>,
 ) -> anyhow::Result<()> {
     let store = mode.store().await?;
     if let Some(accounts) = store.accounts() {
@@ -1619,7 +1627,7 @@ pub async fn run(
     // kernel does NOT apply default dispositions to us, so SIGINT/SIGTERM
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
-    let (app, hub) = live_app(store, sentry);
+    let (app, hub) = live_app(store, sentry, public_origin);
     // A graceful shutdown waits for every open connection, and a live
     // socket stays open for as long as its tab: close them first.
     let shutdown = async move {

@@ -110,6 +110,12 @@ pub enum Command {
         /// debug level.
         #[arg(long, env = "RHIZOME_SENTRY_ENDPOINT", value_parser = rhizome_server::sentry::Endpoint::parse)]
         sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
+        /// The URL people open the web app at (`https://rhizome.example`).
+        /// Live updates are served only to pages from there. Unset: worked
+        /// out from each request, which behind an HTTPS proxy needs its
+        /// `x-forwarded-proto` header.
+        #[arg(long, env = "RHIZOME_PUBLIC_URL", value_parser = rhizome_server::origin::PublicOrigin::parse)]
+        public_url: Option<rhizome_server::origin::PublicOrigin>,
     },
     /// Show what changed in the model between two project directories:
     /// the systems, components, ports, connections and protocols added,
@@ -642,6 +648,7 @@ pub fn run(cli: &Cli) -> i32 {
         data_dir,
         folder,
         sentry_endpoint,
+        public_url,
     }) = &cli.command
     {
         return run_web(
@@ -649,6 +656,7 @@ pub fn run(cli: &Cli) -> i32 {
             metrics_addr,
             web_mode(data_dir, folder.as_deref()),
             sentry_endpoint.clone(),
+            public_url.clone(),
         );
     }
     if matches!(cli.command, Some(Command::Lsp)) {
@@ -706,6 +714,7 @@ fn run_web(
     metrics_addr: &str,
     mode: rhizome_server::server::Mode,
     sentry_endpoint: Option<rhizome_server::sentry::Endpoint>,
+    public_url: Option<rhizome_server::origin::PublicOrigin>,
 ) -> i32 {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
@@ -720,6 +729,7 @@ fn run_web(
         metrics_addr,
         mode,
         sentry_endpoint,
+        public_url,
     )) {
         Ok(()) => 0,
         Err(err) => {
@@ -1205,6 +1215,23 @@ mod tests {
         assert_eq!(addr, "0.0.0.0:8080");
         assert_eq!(metrics_addr, "127.0.0.1:9092");
         assert_eq!(data_dir, &PathBuf::from("/data"));
+    }
+
+    #[test]
+    fn web_public_url_is_an_origin() {
+        let cli = parse_args(&["web", "--public-url", "https://rhizome.example"]);
+        let Some(Command::Web { public_url, .. }) = &cli.command else {
+            panic!("expected Web subcommand");
+        };
+        let expected = rhizome_server::origin::PublicOrigin::parse("https://rhizome.example");
+        assert_eq!(public_url.clone(), expected.ok());
+        let path = [
+            "rhizome",
+            "web",
+            "--public-url",
+            "https://rhizome.example/app",
+        ];
+        assert!(Cli::try_parse_from(path).is_err());
     }
 
     #[test]

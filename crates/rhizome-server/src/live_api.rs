@@ -65,7 +65,7 @@
 //!
 //! A WebSocket cannot carry the CSRF header
 //! either, so an upgrade from a page on another origin is refused
-//! (cross-site WebSocket hijacking).
+//! (cross-site WebSocket hijacking, see [`crate::origin`]).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -76,7 +76,7 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -165,7 +165,7 @@ pub(crate) async fn live(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if !same_origin(&headers) {
+    if !crate::origin::is_own_page(&headers, state.public_origin.as_ref()) {
         return message_response(
             StatusCode::FORBIDDEN,
             "live updates are only served to the Rhizome app",
@@ -175,48 +175,6 @@ pub(crate) async fn live(
     upgrade
         .max_message_size(MAX_MESSAGE_BYTES)
         .on_upgrade(move |socket| serve(socket, state, caller))
-}
-
-/// Whether the upgrade comes from a page on this server's own origin: the
-/// same scheme, host and port. An upgrade without an `Origin` header does
-/// not come from a browser page, so it cannot ride on a visitor's cookie,
-/// and is let through.
-///
-/// The server itself speaks plain HTTP. A proxy that serves it over HTTPS
-/// says so in `x-forwarded-proto`, which a page cannot set on a WebSocket.
-/// Without that header the scheme is not known, and only the host and the
-/// port are compared, each origin with its own scheme's default port.
-fn same_origin(headers: &HeaderMap) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return true;
-    };
-    let host = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok());
-    let origin = origin
-        .to_str()
-        .ok()
-        .and_then(|origin| url::Url::parse(origin).ok());
-    let (Some(host), Some(origin)) = (host, origin) else {
-        return false;
-    };
-    let Some(name) = origin.host_str() else {
-        return false;
-    };
-    let forwarded = headers
-        .get("x-forwarded-proto")
-        .and_then(|proto| proto.to_str().ok())
-        // The first one is what the browser used.
-        .and_then(|proto| proto.split(',').next());
-    if forwarded.is_some_and(|proto| !proto.trim().eq_ignore_ascii_case(origin.scheme())) {
-        return false;
-    }
-    let host = host.trim();
-    let bare = origin.port().is_none() && host.eq_ignore_ascii_case(name);
-    let with_port = origin
-        .port_or_known_default()
-        .is_some_and(|port| host.eq_ignore_ascii_case(&format!("{name}:{port}")));
-    bare || with_port
 }
 
 /// What a tab sends.
@@ -1031,7 +989,7 @@ mod tests {
     use super::*;
     use axum::Router;
     use axum::body::Body;
-    use axum::http::{HeaderValue, Request};
+    use axum::http::{Request, header};
     use futures_util::{SinkExt as _, StreamExt as _};
     use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::{self, Message as WireMessage};
@@ -1039,48 +997,6 @@ mod tests {
 
     use crate::server::{Mode, live_app};
     use crate::sessions::{CSRF_HEADER, NAME_HEADER, TAB_HEADER};
-
-    fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {
-        let mut map = HeaderMap::new();
-        for (name, value) in pairs {
-            map.insert(name.clone(), HeaderValue::from_str(value).unwrap());
-        }
-        map
-    }
-
-    #[test]
-    fn only_pages_of_this_origin_may_open_a_socket() {
-        let same = |origin: &str, host: &str| {
-            same_origin(&headers(&[(header::ORIGIN, origin), (header::HOST, host)]))
-        };
-        assert!(same("http://localhost:8080", "localhost:8080"));
-        assert!(same("https://rhizome.example", "rhizome.example"));
-        assert!(same("https://rhizome.example", "rhizome.example:443"));
-        assert!(same("https://Rhizome.Example", "rhizome.example"));
-        assert!(same("http://[::1]:8080", "[::1]:8080"));
-
-        assert!(!same("https://evil.example", "rhizome.example"));
-        assert!(!same("https://rhizome.example.evil", "rhizome.example"));
-        assert!(!same("http://localhost:5173", "localhost:8080"));
-        assert!(!same("null", "rhizome.example"));
-        assert!(!same_origin(&headers(&[(
-            header::ORIGIN,
-            "https://rhizome.example"
-        )])));
-        // Behind a proxy the scheme has to match too.
-        let proxied = |origin: &str, proto: &str| {
-            let mut map = headers(&[(header::ORIGIN, origin), (header::HOST, "rhizome.example")]);
-            map.insert("x-forwarded-proto", HeaderValue::from_str(proto).unwrap());
-            same_origin(&map)
-        };
-        assert!(proxied("https://rhizome.example", "https"));
-        assert!(proxied("https://rhizome.example", "HTTPS, http"));
-        assert!(proxied("http://rhizome.example", "http"));
-        assert!(!proxied("http://rhizome.example", "https"));
-        assert!(!proxied("https://rhizome.example", "http"));
-        // Not a browser page: nothing to hijack.
-        assert!(same_origin(&headers(&[(header::HOST, "rhizome.example")])));
-    }
 
     /// The app served on a free local port, with its hub.
     struct Server {
@@ -1092,7 +1008,13 @@ mod tests {
 
     impl Server {
         async fn start(store: Arc<dyn crate::store::Store>) -> Self {
-            let (app, hub) = live_app(Arc::clone(&store), None);
+            Self::start_at(store, None).await
+        }
+
+        /// A server told that people open it at `public_url`.
+        async fn start_at(store: Arc<dyn crate::store::Store>, public_url: Option<&str>) -> Self {
+            let public = public_url.map(|url| crate::origin::PublicOrigin::parse(url).unwrap());
+            let (app, hub) = live_app(Arc::clone(&store), None, public);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(axum::serve(listener, app.clone()).into_future());
@@ -1127,6 +1049,27 @@ mod tests {
 
         fn origin(&self) -> String {
             format!("http://127.0.0.1:{}", self.port)
+        }
+
+        /// Whether a page at `origin` may open a socket, through a proxy
+        /// that says `proto` if there is one.
+        async fn admits(&self, origin: &str, proto: Option<&str>) -> bool {
+            let mut request = format!("ws://127.0.0.1:{}/api/live", self.port)
+                .into_client_request()
+                .unwrap();
+            let wire = request.headers_mut();
+            wire.insert(header::ORIGIN, origin.parse().unwrap());
+            if let Some(proto) = proto {
+                wire.insert("x-forwarded-proto", proto.parse().unwrap());
+            }
+            match tokio_tungstenite::connect_async(request).await {
+                Ok(_) => true,
+                Err(tungstenite::Error::Http(response)) => {
+                    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+                    false
+                }
+                Err(other) => panic!("expected an answer, got {other:?}"),
+            }
         }
     }
 
@@ -1408,6 +1351,25 @@ mod tests {
             (unknown["type"].clone(), unknown["project"].clone()),
             (json!("unavailable"), json!("local/ghost"))
         );
+    }
+
+    #[tokio::test]
+    async fn only_pages_of_this_origin_may_open_a_socket() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = Server::folder(&tmp).await;
+        let http = server.origin();
+        let https = http.replace("http:", "https:");
+        assert!(server.admits(&http, None).await);
+        assert!(!server.admits(&https, None).await);
+        assert!(server.admits(&https, Some("https")).await);
+        assert!(!server.admits(&http, Some("https")).await);
+        assert!(!server.admits("http://127.0.0.1", None).await);
+
+        let public =
+            Server::start_at(Arc::clone(&server.store), Some("https://rhizome.example")).await;
+        assert!(public.admits("https://rhizome.example", None).await);
+        assert!(!public.admits("http://rhizome.example", None).await);
+        assert!(!public.admits(&public.origin(), None).await);
     }
 
     #[tokio::test]

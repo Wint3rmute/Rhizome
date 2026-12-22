@@ -50,6 +50,7 @@ self-contained.
 | `--addr`          | `RHIZOME_ADDR`        | `127.0.0.1:3000` | Address to bind the HTTP server to                                                           |
 | `--metrics-addr`  | `RHIZOME_METRICS_ADDR` | `0.0.0.0:9091`  | Address to bind the internal Prometheus metrics listener (`GET /metrics`) to; `127.0.0.1:0` picks an ephemeral port |
 | `--data-dir`      | `RHIZOME_DATA_DIR`    | `rhizome-data`   | Directory holding the database (`rhizome.db`), created on first start                        |
+| `--public-url`    | `RHIZOME_PUBLIC_URL`  |                  | URL people open the web app at, such as `https://rhizome.example`: live updates are served only to pages from there. Unset: worked out from each request (see `GET /api/live`) |
 | `--folder`        |                       |                  | Serve this directory in folder mode instead; no database is used                             |
 
 **Database mode** is the default: every project and its whole history live in
@@ -388,9 +389,10 @@ The server exposes the routes below. The project routes that take a body
   then gets `presence {viewers}` with one
   entry per other person viewing the project, `{name, guest, view, hidden,
   holding}`, on subscribing and whenever it or the lock changes. Reads and writes stay on the REST routes. A
-  page on another origin may not open it: scheme, host and port have to match,
-  the scheme as the proxy in front tells it in `X-Forwarded-Proto` (without
-  that header the scheme is not compared, so have the proxy send it). The protocol is described in
+  page on another origin may not open it: scheme, host and port have to match
+  `--public-url`, or without it the request's `Host` over the scheme the proxy
+  in front tells in `X-Forwarded-Proto` (`http` without that header). An
+  instance behind an HTTPS proxy needs one of the two. The protocol is described in
   `crates/rhizome-server/src/live_api.rs`.
 - `POST /api/projects/{namespace}/{slug}/lock` — take (or renew) the project's
   lock for the calling tab. Held by someone else, the edit is refused with 409

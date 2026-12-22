@@ -93,6 +93,8 @@ pub mod locks;
 /// Forwarding of browser Sentry envelopes to Sentry.
 pub mod sentry;
 
+/// Which web pages are this server's own.
+pub mod origin;
 /// The saves each tab made out of each other, for the last one of a closing tab.
 pub(crate) mod save_chain;
 
