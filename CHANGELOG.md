@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: undo and redo a change over several files completely or not at all
 - **web**: never overwrite someone else's change with an edit made before it
 - **web**: never lose files when the connection drops while a project loads
 - **web**: send replies from the diagram once and pick mentions with the mouse
