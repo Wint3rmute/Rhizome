@@ -16,6 +16,8 @@
 
 ### Fix
 
+- **web**: redo right after an undo while it is still saving
+- **web**: don't undo other people's changes together with your own
 - **web**: show changes made by other programs while you are editing
 - **server**: stop live updates as soon as someone loses access or signs out
 - **web**: keep images and other non-text files when saving to a project folder
