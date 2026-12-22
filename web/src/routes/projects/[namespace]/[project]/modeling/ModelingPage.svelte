@@ -117,7 +117,7 @@
     viewFileLabel,
     viewNameFromPath,
     viewPathFromName,
-    viewPathTaken,
+    viewWithName,
     writeDiagramLayoutFile,
   } from "./persistence";
   import type { ViewFilterDefinition } from "../../../../../rhizome_wasm_wrapper";
@@ -1239,6 +1239,17 @@
     parentPath: "",
   });
 
+  // Views are named by their file name, whatever folder they are in, so two
+  // cannot share one. Says so and returns true when `path` would.
+  function reportNameTaken(path: string, renaming?: string): boolean {
+    const taken = viewWithName(diagramEntries, path, renaming);
+    if (taken === undefined) return false;
+    reportDiagramError(
+      new Error(`View "${taken}" already has this name. Pick another name.`),
+    );
+    return true;
+  }
+
   function handleCreateDiagram(parentPath: string): void {
     newViewModal = { open: true, parentPath };
   }
@@ -1264,6 +1275,7 @@
       return;
     }
     const path = joinViewPath(newViewModal.parentPath, name);
+    if (reportNameTaken(path)) return;
     try {
       await writeDiagramLayoutFile(
         fs,
@@ -1320,6 +1332,7 @@
       isView ? (viewPathFromName(name) ?? name) : name,
     );
     if (newPath === path) return;
+    if (isView && reportNameTaken(newPath, path)) return;
     // Land a pending layout write for this view *before* the rename: a write
     // still queued when the rename lands would recreate the old path (writes
     // create files that don't exist), leaving a stray duplicate view behind.
@@ -2353,12 +2366,7 @@
     if (name === null) return;
     const path = viewPathFromName(name);
     if (path === null) return;
-    if (viewPathTaken(diagramEntries, path)) {
-      reportDiagramError(
-        new Error(`View "${path}" already exists. Pick another name.`),
-      );
-      return;
-    }
+    if (reportNameTaken(path)) return;
     // A view's system binding is immutable after creation, so the new view takes
     // the one the open view already has: the components on the canvas belong to
     // that system, and asking again could only offer to bind them elsewhere.

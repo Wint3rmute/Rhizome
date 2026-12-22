@@ -183,7 +183,7 @@
   function threadThenHref(revision: number): string {
     return `${resolve("/projects/[namespace]/[project]/modeling/[...view]", {
       ...projectParams(projectId),
-      view: viewFileOf(playback.step?.view ?? ""),
+      view: viewFileOf(projectModel.sources, playback.step?.view ?? ""),
     })}?revision=${String(revision)}`;
   }
 

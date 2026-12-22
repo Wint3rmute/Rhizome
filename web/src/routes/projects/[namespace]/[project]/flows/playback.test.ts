@@ -203,8 +203,8 @@ describe("Flow playback", () => {
   });
 });
 
-// Pins what happens today with two views of one name (Flows review part 3,
-// point 4). Whether steps should name a view by path instead is undecided.
+// Two views of one name are an error (E027); until it is fixed the player
+// still has to draw something.
 describe("views that share a label", () => {
   const view = (path: string, node: string) => ({
     filename: path,
@@ -224,7 +224,9 @@ describe("views that share a label", () => {
     }
   });
 
-  it("links to the top-level file, even for a view kept in a folder", () => {
-    expect(viewFileOf("twin")).toBe("twin.hcl");
+  it("links to the file of a view kept in a folder", () => {
+    expect(viewFileOf([nested], "twin")).toBe("sub/twin.hcl");
+    // A view that is gone keeps the link a top-level view would have.
+    expect(viewFileOf([], "twin")).toBe("twin.hcl");
   });
 });

@@ -572,6 +572,21 @@ fn has_doc(label: &str, doc_keys: &HashSet<String, impl std::hash::BuildHasher>)
 
 // ── View validation ───────────────────────────────────────────────────────────
 
+/// **E027**: `view`, in `filename`, has the label the view in `first` already
+/// has.
+#[must_use]
+pub fn duplicate_view_label(view: &ViewDefinition, filename: &str, first: &str) -> Diagnostic {
+    view_diagnostic(
+        DiagnosticCode::E027,
+        &PathBuf::from(filename),
+        view.line,
+        format!(
+            "{filename}: view `{}` shares its name with `{first}`",
+            view.label
+        ),
+    )
+}
+
 /// Validate one view/diagram file against the resolved [`Model`].
 ///
 /// `filename` is the file the views were parsed from (e.g.

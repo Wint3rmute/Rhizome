@@ -65,6 +65,7 @@
     emptyDiagramLayout,
     parse_views,
     VIEW_LAYOUT_DIR,
+    viewWithName,
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
   import {
@@ -1179,18 +1180,28 @@
             model?.systems().map((s) => s.label) ?? [],
             def.label,
           );
-      const path = defaultViewPath(def.label);
-      try {
-        await writeDiagramLayoutFile(
-          fs,
-          path,
-          emptyDiagramLayout(system),
-          system,
-        );
-      } catch (error) {
-        if (!isLockRefusal(error)) throw error;
-        await handleInventoryLockLost();
-        return;
+      let path = defaultViewPath(def.label);
+      // A view of that name kept in a folder is opened instead: two views
+      // cannot share a name.
+      const taken = viewWithName(
+        await fs.readdir(VIEW_LAYOUT_DIR, { recursive: true }).catch(() => []),
+        `${def.label}.hcl`,
+      );
+      if (taken !== undefined) {
+        path = `${VIEW_LAYOUT_DIR}/${taken}`;
+      } else {
+        try {
+          await writeDiagramLayoutFile(
+            fs,
+            path,
+            emptyDiagramLayout(system),
+            system,
+          );
+        } catch (error) {
+          if (!isLockRefusal(error)) throw error;
+          await handleInventoryLockLost();
+          return;
+        }
       }
       // The view's own path relative to `views/` — the modeling route is a rest
       // param, so this is a plain path suffix, `views/` already being implied.

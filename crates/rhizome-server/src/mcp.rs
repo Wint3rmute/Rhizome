@@ -1980,7 +1980,7 @@ impl RhizomeMcp {
             destructive_hint = true,
             idempotent_hint = true
         ),
-        description = "Create a file or overwrite one whole (any path: `main.hcl`, `views/*.hcl`, `docs/*.md`). `path` + whole `content`. When the file exists, `version` from `read_file` is required and must match; stale is refused, so re-read and retry (ignored for new files). `main.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)-clean resolution; other paths skip validation. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools; whole-file rewrites are the broken-model repair hatch."
+        description = "Create a file or overwrite one whole (any path: `main.hcl`, `views/*.hcl`, `docs/*.md`). `path` + whole `content`. When the file exists, `version` from `read_file` is required and must match; stale is refused, so re-read and retry (ignored for new files). `main.hcl` needs a clean compile; `views/*.hcl` need E016 (view/file mismatch)/E006 (unknown system)/E027 (name taken)-clean resolution; others unchecked. Returns new `version`/`totalLines`/`warnings`. Writes take the project lock as `AI`; held-by-human is a refusal naming the holder. For structural edits use ModelOp tools; whole-file rewrites are the broken-model repair hatch."
     )]
     async fn create_file(
         &self,
@@ -6739,6 +6739,28 @@ system "demo" {
             assert_ne!(edited["result"]["isError"], json!(true), "{edited}");
             assert_eq!(flow_diagnostics(&app, &session, id + 2).await, expected);
         }
+    }
+
+    #[tokio::test]
+    async fn tools_call_create_file_refuses_a_second_view_of_one_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_connected_project(tmp.path());
+        std::fs::create_dir_all(tmp.path().join("demo/views")).unwrap();
+        let view = "view \"main\" {\n  system = \"demo\"\n}\n";
+        std::fs::write(tmp.path().join("demo/views/main.hcl"), view).unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        let refused = call_tool(
+            &app,
+            &session,
+            520,
+            "create_file",
+            json!({ "project": "local/demo", "path": "views/sub/main.hcl", "content": view }),
+        )
+        .await;
+        assert!(tool_error_text(&refused).contains("E027"), "{refused}");
+        assert!(!tmp.path().join("demo/views/sub/main.hcl").exists());
     }
 
     #[tokio::test]

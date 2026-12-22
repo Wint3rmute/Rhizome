@@ -2495,7 +2495,23 @@ fn validate_proposed_view(
             }]);
         }
     };
-    let diagnostics = rhizome_core::validate::validate_view(&model, &views, relative);
+    let mut diagnostics = rhizome_core::validate::validate_view(&model, &views, relative);
+    // Only a new file is refused for its name: two views that already share
+    // one must stay editable.
+    if !sources.iter().any(|source| source.filename == relative)
+        && let [view] = views.as_slice()
+        && let Some(first) = sources.iter().find(|source| {
+            rhizome_core::is_view_source(&source.filename)
+                && rhizome_core::parse_views(&source.content)
+                    .is_ok_and(|others| others.iter().any(|other| other.label == view.label))
+        })
+    {
+        diagnostics.push(rhizome_core::validate::duplicate_view_label(
+            view,
+            relative,
+            &first.filename,
+        ));
+    }
     if diagnostics.iter().any(rhizome_core::Diagnostic::is_error) {
         return Err(diagnostics);
     }
