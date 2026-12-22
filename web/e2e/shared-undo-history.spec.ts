@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Page, type Request, test } from "./fixtures";
 import {
   createNewProject,
   replaceModel,
@@ -52,6 +52,43 @@ test("an Inventory rename is undone from Modeling", async ({ page }) => {
 
   // Redo, from the page that did not make the edit, writes it again.
   await page.keyboard.press("Control+Shift+z");
+  await expect.poll(() => mainFile(page)).toContain('component "cube"');
+});
+
+test("a redo pressed while the undo is still saving is not dropped", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E quick redo");
+  await replaceModel(page, MODEL);
+  await seedView(page, id, "main.hcl", 'view "main" {\n  system = "home"\n}\n');
+
+  await page.goto(`/projects/${id}/inventory/box`);
+  const name = page.getByLabel("Definition name");
+  await expect(name).toHaveValue("box");
+  await name.fill("cube");
+  await name.press("Enter");
+  await page.getByTestId("rename-confirm").click();
+  await expect.poll(() => mainFile(page)).toContain('component "cube"');
+  await page.getByRole("link", { name: "Modeling" }).first().click();
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  await page.getByTestId("diagram-canvas").click({ position: { x: 5, y: 5 } });
+
+  // Hold the undo's save until the redo was pressed.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/files", async (route) => {
+    if (route.request().method() !== "GET") await held;
+    await route.continue();
+  });
+  const isSave = (request: Request): boolean =>
+    request.method() !== "GET" && request.url().endsWith("/files");
+  const undo = page.waitForRequest(isSave);
+  await page.keyboard.press("Control+z");
+  await undo;
+  const redo = page.waitForRequest(isSave);
+  await page.keyboard.press("Control+Shift+z");
+  release();
+  await redo;
   await expect.poll(() => mainFile(page)).toContain('component "cube"');
 });
 

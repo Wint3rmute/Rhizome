@@ -12,7 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base } from "@playwright/test";
 
-export { expect, type Locator, type Page } from "@playwright/test";
+export {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+} from "@playwright/test";
 
 const BIN = process.env.RHIZOME_BIN;
 let started = 0;
