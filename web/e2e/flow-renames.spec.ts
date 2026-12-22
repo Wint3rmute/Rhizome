@@ -147,11 +147,13 @@ test("a view file removed in the Code editor is reported against the steps that 
     "E2E flow view gone",
   );
   const original = await flowFile(page);
-  await page.goto(`/projects/${id}/code/views/quadcopter.hcl`);
+  await page.goto(`/projects/${id}/code`);
   const bar = page.getByTestId("diagnostics-status-bar");
   await bar.getByRole("button", { name: "Expand diagnostics" }).click();
   const panel = page.getByTestId("diagnostics-panel");
   await expect(panel).not.toContainText("E025");
+  // The open panel floats over the lower rows of the file tree.
+  await bar.getByRole("button", { name: "Collapse diagnostics" }).click();
 
   // The Code editor, unlike Modeling, leaves Flows out of what it deletes.
   const row = page
@@ -162,8 +164,9 @@ test("a view file removed in the Code editor is reported against the steps that 
   await row.getByRole("button", { name: "Delete" }).click();
   await answerAppDialog(page);
 
+  await bar.getByRole("button", { name: "Expand diagnostics" }).click();
   await expect(panel).toContainText(
-    "names the view `quadcopter`, which does not exist",
+    "names the view quadcopter, which does not exist",
   );
   expect(await flowFile(page)).toBe(original);
 });
