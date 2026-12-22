@@ -328,6 +328,8 @@
              one line for counts, chevron and strictness. -->
         <NetStatus
           {activity}
+          unsaved={projectLock.projectId !== null &&
+            activity.unsaved.includes(projectLock.projectId)}
           live={projectLock.active ? live : null}
           {now}
           onReconnect={() => projectLock.reconnect()}

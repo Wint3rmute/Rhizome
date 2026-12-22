@@ -8,7 +8,7 @@
   import NetActivityIndicator from "./NetActivityIndicator.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
-  import type { NetActivitySnapshot } from "../netActivity";
+  import { isUploading, type NetActivitySnapshot } from "../netActivity";
   import {
     liveLabel,
     relativeTime,
@@ -18,15 +18,19 @@
   const spinnerIcon = builtin("loader-circle");
   const offlineIcon = builtin("wifi-off");
   const reconnectIcon = builtin("refresh-cw");
+  const alertIcon = builtin("triangle-exclamation-point");
 
   let {
     activity,
+    unsaved = false,
     live = null,
     now,
     onReconnect = () => undefined,
   }: {
     /** The REST requests, from the shared tracker. */
     activity: NetActivitySnapshot;
+    /** Whether the open project's last edits were not saved. */
+    unsaved?: boolean;
     /** The live connection, or null in browser-only mode (no popover). */
     live?: LiveStatusSnapshot | null;
     /** The current time (ms since the epoch), for "12 s ago". */
@@ -39,6 +43,8 @@
   // nothing new arrives.
   let down = $derived(live !== null && live.state !== "open");
   let busy = $derived(activity.visible && activity.label !== null);
+  // A save shows its pill after a moment; until then nothing says it landed.
+  let saving = $derived(isUploading(activity));
   let stateTone = $derived(
     live?.state === "off"
       ? "text-error-ink"
@@ -72,6 +78,25 @@
       error={activity.error}
       fading={activity.fading}
     />
+  {:else if saving}
+    <span
+      role="status"
+      data-testid="net-activity"
+      data-state="saving"
+      class="inline-flex items-center gap-1.5 text-xs text-muted"
+    >
+      Saving…
+    </span>
+  {:else if unsaved}
+    <span
+      role="status"
+      data-testid="net-activity"
+      data-state="unsaved"
+      class="inline-flex items-center gap-1.5 text-xs text-error-ink"
+    >
+      <Icon icon={alertIcon} class="h-3.5 w-3.5" />
+      <span>Not saved</span>
+    </span>
   {:else}
     <!-- Idle: nothing in flight, so the last write is safely persisted. -->
     <span
@@ -161,6 +186,14 @@
         </button>
       {/if}
       <div class="mt-3 pt-3 border-t border-line">
+        {#if unsaved}
+          <p
+            class="mb-2 text-xs text-error-ink"
+            data-testid="net-status-unsaved"
+          >
+            The server did not save your last edits.
+          </p>
+        {/if}
         <p class="font-semibold">Requests</p>
         {#if activity.requests.length === 0}
           <p class="text-base-content/60 mt-1 text-xs">None in flight.</p>

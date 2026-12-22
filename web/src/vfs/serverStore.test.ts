@@ -676,6 +676,50 @@ describe("ServerProjectStore", () => {
     expect(server.calls.at(-1)?.method).toBe("PUT");
   });
 
+  it("tells whether the last edits were saved", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", { "main.hcl": "one" });
+    let answer: (() => Promise<Response>) | null = null;
+    const heard: boolean[] = [];
+    const store = new ServerProjectStore(BASE, {
+      fetch: (input, init) => {
+        const saving = ["PUT", "PATCH"].includes(init?.method ?? "");
+        return answer !== null && saving ? answer() : server.fetch(input, init);
+      },
+      headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      onUnsaved: (_, unsaved) => heard.push(unsaved),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fs = openProjectFs(store, "local/drone");
+    const latest = () => heard.at(-1);
+    await fs.writeFile("main.hcl", "two");
+    expect(latest()).toBe(false);
+
+    // No answer: kept here, and saved with the next edit.
+    answer = () => Promise.reject(new TypeError("offline"));
+    await expect(fs.writeFile("main.hcl", "three")).rejects.toThrow("offline");
+    expect(latest()).toBe(true);
+    answer = null;
+    await fs.writeFile("main.hcl", "four");
+    expect(latest()).toBe(false);
+
+    // A server error: reading the project again does not save the edit.
+    answer = () => Promise.resolve(new Response("{}", { status: 500 }));
+    await expect(fs.writeFile("main.hcl", "five")).rejects.toThrow("500");
+    await fs.readFile("main.hcl");
+    expect(latest()).toBe(true);
+    answer = null;
+    await fs.writeFile("main.hcl", "six");
+    expect(latest()).toBe(false);
+
+    // Refused: the edit is dropped once the project is read again.
+    answer = () => Promise.resolve(new Response("{}", { status: 409 }));
+    await expect(fs.writeFile("main.hcl", "seven")).rejects.toThrow("409");
+    expect(latest()).toBe(true);
+    await fs.readFile("main.hcl");
+    expect(latest()).toBe(false);
+  });
+
   it("shows the moved project's files at its new address, not what was cached there", async () => {
     const server = makeFakeFolderServer();
     server.seed("drone", { "main.hcl": "drone" });

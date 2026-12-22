@@ -16,6 +16,7 @@ const idle: NetActivitySnapshot = {
   fading: false,
   requests: [],
   lastFailure: null,
+  unsaved: [],
 };
 
 const connected: LiveStatusSnapshot = {
@@ -81,6 +82,51 @@ export const Uploading: Story = {
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId("net-activity");
     await expect(cell).toHaveTextContent("Uploading…");
+  },
+};
+
+// Before the pill shows, a save on its way must not read as saved.
+export const Saving: Story = {
+  tags: ["no-vrt"],
+  args: {
+    activity: {
+      ...idle,
+      count: 1,
+      label: "Uploading…",
+      requests: [{ label: "Uploading…", since: NOW - 100 }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const cell = await within(canvasElement).findByTestId("net-activity");
+    await expect(cell).toHaveTextContent("Saving…");
+  },
+};
+
+// A save the server did not take stays visible, also in the popup.
+export const NotSaved: Story = {
+  tags: ["no-vrt"],
+  args: {
+    unsaved: true,
+    activity: {
+      ...idle,
+      lastFailure: { label: "Uploading…", status: 500, at: NOW - 30_000 },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    dock(canvasElement);
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("net-activity")).toHaveTextContent(
+      "Not saved",
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Connection: Live" }),
+    );
+    const details = await canvas.findByTestId("net-status-details");
+    await waitFor(() => expect(details).toBeVisible());
+    await expect(details).toHaveTextContent(
+      "The server did not save your last edits.",
+    );
+    await expect(details).toHaveTextContent("Uploading (500), 30 s ago");
   },
 };
 

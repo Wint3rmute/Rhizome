@@ -7,7 +7,8 @@
 // their logic stays untouched; only the transport is wrapped.
 //
 // Tracked ops (per-endpoint label map):
-//   PUT …/files      → Uploading…
+//   PUT, PATCH …/files → Uploading…
+//   PATCH /api/projects/<namespace>/<project> → Updating project… (its name)
 //   GET …/files      → Syncing… (loading a project, and follower reloads)
 //   GET /api/projects → Syncing… (the project list)
 //   POST …/lock      → Acquiring lock…
@@ -40,12 +41,14 @@ export type FetchLike = (
 ) => Promise<Response>;
 
 const LABEL_UPLOADING = "Uploading…";
+const LABEL_UPDATING = "Updating project…";
 const LABEL_SYNCING = "Syncing…";
 const LABEL_ACQUIRING = "Acquiring lock…";
 const LABEL_RELEASING = "Releasing lock…";
 
 const ERROR_LABELS: Record<string, string> = {
   [LABEL_UPLOADING]: "Upload failed",
+  [LABEL_UPDATING]: "Project update failed",
   [LABEL_SYNCING]: "Sync failed",
   [LABEL_ACQUIRING]: "Lock failed",
   [LABEL_RELEASING]: "Release failed",
@@ -73,7 +76,10 @@ function requestUrlAndMethod(
   return { url: input.url, method: method.toUpperCase() };
 }
 
-function hasPathSegment(url: string, segment: "/lock" | "/release"): boolean {
+function hasPathSegment(
+  url: string,
+  segment: "/files" | "/lock" | "/release",
+): boolean {
   // Matches the segment at the end of the path (before ?/# or end).
   const q = url.split("?")[0]?.split("#")[0] ?? url;
   return (
@@ -81,6 +87,17 @@ function hasPathSegment(url: string, segment: "/lock" | "/release"): boolean {
     q.includes(`${segment}?`) ||
     q.includes(`${segment}#`)
   );
+}
+
+/** Whether `url` is one project itself, `/api/projects/<ns>/<slug>`. */
+function isProject(url: string): boolean {
+  const q = url.split("?")[0]?.split("#")[0] ?? url;
+  return /\/api\/projects\/[^/]+\/[^/]+$/.test(q);
+}
+
+/** Whether `activity` has a save of project files on its way. */
+export function isUploading(activity: NetActivitySnapshot): boolean {
+  return activity.requests.some((r) => r.label === LABEL_UPLOADING);
 }
 
 /** Whether `url` is the project list, `GET /api/projects` (no project). */
@@ -97,7 +114,9 @@ export function labelForRequest(url: string, method: string): string | null {
   const upper = method.toUpperCase();
   if (url.includes("/api/version")) return null;
 
-  if (upper === "PUT" && url.includes("/files")) return LABEL_UPLOADING;
+  if ((upper === "PUT" || upper === "PATCH") && hasPathSegment(url, "/files"))
+    return LABEL_UPLOADING;
+  if (upper === "PATCH" && isProject(url)) return LABEL_UPDATING;
   if (upper === "GET" && url.includes("/files")) return LABEL_SYNCING;
   if (upper === "GET" && isProjectList(url)) return LABEL_SYNCING;
   if (upper === "POST" && hasPathSegment(url, "/lock")) return LABEL_ACQUIRING;
@@ -138,6 +157,9 @@ export interface NetActivitySnapshot {
   requests: NetRequest[];
   /** The last tracked request that failed, if any. */
   lastFailure: NetFailure | null;
+  /** The projects whose last edits the server did not take (see
+   * `setUnsaved`). */
+  unsaved: string[];
 }
 
 function prefersReducedMotion(): boolean {
@@ -159,6 +181,7 @@ export class NetActivityTracker {
   fading = false;
   requests: NetRequest[] = [];
   lastFailure: NetFailure | null = null;
+  unsaved: string[] = [];
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -182,6 +205,7 @@ export class NetActivityTracker {
       fading: this.fading,
       requests: [...this.requests],
       lastFailure: this.lastFailure,
+      unsaved: [...this.unsaved],
     };
   }
 
@@ -201,6 +225,18 @@ export class NetActivityTracker {
     this.fading = false;
     this.requests = [];
     this.lastFailure = null;
+    this.unsaved = [];
+    this.emit();
+  }
+
+  /**
+   * Whether `projectId` has edits the server did not take. The project store
+   * tells: one failed request does not say what became of the edit.
+   */
+  setUnsaved(projectId: string, unsaved: boolean): void {
+    if (this.unsaved.includes(projectId) === unsaved) return;
+    this.unsaved = this.unsaved.filter((id) => id !== projectId);
+    if (unsaved) this.unsaved.push(projectId);
     this.emit();
   }
 
