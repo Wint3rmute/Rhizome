@@ -68,6 +68,7 @@
 
 ### Perf
 
+- **web**: save a project without waiting for saves of other projects
 - **web**: keep up with changes in large projects without freezing
 - list removed Flow targets in linear time
 - **web**: save and reload only the files that changed
