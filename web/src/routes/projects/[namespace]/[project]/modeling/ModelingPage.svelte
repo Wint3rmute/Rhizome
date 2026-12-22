@@ -2050,9 +2050,22 @@
   // animation loop is still writing every frame would just get immediately
   // overwritten. Picks the most recent entry across both stacks by sequence,
   // so a drag after a create reverts the drag first.
-  async function undoDiagramEdit() {
-    if (autoLayoutRunning) return;
-    if (!(await undoOnce())) flashActivity("No more actions to undo");
+  function undoDiagramEdit(): Promise<void> {
+    return afterHistoryStep(async () => {
+      if (autoLayoutRunning) return;
+      if (!(await undoOnce())) flashActivity("No more actions to undo");
+    });
+  }
+
+  // Undo and redo run one at a time, in the order they were pressed: which
+  // entry a press steps is only known once the one before it is done. An
+  // entry being undone is on neither stack, so a quick redo would find none.
+  let historyStep: Promise<void> = Promise.resolve();
+
+  function afterHistoryStep(run: () => Promise<void>): Promise<void> {
+    const step = historyStep.then(run);
+    historyStep = step.catch(() => undefined);
+    return step;
   }
 
   async function undoOnce(): Promise<boolean> {
@@ -2070,9 +2083,11 @@
   }
 
   // Ctrl/Cmd+Y (or Ctrl/Cmd+Shift+Z, the Mac-idiomatic alternative).
-  async function redoDiagramEdit() {
-    if (autoLayoutRunning) return;
-    if (!(await redoOnce())) flashActivity("No more actions to redo");
+  function redoDiagramEdit(): Promise<void> {
+    return afterHistoryStep(async () => {
+      if (autoLayoutRunning) return;
+      if (!(await redoOnce())) flashActivity("No more actions to redo");
+    });
   }
 
   async function redoOnce(): Promise<boolean> {
