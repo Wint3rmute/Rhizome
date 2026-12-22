@@ -72,7 +72,8 @@ test("shows an unconnected port in the view from the Components tree", async ({
   await expect
     .poll(async () => {
       await page.reload();
-      await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+      // The toolbar is there before the ports are drawn.
+      await expect(canvas.getByText("bus", { exact: true })).toBeVisible();
       return canvas.getByText("api", { exact: true }).count();
     })
     .toBe(1);
