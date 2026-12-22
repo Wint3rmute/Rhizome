@@ -17,6 +17,7 @@
 
 ### Fix
 
+- **web**: don't show what you have open to viewers of another project
 - **web**: keep the lock and the newest state across reconnects
 - **web**: sync files whatever their name
 - **web**: don't say "Project Saved" before an edit is saved
