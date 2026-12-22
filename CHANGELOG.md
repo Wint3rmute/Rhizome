@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: keep unsaved edits when loading a project is interrupted
 - **web**: never save half of an undo after a lost connection
 - **web**: never overwrite someone else's change with an edit typed before it was shown
 - **web**: offer to save edits as a new project when theirs is gone, instead of mixing them into another one
