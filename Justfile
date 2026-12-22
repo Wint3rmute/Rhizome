@@ -68,8 +68,17 @@ test: wasm
     nix run .#test-web
     nix run .#test-e2e
 
-test-web: wasm
-    nix run .#test-web
+# The parts of `just test`, for running a few tests while working on them.
+# Arguments go to cargo test, Vitest and Playwright:
+# `just test-web --project unit_tests src/vfs`, `just test-e2e live-sync`.
+test-rust *args:
+    nix run .#test-rust -- {{args}}
+
+test-web *args: wasm
+    nix run .#test-web -- {{args}}
+
+test-e2e *args: wasm
+    nix run .#test-e2e -- {{args}}
 
 # Regenerates SPEC/schema.png (the ER diagram) from the migrations, via
 # tbls. CI fails when it is stale (`just db-diagram --check`).
