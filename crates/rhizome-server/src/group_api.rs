@@ -297,6 +297,9 @@ pub(crate) async fn update_group(
         Ok(group) => group,
         Err(err) => return account_error_response(&err),
     };
+    if default_role.is_some() {
+        state.hub.access_changed();
+    }
     if let Some(new) = request.handle.filter(|new| *new != group.handle) {
         if let Err(err) = state
             .store
@@ -365,6 +368,7 @@ pub(crate) async fn set_group_member(
     {
         return account_error_response(&err);
     }
+    state.hub.access_changed();
     members_response(&accounts, &group).await
 }
 
@@ -413,7 +417,10 @@ pub(crate) async fn remove_group_member(
         .remove_group_member(&group, &user, &caller.origin())
         .await
     {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => {
+            state.hub.access_changed();
+            StatusCode::NO_CONTENT.into_response()
+        }
         Ok(false) => message_response(
             StatusCode::NOT_FOUND,
             format!("`{member}` is not in `{}`", group.handle),

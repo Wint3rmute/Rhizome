@@ -6,7 +6,12 @@
 // on the server. Everything else reads it from here: the navbar's account
 // menu, the lock badge ("You are …") and the store, which creates projects
 // in the account's namespace.
+//
+// The live socket belongs to an account too. It is opened again when the
+// account changes here, and when it says that this browser's account changed
+// (signed out in another tab, deactivated) the account is read again.
 import { currentInstance } from "../instance";
+import { projectLock } from "../collab/projectLock.svelte";
 import { AccountClient, type Account } from "./account";
 
 let account = $state<Account | null>(null);
@@ -25,7 +30,12 @@ export function getAccount(): Account | null {
 /** Replaces the shared account (after signing in, renaming, …). */
 export function setAccount(next: Account | null): void {
   account = next;
+  projectLock.accountChanged(next?.handle ?? null);
 }
+
+projectLock.onAccount = (handle) => {
+  if (handle !== (account?.handle ?? null)) void refreshAccount();
+};
 
 /** The client the shared state talks through. */
 export function accountClient(): AccountClient {

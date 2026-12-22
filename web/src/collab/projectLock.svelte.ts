@@ -64,6 +64,12 @@ export const LIVE_IDLE_CLOSE_MS = 10_000;
  */
 export const LIVE_CONNECT_TIMEOUT_MS = 10_000;
 
+/**
+ * The close code of a socket whose session ended (signed out in another tab,
+ * account deactivated): reconnecting at once tells who this tab is now.
+ */
+export const LIVE_SIGNED_OUT = 4401;
+
 /** How long `refresh()` waits for the state it asked for. */
 export const LIVE_REFRESH_TIMEOUT_MS = 3_000;
 
@@ -133,6 +139,7 @@ interface LiveMessage {
   type?: unknown;
   project?: unknown;
   session?: unknown;
+  account?: unknown;
   version?: unknown;
   yours?: unknown;
   lockedBy?: unknown;
@@ -251,6 +258,13 @@ export class ProjectLock {
   private socketServer: string | null = null;
   /** Whether the socket came with a session cookie (see `welcome`). */
   private socketSession = true;
+  /**
+   * The handle of the account the socket belongs to, null for none, or
+   * undefined before the server said (or when it has no accounts).
+   */
+  private socketAccount: string | null | undefined = undefined;
+  /** Told whose account a new socket belongs to. */
+  onAccount: ((handle: string | null) => void) | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
@@ -439,6 +453,7 @@ export class ProjectLock {
     }
     this.socket = socket;
     this.socketServer = serverUrl;
+    this.socketAccount = undefined;
     setTimeout(() => {
       if (this.socket !== socket || this.status === "open") return;
       this.closeSocket();
@@ -465,7 +480,7 @@ export class ProjectLock {
       this.live.noticed();
       this.receive(message);
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
       this.socketServer = null;
@@ -473,6 +488,13 @@ export class ProjectLock {
       if (this.parked || this.target() === null) {
         this.status = "off";
         this.live.stopped();
+        return;
+      }
+      if ((event as { code?: unknown } | null)?.code === LIVE_SIGNED_OUT) {
+        // What it showed was for the account that is gone.
+        this.unread = null;
+        this.viewers = [];
+        this.open();
         return;
       }
       this.scheduleReconnect();
@@ -512,6 +534,15 @@ export class ProjectLock {
       this.reconnectTimer = null;
       this.open();
     }, delay);
+  }
+
+  /**
+   * This tab signed in, signed out or got a guest account, and is `handle`
+   * now: a socket opened as someone else is replaced.
+   */
+  accountChanged(handle: string | null): void {
+    if (this.socketAccount !== undefined && this.socketAccount !== handle)
+      this.reconnect();
   }
 
   /** Reconnects now: the next attempt starts at once. */
@@ -588,6 +619,10 @@ export class ProjectLock {
     if (message.type === "welcome") {
       this.socketSession = message.session === true;
       this.unread = typeof message.unread === "number" ? message.unread : null;
+      if (typeof message.account === "string" || message.account === null) {
+        this.socketAccount = message.account;
+        this.onAccount?.(message.account);
+      }
       return;
     }
     if (message.type === "inbox") {
