@@ -18,7 +18,6 @@
   // (`flowEditing.ts`). Viewers, someone else's lock and a pinned revision
   // or baseline get no Edit button, and an edit link opens read-only.
   import { isTypingTarget } from "../../../../../shortcuts/registry";
-  import { tick } from "svelte";
   import Icon from "../../../../../components/Icon.svelte";
   import { builtin } from "../../../../../iconHelper";
   import { resolve } from "$app/paths";
@@ -28,12 +27,10 @@
   import EmptyState from "../../../../../components/EmptyState.svelte";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
-  import type { FlowDefinition } from "../../../../../rhizome_wasm_wrapper";
   import { projectParams } from "../../../../../vfs/projectId";
   import type { CinematicOptions } from "../modeling/cinematic";
   import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
-  import type { DiagramNode } from "../modeling/scene";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
@@ -52,43 +49,10 @@
   import FlowHighlightPane from "./FlowHighlightPane.svelte";
   import FlowSidebar from "./FlowSidebar.svelte";
   import FlowStepsPane from "./FlowStepsPane.svelte";
-  import {
-    addStepAfter,
-    clearHighlights,
-    deleteStep,
-    duplicateStep,
-    isHighlighted,
-    moveStep,
-    renameFlow,
-    toggleHighlight,
-    updateStep,
-    type HighlightCandidate,
-    type HighlightKind,
-    type StepEdit,
-    type StepPatch,
-  } from "./flowEdit";
-  import {
-    historyKey,
-    isFlowEditInfo,
-    runFlowEdit,
-    stepFlowHistory,
-    withStep,
-    type FlowEditInfo,
-  } from "./flowEditing";
-  import { deleteFlowFile, onFlow } from "./flowSave";
-  import {
-    buildFlowScene,
-    displayName,
-    flowModelOf,
-    flowViewOf,
-    missingReason,
-    missingTargets,
-    resolveStep,
-    stepIndexOf,
-    viewLayoutsOf,
-    type ResolvedConnection,
-    type ResolvedInstance,
-  } from "./playback";
+  import { FlowEditController } from "./flowEditController.svelte";
+  import { historyKey, withStep } from "./flowEditing";
+  import { FlowPlayback } from "./flowPlayback.svelte";
+  import { displayName, missingReason } from "./playback";
 
   let {
     projectId,
@@ -116,9 +80,6 @@
   const readonly = $derived(projectLock.readonly);
   let editing = $derived(mode === "edit" && flowLabel !== undefined);
 
-  let flow = $derived<FlowDefinition | undefined>(
-    projectModel.flows.find((candidate) => candidate.label === flowLabel),
-  );
   /** The Flow's file when it fails to parse. */
   let brokenFlow = $derived(
     projectModel.brokenFlows.find((candidate) => candidate.id === flowLabel),
@@ -129,67 +90,21 @@
     )}` as ResolvedPathname,
   );
   const brokenIcon = builtin("triangle-exclamation-point");
-  let steps = $derived(flow?.steps ?? []);
-  let index = $derived.by((): number | undefined => {
-    if (!flow) return undefined;
-    const found = stepIndexOf(flow, stepLabel);
-    // A link to a deleted step: reading explains it, editing moves on.
-    if (found === undefined && editing && steps.length > 0) return 0;
-    return found;
+  const playback = new FlowPlayback({
+    projectModel,
+    flowLabel: () => flowLabel,
+    stepLabel: () => stepLabel,
+    editing: () => editing,
+    select,
   });
-  let step = $derived(index === undefined ? undefined : steps[index]);
-
-  let layouts = $derived(viewLayoutsOf(projectModel.sources));
-  let views = $derived([...layouts.keys()].sort((a, b) => a.localeCompare(b)));
-  let model = $derived(flowModelOf(projectModel.model));
-  let view = $derived.by(() => {
-    const layout =
-      step?.view === undefined ? undefined : layouts.get(step.view);
-    return layout === undefined
-      ? undefined
-      : flowViewOf(layout, projectModel.model);
-  });
-  let resolved = $derived(
-    step && view ? resolveStep(step, model, view) : undefined,
-  );
-  let flowScene = $derived(
-    resolved && view ? buildFlowScene(resolved, model, view) : undefined,
-  );
-  let missing = $derived(resolved ? missingTargets(resolved) : []);
-
-  /** Every highlight of the step, with whether the view shows it. With no
-   * view to resolve against, each is listed as missing. */
-  let targets = $derived.by((): (ResolvedInstance | ResolvedConnection)[] => {
-    if (resolved) return [...resolved.instances, ...resolved.connections];
-    return [
-      ...(step?.highlight?.instances ?? []).map((ref): ResolvedInstance => ({
-        kind: "instance",
-        ref,
-        status: "missing",
-      })),
-      ...(step?.highlight?.connections ?? []).map(
-        (ref): ResolvedConnection => ({
-          kind: "connection",
-          ref,
-          status: "missing",
-        }),
-      ),
-    ];
-  });
-
-  /** What the step could highlight: everything in its view's system. */
-  let candidates = $derived.by((): HighlightCandidate[] => {
-    if (!view) return [];
-    const prefix = `${view.system}/`;
-    return [
-      ...model.keys
-        .filter((key) => key.startsWith(prefix))
-        .map((ref): HighlightCandidate => ({ kind: "instance", ref })),
-      ...model.connections
-        .map((conn) => conn.address)
-        .filter((ref) => ref.startsWith(prefix))
-        .map((ref): HighlightCandidate => ({ kind: "connection", ref })),
-    ];
+  const edit = new FlowEditController({
+    projectId: () => projectId,
+    projectModel,
+    flowLabel: () => flowLabel,
+    editing: () => editing,
+    readonly: () => readonly,
+    playback,
+    select,
   });
 
   // ── URLs ─────────────────────────────────────────────────────────────────
@@ -228,16 +143,6 @@
     }
   }
 
-  // ── Reading ──────────────────────────────────────────────────────────────
-
-  function go(offset: number): void {
-    if (index === undefined) return;
-    const next = steps[index + offset];
-    if (next) select(next.label);
-  }
-
-  let isLast = $derived(index !== undefined && index === steps.length - 1);
-
   // All steps: a menu of the Flow's steps under its trigger. Escape or a
   // click outside closes it (Escape never exits the Flow while it is open),
   // and it opens scrolled to the current step.
@@ -265,25 +170,6 @@
     allStepsOpen = false;
   }
 
-  // The step card floats over the canvas's top-left corner: the camera
-  // frames the step's targets beside or below it, whichever shows them
-  // larger (the card's 1rem inset counts as covered too).
-  // The zoom slider's value while it moves, until the saved step has it;
-  // dropped when the step changes. The camera only follows once the slider
-  // is let go (`zoomDragging` false), so a drag doesn't zoom at every tick.
-  let zoomPreview = $state<number | null>(null);
-  let zoomDragging = $state(false);
-  let zoomPreviewStep: string | undefined;
-  $effect(() => {
-    const saved = step?.zoom ?? 1;
-    const label = step?.label;
-    if (label !== zoomPreviewStep || zoomPreview === saved) {
-      zoomPreviewStep = label;
-      zoomPreview = null;
-      zoomDragging = false;
-    }
-  });
-
   // Comment threads on the step's view: pins over the canvas (hidden or
   // shown from the Flow list's toggle), a pin opens its thread in a panel.
   const threads = new ThreadsUi();
@@ -297,7 +183,7 @@
   function threadThenHref(revision: number): string {
     return `${resolve("/projects/[namespace]/[project]/modeling/[...view]", {
       ...projectParams(projectId),
-      view: `${step?.view ?? ""}.hcl`,
+      view: `${playback.step?.view ?? ""}.hcl`,
     })}?revision=${String(revision)}`;
   }
 
@@ -339,50 +225,10 @@
       : componentDocs.hoverDoc(projectModel.components[hovered.index]),
   );
 
-  let cardWidth = $state(0);
-  let cardHeight = $state(0);
-  let cardEl = $state<HTMLElement | null>(null);
   /** How long after the camera lands the step's highlights start fading in
    * (they stay hidden while it glides; see the styles below). */
   const HIGHLIGHT_REVEAL_DELAY_MS = 500;
-  // While the camera glides, highlights wait (see the styles below).
-  let cameraMoving = $state(false);
   const CARD_MARGIN = 16;
-
-  // What the canvas shows and frames, handed over in one go: a new step's
-  // card resizes right after it renders, and a camera told about the step
-  // before the card's new size would glide twice (once for each). So wait
-  // for the DOM, measure the card, then pass the step with its size.
-  let framed = $state.raw<{
-    scene: NonNullable<typeof flowScene>["scene"];
-    focus: NonNullable<typeof flowScene>["focus"];
-    viewKey: string | null;
-    zoom: number;
-  } | null>(null);
-  $effect(() => {
-    const next = flowScene
-      ? {
-          scene: flowScene.scene,
-          focus: flowScene.focus,
-          viewKey: step?.view ?? null,
-          zoom: zoomDragging
-            ? (step?.zoom ?? 1)
-            : (zoomPreview ?? step?.zoom ?? 1),
-        }
-      : null;
-    let live = true;
-    void tick().then(() => {
-      if (!live) return;
-      if (cardEl) {
-        cardWidth = cardEl.clientWidth;
-        cardHeight = cardEl.clientHeight;
-      }
-      framed = next;
-    });
-    return () => {
-      live = false;
-    };
-  });
 
   // The side panes' widths and hidden flags, shared shape with Modeling,
   // Inventory and Code, persisted across reloads.
@@ -397,177 +243,16 @@
     return Math.min(width, viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"));
   }
 
-  // ── Edits ────────────────────────────────────────────────────────────────
-
-  // Edits run one at a time, each on the file as the previous one left it.
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function indexIn(current: FlowDefinition, label: string | undefined) {
-    return current.steps.findIndex((candidate) => candidate.label === label);
-  }
-
-  /**
-   * Runs one edit of the Flow as one undo step. `change` gets the Flow read
-   * from the file and the index of the step being edited in it (-1 when it
-   * is gone), and returns the new Flow and, for step edits, the step to
-   * select afterwards.
-   */
-  function commit(
-    label: string,
-    change: (current: FlowDefinition, at: number) => StepEdit | FlowDefinition,
-  ): Promise<void> {
-    const flowName = flowLabel;
-    if (readonly || !editing || flowName === undefined) {
-      return Promise.resolve();
-    }
-    const before = step?.label;
-    const info: FlowEditInfo = {
-      kind: "flow-edit",
-      flow: flowName,
-      stepBefore: before,
-      stepAfter: before,
-    };
-    const run = queue.then(async () => {
-      const applied = await runFlowEdit(projectId, projectModel, {
-        label,
-        flow: flowName,
-        info,
-        edit: onFlow((current) => {
-          const result = change(current, indexIn(current, before));
-          if (!("flow" in result)) return { flow: result, stepAfter: before };
-          return {
-            flow: result.flow,
-            stepAfter:
-              result.index === undefined
-                ? undefined
-                : result.flow.steps[result.index]?.label,
-          };
-        }),
-      });
-      if (applied && info.stepAfter !== before) select(info.stepAfter);
-    });
-    queue = run.catch(() => undefined);
-    return run;
-  }
-
-  function patchStep(label: string, patch: StepPatch): void {
-    void commit(label, (current, at) =>
-      at === -1 ? current : updateStep(current, at, patch),
-    );
-  }
-
-  function toggle(kind: HighlightKind, ref: string): void {
-    const on = isHighlighted(step, kind, ref);
-    void commit(
-      on ? `remove highlight ${ref}` : `highlight ${ref}`,
-      (current, at) =>
-        at === -1 ? current : toggleHighlight(current, at, kind, ref),
-    );
-  }
-
-  function clear(): void {
-    void commit("clear highlights", (current, at) =>
-      at === -1 ? current : clearHighlights(current, at),
-    );
-  }
-
-  function addStep(): void {
-    void commit("add step", (current, at) =>
-      addStepAfter(current, at === -1 ? current.steps.length - 1 : at),
-    );
-  }
-
-  function duplicate(): void {
-    void commit("duplicate step", (current, at) =>
-      at === -1 ? current : duplicateStep(current, at),
-    );
-  }
-
-  function removeStep(): void {
-    void commit("delete step", (current, at) =>
-      at === -1 ? current : deleteStep(current, at),
-    );
-  }
-
-  async function move(label: string, to: number): Promise<void> {
-    // Select the moved step first, so the edit follows it.
-    select(label);
-    await tick();
-    await commit("move step", (current, at) =>
-      at === -1 ? current : moveStep(current, at, to),
-    );
-    await tick();
-    document
-      .querySelector<HTMLElement>(`[data-step-label="${CSS.escape(label)}"]`)
-      ?.focus();
-  }
-
-  function rename(name: string): void {
-    void commit("rename Flow", (current) => renameFlow(current, name));
-  }
-
-  // Step text is saved when its field is left (or on Enter in the title), so
-  // one edit of a field is one undo step, not one per key.
-  let titleDraft = $derived(step?.full_name ?? "");
-  let descriptionDraft = $derived(step?.description ?? "");
-
-  function saveTitle(): void {
-    if (titleDraft.trim() === step?.full_name) return;
-    patchStep("edit step title", { full_name: titleDraft.trim() });
-  }
-
-  function saveDescription(): void {
-    if (descriptionDraft === (step?.description ?? "")) return;
-    patchStep("edit step description", { description: descriptionDraft });
-  }
-
-  // ── Canvas ───────────────────────────────────────────────────────────────
-
-  let canEdit = $derived(editing && !readonly && step !== undefined);
-
-  function onNodeClick(index: number): void {
-    const ref = model.keys[index];
-    if (ref !== undefined) toggle("instance", ref);
-  }
-
-  function onEdgeClick(_event: MouseEvent, edge: { id: string }): void {
-    const ref = flowScene?.edgeRefs.get(edge.id);
-    if (ref !== undefined) toggle("connection", ref);
-  }
-
-  function nodeLinkLabel(node: DiagramNode): string {
-    const ref = model.keys[node.index] ?? node.id;
-    return isHighlighted(step, "instance", ref)
-      ? `Remove highlight from ${ref}`
-      : `Highlight ${ref}`;
-  }
-
   // ── The Flow itself ──────────────────────────────────────────────────────
 
   let deletingFlow = $state(false);
 
   async function deleteFlow(): Promise<void> {
     deletingFlow = false;
-    if (flowLabel === undefined) return;
-    await queue;
-    const applied = await runFlowEdit(projectId, projectModel, {
-      label: `delete Flow ${flowLabel}`,
-      flow: flowLabel,
-      edit: deleteFlowFile,
-    });
-    if (applied) onNavigate(flowsHref, false);
+    if (await edit.deleteFlow()) onNavigate(flowsHref, false);
   }
 
   // ── Keys ─────────────────────────────────────────────────────────────────
-
-  async function stepHistory(direction: "undo" | "redo"): Promise<void> {
-    await queue;
-    const entry = await stepFlowHistory(projectId, projectModel, direction);
-    const info: unknown = entry?.info;
-    if (editing && isFlowEditInfo(info) && info.flow === flowLabel) {
-      select(direction === "undo" ? info.stepBefore : info.stepAfter);
-    }
-  }
 
   function onkeydown(event: KeyboardEvent): void {
     if (allStepsOpen && event.key === "Escape") {
@@ -580,19 +265,19 @@
     if (direction !== null) {
       if (readonly) return;
       event.preventDefault();
-      void stepHistory(direction);
+      void edit.stepHistory(direction);
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
-    if (isTypingTarget(event.target) || step === undefined) return;
+    if (isTypingTarget(event.target) || playback.step === undefined) return;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      go(-1);
+      playback.go(-1);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      go(1);
+      playback.go(1);
     } else if (event.key === "Escape" && !editing) {
       event.preventDefault();
       onExit();
@@ -608,7 +293,7 @@
 >
   <Pane
     scope="flows"
-    title={editing && flow ? "Steps" : "Flows"}
+    title={editing && playback.flow ? "Steps" : "Flows"}
     side="left"
     width={layout.leftWidth}
     hidden={layout.leftHidden}
@@ -616,17 +301,17 @@
     onhide={() => (layout = flowPanes.hide(layout, "left"))}
     onshow={() => (layout = flowPanes.show(layout, "left"))}
   >
-    {#if editing && flow}
+    {#if editing && playback.flow}
       <FlowStepsPane
-        {flow}
-        {index}
+        flow={playback.flow}
+        index={playback.index}
         {readonly}
         onSelect={select}
-        onMove={(label, to) => void move(label, to)}
-        onAdd={addStep}
-        onDuplicate={duplicate}
-        onDelete={removeStep}
-        onRename={rename}
+        onMove={(label, to) => void edit.move(label, to)}
+        onAdd={edit.addStep}
+        onDuplicate={edit.duplicate}
+        onDelete={edit.removeStep}
+        onRename={edit.rename}
         onDeleteFlow={() => (deletingFlow = true)}
       />
     {:else}
@@ -634,7 +319,7 @@
         {projectId}
         selected={flowLabel}
         {readonly}
-        {views}
+        views={playback.views}
         search={keptSearch}
         {threads}
         bind:docPopups
@@ -650,7 +335,7 @@
 
   <Splitter
     testid="flows-splitter-left"
-    panelName={editing && flow ? "steps" : "flows"}
+    panelName={editing && playback.flow ? "steps" : "flows"}
     value={layout.leftWidth}
     hidden={layout.leftHidden}
     responsive={false}
@@ -694,7 +379,7 @@
           {/snippet}
         </EmptyState>
       </div>
-    {:else if flow === undefined}
+    {:else if playback.flow === undefined}
       <div class="flex h-full items-center justify-center p-4">
         <div class="card bg-base-100 border border-base-300 w-96">
           <div class="card-body">
@@ -710,13 +395,13 @@
           </div>
         </div>
       </div>
-    {:else if step === undefined}
+    {:else if playback.step === undefined}
       <!-- No steps yet, or a step link whose step is gone. -->
       <div class="flex h-full items-center justify-center p-4">
         <div class="card bg-base-100 border border-base-300 w-[28rem]">
           <div class="card-body" data-testid="flow-step-missing">
-            <h2 class="card-title">{displayName(flow)}</h2>
-            {#if steps.length === 0}
+            <h2 class="card-title">{displayName(playback.flow)}</h2>
+            {#if playback.steps.length === 0}
               <p>This Flow has no steps yet.</p>
             {:else}
               <p>
@@ -724,9 +409,9 @@
                 deleted. Pick a step to continue:
               </p>
               <ul class="menu w-full p-0 shadow-none bg-transparent">
-                {#each steps as candidate, i (candidate.label)}
+                {#each playback.steps as candidate, i (candidate.label)}
                   <li>
-                    <a href={playHref(flow.label, candidate.label)}>
+                    <a href={playHref(playback.flow.label, candidate.label)}>
                       <span class="badge badge-ghost badge-sm">{i + 1}</span>
                       {displayName(candidate)}
                     </a>
@@ -736,7 +421,9 @@
             {/if}
             <div class="card-actions justify-end">
               {#if !readonly && !editing}
-                <a class="btn" href={editHref(flow.label, undefined)}>Edit</a>
+                <a class="btn" href={editHref(playback.flow.label, undefined)}>
+                  Edit
+                </a>
               {/if}
               <button type="button" class="btn" onclick={onExit}>Exit</button>
             </div>
@@ -747,26 +434,26 @@
       <div
         class="flow-stage absolute inset-0"
         style="--flow-reveal-delay: {HIGHLIGHT_REVEAL_DELAY_MS}ms"
-        class:revealing={cameraMoving}
+        class:revealing={playback.cameraMoving}
       >
-        {#if flowScene && framed}
+        {#if playback.flowScene && playback.framed}
           <DiagramSceneView
-            scene={framed.scene}
-            focus={framed.focus}
-            viewKey={framed.viewKey}
+            scene={playback.framed.scene}
+            focus={playback.framed.focus}
+            viewKey={playback.framed.viewKey}
             gridVisible
             {cinematic}
-            linkNodes={canEdit}
-            linkLabel={nodeLinkLabel}
-            onNodeClick={canEdit ? onNodeClick : undefined}
-            onEdgeClick={canEdit ? onEdgeClick : undefined}
+            linkNodes={edit.canEdit}
+            linkLabel={edit.nodeLinkLabel}
+            onNodeClick={edit.canEdit ? edit.onNodeClick : undefined}
+            onEdgeClick={edit.canEdit ? edit.onEdgeClick : undefined}
             {onNodeHover}
-            zoom={framed.zoom}
-            bind:moving={cameraMoving}
-            covered={cardWidth > 0
+            zoom={playback.framed.zoom}
+            bind:moving={playback.cameraMoving}
+            covered={playback.cardWidth > 0
               ? {
-                  width: cardWidth + 2 * CARD_MARGIN,
-                  height: cardHeight + 2 * CARD_MARGIN,
+                  width: playback.cardWidth + 2 * CARD_MARGIN,
+                  height: playback.cardHeight + 2 * CARD_MARGIN,
                 }
               : undefined}
           >
@@ -803,12 +490,12 @@
             data-testid="flow-view-missing"
           >
             <EmptyHint>
-              {#if step.view === undefined}
+              {#if playback.step.view === undefined}
                 This step names no view.
               {:else}
-                The view “{step.view}” does not exist.
+                The view “{playback.step.view}” does not exist.
               {/if}
-              {#if canEdit}
+              {#if edit.canEdit}
                 Use Change view on the right.
               {/if}
             </EmptyHint>
@@ -817,9 +504,9 @@
       </div>
 
       <section
-        bind:this={cardEl}
-        bind:clientWidth={cardWidth}
-        bind:clientHeight={cardHeight}
+        bind:this={playback.cardEl}
+        bind:clientWidth={playback.cardWidth}
+        bind:clientHeight={playback.cardHeight}
         data-testid="flow-step-panel"
         aria-label="Flow step"
         class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-[30rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
@@ -831,8 +518,8 @@
           <button
             type="button"
             class="btn btn-sm"
-            disabled={index === 0}
-            onclick={() => go(-1)}
+            disabled={playback.index === 0}
+            onclick={() => playback.go(-1)}
             aria-keyshortcuts="ArrowLeft"
           >
             Previous
@@ -840,11 +527,11 @@
           <button
             type="button"
             class="btn btn-sm btn-primary"
-            disabled={isLast}
-            onclick={() => go(1)}
+            disabled={playback.isLast}
+            onclick={() => playback.go(1)}
             aria-keyshortcuts="ArrowRight"
           >
-            {isLast && !editing ? "Finished" : "Next"}
+            {playback.isLast && !editing ? "Finished" : "Next"}
           </button>
           {#if !editing}
             <div class="dropdown" class:dropdown-open={allStepsOpen}>
@@ -871,14 +558,14 @@
                   class="dropdown-content menu border z-20 mt-1 w-96 max-w-[calc(100vw-3rem)] max-h-80 flex-nowrap overflow-y-auto"
                   aria-label="All steps"
                 >
-                  {#each steps as candidate, i (candidate.label)}
+                  {#each playback.steps as candidate, i (candidate.label)}
                     <li class="w-full min-w-0">
                       <a
-                        href={playHref(flow.label, candidate.label)}
+                        href={playHref(playback.flow.label, candidate.label)}
                         class="flex! w-full min-w-0 items-center gap-2"
                         title={displayName(candidate)}
-                        class:menu-active={i === index}
-                        aria-current={i === index ? "step" : undefined}
+                        class:menu-active={i === playback.index}
+                        aria-current={i === playback.index ? "step" : undefined}
                         onclick={() => closeAllSteps(false)}
                       >
                         <span
@@ -907,13 +594,16 @@
           {#if editing}
             <a
               class="btn btn-sm btn-primary"
-              href={playHref(flow.label, step.label)}
+              href={playHref(playback.flow.label, playback.step.label)}
             >
               Done
             </a>
           {:else}
             {#if !readonly}
-              <a class="btn btn-sm" href={editHref(flow.label, step.label)}>
+              <a
+                class="btn btn-sm"
+                href={editHref(playback.flow.label, playback.step.label)}
+              >
                 Edit
               </a>
             {/if}
@@ -922,39 +612,39 @@
         <div class="card-body gap-3 min-h-0 overflow-y-auto">
           <div class="flex items-center justify-between gap-2 text-sm">
             <span class="truncate text-base-content/70">
-              {displayName(flow)}
+              {displayName(playback.flow)}
             </span>
             <span
               class="badge badge-ghost shrink-0"
               data-testid="flow-step-count"
             >
-              Step {(index ?? 0) + 1} of {steps.length}
+              Step {(playback.index ?? 0) + 1} of {playback.steps.length}
             </span>
           </div>
           {#if editing}
             <input
               class="input input-sm w-full font-semibold"
               aria-label="Step title"
-              placeholder={step.label}
-              bind:value={titleDraft}
+              placeholder={playback.step.label}
+              bind:value={edit.titleDraft}
               disabled={readonly}
-              onchange={saveTitle}
+              onchange={edit.saveTitle}
               onkeydown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
             />
             <p class="text-xs text-base-content/60">
-              Link label <code>{step.label}</code>
-              {#if step.view}· View: {step.view}{/if}
+              Link label <code>{playback.step.label}</code>
+              {#if playback.step.view}· View: {playback.step.view}{/if}
             </p>
             <textarea
               class="textarea textarea-sm w-full font-mono"
               aria-label="Step description (Markdown)"
               placeholder="What happens in this step (Markdown)"
               rows="6"
-              bind:value={descriptionDraft}
+              bind:value={edit.descriptionDraft}
               disabled={readonly}
-              onchange={saveDescription}></textarea>
+              onchange={edit.saveDescription}></textarea>
             {#if readonly}
               <p
                 role="status"
@@ -967,26 +657,26 @@
           {:else}
             <div>
               <h2 class="card-title" data-testid="flow-step-title">
-                {displayName(step)}
+                {displayName(playback.step)}
               </h2>
-              {#if step.view !== undefined}
+              {#if playback.step.view !== undefined}
                 <p
                   class="text-xs text-base-content/60"
                   data-testid="flow-step-view"
                 >
-                  View: {step.view}
+                  View: {playback.step.view}
                 </p>
               {/if}
             </div>
-            {#if step.description}
-              <Markdown content={step.description} />
+            {#if playback.step.description}
+              <Markdown content={playback.step.description} />
             {/if}
-            {#if missing.length > 0}
+            {#if playback.missing.length > 0}
               <div role="status" class="alert alert-warning alert-soft text-sm">
                 <div>
                   <p class="font-medium">Not shown in this view:</p>
                   <ul class="list-disc pl-4" data-testid="flow-missing-targets">
-                    {#each missing as target (target.ref)}
+                    {#each playback.missing as target (target.ref)}
                       <li data-status={target.status}>
                         <code>{target.ref}</code>
                         {missingReason(target)}
@@ -1000,10 +690,10 @@
         </div>
       </section>
     {/if}
-    {#if threads.available && threads.sidebar && step?.view}
+    {#if threads.available && threads.sidebar && playback.step?.view}
       <div class="absolute inset-y-0 right-0 z-20 flex">
         <ThreadsPanel
-          view={step.view}
+          view={playback.step.view}
           store={threads.store}
           me={threads.me}
           canComment={threads.canComment}
@@ -1017,7 +707,7 @@
     {/if}
   </div>
 
-  {#if editing && flow && step}
+  {#if editing && playback.flow && playback.step}
     <Splitter
       testid="flows-splitter-right"
       panelName="highlights"
@@ -1042,27 +732,16 @@
       onshow={() => (layout = flowPanes.show(layout, "right"))}
     >
       <FlowHighlightPane
-        {targets}
-        {candidates}
-        view={step.view}
-        {views}
+        targets={playback.targets}
+        candidates={playback.candidates}
+        view={playback.step.view}
+        views={playback.views}
         {readonly}
-        onToggle={toggle}
-        onClear={clear}
-        onView={(label) => patchStep("change step view", { view: label })}
-        zoom={zoomPreview ?? step.zoom ?? 1}
-        onZoom={(value, done) => {
-          zoomDragging = !done;
-          if (!done) {
-            zoomPreview = value;
-            return;
-          }
-          if (value === (step?.zoom ?? 1)) {
-            zoomPreview = null;
-          } else {
-            patchStep("change step zoom", { zoom: value });
-          }
-        }}
+        onToggle={edit.toggle}
+        onClear={edit.clear}
+        onView={(label) => edit.patchStep("change step view", { view: label })}
+        zoom={playback.zoom}
+        onZoom={edit.setZoom}
       />
     </Pane>
   {/if}
@@ -1070,8 +749,8 @@
 
 <DeleteFlowModal
   open={deletingFlow}
-  name={flow ? displayName(flow) : (flowLabel ?? "")}
-  steps={steps.length}
+  name={playback.flow ? displayName(playback.flow) : (flowLabel ?? "")}
+  steps={playback.steps.length}
   ondelete={() => void deleteFlow()}
   onclose={() => (deletingFlow = false)}
 />
