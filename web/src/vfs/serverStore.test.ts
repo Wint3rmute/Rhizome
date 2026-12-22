@@ -689,6 +689,126 @@ describe("ServerProjectStore", () => {
     });
   });
 
+  describe("a read of unsaved edits that is overtaken", () => {
+    /** A tab with an unsaved edit whose next reads wait for `answer`. */
+    async function waiting() {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b" });
+      const { net, fetchImpl } = losing(server);
+      const held: (() => void)[] = [];
+      let holding = false;
+      const unsaved = new Set<string>();
+      const conflicts: string[][] = [];
+      const store = new ServerProjectStore(BASE, {
+        fetch: async (input, init) => {
+          const read = (init?.method ?? "GET") === "GET";
+          const answer = await fetchImpl(input, init);
+          if (read && holding && input !== `${BASE}/api/projects`)
+            await new Promise<void>((resolve) => {
+              held.push(resolve);
+            });
+          return answer;
+        },
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onConflict: (_, paths) => conflicts.push(paths),
+        onUnsaved: (id, waits) => {
+          if (waits) unsaved.add(id);
+          else unsaved.delete(id);
+        },
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      net.lose = "request";
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+      net.lose = null;
+      store.invalidate();
+      holding = true;
+      const flush = async () => {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+      };
+      const answer = async () => {
+        holding = false;
+        for (const go of held.splice(0)) go();
+        await flush();
+      };
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("drone")?.files ?? []);
+      return { server, store, fs, unsaved, conflicts, flush, answer, filesNow };
+    }
+
+    it.each([
+      ["refreshing the list", (s: ServerProjectStore) => s.refreshList()],
+      [
+        "invalidating again and again",
+        (s: ServerProjectStore) => {
+          s.invalidate();
+          s.invalidate();
+          return Promise.resolve();
+        },
+      ],
+      [
+        "looking at a past state",
+        async (s: ServerProjectStore) => {
+          await s.pin("local/drone", "revision=1");
+          await s.pin("local/drone", "");
+        },
+      ],
+    ])("keeps them after %s", async (_, overtake) => {
+      const { store, fs, unsaved, flush, answer, filesNow } = await waiting();
+      const read = fs.readFile("main.hcl");
+      await flush();
+      const overtaking = overtake(store);
+      await flush();
+      await answer();
+      await overtaking;
+      expect(await read).toBe("mine");
+      expect([...unsaved]).toEqual(["local/drone"]);
+      // Opened again, from wherever.
+      expect(await fs.readFile("main.hcl")).toBe("mine");
+      await fs.writeFile("b.md", "b2");
+      expect(filesNow()).toEqual({ "main.hcl": "mine", "b.md": "b2" });
+      expect([...unsaved]).toEqual([]);
+    });
+
+    it("keeps them while a past state is shown", async () => {
+      const { store, fs, unsaved, answer } = await waiting();
+      await answer();
+      await store.pin("local/drone", "revision=1");
+      await store.listNodes("local/drone");
+      expect([...unsaved]).toEqual(["local/drone"]);
+      await store.pin("local/drone", "");
+      expect(await fs.readFile("main.hcl")).toBe("mine");
+    });
+
+    it("saves an edit whose look-up was overtaken together with them", async () => {
+      const { store, fs, flush, answer, filesNow } = await waiting();
+      const edit = fs.writeFile("b.md", "b2");
+      await flush();
+      store.invalidate();
+      await answer();
+      await edit;
+      expect(filesNow()).toEqual({ "main.hcl": "mine", "b.md": "b2" });
+      // Nothing old is merged in again later.
+      await fs.writeFile("main.hcl", "later");
+      store.invalidate();
+      expect(await fs.readFile("main.hcl")).toBe("later");
+    });
+
+    it("tells once which of them lost", async () => {
+      const { server, store, fs, conflicts, flush, answer } = await waiting();
+      const main = openProjectFs(tab(server, "tab-b", "bob"), "local/drone");
+      await main.writeFile("main.hcl", "theirs");
+      server.locks.clear();
+      const read = fs.readFile("main.hcl");
+      await flush();
+      store.invalidate();
+      await answer();
+      await read;
+      expect(await fs.readFile("main.hcl")).toBe("theirs");
+      expect(conflicts).toEqual([["main.hcl"]]);
+    });
+  });
+
   describe("undo and redo of an edit over several files", () => {
     afterEach(() => {
       dropProjectHistory("local/drone");
@@ -893,10 +1013,15 @@ describe("ServerProjectStore", () => {
       const server = makeFakeFolderServer(true);
       const { net, fetchImpl } = losing(server);
       const rejected: RejectedDraft[] = [];
+      const unsaved = new Set<string>();
       const store = new ServerProjectStore(BASE, {
         fetch: fetchImpl,
         headers: () => ({ "x-rhizome-tab": "tab-a" }),
         onRejected: (draft) => rejected.push(draft),
+        onUnsaved: (id, waits) => {
+          if (waits) unsaved.add(id);
+          else unsaved.delete(id);
+        },
       });
       const mine = await store.createProject("Drone");
       const fs = openProjectFs(store, mine.id);
@@ -912,7 +1037,7 @@ describe("ServerProjectStore", () => {
       const theirs = tab(server, "tab-b", "bob");
       const filesNow = () =>
         Object.fromEntries(server.projects.get("drone")?.files ?? []);
-      return { server, store, fs, theirs, rejected, lose, filesNow };
+      return { server, store, fs, theirs, rejected, unsaved, lose, filesNow };
     }
     const bobs = { "main.hcl": "bob's", "b.md": "b" };
     const entries = Object.entries(bobs).map(([path, content]) => ({
@@ -925,7 +1050,7 @@ describe("ServerProjectStore", () => {
         ["the next edit", "a reload"].map((when) => [gone, when] as const),
       ),
     )("hands them over when the old one was %s, on %s", async (gone, when) => {
-      const { server, store, fs, theirs, rejected, lose, filesNow } =
+      const { server, store, fs, theirs, rejected, unsaved, lose, filesNow } =
         await stranded(false);
       await lose("request");
       if (gone === "renamed") await theirs.renameProject("local/drone", "Quad");
@@ -954,6 +1079,8 @@ describe("ServerProjectStore", () => {
       ]);
       if (gone === "deleted") {
         expect(server.projects.has("drone")).toBe(false);
+        await store.listNodes("local/drone");
+        expect([...unsaved]).toEqual([]);
         return;
       }
       expect(filesNow()).toEqual(bobs);

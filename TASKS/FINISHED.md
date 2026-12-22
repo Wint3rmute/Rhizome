@@ -4,6 +4,18 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 29: a read that is overtaken leaves unsaved edits alone
+
+Reading a project again merges the edits this tab could not save yet. When that read was overtaken, by a refresh of the project list, another reload or a look at a past state, its result was thrown away, and the edits with it.
+
+- **Set aside until used:** unsaved edits stay set aside until a read that includes them is the one the page goes on from. What it found out (dropped files, edits that lost their project) is told then too, once.
+- **The list is apart:** refreshing the project list does not overtake reads of a project any more.
+- **Edits wait:** an edit whose look-up is overtaken starts from the next one.
+- **Past states:** opening a past state does not mark unsaved edits as saved.
+- **Tests:** a delayed read of unsaved edits interrupted by a list refresh, by repeated reloads and by a past state, then opening and saving the project; an edit in the middle of that; and the notice about a dropped file.
+
+---
+
 ## Task — Live sync audit 28: a lost undo is kept whole or not at all
 
 When the save of an undo over several files got no answer and someone changed one of those files, the next save merged file by file: their file won and the rest of the undo was saved, which left half a rename in the project.
