@@ -29,15 +29,9 @@ metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 # Already in the graph through url: decodes the `x-rhizome-name` header.
 percent-encoding = "2"
-# reqwest 0.13 defaults its `rustls` feature to the aws-lc-rs provider, whose C
-# build does not work in the Nix sandbox. `rustls-no-provider` plus the `ring`
-# feature on the direct `rustls` dependency below keeps `ring` as the only
-# provider; `sentry::build_client` installs it as the process default.
-# Cargo.lock stays on rustls 0.23.47: 0.23.48 deprecates `ring`'s
-# `default_provider` (no post-quantum key exchange), which the lints reject.
-# Updating past it means moving to another provider.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# `rustls` brings the aws-lc-rs provider (post-quantum key exchange) and the
+# platform's trust store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rhizome-core = { path = "../rhizome-core" }
 rmcp = { version = "3.9", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
