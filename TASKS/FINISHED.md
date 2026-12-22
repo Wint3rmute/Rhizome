@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 28: a lost undo is kept whole or not at all
+
+When the save of an undo over several files got no answer and someone changed one of those files, the next save merged file by file: their file won and the rest of the undo was saved, which left half a rename in the project.
+
+- **Whole steps:** a snapshot remembers which files each unsaved undo or redo wrote together. When the server's state of one of them wins, it wins for all of them, also for another step that shares a file. The page then names the dropped files, as for any edit that lost to someone else's.
+- **Kept:** an undo that did reach the server, and one next to changes of other files.
+- **Tests:** a lost undo and a lost redo with one file changed elsewhere, then an unrelated save, directly and after a reload; the two cases that are kept; and the merge itself.
+
+---
+
 ## Task — Live sync audit 27: an edit begins before its own look at the files
 
 An edit looks up the project's files before it changes one. When the page had just been told of someone else's change, that look-up read the new state and counted as the page having seen it, so an edit typed on the old text replaced the new one.
