@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: never lose files when the connection drops while a project loads
 - **web**: send replies from the diagram once and pick mentions with the mouse
 - **web**: always underline warnings when a file opens in the Code editor
 - **web**: keep notifications and threads current after a slow or failed refresh
