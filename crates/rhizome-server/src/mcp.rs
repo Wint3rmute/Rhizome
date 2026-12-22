@@ -2177,33 +2177,6 @@ impl RhizomeMcp {
         }
     }
 
-    /// The project's compile sources plus its Flow files (`flows/*.hcl`),
-    /// or `None` when they cannot be read. Best-effort: a Flow file that
-    /// cannot be read is left out.
-    async fn sources_with_flows(
-        &self,
-        address: &ProjectAddress,
-    ) -> Option<Vec<rhizome_core::Source>> {
-        let viewer = self.holder.actor.as_ref();
-        let mut sources = self.store.project_sources(address, viewer).await.ok()??;
-        let entries = self.store.project_entries(address, viewer).await.ok()??;
-        for entry in entries {
-            let storage::ProjectEntry::File { path, .. } = entry else {
-                continue;
-            };
-            if !rhizome_core::is_flow_source(&path) || sources.iter().any(|s| s.filename == path) {
-                continue;
-            }
-            if let Ok(content) = self.store.read_file(address, viewer, &path, u64::MAX).await {
-                sources.push(rhizome_core::Source {
-                    filename: path,
-                    content,
-                });
-            }
-        }
-        Some(sources)
-    }
-
     /// Runs one structural op through the store's write path (`main.hcl`
     /// load, `mutate_to_hcl`, atomic write) as this call's holder.
     ///
@@ -2220,7 +2193,11 @@ impl RhizomeMcp {
         // A delete lists the Flow steps it leaves pointing at nothing: the
         // project as it was is read first, to compare with what the op left.
         let before = if is_delete(&op) {
-            self.sources_with_flows(&address).await
+            self.store
+                .project_sources(&address, self.holder.actor.as_ref())
+                .await
+                .ok()
+                .flatten()
         } else {
             None
         };
@@ -2595,18 +2572,16 @@ fn past_file(past: &PastSnapshot, path: &str, max_bytes: u64) -> Result<String, 
     Ok(content.clone())
 }
 
-/// The compile sources of a past state, as the CLI discovers them.
+/// The compile sources of a past state (see [`storage::is_compile_source`]).
 fn past_sources(past: &PastSnapshot) -> Vec<rhizome_core::Source> {
     past.snapshot
         .files
         .iter()
         .filter_map(|file| {
             let content = file.content.as_ref()?;
-            rhizome_core::is_project_source(std::path::Path::new(&file.path)).then(|| {
-                rhizome_core::Source {
-                    filename: file.path.clone(),
-                    content: content.clone(),
-                }
+            storage::is_compile_source(&file.path).then(|| rhizome_core::Source {
+                filename: file.path.clone(),
+                content: content.clone(),
             })
         })
         .collect()
@@ -6684,6 +6659,142 @@ system "demo" {
             diagnostics.iter().all(|d| d["severity"] != json!("error")),
             "no errors expected after valid writes, got: {diagnostics:?}"
         );
+    }
+
+    /// The `(code, file)` of every Flow diagnostic `check_project` reports for
+    /// `local/demo`.
+    async fn flow_diagnostics(app: &Router, session: &str, id: i64) -> Vec<(String, String)> {
+        let payload = call_tool(
+            app,
+            session,
+            id,
+            "check_project",
+            json!({ "project": "local/demo" }),
+        )
+        .await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        result_value(&payload)["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| {
+                let file = d["file"].as_str()?;
+                file.starts_with("flows/")
+                    .then(|| (d["code"].as_str().unwrap().to_owned(), file.to_owned()))
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn tools_call_check_project_reports_a_flow_step_whose_view_is_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_connected_project(tmp.path());
+        let views = tmp.path().join("demo/views");
+        std::fs::create_dir_all(&views).unwrap();
+        std::fs::create_dir_all(tmp.path().join("demo/flows")).unwrap();
+        std::fs::write(
+            views.join("main.hcl"),
+            "view \"main\" {\n  system = \"demo\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            tmp.path().join("demo/flows/tour.hcl"),
+            "flow {\n  step \"start\" {\n    view        = \"main\"\n    description = \"Start.\"\n  }\n}\n",
+        )
+        .unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+        assert_eq!(flow_diagnostics(&app, &session, 500).await, []);
+        let gone = [("E025".to_owned(), "flows/tour.hcl".to_owned())];
+
+        // The view is renamed outside the app. MCP's own writes cannot do
+        // this: a view file must keep one block labelled after its file.
+        std::fs::remove_file(views.join("main.hcl")).unwrap();
+        std::fs::write(
+            views.join("overview.hcl"),
+            "view \"overview\" {\n  system = \"demo\"\n}\n",
+        )
+        .unwrap();
+        assert_eq!(flow_diagnostics(&app, &session, 501).await, gone);
+
+        // `edit_file` can point the step at the new name, and away again.
+        for (id, from, to, expected) in [
+            (502, "main", "overview", Vec::new()),
+            (505, "overview", "nowhere", gone.to_vec()),
+        ] {
+            let version = read_file_version(&app, &session, id, "flows/tour.hcl").await;
+            let edited = call_tool(
+                &app,
+                &session,
+                id + 1,
+                "edit_file",
+                json!({
+                    "project": "local/demo",
+                    "path": "flows/tour.hcl",
+                    "edits": [{ "old_text": format!("\"{from}\""), "new_text": format!("\"{to}\"") }],
+                    "version": version,
+                }),
+            )
+            .await;
+            assert_ne!(edited["result"]["isError"], json!(true), "{edited}");
+            assert_eq!(flow_diagnostics(&app, &session, id + 2).await, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn tools_call_a_broken_flow_refuses_no_write() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_connected_project(tmp.path());
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        // A Flow file with errors is stored as sent, like one the editor
+        // saves half-way through.
+        let created = call_tool(
+            &app,
+            &session,
+            510,
+            "create_file",
+            json!({
+                "project": "local/demo",
+                "path": "flows/tour.hcl",
+                "content": "flow {\n  step \"start\" {\n    view = \"gone\"\n  }\n}\n",
+            }),
+        )
+        .await;
+        assert_ne!(created["result"]["isError"], json!(true), "{created}");
+        assert!(
+            flow_diagnostics(&app, &session, 511)
+                .await
+                .contains(&("E025".to_owned(), "flows/tour.hcl".to_owned()))
+        );
+
+        // And it does not stand in the way of the model or of a view.
+        let version = read_model_version(&app, &session, 512).await;
+        for (id, path, content, version) in [
+            (513, "main.hcl", "system \"demo\" {}\n", Some(version)),
+            (
+                514,
+                "views/main.hcl",
+                "view \"main\" {\n  system = \"demo\"\n}\n",
+                None,
+            ),
+        ] {
+            let written = call_tool(
+                &app,
+                &session,
+                id,
+                "create_file",
+                json!({
+                    "project": "local/demo",
+                    "path": path,
+                    "content": content,
+                    "version": version,
+                }),
+            )
+            .await;
+            assert_ne!(written["result"]["isError"], json!(true), "{written}");
+        }
     }
 
     /// Reads the primary model file's short content-hash `version` through the

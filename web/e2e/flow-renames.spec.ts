@@ -137,3 +137,33 @@ test("deleting a view or a connection lists the Flow steps that use it", async (
   // Neither dialog wrote anything.
   expect(await flowFile(page)).toBe(original);
 });
+
+test("a view file removed in the Code editor is reported against the steps that open it", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E flow view gone",
+  );
+  const original = await flowFile(page);
+  await page.goto(`/projects/${id}/code/views/quadcopter.hcl`);
+  const bar = page.getByTestId("diagnostics-status-bar");
+  await bar.getByRole("button", { name: "Expand diagnostics" }).click();
+  const panel = page.getByTestId("diagnostics-panel");
+  await expect(panel).not.toContainText("E025");
+
+  // The Code editor, unlike Modeling, leaves Flows out of what it deletes.
+  const row = page
+    .getByTestId("code-workspace")
+    .locator("li > div")
+    .filter({ hasText: "quadcopter.hcl" });
+  await row.hover();
+  await row.getByRole("button", { name: "Delete" }).click();
+  await answerAppDialog(page);
+
+  await expect(panel).toContainText(
+    "names the view `quadcopter`, which does not exist",
+  );
+  expect(await flowFile(page)).toBe(original);
+});

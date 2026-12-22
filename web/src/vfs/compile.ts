@@ -31,9 +31,9 @@ export interface Source {
 // W016), exactly like the CLI and book preprocessor. View errors never clear
 // the resolved model, so the model and canvas keep working.
 //
-// Flow files under `flows/` are included so the project storage exposes them
-// to the web app (which parses them with `parse_flow`). The compiler does
-// not diagnose flows yet, so it ignores their sources.
+// Flow files under `flows/` are included so the compiler checks them against
+// the model and the views, and so the web app can parse them with
+// `parse_flow`.
 //
 // Doc files under `docs/` are never parsed — the compiler checks their
 // presence by filename only (W018) — but they must be included so the check
