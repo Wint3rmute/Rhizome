@@ -38,10 +38,12 @@ buildNpmPackage {
   # Baked in at build time: "prod" makes the frontend send errors to Sentry
   # through the server tunnel (see web/src/hooks.client.ts). Sentry's
   # source-map upload is not configured here, so the vite config takes its
-  # tokenless "no source maps" path. Whether there is a server at all the app
-  # asks at run time (`GET /api/instance`), so the same build also runs
-  # without one.
+  # tokenless "no source maps" path.
   VITE_RHIZOME_DEPLOYMENT = "prod";
+
+  # This build is embedded in the server, so the app expects one and never
+  # falls back to keeping projects in the browser (see web/src/backend.ts).
+  VITE_RHIZOME_BACKEND = "server";
 
   # npmConfigHook installs with `--ignore-scripts`, so the `prepare` script
   # (`svelte-kit sync`) never runs. Run it here: it generates

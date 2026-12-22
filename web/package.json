@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "build:vrt": "RHIZOME_BUILD_DIR=build-vrt vite build",
+    "build:vrt": "RHIZOME_BUILD_DIR=build-vrt VITE_RHIZOME_BACKEND=none vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -21,7 +21,7 @@
     "test:vrt": "playwright test -c playwright.vrt.config.ts",
     "test:vrt:accept": "playwright test -c playwright.vrt.config.ts --update-snapshots=all",
     "storybook": "storybook dev --config-dir .storybook",
-    "build-storybook": "svelte-kit sync && storybook build --config-dir .storybook --output-dir storybook-static",
+    "build-storybook": "svelte-kit sync && VITE_RHIZOME_BACKEND=none storybook build --config-dir .storybook --output-dir storybook-static",
     "lint": "svelte-kit sync && eslint . --cache --cache-location .eslintcache --cache-strategy content",
     "eslint": "eslint . --cache --cache-location .eslintcache --cache-strategy content",
     "knip": "knip",

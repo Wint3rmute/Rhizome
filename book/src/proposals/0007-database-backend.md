@@ -59,8 +59,9 @@ already share the lock manager.
 
 `GET /api/instance` tells the web app which mode it is talking to, which
 features are on and which login providers exist. The app hides whatever the
-mode lacks. If the request fails or gets a non-200 answer (a static host's
-404), the app runs in browser-only mode.
+mode lacks. Whether to expect a server at all is a build setting: a build for a
+server shows an error while the server does not answer, and only a build without
+one runs in browser-only mode.
 
 Backups of the database file are the admin's job.
 

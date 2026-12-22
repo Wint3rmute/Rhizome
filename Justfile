@@ -225,9 +225,9 @@ remotion:
 # as editable projects — and edits land in the working tree.
 #
 # The frontend is built first: the rhizome binary embeds web/build at compile
-# time (rhizome-server's build.rs). The app asks its own origin which mode it
-# runs in (`GET /api/instance`), so the same build works with and without a
-# server.
+# time (rhizome-server's build.rs). That build expects a server
+# (VITE_RHIZOME_BACKEND in nix/frontend.nix) and asks it which mode it runs in
+# (`GET /api/instance`).
 #
 # If you're an AI, never use this. It will just hang forever.
 serve: web-build
