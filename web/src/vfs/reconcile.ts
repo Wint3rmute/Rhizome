@@ -46,37 +46,54 @@ function hasFileAsParent(tree: Tree): boolean {
  * descending from `base`. `sent` holds the file sets of the saves without an
  * answer: a remote state one of them wrote is this tab's own, not someone
  * else's change. Where both sides changed a path differently, the server's
- * state wins, since nothing here may overwrite it.
+ * state wins, since nothing here may overwrite it. `atomic` names the paths
+ * that one change here wrote together: when the server's state of one of them
+ * wins, it does for all.
  */
 export function mergeFiles(
   base: readonly FileEntry[],
   local: readonly FileEntry[],
   remote: readonly FileEntry[],
   sent: readonly (readonly FileEntry[])[],
+  atomic: readonly (readonly string[])[] = [],
 ): MergedFiles {
   const before = treeOf(base);
   const here = treeOf(local);
   const there = treeOf(remote);
   const own = [before, ...sent.map(treeOf)];
+  const paths = new Set([...here.keys(), ...there.keys()]);
+  const ours = (path: string): boolean => {
+    const theirs = there.get(path);
+    return (
+      here.get(path) === theirs || own.some((tree) => tree.get(path) === theirs)
+    );
+  };
+  const lost = new Set([...paths].filter((path) => !ours(path)));
+  // One change given up may take another one along, through a shared path.
+  let known = -1;
+  while (known !== lost.size) {
+    known = lost.size;
+    for (const change of atomic)
+      if (change.some((path) => lost.has(path)))
+        for (const path of change) lost.add(path);
+  }
   const merged: Tree = new Map();
   const taken: string[] = [];
   const conflicts: string[] = [];
-  for (const path of new Set([...here.keys(), ...there.keys()])) {
+  for (const path of paths) {
     const mine = here.get(path);
     const theirs = there.get(path);
-    const keep =
-      mine === theirs || own.some((tree) => tree.get(path) === theirs);
-    const value = keep ? mine : theirs;
+    const value = lost.has(path) ? theirs : mine;
     if (value !== undefined) merged.set(path, value);
-    if (keep) continue;
+    if (mine === value) continue;
     taken.push(path);
     if (mine !== before.get(path)) conflicts.push(path);
   }
   if (hasFileAsParent(merged)) {
     // One side made a file where the other kept a directory: no mix of the
     // two is a tree, so the server's stands as a whole.
-    const paths = new Set([...before.keys(), ...here.keys(), ...there.keys()]);
-    const changed = [...paths].filter(
+    const all = new Set([...before.keys(), ...paths]);
+    const changed = [...all].filter(
       (path) => here.get(path) !== there.get(path),
     );
     return {

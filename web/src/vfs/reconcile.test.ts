@@ -61,6 +61,20 @@ describe("mergeFiles", () => {
     });
   });
 
+  it("keeps or gives up as a whole what one change wrote together", () => {
+    const old = files({ a: "1", b: "1", c: "1", d: "1", e: "1" });
+    const local = files({ a: "2", b: "2", c: "2", d: "2", e: "2" });
+    const remote = files({ a: "1", b: "theirs", c: "1", d: "1", e: "1" });
+    // `c` belongs to both changes, so the second one goes as well.
+    const together = [["a", "b", "c"], ["c", "d"], ["e"]];
+    const merged = mergeFiles(old, local, remote, [], together);
+    expect(merged.files).toEqual(
+      files({ a: "1", b: "theirs", c: "1", d: "1", e: "2" }),
+    );
+    expect(merged.conflicts).toEqual(["a", "b", "c", "d"]);
+    expect(mergeFiles(old, local, old, [], together).files).toEqual(local);
+  });
+
   it("takes the server's tree when the two cannot be one", () => {
     const local = files({
       "main.hcl": "a",

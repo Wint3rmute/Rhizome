@@ -83,6 +83,11 @@ interface LoadedProject {
    * `stored` and `version` may be behind the server.
    */
   sent: FileEntry[][];
+  /**
+   * The paths of each unsaved change over several files that only makes sense
+   * as a whole (an undo step).
+   */
+  atomic: string[][];
   /** The mark of the save that created the project, when it is known. */
   creation: string | null;
 }
@@ -695,6 +700,7 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        atomic: [],
         creation: generateId(),
       };
       this.loaded.set(projectId, fresh);
@@ -790,6 +796,7 @@ export class ServerProjectStore implements ProjectStore {
       stored: filesOf(projectId, data),
       version: body.version,
       sent: [],
+      atomic: [],
       creation: typeof body.creation === "string" ? body.creation : null,
     };
   }
@@ -818,11 +825,16 @@ export class ServerProjectStore implements ProjectStore {
       filesOf(projectId, local.data),
       head.stored,
       local.sent,
+      local.atomic,
     );
+    const taken = new Set(merged.remote);
     return {
       exists: true,
       loaded: {
         ...head,
+        atomic: local.atomic.filter(
+          (paths) => !paths.some((path) => taken.has(path)),
+        ),
         data:
           merged.remote.length === 0
             ? local.data
@@ -969,6 +981,7 @@ export class ServerProjectStore implements ProjectStore {
       stored: filesOf(projectId, data),
       version: patch.version,
       sent: [],
+      atomic: [],
       creation: patch.base.creation,
     };
   }
@@ -1217,11 +1230,13 @@ export class ServerProjectStore implements ProjectStore {
    *
    * `since` is where the edit began: it is refused when it touches a file
    * that a snapshot took in from others since what the tab was shown then.
+   * Until it is saved, an `atomic` one is kept or dropped as a whole.
    */
   private mutateProject<T>(
     projectId: string,
     op: (data: VfsData) => { data: VfsData; value: T },
     since = this.startEdit(projectId),
+    atomic = false,
   ): Promise<T> {
     if (this.pins.has(projectId)) {
       return Promise.reject(
@@ -1254,6 +1269,7 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        atomic: [],
         creation: null,
       };
       // The read may have found another project there.
@@ -1297,14 +1313,19 @@ export class ServerProjectStore implements ProjectStore {
         }
       }
       const { data, value } = op(loaded.data); // throws for unknown projects
+      const files = filesOf(projectId, data);
       const next: LoadedProject = { ...loaded, data };
+      if (atomic)
+        next.atomic = [
+          ...loaded.atomic,
+          changedPaths(filesOf(projectId, loaded.data), files),
+        ];
       this.loaded.set(projectId, next);
       // Kept here, and saved once the server answers again.
       if (offline !== null) {
         this.noteEdits(projectId, "failed");
         throw offline;
       }
-      const files = filesOf(projectId, data);
       if (
         [loaded.stored, ...loaded.sent].some((held) => !sameFiles(held, files))
       ) {
@@ -1327,6 +1348,7 @@ export class ServerProjectStore implements ProjectStore {
         }
         next.stored = files;
         next.sent = [];
+        next.atomic = [];
         this.noteEdits(projectId, "saved");
         this.announceTakenIn(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
@@ -1411,6 +1433,7 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        atomic: [],
         creation: generateId(),
       });
       return created;
@@ -1554,6 +1577,7 @@ export class ServerProjectStore implements ProjectStore {
         value: undefined,
       }),
       since,
+      true,
     );
   }
 

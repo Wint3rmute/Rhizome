@@ -733,7 +733,7 @@ describe("ServerProjectStore", () => {
       const version = () => server.projects.get("drone")?.version;
       const filesNow = () =>
         Object.fromEntries(server.projects.get("drone")?.files ?? []);
-      return { net, fs, history, remote, version, filesNow };
+      return { net, store, fs, history, remote, version, filesNow };
     }
     const before = { "main.hcl": "a", "z.hcl": "a", "a.md": "doc" };
     const after = { "main.hcl": "b", "z.hcl": "b", "b.md": "doc" };
@@ -766,6 +766,61 @@ describe("ServerProjectStore", () => {
         expect(history.canUndo || history.canRedo).toBe(false);
       },
     );
+
+    it.each(
+      (["undo", "redo"] as const).flatMap((step) =>
+        ["the next save", "a reload"].map((when) => [step, when] as const),
+      ),
+    )(
+      "keeps none of a lost %s that a change elsewhere spoils, on %s",
+      async (step, when) => {
+        const { net, store, fs, history, remote, filesNow } = await renamed();
+        if (step === "redo") await history.undo();
+        const state = filesNow();
+        net.lose = "request";
+        await expect(history[step]()).rejects.toThrow(TypeError);
+        net.lose = null;
+        await remote("z.hcl", "theirs");
+        if (when === "a reload") {
+          store.invalidate();
+          expect(await fs.readFile("main.hcl")).toBe(state["main.hcl"]);
+        }
+        await fs.writeFile("notes.md", "n");
+        expect(filesNow()).toEqual({
+          ...state,
+          "z.hcl": "theirs",
+          "notes.md": "n",
+        });
+      },
+    );
+
+    it("keeps a lost undo together with changes elsewhere to other files", async () => {
+      const { net, fs, history, remote, filesNow } = await renamed();
+      net.lose = "request";
+      await expect(history.undo()).rejects.toThrow(TypeError);
+      net.lose = null;
+      await remote("theirs.md", "t");
+      await fs.writeFile("notes.md", "n");
+      expect(filesNow()).toEqual({
+        ...before,
+        "theirs.md": "t",
+        "notes.md": "n",
+      });
+    });
+
+    it("keeps an undo that landed when one of its files changed after", async () => {
+      const { net, fs, history, remote, filesNow } = await renamed();
+      net.lose = "answer";
+      await expect(history.undo()).rejects.toThrow(TypeError);
+      net.lose = null;
+      await remote("z.hcl", "theirs");
+      await fs.writeFile("notes.md", "n");
+      expect(filesNow()).toEqual({
+        ...before,
+        "z.hcl": "theirs",
+        "notes.md": "n",
+      });
+    });
 
     it("takes a step whose save got no answer again", async () => {
       const { net, history, filesNow } = await renamed();
