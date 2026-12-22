@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 33: others' changes show up when there was nothing to save
+
+After a save whose answer got lost, the next edit first reads what the server has. When the server turned out to have this tab's edit already, nothing was saved and the page was not told about the changes by others that came with that read. It kept showing the old text, and its next edit of such a file was refused.
+
+- **Told either way:** the page reads the project again whenever an edit took in changes by others, saved or not.
+- **Tests:** a save that landed without an answer, someone else's change of another file, then the same edit again or one that changes nothing, and an edit of the changed file after it.
+
+---
+
 ## Task — Live sync audit 32: a refused edit does not hide the ones still waiting
 
 "Not saved" went away as soon as a project was read after a refused edit, although another edit from an offline spell was still waiting. When the server refused a save that carried such an edit along, that one was dropped too.
