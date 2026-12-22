@@ -1087,15 +1087,13 @@
       flow-spotlight 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
         infinite;
   }
-  .flow-stage
-    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]) {
+  .flow-stage :global(.diagram-edge--highlighted .diagram-edge-line) {
     animation:
       flow-route-in 500ms ease-out var(--flow-reveal-delay) backwards,
       flow-pulse 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
         infinite;
   }
-  .flow-stage
-    :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+  .flow-stage :global(.diagram-edge--highlighted .diagram-edge-head) {
     animation:
       flow-head-in 500ms ease-out var(--flow-reveal-delay) backwards,
       flow-pulse 1.4s ease-in-out calc(var(--flow-reveal-delay) + 500ms)
@@ -1103,16 +1101,10 @@
   }
   /* A highlighted connection's label: its accent outline arrives with the
      route's colour, but doesn't pulse. */
-  .flow-stage
-    :global(
-      [data-testid="diagram-connection-label"] rect[stroke="var(--accent)"]
-    ) {
+  .flow-stage :global(.diagram-label--highlighted rect) {
     animation: flow-route-in 500ms ease-out var(--flow-reveal-delay) backwards;
   }
-  .flow-stage.revealing
-    :global(
-      [data-testid="diagram-connection-label"] rect[stroke="var(--accent)"]
-    ) {
+  .flow-stage.revealing :global(.diagram-label--highlighted rect) {
     animation: none;
     stroke: var(--line-strong);
   }
@@ -1120,13 +1112,11 @@
     animation: none;
     opacity: 0;
   }
-  .flow-stage.revealing
-    :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]) {
+  .flow-stage.revealing :global(.diagram-edge--highlighted .diagram-edge-line) {
     animation: none;
     stroke: var(--line-strong);
   }
-  .flow-stage.revealing
-    :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+  .flow-stage.revealing :global(.diagram-edge--highlighted .diagram-edge-head) {
     animation: none;
     fill: var(--line-strong);
   }
@@ -1163,10 +1153,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .flow-stage :global(.diagram-spotlight),
-    .flow-stage
-      :global([data-testid="diagram-edge"] path[stroke="var(--accent)"]),
-    .flow-stage
-      :global([data-testid="diagram-edge"] polygon[fill="var(--accent)"]) {
+    .flow-stage :global(.diagram-edge--highlighted .diagram-edge-line),
+    .flow-stage :global(.diagram-edge--highlighted .diagram-edge-head) {
       animation: none;
     }
   }
