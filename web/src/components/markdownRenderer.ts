@@ -34,8 +34,22 @@ function renderDefaultLink(this: Renderer, token: Tokens.Link): string {
   return baseRenderer.link.call(this, token);
 }
 
+/** Set for the length of one `renderMarkdown` call that asks for it. */
+let loadRemoteImages = false;
+
 marked.use({
   renderer: {
+    // An image makes the reader's browser fetch a URL the author picked,
+    // telling them who read the text and when. Only one carrying its own
+    // bytes is drawn; any other is named. The element also keeps the rich
+    // editor from taking such text for its plain description.
+    image(token: Tokens.Image): string {
+      if (loadRemoteImages || token.href.startsWith("data:")) {
+        return baseRenderer.image.call(this, token);
+      }
+      const name = token.text === "" ? "image" : `image: ${token.text}`;
+      return `<span class="markdown-image">[${escapeHtml(name)}]</span>`;
+    },
     // marked 15+ trims the trailing blank line off a block-level HTML token;
     // keep a newline after it so escaped blocks don't run together.
     html: (token: Tokens.HTML | Tokens.Tag) =>
@@ -58,9 +72,23 @@ marked.use({
   },
 });
 
+export interface RenderOptions {
+  /** Load images from other sites: only for text the server's operator wrote. */
+  remoteImages?: boolean;
+}
+
 /** Renders Markdown to an HTML string safe for `{@html}` injection. */
-export function renderMarkdown(md: string): string {
-  return marked.parse(md, { async: false });
+export function renderMarkdown(
+  md: string,
+  { remoteImages = false }: RenderOptions = {},
+): string {
+  // Parsing is synchronous, so the flag cannot leak into another call.
+  loadRemoteImages = remoteImages;
+  try {
+    return marked.parse(md, { async: false });
+  } finally {
+    loadRemoteImages = false;
+  }
 }
 
 /**

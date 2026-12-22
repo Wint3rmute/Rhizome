@@ -45,7 +45,9 @@
       class="markdown prose prose-sm min-w-0 max-w-none max-h-[30vh] overflow-auto wrap-anywhere text-inherit"
     >
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped by renderMarkdown and sanitized by DOMPurify -->
-      {@html DOMPurify.sanitize(renderMarkdown(banner.markdown))}
+      {@html DOMPurify.sanitize(
+        renderMarkdown(banner.markdown, { remoteImages: true }),
+      )}
     </div>
     <button class="btn btn-sm btn-ghost justify-self-end" onclick={dismiss}>
       Dismiss
