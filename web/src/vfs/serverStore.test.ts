@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./types";
 import { nodePaths } from "./tree";
-import { ServerProjectStore } from "./serverStore";
+import { type RejectedDraft, ServerProjectStore } from "./serverStore";
 import {
   DuplicateProjectError,
   InvalidProjectNameError,
@@ -202,6 +202,7 @@ describe("ServerProjectStore", () => {
     // "0": there is no such project on the server.
     expect(JSON.parse(put?.body ?? "{}")).toEqual({
       base_revision: "0",
+      creation: expect.any(String) as string,
       files: [{ path: "main.hcl", content: "system {}" }],
     });
     expect(put?.tab).toBe("tab-a");
@@ -225,6 +226,7 @@ describe("ServerProjectStore", () => {
     expect(puts).toHaveLength(1);
     expect(JSON.parse(puts[0]?.body ?? "{}")).toEqual({
       base_revision: "0",
+      creation: expect.any(String) as string,
       files: [
         { path: "docs" },
         { path: "docs/note.md", content: "hi" },
@@ -746,6 +748,152 @@ describe("ServerProjectStore", () => {
       status: 409,
     });
     expect(server.projects.has("drone")).toBe(false);
+  });
+
+  describe("unsaved edits when another project took the address", () => {
+    /** A tab whose edit of a new project or a saved one got no answer. */
+    async function stranded(created: boolean) {
+      const server = makeFakeFolderServer(true);
+      const { net, fetchImpl } = losing(server);
+      const rejected: RejectedDraft[] = [];
+      const store = new ServerProjectStore(BASE, {
+        fetch: fetchImpl,
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onRejected: (draft) => rejected.push(draft),
+      });
+      const mine = await store.createProject("Drone");
+      const fs = openProjectFs(store, mine.id);
+      if (!created) await fs.writeFile("main.hcl", "a");
+      const lose = async (how: "request" | "answer") => {
+        net.lose = how;
+        await expect(fs.writeFile("notes.md", "mine")).rejects.toThrow(
+          TypeError,
+        );
+        net.lose = null;
+        server.locks.clear();
+      };
+      const theirs = tab(server, "tab-b", "bob");
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("drone")?.files ?? []);
+      return { server, store, fs, theirs, rejected, lose, filesNow };
+    }
+    const bobs = { "main.hcl": "bob's", "b.md": "b" };
+    const entries = Object.entries(bobs).map(([path, content]) => ({
+      path,
+      content,
+    }));
+
+    it.each(
+      ["renamed", "deleted", "deleted for good"].flatMap((gone) =>
+        ["the next edit", "a reload"].map((when) => [gone, when] as const),
+      ),
+    )("hands them over when the old one was %s, on %s", async (gone, when) => {
+      const { server, store, fs, theirs, rejected, lose, filesNow } =
+        await stranded(false);
+      await lose("request");
+      if (gone === "renamed") await theirs.renameProject("local/drone", "Quad");
+      else server.projects.delete("drone");
+      if (gone !== "deleted") {
+        const made = await theirs.createProject("Drone");
+        await openProjectFs(theirs, made.id).writeFiles(entries);
+        server.locks.clear();
+      }
+      if (when === "a reload") {
+        store.invalidate();
+        await store.listNodes("local/drone");
+      } else {
+        await expect(fs.writeFile("c.md", "c")).rejects.toMatchObject({
+          status: 409,
+        });
+      }
+      expect(rejected).toEqual([
+        {
+          project: expect.objectContaining({ name: "Drone" }) as Project,
+          files: [
+            { path: "main.hcl", content: "a" },
+            { path: "notes.md", content: "mine" },
+          ],
+        },
+      ]);
+      if (gone === "deleted") {
+        expect(server.projects.has("drone")).toBe(false);
+        return;
+      }
+      expect(filesNow()).toEqual(bobs);
+      expect(await fs.readFile("main.hcl")).toBe("bob's");
+      await fs.writeFile("b.md", "b2");
+      expect(filesNow()).toEqual({ ...bobs, "b.md": "b2" });
+      expect(rejected).toHaveLength(1);
+    });
+
+    it("hands them over when it is told that the project is gone", async () => {
+      const { store, rejected, lose } = await stranded(false);
+      await lose("request");
+      store.evict("local/drone");
+      expect(rejected).toHaveLength(1);
+    });
+
+    it("refuses an edit queued before it found that out", async () => {
+      const { server, store, fs, theirs, lose, filesNow } =
+        await stranded(false);
+      await lose("request");
+      server.projects.delete("drone");
+      const made = await theirs.createProject("Drone");
+      await openProjectFs(theirs, made.id).writeFiles(entries);
+      server.locks.clear();
+      const stale = [fs.writeFile("c.md", "c"), fs.writeFile("d.md", "d")];
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      store.invalidate();
+      for (const edit of await Promise.allSettled(stale))
+        expect(edit.status).toBe("rejected");
+      expect(filesNow()).toEqual(bobs);
+    });
+
+    it.each(["bob's project", "the same files"])(
+      "does not take someone else's new project for its own (%s)",
+      async (kind) => {
+        const { server, fs, theirs, rejected, lose, filesNow } =
+          await stranded(true);
+        await lose("request");
+        const made = await theirs.createProject("Drone");
+        const files =
+          kind === "the same files"
+            ? [{ path: "notes.md", content: "mine" }]
+            : [];
+        await openProjectFs(theirs, made.id).writeFiles([
+          { path: "main.hcl", content: "bob's" },
+          ...files,
+        ]);
+        server.locks.clear();
+        const before = filesNow();
+        await expect(fs.writeFile("c.md", "c")).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(filesNow()).toEqual(before);
+        expect(rejected).toHaveLength(1);
+      },
+    );
+
+    it("knows its own new project, also after someone edited it", async () => {
+      const { server, theirs, rejected } = await stranded(true);
+      const { net, fetchImpl } = losing(server);
+      const own = tab(server, "tab-a", "alice", fetchImpl);
+      const made = await own.createProject("Rover");
+      const rover = openProjectFs(own, made.id);
+      net.lose = "answer";
+      await expect(
+        rover.writeFiles([{ path: "main.hcl", content: "a" }]),
+      ).rejects.toThrow(TypeError);
+      net.lose = null;
+      server.locks.clear();
+      await openProjectFs(theirs, made.id).writeFile("b.md", "bob's");
+      server.locks.clear();
+      await rover.writeFile("c.md", "c");
+      expect(
+        Object.fromEntries(server.projects.get("rover")?.files ?? []),
+      ).toEqual({ "main.hcl": "a", "b.md": "bob's", "c.md": "c" });
+      expect(rejected).toEqual([]);
+    });
   });
 
   describe("when an answer breaks off after its 200", () => {

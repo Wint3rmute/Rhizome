@@ -6,6 +6,14 @@ export interface Toast {
   id: number;
   message: string;
   level: ToastLevel;
+  action?: ToastAction;
+}
+
+/** Something to do about what a toast says, as a button on it. */
+export interface ToastAction {
+  label: string;
+  /** Does it; the toast goes once this resolves to true. */
+  run: () => Promise<boolean>;
 }
 
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -24,24 +32,26 @@ export class ToastState {
   /**
    * Show a toast. Info and success toasts dismiss themselves after
    * `timeoutMs`; warnings and errors stay until dismissed. Past
-   * {@link MAX_TOASTS}, the oldest toast makes room for the new one.
+   * {@link MAX_TOASTS}, the oldest toast makes room for the new one. One
+   * with an `action` stays whatever its level, until dismissed or acted on.
    */
   show(
     message: string,
     level: ToastLevel = "info",
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    action?: ToastAction,
   ): number {
     const id = this.#nextId;
     this.#nextId += 1;
-    this.toasts.push({ id, message, level });
+    this.toasts.push({ id, message, level, ...(action && { action }) });
 
     while (this.toasts.length > MAX_TOASTS) {
-      const oldest = this.toasts[0];
+      const oldest = this.toasts.find((toast) => toast.action === undefined);
       if (oldest === undefined) break;
       this.dismiss(oldest.id);
     }
 
-    if (!STICKY_LEVELS.has(level)) {
+    if (action === undefined && !STICKY_LEVELS.has(level)) {
       const timeout = setTimeout(() => {
         this.dismiss(id);
       }, timeoutMs);
@@ -49,6 +59,12 @@ export class ToastState {
     }
 
     return id;
+  }
+
+  /** Runs the action of a toast, which goes once that is done. */
+  async act(id: number): Promise<void> {
+    const action = this.toasts.find((toast) => toast.id === id)?.action;
+    if ((await action?.run()) === true) this.dismiss(id);
   }
 
   dismiss(id: number): void {

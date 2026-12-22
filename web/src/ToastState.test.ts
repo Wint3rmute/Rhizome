@@ -87,6 +87,30 @@ describe("ToastState", () => {
     expect(state.toasts.some((t) => t.id === first)).toBe(false);
   });
 
+  it("keeps a toast with an action until it is done or dismissed", async () => {
+    const state = new ToastState();
+    let done = false;
+    const run = vi.fn(() => Promise.resolve(done));
+    const id = state.show("Edits set aside", "info", 1_000, {
+      label: "Save them",
+      run,
+    });
+    for (const text of ["One", "Two", "Three"]) state.show(text, "error");
+    vi.advanceTimersByTime(60_000);
+    expect(state.toasts.map((t) => t.message)).toEqual([
+      "Edits set aside",
+      "Two",
+      "Three",
+    ]);
+    // Cancelled halfway: still there to try again.
+    await state.act(id);
+    expect(state.toasts[0]?.id).toBe(id);
+    done = true;
+    await state.act(id);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(state.toasts.some((t) => t.id === id)).toBe(false);
+  });
+
   it("cancels the timeout of a toast dropped for space", () => {
     const state = new ToastState();
     state.show("One", "info", 2_000);

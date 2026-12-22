@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerAppDialog, editProjectFiles } from "./helpers";
 import { expect, test } from "./fixtures";
@@ -173,6 +173,46 @@ test("typing on top of a refused save does not overwrite the other edit", async 
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.type("# later");
   await expect.poll(() => readFile(main, "utf8")).toBe(`# later${outside}`);
+});
+
+test("edits of a project that was deleted can be saved as a new one", async ({
+  page,
+  dataDir,
+}) => {
+  await mkdir(join(dataDir, "drone"), { recursive: true });
+  await writeFile(
+    join(dataDir, "drone", "main.hcl"),
+    'system "quad" {\n  full_name = "Quadcopter"\n}\n',
+  );
+  await page.goto("/projects/local/drone/code");
+  const code = page.locator(".monaco-editor .view-lines");
+  await expect(code).toContainText("Quadcopter");
+
+  // The save never arrives, and meanwhile the project goes away.
+  let lost = "";
+  await page.route("**/api/projects/local/drone/files*", async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    lost = route.request().postData() ?? "";
+    return route.abort();
+  });
+  await code.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("# mine");
+  await expect.poll(() => lost).toContain("# mine");
+  await rm(join(dataDir, "drone"), { recursive: true });
+
+  await expect(page).toHaveURL(/\/projects$/);
+  const notice = page.getByRole("alert").filter({ hasText: "unsaved edits" });
+  // Changing one's mind keeps them.
+  await notice.getByRole("button", { name: "Save as a new project" }).click();
+  await answerAppDialog(page, null);
+  await notice.getByRole("button", { name: "Save as a new project" }).click();
+  await answerAppDialog(page, "Rescued");
+  await expect(page).toHaveURL(/\/projects\/local\/rescued\//);
+  await expect(notice).toHaveCount(0);
+  await expect
+    .poll(() => readFile(join(dataDir, "rescued", "main.hcl"), "utf8"))
+    .toContain("# mine");
 });
 
 test("a moved node sends and fetches only its view file", async ({

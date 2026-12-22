@@ -12,12 +12,17 @@
 //! In database mode a version names its project (see [`crate::database`]), so
 //! the chain of a project that left an address leads nowhere for the next one
 //! there.
+//!
+//! [`SaveChains`] also remembers the mark a tab gave the save that created a
+//! project. A tab whose first save got no answer tells by it whether the
+//! project now at the address is its own.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::OwnedMutexGuard;
 
+use crate::storage::NO_PROJECT_VERSION;
 use crate::store::ProjectAddress;
 
 /// How many versions of a project are remembered: far more than a tab can
@@ -28,6 +33,24 @@ const REMEMBERED: usize = 32;
 /// time. Forgetting one that does only means that its last save is refused
 /// when another one was still under way.
 const REMEMBERED_PROJECTS: usize = 1024;
+
+/// The longest mark remembered; a client's are a few dozen characters.
+const LONGEST_MARK: usize = 64;
+
+/// What tells the project a version is of from any other one that is or was
+/// at the same address. Folder mode knows nothing that does.
+fn identity(version: &str) -> Option<&str> {
+    version.split_once('-').map(|(_, identity)| identity)
+}
+
+/// The save that created a project.
+#[derive(Debug)]
+struct Creation {
+    /// What the tab that made it called it.
+    mark: String,
+    /// The version it made.
+    version: String,
+}
 
 /// The recent saves of one project, all by one holder.
 #[derive(Debug)]
@@ -43,6 +66,8 @@ struct Chain {
 struct Slot {
     /// Its recent saves, by whoever saved it last; held for each save.
     chain: Arc<tokio::sync::Mutex<Option<Chain>>>,
+    /// The save that created it, when that is known.
+    creation: Option<Creation>,
     /// When it was last saved, as a count of saves.
     used: u64,
 }
@@ -92,6 +117,26 @@ impl SaveChains {
         }
     }
 
+    /// The mark of the save that created the project now at `project`, which
+    /// is at `version`.
+    pub(crate) fn creation(&self, project: &ProjectAddress, version: &str) -> Option<String> {
+        self.slots()
+            .projects
+            .get(project)?
+            .creation
+            .as_ref()
+            .filter(|creation| identity(&creation.version) == identity(version))
+            .map(|creation| creation.mark.clone())
+    }
+
+    /// Forgets who created the project at `project`: it is not there any
+    /// more.
+    pub(crate) fn left(&self, project: &ProjectAddress) {
+        if let Some(slot) = self.slots().projects.get_mut(project) {
+            slot.creation = None;
+        }
+    }
+
     /// The slots.
     fn slots(&self) -> MutexGuard<'_, Slots> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
@@ -107,6 +152,22 @@ impl SaveTurn<'_> {
             .filter(|chain| chain.holder == holder && chain.versions.contains(&base))
             .and_then(|chain| chain.versions.back().cloned())
             .unwrap_or(base)
+    }
+
+    /// Notes that the save marked `mark` replaced `previous` with `version`,
+    /// which created the project when there was none.
+    pub(crate) fn note_creation(&self, mark: Option<String>, previous: &str, version: &str) {
+        if previous != NO_PROJECT_VERSION {
+            return;
+        }
+        if let Some(slot) = self.chains.slots().projects.get_mut(self.project) {
+            slot.creation = mark
+                .filter(|mark| mark.len() <= LONGEST_MARK)
+                .map(|mark| Creation {
+                    mark,
+                    version: version.to_owned(),
+                });
+        }
     }
 
     /// Notes that `holder` replaced version `previous` with `version`.

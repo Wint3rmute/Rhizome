@@ -51,6 +51,15 @@
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
         {@html renderMarkdownInline(toast.message)}
       </span>
+      {#if toast.action}
+        <button
+          type="button"
+          class="btn btn-sm shrink-0"
+          onclick={() => void state.act(toast.id)}
+        >
+          {toast.action.label}
+        </button>
+      {/if}
       <button
         type="button"
         class="btn btn-ghost btn-sm btn-square shrink-0"
