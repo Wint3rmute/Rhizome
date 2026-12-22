@@ -547,6 +547,88 @@ describe("ServerProjectStore", () => {
     );
   });
 
+  describe("edits made before a reload that only an edit asked for", () => {
+    /** A tab that has read `main.hcl`, changed by bob and noticed since. */
+    async function noticed(offline: boolean) {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const { net, fetchImpl } = losing(server);
+      const merged = vi.fn();
+      const store = new ServerProjectStore(BASE, {
+        fetch: fetchImpl,
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onRemoteMerged: merged,
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      if (offline) {
+        net.lose = "request";
+        await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(
+          TypeError,
+        );
+        net.lose = null;
+      }
+      await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+        "main.hcl",
+        "theirs",
+      );
+      server.locks.clear();
+      store.invalidate();
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("drone")?.files ?? []);
+      return { store, fs, merged, filesNow };
+    }
+
+    it.each([true, false])(
+      "refuses the stale one next to an unrelated one (offline before: %s)",
+      async (offline) => {
+        const { fs, merged, filesNow } = await noticed(offline);
+        const [unrelated, stale] = await Promise.allSettled([
+          fs.writeFile("b.md", "b2"),
+          fs.writeFile("main.hcl", "mine 2"),
+        ]);
+        expect(unrelated.status).toBe("fulfilled");
+        expect(stale).toMatchObject({
+          status: "rejected",
+          reason: { status: 409 },
+        });
+        expect(filesNow()).toEqual({
+          "main.hcl": "theirs",
+          "b.md": "b2",
+          "c.md": "c",
+        });
+        expect(merged).toHaveBeenCalledWith("local/drone");
+        // Written on top of their text, it goes through.
+        expect(await fs.readFile("main.hcl")).toBe("theirs");
+        await fs.writeFile("main.hcl", "both");
+        expect(filesNow()).toMatchObject({ "main.hcl": "both" });
+      },
+    );
+
+    it("refuses it when the page reads the file while it is on its way", async () => {
+      const { fs, filesNow } = await noticed(false);
+      const stale = fs.writeFile("main.hcl", "mine 2");
+      const read = fs.readFile("main.hcl");
+      await expect(stale).rejects.toMatchObject({ status: 409 });
+      expect(await read).toBe("theirs");
+      expect(filesNow()).toMatchObject({ "main.hcl": "theirs" });
+    });
+
+    it.each(["replace", "remove", "move"])(
+      "refuses it whatever it does to the file (%s)",
+      async (kind) => {
+        const { fs, filesNow } = await noticed(false);
+        const edit = {
+          replace: () => fs.writeFiles([{ path: "main.hcl", content: "x" }]),
+          remove: () => fs.rm("main.hcl"),
+          move: () => fs.rename("main.hcl", "other.hcl"),
+        }[kind];
+        await expect(edit?.()).rejects.toMatchObject({ status: 409 });
+        expect(filesNow()).toMatchObject({ "main.hcl": "theirs" });
+      },
+    );
+  });
+
   describe("a rename here while edits are not saved", () => {
     /** A tab whose edit of `main.hcl` got no answer. */
     async function failed() {

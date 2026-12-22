@@ -37,7 +37,7 @@
 // server's session cookie rides along on its own.
 import * as ops from "./operations";
 import { emptyVfsData, type VfsData } from "./operations";
-import type { ProjectStore } from "./store";
+import type { EditStart, ProjectStore } from "./store";
 import {
   type FsDirectory,
   type FsFile,
@@ -429,7 +429,7 @@ function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
 interface TakenIn {
   /** How often they did. */
   count: number;
-  /** How much of it whoever shows the project was told to read. */
+  /** How much of it whoever shows the project read, or was told to read. */
   announced: number;
   /** When (by `count`) each path last was. */
   paths: Map<string, number>;
@@ -742,9 +742,6 @@ export class ServerProjectStore implements ProjectStore {
           projectId,
           changedPaths(shown, filesOf(projectId, loaded.data)),
         );
-        // Whoever dropped the old one reads this one.
-        const taken = this.takenIn.get(projectId);
-        if (taken !== undefined) taken.announced = taken.count;
       }
       return loaded;
     } finally {
@@ -1006,8 +1003,12 @@ export class ServerProjectStore implements ProjectStore {
     return [...projects.values()];
   }
 
-  async listNodes(projectId: string): Promise<FsNode[]> {
+  async listNodes(projectId: string, since?: EditStart): Promise<FsNode[]> {
     const loaded = await this.load(projectId);
+    if (since === undefined) {
+      const taken = this.takenIn.get(projectId);
+      if (taken !== undefined) taken.announced = taken.count;
+    }
     return loaded === null ? [] : ops.listNodes(loaded.data, projectId);
   }
 
@@ -1199,6 +1200,13 @@ export class ServerProjectStore implements ProjectStore {
     return saved.version;
   }
 
+  startEdit(projectId: string): EditStart {
+    return {
+      refusals: this.refusals.get(projectId) ?? 0,
+      takenIn: this.takenIn.get(projectId)?.announced ?? 0,
+    };
+  }
+
   /**
    * Runs `op` on the project's snapshot and saves the project when its file
    * set changed. A refused save drops the snapshot: the server never took
@@ -1206,10 +1214,14 @@ export class ServerProjectStore implements ProjectStore {
    * got an answer (offline, the page is unloading, or the server failed)
    * keeps it, since nothing says it is wrong. The next mutation first finds
    * out what the server has (`reconcile`), then saves it again.
+   *
+   * `since` is where the edit began: it is refused when it touches a file
+   * that a snapshot took in from others since what the tab was shown then.
    */
   private mutateProject<T>(
     projectId: string,
     op: (data: VfsData) => { data: VfsData; value: T },
+    since = this.startEdit(projectId),
   ): Promise<T> {
     if (this.pins.has(projectId)) {
       return Promise.reject(
@@ -1219,8 +1231,7 @@ export class ServerProjectStore implements ProjectStore {
         ),
       );
     }
-    const refusals = this.refusals.get(projectId) ?? 0;
-    const seen = this.takenIn.get(projectId)?.announced ?? 0;
+    const { refusals, takenIn: seen } = since;
     const checkRefusals = (): void => {
       if ((this.refusals.get(projectId) ?? 0) === refusals) return;
       throw statusError(
@@ -1519,21 +1530,31 @@ export class ServerProjectStore implements ProjectStore {
   writeFiles(
     projectId: string,
     entries: { path: string; content?: string }[],
+    since?: EditStart,
   ): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.writeFiles(data, projectId, entries, this.now(), this.newId),
-      value: undefined,
-    }));
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.writeFiles(data, projectId, entries, this.now(), this.newId),
+        value: undefined,
+      }),
+      since,
+    );
   }
 
   replaceFiles(
     projectId: string,
     files: readonly ops.FileReplacement[],
+    since?: EditStart,
   ): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.replaceFiles(data, projectId, files, this.now(), this.newId),
-      value: undefined,
-    }));
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.replaceFiles(data, projectId, files, this.now(), this.newId),
+        value: undefined,
+      }),
+      since,
+    );
   }
 
   createFile(
@@ -1541,72 +1562,115 @@ export class ServerProjectStore implements ProjectStore {
     parentId: string | null,
     name: string,
     content: string,
+    since?: EditStart,
   ): Promise<FsFile> {
-    return this.mutateProject(projectId, (data) => {
-      const result = ops.createFile(
-        data,
-        this.newId(),
-        projectId,
-        parentId,
-        name,
-        content,
-        this.now(),
-      );
-      return { data: result.data, value: result.file };
-    });
+    return this.mutateProject(
+      projectId,
+      (data) => {
+        const result = ops.createFile(
+          data,
+          this.newId(),
+          projectId,
+          parentId,
+          name,
+          content,
+          this.now(),
+        );
+        return { data: result.data, value: result.file };
+      },
+      since,
+    );
   }
 
   createDirectory(
     projectId: string,
     parentId: string | null,
     name: string,
+    since?: EditStart,
   ): Promise<FsDirectory> {
-    return this.mutateProject(projectId, (data) => {
-      const result = ops.createDirectory(
-        data,
-        this.newId(),
-        projectId,
-        parentId,
-        name,
-        this.now(),
-      );
-      return { data: result.data, value: result.directory };
-    });
+    return this.mutateProject(
+      projectId,
+      (data) => {
+        const result = ops.createDirectory(
+          data,
+          this.newId(),
+          projectId,
+          parentId,
+          name,
+          this.now(),
+        );
+        return { data: result.data, value: result.directory };
+      },
+      since,
+    );
   }
 
   updateFileContent(
     projectId: string,
     fileId: string,
     content: string,
+    since?: EditStart,
   ): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.updateFileContent(data, projectId, fileId, content, this.now()),
-      value: undefined,
-    }));
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.updateFileContent(
+          data,
+          projectId,
+          fileId,
+          content,
+          this.now(),
+        ),
+        value: undefined,
+      }),
+      since,
+    );
   }
 
-  renameNode(projectId: string, nodeId: string, name: string): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.renameNode(data, projectId, nodeId, name, this.now()),
-      value: undefined,
-    }));
+  renameNode(
+    projectId: string,
+    nodeId: string,
+    name: string,
+    since?: EditStart,
+  ): Promise<void> {
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.renameNode(data, projectId, nodeId, name, this.now()),
+        value: undefined,
+      }),
+      since,
+    );
   }
 
   moveNode(
     projectId: string,
     nodeId: string,
     newParentId: string | null,
+    since?: EditStart,
   ): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.moveNode(data, projectId, nodeId, newParentId, this.now()),
-      value: undefined,
-    }));
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.moveNode(data, projectId, nodeId, newParentId, this.now()),
+        value: undefined,
+      }),
+      since,
+    );
   }
 
-  deleteNode(projectId: string, nodeId: string): Promise<void> {
-    return this.mutateProject(projectId, (data) => ({
-      data: ops.deleteNode(data, projectId, nodeId, this.now()),
-      value: undefined,
-    }));
+  deleteNode(
+    projectId: string,
+    nodeId: string,
+    since?: EditStart,
+  ): Promise<void> {
+    return this.mutateProject(
+      projectId,
+      (data) => ({
+        data: ops.deleteNode(data, projectId, nodeId, this.now()),
+        value: undefined,
+      }),
+      since,
+    );
   }
 }

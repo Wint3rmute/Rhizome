@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 27: an edit begins before its own look at the files
+
+An edit looks up the project's files before it changes one. When the page had just been told of someone else's change, that look-up read the new state and counted as the page having seen it, so an edit typed on the old text replaced the new one.
+
+- **Where an edit begins:** `startEdit` notes what the page had been shown before anything is read for the edit, and every call that changes files carries that note to the save.
+- **What counts as shown:** a read for display, or being told to read again after a save. A look-up for an edit does not.
+- **Tests:** a change by someone else, a reload, then edits of another file and of the changed one at once, with and without an unsaved edit before; a read in between; replacing, removing and moving the file.
+
+---
+
 ## Task — Live sync audit 26: unsaved edits stay out of another project
 
 Edits whose save got no answer were merged with whatever was at the project's address next. After a rename or a deletion and a new project under the old name, they went into that one. A first save without an answer could take someone else's new project for its own the same way.

@@ -18,6 +18,19 @@
 import type { FileReplacement } from "./operations";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 
+/**
+ * What a tab had been shown of a project when it began an edit, as
+ * `startEdit` answers it. Opaque to everyone but the store that made it.
+ */
+export interface EditStart {
+  readonly refusals: number;
+  readonly takenIn: number;
+}
+
+/**
+ * The last argument of the calls that change files says when the edit began
+ * (see `startEdit`); without it, it begins with the call.
+ */
 export interface ProjectStore {
   listProjects(): Promise<Project[]>;
   /**
@@ -41,8 +54,19 @@ export interface ProjectStore {
   /** Also deletes every node belonging to the project. Rejects if `id` doesn't exist. */
   deleteProject(id: string): Promise<void>;
 
-  /** Returns every node belonging to `projectId`, in no particular order. */
-  listNodes(projectId: string): Promise<FsNode[]>;
+  /**
+   * Returns every node belonging to `projectId`, in no particular order.
+   * With `since`, an edit that began then looks something up: the caller of
+   * that edit does not get to see what is read.
+   */
+  listNodes(projectId: string, since?: EditStart): Promise<FsNode[]>;
+  /**
+   * Notes where an edit of `projectId` begins, before anything is read for
+   * it. The store refuses the edit when it touches files that others changed
+   * after what the tab was shown until then. Only server stores, whose
+   * projects others can change, have it.
+   */
+  startEdit?(projectId: string): EditStart;
   /**
    * Writes `entries` into `projectId` as one change: an entry with `content`
    * is a file (created or overwritten), one without is a directory, and
@@ -52,6 +76,7 @@ export interface ProjectStore {
   writeFiles(
     projectId: string,
     entries: { path: string; content?: string }[],
+    since?: EditStart,
   ): Promise<void>;
   /**
    * Writes and removes files as one change, checked against the same state it
@@ -61,6 +86,7 @@ export interface ProjectStore {
   replaceFiles(
     projectId: string,
     files: readonly FileReplacement[],
+    since?: EditStart,
   ): Promise<void>;
   /**
    * Creates a file. `parentId` must be `null` (project root) or the id of
@@ -71,21 +97,29 @@ export interface ProjectStore {
     parentId: string | null,
     name: string,
     content: string,
+    since?: EditStart,
   ): Promise<FsFile>;
   /** Same parentId rules as createFile. */
   createDirectory(
     projectId: string,
     parentId: string | null,
     name: string,
+    since?: EditStart,
   ): Promise<FsDirectory>;
   /** Bumps the file's revision and updatedAt. Rejects if `fileId` is a directory or doesn't exist. */
   updateFileContent(
     projectId: string,
     fileId: string,
     content: string,
+    since?: EditStart,
   ): Promise<void>;
   /** Rejects if `nodeId` doesn't exist. */
-  renameNode(projectId: string, nodeId: string, name: string): Promise<void>;
+  renameNode(
+    projectId: string,
+    nodeId: string,
+    name: string,
+    since?: EditStart,
+  ): Promise<void>;
   /**
    * Re-parents `nodeId` under `newParentId` (`null` = project root).
    * Rejects if the new parent doesn't exist, isn't a directory, belongs
@@ -96,9 +130,14 @@ export interface ProjectStore {
     projectId: string,
     nodeId: string,
     newParentId: string | null,
+    since?: EditStart,
   ): Promise<void>;
   /** Recursively deletes `nodeId` and everything nested under it. Rejects if it doesn't exist. */
-  deleteNode(projectId: string, nodeId: string): Promise<void>;
+  deleteNode(
+    projectId: string,
+    nodeId: string,
+    since?: EditStart,
+  ): Promise<void>;
   /**
    * Drops the session read cache so the next read starts from the backend
    * truth again. Used when something else may have written behind this
