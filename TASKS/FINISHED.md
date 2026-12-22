@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 23: the live socket checks the whole origin
+
+The live socket is served only to pages of the server's own origin. Without `x-forwarded-proto` the scheme was not compared, so an `https` page could open a socket on a plain `http` server at the same host.
+
+- **Origin:** scheme, host and effective port are compared. A server without a proxy is plain HTTP; a proxy names the scheme in `x-forwarded-proto` (`wss` and `ws`, which some proxies send for sockets, count as `https` and `http`).
+- **`--public-url` / `RHIZOME_PUBLIC_URL`:** says where people open the web app, for proxies that change `Host` or send no `x-forwarded-proto`. Only pages from there get live updates then.
+- **Log:** a refused page is a warning that names both origins and what to set.
+- **Tests:** direct, proxied and configured servers, over real sockets too.
+
+---
+
 ## Task — Live sync audit 22: unsaved edits follow a rename
 
 When a save had failed and the project was then renamed in the same tab, the edits moved to the new address but the note that they were not saved did not: the status bar said everything was saved.
