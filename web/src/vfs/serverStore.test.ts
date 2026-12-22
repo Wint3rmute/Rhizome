@@ -504,6 +504,45 @@ describe("ServerProjectStore", () => {
       expect(filesNow()).toMatchObject({ "main.hcl": "both" });
     });
 
+    it.each(["the same edit again", "an edit that changes nothing"])(
+      "tells the page what it took in when there was nothing to save (%s)",
+      async (kind) => {
+        const server = makeFakeFolderServer();
+        server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+        const { net, fetchImpl } = losing(server);
+        const merged = vi.fn();
+        const store = new ServerProjectStore(BASE, {
+          fetch: fetchImpl,
+          headers: () => ({ "x-rhizome-tab": "tab-a" }),
+          onRemoteMerged: merged,
+        });
+        const fs = openProjectFs(store, "local/drone");
+        await fs.readFile("main.hcl");
+        net.lose = "answer";
+        await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(
+          TypeError,
+        );
+        net.lose = null;
+        server.locks.clear();
+        const bob = openProjectFs(tab(server, "tab-b", "bob"), "local/drone");
+        await bob.writeFile("b.md", "theirs");
+        server.locks.clear();
+        const saves = () =>
+          server.calls.filter((call) => call.method !== "GET").length;
+        const before = saves();
+
+        if (kind === "the same edit again")
+          await fs.writeFile("main.hcl", "mine");
+        else await fs.writeFile("c.md", "c");
+        expect(saves()).toBe(before);
+        expect(merged).toHaveBeenCalledExactlyOnceWith("local/drone");
+        // The page reads it, as it was told to, and edits it from there.
+        await fs.writeFile("b.md", "both");
+        expect(server.projects.get("drone")?.files.get("b.md")).toBe("both");
+        expect(merged).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it("refuses the stale one when the save in between fails too", async () => {
       const { net, fs, merged, filesNow } = await afterOffline();
       net.lose = "request";

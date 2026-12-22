@@ -1447,8 +1447,11 @@ export class ServerProjectStore implements ProjectStore {
         this.announceTakenIn(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
           this.invalidateList();
-      } else if (this.unsavedEdits.has(projectId)) {
-        this.noteUnsaved(projectId, false);
+      } else {
+        // The server has it all already, and maybe others' changes too.
+        if (this.unsavedEdits.has(projectId))
+          this.noteUnsaved(projectId, false);
+        this.announceTakenIn(projectId);
       }
       const project = data.projects.find((p) => p.id === projectId);
       if (project !== undefined) {
