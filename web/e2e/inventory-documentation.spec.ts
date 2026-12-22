@@ -146,8 +146,7 @@ test("inventory documentation is written as rich text", async ({ page }) => {
   await page.keyboard.type("Hard ");
   await waitForStored(
     page,
-    (files) =>
-      files["docs/e2e-docs.md"] === "## Hard Limits\n\nKeep it dry.",
+    (files) => files["docs/e2e-docs.md"] === "## Hard Limits\n\nKeep it dry.",
   );
   await page.getByTestId("inventory-doc-cancel-button").click();
 

@@ -50,7 +50,6 @@
   let preparing = $state(false);
   let typed = false;
   /** The text as last seen here, to tell a change made outside. */
-  // svelte-ignore state_referenced_locally
   let seen = value;
   let field = $state.raw<TextField | null>(null);
   let area = $state<HTMLTextAreaElement | null>(null);
