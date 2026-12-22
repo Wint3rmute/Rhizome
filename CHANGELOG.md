@@ -58,6 +58,7 @@
 
 ### Perf
 
+- **web**: keep up with changes in large projects without freezing
 - list removed Flow targets in linear time
 - **web**: save and reload only the files that changed
 - **web**: save diagram moves sooner, 100 ms after the last change
