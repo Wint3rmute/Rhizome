@@ -4,6 +4,15 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Bump outdated Rust dependencies, nixpkgs and Playwright
+
+- **Crates:** `hcl-primitives` 0.2, `walkdir` 3, `lsp-server` 0.10, `lsp-types` 0.97, `tower-http` 0.7, `tokio-tungstenite` 0.30, plus a `cargo update`.
+- **LSP URIs:** `lsp-types` 0.97 has no path conversion, so `rhizome-lsp` converts through `url`.
+- **rustls** is held at 0.23.47 in `Cargo.lock`: 0.23.48 deprecates the `ring` provider. Open: whether to move to another provider.
+- **Nix and Playwright:** nixpkgs 2026-12-17 ships `playwright-driver` 1.65.2, so `@playwright/test` and `playwright` moved to 1.65.2 too.
+
+---
+
 ## Task — Flows review, part 3: missing tests
 
 - **Views gone from under a Flow:** the server's compiles now include `flows/`, so MCP `check_project` reports E023 to E026 and W025 to W027. Writes are still validated against the model and views alone, so a broken Flow refuses none. MCP's own file writes cannot rename or empty a view (E016). The Code editor did not recompile after deleting or renaming a file; it does now.

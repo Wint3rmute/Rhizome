@@ -18,18 +18,33 @@ use lsp_types::{
 /// Canonicalization collapses symlinked workspace roots (macOS `/tmp` →
 /// `/private/tmp`) so an open buffer always matches its project file.
 #[must_use]
-pub(crate) fn uri_to_path(uri: &lsp_types::Url) -> Option<PathBuf> {
-    let path = uri
-        .to_file_path()
-        .inspect_err(|()| tracing::debug!(%uri, "ignoring URI that is not a local file path"))
-        .ok()?;
-    Some(crate::canonicalize(&path))
+pub(crate) fn uri_to_path(uri: &lsp_types::Uri) -> Option<PathBuf> {
+    let path = url::Url::parse(uri.as_str())
+        .ok()
+        .and_then(|url| url.to_file_path().ok());
+    if path.is_none() {
+        tracing::debug!(
+            uri = uri.as_str(),
+            "ignoring URI that is not a local file path"
+        );
+    }
+    path.map(|path| crate::canonicalize(&path))
 }
 
 /// Convert a filesystem path to an LSP file URI.
 #[must_use]
-pub(crate) fn path_to_uri(path: &Path) -> Option<lsp_types::Url> {
-    lsp_types::Url::from_file_path(path).ok()
+pub(crate) fn path_to_uri(path: &Path) -> Option<lsp_types::Uri> {
+    let url = url::Url::from_file_path(path).ok()?;
+    // `url` follows the WHATWG rules and leaves a few characters bare that the
+    // stricter RFC 3986 parser behind `lsp_types::Uri` rejects.
+    url.as_str()
+        .replace('[', "%5B")
+        .replace(']', "%5D")
+        .replace('^', "%5E")
+        .replace('|', "%7C")
+        .parse()
+        .inspect_err(|err| tracing::warn!(%url, %err, "cannot express path as an LSP URI"))
+        .ok()
 }
 
 /// Workspace root from LSP initialize params, falling back to `cwd`.
@@ -37,14 +52,17 @@ pub(crate) fn path_to_uri(path: &Path) -> Option<lsp_types::Url> {
 /// The result is canonicalized so `strip_prefix` in project discovery sees
 /// through symlinks.
 #[must_use]
-pub(crate) fn workspace_root(params: &InitializeParams) -> PathBuf {
+pub(crate) fn workspace_root(
+    params: &InitializeParams,
+    root_uri: Option<&lsp_types::Uri>,
+) -> PathBuf {
     if let Some(folders) = params.workspace_folders.as_ref()
         && let Some(first) = folders.first()
         && let Some(path) = uri_to_path(&first.uri)
     {
         return path;
     }
-    if let Some(uri) = params.root_uri.as_ref()
+    if let Some(uri) = root_uri
         && let Some(path) = uri_to_path(uri)
     {
         return path;
@@ -115,9 +133,14 @@ pub fn serve(
     })
     .context("server capabilities serialize")?;
     let init_params = connection.initialize(capabilities)?;
+    // `rootUri` is deprecated in favour of `workspaceFolders`, but clients
+    // without folder support still send only that.
+    let root_uri = init_params
+        .get("rootUri")
+        .and_then(|value| serde_json::from_value::<lsp_types::Uri>(value.clone()).ok());
     let params: InitializeParams =
         serde_json::from_value(init_params).context("initialize params deserialize")?;
-    let root = workspace_root(&params);
+    let root = workspace_root(&params, root_uri.as_ref());
     tracing::info!(root = %root.display(), "LSP server initialized");
 
     let mut server = Server {
@@ -456,13 +479,12 @@ impl Server {
     fn respond(&self, id: RequestId, result: Option<impl serde::Serialize>) {
         let response = lsp_server::Response {
             id,
-            result: Some(result.map_or(serde_json::Value::Null, |value| {
+            response_result: Ok(result.map_or(serde_json::Value::Null, |value| {
                 serde_json::to_value(value).unwrap_or_else(|err| {
                     tracing::error!(%err, "cannot serialize LSP response; answering null");
                     serde_json::Value::Null
                 })
             })),
-            error: None,
         };
         if self
             .connection
@@ -628,6 +650,13 @@ mod tests {
     }
 
     #[test]
+    fn paths_with_characters_rfc_3986_forbids_round_trip() {
+        let path = PathBuf::from("/tmp/[a] b^c|d #e%f/zażółć.hcl");
+        let uri = path_to_uri(&path).expect("path converts to a URI");
+        assert_eq!(uri_to_path(&uri), Some(crate::canonicalize(&path)));
+    }
+
+    #[test]
     fn workspace_root_prefers_first_workspace_folder() {
         let uri = path_to_uri(Path::new("/proj")).expect("path converts");
         let params = InitializeParams {
@@ -638,7 +667,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            workspace_root(&params),
+            workspace_root(&params, None),
             crate::canonicalize(Path::new("/proj"))
         );
     }
@@ -835,7 +864,7 @@ mod tests {
         let Some(response) = hover else {
             panic!("hover request gets a response");
         };
-        let Some(error) = response.error.as_ref() else {
+        let Some(error) = response.response_result.as_ref().err() else {
             panic!("malformed hover gets an error, not a null result");
         };
         assert_eq!(error.code, INVALID_PARAMS_CODE);
@@ -853,7 +882,7 @@ mod tests {
         let Some(response) = unknown else {
             panic!("unknown request gets a response");
         };
-        let Some(error) = response.error.as_ref() else {
+        let Some(error) = response.response_result.as_ref().err() else {
             panic!("unknown method gets an error");
         };
         assert_eq!(error.code, METHOD_NOT_FOUND_CODE);
