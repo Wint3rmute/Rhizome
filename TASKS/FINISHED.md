@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 31: renaming a project whose first save got no answer
+
+A new project whose first save landed without an answer still counted as one the server never saw. Renaming it changed only this tab's copy, and the next save created a second project next to the first.
+
+- **Rename:** the server is asked first whether the project is there. If it is, the server renames it; if not, only this tab's copy is renamed. When someone else's project is at the address, the rename is refused and the files are handed over (audit 30). Without an answer a new address is refused, and a change of the name alone goes ahead.
+- **Deletion:** the same question comes first, so a project that did land is deleted too, and someone else's is not.
+- **Tests:** the first save lost on its way or on its way back, then a rename and a save, with exactly one project left; someone else's project; no connection; and deletions.
+
+---
+
 ## Task — Live sync audit 30: losing the race for a new project's address
 
 When someone else created a project first, the tab that came second kept its own placeholder: its edits were dropped, every later save was refused, and giving up on an import could delete the other person's project.
