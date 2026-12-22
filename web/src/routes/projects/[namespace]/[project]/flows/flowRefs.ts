@@ -18,29 +18,12 @@ import {
   type FlowStepUse,
   type FlowTarget,
 } from "../../../../../rhizome_wasm_wrapper";
-import { flowIdOfPath, isFlowSource } from "../../../../../vfs/compile";
+import { flowIdOfPath, flowSources } from "../../../../../vfs/compile";
 import type { ProjectFs } from "../../../../../vfs/fs";
-
-const FLOWS_DIR = "flows";
 
 /** A step that names a target, with the Flow file it is in. */
 export interface FlowStepRef extends FlowStepUse {
   file: string;
-}
-
-/** Every Flow file of the project, path and text. */
-async function flowFiles(
-  fs: ProjectFs,
-): Promise<{ path: string; text: string }[]> {
-  // No flows directory: no Flow.
-  const entries = await fs.readdir(FLOWS_DIR).catch(() => []);
-  const files: { path: string; text: string }[] = [];
-  for (const entry of entries) {
-    const path = `${FLOWS_DIR}/${entry.path}`;
-    if (!entry.isFile() || !isFlowSource(path)) continue;
-    files.push({ path, text: await fs.readFile(path) });
-  }
-  return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The Flow steps that open or highlight any of `targets`, Flow by Flow in
@@ -51,7 +34,7 @@ export async function flowStepsUsing(
 ): Promise<FlowStepRef[]> {
   if (targets.length === 0) return [];
   const steps: FlowStepRef[] = [];
-  for (const { path, text } of await flowFiles(fs)) {
+  for (const { filename: path, content: text } of await flowSources(fs)) {
     try {
       steps.push(
         ...flow_steps_using(text, flowIdOfPath(path), targets).map((use) => ({
@@ -118,7 +101,7 @@ export async function renameViewInFlows(
 ): Promise<FileChange[]> {
   const changes: FileChange[] = [];
   if (from === to) return changes;
-  for (const { path, text } of await flowFiles(fs)) {
+  for (const { filename: path, content: text } of await flowSources(fs)) {
     let after: string | undefined;
     try {
       after = rename_view_in_flows(text, from, to);
