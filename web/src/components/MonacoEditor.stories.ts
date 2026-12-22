@@ -123,6 +123,10 @@ export const MarkdownUnwrappedOverflows: Story = {
   },
 };
 
+// The text paints before the tokenizer chunk has loaded and before the fence is
+// tokenized, which can take longer than the default second on a busy CI runner.
+const TOKENIZED = { timeout: 10_000 };
+
 const MARKDOWN_SAMPLE = [
   "# Heading",
   "",
@@ -193,7 +197,7 @@ export const MarkdownSyntax: Story = {
           linkHasHue: true,
           fenceMatchesCode: true,
         });
-      });
+      }, TOKENIZED);
     } finally {
       clearInterval(repaint);
     }
