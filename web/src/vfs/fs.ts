@@ -13,6 +13,7 @@ import { filesUnder, localWrite } from "./localWrites";
 import { noteMovedFile } from "./saveHints";
 import { type FsNode, isDirectory, isFile } from "./types";
 import {
+  childrenOf,
   resolveDirectory,
   resolveNode,
   splitBasename,
@@ -51,6 +52,12 @@ export interface Stats {
 
 export interface ProjectFs {
   readFile(path: string): Promise<string>;
+  /**
+   * Every file at any depth under `path` (default: the whole project) with
+   * its text, by its path from the project root. Nothing when there is no
+   * such directory. Reads the project once, however many files it has.
+   */
+  readFiles(path?: string): Promise<{ path: string; content: string }[]>;
   /** Creates the file if it doesn't exist yet; overwrites it if it does. */
   writeFile(path: string, content: string): Promise<void>;
   /**
@@ -92,6 +99,14 @@ export function openProjectFs(
         );
       }
       return node.content;
+    },
+
+    async readFiles(path = "") {
+      const nodes = await store.listNodes(projectId);
+      return filesUnder(nodes, path).map(([at, content]) => ({
+        path: at,
+        content,
+      }));
     },
 
     async writeFile(path, content) {
@@ -206,9 +221,10 @@ export function openProjectFs(
           .map((n) => toDirent(n, n.name));
       }
 
+      const children = childrenOf(nodes);
       const results: Dirent[] = [];
       const walk = (parentId: string | null, prefix: string) => {
-        for (const n of nodes.filter((c) => c.parentId === parentId)) {
+        for (const n of children.get(parentId) ?? []) {
           const entryPath = prefix ? `${prefix}/${n.name}` : n.name;
           results.push(toDirent(n, entryPath));
           if (isDirectory(n)) walk(n.id, entryPath);

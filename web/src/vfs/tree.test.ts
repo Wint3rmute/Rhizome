@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FsDirectory, FsNode } from "./types";
 import {
   descendantsOf,
-  pathOfNode,
+  nodePaths,
   projectFiles,
   resolveDirectory,
   resolveNode,
@@ -201,27 +201,29 @@ describe("splitBasename", () => {
   });
 });
 
-describe("pathOfNode", () => {
-  it("resolves nested and root-level node ids to paths", () => {
-    const nodes = fixture();
-    expect(pathOfNode("p1", "file-imu", nodes)).toBe("components/imu.hcl");
-    expect(pathOfNode("p1", "file-overview", nodes)).toBe(
-      "views/overview.json",
-    );
-    expect(pathOfNode("p1", "dir-views", nodes)).toBe("views");
-    expect(pathOfNode("p1", "file-drone", nodes)).toBe("drone.hcl");
+describe("nodePaths", () => {
+  it("names nested and root-level nodes, whatever order they come in", () => {
+    for (const nodes of [fixture(), fixture().reverse()]) {
+      const paths = nodePaths("p1", nodes);
+      expect(paths.size).toBe(nodes.length);
+      expect(paths.get("file-imu")).toBe("components/imu.hcl");
+      expect(paths.get("file-overview")).toBe("views/overview.json");
+      expect(paths.get("dir-views")).toBe("views");
+      expect(paths.get("file-drone")).toBe("drone.hcl");
+    }
   });
 
-  it("returns undefined for unknown, dangling, and foreign nodes", () => {
-    const nodes = fixture();
-    expect(pathOfNode("p1", "ghost", nodes)).toBeUndefined();
-    expect(
-      pathOfNode("p1", "orphan", [
-        ...nodes,
-        file("orphan", "x.hcl", "missing-parent"),
-      ]),
-    ).toBeUndefined();
-    expect(pathOfNode("p2", "file-imu", nodes)).toBeUndefined();
+  it("leaves out dangling, circular and foreign nodes", () => {
+    const paths = nodePaths("p1", [
+      ...fixture(),
+      dir("lost", "lost", "missing-parent"),
+      file("orphan", "x.hcl", "lost"),
+      dir("a", "a", "b"),
+      dir("b", "b", "a"),
+      file("looped", "y.hcl", "a"),
+    ]);
+    expect(paths.size).toBe(fixture().length);
+    expect(nodePaths("p2", fixture()).size).toBe(0);
   });
 });
 

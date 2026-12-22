@@ -3,6 +3,7 @@
 // rules are store.contract.test.ts's job.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./types";
+import { nodePaths } from "./tree";
 import { ServerProjectStore } from "./serverStore";
 import {
   DuplicateProjectError,
@@ -1140,6 +1141,63 @@ describe("ServerProjectStore", () => {
         );
         expect(await followed(path)).toEqual(onServer());
       }
+    }
+  });
+
+  it("holds after a partial reload what a full one gives", async () => {
+    const server = makeFakeFolderServer();
+    server.seed("drone", {
+      "main.hcl": "system {}",
+      // The server lists every folder, also one its last file has left.
+      docs: null,
+      "docs/imu.md": "imu",
+      views: null,
+      "views/deep": null,
+      "views/deep/er": null,
+      "views/deep/er/a.hcl": "a",
+      "views/deep/b.hcl": "b",
+    });
+    const follower = tab(server, "tab-b");
+    await follower.listNodes("local/drone");
+    /** The nodes a tab holds, by path: all but the ids it makes up. */
+    const held = async (store: ServerProjectStore) => {
+      const nodes = await store.listNodes("local/drone");
+      const paths = nodePaths("local/drone", nodes);
+      expect(paths.size).toBe(nodes.length);
+      return new Map(
+        nodes.map(({ id, parentId, ...node }) => [
+          paths.get(id),
+          { ...node, parent: parentId === null ? null : paths.get(parentId) },
+        ]),
+      );
+    };
+    // An edit, additions in folders that are new, and deletions, one of which
+    // leaves its folder empty.
+    const steps: Record<string, string | null>[] = [
+      { "views/deep/er/a.hcl": "a2" },
+      { "views/new/er/c.hcl": "c", "top.md": "top" },
+      { "docs/imu.md": null },
+      { "views/deep/b.hcl": null, "views/deep/er/a.hcl": "a3" },
+    ];
+    for (const [index, changes] of steps.entries()) {
+      const saved = await server.fetch("/api/projects/local/drone/files", {
+        method: "PATCH",
+        headers: { "x-rhizome-tab": "tab-a" },
+        body: JSON.stringify({ changes }),
+      });
+      expect(saved.ok).toBe(true);
+      follower.noteSaved("local/drone", {
+        version: `v${String(index + 2)}`,
+        previous: `v${String(index + 1)}`,
+        paths: Object.keys(changes),
+      });
+      server.calls.length = 0;
+      follower.invalidate();
+      const partial = await held(follower);
+      expect(sent(server)).toEqual([
+        expect.stringContaining("/api/projects/local/drone/files?path="),
+      ]);
+      expect(partial).toEqual(await held(tab(server, "tab-c")));
     }
   });
 

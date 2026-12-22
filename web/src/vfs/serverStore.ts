@@ -43,7 +43,7 @@ import {
 } from "./types";
 import { generateId } from "./ids";
 import { type FileEntry, mergeFiles } from "./reconcile";
-import { pathOfNode, projectFiles } from "./tree";
+import { nodePaths, projectFiles } from "./tree";
 import {
   DuplicateProjectError,
   InvalidProjectNameError,
@@ -66,8 +66,8 @@ export interface ServerFile {
 /** A project's snapshot, and its file set as the server last stored it. */
 interface LoadedProject {
   data: VfsData;
-  /** `projectFiles` of the stored tree, as canonical JSON. */
-  stored: string;
+  /** `projectFiles` of the stored tree. */
+  stored: FileEntry[];
   /**
    * The server's version of the stored tree, the base the next save is
    * checked against; null when there is none to check (a project not
@@ -75,10 +75,10 @@ interface LoadedProject {
    */
   version: string | null;
   /**
-   * The file sets (as canonical JSON) of saves that are not answered. While
-   * there is one, `stored` and `version` may be behind the server.
+   * The file sets of saves that are not answered. While there is one,
+   * `stored` and `version` may be behind the server.
    */
-  sent: string[];
+  sent: FileEntry[][];
 }
 
 /** A save someone else made, as the live state announced it. */
@@ -106,7 +106,7 @@ function isUncertain(error: unknown): boolean {
 }
 
 /**
- * The files `next` changes in `stored` (both canonical file sets as JSON):
+ * The files `next` changes in `stored` (both canonical file sets):
  * each changed or new file's content, `null` for a deleted one. Null when
  * the whole tree is the better save: the server holds nothing yet, a
  * directory was added or removed, or most files changed. The server may
@@ -114,14 +114,14 @@ function isUncertain(error: unknown): boolean {
  * `next` changes in those are named too, so the result is `next` either way.
  */
 export function fileChanges(
-  stored: string,
-  next: string,
-  sent: string[] = [],
+  stored: FileEntry[],
+  next: FileEntry[],
+  sent: FileEntry[][] = [],
 ): Record<string, string | null> | null {
   if (sent.length > 0) {
     const all = new Map<string, string | null>();
     for (const base of [stored, ...sent]) {
-      if (base === next) continue;
+      if (sameFiles(base, next)) continue;
       const changes = fileChanges(base, next);
       if (changes === null) return null;
       for (const [path, content] of Object.entries(changes))
@@ -129,24 +129,22 @@ export function fileChanges(
     }
     return Object.fromEntries(all);
   }
-  if (stored === "[]") return null;
-  const before = JSON.parse(stored) as FileEntry[];
-  const after = JSON.parse(next) as FileEntry[];
+  if (stored.length === 0) return null;
   const dirs = (entries: FileEntry[]): string =>
     JSON.stringify(
       entries
         .filter((entry) => entry.content === undefined)
         .map((entry) => entry.path),
     );
-  if (dirs(before) !== dirs(after)) return null;
+  if (dirs(stored) !== dirs(next)) return null;
   const old = new Map(
-    before.flatMap((entry) =>
+    stored.flatMap((entry) =>
       entry.content === undefined ? [] : [[entry.path, entry.content] as const],
     ),
   );
   // Not a plain object: a file may be called `__proto__`.
   const changes = new Map<string, string | null>();
-  for (const entry of after) {
+  for (const entry of next) {
     if (entry.content === undefined) continue;
     if (old.get(entry.path) !== entry.content) {
       changes.set(entry.path, entry.content);
@@ -156,7 +154,7 @@ export function fileChanges(
   for (const path of old.keys()) {
     changes.set(path, null);
   }
-  return changes.size * 2 > Math.max(before.length, after.length)
+  return changes.size * 2 > Math.max(stored.length, next.length)
     ? null
     : Object.fromEntries(changes);
 }
@@ -300,9 +298,32 @@ export function nodesOf(
   return nodes;
 }
 
+/** The canonical file sets of the trees read so far. A tree never changes: an
+ * operation makes a new one (./operations). */
+const fileSets = new WeakMap<
+  FsNode[],
+  { projectId: string; files: FileEntry[] }
+>();
+
 /** The canonical file set of `projectId` in `data`. */
-function filesJson(projectId: string, data: VfsData): string {
-  return JSON.stringify(projectFiles(projectId, data.nodes));
+function filesOf(projectId: string, data: VfsData): FileEntry[] {
+  const known = fileSets.get(data.nodes);
+  if (known?.projectId === projectId) return known.files;
+  const files = projectFiles(projectId, data.nodes);
+  fileSets.set(data.nodes, { projectId, files });
+  return files;
+}
+
+/** Whether two canonical file sets are the same. */
+function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
+  return (
+    a === b ||
+    (a.length === b.length &&
+      a.every(
+        ({ path, content }, index) =>
+          path === b[index]?.path && content === b[index].content,
+      ))
+  );
 }
 
 /** `loaded` as the snapshot of `project`, wherever that lives now. A version
@@ -541,7 +562,7 @@ export class ServerProjectStore implements ProjectStore {
     if (unsaved !== undefined) {
       const fresh: LoadedProject = {
         data: { version: 1, projects: [unsaved], nodes: [] },
-        stored: "[]",
+        stored: [],
         version: null,
         sent: [],
       };
@@ -622,7 +643,7 @@ export class ServerProjectStore implements ProjectStore {
     };
     return {
       data,
-      stored: filesJson(projectId, data),
+      stored: filesOf(projectId, data),
       version: typeof body?.version === "string" ? body.version : null,
       sent: [],
     };
@@ -644,12 +665,11 @@ export class ServerProjectStore implements ProjectStore {
         : null;
     }
     this.unsaved.delete(projectId);
-    const files = projectFiles(projectId, local.data.nodes);
     const merged = mergeFiles(
-      JSON.parse(local.stored) as FileEntry[],
-      files,
-      JSON.parse(head.stored) as FileEntry[],
-      local.sent.map((sent) => JSON.parse(sent) as FileEntry[]),
+      local.stored,
+      filesOf(projectId, local.data),
+      head.stored,
+      local.sent,
     );
     if (merged.conflicts.length > 0)
       this.onConflict(projectId, merged.conflicts);
@@ -682,8 +702,9 @@ export class ServerProjectStore implements ProjectStore {
       [head.nodes, false],
       [data.nodes, true],
     ] as const) {
+      const paths = nodePaths(projectId, nodes);
       for (const node of nodes) {
-        const path = pathOfNode(projectId, node.id, nodes);
+        const path = paths.get(node.id);
         if (path === undefined) continue;
         if (known) ids.set(path, node.id);
         if (node.kind === "file") stamps.set(path, node.updatedAt);
@@ -757,14 +778,15 @@ export class ServerProjectStore implements ProjectStore {
     if (project === undefined) return this.fetchProject(projectId);
     const changed = new Set(patch.paths);
     const updatedAt = new Map<string, string>();
-    const nodes = patch.base.data.nodes;
+    const { nodes } = patch.base.data;
+    const paths = nodePaths(projectId, nodes);
     for (const node of nodes) {
       if (node.kind !== "file") continue;
-      const path = pathOfNode(projectId, node.id, nodes);
+      const path = paths.get(node.id);
       if (path !== undefined) updatedAt.set(path, node.updatedAt);
     }
     const files: ServerFile[] = [
-      ...projectFiles(projectId, patch.base.data.nodes)
+      ...filesOf(projectId, patch.base.data)
         .filter((entry) => !changed.has(entry.path))
         .map((entry) => {
           const stamp = updatedAt.get(entry.path);
@@ -779,7 +801,7 @@ export class ServerProjectStore implements ProjectStore {
     };
     return {
       data,
-      stored: filesJson(projectId, data),
+      stored: filesOf(projectId, data),
       version: patch.version,
       sent: [],
     };
@@ -850,7 +872,7 @@ export class ServerProjectStore implements ProjectStore {
   private isClean(projectId: string, loaded: LoadedProject): boolean {
     return (
       loaded.sent.length === 0 &&
-      filesJson(projectId, loaded.data) === loaded.stored
+      sameFiles(filesOf(projectId, loaded.data), loaded.stored)
     );
   }
 
@@ -943,7 +965,7 @@ export class ServerProjectStore implements ProjectStore {
    */
   private async saveFiles(
     projectId: string,
-    files: string,
+    files: FileEntry[],
     from: LoadedProject,
   ): Promise<string | null> {
     // While the page is unloading the write goes out as one `keepalive`
@@ -973,7 +995,7 @@ export class ServerProjectStore implements ProjectStore {
     const changes = fileChanges(from.stored, files, leaving ? from.sent : []);
     let response =
       changes === null
-        ? await send("PUT", { files: JSON.parse(files) as unknown })
+        ? await send("PUT", { files })
         : await send("PATCH", { changes });
     // Folder mode lists a project once it holds `main.hcl`, and only `PUT`
     // can change it before: the whole tree then. The version goes with it, so
@@ -983,12 +1005,12 @@ export class ServerProjectStore implements ProjectStore {
       response.status === 404 &&
       (from.version !== null || this.unsaved.has(projectId))
     ) {
-      response = await send("PUT", { files: JSON.parse(files) as unknown });
+      response = await send("PUT", { files });
     }
     if (!response.ok) {
       throw await this.httpError("Project save failed", response, projectId);
     }
-    this.onPersisted?.(new TextEncoder().encode(files).length);
+    this.onPersisted?.(new TextEncoder().encode(JSON.stringify(files)).length);
     const saved = (await responseJson(response)) as {
       version?: unknown;
     } | null;
@@ -1033,7 +1055,7 @@ export class ServerProjectStore implements ProjectStore {
       };
       let loaded = (await this.load(projectId)) ?? {
         data: emptyVfsData(),
-        stored: "[]",
+        stored: [],
         version: null,
         sent: [],
       };
@@ -1056,19 +1078,14 @@ export class ServerProjectStore implements ProjectStore {
       if (remote.length > 0) {
         // The caller composed this mutation before it saw the server's
         // changes: it may only touch the files they left alone.
-        const before = filesJson(projectId, loaded.data);
-        let after: string;
+        const before = filesOf(projectId, loaded.data);
+        let after: FileEntry[];
         try {
-          after = filesJson(projectId, op(loaded.data).data);
+          after = filesOf(projectId, op(loaded.data).data);
         } catch {
           throw changedElsewhere();
         }
-        const edits = mergeFiles(
-          JSON.parse(before) as FileEntry[],
-          JSON.parse(before) as FileEntry[],
-          JSON.parse(after) as FileEntry[],
-          [],
-        ).remote;
+        const edits = mergeFiles(before, before, after, []).remote;
         if (edits.some((path) => remote.includes(path)))
           throw changedElsewhere();
       }
@@ -1080,8 +1097,10 @@ export class ServerProjectStore implements ProjectStore {
         this.noteEdits(projectId, "failed");
         throw offline;
       }
-      const files = filesJson(projectId, data);
-      if ([loaded.stored, ...loaded.sent].some((held) => held !== files)) {
+      const files = filesOf(projectId, data);
+      if (
+        [loaded.stored, ...loaded.sent].some((held) => !sameFiles(held, files))
+      ) {
         // Only an unloading page gets here with saves still unanswered.
         next.sent = [...loaded.sent, files];
         const saved = this.onSave(projectId);
@@ -1182,7 +1201,7 @@ export class ServerProjectStore implements ProjectStore {
       this.local.set(id, created);
       this.loaded.set(id, {
         data: { version: 1, projects: [created], nodes: [] },
-        stored: "[]",
+        stored: [],
         version: null,
         sent: [],
       });

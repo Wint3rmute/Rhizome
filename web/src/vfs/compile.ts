@@ -39,17 +39,10 @@ export interface Source {
 // presence by filename only (W018) — but they must be included so the check
 // sees them.
 export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
-  const entries = await fs.readdir(".", { recursive: true });
-  const sourcePaths = entries
-    .filter((entry) => entry.isFile() && isProjectSource(entry.path))
-    .map((entry) => entry.path);
-
-  return Promise.all(
-    sourcePaths.map(async (path) => ({
-      filename: path,
-      content: await fs.readFile(path),
-    })),
-  );
+  const files = await fs.readFiles();
+  return files
+    .filter(({ path }) => isProjectSource(path))
+    .map(({ path, content }) => ({ filename: path, content }));
 }
 
 /// Whether `path` (relative to the project root) names a saved view: an
@@ -74,19 +67,11 @@ const FLOWS_DIR = "flows";
 
 /// Every Flow file of the project as it is stored, sorted by path.
 export async function flowSources(fs: ProjectFs): Promise<Source[]> {
-  // No flows directory: no Flow.
-  const entries = await fs.readdir(FLOWS_DIR).catch(() => []);
-  const paths = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => `${FLOWS_DIR}/${entry.path}`)
-    .filter(isFlowSource)
-    .sort((a, b) => a.localeCompare(b));
-  return Promise.all(
-    paths.map(async (path) => ({
-      filename: path,
-      content: await fs.readFile(path),
-    })),
-  );
+  const files = await fs.readFiles(FLOWS_DIR);
+  return files
+    .filter(({ path }) => isFlowSource(path))
+    .map(({ path, content }) => ({ filename: path, content }))
+    .sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
 /// The id of the Flow in `path` (a path accepted by `isFlowSource`): its file

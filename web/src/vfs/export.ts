@@ -4,6 +4,7 @@
 // CLI expects a project on disk. Folders with no files are kept too, so a
 // seeded `docs/` survives the round trip.
 import type { ProjectFs } from "./fs";
+import { splitBasename } from "./tree";
 import type { ZipEntry } from "./zip";
 
 export async function projectArchiveEntries(
@@ -11,19 +12,17 @@ export async function projectArchiveEntries(
   folder: string,
 ): Promise<ZipEntry[]> {
   const entries = await fs.readdir(".", { recursive: true });
-  const files = entries.filter((e) => e.isFile()).map((e) => e.path);
+  const files = await fs.readFiles();
+  const parents = new Set(entries.map((e) => splitBasename(e.path).dirname));
   const emptyDirs = entries
-    .filter((e) => e.isDirectory())
-    .map((e) => e.path)
-    .filter((dir) => !entries.some((e) => e.path.startsWith(`${dir}/`)));
+    .filter((e) => e.isDirectory() && !parents.has(e.path))
+    .map((e) => e.path);
 
   const archive: ZipEntry[] = [
-    ...(await Promise.all(
-      files.map(async (path) => ({
-        path: `${folder}/${path}`,
-        content: await fs.readFile(path),
-      })),
-    )),
+    ...files.map(({ path, content }) => ({
+      path: `${folder}/${path}`,
+      content,
+    })),
     ...emptyDirs.map((dir) => ({ path: `${folder}/${dir}/` })),
   ];
   // Sorted so an export is reproducible and lists like a directory would.
