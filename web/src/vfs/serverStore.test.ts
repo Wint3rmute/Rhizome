@@ -479,6 +479,126 @@ describe("ServerProjectStore", () => {
     expect(server.projects.has("drone")).toBe(false);
   });
 
+  describe("when an answer breaks off after its 200", () => {
+    afterEach(() => {
+      page.unloading = false;
+    });
+
+    /** A tab whose answers to `net.cut` requests stop half way. */
+    function cutting(server: FakeFolderServer) {
+      const net = { cut: null as string | null };
+      const store = tab(server, "tab-a", "alice", async (input, init) => {
+        const answer = await server.fetch(input, init);
+        if (net.cut === null || (init?.method ?? "GET") !== net.cut)
+          return answer;
+        const text = await answer.text();
+        const half = new TextEncoder().encode(text.slice(0, text.length / 2));
+        let sentHalf = false;
+        const body = new ReadableStream({
+          pull(controller) {
+            if (sentHalf) controller.error(new TypeError("network error"));
+            else controller.enqueue(half);
+            sentHalf = true;
+          },
+        });
+        return new Response(body, { status: answer.status });
+      });
+      return { net, store, fs: openProjectFs(store, "local/drone") };
+    }
+
+    const FILES = { "main.hcl": "a", "b.md": "b", "c.md": "c" };
+    const filesOn = (server: FakeFolderServer) =>
+      Object.fromEntries(server.projects.get("drone")?.files ?? []);
+
+    it("does not take a project for an empty one", async () => {
+      const server = makeFakeFolderServer();
+      server.seed("drone", FILES);
+      const { net, store, fs } = cutting(server);
+      net.cut = "GET";
+      await expect(store.listProjects()).rejects.toThrow("incomplete");
+      await expect(fs.readFile("main.hcl")).rejects.toThrow("incomplete");
+      await expect(fs.writeFile("new.md", "n")).rejects.toThrow("incomplete");
+      page.unloading = true;
+      await expect(fs.writeFile("new.md", "n")).rejects.toThrow("incomplete");
+      expect(filesOn(server)).toEqual(FILES);
+
+      page.unloading = false;
+      net.cut = null;
+      await fs.writeFile("new.md", "n");
+      expect(filesOn(server)).toEqual({ ...FILES, "new.md": "n" });
+    });
+
+    it("does not take an answer that is not a project's files for one", async () => {
+      const file = { path: "main.hcl", content: "a" };
+      for (const body of [
+        null,
+        { version: "v1" },
+        { files: [file] },
+        { version: "v1", files: [file, { path: 1 }] },
+        { version: "v1", files: [{ path: "main.hcl", content: 1 }] },
+      ]) {
+        const store = new ServerProjectStore(BASE, {
+          fetch: () => Promise.resolve(Response.json(body)),
+        });
+        await expect(store.listNodes("local/drone")).rejects.toThrow(
+          "incomplete",
+        );
+      }
+    });
+
+    it.each([
+      ["PATCH", "b2"],
+      ["PUT", null],
+    ])(
+      "treats a %s whose answer is cut as a save without an answer",
+      async (method, b) => {
+        const server = makeFakeFolderServer();
+        server.seed("drone", FILES);
+        const { net, store, fs } = cutting(server);
+        const unsaved = vi.fn();
+        Object.assign(store, { onUnsaved: unsaved });
+        await fs.readFile("main.hcl");
+        net.cut = method;
+        const save = b === null ? fs.mkdir("docs") : fs.writeFile("b.md", b);
+        await expect(save).rejects.toThrow("incomplete");
+        expect(unsaved).toHaveBeenLastCalledWith("local/drone", true);
+        expect(store.version("local/drone")).toBe("v1");
+        net.cut = null;
+
+        // Someone else adds to the project before this tab saves again.
+        server.locks.clear();
+        await openProjectFs(tab(server, "tab-b"), "local/drone").writeFile(
+          "theirs.md",
+          "t",
+        );
+        server.locks.clear();
+        await fs.writeFile("c.md", "c2");
+        expect(unsaved).toHaveBeenLastCalledWith("local/drone", false);
+        expect(filesOn(server)).toMatchObject({
+          "main.hcl": "a",
+          "b.md": b ?? "b",
+          "c.md": "c2",
+          "theirs.md": "t",
+        });
+      },
+    );
+
+    it("does not overwrite the project when the page closes after it", async () => {
+      const server = makeFakeFolderServer();
+      server.seed("drone", FILES);
+      const { net, fs } = cutting(server);
+      await fs.readFile("main.hcl");
+      net.cut = "PATCH";
+      await expect(fs.writeFile("b.md", "b2")).rejects.toThrow("incomplete");
+      net.cut = null;
+      page.unloading = true;
+      await fs.writeFile("c.md", "c2");
+      expect(filesOn(server)).toEqual({ ...FILES, "b.md": "b2", "c.md": "c2" });
+      const last = JSON.parse(server.calls.at(-1)?.body ?? "{}") as object;
+      expect(last).toMatchObject({ base_revision: "v1", in_flight: true });
+    });
+  });
+
   describe("while the page is closing", () => {
     afterEach(() => {
       page.unloading = false;

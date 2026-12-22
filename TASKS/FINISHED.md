@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 17: answers that break off
+
+An answer that broke off after HTTP 200 passed for an empty project without a version, and the next save then replaced the whole project unchecked.
+
+- **Reads:** a project or project list has to arrive whole, with its version and well-formed files; anything else fails and leaves what the tab holds alone.
+- **Saves:** one whose answer has no version counts as unanswered: the tab keeps the last version it knows and its edits, and merges with the server before it saves again.
+- **Tests:** answers cut half way for reads, `PATCH` and `PUT`, someone else's save in between, and a save while the page closes.
+
+---
+
 ## Task — Move TLS from `ring` to `aws-lc-rs`
 
 `reqwest`'s `rustls` feature supplies the provider, so the direct `rustls` dependency and the manual installation are gone, and `rustls` is no longer held back. `aws-lc-rs` builds in the Nix sandbox, static musl included, on x86_64 Linux; the binary grows by about 2 MB.
