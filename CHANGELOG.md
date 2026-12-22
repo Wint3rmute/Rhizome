@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **cli**: serve live updates only to pages of the server's own address
 - **web**: keep saying that edits are not saved after renaming their project
 - **web**: bring in others' changes that arrive while a save is waiting for the connection
 - **web**: never save into another project that took over an address
