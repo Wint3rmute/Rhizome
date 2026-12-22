@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 18: edits queued before someone else's change
+
+After a save without an answer, only the first queued edit was checked against what others had changed meanwhile; the ones behind it could write over their text. A reload while an edit was queued had the same gap.
+
+- **Store:** each project counts what its snapshots took in from the server, by path. An edit remembers how much of that the page had been told about when it was made, and is refused (409) when it touches a path taken in later, however long it was queued.
+- **Pages:** are told to read the project again as soon as a snapshot took something in, also when the save after it fails.
+- **Tests:** an unrelated edit followed by a stale one, the same with the first save lost, and a reload with and without an unsent edit.
+
+---
+
 ## Task — Live sync audit 17: answers that break off
 
 An answer that broke off after HTTP 200 passed for an empty project without a version, and the next save then replaced the whole project unchecked.

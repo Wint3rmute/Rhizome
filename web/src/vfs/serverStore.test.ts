@@ -444,6 +444,99 @@ describe("ServerProjectStore", () => {
     expect(server.projects.get("drone")?.files.get("main.hcl")).toBe("theirs");
   });
 
+  describe("edits queued before someone else's change was taken in", () => {
+    /** A tab that lost a save of `main.hcl`, which bob then changed. */
+    async function afterOffline() {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const { net, fetchImpl } = losing(server);
+      const merged = vi.fn();
+      const store = new ServerProjectStore(BASE, {
+        fetch: fetchImpl,
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onRemoteMerged: merged,
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      net.lose = "request";
+      await expect(fs.writeFile("main.hcl", "mine")).rejects.toThrow(TypeError);
+      net.lose = null;
+      await openProjectFs(tab(server, "tab-b", "bob"), "local/drone").writeFile(
+        "main.hcl",
+        "theirs",
+      );
+      server.locks.clear();
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("drone")?.files ?? []);
+      return { server, net, store, fs, merged, filesNow };
+    }
+
+    it("saves the unrelated one and refuses the stale one after it", async () => {
+      const { fs, merged, filesNow } = await afterOffline();
+      const [unrelated, stale] = await Promise.allSettled([
+        fs.writeFile("b.md", "b2"),
+        fs.writeFile("main.hcl", "mine 2"),
+      ]);
+      expect(unrelated.status).toBe("fulfilled");
+      expect(stale).toMatchObject({
+        status: "rejected",
+        reason: { status: 409 },
+      });
+      expect(filesNow()).toEqual({
+        "main.hcl": "theirs",
+        "b.md": "b2",
+        "c.md": "c",
+      });
+      expect(merged).toHaveBeenCalledWith("local/drone");
+      // Written on top of their text, it goes through.
+      expect(await fs.readFile("main.hcl")).toBe("theirs");
+      await fs.writeFile("main.hcl", "both");
+      expect(filesNow()).toMatchObject({ "main.hcl": "both" });
+    });
+
+    it("refuses the stale one when the save in between fails too", async () => {
+      const { net, fs, merged, filesNow } = await afterOffline();
+      net.lose = "request";
+      const first = fs.writeFile("b.md", "b2");
+      const second = fs.writeFile("main.hcl", "mine 2");
+      await expect(first).rejects.toThrow(TypeError);
+      net.lose = null;
+      await expect(second).rejects.toMatchObject({ status: 409 });
+      // The page has their text to show, saved or not.
+      expect(merged).toHaveBeenCalledWith("local/drone");
+      expect(filesNow()).toMatchObject({ "main.hcl": "theirs" });
+    });
+
+    it.each([true, false])(
+      "refuses the stale one after a reload (with an unsent edit: %s)",
+      async (offline) => {
+        const { server, store, fs, filesNow } = await afterOffline();
+        if (!offline) {
+          await fs.writeFile("b.md", "b2");
+          server.locks.clear();
+          expect(await fs.readFile("main.hcl")).toBe("theirs");
+        }
+        // Another project's save keeps the queue busy.
+        server.seed("apollo", { "main.hcl": "x" });
+        const apollo = openProjectFs(store, "local/apollo");
+        await apollo.readFile("main.hcl");
+        const first = apollo.writeFile("main.hcl", "x2");
+        const stale = fs.writeFile("main.hcl", "mine 2");
+        if (!offline) {
+          const drone = server.projects.get("drone");
+          drone?.files.set("main.hcl", "theirs 2");
+          if (drone) drone.version += 1;
+        }
+        // Both have read the old text and are queued by now.
+        for (let i = 0; i < 3; i++) await Promise.resolve();
+        store.invalidate();
+        await first;
+        await expect(stale).rejects.toMatchObject({ status: 409 });
+        expect(filesNow()["main.hcl"]).toBe(offline ? "theirs" : "theirs 2");
+      },
+    );
+  });
+
   it("creates a project again when its first save never arrived", async () => {
     const server = makeFakeFolderServer();
     const { net, fetchImpl } = losing(server);
