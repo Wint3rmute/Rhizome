@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: show other people's changes after a reconnect even when there was nothing left to save
 - **web**: keep showing "Not saved" while an edit is still waiting, also after another was refused
 - **web**: rename a new project after a lost connection without making a second one
 - **web**: open the existing project when someone else created it first, and keep your files
