@@ -232,8 +232,11 @@ The server exposes the routes below. The project routes that take a body
 - `DELETE /api/projects/{namespace}/{slug}/members/{handle}` — take back what
   the project grants a user or group (204, or 404). Owners only.
 - `GET /api/projects/{namespace}/{slug}/files` — the project's tree:
-  `{ project, version, files: [{ path, content?, updatedAt? }] }`, paths
-  project-relative, directories without `content`. In database mode
+  `{ project, version, creation?, files: [{ path, content?, updatedAt? }] }`,
+  paths project-relative, directories without `content`. `creation` is the
+  mark of the save that created the project, while the server remembers it
+  (until a restart at most): a client whose first save got no answer tells by
+  it whether this is its project. In database mode
   `?revision=<n>` or `?baseline=<slug>` reads the tree as it was then and
   adds `revision` (the number read) and `baseline`; `version` stays the
   newest revision's. Naming both is 400, an unknown revision or baseline 404.
@@ -290,7 +293,7 @@ The server exposes the routes below. The project routes that take a body
   is gone. Answered with `Cache-Control: no-store`; the last use is recorded
   at most once a minute. 404 in folder mode.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
-  (`{ base_revision?, in_flight?, files: [{ path, content? }], hints? }`), creating the
+  (`{ base_revision?, in_flight?, creation?, files: [{ path, content? }], hints? }`), creating the
   project when needed. `hints` say what the save did, for the audit trail
   only: `label` (the undo label), `actions` (the core's logged actions),
   `renames` (rename effects) and `moved` (files moved, old path to new);
@@ -298,6 +301,7 @@ The server exposes the routes below. The project routes that take a body
   `"0"` stands for no project: the save creates it, and is refused when there is one by now.
   In folder mode anything at that address refuses it, also a directory that
   is not a project, and a creation that fails leaves nothing behind.
+  Such a save can carry `creation`, any mark of up to 64 characters.
   A page being closed adds `in_flight: true` when an earlier save of the same
   tab may not be answered yet: the base then also stands for the versions
   that tab's own saves made out of it, and nobody else's.

@@ -25,6 +25,10 @@ export interface FakeFolderProject {
   /** When each file was last written, by its path. */
   written: Map<string, string>;
   version: number;
+  /** What tells it from any other one at the same address. */
+  id: number;
+  /** The mark of the save that created it. */
+  creation?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,7 +63,9 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-export function makeFakeFolderServer(): FakeFolderServer {
+/** With `identities`, versions name their project, as in database mode. */
+export function makeFakeFolderServer(identities = false): FakeFolderServer {
+  let made = 0;
   const calls: FakeCall[] = [];
   const projects = new Map<string, FakeFolderProject>();
   const locks = new Map<string, { tab: string; name: string }>();
@@ -83,7 +89,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
     updatedAt: project.updatedAt,
   });
   const versionOf = (project: FakeFolderProject): string =>
-    `v${String(project.version)}`;
+    `v${String(project.version)}${identities ? `-${String(project.id)}` : ""}`;
   const lockFields = (slug: string, tab: string | null) => {
     const lock = locks.get(slug);
     return lock === undefined
@@ -103,6 +109,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
         files: new Map(Object.entries(files)),
         written: new Map(Object.keys(files).map((path) => [path, at])),
         version: 1,
+        id: made++,
         createdAt: at,
         updatedAt: at,
       });
@@ -223,6 +230,8 @@ export function makeFakeFolderServer(): FakeFolderServer {
       return json({
         project: entry(slug, project),
         version: versionOf(project),
+        ...(only === null &&
+          project.creation !== undefined && { creation: project.creation }),
         files: [...project.files]
           .filter(([path]) => only?.includes(path) ?? true)
           .map(([path, content]) =>
@@ -239,6 +248,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
       const parsed = JSON.parse(body ?? "{}") as {
         base_revision?: string;
         in_flight?: boolean;
+        creation?: string;
         files?: { path: string; content?: string }[];
         changes?: Record<string, string | null>;
       };
@@ -276,6 +286,8 @@ export function makeFakeFolderServer(): FakeFolderServer {
         files: new Map(),
         written: new Map(),
         version: 0,
+        id: made++,
+        ...(parsed.creation !== undefined && { creation: parsed.creation }),
         createdAt: at,
         updatedAt: at,
       };
@@ -296,10 +308,10 @@ export function makeFakeFolderServer(): FakeFolderServer {
       written.version += 1;
       written.updatedAt = at;
       projects.set(slug, written);
-      const made = versionOf(written);
+      const version = versionOf(written);
       if (chain?.tab === tab && chain.versions.at(-1) === current)
-        chain.versions.push(made);
-      else chains.set(slug, { tab, versions: [current, made] });
+        chain.versions.push(version);
+      else chains.set(slug, { tab, versions: [current, version] });
       return json({ version: versionOf(written), ...lockFields(slug, tab) });
     }
     return new Response("not found", { status: 404 });

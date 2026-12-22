@@ -67,6 +67,19 @@
             "warning",
           );
         },
+        onRejected: (draft) => {
+          // Imported when needed: it imports this module.
+          const save = async () =>
+            (await import("./components/projectActions")).saveRejectedDraft(
+              draft,
+            );
+          toastState.show(
+            `“${draft.project.name}” is gone from ${draft.project.id}, so your unsaved edits could not be saved there`,
+            "warning",
+            undefined,
+            { label: "Save as a new project", run: save },
+          );
+        },
         onUnsaved: (projectId, unsaved) => {
           netActivity.setUnsaved(projectId, unsaved);
         },

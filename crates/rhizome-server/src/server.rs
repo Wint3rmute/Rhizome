@@ -794,7 +794,11 @@ async fn read_project_files(
     match state.store.read_project(&address, viewer.as_ref()).await {
         Ok(mut snapshot) => {
             let Some(mut wanted) = wanted else {
-                return Json(snapshot_json(&snapshot)).into_response();
+                let mut body = snapshot_json(&snapshot);
+                if let Some(mark) = state.saves.creation(&address, &snapshot.version) {
+                    body.insert("creation".to_owned(), json!(mark));
+                }
+                return Json(body).into_response();
             };
             snapshot.files.retain(|file| wanted.remove(&file.path));
             let mut body = snapshot_json(&snapshot);
@@ -888,6 +892,10 @@ struct WriteFilesRequest {
     /// Every file and directory the project should hold; entries absent
     /// from the payload are deleted.
     files: Vec<storage::ProjectFileJson>,
+    /// What the writer calls this save, when it creates the project:
+    /// `GET .../files` answers it back.
+    #[serde(default)]
+    creation: Option<String>,
     /// What the save did, for the audit trail: the undo label, the logged
     /// model actions, the rename effects and the view files moved.
     #[serde(default)]
@@ -931,6 +939,7 @@ async fn write_project_files(
         .await;
     if let (Some(previous), Ok(version)) = (base, &written) {
         turn.note(&holder.id, &previous, version);
+        turn.note_creation(request.creation, &previous, version);
     }
     drop(turn);
     saved_response(&state, &address, &caller, written)
@@ -1116,7 +1125,12 @@ async fn update_project(
     }
     if let Some(name) = request.name {
         match state.store.rename_project(&address, &holder, &name).await {
-            Ok(summary) => updated = Some(summary),
+            Ok(summary) => {
+                if summary.address != address {
+                    state.saves.left(&address);
+                }
+                updated = Some(summary);
+            }
             Err(err) => return rename_error_response(&address, err),
         }
     }
@@ -1168,7 +1182,10 @@ async fn delete_project(
 ) -> Response {
     let address = address_of(path);
     match state.store.delete_project(&address, &caller.holder()).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            state.saves.left(&address);
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(storage::DeleteProjectError::Unknown(_)) => {
             error_response(StatusCode::NOT_FOUND, "unknown project")
         }
@@ -4135,6 +4152,45 @@ mod tests {
             next["files"][0]["content"] = json!("system \"mine2\" {}\n");
             let saved = tab.send("PUT", &url, Some(&next)).await;
             assert_eq!(saved.status(), StatusCode::OK, "{namespace}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_project_tells_which_save_created_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (mut tab, namespace, _) in saved_projects(&tmp).await {
+            let project = format!("{namespace}/new");
+            let url = format!("{project}/files");
+            let save = |mark: &str| {
+                json!({
+                    "base_revision": "0",
+                    "creation": mark,
+                    "files": [{ "path": "main.hcl", "content": "system \"q\" {}\n" }],
+                })
+            };
+            let mut other = tab.sibling("other-tab");
+            let created = tab.send("PUT", &url, Some(&save("mine"))).await;
+            assert_eq!(created.status(), StatusCode::OK, "{namespace}");
+            tab.send("POST", &format!("{project}/release"), None).await;
+            // The one that comes too late, and later saves, change nothing.
+            let refused = other.send("PUT", &url, Some(&save("theirs"))).await;
+            assert_eq!(refused.status(), StatusCode::CONFLICT, "{namespace}");
+            let edit = json!({ "changes": { "a.md": "a\n" } });
+            let edited = other.send("PATCH", &url, Some(&edit)).await;
+            assert_eq!(edited.status(), StatusCode::OK, "{namespace}");
+            let read = body_json(tab.send("GET", &url, None).await).await;
+            assert_eq!(read["creation"], json!("mine"), "{namespace}");
+
+            // Another project at the same address is not that one.
+            let name = json!({ "name": "Moved" });
+            let moved = other.send("PATCH", &project, Some(&name)).await;
+            assert_eq!(moved.status(), StatusCode::OK, "{namespace}");
+            let created = other.send("PUT", &url, Some(&save("theirs"))).await;
+            assert_eq!(created.status(), StatusCode::OK, "{namespace}");
+            let read = body_json(tab.send("GET", &url, None).await).await;
+            assert_eq!(read["creation"], json!("theirs"), "{namespace}");
+            let deleted = other.send("DELETE", &project, None).await;
+            assert_eq!(deleted.status(), StatusCode::NO_CONTENT, "{namespace}");
         }
     }
 

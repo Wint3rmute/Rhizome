@@ -19,6 +19,10 @@
 // server failed) may or may not have landed. The snapshot keeps the edit, and before the project is
 // saved again the store reads what the server has and merges the two file by
 // file (./reconcile), so neither the edit nor someone else's is lost.
+// It does so only when that is the same project: a version names its project
+// in database mode, and the save that creates one carries a mark that the
+// server answers back. Edits of a project that is not there any more are
+// handed over whole (`onRejected`) instead of being mixed into another one.
 //
 // When another tab saves, the live state passes on which files changed
 // (`noteSaved`). The reload that follows fetches only those, with
@@ -79,6 +83,30 @@ interface LoadedProject {
    * `stored` and `version` may be behind the server.
    */
   sent: FileEntry[][];
+  /** The mark of the save that created the project, when it is known. */
+  creation: string | null;
+}
+
+/** Unsaved edits of a project that is not at its address any more. */
+export interface RejectedDraft {
+  /** The project they were made in, as it was known here. */
+  project: Project;
+  /** Its files with the edits: directories have no `content`. */
+  files: { path: string; content?: string }[];
+}
+
+/** What came of asking the server about a snapshot with unsaved edits. */
+interface Reconciled {
+  /** The snapshot to go on from; null when the project is gone. */
+  loaded: LoadedProject | null;
+  /** Whether the server has a project there at all. */
+  exists: boolean;
+  /** The paths taken from the server. */
+  remote: string[];
+  /** Those of them that were edited here too. */
+  conflicts: string[];
+  /** The snapshot asked about, when it is not of the project there. */
+  rejected: LoadedProject | null;
 }
 
 /** A save someone else made, as the live state announced it. */
@@ -193,6 +221,11 @@ export interface ServerProjectStoreOptions {
    * the same files changed on the server too, with their paths.
    */
   onConflict?: (projectId: string, paths: string[]) => void;
+  /**
+   * Called with unsaved edits that have nowhere to go: their project is gone,
+   * or another one is at its address now. The store does not keep them.
+   */
+  onRejected?: (draft: RejectedDraft) => void;
   /**
    * Called after a save that first took in what others had changed in the
    * project meanwhile: whoever shows it has to read it again.
@@ -360,6 +393,24 @@ function readdressed(loaded: LoadedProject, project: Project): LoadedProject {
  * one at the address by now. */
 const NO_PROJECT_VERSION = "0";
 
+/** What tells the project a version is of from any other one at the same
+ * address; null in folder mode, which knows nothing that does. */
+function identityOf(version: string): string | null {
+  const dash = version.indexOf("-");
+  return dash === -1 ? null : version.slice(dash + 1);
+}
+
+/** Whether `head`, read from the server, is the project `local` is of. */
+function isSameProject(local: LoadedProject, head: LoadedProject): boolean {
+  if (local.version !== null && head.version !== null)
+    return identityOf(local.version) === identityOf(head.version);
+  // Created here, unless someone else was first. A server that does not know
+  // (it was restarted since) leaves only the files to go by.
+  return head.creation === null
+    ? local.sent.some((files) => sameFiles(files, head.stored))
+    : head.creation === local.creation;
+}
+
 /** The paths whose entries differ between two canonical file sets. */
 function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
   if (a === b) return [];
@@ -396,6 +447,7 @@ export class ServerProjectStore implements ProjectStore {
     projectId: string,
   ) => (version: string | null) => void;
   private readonly onConflict: (projectId: string, paths: string[]) => void;
+  private readonly onRejected: (draft: RejectedDraft) => void;
   private readonly onRemoteMerged: (projectId: string) => void;
   private readonly onUnsaved: (projectId: string, unsaved: boolean) => void;
   // Projects whose last edits were not saved: `refused` ones are gone once
@@ -472,6 +524,7 @@ export class ServerProjectStore implements ProjectStore {
     this.onPersisted = opts.onPersisted;
     this.onSave = opts.onSave ?? (() => () => undefined);
     this.onConflict = opts.onConflict ?? (() => undefined);
+    this.onRejected = opts.onRejected ?? (() => undefined);
     this.onRemoteMerged = opts.onRemoteMerged ?? (() => undefined);
     this.onUnsaved = opts.onUnsaved ?? (() => undefined);
     this.namespace = opts.namespace ?? (() => Promise.resolve(LOCAL_NAMESPACE));
@@ -532,6 +585,13 @@ export class ServerProjectStore implements ProjectStore {
     if (taken === undefined || taken.announced === taken.count) return;
     taken.announced = taken.count;
     this.onRemoteMerged(projectId);
+  }
+
+  /** Hands over the edits in `loaded`, which cannot be saved any more. */
+  private reject(projectId: string, loaded: LoadedProject): void {
+    const project = loaded.data.projects[0];
+    if (project === undefined || this.isClean(projectId, loaded)) return;
+    this.onRejected({ project, files: filesOf(projectId, loaded.data) });
   }
 
   /** Queues `task` behind every mutation still running. */
@@ -635,6 +695,7 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        creation: generateId(),
       };
       this.loaded.set(projectId, fresh);
       return fresh;
@@ -706,6 +767,7 @@ export class ServerProjectStore implements ProjectStore {
     const body = (await responseJson(response)) as {
       project?: unknown;
       version?: unknown;
+      creation?: unknown;
       files?: unknown;
     } | null;
     const files = parseFiles(body?.files);
@@ -731,46 +793,63 @@ export class ServerProjectStore implements ProjectStore {
       stored: filesOf(projectId, data),
       version: body.version,
       sent: [],
+      creation: typeof body.creation === "string" ? body.creation : null,
     };
   }
 
   /**
-   * `local` with the server's state merged in, and the paths taken from the
-   * server (see `mergeFiles`); null when the project is gone from there.
+   * Asks the server what it has besides the edits in `local`, and merges the
+   * two (see `mergeFiles`) when that is the same project. Changes nothing
+   * here: `settle` applies the outcome.
    */
   private async reconcile(
     projectId: string,
     local: LoadedProject,
-  ): Promise<{ loaded: LoadedProject; remote: string[] } | null> {
+  ): Promise<Reconciled> {
     const head = await this.fetchProject(projectId);
+    const outcome = { remote: [], conflicts: [], rejected: null };
     if (head === null) {
       // The save that would have created it never landed.
-      return local.version === null && this.unsaved.has(projectId)
-        ? { loaded: { ...local, sent: [] }, remote: [] }
-        : null;
+      if (local.version === null && this.unsaved.has(projectId))
+        return { ...outcome, exists: false, loaded: { ...local, sent: [] } };
+      return { ...outcome, exists: false, loaded: null, rejected: local };
     }
-    this.unsaved.delete(projectId);
-    this.outdatedReads.delete(projectId);
+    if (!isSameProject(local, head))
+      return { ...outcome, exists: true, loaded: head, rejected: local };
     const merged = mergeFiles(
       local.stored,
       filesOf(projectId, local.data),
       head.stored,
       local.sent,
     );
-    if (merged.conflicts.length > 0)
-      this.onConflict(projectId, merged.conflicts);
     return {
+      exists: true,
       loaded: {
+        ...head,
         data:
           merged.remote.length === 0
             ? local.data
             : this.withFiles(projectId, local.data, head.data, merged.files),
-        stored: head.stored,
-        version: head.version,
-        sent: [],
       },
       remote: merged.remote,
+      conflicts: merged.conflicts,
+      rejected: null,
     };
+  }
+
+  /** Applies what `reconcile` found out, besides the snapshot itself. */
+  private settle(projectId: string, outcome: Reconciled): void {
+    if (outcome.exists) this.unsaved.delete(projectId);
+    this.outdatedReads.delete(projectId);
+    if (outcome.conflicts.length > 0)
+      this.onConflict(projectId, outcome.conflicts);
+    if (outcome.rejected !== null) {
+      // The name typed here was the other project's, and so are the edits
+      // still queued.
+      this.local.delete(projectId);
+      this.refusals.set(projectId, (this.refusals.get(projectId) ?? 0) + 1);
+      this.reject(projectId, outcome.rejected);
+    }
   }
 
   /** `data` holding `files`; nodes at a path it already has keep their id. */
@@ -815,7 +894,9 @@ export class ServerProjectStore implements ProjectStore {
   ): Promise<LoadedProject | null> {
     let loaded: LoadedProject | null = local;
     try {
-      loaded = (await this.reconcile(projectId, local))?.loaded ?? null;
+      const outcome = await this.reconcile(projectId, local);
+      this.settle(projectId, outcome);
+      loaded = outcome.loaded;
     } catch (error) {
       // Still no answer: go on from what is here, for now (see `outdated`).
       if (!isUncertain(error)) throw error;
@@ -891,6 +972,7 @@ export class ServerProjectStore implements ProjectStore {
       stored: filesOf(projectId, data),
       version: patch.version,
       sent: [],
+      creation: patch.base.creation,
     };
   }
 
@@ -1012,6 +1094,8 @@ export class ServerProjectStore implements ProjectStore {
         );
         this.noteEdits(movedTo, "failed");
       }
+    } else if (edits !== undefined) {
+      this.reject(projectId, edits);
     }
     this.invalidateList();
   }
@@ -1075,6 +1159,8 @@ export class ServerProjectStore implements ProjectStore {
         ...payload,
         base_revision: from.version ?? NO_PROJECT_VERSION,
         ...(leaving && { in_flight: true }),
+        ...(from.version === null &&
+          from.creation !== null && { creation: from.creation }),
         ...(hints !== undefined && { hints }),
       });
       return this.fetchImpl(`${this.projectUrl(projectId)}/files`, {
@@ -1135,13 +1221,15 @@ export class ServerProjectStore implements ProjectStore {
     }
     const refusals = this.refusals.get(projectId) ?? 0;
     const seen = this.takenIn.get(projectId)?.announced ?? 0;
+    const checkRefusals = (): void => {
+      if ((this.refusals.get(projectId) ?? 0) === refusals) return;
+      throw statusError(
+        `Project "${projectId}" changed before this edit was saved`,
+        409,
+      );
+    };
     return this.enqueue(async () => {
-      if ((this.refusals.get(projectId) ?? 0) !== refusals) {
-        throw statusError(
-          `Project "${projectId}" changed before this edit was saved`,
-          409,
-        );
-      }
+      checkRefusals();
       const changedElsewhere = (): Error => {
         this.refusals.set(projectId, refusals + 1);
         this.noteEdits(projectId, "refused");
@@ -1155,18 +1243,25 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        creation: null,
       };
+      // The read may have found another project there.
+      checkRefusals();
       let offline: Error | null = null;
       if (loaded.sent.length > 0 && !isUnloading()) {
         try {
-          const reconciled = await this.reconcile(projectId, loaded);
-          if (reconciled === null) {
+          const outcome = await this.reconcile(projectId, loaded);
+          this.settle(projectId, outcome);
+          if (outcome.rejected !== null || outcome.loaded === null) {
+            // The next read starts from what is there now, if anything.
             this.loaded.delete(projectId);
-            throw changedElsewhere();
+            const refused = changedElsewhere();
+            this.onRemoteMerged(projectId);
+            throw refused;
           }
-          loaded = reconciled.loaded;
+          loaded = outcome.loaded;
           this.loaded.set(projectId, loaded);
-          this.noteTakenIn(projectId, reconciled.remote);
+          this.noteTakenIn(projectId, outcome.remote);
         } catch (error) {
           if (!isUncertain(error)) throw error;
           offline = error as Error;
@@ -1305,6 +1400,7 @@ export class ServerProjectStore implements ProjectStore {
         stored: [],
         version: null,
         sent: [],
+        creation: generateId(),
       });
       return created;
     });

@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 26: unsaved edits stay out of another project
+
+Edits whose save got no answer were merged with whatever was at the project's address next. After a rename or a deletion and a new project under the old name, they went into that one. A first save without an answer could take someone else's new project for its own the same way.
+
+- **Same project:** in database mode the version's identity has to match. The save that creates a project carries a mark (`creation`), which the server remembers and `GET …/files` answers back, so the tab knows its own project even after others edited it. After a server restart it goes by the files.
+- **Edits set aside:** when the project is gone or another one took its place, the edits are not merged. A toast offers to save them as a new project and stays until that is done or it is dismissed.
+- **Folder mode:** a folder has no identity of its own, so a project deleted and made again there between two saves is still merged file by file, unless its first save had no answer.
+- **Tests:** rename, deletion and purge followed by a new project, on the next edit and on a reload; two creators of one address, also with the same files; an own project that someone edited; and the toast in a browser.
+
+---
+
 ## Task — Live sync audit 25: a new project never empties a folder
 
 In folder mode, the first save of a new project was refused only where a project with a readable `main.hcl` was. Any other directory at that address was brought to the state of the save, which deleted everything else in it.

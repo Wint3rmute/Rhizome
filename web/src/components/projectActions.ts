@@ -17,6 +17,7 @@ import {
 } from "../rhizome_wasm_wrapper";
 import type { Project } from "../vfs/types";
 import { openProjectFs } from "../vfs/fs";
+import type { RejectedDraft } from "../vfs/serverStore";
 import { projectArchiveEntries } from "../vfs/export";
 import { type ImportedProject, readProjectArchive } from "../vfs/import";
 import { createZip } from "../vfs/zip";
@@ -105,8 +106,8 @@ async function promptNewProject(options: {
 async function createAndOpen(
   request: NewProjectRequest | null,
   create: (name: string, namespace?: string) => Promise<Project>,
-): Promise<void> {
-  if (!request?.name) return;
+): Promise<boolean> {
+  if (!request?.name) return false;
   const firstEver = (await projectStore.listProjects()).length === 0;
   // A project's address is the slug of its name, so a name whose slug is
   // taken (or unusable) is refused by the store — report it and stay here
@@ -114,9 +115,26 @@ async function createAndOpen(
   const project = await tryProjectChange(() =>
     create(request.name, request.namespace),
   );
-  if (!project) return;
+  if (!project) return false;
   if (firstEver) pendTourStart();
   await openProject(project);
+  return true;
+}
+
+/**
+ * Saves edits that lost their project as a new one, asking for its name, and
+ * opens it. False when that was cancelled or refused.
+ */
+export async function saveRejectedDraft(
+  draft: RejectedDraft,
+): Promise<boolean> {
+  const request = await promptNewProject({
+    title: "Save your edits as a new project",
+    initial: `${draft.project.name} (my edits)`,
+  });
+  return createAndOpen(request, (name, namespace) =>
+    createProjectWithFiles(name, draft.files, namespace),
+  );
 }
 
 export async function createEmptyProject(): Promise<void> {
