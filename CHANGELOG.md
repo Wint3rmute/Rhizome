@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: keep saying that edits are not saved after renaming their project
 - **web**: bring in others' changes that arrive while a save is waiting for the connection
 - **web**: never save into another project that took over an address
 - **web**: undo and redo a change over several files completely or not at all
