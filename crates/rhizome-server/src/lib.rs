@@ -97,6 +97,8 @@ pub mod sentry;
 pub mod origin;
 /// The saves each tab made out of each other, for the last one of a closing tab.
 pub(crate) mod save_chain;
+#[cfg(test)]
+mod slow_store;
 
 /// Live project updates: the hub that tells open tabs what changed.
 pub(crate) mod live;

@@ -39,7 +39,7 @@ use crate::live::Hub;
 use crate::live_store::LiveStore;
 use crate::locks::{Holder, LockInfo};
 use crate::mcp::RhizomeMcp;
-use crate::save_chain::SaveChains;
+use crate::save_chain::{SaveChains, SaveTurn};
 use crate::sessions::{self, Caller, MemorySessions, Sessions};
 use crate::settings::InstanceSettings;
 use crate::store::{
@@ -61,9 +61,8 @@ pub(crate) struct AppState {
     pub(crate) public_origin: Option<origin::PublicOrigin>,
     /// Where the store announces changes to the open live sockets.
     pub(crate) hub: Hub,
-    /// The web app's recent saves. Held while one is made, so that the next
-    /// one sees it.
-    saves: Arc<tokio::sync::Mutex<SaveChains>>,
+    /// The web app's recent saves; those of one project take turns.
+    saves: Arc<SaveChains>,
 }
 
 /// The file database mode keeps in its data dir.
@@ -916,10 +915,10 @@ async fn write_project_files(
         Err((status, message)) => return error_response(status, message),
     };
     let holder = caller.holder();
-    let mut saves = state.saves.lock().await;
+    let mut turn = state.saves.turn(&address).await;
     let base = request
         .base_revision
-        .map(|base| saved_base(&saves, &address, &holder, base, request.in_flight));
+        .map(|base| saved_base(&turn, &holder, base, request.in_flight));
     let written = state
         .store
         .save_project(
@@ -931,23 +930,17 @@ async fn write_project_files(
         )
         .await;
     if let (Some(previous), Ok(version)) = (base, &written) {
-        saves.note(&address, &holder.id, &previous, version);
+        turn.note(&holder.id, &previous, version);
     }
-    drop(saves);
+    drop(turn);
     saved_response(&state, &address, &caller, written)
 }
 
 /// The version a save has to replace: `base`, or what the tab's own saves
 /// made out of it when one may be in flight (see [`SaveChains`]).
-fn saved_base(
-    saves: &SaveChains,
-    project: &ProjectAddress,
-    holder: &Holder,
-    base: String,
-    in_flight: bool,
-) -> String {
+fn saved_base(turn: &SaveTurn<'_>, holder: &Holder, base: String, in_flight: bool) -> String {
     if in_flight {
-        saves.follow(project, &holder.id, base)
+        turn.follow(&holder.id, base)
     } else {
         base
     }
@@ -986,10 +979,10 @@ async fn patch_project_files(
         Err((status, message)) => return error_response(status, message),
     };
     let holder = caller.holder();
-    let mut saves = state.saves.lock().await;
+    let mut turn = state.saves.turn(&address).await;
     let base = request
         .base_revision
-        .map(|base| saved_base(&saves, &address, &holder, base, request.in_flight));
+        .map(|base| saved_base(&turn, &holder, base, request.in_flight));
     let written = state
         .store
         .patch_project(
@@ -1001,10 +994,10 @@ async fn patch_project_files(
         )
         .await
         .map(|patched| {
-            saves.note(&address, &holder.id, &patched.previous, &patched.version);
+            turn.note(&holder.id, &patched.previous, &patched.version);
             patched.version
         });
-    drop(saves);
+    drop(turn);
     saved_response(&state, &address, &caller, written)
 }
 
@@ -4143,6 +4136,62 @@ mod tests {
             let saved = tab.send("PUT", &url, Some(&next)).await;
             assert_eq!(saved.status(), StatusCode::OK, "{namespace}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_slow_save_holds_up_only_its_own_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Arc::new(crate::slow_store::SlowStore::new(
+            tmp.path().to_path_buf(),
+            "slow",
+        ));
+        let shared: Arc<dyn Store> = Arc::<crate::slow_store::SlowStore>::clone(&store);
+        let app = app_with_store(shared, None);
+        let mut tab = Tab::new(&app, "alice");
+        // Its session, so that every save below comes from the same tab.
+        let url = |project: &str| format!("/api/projects/local/{project}/files");
+        let save = |text: &str| {
+            json!({
+                "base_revision": "0",
+                "in_flight": true,
+                "files": [{ "path": "main.hcl", "content": text }],
+            })
+        };
+        let first = tab.send("PUT", &url("first"), Some(&save("a\n"))).await;
+        assert_eq!(first.status(), StatusCode::OK);
+
+        // Two saves of the slow project, the second waiting for the first.
+        let mut waiting = Vec::new();
+        for text in ["one\n", "two\n"] {
+            let mut again = tab.sibling(&tab.id);
+            let (url, body) = (url("slow"), save(text));
+            waiting.push(tokio::spawn(async move {
+                again.send("PUT", &url, Some(&body)).await.status()
+            }));
+            if text == "one\n" {
+                store.began.acquire().await.unwrap().forget();
+            }
+        }
+        let patience = std::time::Duration::from_secs(10);
+        let mut other = tab.sibling("other-tab");
+        for (method, body) in [
+            ("PUT", save("b\n")),
+            ("PATCH", json!({ "changes": { "a.md": "a\n" } })),
+        ] {
+            let url = url("other");
+            let answer = other.send(method, &url, Some(&body));
+            let answered = tokio::time::timeout(patience, answer).await;
+            assert_eq!(answered.expect("waited").status(), StatusCode::OK);
+        }
+        // The second one has not reached the storage: it is checked against
+        // what the first one made.
+        assert_eq!(store.began.available_permits(), 0);
+        store.go_on.add_permits(2);
+        for answer in waiting {
+            assert_eq!(answer.await.unwrap(), StatusCode::OK);
+        }
+        let main = std::fs::read_to_string(tmp.path().join("slow/main.hcl")).unwrap();
+        assert_eq!(main, "two\n");
     }
 
     #[tokio::test]
