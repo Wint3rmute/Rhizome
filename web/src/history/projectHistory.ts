@@ -12,8 +12,9 @@
 // re-reads what it shows after it asks the history to step.
 //
 // Whole files are written back, so an entry must not run once someone else
-// changed one of its files: the history checks that each file still holds
-// what this tab left in it, and forgets its entries otherwise.
+// changed one of its files. Its files are written together, in one save that
+// is refused unless each still holds what this tab left in it; the history
+// then forgets its entries.
 
 import { toastState } from "../ToastState.svelte";
 import type { ProjectFs } from "../vfs/fs";
@@ -80,35 +81,28 @@ export async function readFileOrNull(
   }
 }
 
-async function writeText(
-  fs: ProjectFs,
-  path: string,
-  text: string | null,
-): Promise<void> {
-  if (text === null) {
-    await fs.rm(path, { force: true });
-    return;
-  }
-  const slash = path.lastIndexOf("/");
-  if (slash > 0) await fs.mkdir(path.slice(0, slash), { recursive: true });
-  await fs.writeFile(path, text);
-}
-
-/** Writes every change's `before` (undo) or `after` (redo). Files are
- * written before they are removed, so a moved file is never missing. */
+/**
+ * Writes every change's `before` (undo) or `after` (redo) in one save, or
+ * none: rejects with `StaleFilesError` when a file holds neither, nor what
+ * `written` says this tab last left in it.
+ */
 export async function applyFileChanges(
   fs: ProjectFs,
   changes: readonly FileChange[],
   direction: "undo" | "redo",
+  written?: ReadonlyMap<string, string | null>,
 ): Promise<void> {
-  const target = (change: FileChange): string | null =>
-    direction === "undo" ? change.before : change.after;
-  const present = changes.filter((change) => target(change) !== null);
-  const gone = changes.filter((change) => target(change) === null);
-  for (const change of present) {
-    await writeText(fs, change.path, target(change));
-  }
-  for (const change of gone) await writeText(fs, change.path, null);
+  await fs.replaceFiles(
+    changes.map(({ path, before, after }) => {
+      const own = written?.get(path);
+      return {
+        path,
+        // A later edit of this tab's own (a layout change) is not in the way.
+        expected: own === undefined ? [before, after] : [before, after, own],
+        content: direction === "undo" ? before : after,
+      };
+    }),
+  );
 }
 
 /**
@@ -131,29 +125,19 @@ export function fileTransaction(options: {
   return {
     label: options.label,
     info: options.info,
-    async do(): Promise<boolean> {
+    async do(written): Promise<boolean> {
       if (changes === undefined) {
         const recorded = await options.run();
         if (recorded === null) return false;
         changes = recorded;
         return true;
       }
-      await applyFileChanges(options.fs, changes, "redo");
+      await applyFileChanges(options.fs, changes, "redo", written);
       return true;
     },
-    async undo(): Promise<void> {
+    async undo(written): Promise<void> {
       if (changes === undefined) return;
-      await applyFileChanges(options.fs, changes, "undo");
-    },
-    async valid(_direction, written): Promise<boolean> {
-      for (const { path, before, after } of changes ?? []) {
-        const now = await readFileOrNull(options.fs, path);
-        if (now === before || now === after) continue;
-        // A later edit of this tab's own (a layout change) is not in the way.
-        if (written.has(path) && written.get(path) === now) continue;
-        return false;
-      }
-      return true;
+      await applyFileChanges(options.fs, changes, "undo", written);
     },
   };
 }

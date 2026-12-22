@@ -8,6 +8,7 @@
 // path<->node resolution helpers in ./tree.ts, exactly the way a real
 // filesystem's syscalls resolve a path down to an inode without ever
 // handing the inode number back to userland.
+import type { FileReplacement } from "./operations";
 import type { ProjectStore } from "./store";
 import { filesUnder, localWrite } from "./localWrites";
 import { noteMovedFile } from "./saveHints";
@@ -66,6 +67,12 @@ export interface ProjectFs {
    * missing parent directories are created.
    */
   writeFiles(entries: { path: string; content?: string }[]): Promise<void>;
+  /**
+   * Writes and removes (`content: null`) several files in one save, or none:
+   * rejects with `StaleFilesError` when one of them holds none of its
+   * `expected` texts by the time it is saved.
+   */
+  replaceFiles(files: readonly FileReplacement[]): Promise<void>;
   mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
   /** Defaults to listing the project root. */
   readdir(path?: string, options?: { recursive?: boolean }): Promise<Dirent[]>;
@@ -151,6 +158,18 @@ export function openProjectFs(
       });
       await localWrite(projectId, writes, () =>
         store.writeFiles(projectId, entries),
+      );
+    },
+
+    async replaceFiles(files) {
+      const old = new Map(filesUnder(await store.listNodes(projectId), ""));
+      const writes = files.flatMap(({ path: at, content }) => {
+        const path = splitPath(at).join("/");
+        const before = old.get(path) ?? null;
+        return before === content ? [] : [{ path, before, after: content }];
+      });
+      await localWrite(projectId, writes, () =>
+        store.replaceFiles(projectId, files),
       );
     },
 

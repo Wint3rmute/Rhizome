@@ -240,6 +240,53 @@ export function runProjectStoreContractTests(
       });
     });
 
+    describe("replaceFiles", () => {
+      async function seeded() {
+        const store = makeStore();
+        const project = await store.createProject("P");
+        await store.writeFiles(project.id, [
+          { path: "main.hcl", content: "a" },
+          { path: "docs/a.md", content: "doc" },
+        ]);
+        const names = async () =>
+          (await store.listNodes(project.id)).map((node) => node.name).sort();
+        return { store, project, names };
+      }
+
+      it("writes, creates and removes files in one go", async () => {
+        const { store, project, names } = await seeded();
+        await store.replaceFiles(project.id, [
+          { path: "main.hcl", expected: ["x", "a"], content: "b" },
+          { path: "new/b.md", expected: [null], content: "doc" },
+          { path: "docs/a.md", expected: ["doc"], content: null },
+          { path: "gone.md", expected: [null], content: null },
+        ]);
+        expect(await names()).toEqual(["b.md", "docs", "main.hcl", "new"]);
+        const main = (await store.listNodes(project.id)).find(
+          (node) => node.name === "main.hcl",
+        );
+        expect(main).toMatchObject({ content: "b" });
+      });
+
+      it("changes nothing when one file is not as expected", async () => {
+        const { store, project } = await seeded();
+        const was = await store.listNodes(project.id);
+        for (const last of [
+          { path: "docs/a.md", expected: ["other"], content: null },
+          { path: "docs/a.md", expected: [null], content: "mine" },
+          { path: "missing.md", expected: ["x"], content: "mine" },
+        ]) {
+          await expect(
+            store.replaceFiles(project.id, [
+              { path: "main.hcl", expected: ["a"], content: "b" },
+              last,
+            ]),
+          ).rejects.toMatchObject({ status: 409 });
+        }
+        expect(await store.listNodes(project.id)).toEqual(was);
+      });
+    });
+
     describe("writeFiles", () => {
       it("writes files and directories, creating missing parents", async () => {
         const store = makeStore();

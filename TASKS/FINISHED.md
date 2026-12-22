@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 19: undo and redo all or nothing
+
+An undo over several files saved them one by one, after checking them against the copy this tab already had. When an earlier save had gone unanswered, the first files were undone before the store found out that someone else had changed the next one.
+
+- **Store:** `replaceFiles` writes and removes files in one save. Each file lists the texts it may hold; when one holds something else by the time the save is made, nothing changes and the call is refused.
+- **History:** undo and redo use it, so the check and the save see the same state. A step whose save got no answer stays in the history and can be taken again, where it used to vanish.
+- **Tests:** one save per step, undo and redo after an offline spell that hid someone else's change, a step tried again, and `replaceFiles` in the contract every store is tested against.
+
+---
+
 ## Task — Live sync audit 18: edits queued before someone else's change
 
 After a save without an answer, only the first queued edit was checked against what others had changed meanwhile; the ones behind it could write over their text. A reload while an edit was queued had the same gap.

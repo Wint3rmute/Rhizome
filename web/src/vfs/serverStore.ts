@@ -1407,6 +1407,16 @@ export class ServerProjectStore implements ProjectStore {
     }));
   }
 
+  replaceFiles(
+    projectId: string,
+    files: readonly ops.FileReplacement[],
+  ): Promise<void> {
+    return this.mutateProject(projectId, (data) => ({
+      data: ops.replaceFiles(data, projectId, files, this.now(), this.newId),
+      value: undefined,
+    }));
+  }
+
   createFile(
     projectId: string,
     parentId: string | null,

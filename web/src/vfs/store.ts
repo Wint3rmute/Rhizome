@@ -15,6 +15,7 @@
 // identical to whatever a future network-backed (or sync-queue-backed)
 // implementation will need, so adopting one later is a drop-in
 // replacement — no call sites elsewhere in the app need to change.
+import type { FileReplacement } from "./operations";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 
 export interface ProjectStore {
@@ -51,6 +52,15 @@ export interface ProjectStore {
   writeFiles(
     projectId: string,
     entries: { path: string; content?: string }[],
+  ): Promise<void>;
+  /**
+   * Writes and removes files as one change, checked against the same state it
+   * is applied to: rejects with `StaleFilesError`, changing nothing, when one
+   * of them holds none of its `expected` texts.
+   */
+  replaceFiles(
+    projectId: string,
+    files: readonly FileReplacement[],
   ): Promise<void>;
   /**
    * Creates a file. `parentId` must be `null` (project root) or the id of

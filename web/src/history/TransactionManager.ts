@@ -17,20 +17,21 @@
 // definition+instance creation, instance-under-instance redirection, LCA
 // scope resolution), which snapshots get for free.
 
+import { StaleFilesError } from "../vfs/operations";
 import { withSaveLabel } from "../vfs/saveHints";
+
+/** What this tab last wrote to each file. */
+export type WrittenFiles = ReadonlyMap<string, string | null>;
 
 export interface Transaction {
   label: string;
-  /** Runs the action. Return `false` to refuse (nothing is pushed). */
-  do(): Promise<boolean> | boolean;
-  /** Restores the pre-`do()` state. Only called after a `true` `do()`. */
-  undo(): Promise<void> | void;
-  /** Whether the step can be taken without writing over a change made
-   * elsewhere. `written` holds what this tab last wrote to each file. */
-  valid?(
-    direction: "undo" | "redo",
-    written: ReadonlyMap<string, string | null>,
-  ): Promise<boolean>;
+  /** Runs the action. Return `false` to refuse (nothing is pushed). A redo
+   * gets `written`, and rejects like `undo` does. */
+  do(written?: WrittenFiles): Promise<boolean> | boolean;
+  /** Restores the pre-`do()` state. Only called after a `true` `do()`.
+   * Rejects with `StaleFilesError`, having changed nothing, when that would
+   * write over a change made elsewhere. */
+  undo(written?: WrittenFiles): Promise<void> | void;
   /** What the entry did, for the page that undoes or redoes it to show (e.g.
    * which entity a rename moved). Never required to undo or redo. */
   info?: unknown;
@@ -44,12 +45,13 @@ export class TransactionManager {
   private seqCounter = 0;
   private readonly onStale: () => void;
   private readonly settled: () => Promise<void>;
+  private cleared = 0;
   private readonly written = new Map<string, string | null>();
   // Steps run one at a time: each checks the files the one before it wrote.
   private steps: Promise<unknown> = Promise.resolve();
 
   /** `onStale` runs when a step is dropped because the project changed
-   * elsewhere (see `Transaction.valid`); `settled` waits for the writes under
+   * elsewhere (see `Transaction.undo`); `settled` waits for the writes under
    * way, so a step checks the files as they leave them. */
   constructor(
     limit = 100,
@@ -144,15 +146,38 @@ export class TransactionManager {
     return result;
   }
 
-  /** Whether `tx` may run; if not, forgets every entry. */
-  private async check(
+  /**
+   * Runs `step` of `tx`, taken off `stack`. Returns `false` when it did not
+   * apply. An entry that failed goes back, to be tried again, unless the
+   * project turned out to have changed elsewhere: then every entry goes.
+   */
+  private async attempt(
     tx: Transaction,
-    direction: "undo" | "redo",
+    stack: Transaction[],
+    name: string,
+    step: (written: WrittenFiles) => Promise<boolean> | boolean,
   ): Promise<boolean> {
-    if ((await tx.valid?.(direction, this.written)) ?? true) return true;
-    this.clear();
-    this.onStale();
-    return false;
+    const { cleared } = this;
+    const putBack = (): void => {
+      if (this.cleared === cleared) stack.push(tx);
+    };
+    try {
+      // A copy: the step's own writes are noted before they are checked.
+      const written = new Map(this.written);
+      const applied = await withSaveLabel(`${name} ${tx.label}`, () =>
+        step(written),
+      );
+      if (!applied) putBack();
+      return applied;
+    } catch (error) {
+      if (!(error instanceof StaleFilesError)) {
+        putBack();
+        throw error;
+      }
+      this.clear();
+      this.onStale();
+      return false;
+    }
   }
 
   /** Steps one entry back. Returns `false` when there is nothing to undo, or
@@ -170,8 +195,17 @@ export class TransactionManager {
   private async undoNow(): Promise<boolean> {
     await this.settled();
     const tx = this.undoStack.pop();
-    if (!tx || !(await this.check(tx, "undo"))) return false;
-    await withSaveLabel(`Undo ${tx.label}`, () => tx.undo());
+    if (!tx) return false;
+    const undone = await this.attempt(
+      tx,
+      this.undoStack,
+      "Undo",
+      async (written) => {
+        await tx.undo(written);
+        return true;
+      },
+    );
+    if (!undone) return false;
     this.redoStack.push(tx);
     while (this.redoStack.length > this.limit) this.redoStack.shift();
     return true;
@@ -180,20 +214,18 @@ export class TransactionManager {
   private async redoNow(): Promise<boolean> {
     await this.settled();
     const tx = this.redoStack.pop();
-    if (!tx || !(await this.check(tx, "redo"))) return false;
-    const applied = await withSaveLabel(`Redo ${tx.label}`, () => tx.do());
-    if (!applied) {
-      // A redo that refuses leaves the stacks untouched apart from the
-      // pop — push it back so a later retry can still succeed.
-      this.redoStack.push(tx);
-      return false;
-    }
+    if (!tx) return false;
+    const redone = await this.attempt(tx, this.redoStack, "Redo", (written) =>
+      tx.do(written),
+    );
+    if (!redone) return false;
     this.undoStack.push(tx);
     while (this.undoStack.length > this.limit) this.undoStack.shift();
     return true;
   }
 
   clear(): void {
+    this.cleared += 1;
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.written.clear();
