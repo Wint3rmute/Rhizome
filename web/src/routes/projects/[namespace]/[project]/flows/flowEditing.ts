@@ -48,7 +48,7 @@ export async function runFlowEdit(
     label: string;
     flow: string;
     edit: FlowFileEdit;
-    /** Recorded on the entry; `edit` may fill in `stepAfter`. */
+    /** Recorded on the entry, with the `stepAfter` the edit returns. */
     info?: FlowEditInfo;
   },
 ): Promise<boolean> {

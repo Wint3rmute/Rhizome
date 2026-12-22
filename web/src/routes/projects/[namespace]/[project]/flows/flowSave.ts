@@ -31,19 +31,27 @@ export function flowPath(label: string): string {
   return `flows/${label}.hcl`;
 }
 
+/** What an edit makes of a Flow file. */
+export interface FlowEdited {
+  /** The new Flow, or `null` to delete the file. */
+  flow: FlowDefinition | null;
+  /** The step to show once the edit is in, if it moves the reader. */
+  stepAfter?: string | undefined;
+}
+
 /**
  * What an edit does with the Flow read from the file (`null` when the file
- * is missing or does not hold a Flow): the new Flow, `null` to delete the
- * file, or `undefined` to refuse (nothing is written or pushed).
+ * is missing or does not hold a Flow), or `undefined` to refuse (nothing is
+ * written or pushed). It only returns its result, so it is safe to replay.
  */
 export type FlowFileEdit = (
   current: FlowDefinition | null,
-) => FlowDefinition | null | undefined;
+) => FlowEdited | undefined;
 
 /** An edit of an existing Flow: refused when the file holds none (missing or
  * malformed), so a broken file is never overwritten by mistake. */
 export function onFlow(
-  edit: (flow: FlowDefinition) => FlowDefinition,
+  edit: (flow: FlowDefinition) => FlowEdited,
 ): FlowFileEdit {
   return (flow) => (flow === null ? undefined : edit(flow));
 }
@@ -51,7 +59,7 @@ export function onFlow(
 /** Deletes the Flow's file, but only when it holds a Flow: a missing or
  * malformed file is left alone, like in `onFlow`. */
 export const deleteFlowFile: FlowFileEdit = (flow) =>
-  flow === null ? undefined : null;
+  flow === null ? undefined : { flow: null };
 
 /** The Flow in the file at `path`, or `null` when the file is missing or
  * does not hold exactly one unlabeled `flow` block. */
@@ -78,7 +86,8 @@ export function flowFileTransaction(options: {
   path: string;
   edit: FlowFileEdit;
   onLocked: () => Promise<void>;
-  info?: unknown;
+  /** Recorded on the entry, with the `stepAfter` the edit returns. */
+  info?: { stepAfter: string | undefined } | undefined;
 }): Transaction {
   const { fs, path } = options;
   return fileTransaction({
@@ -87,9 +96,10 @@ export function flowFileTransaction(options: {
     info: options.info,
     run: async (): Promise<FileChange[] | null> => {
       const before = await readFileOrNull(fs, path);
-      const next = options.edit(parseFlowFile(path, before));
-      if (next === undefined) return null;
-      const after = next === null ? null : format_flow(next);
+      const edited = options.edit(parseFlowFile(path, before));
+      if (edited === undefined) return null;
+      if (options.info) options.info.stepAfter = edited.stepAfter;
+      const after = edited.flow === null ? null : format_flow(edited.flow);
       if (after === before) return null;
       const change: FileChange = { path, before, after };
       try {

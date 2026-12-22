@@ -80,9 +80,9 @@ describe("flowFileTransaction", () => {
         label: "highlight",
         fs,
         path: flowPath("tour"),
-        edit: onFlow((flow) =>
-          toggleHighlight(flow, 0, "instance", "mission/drone"),
-        ),
+        edit: onFlow((flow) => ({
+          flow: toggleHighlight(flow, 0, "instance", "mission/drone"),
+        })),
         onLocked,
       }),
     );
@@ -107,7 +107,7 @@ describe("flowFileTransaction", () => {
         label: "new",
         fs,
         path,
-        edit: () => flow,
+        edit: () => ({ flow }),
         onLocked,
       }),
     );
@@ -117,7 +117,7 @@ describe("flowFileTransaction", () => {
         label: "delete",
         fs,
         path,
-        edit: () => null,
+        edit: () => ({ flow: null }),
         onLocked,
       }),
     );
@@ -136,7 +136,7 @@ describe("flowFileTransaction", () => {
         label: "x",
         fs,
         path: flowPath("tour"),
-        edit: onFlow((flow) => flow),
+        edit: onFlow((flow) => ({ flow })),
         onLocked: () => Promise.resolve(),
       }),
     );
@@ -155,7 +155,7 @@ describe("flowFileTransaction", () => {
           label: "x",
           fs,
           path: flowPath("tour"),
-          edit: onFlow((flow) => ({ ...flow, full_name: "Changed" })),
+          edit: onFlow((flow) => ({ flow: { ...flow, full_name: "Changed" } })),
           onLocked: () => Promise.resolve(),
         }),
       );
@@ -204,7 +204,13 @@ describe("flowFileTransaction", () => {
     ).toBe(false);
     expect(
       await history.execute(
-        flowFileTransaction({ label: "x", fs, path, edit: (f) => f, onLocked }),
+        flowFileTransaction({
+          label: "x",
+          fs,
+          path,
+          edit: (f) => (f ? { flow: f } : undefined),
+          onLocked,
+        }),
       ),
     ).toBe(false);
     expect(history.canUndo).toBe(false);
@@ -219,9 +225,9 @@ describe("flowFileTransaction", () => {
         label: "highlight",
         fs,
         path: flowPath("tour"),
-        edit: onFlow((flow) =>
-          toggleHighlight(flow, 0, "instance", "mission/drone"),
-        ),
+        edit: onFlow((flow) => ({
+          flow: toggleHighlight(flow, 0, "instance", "mission/drone"),
+        })),
         onLocked,
       }),
     );

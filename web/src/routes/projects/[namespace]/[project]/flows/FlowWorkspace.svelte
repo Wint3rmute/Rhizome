@@ -434,12 +434,14 @@
         info,
         edit: onFlow((current) => {
           const result = change(current, indexIn(current, before));
-          if (!("flow" in result)) return result;
-          info.stepAfter =
-            result.index === undefined
-              ? undefined
-              : result.flow.steps[result.index]?.label;
-          return result.flow;
+          if (!("flow" in result)) return { flow: result, stepAfter: before };
+          return {
+            flow: result.flow,
+            stepAfter:
+              result.index === undefined
+                ? undefined
+                : result.flow.steps[result.index]?.label,
+          };
         }),
       });
       if (applied && info.stepAfter !== before) select(info.stepAfter);
