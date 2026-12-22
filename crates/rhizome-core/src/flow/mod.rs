@@ -276,7 +276,7 @@ fn parse_flow_step(
     Ok(FlowStep {
         label,
         full_name: attrs.full_name.unwrap_or_default(),
-        view: attrs.view.unwrap_or_default(),
+        view: attrs.view,
         description: markdown_description(block, attrs.description).unwrap_or_default(),
         highlight,
         zoom,

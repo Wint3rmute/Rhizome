@@ -72,9 +72,9 @@ fn serialize_flow_step(out: &mut String, step: &FlowStep) {
             &escape_flow_string(&step.full_name),
         );
     }
-    let view = !step.view.is_empty();
-    if view {
-        write_flow_attr(out, "    ", "view", &escape_flow_string(&step.view));
+    let view = step.view.is_some();
+    if let Some(view) = &step.view {
+        write_flow_attr(out, "    ", "view", &escape_flow_string(view));
     }
     // 1.0 is the default framing: left out, like the other defaults.
     let zoom = step.zoom.filter(|zoom| (zoom.0 - 1.0).abs() > f64::EPSILON);

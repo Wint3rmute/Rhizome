@@ -803,7 +803,7 @@
             data-testid="flow-view-missing"
           >
             <EmptyHint>
-              {#if step.view === undefined || step.view === ""}
+              {#if step.view === undefined}
                 This step names no view.
               {:else}
                 The view “{step.view}” does not exist.

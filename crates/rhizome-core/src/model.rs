@@ -917,9 +917,9 @@ pub struct FlowStep {
     /// Full official name, expanding abbreviations.
     #[serde(default)]
     pub full_name: String,
-    /// Project-local label of the view this step opens.
-    #[serde(default)]
-    pub view: String,
+    /// Project-local label of the view this step opens; `None` names no view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
     /// Markdown commentary rendered while the step is active.
     #[serde(default)]
     pub description: String,

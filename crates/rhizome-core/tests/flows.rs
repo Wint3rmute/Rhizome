@@ -37,7 +37,7 @@ fn drone_flow_round_trip_preserves_step_order_markdown_and_references() {
     );
 
     let sensor = &flow.steps[4];
-    assert_eq!(sensor.view, "flight-controller");
+    assert_eq!(sensor.view.as_deref(), Some("flight-controller"));
     assert_eq!(
         sensor.description,
         "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n"
@@ -268,7 +268,7 @@ fn parser_rejects_unknown_structure_with_a_line() {
 #[test]
 fn missing_view_parses_as_empty_for_later_diagnostics() {
     let flow = parse("flow {\n  step \"s\" {}\n}\n").expect("parse");
-    assert_eq!(flow.steps[0].view, "");
+    assert_eq!(flow.steps[0].view, None);
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn indented_markdown_descriptions_round_trip_without_losing_indentation() {
             label: "tour".to_owned(),
             steps: vec![FlowStep {
                 label: "step".to_owned(),
-                view: "overview".to_owned(),
+                view: Some("overview".to_owned()),
                 description: description.to_owned(),
                 ..FlowStep::default()
             }],
@@ -451,7 +451,7 @@ fn format_flow_writes_a_new_flow_with_one_bare_step() {
         full_name: "New Flow".to_owned(),
         steps: vec![FlowStep {
             label: "step-1".to_owned(),
-            view: "mission".to_owned(),
+            view: Some("mission".to_owned()),
             ..FlowStep::default()
         }],
         ..FlowDefinition::default()
