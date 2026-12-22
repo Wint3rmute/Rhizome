@@ -834,12 +834,19 @@ pub fn project_entries(
     Ok(Some(entries))
 }
 
+/// Whether `path` (project-relative) is a file the server compiles: a
+/// project source (see [`rhizome_core::is_project_source`]) or a Flow file,
+/// which the compiler checks against the model and the views.
+pub(crate) fn is_compile_source(path: &str) -> bool {
+    rhizome_core::is_project_source(Path::new(path)) || rhizome_core::is_flow_source(path)
+}
+
 /// Loads a project's compile-ready sources, or `None` when it is not a
 /// project.
 ///
-/// Only the project's own files are collected — `main.hcl`, `views/**.hcl` and
-/// `docs/**.md`, as the CLI discovers them; other files stored alongside
-/// (a `README.md`, a stray `.hcl`) are not compile sources.
+/// Only the project's own files are collected — `main.hcl`, `views/**.hcl`,
+/// `flows/*.hcl` and `docs/**.md`, as the CLI discovers them; other files
+/// stored alongside (a `README.md`, a stray `.hcl`) are not compile sources.
 /// Filenames are project-relative, so diagnostics carry the same paths a
 /// human sees in the project directory.
 ///
@@ -861,7 +868,7 @@ pub fn project_sources(
             continue;
         };
         let path = relative_of(project_id, id);
-        if rhizome_core::is_project_source(Path::new(path)) {
+        if is_compile_source(path) {
             sources.push(Source {
                 filename: path.to_owned(),
                 content: content.clone(),
@@ -2391,6 +2398,13 @@ pub(crate) fn validate_proposed_content(
     validate_proposed_model(sources, relative, new_content)
 }
 
+/// Whether `filename` is a model source, as opposed to a view or a Flow file.
+/// Writes are validated against the model alone: a view or a Flow that is
+/// broken must not refuse an unrelated write.
+fn is_model_source(filename: &str) -> bool {
+    !rhizome_core::is_view_source(filename) && !rhizome_core::is_flow_source(filename)
+}
+
 /// Validates a proposed model HCL file: model-only compile, zero errors.
 fn validate_proposed_model(
     sources: &[rhizome_core::Source],
@@ -2400,7 +2414,7 @@ fn validate_proposed_model(
     let mut proposed: Vec<rhizome_core::Source> = Vec::new();
     let mut replaced = false;
     for source in sources {
-        if rhizome_core::is_view_source(&source.filename) {
+        if !is_model_source(&source.filename) {
             continue;
         }
         if source.filename == relative {
@@ -2446,7 +2460,7 @@ fn validate_proposed_view(
 ) -> Result<Vec<rhizome_core::Diagnostic>, Vec<rhizome_core::Diagnostic>> {
     let model_sources: Vec<rhizome_core::Source> = sources
         .iter()
-        .filter(|source| !rhizome_core::is_view_source(&source.filename))
+        .filter(|source| is_model_source(&source.filename))
         .cloned()
         .collect();
     let model_result = rhizome_core::compile(&model_sources);

@@ -411,13 +411,12 @@ fn files_of(head: Head) -> Vec<ProjectFile> {
         .collect()
 }
 
-/// The compile sources in `head`: `main.hcl`, `views/**.hcl` and
-/// `docs/**.md`, as the CLI discovers them.
+/// The compile sources in `head` (see [`storage::is_compile_source`]).
 fn sources_of(head: &Head) -> Vec<Source> {
     head.iter()
         .filter_map(|(path, entry)| {
             let content = entry.content.as_ref()?;
-            rhizome_core::is_project_source(std::path::Path::new(path)).then(|| Source {
+            storage::is_compile_source(path).then(|| Source {
                 filename: path.clone(),
                 content: content.clone(),
             })
@@ -3077,6 +3076,35 @@ system "demo" {
         let store = DatabaseStore::new(crate::db::open(&path).await.unwrap());
         assert_eq!(content(&store, &drone(), "main.hcl").await, "x");
         assert_eq!(store.project_version(&drone(), None).await.unwrap(), "1");
+    }
+
+    #[tokio::test]
+    async fn flow_files_are_compile_sources() {
+        let store = store_with_drone().await;
+        store
+            .write_project(
+                &drone(),
+                &tab("alice"),
+                Some("1".to_owned()),
+                vec![
+                    file("main.hcl", "system \"q\" {}\n"),
+                    dir("flows"),
+                    file("flows/tour.hcl", "flow {}\n"),
+                    dir("flows/nested"),
+                    file("flows/nested/other.hcl", "flow {}\n"),
+                    file("notes.hcl", ""),
+                ],
+            )
+            .await
+            .unwrap();
+
+        let sources = store
+            .project_sources(&drone(), Some(&actor("alice", None)))
+            .await
+            .unwrap()
+            .unwrap();
+        let names: Vec<&str> = sources.iter().map(|s| s.filename.as_str()).collect();
+        assert_eq!(names, ["flows/tour.hcl", "main.hcl"]);
     }
 
     #[tokio::test]
