@@ -16,6 +16,12 @@
     reset_view,
   } from "../../../../../ViewEditorState.svelte";
   import { clampZoom } from "../../../../../zoom";
+  import {
+    type Fingers,
+    pinchCamera,
+    pressMoved,
+    touchGestures,
+  } from "../../../../../touchGestures";
   import { isSpaceHeld } from "../../../../../KeyboardState.svelte";
   import {
     handleShortcut,
@@ -2987,7 +2993,7 @@
   }
 
   function onPortMouseDown(
-    event: MouseEvent,
+    event: PointerEvent,
     compIndex: number,
     portLabel: string | null,
     worldPoint: { x: number; y: number },
@@ -3005,6 +3011,7 @@
     // endpoints: they can be dragged but must never seed a connection. Real
     // labels never contain "/" (§3), so the slash marks a projected port.
     if (portLabel?.includes("/") === true) return;
+    trackTouchPress(event);
     event.stopPropagation();
     event.preventDefault();
     interaction = {
@@ -3020,12 +3027,19 @@
   // Alt/Shift+drag still connects (handled in DiagramCanvas). One undo point
   // per drag gesture, recorded here at drag start (see recordUndoPoint).
   function onPortDragStart(
-    event: MouseEvent,
+    event: PointerEvent,
     compIndex: number,
     portLabel: string,
   ): void {
     if (event.button !== 0) return;
     if (autoLayoutRunning || readonly) return;
+    // The port of an unselected component is too easy to catch while panning.
+    if (event.pointerType === "touch" && !selected.has(compIndex)) {
+      event.stopPropagation();
+      panUnlessTapped(event, () => selectOnly(compIndex));
+      return;
+    }
+    trackTouchPress(event);
     event.stopPropagation();
     event.preventDefault();
     focusCanvas();
@@ -3439,7 +3453,42 @@
   // rewritten every frame), and it leaves the selection alone — the clicked
   // node is its own subject, the way a right-click selects only to feed the
   // rows below.
-  function onNodeMouseDown(event: MouseEvent, index: number) {
+  // One finger is also how you move around, so a press on a touch screen waits
+  // to see which it is: it moves nothing until it travels past the tap slop,
+  // and a press that never does runs `tap`.
+  let touchPress: { x: number; y: number; tap?: () => void } | null = null;
+
+  function trackTouchPress(event: PointerEvent, tap?: () => void): void {
+    touchPress =
+      event.pointerType === "touch"
+        ? { x: event.clientX, y: event.clientY, ...(tap ? { tap } : {}) }
+        : null;
+  }
+
+  // Touch only: a finger on anything not selected yet moves the diagram, so
+  // swiping across a full view doesn't drag its components around.
+  function panUnlessTapped(event: PointerEvent, tap: () => void): void {
+    event.preventDefault();
+    trackTouchPress(event, tap);
+    interaction = {
+      type: "panning",
+      lastX: event.clientX,
+      lastY: event.clientY,
+    };
+  }
+
+  function onTouchInterrupt(): void {
+    touchPress = null;
+    reparentTargetIndex = null;
+    interaction = { type: "idle" };
+  }
+
+  function onPinch(from: Fingers, to: Fingers): void {
+    Object.assign(editor_state.view, pinchCamera(editor_state.view, from, to));
+  }
+
+  function onNodeMouseDown(event: PointerEvent, index: number) {
+    trackTouchPress(event);
     if (event.button === 1) {
       // The same preventDefault every other branch here makes: it is what
       // suppresses text selection, and here it also suppresses the browser's
@@ -3466,6 +3515,10 @@
       return;
     }
     if (event.button !== 0) return;
+    if (event.pointerType === "touch" && !selected.has(index)) {
+      panUnlessTapped(event, () => selectOnly(index));
+      return;
+    }
     event.preventDefault();
 
     // Shift+click toggles the node in/out of the selection (multi-select).
@@ -3521,11 +3574,16 @@
 
   // Mouse down on an annotation label: select it and start dragging it (and
   // any other selected annotations) with the same interaction as nodes.
-  function onAnnotationMouseDown(event: MouseEvent, index: number): void {
+  function onAnnotationMouseDown(event: PointerEvent, index: number): void {
     event.stopPropagation();
+    trackTouchPress(event);
     selectedConnection = null;
     if (autoLayoutRunning) return;
     if (event.button !== 0) return;
+    if (event.pointerType === "touch" && !selectedAnnotations.has(index)) {
+      panUnlessTapped(event, () => selectAnnotation(index));
+      return;
+    }
     event.preventDefault();
     focusCanvas();
 
@@ -3605,10 +3663,11 @@
   // distance scales the font multiplier, mirroring how node resize handles
   // work but as a pure scale factor instead of a box.
   function onAnnotationResizeMouseDown(
-    event: MouseEvent,
+    event: PointerEvent,
     index: number,
     handle: ResizeHandle,
   ): void {
+    trackTouchPress(event);
     event.stopPropagation();
     if (autoLayoutRunning) return;
     if (event.button !== 0) return;
@@ -3633,7 +3692,8 @@
     };
   }
 
-  function onCanvasMouseDown(event: MouseEvent) {
+  function onCanvasMouseDown(event: PointerEvent) {
+    trackTouchPress(event);
     selectedConnection = null;
     // See onNodeMouseDown's matching guard above.
     if (autoLayoutRunning) return;
@@ -3648,6 +3708,10 @@
       return;
     }
     if (event.button !== 0) return;
+    if (event.pointerType === "touch") {
+      panUnlessTapped(event, clearSelection);
+      return;
+    }
 
     // Left-drag on empty canvas starts a marquee selection; the actual
     // selection change happens on mouseup, once the drag's extent is known
@@ -3665,7 +3729,7 @@
   // Starts a resize from any edge or corner handle of a node. Stops propagation
   // so the handle's own mousedown doesn't also bubble up to the node's onmousedown.
   function onResizeHandleMouseDown(
-    event: MouseEvent,
+    event: PointerEvent,
     index: number,
     handle: ResizeHandle,
   ) {
@@ -3679,6 +3743,7 @@
     // Frozen while someone else holds the project: panning (above) still
     // works, resizing never starts.
     if (readonly) return;
+    trackTouchPress(event);
     event.preventDefault();
     event.stopPropagation();
 
@@ -3791,6 +3856,11 @@
   }
 
   function onSvgMouseMove(event: MouseEvent) {
+    if (touchPress) {
+      if (!pressMoved(touchPress, { x: event.clientX, y: event.clientY }))
+        return;
+      touchPress = null;
+    }
     // Remember where the pointer is, for the next keyboard-spawned entity
     // (spawnAnchor). Updated on every move — including mid-drag, so an entity
     // spawned right after a drag lands where it was dropped.
@@ -4011,6 +4081,8 @@
   }
 
   function onSvgMouseUp() {
+    touchPress?.tap?.();
+    touchPress = null;
     const current = interaction;
     if (current.type === "port-dragging") {
       // The spot was written live on every mousemove; the undo point was
@@ -5222,10 +5294,12 @@
         viewBox="{editor_state.view.x} {editor_state.view.y} {canvas_width /
           editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
         tabindex="0"
+        class="diagram-surface"
         class:diagram-cinematic={cinematic.enabled}
-        onmousemove={onSvgMouseMove}
-        onmouseup={onSvgMouseUp}
-        onmouseleave={onSvgMouseLeave}
+        onpointermove={onSvgMouseMove}
+        onpointerup={onSvgMouseUp}
+        onpointerleave={onSvgMouseLeave}
+        {@attach touchGestures({ onPinch, onInterrupt: onTouchInterrupt })}
         onwheel={onWheel}
         oncontextmenu={openCanvasContextMenu}
         style="cursor: {canvasCursor({
@@ -5246,7 +5320,7 @@
           y={gridRect.y}
           width={gridRect.width}
           height={gridRect.height}
-          onmousedown={onCanvasMouseDown}
+          onpointerdown={onCanvasMouseDown}
           ondblclick={onCanvasDblClick}
         />
 

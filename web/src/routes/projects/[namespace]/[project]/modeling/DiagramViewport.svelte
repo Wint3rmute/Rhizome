@@ -8,6 +8,11 @@
     reset_view,
   } from "../../../../../ViewEditorState.svelte";
   import { clampZoom } from "../../../../../zoom";
+  import {
+    type Fingers,
+    pinchCamera,
+    touchGestures,
+  } from "../../../../../touchGestures";
   import { fitCamera } from "./blend";
   import type { Box } from "./geometry";
 
@@ -124,51 +129,8 @@
     editor_state.view.y += (oldHeight - newHeight) * fracY;
   }
 
-  let touchStartDist: number | null = null;
-  let lastTouchX = 0;
-  let lastTouchY = 0;
-
-  function onTouchStart(event: TouchEvent) {
-    const first = event.touches[0];
-    const second = event.touches[1];
-    if (event.touches.length === 1 && first) {
-      lastTouchX = first.clientX;
-      lastTouchY = first.clientY;
-    } else if (event.touches.length === 2 && first && second) {
-      const dx = first.clientX - second.clientX;
-      const dy = first.clientY - second.clientY;
-      touchStartDist = Math.hypot(dx, dy);
-    }
-  }
-
-  function onTouchMove(event: TouchEvent) {
-    event.preventDefault();
-    const first = event.touches[0];
-    const second = event.touches[1];
-    if (event.touches.length === 1 && first) {
-      const dx = (first.clientX - lastTouchX) / editor_state.view.zoom;
-      const dy = (first.clientY - lastTouchY) / editor_state.view.zoom;
-      editor_state.view.x -= dx;
-      editor_state.view.y -= dy;
-      lastTouchX = first.clientX;
-      lastTouchY = first.clientY;
-    } else if (
-      event.touches.length === 2 &&
-      touchStartDist !== null &&
-      first &&
-      second
-    ) {
-      const dx = first.clientX - second.clientX;
-      const dy = first.clientY - second.clientY;
-      const newDist = Math.hypot(dx, dy);
-      const factor = newDist / touchStartDist;
-      editor_state.view.zoom = clampZoom(editor_state.view.zoom * factor);
-      touchStartDist = newDist;
-    }
-  }
-
-  function onTouchEnd() {
-    touchStartDist = null;
+  function onPinch(from: Fingers, to: Fingers) {
+    Object.assign(editor_state.view, pinchCamera(editor_state.view, from, to));
   }
 </script>
 
@@ -186,14 +148,13 @@
     xmlns="http://www.w3.org/2000/svg"
     viewBox="{editor_state.view.x} {editor_state.view.y} {canvas_width /
       editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
-    onmousedown={onCanvasMouseDown}
-    onmousemove={onSvgMouseMove}
-    onmouseup={onSvgMouseUp}
-    onmouseleave={onSvgMouseUp}
+    class="diagram-surface"
+    onpointerdown={onCanvasMouseDown}
+    onpointermove={onSvgMouseMove}
+    onpointerup={onSvgMouseUp}
+    onpointerleave={onSvgMouseUp}
     onwheel={onWheel}
-    ontouchstart={onTouchStart}
-    ontouchmove={onTouchMove}
-    ontouchend={onTouchEnd}
+    {@attach touchGestures({ onPinch, onInterrupt: onSvgMouseUp })}
     style="cursor: {interaction.type === 'panning' ? 'grabbing' : 'grab'}"
   >
     <!-- Transparent hit target for canvas drag -->

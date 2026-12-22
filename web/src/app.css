@@ -584,6 +584,22 @@ body.pane-dragging * {
   user-select: none !important;
 }
 
+/* Diagram text is part of the picture: a finger or mouse dragging across it
+   must not select it. iOS Safari still needs the prefix, and would otherwise
+   offer its callout on a long press. */
+.diagram-text,
+.diagram-surface {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* A canvas that pans and zooms itself: keep the browser from scrolling or
+   zooming the page under the same fingers. */
+.diagram-surface {
+  touch-action: none;
+}
+
 /* ── Controls (design system 0.17.0, stage 2) ─────────────────────────────
    Buttons, badges, status marks and fields, restyled once here rather than
    at each call site. daisyUI draws its components in sub-layers of
