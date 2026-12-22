@@ -9,6 +9,7 @@
   import Navbar from "../components/Navbar.svelte";
   import WelcomeBanner from "../components/WelcomeBanner.svelte";
   import ApplicationPalette from "../commands/ApplicationPalette.svelte";
+  import { toastState } from "../ToastState.svelte";
   import ToastContainer from "../components/ToastContainer.svelte";
   import DialogHost from "../components/DialogHost.svelte";
   import ServerUnreachable from "../components/ServerUnreachable.svelte";
@@ -26,7 +27,12 @@
   // Edits the server has not taken live only in this page: the browser asks
   // before it is closed or reloaded.
   function keepEdits(event: BeforeUnloadEvent) {
-    if (wouldLoseEdits(netActivity.snapshot())) event.preventDefault();
+    if (
+      wouldLoseEdits(netActivity.snapshot()) ||
+      // Such a toast holds the edits of a project that is gone.
+      toastState.toasts.some((toast) => toast.action !== undefined)
+    )
+      event.preventDefault();
   }
   function dismissDrawer(event: KeyboardEvent) {
     if (!desktop.current && sidebarOpen && event.key === "Escape") {

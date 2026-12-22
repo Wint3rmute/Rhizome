@@ -28,6 +28,7 @@
   import { getSafeStorage } from "./safeStorage";
   import { get_empty_project } from "./rhizome_wasm_wrapper";
   import { netActivity, trackedFetch } from "./netActivity";
+  import { liveStatus } from "./liveStatus";
   import { withTimeout } from "./requestTimeout";
   import { toastState } from "./ToastState.svelte";
   import { projectLock } from "./collab/projectLock.svelte";
@@ -94,6 +95,13 @@
       projectLock.onRemoteSave = (projectId, save) => {
         store.noteSaved(projectId, save);
       };
+      // The server is back: save what it missed right away.
+      let live = false;
+      liveStatus.subscribe(() => {
+        const open = liveStatus.snapshot().state === "open";
+        if (open && !live) void store.retryUnsaved();
+        live = open;
+      });
       return store;
     }
     // Null when third-party storage is blocked: evaluating

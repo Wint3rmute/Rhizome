@@ -219,6 +219,11 @@ export function fileChanges(
     : Object.fromEntries(changes);
 }
 
+/** How long edits that could not be saved wait for the first new try, and at
+ * most for a later one. */
+export const RESAVE_MS = 2_000;
+export const RESAVE_MAX_MS = 30_000;
+
 /** Options for `ServerProjectStore`; every one has a browser default. */
 export interface ServerProjectStoreOptions {
   now?: () => string;
@@ -478,6 +483,10 @@ export class ServerProjectStore implements ProjectStore {
   // Projects with edits that were not saved: they are still in a snapshot, or
   // were refused and may still be on the page until it reads the project.
   private readonly unsavedEdits = new Set<string>();
+  // The next try to save them, and how long it waits.
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = RESAVE_MS;
+  private resaving = false;
   private readonly namespace: () => Promise<string>;
   /**
    * Database mode (a namespace was given): whoever creates a project there
@@ -584,6 +593,69 @@ export class ServerProjectStore implements ProjectStore {
     if (unsaved) this.unsavedEdits.add(projectId);
     else this.unsavedEdits.delete(projectId);
     this.onUnsaved(projectId, unsaved);
+    this.scheduleResave();
+  }
+
+  /** The projects with unsaved edits this store still has. */
+  private waitingEdits(): string[] {
+    return [...this.unsavedEdits].filter((id) => {
+      const loaded = this.loaded.get(id);
+      return (
+        this.unresolved.has(id) ||
+        (loaded !== undefined && !this.isClean(id, loaded))
+      );
+    });
+  }
+
+  /** Has waiting edits saved in a while, ever later while that fails. */
+  private scheduleResave(): void {
+    if (this.resaving || isUnloading()) return;
+    if (this.unsavedEdits.size === 0) {
+      if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.retryDelay = RESAVE_MS;
+      return;
+    }
+    if (this.retryTimer !== null || this.waitingEdits().length === 0) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.resave();
+    }, this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, RESAVE_MAX_MS);
+  }
+
+  /**
+   * Saves the edits that are waiting now, without holding out for the next
+   * try: the server can be reached again. Never throws.
+   */
+  async retryUnsaved(): Promise<void> {
+    this.retryDelay = RESAVE_MS;
+    await this.resave();
+  }
+
+  private async resave(): Promise<void> {
+    if (this.resaving) return;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.resaving = true;
+    try {
+      await Promise.allSettled(
+        this.waitingEdits()
+          .filter((id) => !this.pins.has(id))
+          .map((id) =>
+            // Changes nothing, so it saves just what is waiting, the way any
+            // edit does: merged with what others changed meanwhile.
+            this.mutateProject(id, (data) => {
+              if (!data.projects.some((project) => project.id === id))
+                throw new Error(`No project with id "${id}"`);
+              return { data, value: undefined };
+            }),
+          ),
+      );
+    } finally {
+      this.resaving = false;
+    }
+    this.scheduleResave();
   }
 
   /** Notes that whoever shows `projectId` has read `loaded`. */
@@ -1356,6 +1428,8 @@ export class ServerProjectStore implements ProjectStore {
       if (loaded.sent.length > 0 && !isUnloading()) {
         try {
           const outcome = await this.reconcile(projectId, loaded);
+          // Evicted meanwhile: its edits went elsewhere already.
+          checkRefusals();
           this.settle(projectId, outcome);
           if (outcome.rejected !== null || outcome.loaded === null) {
             // The next read starts from what is there now, if anything.
@@ -1415,6 +1489,8 @@ export class ServerProjectStore implements ProjectStore {
           saved(next.version);
         } catch (error) {
           saved(null);
+          // Evicted meanwhile: its edits went elsewhere already.
+          if ((this.refusals.get(projectId) ?? 0) !== refusals) throw error;
           if (
             loaded.version === null &&
             this.unsaved.has(projectId) &&

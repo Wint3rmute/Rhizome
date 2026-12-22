@@ -130,13 +130,12 @@ test("the bar does not say saved while an edit is not", async ({
     await expect(details.getByTestId("net-status-failure")).toContainText(
       `Uploading (${answer})`,
     );
-    // The next edit takes it along.
+    // It is sent again on its own.
     end = "answer";
-    await type("# again");
     await letGo();
     await expect(cell).toHaveText(/Project Saved/);
   }
   await expect
     .poll(() => readFile(join(dataDir, "drone", "main.hcl"), "utf8"))
-    .toContain("# offline# again");
+    .toContain("# error# offline");
 });

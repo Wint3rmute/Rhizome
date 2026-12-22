@@ -458,6 +458,8 @@ build, the one `rhizome web` serves, asks `GET /api/instance` at start-up which
 mode the server runs in. While the server does not answer (within 10 seconds),
 the app shows only that it can't reach it, and keeps trying; it never falls
 back to browser-only mode. A project request is given up after 30 seconds, and
+edits that could not be saved are sent again on their own, after 2 seconds and
+then ever later (up to 30), and as soon as the live connection is back. Meanwhile
 the browser asks before closing or reloading a page whose edits the server has
 not taken (`wouldLoseEdits` in `web/src/netActivity.ts`).
 
