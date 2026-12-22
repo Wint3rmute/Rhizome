@@ -5,7 +5,7 @@
 // by an undo. Every edit passes through the path-based facade (./fs.ts),
 // which reports it here. Module-level like ./saveHints: threading a context
 // through every short-lived `openProjectFs` would buy nothing.
-import { resolveNode, splitPath } from "./tree";
+import { childrenOf, resolveNode, splitPath } from "./tree";
 import { type FsNode, isFile } from "./types";
 import { isLockRefusal } from "./vfsStore";
 
@@ -82,12 +82,7 @@ export async function localWrite<T>(
 /** The files at or under `path` ("" for the whole project), with their text. */
 export function filesUnder(nodes: FsNode[], path: string): [string, string][] {
   const root = splitPath(path).join("/");
-  const children = new Map<string | null, FsNode[]>();
-  for (const node of nodes) {
-    const siblings = children.get(node.parentId);
-    if (siblings === undefined) children.set(node.parentId, [node]);
-    else siblings.push(node);
-  }
+  const children = childrenOf(nodes);
   const files: [string, string][] = [];
   const visit = (node: FsNode, at: string): void => {
     if (isFile(node)) {

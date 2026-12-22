@@ -173,20 +173,16 @@
       return;
     }
     let cancelled = false;
-    void Promise.all(
-      files.map(async (entry) =>
-        (await fs.readFile(entry.path)) === before.get(entry.path)
-          ? null
-          : entry.path,
-      ),
-    ).then((paths) => {
+    void fs.readFiles().then((now) => {
       if (cancelled) return;
+      const text = new Map(now.map((file) => [file.path, file.content]));
+      const paths = files
+        .map((entry) => entry.path)
+        .filter((path) => text.get(path) !== before.get(path));
       const here = new Set(files.map((entry) => entry.path));
       const removed = [...before.keys()].filter((path) => !here.has(path));
       differing = [
-        ...paths
-          .filter((path): path is string => path !== null)
-          .map((path) => ({ path, removed: false })),
+        ...paths.map((path) => ({ path, removed: false })),
         ...removed.map((path) => ({ path, removed: true })),
       ].sort((a, b) => a.path.localeCompare(b.path));
     });

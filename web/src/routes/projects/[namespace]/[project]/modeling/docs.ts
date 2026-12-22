@@ -18,23 +18,11 @@ export interface ProjectDoc {
 // keyed by path minus the ".md" suffix. Missing docs directory yields an empty
 // list rather than erroring.
 export async function readProjectDocs(fs: ProjectFs): Promise<ProjectDoc[]> {
-  let entries;
-  try {
-    entries = await fs.readdir(DOCS_DIR, { recursive: true });
-  } catch {
-    return [];
-  }
-
-  const mdPaths = entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
-    .map((entry) => entry.path);
-
-  return Promise.all(
-    mdPaths.map(async (path) => ({
-      key: path.endsWith(".md") ? path.slice(0, -3) : path,
-      // `readdir` returns paths relative to `DOCS_DIR`, but `readFile` resolves
-      // relative to the project root, so re-prefix before reading.
-      content: await fs.readFile(`${DOCS_DIR}/${path}`),
-    })),
-  );
+  const files = await fs.readFiles(DOCS_DIR);
+  return files
+    .filter(({ path }) => path.endsWith(".md"))
+    .map(({ path, content }) => ({
+      key: path.slice(DOCS_DIR.length + 1, -".md".length),
+      content,
+    }));
 }

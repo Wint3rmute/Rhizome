@@ -240,16 +240,9 @@ export async function followRenames(
   const followed: FollowedRenames = { files: new Map(), docs: [] };
   if (renames.length === 0) return followed;
   const sources = await flowSources(fs);
-  // No views directory: no view to re-key.
-  const views = await fs
-    .readdir(VIEW_LAYOUT_DIR, { recursive: true })
-    .catch(() => []);
-  for (const entry of views) {
-    const path = `${VIEW_LAYOUT_DIR}/${entry.path}`;
-    if (!entry.isFile() || !path.endsWith(".hcl") || path === skipPath) {
-      continue;
-    }
-    sources.push({ filename: path, content: await fs.readFile(path) });
+  for (const { path, content } of await fs.readFiles(VIEW_LAYOUT_DIR)) {
+    if (!path.endsWith(".hcl") || path === skipPath) continue;
+    sources.push({ filename: path, content });
   }
   const before = new Map(sources.map((s) => [s.filename, s.content]));
   const { rewritten, skipped } = follow_renames(sources, renames);

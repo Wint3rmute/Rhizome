@@ -22,6 +22,8 @@ export interface FakeCall {
 export interface FakeFolderProject {
   /** Path -> content; null for a directory. */
   files: Map<string, string | null>;
+  /** When each file was last written, by its path. */
+  written: Map<string, string>;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -99,6 +101,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
       const at = now();
       projects.set(slug, {
         files: new Map(Object.entries(files)),
+        written: new Map(Object.keys(files).map((path) => [path, at])),
         version: 1,
         createdAt: at,
         updatedAt: at,
@@ -225,7 +228,7 @@ export function makeFakeFolderServer(): FakeFolderServer {
           .map(([path, content]) =>
             content === null
               ? { path }
-              : { path, content, updatedAt: project.updatedAt },
+              : { path, content, updatedAt: project.written.get(path) },
           ),
         ...(only !== null && {
           missing: only.filter((path) => !project.files.has(path)),
@@ -271,10 +274,12 @@ export function makeFakeFolderServer(): FakeFolderServer {
       const at = now();
       const written: FakeFolderProject = existing ?? {
         files: new Map(),
+        written: new Map(),
         version: 0,
         createdAt: at,
         updatedAt: at,
       };
+      const before = new Map(written.files);
       if (method === "PUT") {
         written.files = new Map(
           (parsed.files ?? []).map((file) => [file.path, file.content ?? null]),
@@ -285,6 +290,9 @@ export function makeFakeFolderServer(): FakeFolderServer {
           else written.files.set(file, content);
         }
       }
+      // As the server does: a file that stays as it was keeps its time.
+      for (const [file, content] of written.files)
+        if (before.get(file) !== content) written.written.set(file, at);
       written.version += 1;
       written.updatedAt = at;
       projects.set(slug, written);

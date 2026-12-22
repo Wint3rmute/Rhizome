@@ -19,6 +19,19 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 15: large projects follow a change quickly
+
+Following a change to one file looked the whole tree up again for every file, so with 2000 files each change kept the browser busy for 5 s.
+
+- **Paths:** `nodePaths` names every node of a project in one pass; it replaces `pathOfNode`, which built an index per call.
+- **Saves and reloads:** `ServerProjectStore` keeps its file sets as sorted entries, worked out once per tree, instead of JSON it wrote and parsed again to compare.
+- **Reads:** `ProjectFs.readFiles(path?)` reads every file under a folder at once. The compiler, Flows, docs, export, renames and the Code page's comparison use it.
+- **Browser work, 500 / 1000 / 2000 files:** following a change went from 259 / 1193 / 5104 ms to 7 / 9 / 19 ms, saving one from 75 / 356 / 1006 ms to 3 / 4 / 8 ms.
+- **Server work (debug build, database mode), measured and left alone:** a partial read takes 30 / 42 / 60 ms for a 1 KB answer and a partial write 0.3 / 0.5 / 1.0 s. Both grow in line with the project's size.
+- **Tests:** `scaling.test.ts` bounds the growth from 500 to 2000 files; a partial reload holds the same nodes, times and folders as a full one after edits, additions and deletions.
+
+---
+
 ## Task — Live sync audit 14: inbox and thread refreshes
 
 Every change to a thread or inbox made every signed-in socket count its unread notifications, and one failed or slow answer could leave the bell or the thread list out of date.

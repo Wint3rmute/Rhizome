@@ -14,6 +14,18 @@
 // called by the store's moveNode before a move is applied.
 import { type FsNode, isDirectory } from "./types";
 
+// The nodes in each directory, by its id (`null`: the project root), in the
+// order `nodes` lists them.
+export function childrenOf(nodes: FsNode[]): Map<string | null, FsNode[]> {
+  const children = new Map<string | null, FsNode[]>();
+  for (const node of nodes) {
+    const siblings = children.get(node.parentId);
+    if (siblings === undefined) children.set(node.parentId, [node]);
+    else siblings.push(node);
+  }
+  return children;
+}
+
 // Returns every descendant of `nodeId` (not including the node itself),
 // in breadth-first order. Used for recursive directory delete, and by
 // wouldCreateCycle below.
@@ -25,23 +37,10 @@ export function descendantsOf(
   nodeId: string,
   nodes: FsNode[],
 ): FsNode[] {
-  const childrenOf = new Map<string, FsNode[]>();
-  for (const node of nodes) {
-    if (node.projectId !== projectId) continue;
-    if (node.parentId === null) continue;
-    const siblings = childrenOf.get(node.parentId) ?? [];
-    siblings.push(node);
-    childrenOf.set(node.parentId, siblings);
-  }
-
-  const result: FsNode[] = [];
-  const queue = [...(childrenOf.get(nodeId) ?? [])];
-  while (queue.length > 0) {
-    const next = queue.shift();
-    if (next === undefined) break;
-    result.push(next);
-    queue.push(...(childrenOf.get(next.id) ?? []));
-  }
+  const children = childrenOf(nodes.filter((n) => n.projectId === projectId));
+  const result = [...(children.get(nodeId) ?? [])];
+  // Grows as it is walked.
+  for (const node of result) result.push(...(children.get(node.id) ?? []));
   return result;
 }
 
@@ -134,31 +133,38 @@ export function splitBasename(path: string): {
   };
 }
 
-// Resolves the project-relative path of the node with `nodeId` (e.g.
-// "views/main.hcl"), or `undefined` when no such node exists in the
-// project. The inverse of resolveNode: walks parentId links up to the
-// project root. Scoped to `projectId`, so a same-id node in another project
-// is never followed.
-export function pathOfNode(
+// The project-relative path of every node of a project (e.g.
+// "views/main.hcl"), by node id: the inverse of resolveNode, for all nodes in
+// one pass. A node whose parents are missing or form a cycle has no path and
+// is left out, as is every node of another project.
+export function nodePaths(
   projectId: string,
-  nodeId: string,
   nodes: FsNode[],
-): string | undefined {
-  const byId = new Map(
-    nodes.filter((n) => n.projectId === projectId).map((n) => [n.id, n]),
-  );
-  const segments: string[] = [];
-  const seen = new Set<string>();
-  let id: string | null = nodeId;
-  while (id !== null) {
-    if (seen.has(id)) return undefined; // defensive: a cycle
-    seen.add(id);
-    const node = byId.get(id);
-    if (node === undefined) return undefined; // dangling parent
-    segments.unshift(node.name);
-    id = node.parentId;
+): Map<string, string> {
+  const byId = new Map<string, FsNode>();
+  for (const node of nodes)
+    if (node.projectId === projectId) byId.set(node.id, node);
+  const paths = new Map<string, string>();
+  const settled = new Set<string>();
+  for (const start of byId.values()) {
+    // Up to the first node that is settled, then back down.
+    const chain: FsNode[] = [];
+    let node: FsNode | undefined = start;
+    while (node !== undefined && !settled.has(node.id)) {
+      settled.add(node.id);
+      chain.push(node);
+      node = node.parentId === null ? undefined : byId.get(node.parentId);
+    }
+    for (const { id, parentId, name } of chain.reverse()) {
+      if (parentId === null) {
+        paths.set(id, name);
+        continue;
+      }
+      const parent = paths.get(parentId);
+      if (parent !== undefined) paths.set(id, `${parent}/${name}`);
+    }
   }
-  return segments.join("/");
+  return paths;
 }
 
 // Every file and directory entry of one project as server-write entries:
@@ -169,11 +175,11 @@ export function projectFiles(
   projectId: string,
   nodes: FsNode[],
 ): { path: string; content?: string }[] {
+  const paths = nodePaths(projectId, nodes);
   const entries: { path: string; content?: string }[] = [];
   for (const node of nodes) {
-    if (node.projectId !== projectId) continue;
-    const path = pathOfNode(projectId, node.id, nodes);
-    if (path === undefined) continue; // defensive: dangling parent
+    const path = node.projectId === projectId && paths.get(node.id);
+    if (path === false || path === undefined) continue;
     if (isDirectory(node)) entries.push({ path });
     else entries.push({ path, content: node.content });
   }
