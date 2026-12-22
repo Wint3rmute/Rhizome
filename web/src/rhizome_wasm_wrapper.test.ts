@@ -367,7 +367,7 @@ system "demo" {
 
     const flow = parse_flow(flowFile?.content ?? "", "mission-signal-check");
     expect(flow.label).toBe("mission-signal-check");
-    expect(flow.steps?.map((step) => step.label)).toEqual([
+    expect(flow.steps.map((step) => step.label)).toEqual([
       "overview",
       "control-link",
       "receiver-control",
@@ -375,16 +375,16 @@ system "demo" {
       "sensor-input",
       "video-output",
     ]);
-    expect(flow.steps?.[4]?.view).toBe("flight-controller");
-    expect(flow.steps?.[4]?.description).toBe(
+    expect(flow.steps[4]?.view).toBe("flight-controller");
+    expect(flow.steps[4]?.description).toBe(
       "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n",
     );
-    expect(flow.steps?.[4]?.highlight?.instances).toEqual([
+    expect(flow.steps[4]?.highlight?.instances).toEqual([
       "quadcopter/drone/flight-controller/mcu",
       "quadcopter/drone/flight-controller/imu",
       "quadcopter/drone/flight-controller/barometer",
     ]);
-    expect(flow.steps?.[4]?.highlight?.connections).toEqual([
+    expect(flow.steps[4]?.highlight?.connections).toEqual([
       "quadcopter/drone/flight-controller/spi-imu",
       "quadcopter/drone/flight-controller/i2c-baro",
     ]);

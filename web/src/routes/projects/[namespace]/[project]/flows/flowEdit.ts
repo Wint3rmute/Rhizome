@@ -46,10 +46,6 @@ export function uniqueLabel(base: string, taken: Iterable<string>): string {
   return `${base}-${String(n)}`;
 }
 
-function stepsOf(flow: FlowDefinition): FlowStep[] {
-  return flow.steps ?? [];
-}
-
 /** A label for a step titled `title` at 0-based `index` of `flow`. */
 export function newStepLabel(
   flow: FlowDefinition,
@@ -59,7 +55,7 @@ export function newStepLabel(
   const base = slugify(title) || `step-${String(index + 1)}`;
   return uniqueLabel(
     base,
-    stepsOf(flow).map((step) => step.label),
+    flow.steps.map((step) => step.label),
   );
 }
 
@@ -74,13 +70,16 @@ export function createFlow(
   view: string,
   taken: Iterable<string>,
 ): FlowDefinition {
-  const flow: FlowDefinition = {
+  return {
     label: newFlowLabel(name, taken),
-    steps: [{ label: "step-1", view }],
+    full_name: name.trim(),
+    description: "",
+    steps: [{ ...bareStep("step-1"), view }],
   };
-  const fullName = name.trim();
-  if (fullName !== "") flow.full_name = fullName;
-  return flow;
+}
+
+function bareStep(label: string): FlowStep {
+  return { label, full_name: "", description: "" };
 }
 
 function withSteps(flow: FlowDefinition, steps: FlowStep[]): FlowDefinition {
@@ -91,8 +90,8 @@ function cloneStep(step: FlowStep): FlowStep {
   const copy: FlowStep = { ...step };
   if (step.highlight !== undefined) {
     copy.highlight = {
-      instances: [...(step.highlight.instances ?? [])],
-      connections: [...(step.highlight.connections ?? [])],
+      instances: [...step.highlight.instances],
+      connections: [...step.highlight.connections],
     };
   }
   return copy;
@@ -110,11 +109,11 @@ export interface StepEdit {
  * same view, with empty text and highlights.
  */
 export function addStepAfter(flow: FlowDefinition, index: number): StepEdit {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   const at = steps.length === 0 ? 0 : Math.min(index + 1, steps.length);
   const view = steps[Math.min(index, steps.length - 1)]?.view;
-  const step: FlowStep = { label: newStepLabel(flow, "", at) };
-  if (view !== undefined && view !== "") step.view = view;
+  const step = bareStep(newStepLabel(flow, "", at));
+  if (view !== undefined) step.view = view;
   const next = [...steps];
   next.splice(at, 0, step);
   return { flow: withSteps(flow, next), index: at };
@@ -122,11 +121,11 @@ export function addStepAfter(flow: FlowDefinition, index: number): StepEdit {
 
 /** Copies step `index` right after it, under a fresh label. */
 export function duplicateStep(flow: FlowDefinition, index: number): StepEdit {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   const source = steps[index];
   if (source === undefined) return { flow, index: undefined };
   const copy = cloneStep(source);
-  copy.label = newStepLabel(flow, source.full_name ?? "", index + 1);
+  copy.label = newStepLabel(flow, source.full_name, index + 1);
   const next = [...steps];
   next.splice(index + 1, 0, copy);
   return { flow: withSteps(flow, next), index: index + 1 };
@@ -134,7 +133,7 @@ export function duplicateStep(flow: FlowDefinition, index: number): StepEdit {
 
 /** Removes step `index`; the step that takes its place is selected. */
 export function deleteStep(flow: FlowDefinition, index: number): StepEdit {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   if (steps[index] === undefined) return { flow, index: undefined };
   const next = steps.filter((_, i) => i !== index);
   return {
@@ -149,7 +148,7 @@ export function moveStep(
   from: number,
   to: number,
 ): StepEdit {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   const step = steps[from];
   if (step === undefined) return { flow, index: undefined };
   const target = Math.max(0, Math.min(to, steps.length - 1));
@@ -159,7 +158,7 @@ export function moveStep(
   return { flow: withSteps(flow, next), index: target };
 }
 
-/** The step texts the editor's fields change. Empty text removes the key. */
+/** The step texts the editor's fields change. Empty text clears them. */
 export interface StepPatch {
   full_name?: string;
   view?: string;
@@ -184,21 +183,18 @@ export function updateStep(
   index: number,
   patch: StepPatch,
 ): FlowDefinition {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   const step = steps[index];
   if (step === undefined) return flow;
-  const { full_name, view, description, zoom, ...rest } = cloneStep(step);
-  const pick = (value: string | undefined, old: string | undefined) =>
-    value === undefined ? old : value === "" ? undefined : value;
-  const texts = {
-    full_name: pick(patch.full_name, full_name),
-    view: pick(patch.view, view),
-    description: pick(patch.description, description),
+  const { view, zoom, ...rest } = cloneStep(step);
+  const next: FlowStep = {
+    ...rest,
+    full_name: patch.full_name ?? step.full_name,
+    description: patch.description ?? step.description,
   };
-  const next: FlowStep = { ...rest };
-  if (texts.full_name !== undefined) next.full_name = texts.full_name;
-  if (texts.view !== undefined) next.view = texts.view;
-  if (texts.description !== undefined) next.description = texts.description;
+  // An empty view clears it: a step with no view names none.
+  const nextView = patch.view ?? view;
+  if (nextView !== undefined && nextView !== "") next.view = nextView;
   const nextZoom = patch.zoom === undefined ? zoom : clampStepZoom(patch.zoom);
   if (nextZoom !== undefined && nextZoom !== 1) next.zoom = nextZoom;
   return withSteps(
@@ -212,19 +208,15 @@ export function renameFlow(
   flow: FlowDefinition,
   fullName: string,
 ): FlowDefinition {
-  const next = { ...flow };
-  const trimmed = fullName.trim();
-  if (trimmed === "") delete next.full_name;
-  else next.full_name = trimmed;
-  return next;
+  return { ...flow, full_name: fullName.trim() };
 }
 
 function withHighlight(
   flow: FlowDefinition,
   index: number,
-  edit: (highlight: Required<FlowHighlight>) => Required<FlowHighlight>,
+  edit: (highlight: FlowHighlight) => FlowHighlight,
 ): FlowDefinition {
-  const steps = stepsOf(flow);
+  const { steps } = flow;
   const step = steps[index];
   if (step === undefined) return flow;
   const highlight = edit({
@@ -290,5 +282,5 @@ export function isHighlighted(
   kind: HighlightKind,
   ref: string,
 ): boolean {
-  return step?.highlight?.[HIGHLIGHT_LIST[kind]]?.includes(ref) === true;
+  return step?.highlight?.[HIGHLIGHT_LIST[kind]].includes(ref) === true;
 }

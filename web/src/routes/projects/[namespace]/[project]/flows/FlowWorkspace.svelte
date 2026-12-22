@@ -403,9 +403,7 @@
   let queue: Promise<unknown> = Promise.resolve();
 
   function indexIn(current: FlowDefinition, label: string | undefined) {
-    return (current.steps ?? []).findIndex(
-      (candidate) => candidate.label === label,
-    );
+    return current.steps.findIndex((candidate) => candidate.label === label);
   }
 
   /**
@@ -440,7 +438,7 @@
           info.stepAfter =
             result.index === undefined
               ? undefined
-              : result.flow.steps?.[result.index]?.label;
+              : result.flow.steps[result.index]?.label;
           return result.flow;
         }),
       });
@@ -473,7 +471,7 @@
 
   function addStep(): void {
     void commit("add step", (current, at) =>
-      addStepAfter(current, at === -1 ? (current.steps?.length ?? 0) - 1 : at),
+      addStepAfter(current, at === -1 ? current.steps.length - 1 : at),
     );
   }
 
@@ -512,7 +510,7 @@
   let descriptionDraft = $derived(step?.description ?? "");
 
   function saveTitle(): void {
-    if (titleDraft.trim() === (step?.full_name ?? "")) return;
+    if (titleDraft.trim() === step?.full_name) return;
     patchStep("edit step title", { full_name: titleDraft.trim() });
   }
 

@@ -14,6 +14,8 @@ import {
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
+import type { FlowDefinition } from "rhizome";
+export type { FlowDefinition, FlowHighlight, FlowStep } from "rhizome";
 import type { Source } from "./vfs/compile";
 import type { ModelAction } from "./actionLog";
 
@@ -67,30 +69,6 @@ export interface ViewDefinition {
   nodes?: NodeLayout[];
   connections?: ConnectionLayout[];
   annotations?: Annotation[];
-}
-
-export interface FlowHighlight {
-  instances?: string[];
-  connections?: string[];
-}
-
-export interface FlowStep {
-  label: string;
-  full_name?: string;
-  view?: string;
-  description?: string;
-  /** Camera zoom on the step's fit-to-screen framing, 0.5 to 10; absent is 1. */
-  zoom?: number;
-  highlight?: FlowHighlight;
-}
-
-export interface FlowDefinition {
-  /** The Flow's id: its file name without `.hcl`. Never written to the file. */
-  label: string;
-  /** The Flow's title, shown in the UI. */
-  full_name?: string;
-  description?: string;
-  steps?: FlowStep[];
 }
 
 /**

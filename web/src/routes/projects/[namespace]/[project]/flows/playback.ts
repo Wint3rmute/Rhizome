@@ -417,7 +417,7 @@ export function stepIndexOf(
   flow: FlowDefinition,
   label: string | undefined,
 ): number | undefined {
-  const steps = flow.steps ?? [];
+  const { steps } = flow;
   if (label === undefined || label === "")
     return steps.length > 0 ? 0 : undefined;
   const index = steps.findIndex((step) => step.label === label);
@@ -427,8 +427,7 @@ export function stepIndexOf(
 /** A step's or Flow's display name: `full_name`, else its label. */
 export function displayName(item: {
   label: string;
-  full_name?: string;
+  full_name: string;
 }): string {
-  const name = item.full_name?.trim();
-  return name !== undefined && name !== "" ? name : item.label;
+  return item.full_name.trim() || item.label;
 }
