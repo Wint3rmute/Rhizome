@@ -4,6 +4,28 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Flows review, part 1: group the duplicated code
+
+Net source lines (non-blank, non-comment, counted by a small script over the changed `.rs`, `.ts` and `.svelte` files): **Rust production +54, TypeScript production -63, Rust tests +0, TypeScript tests -18**. Production code shrinks by 9 lines overall; the Rust growth is the new WASM exports and the `flow/` module's headers.
+
+| Point | Rust | TS | TS tests |
+| --- | --- | --- | --- |
+| 1. One connection address (`Model::connection_addresses`) | -4 | 0 | 0 |
+| 2. One `within` (`suffix_within`; the TS copy goes with point 7) | -4 | 0 | 0 |
+| 3. A `flow/` module (parse, format, refs, validate) and `hcl_util.rs` | +16 | 0 | 0 |
+| 4. One `follow_renames`, through WASM | +27 | -21 | +1 |
+| 5. `removed_flow_targets` uses a `HashSet` | +1 | 0 | 0 |
+| 6. One `flowSources(fs)` | 0 | -2 | 0 |
+| 7. One delete-target algorithm (`removed_flow_targets`) | +13 | -30 | -18 |
+| 8. One `isTypingTarget` | 0 | -9 | 0 |
+| 9. `instance` / `connection` everywhere | 0 | 0 | 0 |
+| 10. Addresses from `ModelJS`, one display-name rule | +5 | -8 | -1 |
+| 11. A step resolved once | 0 | +7 | 0 |
+
+Behaviour differences: deleting an instance inside a definition now also lists Flow steps naming its other copies, the core trims a whitespace-only Flow or step name as the web did, and Flow shortcuts stay out of the way in nested editable elements.
+
+---
+
 ## Task — Live sync 8: save and reload only the files that changed
 
 Before, every save sent the whole project and every other open tab fetched it whole again. For a node moved on the largest example, apollo-11, that was a 58 KB upload plus 58 KB per other tab. It is now the 8.7 KB view file. For drone it went from 39 KB to 3 KB.
