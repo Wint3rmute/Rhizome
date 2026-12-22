@@ -296,6 +296,8 @@ The server exposes the routes below. The project routes that take a body
   `renames` (rename effects) and `moved` (files moved, old path to new);
   anything else in them is dropped. `base_revision` is the `version` the save started from.
   `"0"` stands for no project: the save creates it, and is refused when there is one by now.
+  In folder mode anything at that address refuses it, also a directory that
+  is not a project, and a creation that fails leaves nothing behind.
   A page being closed adds `in_flight: true` when an earlier save of the same
   tab may not be answered yet: the base then also stands for the versions
   that tab's own saves made out of it, and nobody else's.

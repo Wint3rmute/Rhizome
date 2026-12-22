@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 25: a new project never empties a folder
+
+In folder mode, the first save of a new project was refused only where a project with a readable `main.hcl` was. Any other directory at that address was brought to the state of the save, which deleted everything else in it.
+
+- **Creation:** a save based on version `"0"` is refused with 409 when anything is at the address: a directory with only notes, one left by a creation that broke off, an empty one, a file or a symlink.
+- **All or nothing:** the new tree is put together in a hidden directory and renamed into place, so a creation that fails leaves nothing behind and the address free. The MCP `create_project` tool goes the same way.
+- **Tests:** a directory with only `notes.md`, a partly created project, an empty directory, a file, and a creation whose last file cannot be written.
+
+---
+
 ## Task — Live sync audit 24: saves take turns per project
 
 The server let the web app save only one project at a time: the record of recent saves, which lets the last save of a closing tab follow the one before it, was one lock held while the storage worked. It also kept every project ever saved.
