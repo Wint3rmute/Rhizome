@@ -7,14 +7,13 @@
 // save effect writes it). Every other view file, every Flow file and the doc
 // file follow through `followRenames`, which returns what `unfollowRenames`
 // needs to put them back on undo. The re-keying rules live in rhizome-core
-// (`apply_renames_to_views`, `apply_renames_to_flows`); `renameOpenView`
-// applies the view rule to the open view's maps.
+// (`follow_renames`); `renameOpenView` applies the view rule to the open
+// view's maps.
 import {
-  apply_renames_to_flows,
-  apply_renames_to_views,
+  follow_renames,
   type RenameEffect,
 } from "../../../../../rhizome_wasm_wrapper";
-import { isFlowSource } from "../../../../../vfs/compile";
+import type { Source } from "../../../../../vfs/compile";
 import type { FileChange } from "../../../../../history/projectHistory";
 import { type ProjectFs, VfsError } from "../../../../../vfs/fs";
 import type { PortSpot } from "./geometry";
@@ -212,10 +211,9 @@ export function renameOpenView(
 
 /** What `followRenames` changed on disk, for `unfollowRenames`. */
 export interface FollowedRenames {
-  /** The previous content of each view file it rewrote, keyed by path. */
-  views: Map<string, string>;
-  /** The previous content of each Flow file it rewrote, keyed by path. */
-  flows: Map<string, string>;
+  /** The previous content of each view and Flow file it rewrote, keyed by
+   * path. */
+  files: Map<string, string>;
   /** The doc files it moved, by path. */
   docs: { from: string; to: string }[];
 }
@@ -240,48 +238,31 @@ export async function followRenames(
   renames: readonly RenameEffect[],
   skipPath: string | null,
 ): Promise<FollowedRenames> {
-  const followed: FollowedRenames = {
-    views: new Map(),
-    flows: new Map(),
-    docs: [],
-  };
+  const followed: FollowedRenames = { files: new Map(), docs: [] };
   if (renames.length === 0) return followed;
-  // No views directory: no view to re-key.
-  const entries = await fs
-    .readdir(VIEW_LAYOUT_DIR, { recursive: true })
-    .catch(() => []);
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith(".hcl")) continue;
-    const path = `${VIEW_LAYOUT_DIR}/${entry.path}`;
-    if (path === skipPath) continue;
-    const before = await fs.readFile(path);
-    let after: string | undefined;
-    try {
-      after = apply_renames_to_views(before, renames);
-    } catch (error) {
-      console.warn(`rename: left ${path} as it is`, error);
-      continue;
+  const sources: Source[] = [];
+  for (const [dir, recursive] of [
+    [VIEW_LAYOUT_DIR, true],
+    [FLOWS_DIR, false],
+  ] as const) {
+    // No such directory: nothing in it to follow.
+    const entries = await fs.readdir(dir, { recursive }).catch(() => []);
+    for (const entry of entries) {
+      const path = `${dir}/${entry.path}`;
+      if (!entry.isFile() || !path.endsWith(".hcl") || path === skipPath) {
+        continue;
+      }
+      sources.push({ filename: path, content: await fs.readFile(path) });
     }
-    if (after === undefined) continue;
-    await fs.writeFile(path, after);
-    followed.views.set(path, before);
   }
-  // No flows directory: no Flow to follow.
-  const flows = await fs.readdir(FLOWS_DIR).catch(() => []);
-  for (const entry of flows) {
-    const path = `${FLOWS_DIR}/${entry.path}`;
-    if (!entry.isFile() || !isFlowSource(path)) continue;
-    const before = await fs.readFile(path);
-    let after: string | undefined;
-    try {
-      after = apply_renames_to_flows(before, renames);
-    } catch (error) {
-      console.warn(`rename: left ${path} as it is`, error);
-      continue;
-    }
-    if (after === undefined) continue;
-    await fs.writeFile(path, after);
-    followed.flows.set(path, before);
+  const before = new Map(sources.map((s) => [s.filename, s.content]));
+  const { rewritten, skipped } = follow_renames(sources, renames);
+  for (const { filename, content } of skipped) {
+    console.warn(`rename: left ${filename} as it is`, content);
+  }
+  for (const { filename, content } of rewritten) {
+    await fs.writeFile(filename, content);
+    followed.files.set(filename, before.get(filename) ?? "");
   }
   const docRenames = ofKind(renames, "doc");
   if (docRenames.length === 0) return followed;
@@ -306,7 +287,7 @@ export async function unfollowRenames(
   fs: ProjectFs,
   followed: FollowedRenames,
 ): Promise<void> {
-  for (const [path, content] of [...followed.views, ...followed.flows]) {
+  for (const [path, content] of followed.files) {
     await fs.writeFile(path, content);
   }
   for (const { from, to } of followed.docs) await moveDoc(fs, to, from);
@@ -360,7 +341,7 @@ export async function followedChanges(
   followed: FollowedRenames,
 ): Promise<FileChange[]> {
   const changes: FileChange[] = [];
-  for (const [path, before] of [...followed.views, ...followed.flows]) {
+  for (const [path, before] of followed.files) {
     changes.push({ path, before, after: await fs.readFile(path) });
   }
   for (const { from, to } of followed.docs) {

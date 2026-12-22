@@ -1053,41 +1053,28 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
     serde_wasm_bindgen::to_value(&outcome).map_err(|e| JsError::new(&e.to_string()))
 }
 
-/// Applies the view effects of a rename to one view file.
+/// Carries the effects of a rename or a move to the view and Flow files.
 ///
-/// `renames` is `renames` from [`apply_model_op`]; it covers view bindings,
-/// `node` keys, and the `port` and `connection` blocks under them. Returns the
-/// rewritten canonical HCL, or `undefined` when the file names nothing that
-/// was renamed.
-///
-/// # Errors
-///
-/// Returns a `JsError` when the renames do not deserialize or the view HCL
-/// does not parse.
-#[wasm_bindgen]
-pub fn apply_renames_to_views(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
-    let renames: Vec<rhizome_core::RenameEffect> =
-        serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::apply_renames_to_views(hcl, &renames)
-        .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))
-}
-
-/// Applies the effects of a rename or a move to one Flow file.
-///
-/// Highlighted instances follow `node` effects, highlighted connections
-/// follow `connection_path` effects. The file keeps its comments and layout.
-/// Returns `undefined` when the file names nothing that was renamed.
+/// `files` are `{ filename, content }` objects and `renames` the `renames`
+/// from [`apply_model_op`]. Returns `{ rewritten, skipped }`, see
+/// [`rhizome_core::follow_renames`].
 ///
 /// # Errors
 ///
-/// Returns a `JsError` when the renames do not deserialize or the Flow HCL
-/// does not parse.
+/// Returns a `JsError` when the files or renames do not deserialize.
 #[wasm_bindgen]
-pub fn apply_renames_to_flows(hcl: &str, renames: JsValue) -> Result<Option<String>, JsError> {
+pub fn follow_renames(files: JsValue, renames: JsValue) -> Result<JsValue, JsError> {
+    let files: Vec<rhizome_core::Source> =
+        serde_wasm_bindgen::from_value(files).map_err(|e| JsError::new(&e.to_string()))?;
     let renames: Vec<rhizome_core::RenameEffect> =
         serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
-    rhizome_core::apply_renames_to_flows(hcl, &renames)
-        .map_err(|e| JsError::new(&format!("failed to parse flows HCL: {e}")))
+    let followed = rhizome_core::follow_renames(
+        files
+            .iter()
+            .map(|file| (file.filename.as_str(), file.content.as_str())),
+        &renames,
+    );
+    serde_wasm_bindgen::to_value(&followed).map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// Points every step of one Flow file that opens view `from` at view `to`.

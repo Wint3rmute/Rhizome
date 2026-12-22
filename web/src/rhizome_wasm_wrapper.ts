@@ -1,8 +1,7 @@
 import {
   apply_model_op as wasm_apply_model_op,
-  apply_renames_to_flows as wasm_apply_renames_to_flows,
-  apply_renames_to_views as wasm_apply_renames_to_views,
   flow_steps_using as wasm_flow_steps_using,
+  follow_renames as wasm_follow_renames,
   format_flow as wasm_format_flow,
   CompileResultJS,
   get_empty_project as wasm_get_empty_project,
@@ -14,6 +13,7 @@ import {
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
+import type { Source } from "./vfs/compile";
 import type { ModelAction } from "./actionLog";
 
 export interface NodeLayout {
@@ -202,27 +202,17 @@ export function parse_flow(hcl: string, label: string): FlowDefinition {
   return wasm_parse_flow(hcl, label) as FlowDefinition;
 }
 
-/** Applies a rename's view effects to one view file: bindings, `node` keys,
- * the `port` and `connection` blocks under them, and the filter's
- * `components` list. `undefined` when the
- * file names nothing that was renamed (nothing to write). Throws when the
- * view HCL does not parse. */
-export function apply_renames_to_views(
-  hcl: string,
+/** Carries a rename's effects to the view and Flow files among `files`: each
+ * file that changes comes back in `rewritten` with its new text, and each
+ * that does not parse in `skipped`, with the error as its content. */
+export function follow_renames(
+  files: readonly Source[],
   renames: readonly RenameEffect[],
-): string | undefined {
-  return wasm_apply_renames_to_views(hcl, renames);
-}
-
-/** Applies a rename's effects to one Flow file: highlighted instances follow
- * `node` effects, highlighted connections `connection_path` effects. The file
- * keeps its comments and layout. `undefined` when the file names nothing
- * that was renamed. Throws when the Flow HCL does not parse. */
-export function apply_renames_to_flows(
-  hcl: string,
-  renames: readonly RenameEffect[],
-): string | undefined {
-  return wasm_apply_renames_to_flows(hcl, renames);
+): { rewritten: Source[]; skipped: Source[] } {
+  return wasm_follow_renames(files, renames) as {
+    rewritten: Source[];
+    skipped: Source[];
+  };
 }
 
 /** Points every step of one Flow file that opens view `from` at view `to`,
