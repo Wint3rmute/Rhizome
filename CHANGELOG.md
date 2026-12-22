@@ -18,6 +18,7 @@
 
 ### Fix
 
+- **web**: keep showing "Not saved" while an edit is still waiting, also after another was refused
 - **web**: rename a new project after a lost connection without making a second one
 - **web**: open the existing project when someone else created it first, and keep your files
 - **web**: keep unsaved edits when loading a project is interrupted
