@@ -52,7 +52,7 @@
   import { FlowEditController } from "./flowEditController.svelte";
   import { historyKey, withStep } from "./flowEditing";
   import { FlowPlayback } from "./flowPlayback.svelte";
-  import { displayName, missingReason } from "./playback";
+  import { displayName, missingReason, viewFileOf } from "./playback";
 
   let {
     projectId,
@@ -183,7 +183,7 @@
   function threadThenHref(revision: number): string {
     return `${resolve("/projects/[namespace]/[project]/modeling/[...view]", {
       ...projectParams(projectId),
-      view: `${playback.step?.view ?? ""}.hcl`,
+      view: viewFileOf(playback.step?.view ?? ""),
     })}?revision=${String(revision)}`;
   }
 

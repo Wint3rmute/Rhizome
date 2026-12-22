@@ -111,6 +111,14 @@ export function viewLayoutsOf(
   return out;
 }
 
+/**
+ * The file a step's view is linked to, below `views/`. A step names a view by
+ * label, so a view kept in a folder is linked to the wrong file.
+ */
+export function viewFileOf(label: string): string {
+  return `${label}.hcl`;
+}
+
 /** One saved view, resolved onto the compiled model. */
 export function flowViewOf(
   layout: DiagramLayout,

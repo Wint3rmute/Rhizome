@@ -17,6 +17,7 @@ import {
   missingTargets,
   resolveStep,
   stepIndexOf,
+  viewFileOf,
   viewLayoutsOf,
 } from "./playback";
 import { isProjectSource } from "../../../../../vfs/compile";
@@ -199,5 +200,31 @@ describe("Flow playback", () => {
     expect(stepIndexOf(flow, undefined)).toBe(0);
     expect(stepIndexOf(flow, "sensor-input")).toBe(4);
     expect(stepIndexOf(flow, "deleted-step")).toBeUndefined();
+  });
+});
+
+// Pins what happens today with two views of one name (Flows review part 3,
+// point 4). Whether steps should name a view by path instead is undecided.
+describe("views that share a label", () => {
+  const view = (path: string, node: string) => ({
+    filename: path,
+    content: `view "twin" {\n  system = "mission"\n  node "${node}" {\n    x = 0\n    y = 0\n  }\n}\n`,
+  });
+  const top = view("views/twin.hcl", "mission/drone");
+  const nested = view("views/sub/twin.hcl", "mission/ground-station");
+
+  it("leaves a step with whichever file is read last", () => {
+    for (const [sources, winner] of [
+      [[top, nested], "mission/ground-station"],
+      [[nested, top], "mission/drone"],
+    ] as const) {
+      const layouts = viewLayoutsOf(sources);
+      expect([...layouts.keys()]).toEqual(["twin"]);
+      expect(Object.keys(layouts.get("twin")?.checked ?? {})).toEqual([winner]);
+    }
+  });
+
+  it("links to the top-level file, even for a view kept in a folder", () => {
+    expect(viewFileOf("twin")).toBe("twin.hcl");
   });
 });
