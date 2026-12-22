@@ -918,6 +918,43 @@ system "sys2" {
         assert!(canonical.contains("system \"s\""), "{canonical}");
     }
 
+    /// Pins what happens today with two views of one name (Flows review part
+    /// 3, point 4): a Flow step is judged against whichever comes last.
+    #[test]
+    fn a_step_on_a_shared_view_label_is_judged_against_the_later_file() {
+        let file = |filename: &str, content: &str| Source {
+            filename: filename.to_string(),
+            content: content.to_string(),
+        };
+        let model = file(
+            "main.hcl",
+            "component \"box\" {\n  leaf = true\n}\nsystem \"s\" {\n  instance \"a\" { source = \"box\" }\n}\n",
+        );
+        let flow = file(
+            "flows/tour.hcl",
+            "flow {\n  step \"start\" {\n    view = \"twin\"\n    highlight {\n      instances = [\"s/a\"]\n    }\n  }\n}\n",
+        );
+        let placing = file(
+            "views/twin.hcl",
+            "view \"twin\" {\n  system = \"s\"\n  node \"s/a\" {\n    x = 0\n    y = 0\n  }\n}\n",
+        );
+        let empty = file(
+            "views/sub/twin.hcl",
+            "view \"twin\" {\n  system = \"s\"\n}\n",
+        );
+
+        for (views, unplaced) in [([&placing, &empty], true), ([&empty, &placing], false)] {
+            let mut sources = vec![model.clone(), flow.clone()];
+            sources.extend(views.into_iter().cloned());
+            let result = compile(&sources);
+            let warned = result
+                .diagnostics
+                .iter()
+                .any(|d| d.code == DiagnosticCode::W027);
+            assert_eq!(warned, unplaced, "{:?}", result.diagnostics);
+        }
+    }
+
     // ── docs sources (W018) ────────────────────────────────────────────
 
     fn docs_source(filename: &str) -> Source {
