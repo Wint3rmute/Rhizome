@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Live sync audit 32: a refused edit does not hide the ones still waiting
+
+"Not saved" went away as soon as a project was read after a refused edit, although another edit from an offline spell was still waiting. When the server refused a save that carried such an edit along, that one was dropped too.
+
+- **The mark:** it goes once the page reads the project and nothing there is unsaved, or once everything is saved. It follows a rename.
+- **A refusal:** drops the refused edit only. Edits that were waiting before it are merged into the next read, as after a lost connection.
+- **Tests:** an unsaved edit, someone else's change and a refused edit of that file, then a reading, a reload, a rename and a save; and a save of both refused by the server.
+
+---
+
 ## Task — Live sync audit 31: renaming a project whose first save got no answer
 
 A new project whose first save landed without an answer still counted as one the server never saw. Renaming it changed only this tab's copy, and the next save created a second project next to the first.

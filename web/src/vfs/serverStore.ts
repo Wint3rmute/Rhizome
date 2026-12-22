@@ -475,9 +475,9 @@ export class ServerProjectStore implements ProjectStore {
   private readonly onRejected: (draft: RejectedDraft) => void;
   private readonly onRemoteMerged: (projectId: string) => void;
   private readonly onUnsaved: (projectId: string, unsaved: boolean) => void;
-  // Projects whose last edits were not saved: `refused` ones are gone once
-  // the project is read again, `failed` ones may still be on the page.
-  private readonly unsavedEdits = new Map<string, "refused" | "failed">();
+  // Projects with edits that were not saved: they are still in a snapshot, or
+  // were refused and may still be on the page until it reads the project.
+  private readonly unsavedEdits = new Set<string>();
   private readonly namespace: () => Promise<string>;
   /**
    * Database mode (a namespace was given): whoever creates a project there
@@ -579,14 +579,27 @@ export class ServerProjectStore implements ProjectStore {
     return statusError(message, response.status);
   }
 
-  /** Notes whether the last edits of `projectId` were saved. */
-  private noteEdits(
-    projectId: string,
-    state: "saved" | "refused" | "failed",
-  ): void {
-    if (state === "saved") this.unsavedEdits.delete(projectId);
-    else this.unsavedEdits.set(projectId, state);
-    this.onUnsaved(projectId, state !== "saved");
+  /** Notes whether `projectId` has edits that were not saved. */
+  private noteUnsaved(projectId: string, unsaved: boolean): void {
+    if (unsaved) this.unsavedEdits.add(projectId);
+    else this.unsavedEdits.delete(projectId);
+    this.onUnsaved(projectId, unsaved);
+  }
+
+  /** Notes that whoever shows `projectId` has read `loaded`. */
+  private noteShown(projectId: string, loaded: LoadedProject): void {
+    // An overtaken read is not what the page goes on from.
+    if (this.loaded.get(projectId) !== loaded) return;
+    const taken = this.takenIn.get(projectId);
+    if (taken !== undefined) taken.announced = taken.count;
+    // A refused edit is gone from the page now; others are not.
+    if (
+      this.unsavedEdits.has(projectId) &&
+      !this.pins.has(projectId) &&
+      !this.unresolved.has(projectId) &&
+      this.isClean(projectId, loaded)
+    )
+      this.noteUnsaved(projectId, false);
   }
 
   /** Notes that the snapshot of `projectId` now has others' `paths`. */
@@ -759,14 +772,9 @@ export class ServerProjectStore implements ProjectStore {
         this.local.delete(projectId);
         this.list?.delete(projectId);
         if (this.unsavedEdits.has(projectId))
-          this.noteEdits(projectId, "saved");
+          this.noteUnsaved(projectId, false);
         return null;
       }
-      if (
-        this.unsavedEdits.get(projectId) === "refused" ||
-        (outcome !== undefined && this.isClean(projectId, loaded))
-      )
-        this.noteEdits(projectId, "saved");
       this.loaded.set(projectId, loaded);
       const shown = this.dropped.get(projectId);
       this.dropped.delete(projectId);
@@ -1090,10 +1098,8 @@ export class ServerProjectStore implements ProjectStore {
 
   async listNodes(projectId: string, since?: EditStart): Promise<FsNode[]> {
     const loaded = await this.load(projectId);
-    if (since === undefined) {
-      const taken = this.takenIn.get(projectId);
-      if (taken !== undefined) taken.announced = taken.count;
-    }
+    if (since === undefined && loaded !== null)
+      this.noteShown(projectId, loaded);
     return loaded === null ? [] : ops.listNodes(loaded.data, projectId);
   }
 
@@ -1157,7 +1163,7 @@ export class ServerProjectStore implements ProjectStore {
     }
     this.outdatedReads.delete(projectId);
     this.list?.delete(projectId);
-    if (this.unsavedEdits.has(projectId)) this.noteEdits(projectId, "saved");
+    if (this.unsavedEdits.has(projectId)) this.noteUnsaved(projectId, false);
   }
 
   evict(projectId: string, movedTo?: string): void {
@@ -1177,7 +1183,7 @@ export class ServerProjectStore implements ProjectStore {
           movedTo,
           readdressed(edits, { ...project, id: movedTo }),
         );
-        this.noteEdits(movedTo, "failed");
+        this.noteUnsaved(movedTo, true);
       }
     } else if (edits !== undefined) {
       this.reject(projectId, edits);
@@ -1294,7 +1300,8 @@ export class ServerProjectStore implements ProjectStore {
   /**
    * Runs `op` on the project's snapshot and saves the project when its file
    * set changed. A refused save drops the snapshot: the server never took
-   * that state, so the next read starts from the truth. A save that never
+   * that state, so the next read starts from the truth, with the edits that
+   * were waiting before this one merged in. A save that never
    * got an answer (offline, the page is unloading, or the server failed)
    * keeps it, since nothing says it is wrong. The next mutation first finds
    * out what the server has (`reconcile`), then saves it again.
@@ -1329,7 +1336,7 @@ export class ServerProjectStore implements ProjectStore {
       checkRefusals();
       const changedElsewhere = (): Error => {
         this.refusals.set(projectId, refusals + 1);
-        this.noteEdits(projectId, "refused");
+        this.noteUnsaved(projectId, true);
         return statusError(
           `Project "${projectId}" changed while its last save had no answer`,
           409,
@@ -1394,7 +1401,7 @@ export class ServerProjectStore implements ProjectStore {
       this.loaded.set(projectId, next);
       // Kept here, and saved once the server answers again.
       if (offline !== null) {
-        this.noteEdits(projectId, "failed");
+        this.noteUnsaved(projectId, true);
         throw offline;
       }
       if (
@@ -1417,30 +1424,31 @@ export class ServerProjectStore implements ProjectStore {
             // The address is taken, by whom or what remains to be seen.
             const state = await this.settleCreation(projectId, next);
             const kept = state !== "saved" && state !== "lost";
-            this.noteEdits(projectId, kept ? "failed" : "saved");
+            this.noteUnsaved(projectId, kept);
             this.announceTakenIn(projectId);
             if (state === "saved") return value;
             if (state !== "lost") throw error;
             throw takenAddress(projectId, data.projects[0]?.name);
           }
-          this.noteEdits(
-            projectId,
-            isLockRefusal(error) ? "refused" : "failed",
-          );
-          if (isLockRefusal(error)) this.refusals.set(projectId, refusals + 1);
-          if (!isUncertain(error)) this.loaded.delete(projectId);
+          this.noteUnsaved(projectId, true);
+          if (isLockRefusal(error)) {
+            this.refusals.set(projectId, refusals + 1);
+            // Only this edit goes: others that are not saved yet stay.
+            this.loaded.set(projectId, loaded);
+            this.drop(projectId);
+          } else if (!isUncertain(error)) this.loaded.delete(projectId);
           this.announceTakenIn(projectId);
           throw error;
         }
         next.stored = files;
         next.sent = [];
         next.atomic = [];
-        this.noteEdits(projectId, "saved");
+        this.noteUnsaved(projectId, false);
         this.announceTakenIn(projectId);
         if (this.unsaved.delete(projectId) && this.ownsCreated)
           this.invalidateList();
       } else if (this.unsavedEdits.has(projectId)) {
-        this.noteEdits(projectId, "saved");
+        this.noteUnsaved(projectId, false);
       }
       const project = data.projects.find((p) => p.id === projectId);
       if (project !== undefined) {
@@ -1555,11 +1563,11 @@ export class ServerProjectStore implements ProjectStore {
       return;
     const state = await this.settleCreation(id, held);
     if (state === "lost") {
-      this.noteEdits(id, "saved");
+      this.noteUnsaved(id, false);
       this.announceTakenIn(id);
       throw takenAddress(id, held.data.projects[0]?.name);
     }
-    if (state === "saved") this.noteEdits(id, "saved");
+    if (state === "saved") this.noteUnsaved(id, false);
     // Its address stays, so it does not matter yet.
     if (state === "unknown" && slug !== projectParams(id).project)
       throw new Error(
@@ -1617,7 +1625,7 @@ export class ServerProjectStore implements ProjectStore {
     const loaded = this.loaded.get(oldId);
     const unresolved = this.unresolved.get(oldId);
     const outdated = this.outdatedReads.has(oldId);
-    const edits = this.unsavedEdits.get(oldId);
+    const edits = this.unsavedEdits.has(oldId);
     const unsaved = this.unsaved.get(renamed.id);
     this.forget(oldId);
     this.forget(renamed.id);
@@ -1629,7 +1637,7 @@ export class ServerProjectStore implements ProjectStore {
     // Merged with what the server has when it is read, as at the old address.
     if (unresolved !== undefined)
       this.unresolved.set(renamed.id, readdressed(unresolved, renamed));
-    if (edits !== undefined) this.noteEdits(renamed.id, edits);
+    if (edits) this.noteUnsaved(renamed.id, true);
     this.local.set(renamed.id, renamed);
   }
 

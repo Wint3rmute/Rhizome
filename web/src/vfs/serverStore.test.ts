@@ -689,6 +689,100 @@ describe("ServerProjectStore", () => {
     });
   });
 
+  describe("a refused edit next to one that is not saved yet", () => {
+    /** A tab with an unsaved `b.md` whose stale `main.hcl` was refused. */
+    async function refused() {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "b.md": "b", "c.md": "c" });
+      const { net, fetchImpl } = losing(server);
+      const unsaved = new Set<string>();
+      let between: (() => Promise<void>) | null = null;
+      const store = new ServerProjectStore(BASE, {
+        fetch: async (input, init) => {
+          const run = init?.method === undefined ? null : between;
+          if (run !== null) {
+            between = null;
+            await run();
+          }
+          return fetchImpl(input, init);
+        },
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+        onUnsaved: (id, waits) => {
+          if (waits) unsaved.add(id);
+          else unsaved.delete(id);
+        },
+      });
+      const fs = openProjectFs(store, "local/drone");
+      await fs.readFile("main.hcl");
+      net.lose = "request";
+      await expect(fs.writeFile("b.md", "mine")).rejects.toThrow(TypeError);
+      net.lose = null;
+      const remote = async (path: string, text: string) => {
+        await openProjectFs(
+          tab(server, "tab-b", "bob"),
+          "local/drone",
+        ).writeFile(path, text);
+        server.locks.clear();
+      };
+      const filesOn = (slug: string) =>
+        Object.fromEntries(server.projects.get(slug)?.files ?? []);
+      return {
+        store,
+        fs,
+        unsaved,
+        remote,
+        filesOn,
+        before: (run: () => Promise<void>) => (between = run),
+      };
+    }
+
+    it("says so until that one is saved, through a reload and a rename", async () => {
+      const { store, fs, unsaved, remote, filesOn } = await refused();
+      await remote("main.hcl", "theirs");
+      await expect(fs.writeFile("main.hcl", "stale")).rejects.toMatchObject({
+        status: 409,
+      });
+      expect([...unsaved]).toEqual(["local/drone"]);
+      expect(await fs.readFile("main.hcl")).toBe("theirs");
+      expect(await fs.readFile("b.md")).toBe("mine");
+      expect([...unsaved]).toEqual(["local/drone"]);
+      store.invalidate();
+      expect(await fs.readFile("b.md")).toBe("mine");
+      expect([...unsaved]).toEqual(["local/drone"]);
+      const quad = await store.renameProject("local/drone", "Quad");
+      expect([...unsaved]).toEqual([quad.id]);
+      const moved = openProjectFs(store, quad.id);
+      expect(await moved.readFile("b.md")).toBe("mine");
+      expect([...unsaved]).toEqual([quad.id]);
+      await moved.writeFile("c.md", "c2");
+      expect(filesOn("quad")).toEqual({
+        "main.hcl": "theirs",
+        "b.md": "mine",
+        "c.md": "c2",
+      });
+      expect([...unsaved]).toEqual([]);
+    });
+
+    it("keeps it when the server refuses the save with both", async () => {
+      const { fs, unsaved, remote, before, filesOn } = await refused();
+      before(() => remote("main.hcl", "theirs"));
+      await expect(fs.writeFile("c.md", "c2")).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await fs.readFile("b.md")).toBe("mine");
+      // Only the refused one is gone.
+      expect(await fs.readFile("c.md")).toBe("c");
+      expect([...unsaved]).toEqual(["local/drone"]);
+      await fs.writeFile("c.md", "c3");
+      expect(filesOn("drone")).toEqual({
+        "main.hcl": "theirs",
+        "b.md": "mine",
+        "c.md": "c3",
+      });
+      expect([...unsaved]).toEqual([]);
+    });
+  });
+
   describe("a read of unsaved edits that is overtaken", () => {
     /** A tab with an unsaved edit whose next reads wait for `answer`. */
     async function waiting() {
