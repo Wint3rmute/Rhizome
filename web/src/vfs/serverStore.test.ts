@@ -10,6 +10,12 @@ import {
   InvalidProjectNameError,
   TrashedProjectError,
 } from "./slug";
+import {
+  dropProjectHistory,
+  fileTransaction,
+  projectHistory,
+  type FileChange,
+} from "../history/projectHistory";
 import { openProjectFs } from "./fs";
 import { withSaveLabel } from "./saveHints";
 import {
@@ -535,6 +541,100 @@ describe("ServerProjectStore", () => {
         expect(filesNow()["main.hcl"]).toBe(offline ? "theirs" : "theirs 2");
       },
     );
+  });
+
+  describe("undo and redo of an edit over several files", () => {
+    afterEach(() => {
+      dropProjectHistory("local/drone");
+    });
+
+    /** A tab that renamed "a" to "b" in two files and moved a third one. */
+    async function renamed() {
+      const server = makeFakeFolderServer();
+      server.seed("drone", { "main.hcl": "a", "z.hcl": "a", "a.md": "doc" });
+      const { net, fetchImpl } = losing(server);
+      const store = new ServerProjectStore(BASE, {
+        fetch: fetchImpl,
+        headers: () => ({ "x-rhizome-tab": "tab-a" }),
+      });
+      const fs = openProjectFs(store, "local/drone");
+      const history = projectHistory("local/drone");
+      await history.execute(
+        fileTransaction({
+          label: "rename",
+          fs,
+          run: async (): Promise<FileChange[]> => {
+            await fs.writeFile("main.hcl", "b");
+            await fs.writeFile("z.hcl", "b");
+            await fs.rename("a.md", "b.md");
+            return [
+              { path: "main.hcl", before: "a", after: "b" },
+              { path: "z.hcl", before: "a", after: "b" },
+              { path: "b.md", before: null, after: "doc" },
+              { path: "a.md", before: "doc", after: null },
+            ];
+          },
+        }),
+      );
+      const remote = async (path: string, text: string) => {
+        server.locks.clear();
+        await openProjectFs(
+          tab(server, "tab-b", "bob"),
+          "local/drone",
+        ).writeFile(path, text);
+        server.locks.clear();
+      };
+      const version = () => server.projects.get("drone")?.version;
+      const filesNow = () =>
+        Object.fromEntries(server.projects.get("drone")?.files ?? []);
+      return { net, fs, history, remote, version, filesNow };
+    }
+    const before = { "main.hcl": "a", "z.hcl": "a", "a.md": "doc" };
+    const after = { "main.hcl": "b", "z.hcl": "b", "b.md": "doc" };
+
+    it("saves each step once", async () => {
+      const { history, version, filesNow } = await renamed();
+      const start = version() ?? 0;
+      expect(await history.undo()).toBe(true);
+      expect(filesNow()).toEqual(before);
+      expect(version()).toBe(start + 1);
+      expect(await history.redo()).toBe(true);
+      expect(filesNow()).toEqual(after);
+      expect(version()).toBe(start + 2);
+    });
+
+    it.each(["undo", "redo"] as const)(
+      "leaves every file alone when an offline spell hid a change (%s)",
+      async (step) => {
+        const { net, fs, history, remote, filesNow } = await renamed();
+        if (step === "redo") await history.undo();
+        const state = filesNow();
+        net.lose = "request";
+        await expect(fs.writeFile("notes.md", "n")).rejects.toThrow(TypeError);
+        net.lose = null;
+        await remote("z.hcl", "theirs");
+        await expect(history[step]()).rejects.toMatchObject({ status: 409 });
+        expect(filesNow()).toMatchObject({ ...state, "z.hcl": "theirs" });
+        expect(await fs.readFile("z.hcl")).toBe("theirs");
+        expect(await fs.readFile("main.hcl")).toBe(state["main.hcl"]);
+        expect(history.canUndo || history.canRedo).toBe(false);
+      },
+    );
+
+    it("takes a step whose save got no answer again", async () => {
+      const { net, history, filesNow } = await renamed();
+      net.lose = "request";
+      await expect(history.undo()).rejects.toThrow(TypeError);
+      expect(filesNow()).toEqual(after);
+      net.lose = null;
+      expect(await history.undo()).toBe(true);
+      expect(filesNow()).toEqual(before);
+      net.lose = "request";
+      await expect(history.redo()).rejects.toThrow(TypeError);
+      net.lose = null;
+      expect(await history.redo()).toBe(true);
+      expect(filesNow()).toEqual(after);
+    });
   });
 
   it("creates a project again when its first save never arrived", async () => {

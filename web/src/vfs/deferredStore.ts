@@ -3,6 +3,7 @@
 // only once `GET /api/instance` has answered; forwarding lets the store be
 // one constant that every module can import when it loads.
 import type { ProjectStore } from "./store";
+import type { FileReplacement } from "./operations";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 
 export class DeferredProjectStore implements ProjectStore {
@@ -49,6 +50,13 @@ export class DeferredProjectStore implements ProjectStore {
     entries: { path: string; content?: string }[],
   ): Promise<void> {
     return (await this.store()).writeFiles(projectId, entries);
+  }
+
+  async replaceFiles(
+    projectId: string,
+    files: readonly FileReplacement[],
+  ): Promise<void> {
+    return (await this.store()).replaceFiles(projectId, files);
   }
 
   async createFile(

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { TransactionManager } from "../../../../../history/TransactionManager";
 import type { ProjectFs } from "../../../../../vfs/fs";
+import type { FileReplacement } from "../../../../../vfs/operations";
 import { createFlow, toggleHighlight } from "./flowEdit";
 import {
   deleteFlowFile,
@@ -40,17 +41,13 @@ function memoryFs(files: Record<string, string>, locked = false) {
         ? Promise.reject(new Error(`missing: ${path}`))
         : Promise.resolve(text);
     },
-    writeFile(path: string, text: string): Promise<void> {
+    replaceFiles(files: readonly FileReplacement[]): Promise<void> {
       if (locked)
         return Promise.reject(Object.assign(new Error(), { status: 409 }));
-      store.set(path, text);
-      return Promise.resolve();
-    },
-    mkdir(): Promise<void> {
-      return Promise.resolve();
-    },
-    rm(path: string): Promise<void> {
-      store.delete(path);
+      for (const { path, content } of files) {
+        if (content === null) store.delete(path);
+        else store.set(path, content);
+      }
       return Promise.resolve();
     },
   };

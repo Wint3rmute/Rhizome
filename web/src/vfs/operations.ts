@@ -14,7 +14,12 @@ import {
   type Project,
   ProjectSchema,
 } from "./types";
-import { descendantsOf, splitPath, wouldCreateCycle } from "./tree";
+import {
+  descendantsOf,
+  resolveNode,
+  splitPath,
+  wouldCreateCycle,
+} from "./tree";
 import { z } from "zod";
 import { DuplicateProjectError, projectSlug } from "./slug";
 import { localProjectId, projectParams } from "./projectId";
@@ -348,6 +353,54 @@ export function writeFiles(
       throw new Error(`writeFiles: "${entry.path}" is a directory, not a file`);
     }
   }
+  return next;
+}
+
+/** One file of a `replaceFiles`. `null` means the file does not exist. */
+export interface FileReplacement {
+  path: string;
+  /** What the file may hold now. */
+  expected: readonly (string | null)[];
+  content: string | null;
+}
+
+/** A file does not hold what a `replaceFiles` was composed against. Carries
+ * the status of a server's refusal, since it means the same: the project
+ * changed elsewhere. */
+export class StaleFilesError extends Error {
+  readonly status = 409;
+
+  constructor(path: string) {
+    super(`"${path}" changed since`);
+    this.name = "StaleFilesError";
+  }
+}
+
+/**
+ * Writes and removes files of `projectId` as one change, or none of them:
+ * throws `StaleFilesError` when one does not hold any of its `expected` texts.
+ */
+export function replaceFiles(
+  data: VfsData,
+  projectId: string,
+  files: readonly FileReplacement[],
+  now: string,
+  newId: () => string,
+): VfsData {
+  const nodes = listNodes(data, projectId);
+  const writes: FileWrite[] = [];
+  const removed: string[] = [];
+  for (const { path, expected, content } of files) {
+    const node = resolveNode(nodes, path);
+    if (node !== undefined && !isFile(node)) throw new StaleFilesError(path);
+    const current = node?.content ?? null;
+    if (!expected.includes(current)) throw new StaleFilesError(path);
+    if (current === content) continue;
+    if (content !== null) writes.push({ path, content });
+    else if (node !== undefined) removed.push(node.id);
+  }
+  let next = writeFiles(data, projectId, writes, now, newId);
+  for (const id of removed) next = deleteNode(next, projectId, id, now);
   return next;
 }
 
