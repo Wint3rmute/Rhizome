@@ -16,6 +16,7 @@
 
 ### Fix
 
+- **web**: sync files whatever their name
 - **web**: don't say "Project Saved" before an edit is saved
 - **web**: follow projects that others rename, move or delete
 - **web**: show other people's changes when you switch pages
