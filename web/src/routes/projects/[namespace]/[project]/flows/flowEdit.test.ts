@@ -147,7 +147,7 @@ describe("step edits", () => {
     const copy = structuredClone(original);
     addStepAfter(original, 0);
     duplicateStep(original, 1);
-    toggleHighlight(original, 1, "instances", "mission/drone");
+    toggleHighlight(original, 1, "instance", "mission/drone");
     updateStep(original, 1, { full_name: "x" });
     expect(original).toEqual(copy);
   });
@@ -155,17 +155,17 @@ describe("step edits", () => {
 
 describe("highlights", () => {
   it("toggles an instance on and off", () => {
-    const on = toggleHighlight(flow(), 0, "instances", "mission/drone");
+    const on = toggleHighlight(flow(), 0, "instance", "mission/drone");
     expect(on.steps?.[0]?.highlight).toEqual({
       instances: ["mission/drone"],
       connections: [],
     });
-    const off = toggleHighlight(on, 0, "instances", "mission/drone");
+    const off = toggleHighlight(on, 0, "instance", "mission/drone");
     expect(off.steps?.[0]).not.toHaveProperty("highlight");
   });
 
   it("toggles a connection next to the ones already there", () => {
-    const next = toggleHighlight(flow(), 1, "connections", "mission/other");
+    const next = toggleHighlight(flow(), 1, "connection", "mission/other");
     expect(next.steps?.[1]?.highlight?.connections).toEqual([
       "mission/drone-control",
       "mission/other",
@@ -174,7 +174,7 @@ describe("highlights", () => {
 
   it("removes a broken reference and clears everything", () => {
     expect(
-      removeHighlight(flow(), 1, "connections", "mission/drone-control")
+      removeHighlight(flow(), 1, "connection", "mission/drone-control")
         .steps?.[1],
     ).not.toHaveProperty("highlight");
     expect(clearHighlights(flow(), 1).steps?.[1]).not.toHaveProperty(

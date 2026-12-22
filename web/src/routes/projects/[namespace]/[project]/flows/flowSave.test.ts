@@ -81,7 +81,7 @@ describe("flowFileTransaction", () => {
         fs,
         path: flowPath("tour"),
         edit: onFlow((flow) =>
-          toggleHighlight(flow, 0, "instances", "mission/drone"),
+          toggleHighlight(flow, 0, "instance", "mission/drone"),
         ),
         onLocked,
       }),
@@ -220,7 +220,7 @@ describe("flowFileTransaction", () => {
         fs,
         path: flowPath("tour"),
         edit: onFlow((flow) =>
-          toggleHighlight(flow, 0, "instances", "mission/drone"),
+          toggleHighlight(flow, 0, "instance", "mission/drone"),
         ),
         onLocked,
       }),

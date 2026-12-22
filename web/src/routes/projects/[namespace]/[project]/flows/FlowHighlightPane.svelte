@@ -99,15 +99,8 @@
       .slice(0, RESULT_LIMIT);
   });
 
-  function kindOf(
-    target: ResolvedInstance | ResolvedConnection,
-  ): HighlightKind {
-    return target.kind === "instance" ? "instances" : "connections";
-  }
-
   function isOn(candidate: HighlightCandidate): boolean {
-    const kind = candidate.kind === "instances" ? "instance" : "connection";
-    return highlighted.has(`${kind}:${candidate.ref}`);
+    return highlighted.has(`${candidate.kind}:${candidate.ref}`);
   }
 
   let picking = $state(false);
@@ -150,7 +143,7 @@
                 />
                 <code class="break-all">{candidate.ref}</code>
                 <span class="text-xs text-base-content/50">
-                  {candidate.kind === "instances" ? "instance" : "connection"}
+                  {candidate.kind}
                 </span>
               </label>
             </li>
@@ -191,7 +184,7 @@
                 aria-label={target.ref}
                 checked
                 disabled={readonly}
-                onchange={() => onToggle(kindOf(target), target.ref)}
+                onchange={() => onToggle(target.kind, target.ref)}
               />
               <span class="min-w-0">
                 <code class="break-all">{target.ref}</code>

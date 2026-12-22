@@ -185,11 +185,11 @@
     return [
       ...model.keys
         .filter((key) => key.startsWith(prefix))
-        .map((ref): HighlightCandidate => ({ kind: "instances", ref })),
+        .map((ref): HighlightCandidate => ({ kind: "instance", ref })),
       ...model.connections
         .map(connectionRef)
         .filter((ref) => ref.startsWith(prefix))
-        .map((ref): HighlightCandidate => ({ kind: "connections", ref })),
+        .map((ref): HighlightCandidate => ({ kind: "connection", ref })),
     ];
   });
 
@@ -528,17 +528,17 @@
 
   function onNodeClick(index: number): void {
     const ref = model.keys[index];
-    if (ref !== undefined) toggle("instances", ref);
+    if (ref !== undefined) toggle("instance", ref);
   }
 
   function onEdgeClick(_event: MouseEvent, edge: { id: string }): void {
     const ref = flowScene?.edgeRefs.get(edge.id);
-    if (ref !== undefined) toggle("connections", ref);
+    if (ref !== undefined) toggle("connection", ref);
   }
 
   function nodeLinkLabel(node: DiagramNode): string {
     const ref = model.keys[node.index] ?? node.id;
-    return isHighlighted(step, "instances", ref)
+    return isHighlighted(step, "instance", ref)
       ? `Remove highlight from ${ref}`
       : `Highlight ${ref}`;
   }

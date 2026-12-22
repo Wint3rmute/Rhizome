@@ -13,7 +13,13 @@ import type {
   FlowStep,
 } from "../../../../../rhizome_wasm_wrapper";
 
-export type HighlightKind = "instances" | "connections";
+export type HighlightKind = "instance" | "connection";
+
+/** The list of a `highlight` block that holds each kind. */
+const HIGHLIGHT_LIST = {
+  instance: "instances",
+  connection: "connections",
+} as const;
 
 /** Something a step can highlight, as the highlight search lists it. */
 export interface HighlightCandidate {
@@ -245,10 +251,10 @@ export function toggleHighlight(
   ref: string,
 ): FlowDefinition {
   return withHighlight(flow, index, (highlight) => {
-    const list = highlight[kind];
+    const list = highlight[HIGHLIGHT_LIST[kind]];
     return {
       ...highlight,
-      [kind]: list.includes(ref)
+      [HIGHLIGHT_LIST[kind]]: list.includes(ref)
         ? list.filter((entry) => entry !== ref)
         : [...list, ref],
     };
@@ -264,7 +270,9 @@ export function removeHighlight(
 ): FlowDefinition {
   return withHighlight(flow, index, (highlight) => ({
     ...highlight,
-    [kind]: highlight[kind].filter((entry) => entry !== ref),
+    [HIGHLIGHT_LIST[kind]]: highlight[HIGHLIGHT_LIST[kind]].filter(
+      (entry) => entry !== ref,
+    ),
   }));
 }
 
@@ -282,5 +290,5 @@ export function isHighlighted(
   kind: HighlightKind,
   ref: string,
 ): boolean {
-  return step?.highlight?.[kind]?.includes(ref) === true;
+  return step?.highlight?.[HIGHLIGHT_LIST[kind]]?.includes(ref) === true;
 }
