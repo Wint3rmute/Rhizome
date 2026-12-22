@@ -15,6 +15,8 @@
 //!   leaves behind. [`removed_flow_targets`] finds what a model change took
 //!   away.
 
+use std::collections::HashSet;
+
 use hcl::edit::expr::Expression;
 use hcl::edit::structure::{Block, Body};
 use serde::{Deserialize, Serialize};
@@ -238,8 +240,8 @@ pub fn flow_steps_using(
 /// nothing.
 #[must_use]
 pub fn removed_flow_targets(before: &Model, after: &Model) -> Vec<FlowTarget> {
-    let kept_keys = after.component_keys();
-    let kept_connections = after.connection_addresses();
+    let kept_keys: HashSet<String> = after.component_keys().into_iter().collect();
+    let kept_connections: HashSet<String> = after.connection_addresses().into_iter().collect();
     let mut targets: Vec<FlowTarget> = before
         .component_keys()
         .into_iter()
