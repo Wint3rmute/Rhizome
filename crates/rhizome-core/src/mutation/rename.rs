@@ -31,6 +31,7 @@ use super::{
     ApplyOutcome, LoggedAction, ModelOp, MutationError, PortJson, Scope, applied, find_definition,
     find_protocol, find_system, idle, resolve_scope, update_target,
 };
+use crate::Source;
 use crate::flow::refs::{FlowRefKind, suffix_within};
 use crate::model::{ComponentKind, ComponentParent, Model};
 use crate::parse::{Labeled, RawConnection, RawFile, RawInstance};
@@ -706,6 +707,50 @@ fn doc_move(raw: &RawFile, entity: &Entity, new: &str) -> Option<RenameEffect> {
         from: old.clone(),
         to: new.to_owned(),
     })
+}
+
+/// What [`follow_renames`] made of a project's view and Flow files.
+#[derive(Debug, Default, Serialize)]
+pub struct FollowedFiles {
+    /// The files the renames change, with their new text.
+    pub rewritten: Vec<Source>,
+    /// Files left as they are because they do not parse, with the error as
+    /// `content`: they are already broken.
+    pub skipped: Vec<Source>,
+}
+
+/// Carries `renames` to every view and Flow file among `files`.
+///
+/// A renamed entity keeps its per-view state and stays highlighted in every
+/// Flow step.
+/// Other files, and files the renames do not touch, are left out.
+#[must_use]
+pub fn follow_renames<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a str)>,
+    renames: &[RenameEffect],
+) -> FollowedFiles {
+    let mut followed = FollowedFiles::default();
+    for (path, text) in files {
+        let result = if std::path::Path::new(path).extension() != Some("hcl".as_ref()) {
+            continue;
+        } else if crate::is_view_source(path) {
+            apply_renames_to_views(text, renames)
+        } else if crate::is_flow_source(path) {
+            apply_renames_to_flows(text, renames)
+        } else {
+            continue;
+        };
+        let file = |content| Source {
+            filename: path.to_owned(),
+            content,
+        };
+        match result {
+            Ok(Some(next)) => followed.rewritten.push(file(next)),
+            Ok(None) => {}
+            Err(err) => followed.skipped.push(file(format!("{err:#}"))),
+        }
+    }
+    followed
 }
 
 // ── Moves ─────────────────────────────────────────────────────────────────────

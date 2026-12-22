@@ -141,11 +141,6 @@ fn is_marker_path(path: &Path) -> bool {
     path == Path::new(rhizome_core::PROJECT_MARKER)
 }
 
-/// Whether `path` names an HCL file at all.
-fn is_hcl_path(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "hcl")
-}
-
 /// The `parentId` for an entry at `prefix`, or `None` at the project root.
 ///
 /// The root of a project has no parent *node* — its parent is the project
@@ -1574,14 +1569,9 @@ pub fn mutate_project(
     }
 }
 
-/// The view and Flow files a rename rewrites: each view (`views/**.hcl`)
-/// among `files` (project-relative path and content) re-keyed with
-/// [`rhizome_core::apply_renames_to_views`], and each Flow
-/// (`flows/*.hcl`) with [`rhizome_core::apply_renames_to_flows`], so a
-/// renamed entity keeps its per-view state in every view, open or not, and
-/// stays highlighted in every Flow step. Files the rename does not touch are
-/// left out, and so is one that does not parse: it is already broken, and
-/// the model write it follows has landed.
+/// The view and Flow files a rename rewrites among `files` (project-relative
+/// path and content), see [`rhizome_core::follow_renames`]. A file that does
+/// not parse is left as it is: the model write this follows has landed.
 pub(crate) fn renamed_files<'a>(
     files: impl IntoIterator<Item = (&'a str, &'a str)>,
     renames: &[rhizome_core::RenameEffect],
@@ -1589,25 +1579,19 @@ pub(crate) fn renamed_files<'a>(
     if renames.is_empty() {
         return Vec::new();
     }
-    let mut rewritten = Vec::new();
-    for (path, content) in files {
-        if !is_hcl_path(Path::new(path)) {
-            continue;
-        }
-        let file = if rhizome_core::is_view_source(path) {
-            rhizome_core::apply_renames_to_views(content, renames)
-        } else if rhizome_core::is_flow_source(path) {
-            rhizome_core::apply_renames_to_flows(content, renames)
-        } else {
-            continue;
-        };
-        match file {
-            Ok(Some(text)) => rewritten.push((path.to_owned(), text)),
-            Ok(None) => {}
-            Err(err) => tracing::warn!(?err, path, "rename: file left as is"),
-        }
+    let followed = rhizome_core::follow_renames(files, renames);
+    for file in followed.skipped {
+        tracing::warn!(
+            path = file.filename,
+            error = file.content,
+            "rename: file left as is"
+        );
     }
-    rewritten
+    followed
+        .rewritten
+        .into_iter()
+        .map(|file| (file.filename, file.content))
+        .collect()
 }
 
 /// The documentation files a rename moves: `docs/<from>.md` (or the same

@@ -48,8 +48,8 @@ pub use model::{
     SystemId, ViewDefinition, ViewFilterDefinition,
 };
 pub use mutation::{
-    LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_flows,
-    apply_renames_to_views, mutate_to_hcl,
+    FollowedFiles, LoggedAction, ModelOp, MutationResult, RenameEffect, apply_renames_to_flows,
+    apply_renames_to_views, follow_renames, mutate_to_hcl,
 };
 pub use score::{CategoryScore, ScoreReport, score};
 pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};

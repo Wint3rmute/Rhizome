@@ -199,9 +199,9 @@ describe("followRenames", () => {
 
   it("rewrites every other view and moves the doc, and undoes both", async () => {
     const followed = await followRenames(fs, systemRename, "views/open.hcl");
-    expect([...followed.views.keys()]).toEqual(["views/nested/other.hcl"]);
+    expect([...followed.files.keys()]).toEqual(["views/nested/other.hcl"]);
     // The undo snapshot is the file before the rename.
-    expect(followed.views.get("views/nested/other.hcl")).toBe(
+    expect(followed.files.get("views/nested/other.hcl")).toBe(
       view("other", "home"),
     );
     const [other] = parse_views(await fs.readFile("views/nested/other.hcl"));
@@ -255,7 +255,7 @@ describe("followRenames", () => {
 `,
     );
     const followed = await followRenames(fs, relabel(false), null);
-    expect([...followed.views.keys()]).toEqual(["views/filtered.hcl"]);
+    expect([...followed.files.keys()]).toEqual(["views/filtered.hcl"]);
     const [filtered] = parse_views(await fs.readFile("views/filtered.hcl"));
     expect(filtered?.filter?.components).toEqual(["router", "solo"]);
   });
@@ -285,13 +285,12 @@ describe("followRenames", () => {
       [{ kind: "doc", from: "nope", to: "other" }],
       null,
     );
-    expect(missing).toEqual({ views: new Map(), flows: new Map(), docs: [] });
+    expect(missing).toEqual({ files: new Map(), docs: [] });
   });
 
   it("does nothing without renames", async () => {
     expect(await followRenames(fs, [], null)).toEqual({
-      views: new Map(),
-      flows: new Map(),
+      files: new Map(),
       docs: [],
     });
   });
@@ -320,7 +319,9 @@ flow {
       ],
       null,
     );
-    expect([...followed.flows.keys()]).toEqual(["flows/tour.hcl"]);
+    expect(
+      [...followed.files.keys()].filter((path) => path.startsWith("flows/")),
+    ).toEqual(["flows/tour.hcl"]);
     // Only the names change: comments and layout stay.
     expect(await fs.readFile("flows/tour.hcl")).toBe(
       flow

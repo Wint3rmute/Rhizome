@@ -33,7 +33,9 @@ mod connect;
 mod rename;
 
 pub use connect::{ConnectEnd, NewPort, PortSpec};
-pub use rename::{RenameEffect, apply_renames_to_flows, apply_renames_to_views};
+pub use rename::{
+    FollowedFiles, RenameEffect, apply_renames_to_flows, apply_renames_to_views, follow_renames,
+};
 
 // ── Op input (mirrors the TypeScript `ModelMutationOp` JSON 1:1) ─────────────
 
