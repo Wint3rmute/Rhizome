@@ -6,7 +6,7 @@ Completed tasks are listed here, most recent first.
 
 ## Task — Flows review, part 2: Rust and TypeScript idioms
 
-- **Generated types:** `tsify` derives `FlowDefinition`, `FlowStep` and `FlowHighlight` into the WASM package's `.d.ts` (core feature `typescript`). The hand-written copies and the fallbacks they forced are gone: 28 fewer lines of production TypeScript (test fixtures grew by 24, since they now spell out whole values).
+- **Generated types:** `tsify` derives `FlowDefinition`, `FlowStep` and `FlowHighlight` into the WASM package's `.d.ts` (core feature `typescript`). The hand-written copies and the fallbacks they forced are gone: 28 fewer lines of production TypeScript (test fixtures grew by 22, since they now spell out whole values).
 - **`FlowStep.view`** is an `Option<String>`: a step with no view and one naming `""` are told apart.
 - **`FlowWorkspace.svelte`** is split: `FlowPlayback` (`flowPlayback.svelte.ts`) and `FlowEditController` (`flowEditController.svelte.ts`). About 100 more lines in total for constructors, input types and getters.
 - **Canvas styling:** the Flow pulse styles `diagram-edge--highlighted` and `diagram-label--highlighted` instead of matching the accent colour.
