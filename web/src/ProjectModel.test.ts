@@ -69,18 +69,18 @@ describe("ProjectModel flows", () => {
     ]);
     expect(model.flows).toHaveLength(1);
     expect(model.flows[0]?.label).toBe("mission-signal-check");
-    expect(model.flows[0]?.steps?.map((step) => step.label)).toEqual([
+    expect(model.flows[0]?.steps.map((step) => step.label)).toEqual([
       "overview",
       "sensor-input",
     ]);
-    expect(model.flows[0]?.steps?.[1]?.highlight?.instances).toEqual([
+    expect(model.flows[0]?.steps[1]?.highlight?.instances).toEqual([
       "quadcopter/drone/flight-controller/mcu",
       "quadcopter/drone/flight-controller/barometer",
     ]);
 
     // Reloading re-reads the stored files; the flow survives unchanged.
     await model.reload();
-    expect(model.flows[0]?.steps?.map((step) => step.label)).toEqual([
+    expect(model.flows[0]?.steps.map((step) => step.label)).toEqual([
       "overview",
       "sensor-input",
     ]);
@@ -91,21 +91,21 @@ describe("ProjectModel flows", () => {
       REORDERED_FLOW,
     );
     await model.reload();
-    expect(model.flows[0]?.steps?.map((step) => step.label)).toEqual([
+    expect(model.flows[0]?.steps.map((step) => step.label)).toEqual([
       "sensor-input",
       "overview",
     ]);
-    expect(model.flows[0]?.steps?.[0]?.view).toBe("flight-controller");
+    expect(model.flows[0]?.steps[0]?.view).toBe("flight-controller");
 
     // A full reopen behaves like a page load: sources and flows come back.
     await model.open(null);
     expect(model.flows).toEqual([]);
     await model.open(project.id);
-    expect(model.flows[0]?.steps?.map((step) => step.label)).toEqual([
+    expect(model.flows[0]?.steps.map((step) => step.label)).toEqual([
       "sensor-input",
       "overview",
     ]);
-    expect(model.flows[0]?.steps?.[0]?.highlight?.connections).toEqual([
+    expect(model.flows[0]?.steps[0]?.highlight?.connections).toEqual([
       "quadcopter/drone/flight-controller/spi-imu",
     ]);
   });

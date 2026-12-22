@@ -37,8 +37,20 @@ beforeAll(async () => {
   model = compile_system(sources).model();
 });
 
-function play(step: FlowStep) {
-  const layout = viewLayoutsOf(sources).get(step.view ?? "");
+/** A step as the test writes it: only what it is about. */
+interface StepDraft {
+  label: string;
+  view?: string | undefined;
+  highlight?: Partial<NonNullable<FlowStep["highlight"]>> | undefined;
+}
+
+function play(draft: StepDraft) {
+  const step: FlowStep = { full_name: "", description: "", label: draft.label };
+  if (draft.view !== undefined) step.view = draft.view;
+  if (draft.highlight) {
+    step.highlight = { instances: [], connections: [], ...draft.highlight };
+  }
+  const layout = viewLayoutsOf(sources).get(draft.view ?? "");
   if (!layout) throw new Error(`no view ${String(step.view)}`);
   const view = flowViewOf(layout, model);
   const flowModel = flowModelOf(model);
@@ -60,14 +72,14 @@ describe("Flow playback", () => {
   });
 
   it("resolves every drone Flow highlight to a drawn target", () => {
-    for (const step of droneFlow().steps ?? []) {
+    for (const step of droneFlow().steps) {
       const { resolved } = play(step);
       expect(missingTargets(resolved), step.label).toEqual([]);
     }
   });
 
   it("frames the whole view for a step without highlights", () => {
-    const overview = droneFlow().steps?.[0];
+    const overview = droneFlow().steps[0];
     if (!overview) throw new Error("no first step");
     const { scene, focus } = play(overview);
     expect(focus).toBeNull();

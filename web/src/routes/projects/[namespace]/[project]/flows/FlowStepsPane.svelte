@@ -35,13 +35,13 @@
     onDeleteFlow: () => void;
   } = $props();
 
-  let steps = $derived<FlowStep[]>(flow.steps ?? []);
+  let steps = $derived<FlowStep[]>(flow.steps);
 
   // Saved when the field is left (or on Enter): one edit, one undo step.
-  let nameDraft = $derived(flow.full_name ?? "");
+  let nameDraft = $derived(flow.full_name);
 
   function saveName(): void {
-    if (nameDraft.trim() !== (flow.full_name ?? "")) onRename(nameDraft);
+    if (nameDraft.trim() !== flow.full_name) onRename(nameDraft);
   }
 
   let dragFrom = $state<number | null>(null);

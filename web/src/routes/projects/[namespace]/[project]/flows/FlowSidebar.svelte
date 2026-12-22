@@ -84,7 +84,7 @@
     const needle = query.trim().toLowerCase();
     if (needle === "") return projectModel.flows;
     return projectModel.flows.filter((flow) =>
-      [flow.label, flow.full_name ?? "", flow.description ?? ""].some((text) =>
+      [flow.label, flow.full_name, flow.description].some((text) =>
         text.toLowerCase().includes(needle),
       ),
     );
@@ -192,7 +192,7 @@
           </li>
         {/each}
         {#each shown as flow (flow.label)}
-          {@const steps = flow.steps?.length ?? 0}
+          {@const steps = flow.steps.length}
           <li>
             <ListCard
               title={displayName(flow)}
@@ -301,7 +301,7 @@
 <DeleteFlowModal
   open={deleting !== null}
   name={deleting ? displayName(deleting) : ""}
-  steps={deleting?.steps?.length ?? 0}
+  steps={deleting?.steps.length ?? 0}
   ondelete={() => {
     if (deleting) void remove(deleting);
   }}
