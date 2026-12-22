@@ -4,12 +4,7 @@ import * as path from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openProjectFs, type ProjectFs } from "../../../../../vfs/fs";
 import { InMemoryProjectStore } from "../../../../../vfs/vfsStore";
-import {
-  componentDeleteTargets,
-  flowStepDetails,
-  flowStepsUsing,
-  renameViewInFlows,
-} from "./flowRefs";
+import { flowStepDetails, flowStepsUsing, renameViewInFlows } from "./flowRefs";
 
 beforeAll(async () => {
   const wasmPath = path.resolve(
@@ -78,20 +73,6 @@ describe("flowStepsUsing", () => {
       "Home tour: The link",
     ]);
     expect(flowStepDetails([], "it")).toBeUndefined();
-  });
-});
-
-describe("componentDeleteTargets", () => {
-  it("covers the subtree and the connections with an end in it", () => {
-    const keys = ["home/a", "home/a/inner", "home/b", "home/c"];
-    const connections = [
-      { scopePath: "home", label: "ab", from: 1, to: 2 },
-      { scopePath: "home", label: "bc", from: 2, to: 3 },
-    ];
-    expect(componentDeleteTargets("home/a", keys, connections)).toEqual([
-      { kind: "component", name: "home/a" },
-      { kind: "connection", name: "home/ab" },
-    ]);
   });
 });
 

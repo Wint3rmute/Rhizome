@@ -36,8 +36,8 @@ pub use diff::{
 };
 pub use examples::{ExampleFile, ExampleProject, example_projects};
 pub use flow::refs::{
-    FlowStepUse, FlowTarget, flow_steps_using, removed_flow_targets, rename_view_in_flows,
-    rewrite_flow_refs,
+    FlowStepUse, FlowTarget, flow_steps_using, removed_flow_targets, removed_flow_targets_between,
+    rename_view_in_flows, rewrite_flow_refs,
 };
 pub use flow::{FlowParseError, FlowParseErrorKind, format_flow, parse_flow};
 pub use model::{

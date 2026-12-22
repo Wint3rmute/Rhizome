@@ -1053,6 +1053,25 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
     serde_wasm_bindgen::to_value(&outcome).map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// What Flow steps can no longer address once `op` is applied to the model
+/// file `content`: a delete dialog lists the steps naming any of these.
+/// Empty when the op is refused.
+///
+/// # Errors
+///
+/// Returns a `JsError` when the op does not deserialize.
+#[wasm_bindgen]
+pub fn removed_flow_targets(content: &str, op: JsValue) -> Result<JsValue, JsError> {
+    let op: rhizome_core::ModelOp =
+        serde_wasm_bindgen::from_value(op).map_err(|e| JsError::new(&e.to_string()))?;
+    let targets = rhizome_core::mutate_to_hcl(rhizome_core::PROJECT_MARKER, content, &op)
+        .ok()
+        .and_then(|result| result.hcl)
+        .map(|after| rhizome_core::removed_flow_targets_between(content, &after))
+        .unwrap_or_default();
+    serde_wasm_bindgen::to_value(&targets).map_err(|e| JsError::new(&e.to_string()))
+}
+
 /// Carries the effects of a rename or a move to the view and Flow files.
 ///
 /// `files` are `{ filename, content }` objects and `renames` the `renames`
