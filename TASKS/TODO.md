@@ -16,39 +16,6 @@ How to work on this file:
 
 ---
 
-# Task: Flows review, part 2: Rust and TypeScript idioms
-
-From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
-section "Rust and TypeScript idioms"). Behaviour must not change. At least one
-commit per point, each green on its own (`just test`, `just lint`, `just
-build`). Do part 1 first; it moves some of this code.
-
-1. **Generate the WASM types.** The hand-written `FlowDefinition`,
-   `FlowStep` and `FlowHighlight` in `rhizome_wasm_wrapper.ts` declare
-   `full_name?`, `view?` and `steps?` as optional, while Rust always sends `""`
-   and `[]`, hence the `?? ""` / `?? []` checks through the editor. Generate
-   the types from Rust (`tsify` or `ts-rs`) and delete the defensive code the
-   exact types make unnecessary. Report the lines removed.
-2. **`FlowStep.view` says what it means.** An empty `String` is both "no
-   view" and "a view named empty". Make it an `Option<String>` (or keep the
-   string and drop the ambiguity in the TS), with E025 and the player showing
-   the same thing.
-3. **Split `FlowWorkspace.svelte`** (about 1,150 lines: routing, playback,
-   editing, the edit queue, camera timing, threads, doc popups, styles) into a
-   playback controller (`index`, `go`, `resolved`, `framed`) and an edit
-   controller (`commit`, the queue, `patchStep`, ...) as `.svelte.ts` classes,
-   like `ThreadsUi`. The component only lays them out.
-4. **Do not style the canvas through its internals.** The highlight animation
-   CSS in `FlowWorkspace.svelte` targets `DiagramSceneView` markup with
-   attribute selectors (`path[stroke="var(--accent)"]`). Have the scene
-   expose a class (for example `diagram-edge--highlighted`) and style that;
-   the VRT must not change.
-5. **`commit()` returns its result.** It mutates `info.stepAfter` from inside
-   the edit closure to pass a result out. Return `{ flow, stepAfter }` from the
-   edit instead, so replaying the edit is safe.
-
----
-
 # Task: Flows review, part 3: missing tests
 
 From the Flows architecture review (`/mnt/project-files/flows-review/report.md`,
