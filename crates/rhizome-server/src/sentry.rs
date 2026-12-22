@@ -116,21 +116,12 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// Shared HTTP client, so connections and TLS state are reused across envelopes.
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
-/// Makes `ring` the process-wide rustls crypto provider: reqwest's
-/// `rustls-no-provider` feature panics at client construction when none is
-/// installed. Installing fails only when a provider is already set, which is
-/// fine, so that result is ignored.
-fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
-
-/// Builds the HTTP client, first installing the crypto provider.
+/// Builds the HTTP client.
 ///
 /// Certificates come from the platform's trust store, and `build` fails when
 /// that store is empty (a minimal container without CA certificates). That is
 /// returned as an error, unlike `Client::new`, which would panic.
 fn build_client() -> Result<reqwest::Client, reqwest::Error> {
-    install_crypto_provider();
     reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(UPLOAD_TIMEOUT)
@@ -363,11 +354,10 @@ mod tests {
         format!("{{\"dsn\":\"{dsn}\"}}\n{{}}\n{{}}").into_bytes()
     }
 
-    /// reqwest 0.13 panics while building a client when rustls has no crypto
-    /// provider, so this guards the explicit `ring` installation. It also needs
-    /// a system trust store, which every CI runner and the Docker image have.
+    /// Building a client needs a system trust store, which every CI runner and
+    /// the Docker image have.
     #[test]
-    fn http_client_builds_with_the_ring_tls_provider() {
+    fn http_client_builds_with_the_platform_trust_store() {
         assert!(build_client().is_ok());
     }
 
@@ -423,8 +413,6 @@ mod tests {
     }
 
     fn short_client() -> reqwest::Client {
-        // Each test may run alone, so do not rely on another one installing it.
-        install_crypto_provider();
         reqwest::Client::builder()
             .timeout(Duration::from_millis(100))
             .build()
