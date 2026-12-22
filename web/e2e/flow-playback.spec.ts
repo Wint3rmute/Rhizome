@@ -204,3 +204,30 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   // Playback never writes a view.
   expect(views(await storedFiles(page))).toEqual(before);
 });
+
+test("a step description loads nothing from another site", async ({ page }) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E flow remote content",
+  );
+  const flow = `flow {
+  step "pixel" {
+    view        = "mission"
+    description = "Seen? ![tracker](https://tracker.example/pixel.png)"
+  }
+}
+`;
+  await seedFile(page, id, "flows/remote-check.hcl", flow);
+
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("tracker.example")) requests.push(request.url());
+  });
+  await page.goto(`/projects/${id}/flows/remote-check/play`);
+  const panel = page.getByTestId("flow-step-panel");
+  await expect(panel).toContainText("Seen? [image: tracker]");
+  await expect(panel.locator("img")).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(requests).toEqual([]);
+});

@@ -122,3 +122,42 @@ describe("diagnostic messages", () => {
     );
   });
 });
+
+// Flow descriptions, component docs and comments are written by other people:
+// reading one must not make the browser fetch a URL its author picked.
+describe("renderMarkdown and remote images", () => {
+  it("shows a remote image's description instead of loading it", () => {
+    for (const source of [
+      "![tracker](https://tracker.example/pixel.png)",
+      "![tracker](//tracker.example/pixel.png)",
+      "![tracker][ref]\n\n[ref]: https://tracker.example/pixel.png",
+      "[![tracker](https://tracker.example/pixel.png)](https://example.com)",
+    ]) {
+      const html = renderMarkdown(source);
+      expect(html, source).not.toContain("<img");
+      expect(html, source).not.toContain("tracker.example/pixel");
+      // One line cannot define a reference, but must not draw the image either.
+      expect(renderMarkdownInline(source), source).not.toContain("<img");
+      expect(renderMarkdown(source), source).toContain("[image: tracker]");
+    }
+  });
+
+  it("escapes the description", () => {
+    const html = renderMarkdown("![<img src=x>](https://a.example/b.png)");
+    expect(html).not.toContain("<img");
+  });
+
+  it("keeps an image that carries its own bytes", () => {
+    expect(renderMarkdown("![dot](data:image/gif;base64,R0lGOD)")).toContain(
+      '<img src="data:image/gif;base64,R0lGOD"',
+    );
+  });
+
+  it("loads images for text the server's operator wrote", () => {
+    expect(
+      renderMarkdown("![logo](https://example.com/logo.png)", {
+        remoteImages: true,
+      }),
+    ).toContain("<img");
+  });
+});
