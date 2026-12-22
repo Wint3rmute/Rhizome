@@ -412,6 +412,12 @@ function readdressed(loaded: LoadedProject, project: Project): LoadedProject {
  * one at the address by now. */
 const NO_PROJECT_VERSION = "0";
 
+/** The refusal of a project of this tab that someone else's came before. */
+function takenAddress(projectId: string, name = projectId): Error {
+  const { project: slug } = projectParams(projectId);
+  return Object.assign(new DuplicateProjectError(slug, name), { status: 409 });
+}
+
 /** What tells the project a version is of from any other one at the same
  * address; null in folder mode, which knows nothing that does. */
 function identityOf(version: string): string | null {
@@ -1415,11 +1421,7 @@ export class ServerProjectStore implements ProjectStore {
             this.announceTakenIn(projectId);
             if (state === "saved") return value;
             if (state !== "lost") throw error;
-            const name = data.projects[0]?.name ?? projectId;
-            const { project: slug } = projectParams(projectId);
-            throw Object.assign(new DuplicateProjectError(slug, name), {
-              status: 409,
-            });
+            throw takenAddress(projectId, data.projects[0]?.name);
           }
           this.noteEdits(
             projectId,
@@ -1531,6 +1533,7 @@ export class ServerProjectStore implements ProjectStore {
   renameProject(id: string, name: string): Promise<Project> {
     return this.enqueue(async () => {
       const slug = projectSlug(name); // throws InvalidProjectNameError
+      await this.settleBeforeMove(id, slug);
       const unsaved = this.unsaved.get(id);
       const renamed =
         unsaved === undefined
@@ -1540,6 +1543,28 @@ export class ServerProjectStore implements ProjectStore {
       if (unsaved === undefined && this.ownsCreated) this.invalidateList();
       return renamed;
     });
+  }
+
+  /**
+   * Has a project whose first save got no answer known to be on the server or
+   * not, since it is renamed in different places then.
+   */
+  private async settleBeforeMove(id: string, slug: string): Promise<void> {
+    const held = this.loaded.get(id);
+    if (!this.unsaved.has(id) || held === undefined || held.sent.length === 0)
+      return;
+    const state = await this.settleCreation(id, held);
+    if (state === "lost") {
+      this.noteEdits(id, "saved");
+      this.announceTakenIn(id);
+      throw takenAddress(id, held.data.projects[0]?.name);
+    }
+    if (state === "saved") this.noteEdits(id, "saved");
+    // Its address stays, so it does not matter yet.
+    if (state === "unknown" && slug !== projectParams(id).project)
+      throw new Error(
+        `The first save of "${id}" got no answer: rename it once the server can be reached`,
+      );
   }
 
   /** `PATCH`es the project: the server moves its directory to the new slug. */
@@ -1648,7 +1673,13 @@ export class ServerProjectStore implements ProjectStore {
         this.local.get(id) ??
         this.loaded.get(id)?.data.projects[0] ??
         this.list?.get(id);
+      const held = this.loaded.get(id);
       if (!this.unsaved.has(id)) await this.deleteOnServer(id);
+      else if (held !== undefined && held.sent.length > 0) {
+        // Its first save may have landed, or someone else's did.
+        const { exists, rejected } = await this.reconcile(id, held);
+        if (exists && rejected === null) await this.deleteOnServer(id);
+      }
       this.forget(id);
       return known?.name ?? id;
     });

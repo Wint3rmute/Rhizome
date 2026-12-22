@@ -1028,9 +1028,12 @@ describe("ServerProjectStore", () => {
       if (!created) await fs.writeFile("main.hcl", "a");
       const lose = async (how: "request" | "answer") => {
         net.lose = how;
-        await expect(fs.writeFile("notes.md", "mine")).rejects.toThrow(
-          TypeError,
-        );
+        await expect(
+          fs.writeFiles([
+            ...(created ? [{ path: "main.hcl", content: "a" }] : []),
+            { path: "notes.md", content: "mine" },
+          ]),
+        ).rejects.toThrow(TypeError);
         net.lose = null;
         server.locks.clear();
       };
@@ -1122,12 +1125,12 @@ describe("ServerProjectStore", () => {
         const made = await theirs.createProject("Drone");
         const files =
           kind === "the same files"
-            ? [{ path: "notes.md", content: "mine" }]
-            : [];
-        await openProjectFs(theirs, made.id).writeFiles([
-          { path: "main.hcl", content: "bob's" },
-          ...files,
-        ]);
+            ? [
+                { path: "main.hcl", content: "a" },
+                { path: "notes.md", content: "mine" },
+              ]
+            : [{ path: "main.hcl", content: "bob's" }];
+        await openProjectFs(theirs, made.id).writeFiles(files);
         server.locks.clear();
         const before = filesNow();
         await expect(fs.writeFile("c.md", "c")).rejects.toMatchObject({
@@ -1192,6 +1195,75 @@ describe("ServerProjectStore", () => {
       expect(filesNow()).toEqual({ "main.hcl": "mine", "notes.md": "mine" });
       expect(rejected).toEqual([]);
     });
+
+    it.each(["answer", "request"] as const)(
+      "renames its new project wherever its first save got to (lost: the %s)",
+      async (how) => {
+        const { server, store, fs, rejected, lose } = await stranded(true);
+        await lose(how);
+        const rover = await store.renameProject("local/drone", "Rover");
+        expect(rover).toMatchObject({ id: "local/rover", name: "Rover" });
+        await openProjectFs(store, rover.id).writeFile("b.md", "b");
+        expect([...server.projects.keys()]).toEqual(["rover"]);
+        expect(
+          Object.fromEntries(server.projects.get("rover")?.files ?? []),
+        ).toEqual({ "main.hcl": "a", "b.md": "b", "notes.md": "mine" });
+        expect((await store.listProjects()).map((p) => p.name)).toEqual([
+          "Rover",
+        ]);
+        expect(await fs.readdir()).toEqual([]);
+        expect(rejected).toEqual([]);
+      },
+    );
+
+    it("does not rename someone else's project with its own", async () => {
+      const { server, store, fs, theirs, rejected, lose } =
+        await stranded(true);
+      await lose("request");
+      const made = await theirs.createProject("Drone");
+      await openProjectFs(theirs, made.id).writeFiles(entries);
+      server.locks.clear();
+      await expect(
+        store.renameProject("local/drone", "Rover"),
+      ).rejects.toBeInstanceOf(DuplicateProjectError);
+      expect([...server.projects.keys()]).toEqual(["drone"]);
+      expect(rejected).toHaveLength(1);
+      expect(await fs.readFile("main.hcl")).toBe("bob's");
+    });
+
+    it("does not rename while it cannot tell", async () => {
+      const { server, store, fs, lose } = await stranded(true);
+      await lose("answer");
+      server.networkDown = true;
+      await expect(store.renameProject("local/drone", "Rover")).rejects.toThrow(
+        "no answer",
+      );
+      // Only what it is called: the address stays.
+      expect(await store.renameProject("local/drone", "Drone!")).toMatchObject({
+        id: "local/drone",
+      });
+      server.networkDown = false;
+      await fs.writeFile("b.md", "b");
+      expect([...server.projects.keys()]).toEqual(["drone"]);
+    });
+
+    it.each(["mine", "theirs"])(
+      "deletes a project whose first save got no answer when it is there (%s)",
+      async (whose) => {
+        const { server, store, theirs, lose } = await stranded(true);
+        await lose(whose === "mine" ? "answer" : "request");
+        if (whose === "theirs") {
+          const made = await theirs.createProject("Drone");
+          await openProjectFs(theirs, made.id).writeFiles(entries);
+          server.locks.clear();
+        }
+        server.networkDown = true;
+        await expect(store.deleteProject("local/drone")).rejects.toThrow();
+        server.networkDown = false;
+        await store.deleteProject("local/drone");
+        expect(server.projects.has("drone")).toBe(whose === "theirs");
+      },
+    );
 
     describe("giving up on a new project", () => {
       it("leaves someone else's alone", async () => {
