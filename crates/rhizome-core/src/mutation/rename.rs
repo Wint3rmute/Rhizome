@@ -31,7 +31,7 @@ use super::{
     ApplyOutcome, LoggedAction, ModelOp, MutationError, PortJson, Scope, applied, find_definition,
     find_protocol, find_system, idle, resolve_scope, update_target,
 };
-use crate::flow_refs::FlowRefKind;
+use crate::flow_refs::{FlowRefKind, suffix_within};
 use crate::model::{ComponentKind, ComponentParent, Model};
 use crate::parse::{Labeled, RawConnection, RawFile, RawInstance};
 use crate::resolve::{self, PathField, PathTarget, RawOwner};
@@ -725,10 +725,7 @@ pub(super) fn move_effects(
     to: &str,
 ) -> Vec<RenameEffect> {
     let (before, after) = (Snapshot::of(before), Snapshot::of(after));
-    let moved = |path: &str| -> Option<String> {
-        let rest = path.strip_prefix(from)?;
-        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
-    };
+    let moved = |path: &str| suffix_within(path, from).map(|rest| format!("{to}{rest}"));
     let mut effects = BTreeSet::new();
     for key in &before.keys {
         if let Some(next) = moved(key)
