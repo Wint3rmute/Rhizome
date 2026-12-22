@@ -151,21 +151,21 @@ impl FlowTarget {
         let name = name.trim_start_matches('/');
         match (self, kind) {
             (Self::View(label), FlowRefKind::View) => name == label,
-            (Self::Component(key), FlowRefKind::Instance) => within(name, key),
+            (Self::Component(key), FlowRefKind::Instance) => suffix_within(name, key).is_some(),
             (Self::Component(key), FlowRefKind::Connection) => name
                 .rsplit_once('/')
-                .is_some_and(|(scope, _)| within(scope, key)),
+                .is_some_and(|(scope, _)| suffix_within(scope, key).is_some()),
             (Self::Connection(path), FlowRefKind::Connection) => name == path,
             _ => false,
         }
     }
 }
 
-/// Whether `key` is `ancestor` or lies inside it.
-fn within(key: &str, ancestor: &str) -> bool {
-    let ancestor = ancestor.trim_start_matches('/');
-    key.strip_prefix(ancestor)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+/// What follows `ancestor` in `key` when `key` is `ancestor` or lies inside
+/// it: empty, or starting with `/`.
+pub(crate) fn suffix_within<'a>(key: &'a str, ancestor: &str) -> Option<&'a str> {
+    key.strip_prefix(ancestor.trim_start_matches('/'))
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// One Flow step that names something a delete removes.
