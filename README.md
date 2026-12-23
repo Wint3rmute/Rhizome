@@ -1,15 +1,30 @@
 ![Rhizome: the lockup and tagline beside two screenshots of the app](media/renders/video/rhizome-remotion-social.jpg)
 
-# Rhizome: Systems engineering & software architecture modeler
+# Rhizome: Systems architecture modeler
 
-Rhizome strives to be a useful architecture tool for software
-architects. It expresses high-level system concepts as code and validates them with a
-compiler accepting different levels of precision, from a business-level
-description, all the way to a byte-by-byte interface definition.
+Rhizome models the architecture of your system. From a single unified model,
+it derives system views, presenting your system from different engineering
+perspectives. The Rhizome compiler checks your system model on all levels of
+precision, from a business-level description, all the way to a byte-by-byte
+interface definition.
 
-It is a code-first [Model-based Systems Engineering](https://en.wikipedia.org/wiki/Model-based_systems_engineering) tool.
+Rhizome is a code-first
+[Model-based Systems Engineering](https://en.wikipedia.org/wiki/Model-based_systems_engineering)
+tool. Despite being code-driven, it has a friendly and productive user
+interface.
 
-## Core ideas
+## Try it out
+
+```
+docker run -v ./rhizome_data:/data -p 3000:3000 ghcr.io/wint3rmute/rhizome:latest
+```
+
+# Core ideas
+
+Your architecture needs a vefification model. You test your software, harware,
+mechanics, right? Yet, you rely on draw-io diagrams for high-level architecture?
+Rhizome bridges the gap between architactural models and what gets built using
+those models by applying the same verification rigors to the architecture model.
 
 **Code-first modeling:** components, interfaces, and messages live in plain HCL
 (same syntax as Terraform). All `.hcl` files in a directory are merged into one
