@@ -6,6 +6,7 @@
 
 ### Fix
 
+- **web**: render Markdown in comments quoted in activity and notifications
 - **server**: delete a project's activity history when it is purged
 
 ## 0.23.0 (2026-12-23)
