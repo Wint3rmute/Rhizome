@@ -5,10 +5,19 @@ import {
   waitForStored,
 } from "./helpers";
 import { expect, test } from "./fixtures";
+import type { Locator } from "@playwright/test";
 
 // A project's history in database mode (proposal 0007, task 0007.6): every
 // save is a revision; any page opens read-only at a past revision or
 // baseline, a revision can be restored, and Code compares with a baseline.
+
+/** Opens the editing session holding `row`, unless it is open already. */
+async function openSession(row: Locator): Promise<void> {
+  const details = row.locator("xpath=ancestor::details");
+  if ((await details.getAttribute("open")) === null) {
+    await details.locator("summary").click();
+  }
+}
 
 const ONE = `system "one" {
 }
@@ -32,12 +41,14 @@ test("browses, baselines, compares and restores a project's history", async ({
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
   const rows = page.getByTestId("revision-row");
   await expect(rows.first()).toContainText("latest");
+  // Revisions and files show once their editing session is opened.
+  await expect(rows.first()).toBeHidden();
+  await openSession(rows.first());
 
   // The latest save swapped system "one" for "two": the server worked out
   // what changed in model terms, and it sits next to the files.
   const model = rows.first().getByTestId("model-diff");
   await expect(model).toContainText("Model: 1 added, 1 removed");
-  await model.locator("summary").click();
   await expect(model).toContainText("added system two");
   await expect(model).toContainText("removed system one");
 
@@ -45,6 +56,7 @@ test("browses, baselines, compares and restores a project's history", async ({
   const second = rows.nth(1);
   const number = /#(\d+)/.exec((await second.textContent()) ?? "")?.[1] ?? "";
   expect(number).not.toBe("");
+  await openSession(second);
   await second
     .getByRole("button", { name: `More for revision ${number}` })
     .click();
@@ -124,6 +136,7 @@ test("the creator of a new project baselines it without reloading", async ({
   await createFromExample(page, /Quadcopter/i, "Quad");
   await page.getByRole("link", { name: "Overview" }).first().click();
   await page.getByRole("link", { name: "History" }).click();
+  await openSession(page.getByTestId("revision-row").first());
   await expect(page.getByTestId("revision-row").first()).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Baseline the latest" }),

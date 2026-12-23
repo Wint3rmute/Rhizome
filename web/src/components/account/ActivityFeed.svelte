@@ -5,11 +5,15 @@
     actorName,
     describeEvent,
     describeSession,
-    sessionChangeCounts,
+    eventIcon,
+    eventRevision,
     sessionHighlights,
+    sessionIcon,
     sessionRevisions,
     when,
   } from "../../account/activityText";
+  import HistoryItem from "../history/HistoryItem.svelte";
+  import ChangeList from "../history/ChangeList.svelte";
 
   // A project's activity feed on its Overview (database mode): who changed
   // the project, newest first. Consecutive saves by one person under one
@@ -95,6 +99,9 @@
     }
   }
 
+  /** The accordion's name: opening one entry closes the others. */
+  const accordion = $props.id();
+
   /** A stable key for an entry. */
   function keyOf(entry: ActivityEntry): string {
     return entry.type === "edits"
@@ -121,76 +128,90 @@
     {/if}
     <ul class="divide-y divide-line" data-testid="activity-entries">
       {#each entries as entry (keyOf(entry))}
-        <li class="px-4 py-3" data-testid="activity-entry">
-          {#if entry.type === "edits"}
-            <p class="text-sm text-base-content">
-              <span class="font-semibold">
-                {actorName(
-                  entry.actor,
-                  entry.via,
-                  entry.agent ? entry.client : null,
-                )}
-              </span>
-              {describeSession(entry)}
-              {#if entry.agent}
-                <span class="badge badge-sm badge-outline ms-1">agent</span>
-              {/if}
-            </p>
-            {#if sessionChangeCounts(entry) !== ""}
-              {@const listed = sessionHighlights(entry)}
-              <ul
-                class="mt-1 space-y-0.5 text-sm text-base-content/80"
-                data-testid="activity-changes"
-              >
-                {#each listed.lines as line, index (index)}
-                  <li class="font-mono text-xs break-all">{line}</li>
-                {/each}
-                {#if listed.more > 0}
-                  <li class="text-xs text-muted">and {listed.more} more</li>
+        {@const actor = actorName(
+          entry.actor,
+          entry.via,
+          entry.agent ? entry.client : null,
+        )}
+        {#if entry.type === "edits"}
+          {@const listed = sessionHighlights(entry)}
+          {@const revisions = sessionRevisions(entry)}
+          <HistoryItem
+            icon={sessionIcon({
+              created: entry.created,
+              counts: entry.changes,
+            })}
+            {accordion}
+            testid="activity-entry"
+          >
+            {#snippet summary()}
+              <span class="block text-sm text-base-content">
+                <span class="font-semibold">{actor}</span>
+                {describeSession(entry)}
+                {#if entry.agent}
+                  <span class="badge badge-sm badge-outline ms-1">agent</span>
                 {/if}
-              </ul>
-            {/if}
-            {#if entry.labels.length > 0}
-              <p
-                class="mt-1 text-sm text-base-content/80"
-                data-testid="activity-labels"
-              >
-                {entry.labels.join(" · ")}
-              </p>
-            {/if}
-            <p class="mt-1 text-xs text-muted tabular-nums">
-              {when(entry.from, entry.to)}
-              {#if sessionRevisions(entry) !== ""}
-                · {sessionRevisions(entry)}
-              {/if}
-            </p>
-          {:else}
-            <p class="text-sm text-base-content">
-              <span class="font-semibold">
-                {actorName(
-                  entry.actor,
-                  entry.via,
-                  entry.agent ? entry.client : null,
-                )}
               </span>
-              {describeEvent(entry)}
-            </p>
-            <p
-              class="mt-1 flex items-center gap-2 text-xs text-muted tabular-nums"
-            >
-              {when(entry.at)}
-              {#if canDelete}
-                <button
-                  class="link link-hover"
-                  data-testid="activity-delete"
-                  onclick={() => void remove(entry.id)}
-                >
-                  {confirming === entry.id ? "Confirm delete" : "Delete"}
-                </button>
+              <span class="mt-1 block text-xs text-muted tabular-nums">
+                {when(entry.from, entry.to)}
+              </span>
+            {/snippet}
+            {#snippet details()}
+              {#if listed.lines.length > 0}
+                <ChangeList
+                  lines={listed.lines}
+                  more={listed.more}
+                  testid="activity-changes"
+                />
               {/if}
-            </p>
-          {/if}
-        </li>
+              {#if entry.labels.length > 0}
+                <p
+                  class="text-sm text-base-content/80"
+                  data-testid="activity-labels"
+                >
+                  {entry.labels.join(" · ")}
+                </p>
+              {/if}
+              {#if revisions !== ""}
+                <p class="text-xs text-muted tabular-nums">
+                  Saved as {revisions}
+                </p>
+              {/if}
+            {/snippet}
+          </HistoryItem>
+        {:else}
+          {@const revision = eventRevision(entry)}
+          {#snippet eventSummary()}
+            <span class="block text-sm text-base-content">
+              <span class="font-semibold">{actor}</span>
+              {describeEvent(entry)}
+            </span>
+            <span class="mt-1 block text-xs text-muted tabular-nums">
+              {when(entry.at)}
+            </span>
+          {/snippet}
+          {#snippet eventDetails()}
+            {#if revision !== null}
+              <p class="text-xs text-muted tabular-nums">Revision {revision}</p>
+            {/if}
+            {#if canDelete}
+              <button
+                class="btn btn-ghost btn-xs text-error-ink"
+                data-testid="activity-delete"
+                onclick={() => void remove(entry.id)}
+              >
+                {confirming === entry.id ? "Confirm delete" : "Delete entry"}
+              </button>
+            {/if}
+          {/snippet}
+          <HistoryItem
+            icon={eventIcon(entry.kind)}
+            {accordion}
+            testid="activity-entry"
+            summary={eventSummary}
+            details={canDelete || revision !== null ? eventDetails : undefined}
+          />
+        {/if}
       {/each}
     </ul>
     {#if next !== null}

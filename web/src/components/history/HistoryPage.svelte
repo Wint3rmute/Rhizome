@@ -7,7 +7,14 @@
   import { builtin } from "../../iconHelper";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
-  import { actorName, when } from "../../account/activityText";
+  import {
+    actorName,
+    describeSession,
+    sessionIcon,
+    when,
+  } from "../../account/activityText";
+  import HistoryItem from "./HistoryItem.svelte";
+  import ChangeList from "./ChangeList.svelte";
   import {
     type Baseline,
     compareQuery,
@@ -16,6 +23,7 @@
     pinQuery,
     type Pin,
     type Revision,
+    type RevisionGroup,
     revisionFiles,
     revisionLabel,
   } from "../../history/history";
@@ -207,6 +215,19 @@
     return baselines.filter((baseline) => baseline.revision === number);
   }
 
+  /** The accordion's name: opening one editing session closes the others. */
+  const accordion = $props.id();
+
+  /** An editing session's revisions, summed up for its collapsed row. */
+  function sessionOf(group: RevisionGroup) {
+    const counts = countChanges({
+      comparable: true,
+      changes: group.revisions.flatMap((r) => r.modelDiff.changes),
+    });
+    const created = group.revisions.some((r) => r.number === 1);
+    return { created, changes: counts, saves: group.revisions.length };
+  }
+
   /** "main.hcl changed, views/a.hcl added". */
   function filesText(revision: Revision): string {
     const files = revisionFiles(revision);
@@ -310,13 +331,10 @@
               class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"
               data-testid="baseline-row"
             >
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <p class="flex items-center gap-2">
                   <Icon icon={baselineIcon} class="h-4 w-4 text-accent" />
                   <span class="font-semibold">{baseline.name}</span>
-                  <span class="text-sm text-base-content/60 tabular-nums">
-                    revision {baseline.revision}
-                  </span>
                 </p>
                 {#if baseline.description !== ""}
                   <p class="text-sm text-base-content/80">
@@ -357,174 +375,203 @@
     </section>
 
     <section class="space-y-3" aria-labelledby="revisions-title">
-      <h2 id="revisions-title" class="text-lg font-semibold">Revisions</h2>
+      <h2 id="revisions-title" class="text-lg font-semibold">Changes</h2>
       {#if revisions.length === 0}
         <p class="text-sm text-base-content/60">Nothing has been saved yet.</p>
       {:else}
-        <ol class="space-y-4" data-testid="revision-groups">
+        <ol
+          class="divide-y divide-line border border-line"
+          data-testid="revision-groups"
+        >
           {#each groups as group (group.key)}
             {@const newest = group.revisions[0]}
             {@const oldest = group.revisions.at(-1)}
-            <li data-testid="revision-group">
-              {#if newest !== undefined && oldest !== undefined}
-                <p class="text-sm">
-                  <span class="font-semibold">
-                    {actorName(
-                      newest.author,
-                      newest.via,
-                      newest.agent ? newest.client : null,
-                    )}
-                  </span>
-                  {#if newest.agent}
-                    <span class="badge badge-sm badge-outline ms-1">
-                      agent
+            {#if newest !== undefined && oldest !== undefined}
+              {@const session = sessionOf(group)}
+              <HistoryItem
+                icon={sessionIcon({
+                  created: session.created,
+                  counts: session.changes,
+                })}
+                {accordion}
+                testid="revision-group"
+              >
+                {#snippet summary()}
+                  <span class="block text-sm text-base-content">
+                    <span class="font-semibold">
+                      {actorName(
+                        newest.author,
+                        newest.via,
+                        newest.agent ? newest.client : null,
+                      )}
                     </span>
-                  {/if}
-                  <span class="text-base-content/60 tabular-nums">
-                    · {when(oldest.createdAt, newest.createdAt)}
+                    {describeSession(session)}
+                    {#if newest.agent}
+                      <span class="badge badge-sm badge-outline ms-1">
+                        agent
+                      </span>
+                    {/if}
+                    {#if newest.number === head}
+                      <span class="badge badge-sm badge-ghost ms-1">
+                        latest
+                      </span>
+                    {/if}
+                    {#each group.revisions.flatMap( (r) => markersOf(r.number) ) as marker (marker.slug)}
+                      <span
+                        class="badge badge-sm badge-accent badge-soft ms-1"
+                        data-testid="session-marker"
+                      >
+                        <Icon icon={baselineIcon} class="h-3 w-3" />
+                        {marker.name}
+                      </span>
+                    {/each}
                   </span>
-                </p>
-              {/if}
-              <ul class="mt-1 divide-y divide-line border-y border-line">
-                {#each group.revisions as revision (revision.number)}
-                  <li
-                    class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
-                    data-testid="revision-row"
-                  >
-                    <span
-                      class="w-12 shrink-0 font-mono text-sm text-base-content/60 tabular-nums"
-                    >
-                      #{revision.number}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <p class="flex flex-wrap items-center gap-2 text-sm">
-                        <span>{revisionLabel(revision)}</span>
-                        {#if revision.number === head}
-                          <span class="badge badge-sm badge-ghost">
-                            latest
-                          </span>
-                        {/if}
-                        {#each markersOf(revision.number) as marker (marker.slug)}
-                          <span
-                            class="badge badge-sm badge-accent badge-soft"
-                            data-testid="baseline-marker"
-                          >
-                            <Icon icon={baselineIcon} class="h-3 w-3" />
-                            {marker.name}
-                          </span>
-                        {/each}
-                      </p>
-                      {#if filesText(revision) !== ""}
-                        <p class="truncate text-xs text-base-content/60">
-                          {filesText(revision)}
-                        </p>
-                      {/if}
-                      {#if totalChanges(countChanges(revision.modelDiff)) > 0}
-                        <details
-                          class="collapse collapse-arrow min-h-0 text-xs"
-                          data-testid="model-diff"
+                  <span class="mt-1 block text-xs text-muted tabular-nums">
+                    {when(oldest.createdAt, newest.createdAt)}
+                  </span>
+                {/snippet}
+                {#snippet details()}
+                  <ul class="divide-y divide-line border-t border-line">
+                    {#each group.revisions as revision (revision.number)}
+                      <li
+                        class="flex flex-wrap items-start gap-x-3 gap-y-1 py-2"
+                        data-testid="revision-row"
+                      >
+                        <span
+                          class="w-12 shrink-0 font-mono text-sm text-base-content/60 tabular-nums"
                         >
-                          <summary
-                            class="collapse-title min-h-0 px-0 py-1 text-base-content/70"
-                          >
-                            Model: {summarizeDiff(revision.modelDiff)}
-                          </summary>
-                          <ul class="collapse-content px-0 pb-1 space-y-0.5">
-                            {#each revision.modelDiff.changes as change (`${change.entity}:${change.change}:${change.path}`)}
-                              <li class="font-mono break-all">
-                                {describeChange(change)}
-                              </li>
+                          #{revision.number}
+                        </span>
+                        <div class="min-w-0 flex-1">
+                          <p class="flex flex-wrap items-center gap-2 text-sm">
+                            <span>{revisionLabel(revision)}</span>
+                            {#if revision.number === head}
+                              <span class="badge badge-sm badge-ghost">
+                                latest
+                              </span>
+                            {/if}
+                            {#each markersOf(revision.number) as marker (marker.slug)}
+                              <span
+                                class="badge badge-sm badge-accent badge-soft"
+                                data-testid="baseline-marker"
+                              >
+                                <Icon icon={baselineIcon} class="h-3 w-3" />
+                                {marker.name}
+                              </span>
                             {/each}
-                          </ul>
-                        </details>
-                      {:else if !revision.modelDiff.comparable}
-                        <p
-                          class="text-xs text-base-content/60"
-                          data-testid="model-diff-incomparable"
-                        >
-                          {summarizeDiff(revision.modelDiff)}
-                        </p>
-                      {/if}
-                    </div>
-                    <div class="flex items-center gap-1">
-                      {#if revision.number !== head}
-                        <a
-                          class="btn btn-ghost btn-xs"
-                          href={viewHref({
-                            kind: "revision",
-                            revision: revision.number,
-                          })}
-                        >
-                          View
-                        </a>
-                      {/if}
-                      {#if hasMenu(revision.number)}
-                        <div class="dropdown dropdown-end">
-                          <div
-                            tabindex="0"
-                            role="button"
-                            class="btn btn-ghost btn-xs btn-square"
-                            aria-label={`More for revision ${String(revision.number)}`}
-                          >
-                            <Icon icon={moreIcon} class="h-4 w-4" />
-                          </div>
-                          <ul
-                            tabindex="-1"
-                            class="dropdown-content menu menu-sm bg-base-100 rounded-box z-10 w-60 p-1 shadow"
-                            data-testid="revision-menu"
-                          >
-                            {#if revision.number !== head}
-                              <li>
-                                <a
-                                  href={compareHref({
-                                    kind: "revision",
-                                    revision: revision.number,
-                                  })}
-                                >
-                                  Compare with latest
-                                </a>
-                              </li>
-                            {/if}
-                            {#each baselines as baseline (baseline.slug)}
-                              <li>
-                                <a
-                                  href={compareHref(
-                                    { kind: "baseline", slug: baseline.slug },
-                                    shownPin(revision.number),
-                                  )}
-                                >
-                                  Compare with {baseline.name}
-                                </a>
-                              </li>
-                            {/each}
-                            {#if edits && revision.number !== head}
-                              <li>
-                                <button
-                                  disabled={busy}
-                                  onclick={() => void restore(revision)}
-                                >
-                                  Restore this revision
-                                </button>
-                              </li>
-                            {/if}
-                            {#if edits}
-                              <li>
-                                <button
-                                  onclick={() =>
-                                    openBaselineForm(revision.number)}
-                                >
-                                  Create a baseline here
-                                </button>
-                              </li>
-                            {/if}
-                          </ul>
+                          </p>
+                          {#if filesText(revision) !== ""}
+                            <p class="truncate text-xs text-base-content/60">
+                              {filesText(revision)}
+                            </p>
+                          {/if}
+                          {#if totalChanges(countChanges(revision.modelDiff)) > 0}
+                            <div
+                              class="mt-1 space-y-1"
+                              data-testid="model-diff"
+                            >
+                              <p class="text-xs text-muted">
+                                Model: {summarizeDiff(revision.modelDiff)}
+                              </p>
+                              <ChangeList
+                                lines={revision.modelDiff.changes.map(
+                                  describeChange,
+                                )}
+                              />
+                            </div>
+                          {:else if !revision.modelDiff.comparable}
+                            <p
+                              class="text-xs text-base-content/60"
+                              data-testid="model-diff-incomparable"
+                            >
+                              {summarizeDiff(revision.modelDiff)}
+                            </p>
+                          {/if}
                         </div>
-                      {/if}
-                    </div>
-                  </li>
-                {/each}
-              </ul>
-            </li>
+                        <div class="flex items-center gap-1">
+                          {#if revision.number !== head}
+                            <a
+                              class="btn btn-ghost btn-xs"
+                              href={viewHref({
+                                kind: "revision",
+                                revision: revision.number,
+                              })}
+                            >
+                              View
+                            </a>
+                          {/if}
+                          {#if hasMenu(revision.number)}
+                            <div class="dropdown dropdown-end">
+                              <div
+                                tabindex="0"
+                                role="button"
+                                class="btn btn-ghost btn-xs btn-square"
+                                aria-label={`More for revision ${String(revision.number)}`}
+                              >
+                                <Icon icon={moreIcon} class="h-4 w-4" />
+                              </div>
+                              <ul
+                                tabindex="-1"
+                                class="dropdown-content menu menu-sm bg-base-100 rounded-box z-10 w-60 p-1 shadow"
+                                data-testid="revision-menu"
+                              >
+                                {#if revision.number !== head}
+                                  <li>
+                                    <a
+                                      href={compareHref({
+                                        kind: "revision",
+                                        revision: revision.number,
+                                      })}
+                                    >
+                                      Compare with latest
+                                    </a>
+                                  </li>
+                                {/if}
+                                {#each baselines as baseline (baseline.slug)}
+                                  <li>
+                                    <a
+                                      href={compareHref(
+                                        {
+                                          kind: "baseline",
+                                          slug: baseline.slug,
+                                        },
+                                        shownPin(revision.number),
+                                      )}
+                                    >
+                                      Compare with {baseline.name}
+                                    </a>
+                                  </li>
+                                {/each}
+                                {#if edits && revision.number !== head}
+                                  <li>
+                                    <button
+                                      disabled={busy}
+                                      onclick={() => void restore(revision)}
+                                    >
+                                      Restore this revision
+                                    </button>
+                                  </li>
+                                {/if}
+                                {#if edits}
+                                  <li>
+                                    <button
+                                      onclick={() =>
+                                        openBaselineForm(revision.number)}
+                                    >
+                                      Create a baseline here
+                                    </button>
+                                  </li>
+                                {/if}
+                              </ul>
+                            </div>
+                          {/if}
+                        </div>
+                      </li>
+                    {/each}
+                  </ul>
+                {/snippet}
+              </HistoryItem>
+            {/if}
           {/each}
         </ol>
         {#if next !== null}

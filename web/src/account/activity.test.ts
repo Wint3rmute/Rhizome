@@ -7,9 +7,13 @@ import {
   sessionChangeCounts,
   sessionHighlights,
   eventSentence,
+  eventIcon,
+  groupLines,
+  sessionIcon,
   sessionRevisions,
 } from "./activityText";
 import { AccountRequestError } from "./account";
+import { builtin } from "../iconHelper";
 
 const ada = { handle: "ada", displayName: "Ada" };
 
@@ -160,8 +164,9 @@ describe("activity in words", () => {
         }),
       ),
     ).toBe("changed @bob's role from Editor to Viewer");
+    // Revision numbers belong to the details, not the sentence.
     expect(describeEvent({ ...event("project.saved"), revision: 4 })).toBe(
-      "saved revision 4",
+      "saved the project",
     );
   });
 
@@ -192,7 +197,7 @@ describe("activity in words", () => {
     expect(describeEvent(event("something.new"))).toBe("something.new");
     expect(
       describeEvent(event("baseline.created", { name: "PDR", revision: 12 })),
-    ).toBe('created the baseline "PDR" at revision 12');
+    ).toBe('created the baseline "PDR"');
     expect(describeEvent(event("baseline.deleted", { name: "PDR" }))).toBe(
       'deleted the baseline "PDR"',
     );
@@ -295,5 +300,82 @@ describe("describeEvent for deleted entries", () => {
     expect(
       describeEvent(event("admin.event_deleted", { kind: "thread.created" })),
     ).toBe("deleted an activity entry (thread.created)");
+  });
+});
+
+describe("activity icons", () => {
+  it("has a drawing for every icon it names", () => {
+    for (const kind of [
+      "project.created",
+      "project.saved",
+      "project.renamed",
+      "project.moved",
+      "project.visibility_changed",
+      "project.deleted",
+      "project.restored",
+      "project.purged",
+      "baseline.created",
+      "baseline.deleted",
+      "embed_link.created",
+      "embed_link.revoked",
+      "thread.created",
+      "thread.moved",
+      "thread.resolved",
+      "thread.reopened",
+      "comment.created",
+      "comment.edited",
+      "comment.deleted",
+      "admin.event_deleted",
+      "member.role_changed",
+      "member.removed",
+      "group.created",
+      "group.updated",
+      "group.handle_changed",
+      "group.member_role_changed",
+      "group.member_removed",
+      "user.created",
+      "user.renamed",
+      "user.handle_changed",
+      "user.deactivated",
+      "user.reactivated",
+      "auth.login",
+      "auth.login_failed",
+      "auth.logout",
+      "auth.link_created",
+      "token.created",
+      "token.revoked",
+      "settings.changed",
+    ]) {
+      expect(() => builtin(eventIcon(kind))).not.toThrow();
+    }
+  });
+
+  it("tells events apart at a glance", () => {
+    expect(eventIcon("project.created")).toBe("folder-plus");
+    expect(eventIcon("project.deleted")).toBe("trash");
+    expect(eventIcon("baseline.created")).toBe("flag");
+    expect(eventIcon("comment.created")).toBe("message-square");
+    expect(eventIcon("member.removed")).toBe("user-minus");
+    expect(eventIcon("auth.login_failed")).toBe("shield-exclamation-point");
+    expect(eventIcon("token.created")).toBe("key-round");
+    expect(eventIcon("something.new")).toBe("activity");
+  });
+
+  it("picks a session's icon from what it changed", () => {
+    const none = { added: 0, removed: 0, changed: 0, renamed: 0 };
+    const icon = (counts: Partial<typeof none>) =>
+      sessionIcon({ created: false, counts: { ...none, ...counts } });
+    expect(sessionIcon({ created: true, counts: none })).toBe("folder-plus");
+    expect(icon({ added: 2 })).toBe("plus");
+    expect(icon({ removed: 1 })).toBe("minus");
+    expect(icon({ added: 1, changed: 1 })).toBe("pencil");
+    expect(icon({})).toBe("save");
+  });
+
+  it("counts repeated changes once", () => {
+    expect(groupLines(["a", "b", "a", "a"])).toEqual([
+      { text: "a", count: 3 },
+      { text: "b", count: 1 },
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import {
   describeChange,
   describeCounts,
   totalChanges,
+  type ChangeCounts,
 } from "../history/modelDiff";
 
 /** Who acted, by name: the account, or what acted for nobody in particular. */
@@ -66,9 +67,7 @@ export function describeEvent(event: AuditEvent): string {
     case "project.created":
       return "created the project";
     case "project.saved":
-      return event.revision === null
-        ? "saved the project"
-        : `saved revision ${String(event.revision)}`;
+      return "saved the project";
     case "project.renamed":
       return `renamed the project from ${from} to ${to}`;
     case "project.moved":
@@ -82,7 +81,7 @@ export function describeEvent(event: AuditEvent): string {
     case "project.purged":
       return "deleted the project for good";
     case "baseline.created":
-      return `created the baseline "${text(p, "name")}" at revision ${String(p.revision)}`;
+      return `created the baseline "${text(p, "name")}"`;
     case "baseline.deleted":
       return `deleted the baseline "${text(p, "name")}"`;
     case "embed_link.created":
@@ -166,6 +165,81 @@ export function eventSentence(event: AuditEvent): string {
   return `${actorName(event.actor, event.via, client)} ${describeEvent(event)}`;
 }
 
+/** The revision an event made or names, or null. */
+export function eventRevision(event: AuditEvent): number | null {
+  if (event.revision !== null) return event.revision;
+  const revision = event.payload.revision;
+  return typeof revision === "number" ? revision : null;
+}
+
+/** The Lucide icon of each kind of event: a visual cue next to its sentence. */
+const EVENT_ICONS: Record<string, string> = {
+  "project.created": "folder-plus",
+  "project.saved": "save",
+  "project.renamed": "pencil-line",
+  "project.moved": "folder-input",
+  "project.visibility_changed": "eye",
+  "project.deleted": "trash",
+  "project.restored": "rotate-ccw",
+  "project.purged": "trash",
+  "baseline.created": "flag",
+  "baseline.deleted": "flag-off",
+  "embed_link.created": "link",
+  "embed_link.revoked": "unlink",
+  "thread.created": "message-square-plus",
+  "thread.moved": "move",
+  "thread.resolved": "message-square-check",
+  "thread.reopened": "message-square-dot",
+  "comment.created": "message-square",
+  "comment.edited": "message-square-text",
+  "comment.deleted": "message-square-x",
+  "admin.event_deleted": "eraser",
+  "member.role_changed": "user-cog",
+  "member.removed": "user-minus",
+  "group.created": "users",
+  "group.updated": "users",
+  "group.handle_changed": "users",
+  "group.member_role_changed": "user-plus",
+  "group.member_removed": "user-minus",
+  "user.created": "user-plus",
+  "user.renamed": "user-pen",
+  "user.handle_changed": "user-pen",
+  "user.deactivated": "user-x",
+  "user.reactivated": "user-check",
+  "auth.login": "log-in",
+  "auth.login_failed": "shield-exclamation-point",
+  "auth.logout": "log-out",
+  "auth.link_created": "link",
+  "token.created": "key-round",
+  "token.revoked": "key-round",
+  "settings.changed": "settings",
+};
+
+/** The icon for an event of `kind`. */
+export function eventIcon(kind: string): string {
+  return EVENT_ICONS[kind] ?? "activity";
+}
+
+/** The icon for an editing session, from what it changed in the model. */
+export function sessionIcon(session: {
+  created: boolean;
+  counts: ChangeCounts;
+}): string {
+  if (session.created) return "folder-plus";
+  const total = totalChanges(session.counts);
+  if (total === 0) return "save";
+  if (total === session.counts.added) return "plus";
+  if (total === session.counts.removed) return "minus";
+  return "pencil";
+}
+
+/** Equal lines once, in order of first appearance, with how often each came. */
+export function groupLines(lines: string[]): { text: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const line of lines) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return [...counts].map(([text, count]) => ({ text, count }));
+}
+
 /** "1 save", "3 saves". */
 function saves(count: number): string {
   return count === 1 ? "1 save" : `${String(count)} saves`;
@@ -176,7 +250,9 @@ function saves(count: number): string {
  * is the model changes the server worked out from the saves; a session that
  * changed no model (only views or docs) counts its saves.
  */
-export function describeSession(session: EditSession): string {
+export function describeSession(
+  session: Pick<EditSession, "created" | "changes" | "saves">,
+): string {
   const what = session.created ? "created the project" : "edited the project";
   const changes = totalChanges(session.changes);
   return `${what}: ${changes > 0 ? changeCount(changes) : saves(session.saves)}`;
