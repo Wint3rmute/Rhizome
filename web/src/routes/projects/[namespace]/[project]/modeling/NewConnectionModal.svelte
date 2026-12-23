@@ -428,16 +428,18 @@
       </svg>
 
       {#if isDelegation && outerEnd !== undefined && innerEnd !== undefined}
-        {@const outerPortName =
+        {const outerPortName = $derived(
           outerEnd.existingPort ??
-          (delegationSide === "from"
-            ? (draft?.from.name.trim() ?? "")
-            : (draft?.to.name.trim() ?? ""))}
-        {@const innerPortName =
+            (delegationSide === "from"
+              ? (draft?.from.name.trim() ?? "")
+              : (draft?.to.name.trim() ?? "")),
+        )}
+        {const innerPortName = $derived(
           innerEnd.existingPort ??
-          (delegationSide === "from"
-            ? (draft?.to.name.trim() ?? "")
-            : (draft?.from.name.trim() ?? ""))}
+            (delegationSide === "from"
+              ? (draft?.to.name.trim() ?? "")
+              : (draft?.from.name.trim() ?? "")),
+        )}
         <div
           class="alert alert-info py-2 text-xs"
           data-testid="new-connection-delegation"

@@ -97,7 +97,7 @@
         <h2 class="text-lg font-semibold">{group.view}</h2>
         <ul class="divide-y divide-line border-y border-line">
           {#each group.threads as thread (thread.id)}
-            {@const comments = liveComments(thread)}
+            {const comments = $derived(liveComments(thread))}
             <li>
               <a
                 class="flex flex-col gap-0.5 py-3 hover:bg-base-200"

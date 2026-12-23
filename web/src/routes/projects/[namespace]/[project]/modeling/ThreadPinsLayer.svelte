@@ -210,11 +210,11 @@
       onCommentMenu(event, hitAt({ x, y }));
     }
     svg.addEventListener("contextmenu", menu);
-    return { destroy: () => svg.removeEventListener("contextmenu", menu) };
+    return () => svg.removeEventListener("contextmenu", menu);
   }
 </script>
 
-{#if onCommentMenu}<g use:listen></g>{/if}
+{#if onCommentMenu}<g {@attach listen}></g>{/if}
 <!-- The view tween and toolbar fade control separate opacity values. -->
 <g {opacity} pointer-events={!visible || opacity < 1 ? "none" : "auto"}>
   {#if visible}
@@ -224,8 +224,8 @@
       }}
     >
       {#each pins as { thread, point, count } (thread.id)}
-        {@const resolved = thread.resolvedAt !== null}
-        {@const resolvedPin = resolved && renderResolved}
+        {const resolved = $derived(thread.resolvedAt !== null)}
+        {const resolvedPin = $derived(resolved && renderResolved)}
         <g
           opacity={resolvedPin ? resolvedFade.current : 1}
           pointer-events={resolvedPin && !showResolved ? "none" : undefined}

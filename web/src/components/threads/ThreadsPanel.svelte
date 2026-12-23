@@ -121,7 +121,7 @@
     {:else}
       <ul class="flex flex-col divide-y divide-line">
         {#each listed as thread (thread.id)}
-          {@const comments = liveComments(thread)}
+          {const comments = $derived(liveComments(thread))}
           <li>
             <button
               class="flex w-full flex-col items-start gap-0.5 py-2 text-left hover:bg-base-200"

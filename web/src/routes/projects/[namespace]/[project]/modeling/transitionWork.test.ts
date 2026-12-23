@@ -28,7 +28,10 @@ import type {
   DiagramStaticPort,
 } from "./types";
 
-const BUDGET = 213_669;
+// The server renderer runs a template's `{const x = $derived(…)}` as a function
+// call, which counts here. In a browser it compiles to the same code as the
+// `{@const x = …}` it replaced, so such a tag costs nothing there.
+const BUDGET = 236_474;
 const TOLERANCE = 0.02;
 const FRAME_MS = 16;
 const DURATION_MS = 400;

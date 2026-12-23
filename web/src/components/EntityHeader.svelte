@@ -64,8 +64,10 @@
           if (e.key === "Escape") oncancel(e.currentTarget);
         }}
         {disabled}
-        class="input input-sm entity-header-name min-w-0 flex-1"
-        class:input-error={error !== null}
+        class={[
+          "input input-sm entity-header-name min-w-0 flex-1",
+          error !== null && "input-error",
+        ]}
         aria-label={label}
         {title}
         aria-invalid={error !== null}

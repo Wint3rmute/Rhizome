@@ -5,7 +5,7 @@
 </script>
 
 {#if tags.length}
-  <div class="flex flex-wrap gap-1" class:mb-2={!inline}>
+  <div class={["flex flex-wrap gap-1", !inline && "mb-2"]}>
     {#each tags as tag, i (i)}
       <Tag>{tag}</Tag>
     {/each}

@@ -89,7 +89,7 @@
 </script>
 
 {#snippet node(entry: TreeNode, depth: number)}
-  {@const collapsed = collapsedIds.has(entry.id)}
+  {const collapsed = $derived(collapsedIds.has(entry.id))}
   <li>
     <div
       class="flex items-center gap-1 pr-1 group/row {selectedId === entry.id

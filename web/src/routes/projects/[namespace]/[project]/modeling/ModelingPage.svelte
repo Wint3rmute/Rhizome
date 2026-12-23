@@ -5294,8 +5294,7 @@
         viewBox="{editor_state.view.x} {editor_state.view.y} {canvas_width /
           editor_state.view.zoom} {canvas_height / editor_state.view.zoom}"
         tabindex="0"
-        class="diagram-surface"
-        class:diagram-cinematic={cinematic.enabled}
+        class={["diagram-surface", cinematic.enabled && "diagram-cinematic"]}
         onpointermove={onSvgMouseMove}
         onpointerup={onSvgMouseUp}
         onpointerleave={onSvgMouseLeave}

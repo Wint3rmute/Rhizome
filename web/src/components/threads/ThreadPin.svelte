@@ -293,15 +293,13 @@
     button.addEventListener("pointerup", finish);
     button.addEventListener("lostpointercapture", cancel);
     button.addEventListener("pointercancel", cancel);
-    return {
-      destroy() {
-        cancel();
-        button.removeEventListener("pointerdown", start);
-        button.removeEventListener("pointermove", move);
-        button.removeEventListener("pointerup", finish);
-        button.removeEventListener("lostpointercapture", cancel);
-        button.removeEventListener("pointercancel", cancel);
-      },
+    return () => {
+      cancel();
+      button.removeEventListener("pointerdown", start);
+      button.removeEventListener("pointermove", move);
+      button.removeEventListener("pointerup", finish);
+      button.removeEventListener("lostpointercapture", cancel);
+      button.removeEventListener("pointercancel", cancel);
     };
   }
   function stop(event: Event) {
@@ -316,10 +314,8 @@
     // Svelte's `on` lets handlers inside `node` run first; a listener added
     // directly would stop them too, as Svelte calls those from the page's root.
     const off = events.map((event) => on(node, event, stop));
-    return {
-      destroy() {
-        for (const remove of off) remove();
-      },
+    return () => {
+      for (const remove of off) remove();
     };
   }
 </script>
@@ -394,11 +390,9 @@
     >
       {#if !resolved || showResolved}
         <button
-          class="marker"
-          class:movable={!!onDrop}
-          class:dragging={!!moving}
+          class={["marker", !!onDrop && "movable", !!moving && "dragging"]}
           data-anchor={thread.anchor.kind}
-          use:dragPin
+          {@attach dragPin}
           onpointerenter={(event) => {
             hovered = true;
             hoverIn(event);
@@ -414,7 +408,7 @@
           data-outdated={thread.outdated || undefined}
           aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
           popovertarget={id}
-          use:isolate
+          {@attach isolate}
           onclick={(event) => {
             event.stopPropagation();
             // The pin stays the popover's invoker (so clicking it isn't a light
@@ -430,8 +424,7 @@
 
       <section
         bind:this={panel}
-        class="popup"
-        class:above={placedAbove}
+        class={["popup", placedAbove && "above"]}
         {id}
         popover="auto"
         data-testid="thread-preview"
@@ -452,7 +445,7 @@
           clearTimeout(hoverTimer);
           pinned = true;
         }}
-        use:isolate
+        {@attach isolate}
       >
         {#if expanded}
           <header class="popup-header">

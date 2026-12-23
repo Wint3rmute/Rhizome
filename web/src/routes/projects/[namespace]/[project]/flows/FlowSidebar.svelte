@@ -192,7 +192,7 @@
           </li>
         {/each}
         {#each shown as flow (flow.label)}
-          {@const steps = flow.steps.length}
+          {const steps = $derived(flow.steps.length)}
           <li>
             <ListCard
               title={displayName(flow)}

@@ -159,11 +159,13 @@
               {#each api.step?.actions ?? [] as action (action.label)}
                 <button
                   {...api.getActionTriggerProps({ action })}
-                  class="btn btn-sm"
-                  class:btn-primary={action.action === "next" ||
-                    action.action === "dismiss"}
-                  class:btn-ghost={action.action === "prev" ||
-                    action.action === "skip"}
+                  class={[
+                    "btn btn-sm",
+                    (action.action === "next" || action.action === "dismiss") &&
+                      "btn-primary",
+                    (action.action === "prev" || action.action === "skip") &&
+                      "btn-ghost",
+                  ]}
                 >
                   {action.label}
                 </button>

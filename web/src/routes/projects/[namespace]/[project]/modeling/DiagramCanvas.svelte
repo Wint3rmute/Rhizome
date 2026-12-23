@@ -267,15 +267,21 @@
 </defs>
 
 {#snippet nodeGraphic(node: DiagramNode)}
-  {@const showConnect = node.handles === "connect" || node.handles === "both"}
-  {@const showResize = node.handles === "resize" || node.handles === "both"}
+  {const showConnect = $derived(
+    node.handles === "connect" || node.handles === "both",
+  )}
+  {const showResize = $derived(
+    node.handles === "resize" || node.handles === "both",
+  )}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     data-testid="diagram-node"
     data-node-id={node.id}
     transform="translate({node.box.x}, {node.box.y})"
-    class:cursor-pointer={onNodeClick !== undefined}
-    class:opacity-90={node.dimmed}
+    class={[
+      onNodeClick !== undefined && "cursor-pointer",
+      node.dimmed && "opacity-90",
+    ]}
     opacity={fade(node.opacity)}
     style:pointer-events={frozen || fade(node.opacity) !== undefined
       ? "none"
@@ -459,32 +465,21 @@
   dodging nodes is a separate routing change.
 -->
 {#each visibleEdges as { conn, a, b, orientation, endOrientation } (conn.id)}
-  {@const drawsArrow = conn.noArrow !== true}
-  {@const tags = {
+  {const drawsArrow = $derived(conn.noArrow !== true)}
+  {const tags = $derived({
     a: portTag(conn.from, conn.fromPort),
     b: portTag(conn.to, conn.toPort),
     arrowA:
       drawsArrow && (conn.reverseArrow === true || conn.doubleArrow === true),
     arrowB:
       drawsArrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
-  }}
-  {@const knee = elbowKnee(a, b, orientation, endOrientation, tags)}
-  {@const labelPoint = connectionLabelPoint(
-    a,
-    b,
-    orientation,
-    endOrientation,
-    tags,
+  })}
+  {const knee = $derived(elbowKnee(a, b, orientation, endOrientation, tags))}
+  {const labelPoint = $derived(
+    connectionLabelPoint(a, b, orientation, endOrientation, tags),
   )}
-  {@const path = elbowPath(
-    a.x,
-    a.y,
-    b.x,
-    b.y,
-    orientation,
-    10,
-    endOrientation,
-    knee,
+  {const path = $derived(
+    elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee),
   )}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -494,8 +489,10 @@
     style:pointer-events={frozen || fade(conn.opacity) !== undefined
       ? "none"
       : undefined}
-    class:cursor-pointer={edgeInteractive}
-    class:diagram-edge--highlighted={conn.selected}
+    class={[
+      edgeInteractive && "cursor-pointer",
+      conn.selected && "diagram-edge--highlighted",
+    ]}
     onclick={onEdgeClick ? (event) => onEdgeClick?.(event, conn) : undefined}
     oncontextmenu={onEdgeContextMenu
       ? (event) => onEdgeContextMenu?.(event, conn.label)
@@ -579,26 +576,28 @@
   own (a port shown in only one of the two views fades in or out).
 -->
 {#each portLayout.perNode as { node, ports: allPortPositions, shown: shownPortLabels, fades: shownPortFades } (node.id)}
-  {@const edgeInfo = portEdges.get(node.index) ?? NO_PORT_EDGES}
-  {@const usedPortLabels = edgeInfo.used}
-  {@const portFades = edgeInfo.fades}
-  {@const selectedPortLabels = edgeInfo.selected}
+  {const edgeInfo = $derived(portEdges.get(node.index) ?? NO_PORT_EDGES)}
+  {const usedPortLabels = $derived(edgeInfo.used)}
+  {const portFades = $derived(edgeInfo.fades)}
+  {const selectedPortLabels = $derived(edgeInfo.selected)}
   {#each allPortPositions as port (port.label)}
-    {@const portKey = `${String(node.index)}:${port.label}`}
-    {@const hovered = hoveredPortKey === portKey}
-    {@const world = worldPoint(node, port)}
-    {@const shown = shownPortLabels.has(port.label)}
-    {@const labelled = shown || usedPortLabels.has(port.label)}
-    {@const labelVisible = revealAllPorts || labelled}
-    {@const dotVisible =
+    {const portKey = $derived(`${String(node.index)}:${port.label}`)}
+    {const hovered = $derived(hoveredPortKey === portKey)}
+    {const world = $derived(worldPoint(node, port))}
+    {const shown = $derived(shownPortLabels.has(port.label))}
+    {const labelled = $derived(shown || usedPortLabels.has(port.label))}
+    {const labelVisible = $derived(revealAllPorts || labelled)}
+    {const dotVisible = $derived(
       portsInteractive &&
-      (revealAllPorts ||
-        (labelled && (node.selected || selectedPortLabels.has(port.label))))}
-    {@const portOpacity =
+        (revealAllPorts ||
+          (labelled && (node.selected || selectedPortLabels.has(port.label)))),
+    )}
+    {const portOpacity = $derived(
       (node.opacity ?? 1) *
-      (shown
-        ? (shownPortFades.get(port.label) ?? 1)
-        : (portFades.get(port.label) ?? 1))}
+        (shown
+          ? (shownPortFades.get(port.label) ?? 1)
+          : (portFades.get(port.label) ?? 1)),
+    )}
     {#if labelVisible || dotVisible}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <g
@@ -660,14 +659,14 @@
 {/each}
 
 {#each scene.notes as note (note.id)}
-  {@const hit = annotationBounds(note)}
+  {const hit = $derived(annotationBounds(note))}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     opacity={fade(note.opacity)}
     style:pointer-events={frozen || fade(note.opacity) !== undefined
       ? "none"
       : undefined}
-    class:cursor-grab={notesInteractive}
+    class={[notesInteractive && "cursor-grab"]}
     onpointerdown={onNotePointerDown
       ? (event) => onNotePointerDown?.(event, note.index)
       : undefined}
@@ -689,7 +688,9 @@
       />
     {/if}
     {#if note.selected}
-      {@const grip = cornerSquare(hit, "top-right", CORNER_HANDLE_SIZE)}
+      {const grip = $derived(
+        cornerSquare(hit, "top-right", CORNER_HANDLE_SIZE),
+      )}
       <Outline
         testid="diagram-note-frame"
         box={hit}

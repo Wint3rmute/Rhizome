@@ -18,8 +18,13 @@
 </script>
 
 {#if ui.pending}
-  {@const anchor = ui.pending}
-  <dialog class="modal" use:show oncancel={cancel} aria-label="New comment">
+  {const anchor = $derived(ui.pending)}
+  <dialog
+    class="modal"
+    {@attach show}
+    oncancel={cancel}
+    aria-label="New comment"
+  >
     <div
       class="modal-box flex flex-col gap-3 text-wrap"
       data-testid="new-thread-form"

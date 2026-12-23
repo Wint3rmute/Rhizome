@@ -109,8 +109,8 @@
 </script>
 
 {#snippet leading(entry: TreeNode)}
-  {@const sys = systemIndex(entry)}
-  {@const index = componentIndexOrNull(entry)}
+  {const sys = $derived(systemIndex(entry))}
+  {const index = $derived(componentIndexOrNull(entry))}
   {#if entry.id === DEFINITIONS_ID}
     <Icon icon={definitionsIcon} class="h-3.5 w-3.5 shrink-0 text-muted" />
   {:else if sys !== null}
@@ -119,7 +119,7 @@
       class="h-3.5 w-3.5 shrink-0 text-base-content"
     />
   {:else if index !== null}
-    {@const component = components[index]}
+    {const component = $derived(components[index])}
     <ComponentIcon
       icon={component?.icon}
       color={component?.color}

@@ -103,14 +103,18 @@
         {#each steps as candidate, i (candidate.label)}
           <li
             draggable={!readonly}
-            class="border-primary"
-            class:opacity-50={dragFrom === i}
-            class:border-t-2={dragOver === i &&
-              dragFrom !== null &&
-              dragFrom > i}
-            class:border-b-2={dragOver === i &&
-              dragFrom !== null &&
-              dragFrom < i}
+            class={[
+              "border-primary",
+              dragFrom === i && "opacity-50",
+              dragOver === i &&
+                dragFrom !== null &&
+                dragFrom > i &&
+                "border-t-2",
+              dragOver === i &&
+                dragFrom !== null &&
+                dragFrom < i &&
+                "border-b-2",
+            ]}
             ondragstart={(event) => {
               dragFrom = i;
               event.dataTransfer?.setData("text/plain", candidate.label);
@@ -133,7 +137,7 @@
             <button
               type="button"
               data-step-label={candidate.label}
-              class:menu-active={i === index}
+              class={[i === index && "menu-active"]}
               aria-current={i === index ? "step" : undefined}
               aria-keyshortcuts={readonly
                 ? undefined
@@ -142,7 +146,7 @@
               onclick={() => onSelect(candidate.label)}
               onkeydown={(event) => onStepKeydown(event, i, candidate.label)}
             >
-              <span class="badge badge-sm" class:badge-ghost={i !== index}>
+              <span class={["badge badge-sm", i !== index && "badge-ghost"]}>
                 {i + 1}
               </span>
               <span class="flex-1 truncate text-left">

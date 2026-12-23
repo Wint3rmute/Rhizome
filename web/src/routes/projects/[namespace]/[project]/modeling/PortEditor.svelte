@@ -91,8 +91,10 @@
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") cancelName(e.currentTarget);
       }}
-      class="input input-sm font-mono font-semibold flex-1 min-w-0"
-      class:input-error={nameError !== null}
+      class={[
+        "input input-sm font-mono font-semibold flex-1 min-w-0",
+        nameError !== null && "input-error",
+      ]}
       aria-label="Port name"
       aria-invalid={nameError !== null}
       placeholder="Port name"

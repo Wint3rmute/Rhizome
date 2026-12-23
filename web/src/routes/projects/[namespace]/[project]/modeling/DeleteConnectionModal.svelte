@@ -205,8 +205,8 @@
         {:else}
           <ul class="space-y-1 text-sm">
             {#each request.removablePorts as port (port.definition + "/" + port.port)}
-              {@const key = portKey(port.definition, port.port)}
-              {@const checked = selected.includes(key)}
+              {const key = $derived(portKey(port.definition, port.port))}
+              {const checked = $derived(selected.includes(key))}
               <li
                 class="flex items-center gap-2"
                 data-testid="delete-connection-port"

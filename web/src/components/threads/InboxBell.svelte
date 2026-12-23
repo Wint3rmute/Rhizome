@@ -140,7 +140,7 @@
     {:else}
       <ul class="menu menu-sm w-full max-h-96 flex-nowrap overflow-y-auto p-1">
         {#each notifications as notification (notification.id)}
-          {@const excerpt = notification.event.payload.excerpt}
+          {const excerpt = $derived(notification.event.payload.excerpt)}
           <li>
             <button
               class="flex flex-col items-start gap-0.5"
@@ -153,7 +153,7 @@
                   <span class="status status-primary" aria-label="Unread"
                   ></span>
                 {/if}
-                <span class:font-semibold={!notification.read}>
+                <span class={[!notification.read && "font-semibold"]}>
                   {notificationText(notification)}
                 </span>
               </span>

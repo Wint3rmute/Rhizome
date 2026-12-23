@@ -19,8 +19,8 @@
 
 <ul class="space-y-2">
   {#each projects as project (project.id)}
-    {@const params = projectParams(project.id)}
-    {@const shared = project.visibility !== undefined}
+    {const params = $derived(projectParams(project.id))}
+    {const shared = $derived(project.visibility !== undefined)}
     <li class="card relative flex-row items-center px-4 py-3 gap-4">
       {#snippet badges()}
         {#if project.visibility === "private"}

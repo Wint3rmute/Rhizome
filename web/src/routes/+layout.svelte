@@ -49,8 +49,10 @@
     <Navbar {sidebarOpen} toggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
     <WelcomeBanner />
     <div
-      class="drawer flex-1 min-h-0 grid-rows-1"
-      class:drawer-open={desktop.current && sidebarOpen}
+      class={[
+        "drawer flex-1 min-h-0 grid-rows-1",
+        desktop.current && sidebarOpen && "drawer-open",
+      ]}
     >
       <input
         type="checkbox"
