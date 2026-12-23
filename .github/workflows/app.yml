@@ -7,7 +7,6 @@ on:
     # main: build, e2e, then the image is pushed. Tags never deploy.
     tags: ['*']
   pull_request:
-    branches: [main, master]
   workflow_dispatch:
 
 concurrency:

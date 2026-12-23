@@ -3,7 +3,6 @@ name: commitizen
 # Enforces conventional commits (cz.toml) on every commit a PR introduces.
 on:
   pull_request:
-    branches: [main, master]
   workflow_dispatch:
 
 concurrency:
