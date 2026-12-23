@@ -479,9 +479,11 @@ unknown, expired or revoked access token), `auth.logout`,
 `settings.changed`. A save's model diff is not in its event: it is stored
 on the revision itself (`revisions.model_diff`), computed in the same
 transaction, and the server fills it in for revisions saved before it
-existed when it starts. Rows are never
-changed or deleted (the table's triggers refuse it), and they outlive a
-project deleted for good. The `rhizome users` commands are recorded as the
+existed when it starts. The table's
+triggers refuse changes and deletions except those the server makes on
+purpose. Purging a project (deleting it for good) erases its events and the
+notifications they caused; only the `project.purged` event stays, with the
+project's address but not its id. The `rhizome users` commands are recorded as the
 command line.
 
 Folder mode has no accounts and assumes a trusted environment.

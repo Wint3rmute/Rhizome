@@ -1290,11 +1290,16 @@ impl Store for DatabaseStore {
         .execute(&mut *tx)
         .await
         .map_err(io)?;
-        let event = Event::new(Kind::ProjectPurged).project(row.id, project);
+        // Recorded first: event ids are not reused while a newer event
+        // exists. It names the address but not the project's id, which the
+        // next new project may get.
+        let event = Event::new(Kind::ProjectPurged).purged_project(project);
         events::record(&mut tx, &Origin::of_actor(viewer), event)
             .await
             .map_err(io)?;
+        let notified = Self::erase_trail(&mut tx, row.id).await.map_err(io)?;
         tx.commit().await.map_err(io)?;
+        self.inboxes.changed(notified);
         Ok(())
     }
 
@@ -3878,18 +3883,14 @@ system "demo" {
     }
 
     #[tokio::test]
-    async fn the_trail_outlives_a_project_and_never_changes() {
-        let store = store().await;
-        store
-            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
-            .await
-            .unwrap();
+    async fn purging_a_project_leaves_only_the_purge_in_the_trail() {
+        let store = store_with_drone().await;
         store.delete_project(&drone(), &tab("alice")).await.unwrap();
         let alice = Some(actor("alice", None));
         store.purge_project(&drone(), alice.as_ref()).await.unwrap();
         assert_eq!(
             project_kinds(&store, "alice/drone").await,
-            ["project.created", "project.deleted", "project.purged"]
+            ["project.purged"]
         );
         let changed = sqlx::query("UPDATE events SET kind = 'x'")
             .execute(&store.pool)
@@ -3897,5 +3898,85 @@ system "demo" {
         assert!(changed.is_err());
         let deleted = sqlx::query("DELETE FROM events").execute(&store.pool).await;
         assert!(deleted.is_err());
+    }
+
+    /// The kinds in the activity feed of `drone`, saves included.
+    async fn drone_feed(store: &DatabaseStore) -> Vec<String> {
+        let page = events::Page {
+            before: None,
+            limit: events::MAX_PAGE,
+        };
+        let alice = actor("alice", None);
+        let activity = store.activity(&drone(), Some(&alice), page).await.unwrap();
+        activity
+            .entries
+            .into_iter()
+            .map(|entry| match entry {
+                events::ActivityEntry::Edits(_) => "edits".to_owned(),
+                events::ActivityEntry::Event(event) => event.kind,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_new_project_does_not_inherit_the_activity_of_a_purged_one() {
+        let store = store_with_drone().await;
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        store.delete_project(&drone(), &tab("alice")).await.unwrap();
+        let alice = Some(actor("alice", None));
+        store.purge_project(&drone(), alice.as_ref()).await.unwrap();
+        store
+            .write_project(&drone(), &tab("alice"), None, vec![file("main.hcl", "")])
+            .await
+            .unwrap();
+        assert_eq!(drone_feed(&store).await, ["edits"]);
+    }
+
+    #[tokio::test]
+    async fn upgrading_removes_the_trail_of_projects_purged_earlier() {
+        let store = store_with_drone().await;
+        let pool = &store.pool;
+        let live: i64 = sqlx::query_scalar("SELECT id FROM projects")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let kept = trail(&store).await.len();
+        // As an earlier server left it: an event of a purged project whose id
+        // the live one reused, its purge, and a purged id nobody reused.
+        sqlx::query(
+            "INSERT INTO events (id, at, via, agent, project_id, project, kind)
+             VALUES (-3, '', 'web', 0, ?1, 'alice/old', 'comment.created'),
+                    (-2, '', 'web', 0, ?1, 'alice/old', 'project.purged'),
+                    (-1, '', 'web', 0, ?1 + 1, 'alice/gone', 'project.saved')",
+        )
+        .bind(live)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO notifications (user_id, reason, event_id, created_at)
+             VALUES (?, 'mention', -3, '')",
+        )
+        .bind(user_id("alice"))
+        .execute(pool)
+        .await
+        .unwrap();
+
+        sqlx::raw_sql(include_str!("../migrations/0010_drop_purged_trails.sql"))
+            .execute(pool)
+            .await
+            .unwrap();
+
+        assert_eq!(project_kinds(&store, "alice/old").await, ["project.purged"]);
+        assert_eq!(project_kinds(&store, "alice/gone").await, [""; 0]);
+        assert_eq!(trail(&store).await.len(), kept + 1);
+        let left: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM notifications n
+             WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = n.event_id)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
     }
 }

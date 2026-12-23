@@ -27,6 +27,29 @@ pub(super) async fn lock_events(tx: &mut SqliteConnection) -> Result<(), sqlx::E
 }
 
 impl DatabaseStore {
+    /// Deletes every event about the project with row id `project_id`, and
+    /// the notifications they caused. Returns whose inboxes changed.
+    pub(super) async fn erase_trail(
+        tx: &mut SqliteConnection,
+        project_id: i64,
+    ) -> Result<Vec<i64>, sqlx::Error> {
+        unlock_events(tx).await?;
+        let notified = sqlx::query_scalar(
+            "DELETE FROM notifications
+             WHERE event_id IN (SELECT id FROM events WHERE project_id = ?)
+             RETURNING user_id",
+        )
+        .bind(project_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM events WHERE project_id = ?")
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        lock_events(tx).await?;
+        Ok(notified)
+    }
+
     /// See [`crate::store::Store::delete_activity_event`].
     pub(super) async fn remove_event(
         &self,
