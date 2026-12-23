@@ -121,3 +121,20 @@ export function markdownBlocks(md: string): {
   }
   return { lead, blocks };
 }
+
+/** The markers a heading, quote, list item or task starts with. */
+const BLOCK_PREFIX = /^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$))+/;
+
+/**
+ * Renders a one-line preview of a Markdown text, such as a comment's excerpt
+ * in a list: inline only, and links as their words, since the preview sits
+ * inside something that is clicked itself.
+ */
+export function renderExcerpt(md: string): string {
+  // `>` needs no space after it to quote.
+  const line = md
+    .replace(/^\s*>+/, "")
+    .replace(BLOCK_PREFIX, "")
+    .trim();
+  return renderMarkdownInline(line).replace(/<\/?a(?:\s[^>]*)?>/g, "");
+}

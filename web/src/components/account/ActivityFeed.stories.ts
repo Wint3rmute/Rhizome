@@ -29,6 +29,13 @@ const activity = [
   fakeEntry(29, "member.role_changed", {
     payload: { member: "grace", memberKind: "user", from: null, to: "editor" },
   }),
+  fakeEntry(28, "comment.created", {
+    payload: {
+      view: "drone",
+      excerpt:
+        "Is the **GPS** on `uart2`? See [the wiring](https://example.com)",
+    },
+  }),
   fakeSession({
     actor: grace,
     via: "mcp",
@@ -84,7 +91,7 @@ export const Activity: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
-      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(7),
     );
     await expect(
       canvas.getByText(/edited the project: 4 changes/),
@@ -107,6 +114,11 @@ export const Activity: Story = {
     await userEvent.click(canvas.getByText(/edited the project: 4 changes/));
     await expect(changes).toBeVisible();
     await expect(changes).toHaveTextContent("×3");
+    // A comment's Markdown is rendered, not shown as typed.
+    const excerpt = canvas.getByTestId("comment-excerpt");
+    await expect(excerpt).toHaveTextContent("Is the GPS on uart2?");
+    await expect(excerpt.querySelector("strong")).toHaveTextContent("GPS");
+    await expect(excerpt.querySelector("a")).toBeNull();
     // Keep the focus ring of that click out of the screenshot.
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -129,11 +141,11 @@ export const OwnerDeletes: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
-      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(7),
     );
     // Saves are grouped sessions and have no button.
     const buttons = canvas.getAllByTestId("activity-delete");
-    await expect(buttons).toHaveLength(3);
+    await expect(buttons).toHaveLength(4);
     const [first] = buttons;
     const summary = first?.closest("details")?.querySelector("summary");
     if (!first || !summary) throw new Error("no delete button");
@@ -143,7 +155,7 @@ export const OwnerDeletes: Story = {
       canvas.getByRole("button", { name: "Confirm delete" }),
     );
     await waitFor(() =>
-      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(5),
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
     );
   },
 };
@@ -182,7 +194,7 @@ export const ShowOlder: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Show older" }));
     await waitFor(() =>
-      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
+      expect(canvas.getAllByTestId("activity-entry")).toHaveLength(7),
     );
     await expect(
       canvas.queryByRole("button", { name: "Show older" }),

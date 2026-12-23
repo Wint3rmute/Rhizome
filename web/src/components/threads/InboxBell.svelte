@@ -4,6 +4,7 @@
   // your threads and new roles land here; a click opens what it is about and
   // marks it read. The live socket tells it when the unread count moves,
   // and it reads the inbox again then.
+  import CommentExcerpt from "../CommentExcerpt.svelte";
   import { onDestroy, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -157,9 +158,10 @@
                 </span>
               </span>
               {#if typeof excerpt === "string" && excerpt !== ""}
-                <span class="line-clamp-2 text-xs text-base-content/70">
-                  {excerpt}
-                </span>
+                <CommentExcerpt
+                  markdown={excerpt}
+                  class="line-clamp-2 text-xs text-base-content/70"
+                />
               {/if}
               <span class="text-xs text-base-content/50">
                 {notification.event.project ?? ""} · {when(

@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderMarkdownInline } from "./markdownRenderer";
+import {
+  renderMarkdown,
+  renderMarkdownInline,
+  renderExcerpt,
+} from "./markdownRenderer";
+
+describe("renderExcerpt", () => {
+  it("renders inline Markdown of one line", () => {
+    expect(renderExcerpt("**Too** _heavy_ `esc`")).toBe(
+      '<strong>Too</strong> <em>heavy</em> <code class="inline-code">esc</code>',
+    );
+  });
+
+  it("drops the markers a block starts with", () => {
+    expect(renderExcerpt("## Mass budget")).toBe("Mass budget");
+    expect(renderExcerpt("> - [ ] check it")).toBe("check it");
+    expect(renderExcerpt("1. first")).toBe("first");
+    expect(renderExcerpt("-5 degrees")).toBe("-5 degrees");
+  });
+
+  it("keeps a link's words but not the link, and escapes HTML", () => {
+    expect(renderExcerpt("see [the spec](https://a.example) <b>")).toBe(
+      "see the spec &lt;b&gt;",
+    );
+  });
+});
 
 describe("renderMarkdown", () => {
   it("renders headings", () => {

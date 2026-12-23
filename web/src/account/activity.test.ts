@@ -7,6 +7,7 @@ import {
   sessionChangeCounts,
   sessionHighlights,
   eventSentence,
+  eventExcerpt,
   eventIcon,
   groupLines,
   sessionIcon,
@@ -205,7 +206,7 @@ describe("activity in words", () => {
       describeEvent(
         event("thread.created", { view: "drone", excerpt: "Too heavy?" }),
       ),
-    ).toBe('started a thread on drone: "Too heavy?"');
+    ).toBe("started a thread on drone");
     expect(describeEvent(event("thread.resolved", { view: "drone" }))).toBe(
       "resolved a thread on drone",
     );
@@ -377,5 +378,17 @@ describe("activity icons", () => {
       { text: "a", count: 3 },
       { text: "b", count: 1 },
     ]);
+  });
+});
+
+describe("comment excerpts", () => {
+  it("are shown apart from the sentence, to render as Markdown", () => {
+    const reply = event("comment.created", {
+      view: "drone",
+      excerpt: "**Too** heavy?",
+    });
+    expect(describeEvent(reply)).toBe("replied on drone");
+    expect(eventExcerpt(reply)).toBe("**Too** heavy?");
+    expect(eventExcerpt(event("thread.resolved", { view: "drone" }))).toBe("");
   });
 });

@@ -91,9 +91,9 @@ export function describeEvent(event: AuditEvent): string {
     case "embed_link.revoked":
       return `revoked an embed link to ${text(p, "view", "a view")}`;
     case "thread.created":
-      return `started a thread on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
+      return `started a thread on ${text(p, "view", "a view")}`;
     case "comment.created":
-      return `replied on ${text(p, "view", "a view")}: "${text(p, "excerpt")}"`;
+      return `replied on ${text(p, "view", "a view")}`;
     case "comment.edited":
       return "edited a comment";
     case "admin.event_deleted":
@@ -163,6 +163,14 @@ export function describeEvent(event: AuditEvent): string {
 export function eventSentence(event: AuditEvent): string {
   const client = event.agent ? event.client : null;
   return `${actorName(event.actor, event.via, client)} ${describeEvent(event)}`;
+}
+
+/**
+ * The Markdown a comment event quotes, or "": shown under its sentence,
+ * rendered (see `renderExcerpt`).
+ */
+export function eventExcerpt(event: AuditEvent): string {
+  return text(event.payload, "excerpt");
 }
 
 /** The revision an event made or names, or null. */
