@@ -147,7 +147,9 @@
       focusNext = false;
     }
     return () => {
-      if (field === own) field = null;
+      // Eager: a teardown reads state as it was before the change behind it,
+      // which would miss that the rich box has taken over.
+      if ($state.eager(field) === own) field = null;
     };
   });
 
@@ -301,7 +303,7 @@
               type="button"
               role="option"
               aria-selected={index === active}
-              class:menu-active={index === active}
+              class={[index === active && "menu-active"]}
               onmousedown={(event) => {
                 event.preventDefault();
                 choose(item);

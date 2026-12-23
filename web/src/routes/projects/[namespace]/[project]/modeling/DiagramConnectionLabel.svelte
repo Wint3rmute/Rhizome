@@ -60,7 +60,7 @@
 
 <g
   data-testid="diagram-connection-label"
-  class:diagram-label--highlighted={selected}
+  class={[selected && "diagram-label--highlighted"]}
 >
   <Outline
     box={{ x: boxX, y: boxY, width: boxW, height: boxH }}

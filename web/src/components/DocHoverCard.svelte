@@ -88,8 +88,7 @@
     style="left: {placement.left}px; top: {placement.top}px;"
   >
     <div
-      class="doc-joint"
-      class:above={placement.above}
+      class={["doc-joint", placement.above && "above"]}
       style="left: {placement.joint}px; height: {GAP}px; width: {HAIRLINE *
         zoom}px;"
     ></div>

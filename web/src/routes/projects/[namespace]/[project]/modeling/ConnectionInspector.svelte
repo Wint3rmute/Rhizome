@@ -322,7 +322,7 @@
             </span>
           </div>
           {#if e.port !== undefined}
-            {@const port = e.port}
+            {const port = $derived(e.port)}
             <PortEditor
               {port}
               siblingLabels={e.siblingLabels}

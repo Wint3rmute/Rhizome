@@ -135,7 +135,7 @@
 </script>
 
 {#snippet compTail(entry: TreeNode)}
-  {@const index = nodeIndex(entry)}
+  {const index = $derived(nodeIndex(entry))}
   {#if index !== null && onDeleteComponent}
     <IconButton
       icon={trashIcon}
@@ -149,11 +149,13 @@
 {/snippet}
 
 {#snippet portLeading(index: number, label: string)}
-  {@const state = portState?.(index, label) ?? "hidden"}
-  {@const port = portsOf?.(index).find((entry) => entry.label === label)}
-  {@const on = state === "connected" || state === "shown"}
-  {@const icon = resolveIcon(on ? "eye" : "eye-off")}
-  {@const role = port?.role ?? "peer"}
+  {const state = $derived(portState?.(index, label) ?? "hidden")}
+  {const port = $derived(
+    portsOf?.(index).find((entry) => entry.label === label),
+  )}
+  {const on = $derived(state === "connected" || state === "shown")}
+  {const icon = $derived(resolveIcon(on ? "eye" : "eye-off"))}
+  {const role = $derived(port?.role ?? "peer")}
   <!-- An eye toggle, not a checkbox: sets port rows apart from subcomponent
        rows, whose checkbox places them on the canvas. -->
   <!-- A disabled button swallows pointer events (no cursor, no title), so the
@@ -187,8 +189,8 @@
 {/snippet}
 
 {#snippet compLeading(entry: TreeNode)}
-  {@const port = parsePortRowId(entry.id)}
-  {@const index = port === null ? nodeIndex(entry) : null}
+  {const port = $derived(parsePortRowId(entry.id))}
+  {const index = $derived(port === null ? nodeIndex(entry) : null)}
   {#if port !== null}
     {@render portLeading(port.index, port.label)}
   {:else}

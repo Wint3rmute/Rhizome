@@ -14,9 +14,11 @@ export function selectionMark(
   const still =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Without `css`: Svelte calls Element.animate for it even at zero duration.
+  if (still) return { duration: 0 };
   return {
-    delay: still ? 0 : delay,
-    duration: still ? 0 : SELECTION_MARK_MS,
+    delay,
+    duration: SELECTION_MARK_MS,
     easing: cubicOut,
     css: (t) =>
       `opacity: ${String(t)}; transform: scale(${String(0.94 + 0.06 * t)});`,

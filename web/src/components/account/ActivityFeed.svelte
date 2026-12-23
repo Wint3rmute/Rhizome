@@ -130,14 +130,12 @@
     {/if}
     <ul class="divide-y divide-line" data-testid="activity-entries">
       {#each entries as entry (keyOf(entry))}
-        {@const actor = actorName(
-          entry.actor,
-          entry.via,
-          entry.agent ? entry.client : null,
+        {const actor = $derived(
+          actorName(entry.actor, entry.via, entry.agent ? entry.client : null),
         )}
         {#if entry.type === "edits"}
-          {@const listed = sessionHighlights(entry)}
-          {@const revisions = sessionRevisions(entry)}
+          {const listed = $derived(sessionHighlights(entry))}
+          {const revisions = $derived(sessionRevisions(entry))}
           <HistoryItem
             icon={sessionIcon({
               created: entry.created,
@@ -182,7 +180,7 @@
             {/snippet}
           </HistoryItem>
         {:else}
-          {@const revision = eventRevision(entry)}
+          {const revision = $derived(eventRevision(entry))}
           {#snippet eventSummary()}
             <span class="block text-sm text-base-content">
               <span class="font-semibold">{actor}</span>

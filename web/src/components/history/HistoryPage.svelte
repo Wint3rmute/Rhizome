@@ -384,10 +384,10 @@
           data-testid="revision-groups"
         >
           {#each groups as group (group.key)}
-            {@const newest = group.revisions[0]}
-            {@const oldest = group.revisions.at(-1)}
+            {const newest = $derived(group.revisions[0])}
+            {const oldest = $derived(group.revisions.at(-1))}
             {#if newest !== undefined && oldest !== undefined}
-              {@const session = sessionOf(group)}
+              {const session = $derived(sessionOf(group))}
               <HistoryItem
                 icon={sessionIcon({
                   created: session.created,

@@ -351,8 +351,10 @@
         data-tip="Toggle between diagram render and underlying code"
       >
         <button
-          class="btn btn-ghost btn-sm btn-square"
-          class:opacity-40={!isDiagram(selectedFile)}
+          class={[
+            "btn btn-ghost btn-sm btn-square",
+            !isDiagram(selectedFile) && "opacity-40",
+          ]}
           disabled={!isDiagram(selectedFile)}
           aria-label={toggleLabel}
           onclick={() => {
@@ -368,8 +370,10 @@
         {#each files as file (file.path)}
           <button
             role="tab"
-            class="tab whitespace-nowrap"
-            class:tab-active={file.path === selectedFile}
+            class={[
+              "tab whitespace-nowrap",
+              file.path === selectedFile && "tab-active",
+            ]}
             onclick={() => {
               selectedFile = file.path;
               diagramView = true;

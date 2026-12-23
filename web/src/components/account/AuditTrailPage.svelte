@@ -154,8 +154,8 @@
       data-testid="audit-trail"
     >
       {#each events as event (event.id)}
-        {@const place = where(event)}
-        {@const revision = eventRevision(event)}
+        {const place = $derived(where(event))}
+        {const revision = $derived(eventRevision(event))}
         <HistoryItem
           icon={eventIcon(event.kind)}
           {accordion}

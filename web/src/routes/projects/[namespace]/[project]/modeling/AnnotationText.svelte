@@ -127,8 +127,10 @@
     : "user-select: none"}
 >
   {#each lines as line, li (li)}
-    {@const lineSize = line.size ?? 1}
-    {@const lineX = x + (line.indent ?? 0) * ANNOTATION_MD_INDENT_PX * scale}
+    {const lineSize = $derived(line.size ?? 1)}
+    {const lineX = $derived(
+      x + (line.indent ?? 0) * ANNOTATION_MD_INDENT_PX * scale,
+    )}
     <tspan
       x={lineX}
       dy={li === 0 ? 0 : ANNOTATION_LINE_HEIGHT * scale}

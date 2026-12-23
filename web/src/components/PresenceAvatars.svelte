@@ -40,13 +40,17 @@
   dimmed: boolean,
 )}
   <span
-    class="flex shrink-0 rounded-full bg-base-100 p-0.5"
-    class:ring-2={holding}
-    class:ring-primary={holding}
+    class={[
+      "flex shrink-0 rounded-full bg-base-100 p-0.5",
+      holding && "ring-2",
+      holding && "ring-primary",
+    ]}
   >
     <span
-      class="flex size-6 items-center justify-center rounded-full text-[10px] font-semibold {color}"
-      class:opacity-40={dimmed}
+      class={[
+        `flex size-6 items-center justify-center rounded-full text-[10px] font-semibold ${color}`,
+        dimmed && "opacity-40",
+      ]}
     >
       {text}
     </span>
@@ -102,8 +106,10 @@
       <ul class="flex flex-col">
         {#each people as viewer, index (index)}
           <li
-            class="flex items-center gap-2 rounded-field px-2 py-1"
-            class:opacity-60={viewer.hidden}
+            class={[
+              "flex items-center gap-2 rounded-field px-2 py-1",
+              viewer.hidden && "opacity-60",
+            ]}
             data-testid="presence-row"
           >
             {@render circle(

@@ -115,7 +115,9 @@
 
   <ol class="flex flex-col gap-3">
     {#each thread.comments as comment (comment.id)}
-      {@const mine = comment.author !== null && comment.author.handle === me}
+      {const mine = $derived(
+        comment.author !== null && comment.author.handle === me,
+      )}
       <li class="flex flex-col gap-1" data-testid="thread-comment">
         <div class="flex items-baseline gap-2 text-xs">
           <span class="font-semibold">

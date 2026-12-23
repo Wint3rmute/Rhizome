@@ -4,6 +4,17 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Lift the Svelte pin once the tour teardown overflow is fixed upstream
+
+`svelte` was pinned to exactly `5.58.0`, because from 5.58.1 on the app overflowed the call stack while tearing down the tour and the tour never opened. It is now `^5.63.0`, and the tour opens and walks through all its stops. The likely upstream fix is in 5.61.0 ("prevent an effect teardown from running twice when it destroys its own root", sveltejs/svelte#19577).
+
+- **Deprecated syntax:** Svelte 5.62 warns about `{@const}`, `class:` and `use:`, and `svelte-check` fails on warnings. They became `{const … = $derived(…)}`, `class={[…]}` and `{@attach …}` across the web app.
+- **Cleanup code sees the old state:** a teardown now reads state as it was before the change that caused it. The Markdown box cleared its new editor while the old one went away, which lost the focus on double-clicking a note and the @mention suggestions. It reads the latest value with `$state.eager`.
+- **Reduced motion:** Svelte calls `Element.animate` at zero duration for a transition with `css`, so the selection marks leave `css` out.
+- **Work budget:** the server renderer runs `{const … = $derived(…)}` as a function call, so the transition work test's budget went from 213,669 to 236,474. The code for browsers is the same.
+
+---
+
 ## Task — Live sync audit 33: others' changes show up when there was nothing to save
 
 After a save whose answer got lost, the next edit first reads what the server has. When the server turned out to have this tab's edit already, nothing was saved and the page was not told about the changes by others that came with that read. It kept showing the old text, and its next edit of such a file was refused.

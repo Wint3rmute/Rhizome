@@ -122,7 +122,9 @@
     // A long text is read from its top.
     if (autofocus) created.commands.focus(fill ? "start" : "end");
     return () => {
-      if (field === own) field = null;
+      // Eager: a teardown reads state as it was before the change behind it,
+      // which would miss that the plain box has taken over.
+      if ($state.eager(field) === own) field = null;
       created.destroy();
     };
   });
@@ -196,7 +198,9 @@
 
 <div class="mb-1 flex gap-1" role="toolbar" aria-label="Formatting">
   {#each FORMATS as format (format.name)}
-    {@const active = (void revision, editor?.isActive(format.name) ?? false)}
+    {const active = $derived(
+      (void revision, editor?.isActive(format.name) ?? false),
+    )}
     <button
       type="button"
       class={["icon-btn icon-btn-md", active && "bg-base-300"]}
@@ -216,7 +220,7 @@
   {/each}
 </div>
 <div class={["relative", fill && "flex-1 min-h-0", disabled && "opacity-60"]}>
-  <div bind:this={host} class:h-full={fill}></div>
+  <div bind:this={host} class={[fill && "h-full"]}></div>
   {#if empty}
     <span
       class="rich-text-placeholder pointer-events-none absolute inset-x-0 top-0 truncate text-muted"

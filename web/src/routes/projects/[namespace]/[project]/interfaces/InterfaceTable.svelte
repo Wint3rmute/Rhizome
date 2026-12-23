@@ -124,13 +124,12 @@
           </tr>
         {/if}
         {#each group.rows as row (row.id)}
-          {@const id = rowId(group, row)}
-          {@const expanded = open.has(id)}
+          {const id = $derived(rowId(group, row))}
+          {const expanded = $derived(open.has(id))}
           <!-- The whole row opens the details. The chevron button stays the
                keyboard route, and the badge and links keep their own clicks. -->
           <tr
-            class="interface-row"
-            class:expanded
+            class={["interface-row", expanded && "expanded"]}
             data-testid="interface-row"
             data-port={row.port}
             onclick={(event) => {
@@ -199,7 +198,7 @@
                 </ul>
               {/if}
             </td>
-            <td class:text-muted={!row.required}>
+            <td class={[!row.required && "text-muted"]}>
               {row.required ? "Required" : "Optional"}
             </td>
             <td>
@@ -245,7 +244,7 @@
 </div>
 
 {#snippet detail(row: InterfaceRow)}
-  {@const protocol = protocols.get(row.protocol)}
+  {const protocol = $derived(protocols.get(row.protocol))}
   {#if row.warnings.length > 0}
     <div class="mt-2 flex flex-col gap-2" data-testid="interface-warnings">
       {#each row.warnings as warning (warning.code + warning.text)}

@@ -38,12 +38,12 @@
       </div>
       <ul class="menu w-full px-1 py-0 shadow-none bg-transparent">
         {#each section.links as item (item.href)}
-          {@const active = current(item.href)}
+          {const active = $derived(current(item.href))}
           <li>
             <a
               href={item.href}
               aria-current={active}
-              class:menu-active={!!active}
+              class={[!!active && "menu-active"]}
             >
               <Icon icon={item.icon} class="size-4" />
               {item.label}

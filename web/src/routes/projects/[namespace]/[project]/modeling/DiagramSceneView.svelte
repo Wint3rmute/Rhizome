@@ -222,12 +222,14 @@
   bind:clientHeight={viewportHeight}
 >
   <svg
-    class="diagram-stage diagram-text"
+    class={[
+      "diagram-stage diagram-text",
+      cinematic.enabled && "diagram-cinematic",
+    ]}
     width="100%"
     height="100%"
     viewBox="{stage.camera.x} {stage.camera.y} {Math.max(viewportWidth, 1) /
       stage.camera.zoom} {Math.max(viewportHeight, 1) / stage.camera.zoom}"
-    class:diagram-cinematic={cinematic.enabled}
     style="--cinematic-ms: {getTransitionMs()}ms; {cinematic.enabled
       ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
       : ''}"

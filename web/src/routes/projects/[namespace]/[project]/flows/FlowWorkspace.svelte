@@ -438,9 +438,11 @@
       </div>
     {:else}
       <div
-        class="flow-stage absolute inset-0"
+        class={[
+          "flow-stage absolute inset-0",
+          playback.cameraMoving && "revealing",
+        ]}
         style="--flow-reveal-delay: {HIGHLIGHT_REVEAL_DELAY_MS}ms"
-        class:revealing={playback.cameraMoving}
       >
         {#if playback.flowScene && playback.framed}
           <DiagramSceneView
@@ -547,10 +549,12 @@
           </button>
           {#if !editing}
             <div
-              class="dropdown"
-              class:dropdown-open={allStepsOpen}
-              class:dropdown-top={docked}
-              class:static={docked}
+              class={[
+                "dropdown",
+                allStepsOpen && "dropdown-open",
+                docked && "dropdown-top",
+                docked && "static",
+              ]}
             >
               <button
                 type="button"
@@ -581,9 +585,11 @@
                     <li class="w-full min-w-0">
                       <a
                         href={playHref(playback.flow.label, candidate.label)}
-                        class="flex! w-full min-w-0 items-center gap-2"
+                        class={[
+                          "flex! w-full min-w-0 items-center gap-2",
+                          i === playback.index && "menu-active",
+                        ]}
                         title={displayName(candidate)}
-                        class:menu-active={i === playback.index}
                         aria-current={i === playback.index ? "step" : undefined}
                         onclick={() => closeAllSteps(false)}
                       >
