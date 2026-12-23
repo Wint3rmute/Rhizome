@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: put the Flow player at the bottom of the screen on phones
 - **web**: show history as a list with icons that opens for details
 
 ### Fix
