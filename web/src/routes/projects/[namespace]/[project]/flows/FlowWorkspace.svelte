@@ -22,6 +22,7 @@
   import { builtin } from "../../../../../iconHelper";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
+  import { MediaQuery } from "svelte/reactivity";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import { projectLock } from "../../../../../collab/projectLock.svelte";
   import EmptyState from "../../../../../components/EmptyState.svelte";
@@ -80,6 +81,10 @@
   const projectModel = getProjectModel();
   const readonly = $derived(projectLock.readonly);
   let editing = $derived(mode === "edit" && flowLabel !== undefined);
+  // On a phone the player docks at the bottom, controls lowest, where a
+  // thumb reaches them. Editing keeps it on top, clear of the keyboard.
+  const phone = new MediaQuery("width < 48rem");
+  let docked = $derived(phone.current && !editing);
 
   /** The Flow's file when it fails to parse. */
   let brokenFlow = $derived(
@@ -455,6 +460,7 @@
               ? {
                   width: playback.cardWidth + 2 * CARD_MARGIN,
                   height: playback.cardHeight + 2 * CARD_MARGIN,
+                  bottom: docked,
                 }
               : undefined}
           >
@@ -510,11 +516,16 @@
         bind:clientHeight={playback.cardHeight}
         data-testid="flow-step-panel"
         aria-label="Flow step"
-        class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute top-4 left-4 z-10 w-[30rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex flex-col"
+        class="card bg-base-100 border border-base-300 shadow-(--shadow-overlay) absolute z-10 flex {docked
+          ? 'inset-x-0 bottom-0 max-h-1/2 flex-col-reverse rounded-b-none'
+          : 'top-4 left-4 w-[30rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] flex-col'}"
       >
-        <!-- Controls first: they stay put however long the step text is. -->
+        <!-- Controls on the card's anchored edge (top, or bottom when
+             docked): they stay put however long the step text is. -->
         <div
-          class="border-b border-base-300 p-3 flex flex-wrap items-center gap-2"
+          class="border-base-300 p-3 flex flex-wrap items-center gap-2 {docked
+            ? 'border-t'
+            : 'border-b'}"
         >
           <button
             type="button"
@@ -535,7 +546,12 @@
             {playback.isLast && !editing ? "Finished" : "Next"}
           </button>
           {#if !editing}
-            <div class="dropdown" class:dropdown-open={allStepsOpen}>
+            <div
+              class="dropdown"
+              class:dropdown-open={allStepsOpen}
+              class:dropdown-top={docked}
+              class:static={docked}
+            >
               <button
                 type="button"
                 class="btn btn-sm btn-ghost gap-1"
@@ -556,7 +572,9 @@
                 <ul
                   id="flow-all-steps"
                   bind:this={allStepsMenu}
-                  class="dropdown-content menu border z-20 mt-1 w-96 max-w-[calc(100vw-3rem)] max-h-80 flex-nowrap overflow-y-auto"
+                  class="dropdown-content menu border z-20 max-h-80 flex-nowrap overflow-y-auto {docked
+                    ? 'left-2 bottom-14! w-[calc(100%-1rem)]'
+                    : 'mt-1 w-96 max-w-[calc(100vw-3rem)]'}"
                   aria-label="All steps"
                 >
                   {#each playback.steps as candidate, i (candidate.label)}

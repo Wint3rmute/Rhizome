@@ -110,15 +110,24 @@ export interface ScreenRect {
   height: number;
 }
 
+/** A panel floating over a corner of the viewport, in screen pixels. */
+export interface Covered {
+  width: number;
+  height: number;
+  /** Over the bottom-left corner rather than the top-left one. */
+  bottom?: boolean;
+}
+
 /**
  * The part of the viewport to frame `bounds` in when a panel floats over its
- * top-left corner (`covered`, in screen pixels): the strip beside the panel
- * or the one below it, whichever shows `bounds` larger. The whole viewport
+ * top-left corner (`covered`, in screen pixels; its bottom-left corner with
+ * `covered.bottom`): the strip beside the panel or the one below (above) it,
+ * whichever shows `bounds` larger. The whole viewport
  * when nothing is covered or neither strip has room.
  */
 export function openRegion(
   viewport: { width: number; height: number },
-  covered: { width: number; height: number } | null | undefined,
+  covered: Covered | null | undefined,
   bounds: Box | null,
 ): ScreenRect {
   const full = { left: 0, top: 0, ...viewport };
@@ -133,7 +142,7 @@ export function openRegion(
   };
   const below = {
     left: 0,
-    top: covered.height,
+    top: covered.bottom ? 0 : covered.height,
     width: viewport.width,
     height: viewport.height - covered.height,
   };
@@ -176,7 +185,7 @@ export function fitFocus(
   focus: Box,
   whole: Box | null,
   viewport: { width: number; height: number },
-  covered?: { width: number; height: number } | null,
+  covered?: Covered | null,
   factor = 1,
 ): Camera {
   const frame = (box: Box) => ({

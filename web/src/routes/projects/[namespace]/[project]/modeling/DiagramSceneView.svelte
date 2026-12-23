@@ -12,7 +12,13 @@
   // states, and hover/navigation callbacks.
   import { untrack, type Snippet } from "svelte";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
-  import { type Camera, fitCamera, fitFocus, sceneBounds } from "./blend";
+  import {
+    type Camera,
+    type Covered,
+    fitCamera,
+    fitFocus,
+    sceneBounds,
+  } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import {
     cinematicCoverRect,
@@ -88,7 +94,7 @@
      * or below it, whichever shows it larger, so the panel never hides what
      * the step points at.
      */
-    covered?: { width: number; height: number } | undefined;
+    covered?: Covered | undefined;
     /**
      * With `focus` set: a factor on the camera's framing of it (a Flow
      * step's zoom). A change reframes, gliding there.
