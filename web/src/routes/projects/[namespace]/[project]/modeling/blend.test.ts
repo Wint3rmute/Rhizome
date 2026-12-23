@@ -8,6 +8,7 @@ import {
   FIT_FRACTION,
   fitCamera,
   frameAt,
+  openRegion,
   sceneBounds,
   TRANSITION_MS,
 } from "./blend";
@@ -712,5 +713,26 @@ describe("advance", () => {
     expect(next.scene).toBe(to);
     expect(next.settling).toBe(false);
     expect(next.tween).toBeNull();
+  });
+});
+
+describe("openRegion", () => {
+  const phone = { width: 390, height: 800 };
+  const bounds = { x: 0, y: 0, width: 200, height: 100 };
+
+  it("frames below a panel on top, above one on the bottom", () => {
+    const covered = { width: 422, height: 300 };
+    expect(openRegion(phone, covered, bounds)).toEqual({
+      left: 0,
+      top: 300,
+      width: 390,
+      height: 500,
+    });
+    expect(openRegion(phone, { ...covered, bottom: true }, bounds)).toEqual({
+      left: 0,
+      top: 0,
+      width: 390,
+      height: 500,
+    });
   });
 });

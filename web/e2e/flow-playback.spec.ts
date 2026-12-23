@@ -231,3 +231,40 @@ test("a step description loads nothing from another site", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
 });
+
+test("docks the player at the bottom of a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = await createFromExample(page, /Quadcopter Drone/, "E2E phone");
+  await page.goto(`/projects/${id}/flows/mission-signal-check/play`);
+  await page.getByRole("button", { name: "Hide Flows" }).click();
+
+  const panel = page.getByTestId("flow-step-panel");
+  const next = panel.getByRole("button", { name: "Next" });
+  await expect(next).toBeVisible();
+  const first = await next.boundingBox();
+  // Within thumb reach: the controls are at the very bottom of the page,
+  // just above the app's status bar.
+  const player = await page.getByTestId("flow-player").boundingBox();
+  const playerBottom = (player?.y ?? 0) + (player?.height ?? 0);
+  expect(playerBottom - ((first?.y ?? 0) + (first?.height ?? 0))).toBeLessThan(
+    24,
+  );
+  expect(844 - playerBottom).toBeLessThan(48);
+
+  // A step with a longer or shorter text leaves them where they were.
+  await next.click();
+  await expect(panel.getByTestId("flow-step-count")).toHaveText("Step 2 of 6");
+  expect(await next.boundingBox()).toEqual(first);
+
+  // The step list opens above the controls, within the screen.
+  await panel.getByRole("button", { name: "All steps" }).click();
+  const list = await panel
+    .getByRole("list", { name: "All steps" })
+    .boundingBox();
+  expect(list?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual(
+    first?.y ?? 0,
+  );
+  expect(list?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((list?.x ?? 0) + (list?.width ?? 0)).toBeLessThanOrEqual(390);
+});
