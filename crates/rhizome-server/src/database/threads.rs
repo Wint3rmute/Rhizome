@@ -1403,6 +1403,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn purging_a_project_empties_its_notifications() {
+        let store = store_with_drone().await;
+        grant(&store, &drone(), "bob", Role::Viewer).await;
+        store
+            .create_thread(&drone(), &tab("alice"), on_main("@bob look"))
+            .await
+            .unwrap();
+        store.delete_project(&drone(), &tab("alice")).await.unwrap();
+        let id = user(&store, "bob").await.id;
+        let watched = Store::inboxes(&store).unwrap().watch(id);
+        let alice = tab("alice").actor;
+        store.purge_project(&drone(), alice.as_ref()).await.unwrap();
+        assert!(watched.has_changed().unwrap());
+        assert_eq!(inbox_of(&store, "bob").await, (vec![], 0));
+        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications")
+            .fetch_one(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, 0);
+    }
+
+    #[tokio::test]
     async fn threads_are_started_replied_to_resolved_and_edited() {
         let store = store_with_drone().await;
         grant(&store, &drone(), "bob", Role::Viewer).await;

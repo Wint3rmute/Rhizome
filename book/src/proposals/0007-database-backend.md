@@ -359,7 +359,9 @@ The activity feed on a project's Overview groups saves by edit hold
 ("Mateusz edited drone: 14 changes, 10:02 to 10:19") and shows threads,
 baselines and membership changes in between. Admins see the instance-wide
 trail, including logins, failed logins, role changes, new tokens and
-deactivations. The application never updates or deletes rows in `events`.
+deactivations. The application changes `events` only on purpose: deleting a
+comment or a feed entry, and purging a project, which erases the project's
+events and leaves one `project.purged` record.
 
 ### Threads on views
 

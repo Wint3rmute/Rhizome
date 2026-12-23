@@ -6,8 +6,9 @@
 //! token, web, MCP, the command line or the system, and whether an agent
 //! acted), what it happened to (a project or a group), the revision it
 //! created, the [`Kind`](crate::events::Kind) of change and kind-specific
-//! details as JSON. Rows are never changed or deleted: the table's triggers
-//! refuse it.
+//! details as JSON. The table's triggers refuse changes and deletions, except
+//! where the server unlocks it on purpose: deleting a comment or a feed
+//! entry, and purging a project, which erases its trail.
 //!
 //! Two readers sit on top: a project's activity feed, where consecutive saves
 //! made under one edit hold read as one editing session
@@ -264,8 +265,8 @@ impl Kind {
 pub struct Event {
     /// What happened.
     kind: Kind,
-    /// The project's row id and its address at the time.
-    project: Option<(i64, String)>,
+    /// The project's row id, unless it is gone, and its address at the time.
+    project: Option<(Option<i64>, String)>,
     /// The group's row id.
     group: Option<i64>,
     /// The revision the change created.
@@ -290,7 +291,15 @@ impl Event {
     /// About the project with row id `id`, now at `address`.
     #[must_use]
     pub fn project(mut self, id: i64, address: &ProjectAddress) -> Self {
-        self.project = Some((id, address.to_string()));
+        self.project = Some((Some(id), address.to_string()));
+        self
+    }
+
+    /// About a project that was at `address` and is deleted for good, so it
+    /// has no row id any more.
+    #[must_use]
+    pub fn purged_project(mut self, address: &ProjectAddress) -> Self {
+        self.project = Some((None, address.to_string()));
         self
     }
 
@@ -349,6 +358,7 @@ pub async fn record(
     let via = origin.via.as_str();
     let agent = i64::from(origin.agent);
     let (project_id, project) = event.project.unzip();
+    let project_id = project_id.flatten();
     let kind = event.kind.as_str();
     let payload = Value::Object(event.payload).to_string();
     sqlx::query_scalar!(
