@@ -26,9 +26,8 @@ mechanics, right? Yet, you rely on draw-io diagrams for high-level architecture?
 Rhizome bridges the gap between architactural models and what gets built using
 those models by applying the same verification rigors to the architecture model.
 
-**Code-first modeling:** components, interfaces, and messages live in plain HCL
-(same syntax as Terraform). All `.hcl` files in a directory are merged into one
-model, so you can split the description across as many files as you like.
+**Code-first modeling:** components, interfaces, and messages live in plain
+HCL (in the end it looks quite similar to Terraform).
 
 **Completion score:** `rhizome score` measures how fully a system is decomposed.
 Sketch a high-level architecture first, fill in details over time, and track
@@ -41,9 +40,10 @@ Messages:    5/10 complete  (50.0%)
 Overall:     16/29           55.2%
 ```
 
-**Definable views:** `view` blocks define filtered perspectives on the
-same model, rendered by the web application. Show only power paths, zoom into one subsystem, or hide low-level
-wiring for a stakeholder review, all without touching the model itself:
+**Definable views:** `view` blocks define filtered perspectives on the same
+model, rendered by the web application. Show only power paths, zoom into one
+subsystem, or hide low-level wiring for a stakeholder review, all without
+touching the model itself:
 
 ```hcl
 view "power-paths" {
@@ -54,20 +54,6 @@ view "power-paths" {
 
 ## Usage
 
-```
-rhizome check [path]   # parse and validate
-rhizome score [path]   # print completion report
-rhizome build [path]   # check + score (default)
-rhizome fmt [path]     # format .hcl files in place
-rhizome watch [path]   # rebuild on file changes
-rhizome web            # serve the web editor over HTTP
-rhizome users          # manage the web server's accounts
-```
-
-See `SPEC.md`, `SPEC/`, and `examples/` for the full specification and worked
-examples.
-
-## Web server
 
 `rhizome web` is an HTTP server (axum) that serves the compiled web editor and
 stores its projects. By default it keeps every project and its whole history
@@ -94,6 +80,36 @@ signed-in account) or private, and give people or groups the Viewer, Editor
 or Owner role on the project's settings page. Groups (`/groups`, made by
 admins) own projects together under `/projects/<group>/`. Renamed and moved projects keep
 answering at their old address.
+
+### Cli
+
+```
+rhizome check [path]   # parse and validate
+rhizome score [path]   # print completion report
+rhizome build [path]   # check + score (default)
+rhizome fmt [path]     # format .hcl files in place
+rhizome watch [path]   # rebuild on file changes
+rhizome web            # serve the web editor over HTTP
+rhizome users          # manage the web server's accounts
+```
+
+See `SPEC.md`, `SPEC/`, and `examples/` for the full specification and worked
+examples.
+
+# AI usage disclaimer
+
+This project is:
+
+- Vibe-coded AI slop
+- Prime example of meticulous application of agentic engineering principles
+
+Please select an option which better resonates with your stance on AI.
+
+On a serious note though, Rhizome is written almost entirely by various coding
+agents. Documentation, errors, user interface - **everything the user sees will
+be human-written by the 1.0 release**. Right now, it's mostly human-written with
+some AI placeholders here and there, YMMV.
+
 
 ## Development commands
 
