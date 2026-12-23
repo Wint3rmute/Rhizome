@@ -3,7 +3,14 @@
   import { getAccount } from "../../account/accountState.svelte";
   import type { Account } from "../../account/account";
   import { ActivityClient, type AuditEvent } from "../../account/activity";
-  import { describeEvent, actorName, when } from "../../account/activityText";
+  import {
+    actorName,
+    describeEvent,
+    eventIcon,
+    eventRevision,
+    when,
+  } from "../../account/activityText";
+  import HistoryItem from "../history/HistoryItem.svelte";
 
   // `/admin/events`: everything that happened on the instance, newest first,
   // for admins. Saves, renames, moves, visibility and membership changes,
@@ -82,6 +89,14 @@
     }
   }
 
+  /** The accordion's name: opening one event closes the others. */
+  const accordion = $props.id();
+
+  /** The project or group an event happened to, or "". */
+  function where(event: AuditEvent): string {
+    return event.project ?? (event.group ? `@${event.group}` : "");
+  }
+
   /** How the event's actor acted: web, MCP with its client and token, … */
   function through(event: AuditEvent): string {
     switch (event.via) {
@@ -132,53 +147,53 @@
   {:else if events.length === 0}
     <p class="text-base-content/60">Nothing recorded yet.</p>
   {:else}
-    <div class="overflow-x-auto border border-line">
-      <table class="table table-sm" data-testid="audit-trail">
-        <thead>
-          <tr>
-            <th>When</th>
-            <th>Who</th>
-            <th>What</th>
-            <th>Where</th>
-            <th>Through</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each events as event (event.id)}
-            <tr data-testid="audit-event" data-kind={event.kind}>
-              <td class="whitespace-nowrap tabular-nums text-base-content/70">
-                {when(event.at)}
-              </td>
-              <td class="whitespace-nowrap">
-                <span class="font-semibold">
-                  {actorName(event.actor, event.via)}
-                </span>
-                {#if event.actor}
-                  <span class="font-mono text-xs text-base-content/60">
-                    @{event.actor.handle}
-                  </span>
-                {/if}
-              </td>
-              <td>{describeEvent(event)}</td>
-              <td class="font-mono text-xs">
-                {event.project ?? (event.group ? `@${event.group}` : "")}
-                {#if event.revision !== null}
-                  <span class="text-base-content/60">
-                    · r{event.revision}
-                  </span>
-                {/if}
-              </td>
-              <td class="whitespace-nowrap text-base-content/70">
-                {through(event)}
-                {#if event.agent}
-                  <span class="badge badge-sm badge-outline ms-1">agent</span>
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+    <ul
+      class="divide-y divide-line border border-line"
+      data-testid="audit-trail"
+    >
+      {#each events as event (event.id)}
+        {@const place = where(event)}
+        {@const revision = eventRevision(event)}
+        <HistoryItem
+          icon={eventIcon(event.kind)}
+          {accordion}
+          testid="audit-event"
+          data-kind={event.kind}
+        >
+          {#snippet summary()}
+            <span class="block text-sm text-base-content">
+              <span class="font-semibold">
+                {actorName(event.actor, event.via)}
+              </span>
+              {describeEvent(event)}
+              {#if event.agent}
+                <span class="badge badge-sm badge-outline ms-1">agent</span>
+              {/if}
+            </span>
+            <span class="mt-1 block text-xs text-muted tabular-nums">
+              {when(event.at)}
+              {#if place !== ""}
+                · <span class="font-mono break-all">{place}</span>
+              {/if}
+            </span>
+          {/snippet}
+          {#snippet details()}
+            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+              {#if event.actor}
+                <dt class="text-muted">Account</dt>
+                <dd class="font-mono break-all">@{event.actor.handle}</dd>
+              {/if}
+              <dt class="text-muted">Through</dt>
+              <dd>{through(event)}</dd>
+              {#if revision !== null}
+                <dt class="text-muted">Revision</dt>
+                <dd class="tabular-nums">{revision}</dd>
+              {/if}
+            </dl>
+          {/snippet}
+        </HistoryItem>
+      {/each}
+    </ul>
     {#if next !== null}
       <button
         class="btn btn-ghost btn-sm"

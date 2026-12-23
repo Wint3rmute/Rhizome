@@ -8,6 +8,15 @@ import {
   fakeRevision,
 } from "../../testing/fakeHistoryServer";
 
+/** Opens the editing session holding `element`, if it is closed. */
+async function openSession(element: HTMLElement): Promise<void> {
+  const details = element.closest("details");
+  const summary = details?.querySelector("summary");
+  if (details && summary && !details.open) await userEvent.click(summary);
+  // The panel eases open: wait until it can be used.
+  await waitFor(() => expect(element).toBeVisible());
+}
+
 // A project's History page over a fake database-mode server: editing
 // sessions of revisions, newest first, with baselines as markers.
 const grace = { handle: "grace", displayName: "Grace Hopper" };
@@ -83,6 +92,14 @@ export const Owner: Story = {
     await expect(
       canvas.getAllByRole("button", { name: "Delete" }),
     ).toHaveLength(2);
+    // Revisions and files stay tucked away until a session is opened.
+    const first = canvas.getAllByTestId("revision-row")[0];
+    if (first === undefined) throw new Error("no revision");
+    await expect(first).not.toBeVisible();
+    await openSession(first);
+    await expect(first).toBeVisible();
+    // Keep the focus ring of that click out of the screenshot.
+    (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
@@ -113,6 +130,9 @@ export const Viewer: Story = {
     await expect(
       canvas.queryByRole("button", { name: "More for revision 7" }),
     ).toBeNull();
+    const second = canvas.getAllByTestId("revision-row")[1];
+    if (second === undefined) throw new Error("no second revision");
+    await openSession(second);
     await expect(
       canvas.getByRole("button", { name: "More for revision 6" }),
     ).toBeVisible();
@@ -130,11 +150,19 @@ export const CreateBaseline: Story = {
     const rows = canvas.getAllByTestId("revision-row");
     const row = rows[3];
     if (row === undefined) throw new Error("no fourth revision");
+    await openSession(row);
+    // The menu opens on focus, which a panel still easing open refuses.
+    const more = within(row).getByRole("button", {
+      name: "More for revision 4",
+    });
+    await waitFor(async () => {
+      await userEvent.click(more);
+      await expect(more).toHaveFocus();
+    });
     await userEvent.click(
-      within(row).getByRole("button", { name: "More for revision 4" }),
-    );
-    await userEvent.click(
-      within(row).getByRole("button", { name: "Create a baseline here" }),
+      await within(row).findByRole("button", {
+        name: "Create a baseline here",
+      }),
     );
     const form = canvas.getByTestId("baseline-form");
     await expect(form).toHaveTextContent("revision 4");

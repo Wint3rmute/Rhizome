@@ -83,6 +83,13 @@ test("Overview shows who changed a project, and admins read the audit trail", as
   await page.goto(`/projects/${id}/overview`);
   const feed = page.getByTestId("activity-feed");
   await expect(feed).toContainText("Ada Lovelace created the project");
+  // The details of a session show once it is opened.
+  await expect(feed.getByTestId("activity-changes").first()).toBeHidden();
+  await feed
+    .getByTestId("activity-entry")
+    .filter({ hasText: "rename home" })
+    .locator("summary")
+    .click();
   await expect(feed).toContainText("rename home");
   // What changed in model terms comes from the server, not the undo label:
   // it pairs the renamed system with its old name.
@@ -95,11 +102,11 @@ test("Overview shows who changed a project, and admins read the audit trail", as
   const trail = page.getByTestId("audit-trail");
   await expect(trail).toContainText("created the account @ada (admin)");
   await expect(trail).toContainText("signed in with a sign-in link");
-  await expect(trail).toContainText("saved revision");
+  await expect(trail).toContainText("saved the project");
   await page.getByTestId("audit-trail-kind").selectOption("auth.");
   await expect(trail.getByTestId("audit-event").first()).toHaveAttribute(
     "data-kind",
     /^auth\./,
   );
-  await expect(trail).not.toContainText("saved revision");
+  await expect(trail).not.toContainText("saved the project");
 });

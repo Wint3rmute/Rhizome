@@ -15,6 +15,13 @@ const grace = { handle: "grace", displayName: "Grace Hopper" };
 
 const activity = [
   fakeSession({
+    changes: { added: 1, removed: 0, changed: 3, renamed: 0 },
+    highlights: [
+      { entity: "component", path: "esc", change: "added" },
+      { entity: "component", path: "gps", change: "changed", fields: ["icon"] },
+      { entity: "component", path: "gps", change: "changed", fields: ["icon"] },
+      { entity: "component", path: "gps", change: "changed", fields: ["icon"] },
+    ],
     labels: ["Rename component", "Move node", "Connect components"],
     firstEvent: 30,
     lastEvent: 43,
@@ -80,7 +87,7 @@ export const Activity: Story = {
       expect(canvas.getAllByTestId("activity-entry")).toHaveLength(6),
     );
     await expect(
-      canvas.getByText(/edited the project: 14 saves/),
+      canvas.getByText(/edited the project: 4 changes/),
     ).toBeInTheDocument();
     await expect(
       canvas.getByText("Rename component · Move node · Connect components"),
@@ -94,6 +101,14 @@ export const Activity: Story = {
     await expect(
       canvas.getByText(/created the project: 2 saves/),
     ).toBeInTheDocument();
+    // Details stay closed until asked for; a repeated change reads once.
+    const changes = canvas.getByTestId("activity-changes");
+    await expect(changes).not.toBeVisible();
+    await userEvent.click(canvas.getByText(/edited the project: 4 changes/));
+    await expect(changes).toBeVisible();
+    await expect(changes).toHaveTextContent("×3");
+    // Keep the focus ring of that click out of the screenshot.
+    (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
@@ -120,7 +135,9 @@ export const OwnerDeletes: Story = {
     const buttons = canvas.getAllByTestId("activity-delete");
     await expect(buttons).toHaveLength(3);
     const [first] = buttons;
-    if (first === undefined) throw new Error("no delete button");
+    const summary = first?.closest("details")?.querySelector("summary");
+    if (!first || !summary) throw new Error("no delete button");
+    await userEvent.click(summary);
     await userEvent.click(first);
     await userEvent.click(
       canvas.getByRole("button", { name: "Confirm delete" }),
