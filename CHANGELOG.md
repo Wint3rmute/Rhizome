@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Feat
+
+- **web**: show history as a list with icons that opens for details
+
 ### Fix
 
 - **server**: delete a project's activity history when it is purged
