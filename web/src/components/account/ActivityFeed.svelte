@@ -5,6 +5,7 @@
     actorName,
     describeEvent,
     describeSession,
+    eventExcerpt,
     eventIcon,
     eventRevision,
     sessionHighlights,
@@ -12,6 +13,7 @@
     sessionRevisions,
     when,
   } from "../../account/activityText";
+  import CommentExcerpt from "../CommentExcerpt.svelte";
   import HistoryItem from "../history/HistoryItem.svelte";
   import ChangeList from "../history/ChangeList.svelte";
 
@@ -186,6 +188,12 @@
               <span class="font-semibold">{actor}</span>
               {describeEvent(entry)}
             </span>
+            {#if eventExcerpt(entry) !== ""}
+              <CommentExcerpt
+                markdown={eventExcerpt(entry)}
+                class="mt-1 text-sm text-base-content/80"
+              />
+            {/if}
             <span class="mt-1 block text-xs text-muted tabular-nums">
               {when(entry.at)}
             </span>

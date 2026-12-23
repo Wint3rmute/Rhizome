@@ -6,10 +6,12 @@
   import {
     actorName,
     describeEvent,
+    eventExcerpt,
     eventIcon,
     eventRevision,
     when,
   } from "../../account/activityText";
+  import CommentExcerpt from "../CommentExcerpt.svelte";
   import HistoryItem from "../history/HistoryItem.svelte";
 
   // `/admin/events`: everything that happened on the instance, newest first,
@@ -170,6 +172,12 @@
                 <span class="badge badge-sm badge-outline ms-1">agent</span>
               {/if}
             </span>
+            {#if eventExcerpt(event) !== ""}
+              <CommentExcerpt
+                markdown={eventExcerpt(event)}
+                class="mt-1 text-sm text-base-content/80"
+              />
+            {/if}
             <span class="mt-1 block text-xs text-muted tabular-nums">
               {when(event.at)}
               {#if place !== ""}
