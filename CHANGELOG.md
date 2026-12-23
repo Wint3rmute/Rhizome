@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Fix
+
+- **server**: delete a project's activity history when it is purged
+
 ## 0.23.0 (2026-12-23)
 
 ### Feat
