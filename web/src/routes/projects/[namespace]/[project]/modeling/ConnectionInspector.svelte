@@ -604,10 +604,11 @@
       {/if}
 
       {#if realizedRows.length > 0}
-        <!-- Another connection starts with every row closed. -->
+        <!-- Another connection starts with every row closed. The list cancels
+             the pane's padding, so its hairlines run from edge to edge. -->
         {#key connectionRefKey(connection.ref)}
           <ul
-            class="divide-y divide-line border border-line text-xs"
+            class="-mx-4 my-3 divide-y divide-line border-y border-line text-xs"
             data-testid="realized-by-list"
           >
             {#each realizedRows as row (connectionRefKey(row.ref))}
@@ -646,7 +647,7 @@
                       <span class="text-muted">Not in this view</span>
                     {/if}
                     <button
-                      class="btn btn-xs btn-ghost ms-auto text-error-ink"
+                      class="btn btn-xs btn-ghost ms-auto -me-2 text-error-ink"
                       aria-label="Remove realization {row.ref.label}"
                       disabled={readonly}
                       onclick={() =>

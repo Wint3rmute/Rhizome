@@ -335,7 +335,7 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 - **Cards:** `surface` with a `line` border: media, a Title, then a description.
 - **Panes:** a Title Small header, an optional count or file name after it, and icon-only actions at the right end.
 - **Modals:** 24px padding, a title row with a close button, and a footer with a default Cancel and one primary or danger action, both `lg`.
-- **Accordion lists** (`AccordionItem`): a `line` frame with hairlines between rows. A row has an icon, a one or two line summary and an arrow that flips. Long names wrap. One row is open at a time, its details aligned to the summary and its actions last. `md` on pages, `sm` in side panels (12px text, 14px icons).
+- **Accordion lists** (`AccordionItem`): a `line` frame with hairlines between rows. A row has an icon, a one or two line summary and an arrow that flips. Long names wrap. One row is open at a time, its details aligned to the summary and its actions last. `md` on pages. In side panels `sm` (12px text, 14px icons) with no side borders: the hairlines run from edge to edge of the panel, and the rows keep its 16px padding.
 - **Toasts:** 340px with a `line-strong` border, stacked at the top right below the navbar, at most 3. A solid level mark (info is ink-outlined), a one-line message, at most one action and a dismiss button. Info and success leave after 5s; warnings and errors stay.
 
 ### Navigation
