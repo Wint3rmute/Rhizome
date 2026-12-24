@@ -10,12 +10,15 @@
   let {
     label,
     selected = false,
+    color,
     interactive = false,
     x,
     y,
   }: {
     label: string;
     selected?: boolean;
+    /** Colour of the connection's line, which the frame shares. */
+    color: string;
     /** Let clicks on the label select its connection. */
     interactive?: boolean;
     /** Centre of the pill: the midpoint of the connection. */
@@ -52,10 +55,9 @@
   let baselineY = $derived(y + 3.5);
   let boxX = $derived(x - textW / 2 - padX);
   let boxW = $derived(textW + padX * 2);
-  // CanvasNode: a square mono label on `surface` with a hairline border,
-  // outlined in accent while its connection is selected. The name keeps the
-  // case it has in the model, like port and component names.
-  let stroke = $derived(selected ? "var(--accent)" : "var(--line-strong)");
+  // CanvasNode: a square mono label on `surface` with a hairline border in the
+  // colour of its connection. The name keeps the case it has in the model, like
+  // port and component names.
 </script>
 
 <g
@@ -65,7 +67,7 @@
   <Outline
     box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
     fill="var(--surface)"
-    {stroke}
+    stroke={color}
     style={interactive ? undefined : "pointer-events: none"}
   />
   <text

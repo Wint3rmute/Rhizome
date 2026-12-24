@@ -13,6 +13,7 @@ import {
   protocolUsage,
   protocolUsageCount,
   realizationCandidates,
+  realizationChain,
   staticPortsByIndex,
 } from "./modelView";
 import { compile_system } from "./rhizome_wasm_wrapper";
@@ -438,6 +439,65 @@ system "network" {
         label: "request",
       }),
     ).toEqual([]);
+  });
+});
+
+describe("realizationChain", () => {
+  // A request runs over a tunnel, which runs over two cables. The request also
+  // lists the second cable itself, so two paths lead to it.
+  const TUNNEL = `protocol "http" {}
+protocol "ip" { encapsulates = ["http"] }
+protocol "ethernet" {
+  leaf         = true
+  encapsulates = ["http", "ip"]
+}
+component "box" {
+  leaf = true
+  port "http" { protocol = "http" }
+  port "ip" { protocol = "ip" }
+  port "eth" { protocol = "ethernet" }
+}
+system "network" {
+  instance "client" { source = "box" }
+  instance "router" { source = "box" }
+  instance "server" { source = "box" }
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/eth"
+  }
+  connection "cable-2" {
+    from = "router/eth"
+    to   = "server/eth"
+  }
+  connection "request" {
+    from        = "client/http"
+    to          = "server/http"
+    realized_by = ["tunnel", "cable-2"]
+  }
+  connection "tunnel" {
+    from        = "client/ip"
+    to          = "server/ip"
+    realized_by = ["cable-1", "cable-2"]
+  }
+}
+`;
+
+  function below(label: string) {
+    const list = connectionDataList(
+      modelOf([{ filename: "main.hcl", content: TUNNEL }]),
+    );
+    const connection = connectionByRef(list, { scopePath: "network", label });
+    if (!connection) throw new Error(`no connection ${label}`);
+    return realizationChain(list, connection).map(({ ref }) => ref.label);
+  }
+
+  it("follows every layer down, listing each connection once", () => {
+    expect(below("request").sort()).toEqual(["cable-1", "cable-2", "tunnel"]);
+    expect(below("tunnel").sort()).toEqual(["cable-1", "cable-2"]);
+  });
+
+  it("is empty for a connection that nothing realizes", () => {
+    expect(below("cable-1")).toEqual([]);
   });
 });
 

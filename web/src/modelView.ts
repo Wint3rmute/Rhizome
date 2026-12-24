@@ -399,6 +399,28 @@ export function connectionByRef(
 }
 
 /**
+ * Everything that realizes `connection`: the connections in its `realized_by`,
+ * the ones that realize those, and so on down. Each is listed once, however
+ * many paths lead to it.
+ */
+export function realizationChain(
+  connections: readonly ConnectionData[],
+  connection: ConnectionData,
+): ConnectionData[] {
+  const byKey = new Map(
+    connections.map((each) => [connectionRefKey(each.ref), each]),
+  );
+  // Walking a Set also visits what is added on the way, once.
+  const chain = new Set(connection.realized_by.map(connectionRefKey));
+  for (const key of chain) {
+    for (const ref of byKey.get(key)?.realized_by ?? []) {
+      chain.add(connectionRefKey(ref));
+    }
+  }
+  return connections.filter(({ ref }) => chain.has(connectionRefKey(ref)));
+}
+
+/**
  * How a connection would fit in the `realized_by` list it is offered for, best
  * first. rhizome-core decides which one it is (`RealizationFit`).
  */

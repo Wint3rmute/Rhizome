@@ -107,6 +107,7 @@
     protocolUnresolvedReason,
     protocolUsageCount,
     realizationCandidates,
+    realizationChain,
   } from "../../../../../modelView";
 
   import {
@@ -4246,6 +4247,20 @@
     };
   });
 
+  // Everything that realizes the selected connection, on every layer below it.
+  // The canvas pulses what it draws of that. A name is enough: a connection's
+  // name is unique within its system (E001), and like the selection it covers
+  // the copies in every instance.
+  let realizingConnectionLabels = $derived(
+    new Set(
+      selectedConnectionInspector &&
+        realizationChain(
+          allConnectionData,
+          selectedConnectionInspector.connection,
+        ).map(({ ref }) => ref.label),
+    ),
+  );
+
   // Mirrors the inspector's fallback branch below: the sidebar has nothing
   // selected to inspect, so it shows the open view's own settings (Filters).
   let nothingSelected = $derived(
@@ -4653,6 +4668,7 @@
           : selectedAnnotations,
       reparentTargetIndex,
       selectedEdgeLabel: selectedConnection,
+      realizingEdgeLabels: realizingConnectionLabels,
       marquee: marqueeBox,
       rubberBand:
         current.type === "connecting"

@@ -165,6 +165,16 @@
     }`;
   }
 
+  // All pulses start together: when a connection joins, as one added to a
+  // `realized_by` list does, the others start over with it. The pulse is the
+  // first of an edge's animations, and the fade-in is not replayed.
+  function startPulses(): void {
+    for (const edge of document.querySelectorAll(".diagram-edge--realizing")) {
+      const [pulse] = edge.getAnimations();
+      if (pulse) pulse.startTime = document.timeline.currentTime;
+    }
+  }
+
   let selectedMarkerId = $derived(`${markerId}-selected`);
   // Dots are an editing affordance: they render only where a gesture can
   // start one (the modeling page passes handlers; read-only scenes pass
@@ -466,6 +476,13 @@
 -->
 {#each visibleEdges as { conn, a, b, orientation, endOrientation } (conn.id)}
   {const drawsArrow = $derived(conn.noArrow !== true)}
+  {const color = $derived(
+    conn.selected
+      ? "var(--accent)"
+      : conn.realizing
+        ? "currentColor"
+        : "var(--line-strong)",
+  )}
   {const tags = $derived({
     a: portTag(conn.from, conn.fromPort),
     b: portTag(conn.to, conn.toPort),
@@ -486,17 +503,20 @@
   <g
     data-testid="diagram-edge"
     opacity={fade(conn.opacity)}
+    stroke-width={conn.selected || conn.realizing ? EMPHASIS : HAIRLINE}
     style:pointer-events={frozen || fade(conn.opacity) !== undefined
       ? "none"
       : undefined}
     class={[
       edgeInteractive && "cursor-pointer",
       conn.selected && "diagram-edge--highlighted",
+      conn.realizing && "diagram-edge--realizing",
     ]}
     onclick={onEdgeClick ? (event) => onEdgeClick?.(event, conn) : undefined}
     oncontextmenu={onEdgeContextMenu
       ? (event) => onEdgeContextMenu?.(event, conn.label)
       : undefined}
+    {@attach conn.realizing && startPulses}
   >
     {#if edgeInteractive}
       <path d={path} stroke="transparent" stroke-width="14" fill="none" />
@@ -504,8 +524,7 @@
     <path
       class="diagram-edge-line"
       d={path}
-      stroke={conn.selected ? "var(--accent)" : "var(--line-strong)"}
-      stroke-width={conn.selected ? EMPHASIS : HAIRLINE}
+      stroke={color}
       stroke-dasharray={conn.selected ? undefined : "4 4"}
       fill="none"
       style={edgeInteractive ? undefined : "pointer-events: none"}
@@ -520,7 +539,7 @@
             endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
             endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
           )}
-          fill={conn.selected ? "var(--accent)" : "var(--line-strong)"}
+          fill={color}
           style="pointer-events: none"
         />
       {/if}
@@ -539,13 +558,14 @@
               endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
               endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
             )}
-        fill={conn.selected ? "var(--accent)" : "var(--line-strong)"}
+        fill={color}
         style="pointer-events: none"
       />
     {/if}
     <DiagramConnectionLabel
       label={conn.label}
       selected={conn.selected}
+      {color}
       interactive={edgeInteractive}
       x={labelPoint.x}
       y={labelPoint.y}
@@ -753,3 +773,36 @@
     />
   {/if}
 {/each}
+
+<style>
+  /* While a connection is selected, the ones that realize it pulse in yellow.
+     They are drawn as heavy as the selected one and stay dashed. Yellow is
+     faint on a light canvas, so the pulse goes halfway to the usual grey
+     instead of fading out. It takes a second to fade in from the look of any
+     other connection, which shows that it follows from the selection. */
+  .diagram-edge--realizing {
+    color: var(--color-warning);
+    animation:
+      realization-pulse 2s ease-in-out 1s infinite,
+      realization-in 1s ease-in-out;
+  }
+
+  @keyframes realization-in {
+    from {
+      color: var(--line-strong);
+      stroke-width: 1px;
+    }
+  }
+
+  @keyframes realization-pulse {
+    50% {
+      color: color-mix(in oklab, var(--color-warning), var(--line-strong));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .diagram-edge--realizing {
+      animation: none;
+    }
+  }
+</style>

@@ -72,6 +72,8 @@ export interface DiagramEdge {
   fromPort?: string | undefined;
   toPort?: string | undefined;
   selected: boolean;
+  /** The selected connection is realized by this one: the canvas pulses it. */
+  realizing?: boolean | undefined;
   opacity?: number | undefined;
   /** Delegation segments (SPEC/view-rendering.md §6.9) carry an arrowhead showing flow
    * direction (inner provider = outward, inner consumer = inward). `none`
@@ -498,6 +500,8 @@ export function buildEditorScene(input: {
   selectedNoteIndexes: ReadonlySet<number>;
   reparentTargetIndex: number | null;
   selectedEdgeLabel: string | null;
+  /** Labels of everything that realizes the selected connection. */
+  realizingEdgeLabels: ReadonlySet<string>;
   marquee?: Box | null;
   rubberBand?: {
     from: { x: number; y: number };
@@ -552,6 +556,7 @@ export function buildEditorScene(input: {
         from: edge.from,
         to: edge.to,
         selected: edge.label === input.selectedEdgeLabel,
+        realizing: input.realizingEdgeLabels.has(edge.label),
       };
       if (edge.fromPort !== undefined) built.fromPort = edge.fromPort;
       if (edge.toPort !== undefined) built.toPort = edge.toPort;

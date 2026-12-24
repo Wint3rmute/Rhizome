@@ -167,13 +167,18 @@ describe("buildEditorScene", () => {
   it("preserves paint order and applies editor chrome from the host's sets", () => {
     const scene = buildEditorScene({
       nodes,
-      edges: [{ label: "bus", from: 3, to: 4 }],
+      edges: [
+        { label: "bus", from: 3, to: 4 },
+        { label: "wire", from: 3, to: 4 },
+        { label: "spare", from: 3, to: 4 },
+      ],
       notes: [{ text: "keep", x: 1, y: 2 }],
       selectedNodeIndexes: new Set([4]),
       connectHandles: new Set([3]),
       selectedNoteIndexes: new Set([0]),
       reparentTargetIndex: 4,
       selectedEdgeLabel: "bus",
+      realizingEdgeLabels: new Set(["wire", "not-in-view"]),
       marquee: { x: 1, y: 2, width: 3, height: 4 },
       rubberBand: { from: { x: 0, y: 0 }, to: { x: 8, y: 9 } },
     });
@@ -197,6 +202,13 @@ describe("buildEditorScene", () => {
       id: diagramEdgeId("bus", 3, 4),
       selected: true,
     });
+    expect(
+      scene.edges.map((edge) => [edge.label, edge.selected, edge.realizing]),
+    ).toEqual([
+      ["bus", true, false],
+      ["wire", false, true],
+      ["spare", false, false],
+    ]);
     expect(scene.notes[0]).toMatchObject({
       id: "note-0",
       index: 0,
@@ -224,6 +236,7 @@ describe("buildEditorScene", () => {
       selectedNoteIndexes: new Set(),
       reparentTargetIndex: null,
       selectedEdgeLabel: null,
+      realizingEdgeLabels: new Set(),
     });
 
     expect(scene.nodes.map((node) => node.handles)).toEqual(["both", "both"]);
