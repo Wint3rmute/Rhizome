@@ -1854,7 +1854,7 @@ fn add_protocol(
 }
 
 /// Patch the protocol `path`. A guard miss (unknown label) is a refusal
-/// without an error; the resolver refuses the rest (`E009`, `E020`).
+/// without an error; the resolver refuses the rest (`E009`).
 fn update_protocol(raw: &mut RawFile, label: &str, patch: &ProtocolPatch) -> ApplyOutcome {
     let Some(index) = find_protocol(raw, label) else {
         return idle();
@@ -3903,21 +3903,18 @@ mod protocol_ops_tests {
     }
 
     #[test]
-    fn update_protocol_refuses_an_encapsulates_cycle_with_e020() {
+    fn update_protocol_lets_two_protocols_carry_each_other() {
         let base = with_protocol("", r#"{"kind":"add_protocol","label":"a"}"#);
         let base = with_protocol(
             &base,
             r#"{"kind":"add_protocol","label":"b","options":{"encapsulates":["a"]}}"#,
         );
-        let diagnostics = mutate_op(
+        let hcl = with_protocol(
             &base,
             r#"{"kind":"update_protocol","path":"a","patch":{"encapsulates":["b"]}}"#,
-        )
-        .expect_err("cycle must refuse");
-        assert!(
-            codes(&diagnostics).contains(&DiagnosticCode::E020),
-            "{diagnostics:?}"
         );
+        assert!(hcl.contains(r#"encapsulates = ["b"]"#), "{hcl}");
+        assert!(hcl.contains(r#"encapsulates = ["a"]"#), "{hcl}");
     }
 
     #[test]

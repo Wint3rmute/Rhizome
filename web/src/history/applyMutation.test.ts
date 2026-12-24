@@ -1129,7 +1129,7 @@ component "mcu" {
     expect(fs.store.get("main.hcl")).toContain('protocol "spi" {\n}\n');
   });
 
-  it("refuses an encapsulates cycle and leaves the file untouched", async () => {
+  it("lets two protocols carry each other", async () => {
     const base = `protocol "a" {
   encapsulates = ["b"]
 }
@@ -1141,9 +1141,10 @@ protocol "b" {}
       path: "b",
       patch: { encapsulates: ["a"] },
     });
-    expect(result.applied).toBe(false);
-    expect(result.refusal).toMatch(/circular protocol encapsulation/);
-    expect(fs.store.get("main.hcl")).toBe(base);
+    expect(result.applied).toBe(true);
+    const content = fs.store.get("main.hcl");
+    expect(content).toContain('encapsulates = ["a"]');
+    expect(content).toContain('encapsulates = ["b"]');
   });
 
   it("refuses to delete a protocol a port still uses, naming the port", async () => {

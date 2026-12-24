@@ -73,8 +73,8 @@ messages / fields. Key semantics:
   owner, inferred: bool }` — `protocol_id` links to a top-level protocol when the name matches. `inferred` marks a proxy port (omitted `protocol`/`role` with a delegation edge); its `protocol`/`role` are filled from the delegation target.
 - `Protocol { leaf, encapsulates: Vec<String>, encapsulates_ids: Vec<ProtocolId>,
   .. }` — `leaf` defaults to `false`; `encapsulates` holds the declared protocol
-  labels, `encapsulates_ids` the resolved targets (undefined labels and cycle
-  edges are dropped).
+  labels, `encapsulates_ids` the resolved targets (undefined labels are
+  dropped). Protocols may carry each other, so following the ids can loop.
 - `Connection { from/to: ConnectionEndpoint { component, port: Option<PortId>, is_self: bool },
   realized_by: Vec<String>, is_delegation: bool }` — `port` holds the named port; `None` appears only
   on error paths that abort compilation. `is_self` marks a `./port` endpoint on the declaring scope. `is_delegation` is true when exactly one end is self. W008–W009 fire on protocol and role
@@ -87,9 +87,7 @@ messages / fields. Key semantics:
 `resolve(raw) -> Result<Model, Vec<Diagnostic>>`:
 
 1. Index top-level `protocol`s (E001); allocate messages/fields.
-   Resolve protocol `encapsulates` to `ProtocolId`s (W022 for undefined labels);
-   a DFS in label order reports each `encapsulates` cycle once (E020) and drops
-   its back edge.
+   Resolve protocol `encapsulates` to `ProtocolId`s (W022 for undefined labels).
 2. Index top-level `component`s (E001).
 3. Register systems (E001).
 4. Expand each system's `instance`s depth-first (E012/E014/E013, clone body).
