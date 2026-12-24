@@ -9,6 +9,8 @@ import ConnectionInspector from "./ConnectionInspector.svelte";
 
 const httpRequest: ConnectionData = {
   ref: { scopePath: "banking", label: "http-request" },
+  from: "banking/bank-a",
+  to: "banking/bank-b",
   full_name: "HTTP request",
   tags: [],
   level: 0,
@@ -21,6 +23,8 @@ const httpRequest: ConnectionData = {
 
 const fundTransfer: ConnectionData = {
   ref: { scopePath: "banking", label: "fund-transfer" },
+  from: "banking/bank-a",
+  to: "banking/bank-b",
   full_name: "Fund transfer",
   tags: ["payments"],
   level: 1,
@@ -74,6 +78,7 @@ const meta = {
     protocolReason: undefined,
     protocolUsage: { connections: 1, ports: 2 },
     connections: [fundTransfer, httpRequest],
+    candidates: [],
     placedLabels: ["fund-transfer", "http-request"],
     onupdate: noop,
     onrename: noop,
@@ -94,6 +99,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {
     connection: { ...fundTransfer, realized_by: [] },
+    candidates: [{ connection: httpRequest, fit: "completes_route" }],
   },
 };
 
@@ -292,6 +298,7 @@ export const AttributeScopes: Story = {
   tags: ["no-vrt"],
   args: {
     connection: { ...fundTransfer, realized_by: [] },
+    candidates: [{ connection: httpRequest, fit: "completes_route" }],
     sharedWithCopies: true,
   },
   play: async ({ canvasElement }) => {
@@ -343,6 +350,8 @@ export const Delegation: Story = {
   args: {
     connection: {
       ref: { scopePath: "app/weather-service", label: "api-delegation" },
+      from: "app/weather-service",
+      to: "app/weather-service/reverse-proxy",
       full_name: "Boundary forwards to the reverse proxy",
       tags: [],
       level: 2,

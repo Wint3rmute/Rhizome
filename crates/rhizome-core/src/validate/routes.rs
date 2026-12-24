@@ -4,6 +4,7 @@
 //! each of them has to be on a route between those ends. A route follows
 //! connections in either direction and uses each of them at most once.
 
+use super::RealizationFit;
 use crate::model::{ComponentId, ComponentParent, Connection, ConnectionId, Model};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -15,33 +16,72 @@ use std::hash::Hash;
 /// Empty when an endpoint did not resolve: that is an error of its own, and the
 /// routes cannot be judged without it.
 pub(super) fn off_route(model: &Model, parent: &Connection) -> Vec<ConnectionId> {
-    let hops: Vec<(ConnectionId, &Connection)> = parent
-        .realized_by_ids
-        .iter()
-        .filter_map(|id| Some((*id, model.connection(*id)?)))
-        .collect();
-
-    let named: HashSet<ComponentId> = std::iter::once(parent)
-        .chain(hops.iter().map(|(_, hop)| *hop))
-        .flat_map(|connection| [connection.from.component, connection.to.component])
-        .collect();
-    if named.iter().any(|id| model.component(*id).is_none()) {
+    let hops = &parent.realized_by_ids;
+    let Some((edges, from, to)) = places(model, parent, hops) else {
         return Vec::new();
-    }
-
-    let places = |connection: &Connection| {
-        (
-            place(model, &named, connection.from.component),
-            place(model, &named, connection.to.component),
-        )
     };
-    let edges: Vec<_> = hops.iter().map(|(_, hop)| places(hop)).collect();
-    let (from, to) = places(parent);
     hops.iter()
         .zip(on_route(&edges, from, to))
         .filter(|(_, on_route)| !on_route)
-        .map(|((id, _), _)| *id)
+        .map(|(id, _)| *id)
         .collect()
+}
+
+/// How far `hop` would bring the two ends of `parent` together if it joined the
+/// connections realizing it.
+pub(super) fn fit(model: &Model, parent: &Connection, hop: ConnectionId) -> RealizationFit {
+    let mut hops = parent.realized_by_ids.clone();
+    hops.push(hop);
+    let Some((edges, from, to)) = places(model, parent, &hops) else {
+        return RealizationFit::Elsewhere;
+    };
+    let Some((&(start, end), listed)) = edges.split_last() else {
+        return RealizationFit::Elsewhere;
+    };
+    // A hop inside one place, such as between two parts of the server, counts as
+    // on a route through that place. It brings the two ends no closer, though.
+    let stays = start == end && from != to;
+    if !stays && on_route(&edges, from, to).last() == Some(&true) {
+        return RealizationFit::CompletesRoute;
+    }
+    let linked = on_route(listed, from, to).contains(&true);
+    let leads_on = |side: ComponentId| {
+        let reached = reached(listed, side);
+        reached.contains(&start) != reached.contains(&end)
+    };
+    if !linked && (leads_on(from) || leads_on(to)) {
+        RealizationFit::ContinuesRoute
+    } else {
+        RealizationFit::Elsewhere
+    }
+}
+
+/// An edge between the places of a connection's `from` and `to` endpoints.
+type Edge = (ComponentId, ComponentId);
+
+/// `hops` as edges between places, and the places of `parent`'s two ends.
+/// `None` when an endpoint did not resolve.
+fn places(
+    model: &Model,
+    parent: &Connection,
+    hops: &[ConnectionId],
+) -> Option<(Vec<Edge>, ComponentId, ComponentId)> {
+    let ends = |connection: &Connection| (connection.from.component, connection.to.component);
+    let hops: Vec<Edge> = hops
+        .iter()
+        .map(|id| model.connection(*id).map(ends))
+        .collect::<Option<_>>()?;
+    let named: HashSet<ComponentId> = hops
+        .iter()
+        .chain([&ends(parent)])
+        .flat_map(|(from, to)| [*from, *to])
+        .collect();
+    if named.iter().any(|id| model.component(*id).is_none()) {
+        return None;
+    }
+    let place = |(from, to): Edge| (place(model, &named, from), place(model, &named, to));
+    let (from, to) = place(ends(parent));
+    Some((hops.into_iter().map(place).collect(), from, to))
 }
 
 /// The place an endpoint on `component` counts as: the outermost component in
@@ -111,6 +151,22 @@ fn on_route<P: Copy + Eq + Hash>(edges: &[(P, P)], from: P, to: P) -> Vec<bool> 
         .iter()
         .map(|(a, b)| [to, *a, *b].iter().all(|place| gets_back.contains(place)))
         .collect()
+}
+
+/// The places that `edges` connect to `start`, including `start` itself.
+fn reached<P: Copy + Eq + Hash>(edges: &[(P, P)], start: P) -> HashSet<P> {
+    let mut reached = HashSet::from([start]);
+    loop {
+        let before = reached.len();
+        for (a, b) in edges {
+            if reached.contains(a) || reached.contains(b) {
+                reached.extend([*a, *b]);
+            }
+        }
+        if reached.len() == before {
+            return reached;
+        }
+    }
 }
 
 #[cfg(test)]

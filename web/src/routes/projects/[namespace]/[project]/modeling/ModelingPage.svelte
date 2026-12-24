@@ -106,6 +106,7 @@
     protocolDataList,
     protocolUnresolvedReason,
     protocolUsageCount,
+    realizationCandidates,
   } from "../../../../../modelView";
 
   import {
@@ -4225,6 +4226,11 @@
 
     return {
       connection,
+      candidates: realizationCandidates(
+        model,
+        allConnectionData,
+        connection.ref,
+      ),
       fromLabel: components[conn.from]?.label ?? fromKey,
       toLabel: components[conn.to]?.label ?? toKey,
       fromIcon: fromComponent?.icon ?? undefined,
@@ -5168,6 +5174,7 @@
           {projectId}
           connection={selectedConnectionInspector.connection}
           connections={allConnectionData}
+          candidates={selectedConnectionInspector.candidates}
           fromLabel={selectedConnectionInspector.fromLabel}
           toLabel={selectedConnectionInspector.toLabel}
           fromIcon={selectedConnectionInspector.fromIcon}

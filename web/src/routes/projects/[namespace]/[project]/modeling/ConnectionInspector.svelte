@@ -13,10 +13,14 @@
   import {
     connectionByRef,
     connectionRefKey,
+    REALIZATION_FITS,
     type ConnectionData,
     type PortData,
     type ProtocolData,
+    type RealizationCandidate,
+    type RealizationFit,
   } from "../../../../../modelView";
+  import { keyWithinRoot } from "../../../../../modelKeys";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { builtin } from "../../../../../iconHelper";
   const removeIcon = builtin("x");
@@ -34,6 +38,8 @@
     connection: ConnectionData;
     /** Every connection in the model, to resolve realization targets. */
     connections: readonly ConnectionData[];
+    /** The connections that can be added as realizations, best fit first. */
+    candidates: readonly RealizationCandidate[];
     /** Labels of the components at each end. */
     fromLabel: string;
     toLabel: string;
@@ -101,6 +107,7 @@
     projectId,
     connection,
     connections,
+    candidates,
     fromLabel,
     toLabel,
     fromIcon = undefined,
@@ -199,23 +206,43 @@
     }),
   );
 
-  // Every other connection that is not already a realization. No
-  // compatibility filter: invalid choices surface as the compiler's warnings.
-  let realizationCandidates = $derived.by(() => {
-    const self = connectionRefKey(connection.ref);
-    const realized = new Set(connection.realized_by.map(connectionRefKey));
-    return connections.filter((candidate) => {
-      const key = connectionRefKey(candidate.ref);
-      return key !== self && !realized.has(key);
-    });
-  });
+  // The candidates under a heading each, so the hops that lead from one end to
+  // the other come before the rest of the model.
+  let candidateGroups = $derived(
+    REALIZATION_FITS.map((fit) => ({
+      heading: fitHeading(fit),
+      connections: candidates
+        .filter((candidate) => candidate.fit === fit)
+        .map((candidate) => candidate.connection),
+    })).filter((group) => group.connections.length > 0),
+  );
+
+  function fitHeading(fit: RealizationFit): string {
+    switch (fit) {
+      case "completes_route":
+        return "Completes the route";
+      case "continues_route":
+        return "Continues the route";
+      case "elsewhere":
+        return "Other connections";
+      case "cannot_carry":
+        return `Cannot carry ${protocol?.label ?? "this protocol"}`;
+    }
+  }
+
+  /** A candidate as the picker lists it: what it is called and what it links. */
+  function candidateLabel({ ref, from, to }: ConnectionData): string {
+    return `${ref.label}: ${keyWithinRoot(from)} → ${keyWithinRoot(to)}`;
+  }
 
   function addRealization(key: string): void {
-    const target = realizationCandidates.find(
-      (candidate) => connectionRefKey(candidate.ref) === key,
+    const target = candidates.find(
+      (candidate) => connectionRefKey(candidate.connection.ref) === key,
     );
     if (target === undefined) return;
-    onupdate({ realized_by: [...connection.realized_by, target.ref] });
+    onupdate({
+      realized_by: [...connection.realized_by, target.connection.ref],
+    });
   }
 
   function removeRealization(key: string): void {
@@ -494,6 +521,11 @@
           A delegation edge relates a port to a port within one component, not a
           connection to a connection — there is nothing to realize here.
         </p>
+      {:else if protocol?.leaf}
+        <p class="text-xs text-muted" data-testid="leaf-note">
+          <span class="font-mono">{protocol.label}</span> is a leaf protocol, so this
+          connection needs no realization.
+        </p>
       {/if}
 
       {#if realizedRows.length > 0}
@@ -541,11 +573,11 @@
         </ul>
       {/if}
 
-      {#if !connection.isDelegation}
+      {#if !connection.isDelegation && !protocol?.leaf}
         <select
           class="select select-xs w-full"
           aria-label="Add realization"
-          disabled={readonly || realizationCandidates.length === 0}
+          disabled={readonly || candidates.length === 0}
           onchange={(event) => {
             const value = event.currentTarget.value;
             event.currentTarget.value = "";
@@ -553,10 +585,17 @@
           }}
         >
           <option value="">Add realization…</option>
-          {#each realizationCandidates as candidate (connectionRefKey(candidate.ref))}
-            <option value={connectionRefKey(candidate.ref)}>
-              {refLabel(candidate.ref)}
+          <!-- Headings are disabled options, not an `<optgroup>`, for the
+               reason given in WarningLevelSelect. -->
+          {#each candidateGroups as group (group.heading)}
+            <option class="menu-title" value="" disabled>
+              {group.heading}
             </option>
+            {#each group.connections as other (connectionRefKey(other.ref))}
+              <option value={connectionRefKey(other.ref)}>
+                {candidateLabel(other)}
+              </option>
+            {/each}
           {/each}
         </select>
       {/if}

@@ -12,6 +12,7 @@ import {
   protocolUnresolvedReason,
   protocolUsage,
   protocolUsageCount,
+  realizationCandidates,
   staticPortsByIndex,
 } from "./modelView";
 import { compile_system } from "./rhizome_wasm_wrapper";
@@ -360,6 +361,83 @@ describe("connectionDataList", () => {
     expect(found?.blocking).toEqual(banking);
     // The root cause itself has no blocker: its own protocol is the gap.
     expect(connectionByRef(list, banking)?.blocking).toBeUndefined();
+  });
+});
+
+describe("realizationCandidates", () => {
+  // A request goes from a client to a server, over cables through a router.
+  const NETWORK = `protocol "http" {}
+protocol "audio" { leaf = true }
+protocol "ethernet" {
+  leaf         = true
+  encapsulates = ["http"]
+}
+component "box" {
+  leaf = true
+  port "http" { protocol = "http" }
+  port "eth" { protocol = "ethernet" }
+  port "jack" { protocol = "audio" }
+}
+system "network" {
+  instance "client" { source = "box" }
+  instance "router" { source = "box" }
+  instance "server" { source = "box" }
+  instance "printer" { source = "box" }
+  connection "speaker" {
+    from = "client/jack"
+    to   = "server/jack"
+  }
+  connection "printer-cable" {
+    from = "printer/eth"
+    to   = "router/eth"
+  }
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/eth"
+  }
+  connection "cable-2" {
+    from = "router/eth"
+    to   = "server/eth"
+  }
+  connection "request" {
+    from        = "client/http"
+    to          = "server/http"
+    realized_by = ["cable-1"]
+  }
+}
+`;
+
+  function offered(label: string) {
+    const model = modelOf([{ filename: "main.hcl", content: NETWORK }]);
+    return realizationCandidates(model, connectionDataList(model), {
+      scopePath: "network",
+      label,
+    }).map(({ connection, fit }) => [
+      connection.ref.label,
+      connection.from,
+      connection.to,
+      fit,
+    ]);
+  }
+
+  it("puts the connections that link the two ends first", () => {
+    expect(offered("request")).toEqual([
+      ["cable-2", "network/router", "network/server", "completes_route"],
+      ["printer-cable", "network/printer", "network/router", "continues_route"],
+      ["speaker", "network/client", "network/server", "cannot_carry"],
+    ]);
+  });
+
+  it("offers nothing to a connection that nothing can realize", () => {
+    // `cable-2` is on a leaf protocol.
+    expect(offered("cable-2")).toEqual([]);
+    expect(offered("missing")).toEqual([]);
+    expect(
+      realizationCandidates(undefined, [], {
+        scopePath: "network",
+        label: "request",
+      }),
+    ).toEqual([]);
   });
 });
 

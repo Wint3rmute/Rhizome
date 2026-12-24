@@ -17,6 +17,15 @@ export function componentKeyAt(keys: string[], index: number): string {
 }
 
 /**
+ * A component key without the system or definition that it starts with, for a
+ * list whose keys all start with the same one: `network/server/app` becomes
+ * `server/app`.
+ */
+export function keyWithinRoot(key: string): string {
+  return key.slice(key.indexOf("/") + 1);
+}
+
+/**
  * Reverse lookup from a component key back to its arena index, rebuilt from
  * the compiled model. Keys absent from the result belong to components that
  * no longer exist (renamed, removed, or reparented).
