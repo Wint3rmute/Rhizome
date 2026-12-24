@@ -8,7 +8,8 @@ import { readProjectDocs, type ProjectDoc } from "./docs";
 
 /** What the documentation popup (DocHoverCard) shows for a component. */
 export interface HoverDoc {
-  fullName: string;
+  /** The component's `full_name`, else its label. */
+  title: string;
   tags: string[];
   content: string | undefined;
 }
@@ -54,6 +55,10 @@ export class ComponentDocs {
     const content = this.#byLabel.get(component.label);
     const tags = component.tags;
     if (content === undefined && tags.length === 0) return null;
-    return { fullName: component.full_name.trim(), tags, content };
+    return {
+      title: component.full_name.trim() || component.label,
+      tags,
+      content,
+    };
   }
 }

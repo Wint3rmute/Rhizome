@@ -1,6 +1,6 @@
 <script lang="ts">
   // A component's documentation, floating by the cursor over a read-only
-  // diagram (Modeling's viewer, Flows): its full name, tags and Markdown.
+  // diagram (Modeling's viewer, Flows): its full name or label, tags and Markdown.
   // Hangs below or above the cursor on a short line (like a comment
   // thread's popup), stays inside the container, and caps its height to the
   // room on its side so a long doc is clipped instead of cut off. Never takes the pointer.
@@ -42,7 +42,7 @@
       return;
     }
     const current = untrack(() => shown);
-    if (current !== null && current.fullName === next.fullName) {
+    if (current !== null && current.title === next.title) {
       shown = next;
       return;
     }
@@ -100,7 +100,7 @@
     >
       <header class="popup-header">
         <Icon icon={builtin("book-open")} class="size-4" />
-        <span class="min-w-0 flex-1 truncate">{shown.fullName}</span>
+        <span class="min-w-0 flex-1 truncate">{shown.title}</span>
       </header>
       <div class="popup-body overflow-hidden">
         <DocumentationTags tags={shown.tags} />
