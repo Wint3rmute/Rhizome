@@ -50,15 +50,13 @@
     onOpenDiagram={openDiagram}
   >
     {#snippet pending()}
-      <div
-        class="flex-1 flex items-center justify-center text-sm text-base-content/60"
-      >
+      <div class="flex-1 flex items-center justify-center text-sm text-muted">
         Loading diagram…
       </div>
     {/snippet}
     {#snippet whenEmpty()}
       <div
-        class="flex-1 flex items-center justify-center text-sm text-base-content/60 p-4 text-center"
+        class="flex-1 flex items-center justify-center text-sm text-muted p-4 text-center"
       >
         Diagram "{normalizedDiagramPath}" has no placed components or
         annotations.

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The side panel next to a view with its threads shown (Modeling and
   // Modeling): list, management and comments started from the context menu.
+  import StatusBadge from "../StatusBadge.svelte";
   import PanelHeader from "../PanelHeader.svelte";
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
@@ -59,13 +60,14 @@
       <Icon icon={builtin("messages-square")} class="h-4 w-4" />
     {/snippet}
     {#snippet meta()}
-      <span class="text-sm text-base-content/60">{open.length}</span>
+      <span class="text-sm text-muted">{open.length}</span>
     {/snippet}
     {#snippet actions()}
       {#if onClose}
         <button
           class="btn btn-ghost btn-xs btn-square"
           aria-label="Close threads sidebar"
+          title="Close threads sidebar"
           onclick={onClose}
         >
           <Icon icon={builtin("x")} class="h-4 w-4" />
@@ -104,9 +106,9 @@
         }}
       />
     {:else if !store.loaded}
-      <p class="text-sm text-base-content/60">Loading threads…</p>
+      <p class="text-sm text-muted">Loading threads…</p>
     {:else if listed.length === 0}
-      <p class="text-sm text-base-content/60" data-testid="no-threads">
+      <p class="text-sm text-muted" data-testid="no-threads">
         {onView.length === 0
           ? "No threads on this view yet."
           : "Every thread here is resolved."}
@@ -120,27 +122,27 @@
           {const comments = $derived(liveComments(thread))}
           <li>
             <button
-              class="flex w-full flex-col items-start gap-0.5 py-2 text-left hover:bg-base-200"
+              class="flex w-full flex-col items-start gap-0.5 py-2 text-left hover:bg-sunken"
               data-testid="thread-row"
               onclick={() => (selectedId = thread.id)}
             >
               <span class="line-clamp-2 text-sm">{threadTitle(thread)}</span>
               <span
-                class="flex flex-wrap items-center gap-1 text-xs text-base-content/60"
+                class="flex flex-wrap items-center gap-1 text-xs text-muted"
               >
                 {thread.author?.displayName ?? "Someone"} · {when(
                   thread.createdAt,
                 )} · {comments.length}
                 {comments.length === 1 ? "comment" : "comments"}
                 {#if thread.resolvedAt !== null}
-                  <span class="badge badge-xs badge-success badge-soft">
+                  <StatusBadge status="success" size="xs" quiet>
                     Resolved
-                  </span>
+                  </StatusBadge>
                 {/if}
                 {#if thread.outdated}
-                  <span class="badge badge-xs badge-warning badge-soft">
+                  <StatusBadge status="warning" size="xs" quiet>
                     Outdated
-                  </span>
+                  </StatusBadge>
                 {/if}
               </span>
             </button>

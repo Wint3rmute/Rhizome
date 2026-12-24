@@ -49,12 +49,12 @@
       <div class="card-body gap-4">
         <h1 class="card-title text-2xl">Set up Rhizome</h1>
         {#if token === ""}
-          <p class="text-base-content/70">
+          <p class="text-muted">
             This page needs the one-time setup link the server prints to its log
             while it has no admin. Open that link to continue.
           </p>
         {:else}
-          <p class="text-base-content/70">
+          <p class="text-muted">
             Create the first admin account. Admins manage the instance and its
             accounts. The link works once.
           </p>
@@ -70,7 +70,7 @@
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 autocomplete="username"
               />
-              <span class="text-xs text-base-content/60 mt-1">
+              <span class="text-xs text-muted mt-1">
                 Lowercase letters and digits, joined by single hyphens. Your
                 projects live at /projects/&lt;username&gt;/….
               </span>

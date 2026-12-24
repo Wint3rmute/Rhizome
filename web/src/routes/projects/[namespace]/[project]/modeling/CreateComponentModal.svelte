@@ -167,7 +167,7 @@
     disabled: !label.trim() || (mode === "reuse" && !selectedParentKey),
   }}
 >
-  {#snippet heading()}<span class="text-primary">+</span> Create New Component{/snippet}
+  {#snippet heading()}<span class="text-muted">+</span> Create New Component{/snippet}
 
   <div class="py-3">
     {#if allowReuse}

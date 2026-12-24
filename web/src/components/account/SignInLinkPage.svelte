@@ -75,7 +75,7 @@
           {/if}
         </h1>
         {#if token === ""}
-          <p class="text-base-content/70">
+          <p class="text-muted">
             This page needs a one-time sign-in link. Ask an admin for one: they
             make it with <code class="font-mono">
               rhizome users sign-in-link
@@ -83,15 +83,15 @@
           </p>
         {:else}
           {#if peeked}
-            <p class="text-base-content/70">
+            <p class="text-muted">
               This one-time link signs this browser in as
               <AccountName account={peeked} showHandle />. It works once, within
               24 hours of being made.
             </p>
           {:else if peeking}
-            <p class="text-base-content/70">Checking this one-time link…</p>
+            <p class="text-muted">Checking this one-time link…</p>
           {:else}
-            <p class="text-base-content/70">
+            <p class="text-muted">
               This one-time link signs this browser in. It works once, within 24
               hours of being made.
             </p>

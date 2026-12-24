@@ -242,7 +242,7 @@
 <PageShell testid="history-page">
   <div>
     <h1 class="text-2xl font-semibold text-base-content">History</h1>
-    <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
+    <p class="text-sm text-muted mt-1 font-mono">{projectId}</p>
   </div>
 
   {#if !available}
@@ -252,7 +252,7 @@
       description="Projects keep their history on a Rhizome server in database mode."
     />
   {:else if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if failed}
     <div role="alert" class="alert">The history could not be loaded.</div>
   {:else}
@@ -311,16 +311,13 @@
             Baseline the latest
           </button>
         {:else if !edits}
-          <span
-            class="text-sm text-base-content/60"
-            data-testid="baseline-viewer-note"
-          >
+          <span class="text-sm text-muted" data-testid="baseline-viewer-note">
             Only editors can create baselines
           </span>
         {/if}
       </div>
       {#if baselines.length === 0}
-        <p class="text-sm text-base-content/60" data-testid="no-baselines">
+        <p class="text-sm text-muted" data-testid="no-baselines">
           No baselines yet. A baseline names a revision, such as the one a
           design review looked at, so it can be opened and compared later.
         </p>
@@ -333,11 +330,11 @@
             >
               <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <p class="flex items-center gap-2">
-                  <Icon icon={baselineIcon} class="h-4 w-4 text-accent" />
+                  <Icon icon={baselineIcon} class="h-4 w-4 text-muted" />
                   <span class="font-semibold">{baseline.name}</span>
                 </p>
                 {#if baseline.description !== ""}
-                  <p class="text-sm text-base-content/80">
+                  <p class="text-sm text-base-content">
                     {baseline.description}
                   </p>
                 {/if}
@@ -377,7 +374,7 @@
     <section class="space-y-3" aria-labelledby="revisions-title">
       <h2 id="revisions-title" class="text-lg font-semibold">Changes</h2>
       {#if revisions.length === 0}
-        <p class="text-sm text-base-content/60">Nothing has been saved yet.</p>
+        <p class="text-sm text-muted">Nothing has been saved yet.</p>
       {:else}
         <ol
           class="divide-y divide-line border border-line"
@@ -438,7 +435,7 @@
                         data-testid="revision-row"
                       >
                         <span
-                          class="w-12 shrink-0 font-mono text-sm text-base-content/60 tabular-nums"
+                          class="w-12 shrink-0 font-mono text-sm text-muted tabular-nums"
                         >
                           #{revision.number}
                         </span>
@@ -461,7 +458,7 @@
                             {/each}
                           </p>
                           {#if filesText(revision) !== ""}
-                            <p class="truncate text-xs text-base-content/60">
+                            <p class="truncate text-xs text-muted">
                               {filesText(revision)}
                             </p>
                           {/if}
@@ -481,7 +478,7 @@
                             </div>
                           {:else if !revision.modelDiff.comparable}
                             <p
-                              class="text-xs text-base-content/60"
+                              class="text-xs text-muted"
                               data-testid="model-diff-incomparable"
                             >
                               {summarizeDiff(revision.modelDiff)}
@@ -512,7 +509,7 @@
                               </div>
                               <ul
                                 tabindex="-1"
-                                class="dropdown-content menu menu-sm bg-base-100 rounded-box z-10 w-60 p-1 shadow"
+                                class="dropdown-content menu menu-sm z-10 w-60"
                                 data-testid="revision-menu"
                               >
                                 {#if revision.number !== head}

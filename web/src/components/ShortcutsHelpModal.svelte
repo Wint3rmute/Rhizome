@@ -138,7 +138,7 @@
       </div>
 
       <div
-        class="flex items-center gap-3 border-t border-base-300 px-4 py-1.5 text-[11px] text-base-content/40"
+        class="flex items-center gap-3 border-t border-base-300 px-4 py-1.5 text-[11px] text-muted"
       >
         <span>esc close</span>
         <span class="ml-auto font-mono">

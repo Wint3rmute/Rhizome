@@ -393,7 +393,7 @@
               </EmptyHint>
               <button
                 type="button"
-                class="btn btn-outline btn-sm btn-primary mt-2"
+                class="btn btn-outline btn-sm mt-2"
                 data-testid="inventory-doc-edit-button"
                 onclick={startDocEdit}
               >

@@ -284,6 +284,7 @@
           class="nav-cell-btn nav-cell-btn--square lg:hidden"
           onclick={toggleMenu}
           aria-label="Toggle navigation menu"
+          title="Toggle navigation menu"
           aria-expanded={isOpen}
         >
           <Icon icon={isOpen ? closeIcon : menuIcon} class="h-4 w-4" />

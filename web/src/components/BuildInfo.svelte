@@ -54,7 +54,7 @@
 </script>
 
 {#if info}
-  <footer class="text-xs text-base-content/50 font-mono text-center">
+  <footer class="text-xs text-muted font-mono text-center">
     {#if tag}
       <a
         class="link link-hover"

@@ -50,7 +50,7 @@
       ? "text-error-ink"
       : live?.state === "reconnecting"
         ? "text-warning-ink"
-        : "text-base-content/60",
+        : "text-muted",
   );
 </script>
 
@@ -137,7 +137,7 @@
       class="dropdown-content z-50 card shadow-(--shadow-overlay) p-4 w-80 max-w-[90vw] text-left text-sm font-normal"
     >
       <p class="font-semibold">Live updates: {liveLabel(live)}</p>
-      <p class="text-base-content/60 mt-1">
+      <p class="text-muted mt-1">
         {#if live.state === "open"}
           Other people's changes show up as they happen.
         {:else if live.state === "reconnecting"}
@@ -153,21 +153,21 @@
         data-testid="net-status-facts"
       >
         {#if live.since !== null}
-          <dt class="text-base-content/60">Since</dt>
+          <dt class="text-muted">Since</dt>
           <dd>{relativeTime(live.since, now)}</dd>
         {/if}
-        <dt class="text-base-content/60">Following</dt>
+        <dt class="text-muted">Following</dt>
         <dd class="font-mono [overflow-wrap:anywhere]">
           {live.projects.length > 0 ? live.projects.join(", ") : "nothing"}
         </dd>
-        <dt class="text-base-content/60">Last update</dt>
+        <dt class="text-muted">Last update</dt>
         <dd>
           {live.lastNoticeAt !== null
             ? relativeTime(live.lastNoticeAt, now)
             : "none yet"}
         </dd>
         {#if live.state === "reconnecting"}
-          <dt class="text-base-content/60">Attempt</dt>
+          <dt class="text-muted">Attempt</dt>
           <dd data-testid="net-status-attempt">
             {live.attempt}{live.nextRetryAt !== null
               ? `, next ${relativeTime(Math.max(live.nextRetryAt, now), now)}`
@@ -196,13 +196,13 @@
         {/if}
         <p class="font-semibold">Requests</p>
         {#if activity.requests.length === 0}
-          <p class="text-base-content/60 mt-1 text-xs">None in flight.</p>
+          <p class="text-muted mt-1 text-xs">None in flight.</p>
         {:else}
           <ul class="mt-1 text-xs" data-testid="net-status-requests">
             {#each activity.requests as request, i (i)}
               <li class="flex justify-between gap-3">
                 <span>{request.label}</span>
-                <span class="text-base-content/60">
+                <span class="text-muted">
                   {relativeTime(request.since, now)}
                 </span>
               </li>

@@ -80,7 +80,7 @@
   {#if viewer?.isAdmin !== true}
     <div role="alert" class="alert">Only admins can see the accounts.</div>
   {:else if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else}
     <ul class="space-y-2" data-testid="user-list">
       {#each list as user (user.handle)}
@@ -90,7 +90,7 @@
         >
           <div class="flex-1 min-w-0">
             <AccountName account={user} showHandle />
-            <div class="text-xs text-base-content/60 mt-1">
+            <div class="text-xs text-muted mt-1">
               Joined {new Date(user.createdAt).toLocaleDateString()}
             </div>
           </div>

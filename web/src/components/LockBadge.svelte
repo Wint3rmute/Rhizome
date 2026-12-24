@@ -153,26 +153,26 @@
             {holder}
           </span>{/if}
       </p>
-      <p class="text-base-content/60 mt-1">
+      <p class="text-muted mt-1">
         {mine
           ? "Your edits hold the project. Anyone else sees it read-only."
           : "The project is read-only until they let go."}
       </p>
     {:else if !readOnlyRole}
       <p class="font-semibold">Not locked</p>
-      <p class="text-base-content/60 mt-1">
+      <p class="text-muted mt-1">
         Nobody holds this project. Your first edit takes the lock.
       </p>
     {/if}
     {#if readOnlyRole}
       <p class="font-semibold {holder !== null ? 'mt-3' : ''}">View only</p>
-      <p class="text-base-content/60 mt-1">
+      <p class="text-muted mt-1">
         You can read this project. To change it, ask one of its owners to make
         you an editor.
       </p>
     {/if}
     <div class="mt-3 pt-3 border-t border-line flex items-center gap-2">
-      <span class="text-base-content/60 min-w-0">
+      <span class="text-muted min-w-0">
         You are
         <span class="font-mono [overflow-wrap:anywhere]">
           {me ?? "unknown"}

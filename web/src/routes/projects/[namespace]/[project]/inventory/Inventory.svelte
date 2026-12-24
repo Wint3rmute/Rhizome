@@ -1384,7 +1384,7 @@
               >
                 <div class="card bg-base-200/80 border border-base-content/10">
                   <div class="card-body items-center max-w-md">
-                    <p class="text-sm text-base-content/70">
+                    <p class="text-sm text-muted">
                       Please create a default view diagram under
                       <code class="inline-code">
                         {emptyStatePath}

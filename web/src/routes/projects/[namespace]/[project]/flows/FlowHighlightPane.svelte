@@ -124,7 +124,7 @@
     />
     {#if query.trim() !== ""}
       {#if results.length === 0}
-        <p class="text-sm text-base-content/70 mt-2">Nothing matches.</p>
+        <p class="text-sm text-muted mt-2">Nothing matches.</p>
       {:else}
         <ul
           class="flex flex-col gap-1 mt-2"
@@ -142,7 +142,7 @@
                   onchange={() => onToggle(candidate.kind, candidate.ref)}
                 />
                 <code class="break-all">{candidate.ref}</code>
-                <span class="text-xs text-base-content/50">
+                <span class="text-xs text-muted">
                   {candidate.kind}
                 </span>
               </label>
@@ -167,7 +167,7 @@
       {/if}
     {/snippet}
     {#if targets.length === 0}
-      <p class="text-sm text-base-content/70">
+      <p class="text-sm text-muted">
         Nothing: the step shows the whole view.
         {#if !readonly}
           Click an instance or a connection on the canvas, or search above.
@@ -259,9 +259,7 @@
         onchange={(event) =>
           onZoom(zoomFromSlider(event.currentTarget.value), true)}
       />
-      <p class="text-xs text-base-content/60">
-        1.0x fits the step to the screen.
-      </p>
+      <p class="text-xs text-muted">1.0x fits the step to the screen.</p>
     </div>
   </PanelSection>
 </div>
@@ -274,7 +272,7 @@
   width="md"
 >
   <div class="py-4 flex flex-col gap-2">
-    <p class="text-sm text-base-content/70">
+    <p class="text-sm text-muted">
       The step keeps its highlights; any that the new view cannot show are
       listed so you can remove them.
     </p>

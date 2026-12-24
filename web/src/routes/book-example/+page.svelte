@@ -109,9 +109,7 @@
       </div>
     </div>
   {:else}
-    <div
-      class="flex-1 flex items-center justify-center text-sm text-base-content/60"
-    >
+    <div class="flex-1 flex items-center justify-center text-sm text-muted">
       Loading example…
     </div>
   {/if}

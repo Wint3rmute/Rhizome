@@ -364,7 +364,7 @@
         stroke="var(--accent)"
         strokeWidth={BOLD}
         dasharray="4 4"
-        class="animate-pulse"
+        class="animate-pulse motion-reduce:animate-none"
         style="pointer-events: none"
       />
     {/if}
@@ -768,7 +768,7 @@
       stroke-width={BOLD}
       stroke-dasharray="4 4"
       marker-end="url(#{markerId})"
-      class="animate-pulse"
+      class="animate-pulse motion-reduce:animate-none"
       style="pointer-events: none"
     />
   {/if}

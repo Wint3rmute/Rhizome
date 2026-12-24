@@ -116,8 +116,8 @@
   data-testid="annotation-inspector"
 >
   <div>
-    <div class="text-[11px] text-base-content/50 font-mono">Annotation</div>
-    <p class="text-xs text-base-content/50 mt-1">
+    <div class="text-[11px] text-muted font-mono">Annotation</div>
+    <p class="text-xs text-muted mt-1">
       Free-standing canvas note (Markdown supported).
     </p>
   </div>

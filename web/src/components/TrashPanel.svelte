@@ -18,7 +18,7 @@
     Trash ({projects.length})
   </summary>
   <div class="collapse-content">
-    <p class="text-sm text-base-content/60 mb-3">
+    <p class="text-sm text-muted mb-3">
       Deleted projects keep their address until you restore them or delete them
       for good.
     </p>
@@ -27,7 +27,7 @@
         <li class="card bg-base-100 flex-row items-center px-4 py-3 gap-4">
           <div class="flex-1">
             <div class="font-semibold text-base-content">{project.name}</div>
-            <div class="text-xs text-base-content/50">
+            <div class="text-xs text-muted">
               Deleted {new Date(project.deletedAt).toLocaleString()}
             </div>
           </div>

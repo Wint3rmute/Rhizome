@@ -45,7 +45,7 @@
     aria-describedby="{id}-help"
   />
   <div class="mt-1 flex items-start justify-between gap-2">
-    <p id="{id}-help" class="text-xs text-base-content/60">{hint}</p>
+    <p id="{id}-help" class="text-xs text-muted">{hint}</p>
     <button
       type="button"
       class="btn btn-xs btn-ghost shrink-0"

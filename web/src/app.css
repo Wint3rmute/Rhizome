@@ -1209,6 +1209,18 @@ body.pane-dragging * {
       background-color: var(--electric);
       color: var(--on-electric);
     }
+    /* Items that stand for a place rather than an action: the current page
+       is `sunken`, a selected item `accent-tint`, as in every other list
+       (DESIGN.md "The One Response Rule"). */
+    .menu :where(li) > :is([aria-current="page"], [aria-current="location"]) {
+      background-color: var(--sunken);
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .menu :where(li) > :is([aria-current="true"], [aria-current="step"]) {
+      background-color: var(--accent-tint);
+      color: var(--ink);
+    }
     /* Combobox list: a menu under a text field, its highlighted option
        flooded like the menus' and the command palette's. */
     .combobox-list {

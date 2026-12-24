@@ -62,7 +62,7 @@
     disabled: !canCreate,
   }}
 >
-  {#snippet heading()}<span class="text-primary">+</span> Create New Protocol{/snippet}
+  {#snippet heading()}<span class="text-muted">+</span> Create New Protocol{/snippet}
 
   <div class="overflow-y-auto flex-1 py-4 pr-1 flex flex-col gap-3">
     <div class="form-control">

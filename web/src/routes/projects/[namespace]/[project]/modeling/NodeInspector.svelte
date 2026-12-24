@@ -309,7 +309,7 @@
       </span>
       <button
         onclick={handleAddPort}
-        class="btn btn-xs btn-outline btn-primary"
+        class="btn btn-xs btn-outline"
         title="Add a new typed port"
       >
         + Add Port

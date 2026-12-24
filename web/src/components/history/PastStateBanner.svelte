@@ -120,10 +120,10 @@
       {:else}
         Revision {pin.revision}
       {/if}
-      <span class="font-normal text-base-content/70">· read-only</span>
+      <span class="font-normal text-muted">· read-only</span>
     </p>
     {#if revision !== null}
-      <p class="truncate text-base-content/80">
+      <p class="truncate text-base-content">
         {revisionLabel(revision)} · {actorName(
           revision.author,
           revision.via,
@@ -131,7 +131,7 @@
         )}, {when(revision.createdAt)}
       </p>
     {:else if failed}
-      <p class="text-base-content/80">
+      <p class="text-base-content">
         This state could not be found in the project's history.
       </p>
     {/if}

@@ -230,7 +230,7 @@
     retry={() => void openProject(data.projectId)}
   />
 {:else if loading || appliedPin !== pinKey}
-  <div class="flex-1 flex items-center justify-center text-base-content/60">
+  <div class="flex-1 flex items-center justify-center text-muted">
     Loading project…
   </div>
 {:else if project === null && isEmbed}

@@ -41,11 +41,12 @@
           class="btn btn-sm btn-circle btn-ghost"
           onclick={close}
           aria-label="Close"
+          title="Close"
         >
           <Icon icon={closeIcon} class="h-3.5 w-3.5" />
         </button>
       </div>
-      <p class="text-sm text-base-content/70 mb-4">
+      <p class="text-sm text-muted mb-4">
         Select a template system from the bundled examples to initialize your
         new workspace.
       </p>
@@ -55,7 +56,7 @@
       >
         {#each examples as example (example.id)}
           <button
-            class="card bg-base-200 hover:bg-sunken hover:border-primary/50 transition text-left p-4 cursor-pointer border border-base-content/10 flex flex-col justify-between"
+            class="card bg-base-200 text-left p-4 cursor-pointer flex flex-col justify-between"
             onclick={() => select(example)}
           >
             <div>
@@ -68,7 +69,7 @@
                   {example.files.length === 1 ? "file" : "files"}
                 </span>
               </div>
-              <div class="text-xs text-base-content/70 mt-1 line-clamp-3">
+              <div class="text-xs text-muted mt-1 line-clamp-3">
                 {example.description}
               </div>
             </div>

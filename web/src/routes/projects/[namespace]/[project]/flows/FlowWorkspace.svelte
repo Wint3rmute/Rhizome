@@ -585,16 +585,13 @@
                     <li class="w-full min-w-0">
                       <a
                         href={playHref(playback.flow.label, candidate.label)}
-                        class={[
-                          "flex! w-full min-w-0 items-center gap-2",
-                          i === playback.index && "menu-active",
-                        ]}
+                        class="flex! w-full min-w-0 items-center gap-2"
                         title={displayName(candidate)}
                         aria-current={i === playback.index ? "step" : undefined}
                         onclick={() => closeAllSteps(false)}
                       >
                         <span
-                          class="w-5 shrink-0 font-mono text-xs tabular-nums text-right opacity-60"
+                          class="w-5 shrink-0 font-mono text-xs tabular-nums text-right text-muted"
                         >
                           {i + 1}
                         </span>
@@ -603,7 +600,7 @@
                         </span>
                         {#if candidate.view}
                           <span
-                            class="max-w-[40%] shrink-0 font-mono text-xs opacity-60 truncate text-right"
+                            class="max-w-[40%] shrink-0 font-mono text-xs text-muted truncate text-right"
                           >
                             {candidate.view}
                           </span>
@@ -636,7 +633,7 @@
         </div>
         <div class="card-body gap-3 min-h-0 overflow-y-auto">
           <div class="flex items-center justify-between gap-2 text-sm">
-            <span class="truncate text-base-content/70">
+            <span class="truncate text-muted">
               {displayName(playback.flow)}
             </span>
             <span
@@ -658,7 +655,7 @@
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
             />
-            <p class="text-xs text-base-content/60">
+            <p class="text-xs text-muted">
               Link label <code>{playback.step.label}</code>
               {#if playback.step.view}· View: {playback.step.view}{/if}
             </p>
@@ -674,7 +671,7 @@
             {#if readonly}
               <p
                 role="status"
-                class="text-xs text-base-content/60"
+                class="text-xs text-muted"
                 data-testid="flow-editor-readonly"
               >
                 You can read this Flow, but not change it here.
@@ -686,10 +683,7 @@
                 {displayName(playback.step)}
               </h2>
               {#if playback.step.view !== undefined}
-                <p
-                  class="text-xs text-base-content/60"
-                  data-testid="flow-step-view"
-                >
+                <p class="text-xs text-muted" data-testid="flow-step-view">
                   View: {playback.step.view}
                 </p>
               {/if}

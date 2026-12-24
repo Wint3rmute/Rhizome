@@ -347,7 +347,7 @@
 
       {#if rows.length === 0}
         <div
-          class="px-4 py-6 text-center text-sm text-base-content/50"
+          class="px-4 py-6 text-center text-sm text-muted"
           data-testid="command-palette-empty"
         >
           {loading ? "Loading…" : emptyMessage}
@@ -355,7 +355,7 @@
       {/if}
 
       <div
-        class="flex items-center gap-3 border-t border-base-300 px-4 py-1.5 text-[11px] text-base-content/40"
+        class="flex items-center gap-3 border-t border-base-300 px-4 py-1.5 text-[11px] text-muted"
       >
         <span>↑↓ navigate</span>
         <span>↵ select</span>

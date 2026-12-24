@@ -86,14 +86,14 @@
         if (event.key === "Enter") event.currentTarget.blur();
       }}
     />
-    <p class="text-xs text-base-content/60 mt-1">
+    <p class="text-xs text-muted mt-1">
       Label <code>{flow.label}</code> (the file and links keep it)
     </p>
   </div>
 
   <PanelSection title="Steps" divided class="flex flex-col gap-2">
     {#if steps.length === 0}
-      <p class="text-sm text-base-content/70">This Flow has no steps yet.</p>
+      <p class="text-sm text-muted">This Flow has no steps yet.</p>
     {:else}
       <ol
         class="menu w-full p-0 shadow-none bg-transparent"
@@ -137,7 +137,6 @@
             <button
               type="button"
               data-step-label={candidate.label}
-              class={[i === index && "menu-active"]}
               aria-current={i === index ? "step" : undefined}
               aria-keyshortcuts={readonly
                 ? undefined
@@ -153,7 +152,7 @@
                 {displayName(candidate)}
               </span>
               {#if candidate.view}
-                <span class="text-xs opacity-60">
+                <span class="text-xs text-muted">
                   {candidate.view}
                 </span>
               {/if}

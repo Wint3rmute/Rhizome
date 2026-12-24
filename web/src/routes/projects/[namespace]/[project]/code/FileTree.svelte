@@ -71,10 +71,7 @@
       class="w-3.5 h-3.5 shrink-0 text-warning-ink/80"
     />
   {:else}
-    <Icon
-      icon={fileCodeIcon}
-      class="w-3.5 h-3.5 shrink-0 text-base-content/50"
-    />
+    <Icon icon={fileCodeIcon} class="w-3.5 h-3.5 shrink-0 text-muted" />
   {/if}
 {/snippet}
 

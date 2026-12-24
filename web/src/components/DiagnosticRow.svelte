@@ -51,7 +51,7 @@
   </span>
   {#if location?.href}
     <a
-      class="link link-hover shrink-0 font-mono text-xs text-base-content/60"
+      class="link link-hover shrink-0 font-mono text-xs text-muted"
       href={location.href}
       title={`Open ${location.label}`}
       data-testid="diagnostic-location"
@@ -60,7 +60,7 @@
     </a>
   {:else if location}
     <span
-      class="shrink-0 font-mono text-xs text-base-content/60"
+      class="shrink-0 font-mono text-xs text-muted"
       data-testid="diagnostic-location"
     >
       {location.label}

@@ -125,7 +125,7 @@
     <FieldError data-testid="port-name-error">{nameError}</FieldError>
   {/if}
   {#if port.inferred}
-    <p class="text-xs text-base-content/60">
+    <p class="text-xs text-muted">
       Inherits <span class="font-mono">
         {port.inferredFrom !== undefined
           ? `${port.inferredFrom.owner}/${port.inferredFrom.port}`

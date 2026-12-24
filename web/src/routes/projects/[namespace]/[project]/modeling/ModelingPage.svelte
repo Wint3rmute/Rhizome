@@ -5476,7 +5476,7 @@
 
       <div
         data-testid="activity-hint"
-        class="absolute bottom-2 right-2 z-10 pointer-events-none bg-base-100 border border-base-300 shadow px-3 py-1 text-sm text-base-content/80"
+        class="absolute bottom-2 right-2 z-10 pointer-events-none bg-base-100 border border-base-300 shadow px-3 py-1 text-sm text-base-content"
         style="opacity: {activityHintVisible
           ? 1
           : 0}; transition-property: opacity; transition-duration: {activityHintVisible

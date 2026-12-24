@@ -2,6 +2,7 @@
   // One thread, opened: its comments oldest first, who wrote them and when,
   // edit for your own comments, delete for owners and admins, resolve or
   // reopen, and a reply box.
+  import StatusBadge from "../StatusBadge.svelte";
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
@@ -71,6 +72,7 @@
       <button
         class="btn btn-ghost btn-xs btn-square"
         aria-label="All threads"
+        title="All threads"
         onclick={onBack}
       >
         <Icon icon={builtin("arrow-left")} class="h-4 w-4" />
@@ -78,19 +80,20 @@
     {/if}
     <div class="flex flex-1 flex-wrap items-center gap-1 text-xs">
       {#if resolved}
-        <span class="badge badge-sm badge-success badge-soft">Resolved</span>
+        <StatusBadge status="success" quiet>Resolved</StatusBadge>
       {/if}
       {#if thread.outdated}
-        <span
-          class="badge badge-sm badge-warning badge-soft"
+        <StatusBadge
+          status="warning"
+          quiet
           title="What this thread was on is no longer in the view"
         >
           Outdated
-        </span>
+        </StatusBadge>
       {/if}
       {#if thenHref !== null}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() by the host -->
-        <a class="link link-hover text-base-content/60" href={thenHref}>
+        <a class="link link-hover text-muted" href={thenHref}>
           As it was then
         </a>
       {/if}
@@ -120,7 +123,7 @@
           <span class="font-semibold">
             {comment.author?.displayName ?? "Someone"}
           </span>
-          <span class="text-base-content/60">
+          <span class="text-muted">
             {when(comment.createdAt)}{comment.editedAt !== null
               ? " · edited"
               : ""}
@@ -129,7 +132,7 @@
             <div class="ml-auto flex gap-1">
               {#if mine}
                 <button
-                  class="link link-hover text-base-content/60"
+                  class="link link-hover text-muted"
                   onclick={() => (editing = comment.id)}
                 >
                   Edit
@@ -137,7 +140,7 @@
               {/if}
               {#if owns}
                 <button
-                  class="link link-hover text-base-content/60"
+                  class="link link-hover text-muted"
                   onclick={() => void remove(comment.id)}
                 >
                   Delete
@@ -147,7 +150,7 @@
           {/if}
         </div>
         {#if comment.body === null}
-          <p class="text-sm italic text-base-content/50">Comment deleted</p>
+          <p class="text-sm text-muted">Comment deleted</p>
         {:else if editing === comment.id}
           <CommentComposer
             initial={comment.body}

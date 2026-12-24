@@ -170,7 +170,7 @@
   <LoadFailed what="your projects" retry={() => void load()} />
 {:else if effectiveLoading}
   <PageShell>
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   </PageShell>
 {:else}
   <PageShell testid="projects-page">
@@ -236,7 +236,7 @@
     {#each sections as section, index (section.title)}
       {#if section.title !== null}
         <h2
-          class="text-sm font-semibold text-base-content/70 mb-2 {index > 0
+          class="text-sm font-semibold text-muted mb-2 {index > 0
             ? 'mt-6'
             : ''}"
         >
