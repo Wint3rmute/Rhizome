@@ -331,6 +331,18 @@ connection stays selected. It is disabled while the project is read-only.
   refuses the reversal and writes nothing, and warnings (e.g. port roles)
   show as usual.
 
+### Reading a realization
+
+The "Realization" section of the Connection Inspector says whether the selected
+connection is complete, names the connection that blocks it, and lists its
+`realized_by`, one row per entry. A closed row shows whether that connection is
+complete, its path in the system and the components at its two ends.
+
+A row opens to show the rest: the full name, the protocol, the ports, the
+connection's own `realized_by` and what it is missing when it is incomplete. One
+row is open at a time. An open row can also select its connection on the canvas,
+when the view draws it, and remove it from the list.
+
 ### Adding a realization
 
 The "Add realization" picker in the Connection Inspector adds one connection to

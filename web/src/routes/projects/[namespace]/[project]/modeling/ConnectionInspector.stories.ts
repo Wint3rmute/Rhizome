@@ -35,6 +35,26 @@ const fundTransfer: ConnectionData = {
   complete: true,
 };
 
+// The same transfer through a gateway, hop by hop. The first hop is done; the
+// second one still needs a connection that realizes it.
+const toGateway: ConnectionData = {
+  ...httpRequest,
+  ref: { scopePath: "banking", label: "to-gateway" },
+  to: "banking/gateway",
+  to_port: "in",
+  full_name: "",
+};
+
+const fromGateway: ConnectionData = {
+  ...httpRequest,
+  ref: { scopePath: "banking", label: "from-gateway" },
+  from: "banking/gateway",
+  from_port: "out",
+  full_name: "Hand-over to the other bank",
+  protocol: "rest",
+  complete: false,
+};
+
 const payment: ProtocolData = {
   label: "payment",
   full_name: "Payment message",
@@ -79,15 +99,17 @@ const meta = {
     protocolUsage: { connections: 1, ports: 2 },
     connections: [fundTransfer, httpRequest],
     candidates: [],
-    placedLabels: ["fund-transfer", "http-request"],
+    shownLabels: ["fund-transfer", "http-request"],
     onupdate: noop,
     onrename: noop,
     onreverse: noop,
     onselect: noop,
     ondelete: noop,
   },
+  // The narrowest preset without a sideways scroll: the inspector lives in a
+  // side pane.
   globals: {
-    viewport: { value: "phone" },
+    viewport: { value: "mobile2" },
   },
 } satisfies Meta<typeof ConnectionInspector>;
 
@@ -98,20 +120,71 @@ type Story = StoryObj<typeof meta>;
 /** A connection with no realization yet: the candidate select is offered. */
 export const Default: Story = {
   args: {
-    connection: { ...fundTransfer, realized_by: [] },
+    connection: { ...fundTransfer, realized_by: [], complete: false },
     candidates: [{ connection: httpRequest, fit: "completes_route" }],
   },
 };
 
-/** The realizing connection is missing its own realization: the inspector names the blocker. */
+/**
+ * One hop is missing its own realization: the inspector names the blocker and
+ * its row says what is missing. A closed row holds only the name, the state and
+ * what the hop links; opening one closes the other.
+ */
 export const Incomplete: Story = {
   args: {
     connection: {
       ...fundTransfer,
       complete: false,
-      blocking: { scopePath: "banking", label: "http-request" },
-      realized_by: [{ scopePath: "banking", label: "http-request" }],
+      blocking: fromGateway.ref,
+      realized_by: [toGateway.ref, fromGateway.ref],
     },
+    connections: [fundTransfer, toGateway, fromGateway],
+    shownLabels: ["fund-transfer", "from-gateway"],
+    onselect: fn(),
+    onupdate: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId("realization-status")).toHaveTextContent(
+      /^Incomplete$/,
+    );
+    const [first, second] = canvas.getAllByTestId("realized-by-row");
+    if (!first || !second) throw new Error("expected a row for each hop");
+
+    await expect(first).toHaveTextContent(
+      "Complete to-gateway bank-a → gateway",
+    );
+    await expect(within(first).getByText("https")).not.toBeVisible();
+    await userEvent.click(within(first).getByText("to-gateway"));
+    await expect(within(first).getByText("https")).toBeVisible();
+    await expect(first).toHaveTextContent("Ports web → in");
+    // The open view does not draw this hop.
+    await expect(
+      within(first).queryByRole("button", { name: "Show on canvas" }),
+    ).toBeNull();
+    await expect(within(first).getByText("Not in this view")).toBeVisible();
+
+    await userEvent.click(within(second).getByText("from-gateway"));
+    await expect(within(first).getByText("https")).not.toBeVisible();
+    await expect(
+      within(second).getByText("Hand-over to the other bank"),
+    ).toBeVisible();
+    await expect(within(second).getByText("nothing yet")).toBeVisible();
+
+    await userEvent.click(
+      within(second).getByRole("button", { name: "Show on canvas" }),
+    );
+    await expect(args.onselect).toHaveBeenCalledWith(fromGateway.ref);
+    await userEvent.click(
+      within(second).getByRole("button", {
+        name: "Remove realization from-gateway",
+      }),
+    );
+    await expect(args.onupdate).toHaveBeenCalledWith({
+      realized_by: [toGateway.ref],
+    });
+    // Keep the focus ring of that click out of the screenshot.
+    (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
@@ -245,7 +318,7 @@ export const EditEndpointPorts: Story = {
 
 /**
  * Locked by someone else: every editing control is disabled, while
- * navigation (the "Show" row button, the protocol link) stays live.
+ * navigation ("Show on canvas", the protocol link) stays live.
  */
 export const Readonly: Story = {
   tags: ["no-vrt"],
@@ -261,6 +334,7 @@ export const Readonly: Story = {
     await expect(canvas.getByLabelText("Connection name")).toBeDisabled();
     await expect(canvas.getByLabelText(/tags/i)).toBeDisabled();
     await expect(canvas.getByLabelText(/^level$/i)).toBeDisabled();
+    await userEvent.click(canvas.getByText("http-request"));
     await expect(
       canvas.getByRole("button", { name: /remove realization/i }),
     ).toBeDisabled();
@@ -279,7 +353,7 @@ export const Readonly: Story = {
     }
     // ...while jumping to a realization still works.
     await expect(
-      canvas.getByRole("button", { name: /select .* on canvas/i }),
+      canvas.getByRole("button", { name: "Show on canvas" }),
     ).toBeEnabled();
     await expect(
       canvas.getByRole("link", { name: /edit protocol/i }),
