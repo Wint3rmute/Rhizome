@@ -126,7 +126,7 @@
   {/if}
   {#if port.inferred}
     <p class="text-xs text-muted">
-      Inherits <span class="font-mono">
+      Inherits <span class={[port.inferredFrom !== undefined && "font-mono"]}>
         {port.inferredFrom !== undefined
           ? `${port.inferredFrom.owner}/${port.inferredFrom.port}`
           : "its delegation target"}

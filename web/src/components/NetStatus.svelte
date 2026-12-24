@@ -157,7 +157,12 @@
           <dd>{relativeTime(live.since, now)}</dd>
         {/if}
         <dt class="text-muted">Following</dt>
-        <dd class="font-mono [overflow-wrap:anywhere]">
+        <dd
+          class={[
+            "[overflow-wrap:anywhere]",
+            live.projects.length > 0 && "font-mono",
+          ]}
+        >
           {live.projects.length > 0 ? live.projects.join(", ") : "nothing"}
         </dd>
         <dt class="text-muted">Last update</dt>

@@ -435,7 +435,7 @@
                         data-testid="revision-row"
                       >
                         <span
-                          class="w-12 shrink-0 font-mono text-sm text-muted tabular-nums"
+                          class="w-12 shrink-0 text-sm text-muted tabular-nums"
                         >
                           #{revision.number}
                         </span>

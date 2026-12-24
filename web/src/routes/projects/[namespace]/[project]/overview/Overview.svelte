@@ -217,7 +217,7 @@
           >
             <PanelHeader title="Components" id="overview-components-title">
               {#snippet actions()}
-                <span class="font-mono text-xs text-muted tabular-nums">
+                <span class="text-xs text-muted tabular-nums">
                   {components.length}
                 </span>
               {/snippet}

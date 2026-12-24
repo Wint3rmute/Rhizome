@@ -182,7 +182,7 @@
         </span>
         {#if many}
           <span
-            class="ml-auto shrink-0 font-mono text-xs text-muted tabular-nums"
+            class="ml-auto shrink-0 text-xs text-muted tabular-nums"
             data-testid="gallery-counter"
           >
             {current + 1} / {views.length}

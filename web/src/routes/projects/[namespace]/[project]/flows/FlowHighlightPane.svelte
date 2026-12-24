@@ -228,7 +228,7 @@
         <span class="flex items-center gap-1">
           <output
             for="flow-step-zoom"
-            class="font-mono text-xs tabular-nums"
+            class="text-xs tabular-nums"
             data-testid="flow-step-zoom-value"
           >
             {zoom.toFixed(1)}x

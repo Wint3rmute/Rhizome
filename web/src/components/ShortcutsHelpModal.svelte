@@ -6,7 +6,7 @@
   //
   // Built as a sibling of the Ctrl/Cmd-K palette (CommandPalette.svelte)
   // rather than on the shared Modal: the same full-bleed scrim, square box,
-  // mono header strip, mono group labels, 13px rows and footer hints, so the
+  // header strip, group labels, 13px rows and footer hints, so the
   // two keyboard surfaces read as one family. Two balanced columns keep the
   // whole list on screen at a laptop height without scrolling.
   import {
@@ -87,7 +87,7 @@
       data-testid="shortcuts-help-box"
     >
       <div
-        class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium text-muted"
+        class="flex items-center gap-2 px-4 py-2 border-b border-line text-[11px] leading-[14px] font-medium text-muted"
       >
         <h2 id="shortcuts-help-title" class="truncate">Keyboard shortcuts</h2>
         <span class="ml-auto tabular-nums">{ALL.length} shortcuts</span>
@@ -102,7 +102,7 @@
               data-block={block.label}
             >
               <h3
-                class="px-2.5 pt-2.5 pb-1 font-mono text-[11px] leading-[14px] font-medium text-muted"
+                class="px-2.5 pt-2.5 pb-1 text-[11px] leading-[14px] font-medium text-muted"
               >
                 {block.label}
               </h3>
@@ -124,7 +124,7 @@
                       {#each shortcut.chords as chord, i (i)}
                         {#if i > 0}<span>or</span>{/if}
                         {#if chord.hold}<span>hold</span>{/if}
-                        <kbd class="kbd kbd-xs font-mono text-base-content">
+                        <kbd class="kbd kbd-xs text-base-content">
                           {formatChord(chord, apple)}
                         </kbd>
                       {/each}
@@ -141,7 +141,7 @@
         class="flex items-center gap-3 border-t border-base-300 px-4 py-1.5 text-[11px] text-muted"
       >
         <span>esc close</span>
-        <span class="ml-auto font-mono">
+        <span class="ml-auto">
           {shortcutHint("help.open", userAgent)} opens this anywhere
         </span>
       </div>

@@ -82,12 +82,12 @@ typography:
     fontWeight: 500
     lineHeight: "16px"
   label:
-    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 500
     lineHeight: "16px"
   label-sm:
-    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 500
     lineHeight: "14px"
@@ -255,8 +255,8 @@ The HCL editor uses only `syntax-string`, `syntax-number` and an `accent` cursor
 
 ## Typography
 
-**Language:** Inter Variable (features `cv11`, `ss03`)
-**Labels:** JetBrains Mono Variable
+**Interface:** Inter Variable (features `cv11`, `ss03`)
+**Identifiers and code:** JetBrains Mono Variable
 **Netrunner wordmark only:** Archivo Variable (`--font-wordmark`)
 
 All are self-hosted through `@fontsource`, so the app works offline.
@@ -269,9 +269,9 @@ All are self-hosted through `@fontsource`, so the app works offline.
 - **Label:** tags, status blocks, table headers. **Label Small:** canvas meta lines and small counts.
 - **Code:** the editor and logs, with inline code at 0.875em. **Code Small:** diagnostic codes, `file:line`, identifiers.
 
-**The Two Voices Rule.** Inter is for language and actions: titles, sentences, inputs, buttons, pane headers. Mono is for labels: nouns or states ("Live", "Not built"), never sentences. Both are sentence case, and labels are untracked; only Netrunner titles are set in capitals. Counts, scores and timestamps use tabular figures.
+**The Two Voices Rule.** Mono is only for identifiers and code. Everything else is Inter, including tags, statuses, table headers, counts, times and `kbd` keys. Text is sentence case; only Netrunner titles are set in capitals. Counts, scores and timestamps use tabular figures.
 
-**The Identifier Rule.** Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case wherever they appear, inputs included.
+**The Identifier Rule.** Identifiers (`flight-controller`, `main.hcl:14`, protocol and tag names, diagnostic codes, handles) are mono in their original case wherever they appear, inputs included. The words around them stay in Inter.
 
 ## Layout
 
@@ -327,9 +327,9 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 - **Icon-only:** always has an `aria-label` and a `title`.
 
 ### Status blocks and tags
-- **Status block:** solid, 28px tall (24px in tables), with a mono word: Passed, Failed.
+- **Status block:** solid, 28px tall (24px in tables), with a word: Passed, Failed.
 - **Status text:** in side panels, the icon and word in Inter 12px in the quiet status colour, with no block.
-- **Tag:** a 24px mono label on `surface` with a `line-strong` hairline, for categories and the live indicator.
+- **Tag:** a 24px label on `surface` with a `line-strong` hairline, for categories and the live indicator.
 
 ### Containers
 - **Cards:** `surface` with a `line` border: media, a Title, then a description.
@@ -340,7 +340,7 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 
 ### Navigation
 - **Navbar:** the molecule mark and "Rhizome" (or the open project's name) in Inter 600, then `muted` workspace links. Search and settings come last.
-- **Menus and palette:** 28px items with an icon and a `kbd` shortcut; destructive items come last, in `error`. The palette (Ctrl/⌘K) has a mono input and grouped rows.
+- **Menus and palette:** 28px items with an icon and a `kbd` shortcut; destructive items come last, in `error`. The palette (Ctrl/⌘K) has grouped rows.
 
 ### Diagnostics strip
 Collapsed: status blocks with counts, the score, then the strictness control. Expanded rows read severity, location (a link to the Code page), code, message.
@@ -348,7 +348,7 @@ Collapsed: status blocks with counts, the score, then the strictness control. Ex
 ### Diagram parts (signature component)
 - **Component:** a box on `bg` with a `line-strong` or model-colour outline, a 44px icon cell, a 13px mono name and a `muted` meta line.
 - **Ports:** 7px pins on the outline, `bg` fill, `line-strong` stroke.
-- **Connections:** orthogonal 1px dashed (4/4) `line-strong` lines with mono labels.
+- **Connections:** orthogonal 1px dashed (4/4) `line-strong` lines, labelled with their identifiers.
 - **Selection:** the only accent on the canvas. The part keeps its outline and gains two nested frames (`line-strong` at 4px, `accent-tint` at 9px) and `accent` square handles, all fading in over 160ms. Its connections turn solid `accent` at 1.5px.
 - **Realization:** while a connection is selected, the ones that realize it on the layers below stay dashed at 1.5px, and their line and label frame pulse between `warning-solid` and halfway to `line-strong`. It takes 1s to fade in, so the selected connection changes first.
 - **Systems:** hairline frames with corner ticks, the name cut into the top edge.

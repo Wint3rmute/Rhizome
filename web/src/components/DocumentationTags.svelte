@@ -7,7 +7,7 @@
 {#if tags.length}
   <div class={["flex flex-wrap gap-1", !inline && "mb-2"]}>
     {#each tags as tag, i (i)}
-      <Tag>{tag}</Tag>
+      <Tag mono>{tag}</Tag>
     {/each}
   </div>
 {/if}

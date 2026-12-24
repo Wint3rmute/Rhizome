@@ -192,7 +192,7 @@
     <div class="min-h-0 flex-1 overflow-auto">
       {#if chapters.length > 1}
         <p
-          class="px-4 py-2 font-mono text-[12px] text-muted"
+          class="px-4 py-2 text-[12px] tabular-nums text-muted"
           data-testid="interface-count"
         >
           {chapters.length} components ·

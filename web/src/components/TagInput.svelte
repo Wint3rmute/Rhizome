@@ -68,6 +68,7 @@
     <div class="flex flex-wrap gap-1 items-center">
       {#each current as tag (tag)}
         <Tag
+          mono
           data-testid="tag-chip"
           removeLabel={`Remove tag ${tag}`}
           {disabled}

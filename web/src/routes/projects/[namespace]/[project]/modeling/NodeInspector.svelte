@@ -225,14 +225,11 @@
       stay adjacent, and everything about how it looks follows.
     -->
       {#if sourceHref !== null}
-        <div
-          class="text-[11px] font-mono truncate"
-          data-testid="component-source"
-        >
+        <div class="text-[11px] truncate" data-testid="component-source">
           <span class="text-muted">Source:</span>
           <a
             href={sourceHref}
-            class="link link-primary"
+            class="link link-primary font-mono"
             title="Open the definition '{component.source}' in Inventory"
           >
             {component.source}

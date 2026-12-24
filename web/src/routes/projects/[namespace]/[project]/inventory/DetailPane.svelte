@@ -506,7 +506,7 @@
             {:else}
               <div class="flex flex-wrap gap-1">
                 {#each flattenTags(definition) as tag (tag)}
-                  <Tag>{tag}</Tag>
+                  <Tag mono>{tag}</Tag>
                 {/each}
               </div>
             {/if}

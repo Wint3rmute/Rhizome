@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The head of an inspector or detail pane: the kind as a mono eyebrow
+  // The head of an inspector or detail pane: the kind as an eyebrow
   // (Connection, Definition, System, Protocol), then the entity's name as an
   // editable field. Enter or blur commits (`oncommit`), Escape reverts
   // (`oncancel`); `error` shows under the field. Names are model

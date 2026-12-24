@@ -54,7 +54,7 @@
 </script>
 
 {#if info}
-  <footer class="text-xs text-muted font-mono text-center">
+  <footer class="text-xs text-muted text-center">
     {#if tag}
       <a
         class="link link-hover"
@@ -63,7 +63,7 @@
         rel="external noopener noreferrer"
         title="Open this build's release on GitHub"
       >
-        rhizome build {tag} ({info.git_sha})
+        rhizome build {tag} (<span class="font-mono">{info.git_sha}</span>)
       </a>
     {:else if isCommit}
       <a
@@ -73,7 +73,7 @@
         rel="external noopener noreferrer"
         title="Open this build's commit on GitHub"
       >
-        rhizome build {info.git_sha}
+        rhizome build <span class="font-mono">{info.git_sha}</span>
       </a>
     {:else}
       rhizome build {info.git_sha}

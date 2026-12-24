@@ -106,13 +106,13 @@
           </div>
         {/if}
         <div class="flex flex-col gap-2 px-5 py-4">
-          <!-- Tour README: the step meter — "STEP 02 / 06" in mono label-sm
+          <!-- Tour README: the step meter — "STEP 02 / 06" in label-sm
                and a row of short bars (done ink, current accent, the rest
                line-strong). -->
           <div class="flex items-center justify-between gap-3">
             <span
               {...api.getProgressTextProps()}
-              class="font-mono text-[11px] leading-[14px] font-medium text-muted tabular-nums"
+              class="text-[11px] leading-[14px] font-medium text-muted tabular-nums"
             >
               Step {pad(api.stepIndex + 1)} / {pad(api.totalSteps)}
             </span>

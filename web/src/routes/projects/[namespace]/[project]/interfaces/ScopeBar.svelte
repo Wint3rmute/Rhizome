@@ -222,6 +222,7 @@
       {#each scopes as scope (scope)}
         <Tag
           size="md"
+          mono
           tone="strong"
           data-testid="scope-chip"
           removeLabel={`Remove ${scope} from the scope`}
@@ -234,6 +235,7 @@
       {#each filters as filter (formatFilter(filter))}
         <Tag
           size="md"
+          mono
           data-testid="filter-chip"
           removeLabel={`Remove filter ${formatFilter(filter)}`}
           onremove={() => removeFilter(filter)}
@@ -348,7 +350,7 @@
   </div>
 
   <div class="flex items-center gap-2">
-    <span class="label-mono" id="interfaces-group-label">Group by</span>
+    <span class="group-label" id="interfaces-group-label">Group by</span>
     <SegmentedControl
       size="md"
       aria-labelledby="interfaces-group-label"
@@ -374,12 +376,11 @@
     box-shadow: var(--focus-ring);
   }
   .chip-key,
-  .label-mono,
+  .group-label,
   .section-title,
   .meta {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: 11px;
-    letter-spacing: 0.06em;
     color: var(
       --color-muted,
       color-mix(in oklab, var(--color-base-content) 60%, transparent)
