@@ -12,6 +12,8 @@
     /** Called with the trimmed text; reject to have it back in the box. */
     onSubmit: (body: string) => Promise<void>;
     onCancel?: (() => void) | undefined;
+    /** Offers to throw the text away once there is some. */
+    onDiscard?: (() => void) | undefined;
     submitLabel?: string;
     placeholder?: string;
     /** Text to start from (editing a comment). */
@@ -25,6 +27,7 @@
   let {
     onSubmit,
     onCancel,
+    onDiscard,
     submitLabel = "Comment",
     placeholder = "Write a comment… @mention people or groups",
     initial = "",
@@ -84,6 +87,11 @@
     {#if onCancel}
       <button type="button" class="btn btn-ghost btn-sm" onclick={onCancel}>
         Cancel
+      </button>
+    {/if}
+    {#if onDiscard && draft.sending === null && draft.text.trim() !== ""}
+      <button type="button" class="btn btn-ghost btn-sm" onclick={onDiscard}>
+        Discard
       </button>
     {/if}
     <button

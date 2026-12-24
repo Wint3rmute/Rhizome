@@ -23,6 +23,10 @@
     type Thread,
   } from "../../../../../threads/threads";
 
+  import {
+    NEW_THREAD,
+    type NewThread,
+  } from "../../../../../threads/threadsUi.svelte";
   import type { ProjectThreads } from "../../../../../threads/projectThreads.svelte";
   import ThreadPin from "../../../../../components/threads/ThreadPin.svelte";
   export interface PlaceHit {
@@ -38,6 +42,8 @@
     opacity,
     threads,
     store,
+    newThread = null,
+    startedId = null,
     previewId,
     onPreview,
     selectedId = null,
@@ -54,6 +60,10 @@
     threads: readonly Thread[];
     /** The project's threads the pins change. */
     store: ProjectThreads;
+    /** The thread being written on this view, pinned like the others. */
+    newThread?: NewThread | null;
+    /** The thread the last new one became. */
+    startedId?: number | null;
     /** The open thread, drawn raised. */
     previewId: number | null;
     onPreview: () => void;
@@ -110,7 +120,7 @@
   // anchor while the preview is open even if resolved pins are hidden.
   let linkedResolved = $state<number | null>(null);
   let pins = $derived(
-    threads
+    [...threads, ...(newThread ? [newThread.thread] : [])]
       .filter(
         (thread) =>
           renderResolved ||
@@ -223,7 +233,7 @@
         duration: fadeDuration(),
       }}
     >
-      {#each pins as { thread, point, count } (thread.id)}
+      {#each pins as { thread, point, count } (thread.id === startedId ? NEW_THREAD : thread.id)}
         {const resolved = $derived(thread.resolvedAt !== null)}
         {const resolvedPin = $derived(resolved && renderResolved)}
         <g
@@ -233,8 +243,10 @@
           <ThreadPin
             {thread}
             {store}
+            newThread={thread.id === NEW_THREAD ? newThread : null}
             {point}
-            onDrop={canComment &&
+            onDrop={thread.id !== NEW_THREAD &&
+            canComment &&
             me !== null &&
             thread.author?.handle === me &&
             visible &&

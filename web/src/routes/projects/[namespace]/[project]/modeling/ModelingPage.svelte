@@ -187,7 +187,6 @@
   } from "./newConnection";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import ThreadPinsLayer from "./ThreadPinsLayer.svelte";
-  import NewThread from "../../../../../components/threads/NewThread.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { viewLabelOf } from "../../../../../threads/threads";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
@@ -2284,8 +2283,7 @@
           createModal.open ||
           newViewModal.open ||
           newConnectionRequest !== null ||
-          deleteConnectionRequest !== null ||
-          threads.pending !== null,
+          deleteConnectionRequest !== null,
         readonly,
         selection: {
           nodes: selected.size,
@@ -3232,6 +3230,7 @@
     { connection, shortcut }: { connection?: string; shortcut?: string } = {},
   ): ContextMenuItem[] {
     if (!threads.canComment || !pinLayer || threadsView === null) return [];
+    const view = threadsView;
     const at = svgPoint(root_svg, event.clientX, event.clientY);
     const hit =
       connection === undefined
@@ -3241,7 +3240,7 @@
       {
         label: "New comment",
         ...(shortcut === undefined ? {} : { shortcut }),
-        action: () => threads.place(hit, effectiveSystem),
+        action: () => threads.place(hit, effectiveSystem, view),
       },
     ];
   }
@@ -3250,7 +3249,7 @@
   // center), as "New comment" in the context menu does for a right-click.
   function commentAtPointer(): void {
     if (!threads.canComment || !pinLayer || threadsView === null) return;
-    threads.place(pinLayer.hitAt(spawnAnchor()), effectiveSystem);
+    threads.place(pinLayer.hitAt(spawnAnchor()), effectiveSystem, threadsView);
   }
 
   function openNodeContextMenu(event: MouseEvent, index: number): void {
@@ -5382,6 +5381,8 @@
               (thread) => thread.view === viewLabelOf(stage.overlay.key ?? ""),
             )}
             store={threads.store}
+            newThread={threads.newThread(viewLabelOf(stage.overlay.key ?? ""))}
+            startedId={threads.startedId}
             selectedId={threads.selectedId}
             previewId={threads.previewId}
             onPreview={() => (threads.previewId = null)}
@@ -5457,9 +5458,6 @@
           }
         }
       />
-      {#if threads.canComment && threadsView !== null}
-        <NewThread ui={threads} view={threadsView} />
-      {/if}
       {#if threads.sidebar && threadsView !== null}
         <div class="absolute inset-y-0 right-0 z-20 flex">
           <ThreadsPanel

@@ -66,6 +66,11 @@ export class ProjectThreads {
     return (this.drafts[thread] ??= new CommentDraft());
   }
 
+  /** Makes `draft` the reply being written to `thread`. */
+  keepDraft(thread: number, draft: CommentDraft): void {
+    this.drafts[thread] = draft;
+  }
+
   /**
    * Reads `projectId`'s threads when they are not loaded yet, `cursor` moved
    * since, or the last read failed. Never throws: a failure lands in `error`
