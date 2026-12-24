@@ -14,6 +14,7 @@
 
 ### Fix
 
+- **web**: show the component name in the documentation popup when it has no full name
 - **web**: keep the open mobile sidebar above the page's own toolbars
 - **web**: keep monospace text for identifiers and code only
 - **web**: use one look for faded text, selected items, hover and statuses
