@@ -10,6 +10,7 @@
 
 ### Fix
 
+- **web**: keep unchanged annotations still when moving within one view
 - **web**: render Markdown in comments quoted in activity and notifications
 - **server**: delete a project's activity history when it is purged
 
