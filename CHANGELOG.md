@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: pulse the connections that realize the selected one on the canvas
 - **web**: offer only valid connections when adding a realization, the ones on the route first
 - **core**: let a connection be realized by hops through routers, VPN servers or message brokers
 - **core**: let a connection be realized over its own protocol, such as HTTP through a proxy
