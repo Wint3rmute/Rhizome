@@ -226,7 +226,7 @@ browser unless the user pins a theme. **Netrunner** is a third, opt-in theme.
 ### Neutral
 - **Ground** (`bg`): the page and the diagram canvas.
 - **Surface** (`surface`): cards, panels, modals, toasts. `chrome` is its counterpart for the navbar and the diagnostics strip.
-- **Sunken** (`sunken`): inputs, code, group rows and quiet hover.
+- **Sunken** (`sunken`): inputs (with a `muted` placeholder), code, group rows and quiet hover.
 - **Line** (`line`): borders and dividers; structure only, never meaning.
 - **Strong line** (`line-strong`, about 3:1 on the ground in every theme): control outlines, uncoloured components, connections.
 - **Grid line** (`grid-line`): the diagram grid only.
@@ -306,7 +306,7 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 | State | Treatment |
 |---|---|
 | Hover, quiet (rows, menu items, links in strips, ghost and icon buttons) | `sunken` ground, `ink` text |
-| Hover, block (default, primary and danger buttons) | `electric` flood |
+| Hover, block (default, primary and danger buttons) | `electric` flood; inverse floods `accent-fill`, danger outline `error-solid` |
 | Hover, card that is a link | border turns `line-strong` |
 | Highlighted option (menus, comboboxes, palette) | `electric` flood; `accent-fill` in the light palette |
 | Selected row | `accent-tint` ground |
@@ -320,9 +320,9 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 ### Buttons
 - **Default:** a `border-strong` ink outline, for secondary actions.
 - **Primary:** an `accent-fill` block, one per view.
-- **Inverse:** an `inverse` block, where a second primary would be wrong. It hovers to `accent-fill`.
+- **Inverse:** an `inverse` block, where a second primary would be wrong.
 - **Danger:** an `error-solid` block, only to confirm a destruction, naming the object ("Delete drone").
-- **Danger outline:** `error` outline and text, to open that confirmation. It hovers to the solid block.
+- **Danger outline:** `error` outline and text, to open that confirmation.
 - **Ghost:** no outline, for dense toolbars.
 - **Icon-only:** always has an `aria-label` and a `title`.
 
@@ -337,9 +337,6 @@ Borders come in three weights: the 1px hairline, the 1.5px `border-strong` of de
 - **Modals:** 24px padding, a title row with a close button, and a footer with a default Cancel and one primary or danger action, both `lg`.
 - **Accordion lists** (`AccordionItem`): a `line` frame with hairlines between rows. A row has an icon, a one or two line summary and an arrow that flips. Long names wrap. One row is open at a time, its details aligned to the summary and its actions last. `md` on pages, `sm` in side panels (12px text, 14px icons).
 - **Toasts:** 340px with a `line-strong` border, stacked at the top right below the navbar, at most 3. A solid level mark (info is ink-outlined), a one-line message, at most one action and a dismiss button. Info and success leave after 5s; warnings and errors stay.
-
-### Inputs
-`sunken` ground, `line-strong` border, `muted` placeholder.
 
 ### Navigation
 - **Navbar:** the molecule mark and "Rhizome" (or the open project's name) in Inter 600, then `muted` workspace links. Search and settings come last.
