@@ -1,9 +1,14 @@
 import { expect, test, type Page } from "./fixtures";
-import { createNewProject, replaceModel, storedFiles } from "./helpers";
+import {
+  createNewProject,
+  replaceModel,
+  seedFile,
+  storedFiles,
+} from "./helpers";
 
 // Realization is edited from the connection inspector through update_connection:
-// removing one, undoing it, and refusing a cycle. Drives the real UI and reads
-// the VFS back, so it pins what reaches the file.
+// removing one, undoing it, and adding the hops of a route. Drives the real UI
+// and reads the VFS back, so it pins what reaches the file.
 
 // fund-transfer is declared last so it is drawn on top of http-request: the two
 // edges overlap, and a click lands on the top one.
@@ -40,9 +45,71 @@ system "banking" {
 }
 `;
 
+// A request reaches the server over cables through a router. A printer hangs on
+// the same router, and a protocol of its own links the client and the server.
+const NETWORK = `protocol "http" {}
+protocol "audio" { leaf = true }
+protocol "ethernet" {
+  leaf         = true
+  encapsulates = ["http"]
+}
+component "box" {
+  leaf = true
+  port "http" { protocol = "http" }
+  port "eth" { protocol = "ethernet" }
+  port "jack" { protocol = "audio" }
+}
+system "network" {
+  instance "client" { source = "box" }
+  instance "router" { source = "box" }
+  instance "server" { source = "box" }
+  instance "printer" { source = "box" }
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/eth"
+  }
+  connection "cable-2" {
+    from = "router/eth"
+    to   = "server/eth"
+  }
+  connection "printer-cable" {
+    from = "router/eth"
+    to   = "printer/eth"
+  }
+  connection "speaker" {
+    from = "client/jack"
+    to   = "server/jack"
+  }
+  connection "request" {
+    from = "client/http"
+    to   = "server/http"
+  }
+}
+`;
+
+const NETWORK_VIEW = `view "network" {
+  system = "network"
+  node "network/client" {
+    x = 100
+    y = 100
+  }
+  node "network/router" {
+    x = 400
+    y = 400
+  }
+  node "network/server" {
+    x = 700
+    y = 100
+  }
+  connection "speaker" {
+    hidden = true
+  }
+}
+`;
+
 async function systemText(page: Page): Promise<string> {
   const files = await storedFiles(page);
-  return files["main.hcl"] ?? files["main.hcl"] ?? "";
+  return files["main.hcl"] ?? "";
 }
 
 // The seeded instances are listed but not placed; ticking their tree rows
@@ -77,7 +144,7 @@ async function openConnection(page: Page, label: string): Promise<void> {
   ).toHaveValue(label);
 }
 
-test("a realization can be removed, undone, and a cycle is refused", async ({
+test("a realization can be removed, and undo brings it back", async ({
   page,
 }) => {
   const id = await createNewProject(page, "E2E realization");
@@ -120,22 +187,61 @@ test("a realization can be removed, undone, and a cycle is refused", async ({
       .getByTestId("realized-by-list")
       .getByText("http-request"),
   ).toBeVisible();
+});
 
-  // Making http-request realized by fund-transfer closes a cycle: refused,
-  // with the toast, and the file stays as it was.
-  // http-request sits under fund-transfer on the canvas, so reach it through
-  // the realization list's Show button rather than a click.
+test("the hops of a route are offered one after the other", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E hops");
+  await replaceModel(page, NETWORK);
+  await seedFile(page, id, "views/network.hcl", NETWORK_VIEW);
+  await page.goto(`/projects/${id}/modeling/network.hcl`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+  await openConnection(page, "request");
+
+  const connection = page.getByTestId("connection-attributes");
+  const picker = connection.getByLabel("Add realization");
+  const options = picker.locator("option");
+  await expect(options).toHaveText([
+    "Add realization…",
+    "Continues the route",
+    "cable-1: client → router",
+    "cable-2: router → server",
+    "Other connections",
+    "printer-cable: router → printer",
+    "Cannot carry http",
+    "speaker: client → server",
+  ]);
+
+  // From the router on, one cable arrives and the other one leads further.
+  await picker.selectOption({ label: "cable-1: client → router" });
+  await expect(options).toHaveText([
+    "Add realization…",
+    "Completes the route",
+    "cable-2: router → server",
+    "Continues the route",
+    "printer-cable: router → printer",
+    "Cannot carry http",
+    "speaker: client → server",
+  ]);
+
+  await picker.selectOption({ label: "cable-2: router → server" });
+  await expect(connection.getByTestId("realization-status")).toHaveText(
+    "complete",
+  );
+  await expect
+    .poll(() => systemText(page), { timeout: 10_000 })
+    .toMatch(/realized_by\s*=\s*\["cable-1", "cable-2"\]/);
+
+  // A cable is on a leaf protocol, so there is nothing to pick.
   await connection
-    .getByRole("button", { name: "Select http-request on canvas" })
+    .getByRole("button", { name: "Select cable-1 on canvas" })
     .click();
   await expect(
     page.getByTestId("connection-inspector").getByLabel("Connection name"),
-  ).toHaveValue("http-request");
-  const http = page.getByTestId("connection-attributes");
-  const before = await systemText(page);
-  await http
-    .getByLabel("Add realization")
-    .selectOption({ label: "fund-transfer (banking)" });
-  await expect(page.getByText("Change refused")).toBeVisible();
-  expect(await systemText(page)).toBe(before);
+  ).toHaveValue("cable-1");
+  await expect(connection.getByTestId("leaf-note")).toContainText(
+    "ethernet is a leaf protocol",
+  );
+  await expect(picker).toHaveCount(0);
 });

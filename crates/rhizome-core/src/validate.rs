@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tracing::instrument;
 
+mod candidates;
 mod routes;
+
+pub use candidates::{RealizationCandidate, RealizationFit, realization_candidates};
 
 /// Run the warning pass over a fully resolved [`Model`].
 ///
@@ -441,36 +444,39 @@ fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
             if let (Some(p), Some(q)) = (
                 model.connection_protocol(parent_id),
                 model.connection_protocol(child_id),
-            ) {
-                let carries = p == q
-                    || model
-                        .protocol(q)
-                        .is_some_and(|proto| proto.encapsulates_ids.contains(&p));
-                if !carries {
-                    let name = |pid: ProtocolId| {
-                        model
-                            .protocol(pid)
-                            .map_or("?", |proto| proto.label.as_str())
-                    };
-                    warnings.push(Diagnostic::warning(
-                        DiagnosticCode::W021,
-                        format!(
-                            "connection `{}` (protocol `{}`) is realized by `{}` (protocol `{}`), which does not encapsulate `{}`",
-                            parent.label,
-                            name(p),
-                            child.label,
-                            name(q),
-                            name(p)
-                        ),
-                    )
-                    .at(parent.location.as_ref()),
-                    );
-                }
+            ) && !carries(model, q, p)
+            {
+                let name = |pid: ProtocolId| {
+                    model
+                        .protocol(pid)
+                        .map_or("?", |proto| proto.label.as_str())
+                };
+                warnings.push(Diagnostic::warning(
+                    DiagnosticCode::W021,
+                    format!(
+                        "connection `{}` (protocol `{}`) is realized by `{}` (protocol `{}`), which does not encapsulate `{}`",
+                        parent.label,
+                        name(p),
+                        child.label,
+                        name(q),
+                        name(p)
+                    ),
+                )
+                .at(parent.location.as_ref()),
+                );
             }
         }
     }
 
     warnings
+}
+
+/// Whether a connection on protocol `carrier` can realize one on `payload`.
+fn carries(model: &Model, carrier: ProtocolId, payload: ProtocolId) -> bool {
+    carrier == payload
+        || model
+            .protocol(carrier)
+            .is_some_and(|proto| proto.encapsulates_ids.contains(&payload))
 }
 
 /// `W020`: the entries of `parent.realized_by` that are on no route between its

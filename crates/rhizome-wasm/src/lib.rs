@@ -313,6 +313,27 @@ impl From<rhizome_core::ConnectionRef> for ConnectionRefJS {
     }
 }
 
+/// A connection that can be added to a `realized_by` list. See
+/// [`rhizome_core::validate::RealizationCandidate`].
+#[derive(Clone)]
+#[wasm_bindgen]
+pub struct RealizationCandidateJS {
+    /// Index of the connection in [`ModelJS::connections`].
+    pub connection: usize,
+    fit: rhizome_core::validate::RealizationFit,
+}
+
+#[wasm_bindgen]
+impl RealizationCandidateJS {
+    /// How it fits in the list: `completes_route`, `continues_route`,
+    /// `elsewhere` or `cannot_carry`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn fit(&self) -> String {
+        self.fit.as_str().to_owned()
+    }
+}
+
 /// A connection exposed to JavaScript, with the model context the inspector
 /// needs: its address, its derived protocol, what realizes it, and whether
 /// its realization chain is complete.
@@ -918,6 +939,23 @@ impl ModelJS {
                 ConnectionJS::new(&self.inner, rhizome_core::ConnectionId(index), conn, state)
             })
             .collect()
+    }
+
+    /// The connections that can be added to the `realized_by` list of the
+    /// connection at `index` in [`ModelJS::connections`], best fit first. The
+    /// compiler accepts every one of them.
+    #[must_use]
+    pub fn realization_candidates(&self, index: usize) -> Vec<RealizationCandidateJS> {
+        rhizome_core::validate::realization_candidates(
+            &self.inner,
+            rhizome_core::ConnectionId(index),
+        )
+        .into_iter()
+        .map(|candidate| RealizationCandidateJS {
+            connection: candidate.connection.0,
+            fit: candidate.fit,
+        })
+        .collect()
     }
 
     /// Returns all top-level protocols as typed wrappers.

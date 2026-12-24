@@ -218,6 +218,9 @@ export interface RawModelPayload {
  */
 export interface ConnectionData {
   ref: ConnectionRef;
+  /** Keys of the components at its two ends. */
+  from: string;
+  to: string;
   full_name: string;
   tags: string[];
   level: number;
@@ -352,10 +355,13 @@ export function connectionDataList(
   model: ModelJS | undefined,
 ): ConnectionData[] {
   if (model === undefined) return [];
+  const keys = model.component_keys();
   return model.connections().map((connection) => {
     const blocking = connection.blocking;
     return {
       ref: { scopePath: connection.scope_path, label: connection.label },
+      from: componentKeyAt(keys, connection.from),
+      to: componentKeyAt(keys, connection.to),
       full_name: connection.full_name,
       tags: connection.tags,
       level: connection.level,
@@ -390,6 +396,49 @@ export function connectionByRef(
   return connections.find(
     (connection) => connectionRefKey(connection.ref) === key,
   );
+}
+
+/**
+ * How a connection would fit in the `realized_by` list it is offered for, best
+ * first. rhizome-core decides which one it is (`RealizationFit`).
+ */
+export const REALIZATION_FITS = [
+  "completes_route",
+  "continues_route",
+  "elsewhere",
+  "cannot_carry",
+] as const;
+
+export type RealizationFit = (typeof REALIZATION_FITS)[number];
+
+/** A connection that can be added to a `realized_by` list. */
+export interface RealizationCandidate {
+  connection: ConnectionData;
+  fit: RealizationFit;
+}
+
+/**
+ * The connections that can be added to the `realized_by` list of the one at
+ * `ref`, best fit first. The compiler accepts every one of them.
+ * `connections` is the model's {@link connectionDataList}.
+ */
+export function realizationCandidates(
+  model: ModelJS | undefined,
+  connections: readonly ConnectionData[],
+  ref: ConnectionRef,
+): RealizationCandidate[] {
+  const key = connectionRefKey(ref);
+  const index = connections.findIndex(
+    (connection) => connectionRefKey(connection.ref) === key,
+  );
+  if (model === undefined || index === -1) return [];
+  return model.realization_candidates(index).flatMap((candidate) => {
+    const connection = connections[candidate.connection];
+    const fit = REALIZATION_FITS.find((known) => known === candidate.fit);
+    return connection === undefined || fit === undefined
+      ? []
+      : [{ connection, fit }];
+  });
 }
 
 /** How many connections are typed by `protocol` (its derived protocol). */

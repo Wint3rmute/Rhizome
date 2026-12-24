@@ -331,6 +331,26 @@ connection stays selected. It is disabled while the project is read-only.
   refuses the reversal and writes nothing, and warnings (e.g. port roles)
   show as usual.
 
+### Adding a realization
+
+The "Add realization" picker in the Connection Inspector adds one connection to
+the `realized_by` list of the selected one. It offers exactly the connections
+that the compiler accepts there
+(`rhizome_core::validate::realization_candidates`), each with the components at
+its two ends, under these headings:
+
+1. **Completes the route**: with it, the list links both ends of the selected
+   connection. A connection on a lower layer between the same two components does
+   so by itself, and the last missing hop does so together with the others.
+2. **Continues the route**: it leads on from one end, or from the hops that
+   already lead there, and needs more hops after it.
+3. **Other connections**: it brings the two ends no closer.
+4. **Cannot carry `<protocol>`**: its protocol does not list the protocol of the
+   selected connection in `encapsulates`, so adding it raises `W021`.
+
+A connection on a leaf protocol and a delegation edge take no `realized_by`
+(`E019`). The inspector says so in place of the picker.
+
 ### Renaming a protocol
 
 The name field at the top of the Inventory's protocol detail pane renames the
