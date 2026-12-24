@@ -47,7 +47,7 @@ function batteryOn(page: Page): Locator {
     .first();
 }
 
-/** Opens New comment on the battery; its form and where the click landed. */
+/** Opens New comment on the battery; its popup and where the click landed. */
 async function commentOnBattery(page: Page) {
   const battery = batteryOn(page);
   await expect(battery).toBeVisible();
@@ -57,7 +57,7 @@ async function commentOnBattery(page: Page) {
     button: "right",
   });
   await page.getByRole("menuitem", { name: "New comment" }).click();
-  const form = page.getByTestId("new-thread-form");
+  const form = page.getByTestId("thread-preview");
   await expect(form).toContainText("battery");
   return { form, box };
 }
@@ -93,7 +93,7 @@ test("discusses a node in a thread and reaches a mentioned person's inbox", asyn
   );
   await form.getByRole("button", { name: "Switch to rich text" }).click();
   await expect(editor).toContainText("@grace");
-  await form.getByRole("button", { name: "Start thread" }).click();
+  await form.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(page.getByTestId("thread-preview")).toContainText(
     "Is this big enough for 20 minutes",
   );
@@ -256,7 +256,7 @@ test("moves, shows and hides a thread's pin", async ({ page, rhizome }) => {
   await page.goto(`/projects/${id}/modeling/drone.hcl`);
   const { form, box } = await commentOnBattery(page);
   await form.getByLabel("Comment").fill("Is this big enough?");
-  await form.getByRole("button", { name: "Start thread" }).click();
+  await form.getByRole("button", { name: "Comment", exact: true }).click();
   const marker = page.getByTestId("thread-pin");
   await expect(marker).toHaveCount(1);
 
@@ -350,8 +350,11 @@ test("moves, shows and hides a thread's pin", async ({ page, rhizome }) => {
   await expect(panel).toHaveCount(0);
   await marker.click({ button: "right" });
   await page.getByRole("menuitem", { name: "New comment" }).click();
-  await expect(form).toContainText("battery");
-  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form.filter({ hasText: "battery" })).toBeVisible();
+  await expect(marker).toHaveCount(2);
+  // Closed before anything is written, it leaves nothing behind.
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(1);
   await marker.click();
   await preview.getByRole("button", { name: "Resolve" }).click();
   await expect(marker).toHaveCount(0);
@@ -387,7 +390,7 @@ test("a new comment reaches another person's diagram and bell at once", async ({
   await page.goto(view);
   const { form } = await commentOnBattery(page);
   await form.getByLabel("Comment").fill("Heavier battery, @grace?");
-  await form.getByRole("button", { name: "Start thread" }).click();
+  await form.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(page.getByTestId("thread-pin")).toHaveCount(1);
 
   // No reload and no poll: the socket brings both within a second.
@@ -406,7 +409,7 @@ async function openDiscussion(page: Page, rhizome: Rhizome) {
   await page.goto(`/projects/${id}/modeling/drone.hcl`);
   const { form } = await commentOnBattery(page);
   await form.getByLabel("Comment").fill("Is this big enough?");
-  await form.getByRole("button", { name: "Start thread" }).click();
+  await form.getByRole("button", { name: "Comment", exact: true }).click();
   const preview = page.getByTestId("thread-preview");
   await expect(preview).toContainText("Is this big enough?");
   return {
@@ -529,8 +532,40 @@ test("comments on what is under the pointer with C", async ({
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press("c");
 
-  const form = page.getByTestId("new-thread-form");
-  await expect(form).toContainText("New comment on");
+  const form = page.getByTestId("thread-preview");
   await expect(form).toContainText("battery");
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const pin = page.getByTestId("thread-pin");
+  await expect(pin).toHaveCount(1);
+  // Only the box, ready to type in.
+  await expect(form.getByRole("article")).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+  const editor = form.getByLabel("Comment");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("Is this");
+
+  // Closing the popup keeps what was written, on its pin.
+  await page.keyboard.press("Escape");
+  await expect(form).not.toBeVisible();
+  await pin.click();
+  await expect(editor).toHaveText("Is this");
+  await page.keyboard.type(" enough?");
+  await page.keyboard.press("Control+Enter");
+
+  // The same popup goes on as the thread's, ready for a reply.
+  await expect(form.getByRole("article")).toHaveText(/Is this enough\?/);
+  await expect(form.getByRole("button", { name: "Reply" })).toBeVisible();
+  await expect(editor).toHaveText("");
+  await expect(editor).toBeFocused();
+  await expect(pin).toHaveCount(1);
+
+  // One can also be thrown away.
+  await page.keyboard.press("Escape");
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.keyboard.press("c");
+  await expect(pin).toHaveCount(2);
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("Never mind");
+  await form.getByRole("button", { name: "Discard" }).click();
+  await expect(pin).toHaveCount(1);
 });

@@ -697,7 +697,12 @@ pins (`ThreadPinsLayer.svelte`, drawn over the canvas: on a node's spot, on
 a connection's label, or at the last known position when outdated). Pins are visible
 by default. In Modeling only, the Ctrl-K action Toggle threads sidebar opens
 or closes the discussion list independently of pin visibility. Right-clicking a node, connection or empty spot and choosing New comment
-starts a discussion at that position, even when pins are hidden. Open in sidebar
+(or pressing C) puts a pin at that position at once, showing the pins if they
+are hidden, and opens its popup with only the focused comment box. The first
+comment creates the thread on the server, and the same popup goes on as its
+discussion. Until then the pin is only in this browser: closing the popup
+removes it when nothing is written and keeps it with its text otherwise,
+Discard throws it away, and New comment elsewhere moves it. Open in sidebar
 opens the side panel (`components/threads/ThreadsPanel.svelte`). It lists open
 threads by default. The Show resolved checkbox stays in the footer and adds
 resolved threads to the list and the canvas when pins are enabled. Selecting a thread opens its replies in
@@ -747,7 +752,7 @@ source, with a switch under the box. The choice is kept in `localStorage`
   then, or if it cannot load, the box is a plain Markdown one.
 - Name completion (`completion.ts`) is one interface for both modes: it reads
   the text before the caret and replaces the end of it with plain text.
-- Comments (the sidebar, a new comment, the pin popup), Flow step
+- Comments (the sidebar and the pin popup, also for a new thread), Flow step
   descriptions, component docs in Inventory and canvas notes all use this
   same box. For docs its Markdown mode is Monaco, passed in as a snippet; the
   box then fills the pane and has a heading button.

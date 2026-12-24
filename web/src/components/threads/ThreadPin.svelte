@@ -15,6 +15,7 @@
     type Anchor,
     type Thread,
   } from "../../threads/threads";
+  import type { NewThread } from "../../threads/threadsUi.svelte";
   import type { ProjectThreads } from "../../threads/projectThreads.svelte";
   import Icon from "../Icon.svelte";
   import { HOVER_REST_MS } from "../hoverRest";
@@ -26,6 +27,7 @@
   let {
     thread,
     store,
+    newThread,
     point,
     onDrop,
     showResolved,
@@ -39,6 +41,8 @@
   }: {
     thread: Thread;
     store: ProjectThreads;
+    /** Set while `thread` has no comments: the popup only takes the first. */
+    newThread: NewThread | null;
     point: Point;
     onDrop: ((at: Point) => Anchor) | undefined;
     showResolved: boolean;
@@ -65,7 +69,7 @@
   }
 
   // An unsent reply outlives the popup, which only renders while open.
-  const draft = $derived(store.draft(thread.id));
+  const draft = $derived(newThread?.draft ?? store.draft(thread.id));
   let comments: HTMLElement | undefined = $state();
   async function reply(body: string) {
     await store.reply(thread.id, body);
@@ -97,7 +101,8 @@
   function hoverIn(event: PointerEvent) {
     if (event.pointerType === "touch") return;
     clearTimeout(hoverTimer);
-    if (expanded || moving || event.buttons !== 0) return;
+    // Opening a new thread takes the focus, so it waits for a click.
+    if (expanded || moving || newThread || event.buttons !== 0) return;
     hoverTimer = setTimeout(() => {
       if (expanded || moving) return;
       pinned = false;
@@ -359,26 +364,26 @@
         >
           {initials}
         </text>
-        <Outline
-          box={{
-            x: 14 * scale - badgeWidth / 2,
-            y: 5.5 * scale,
-            width: badgeWidth,
-            height: 17 * scale,
-          }}
-          rx={8.5 * scale}
-          fill={badgeFill}
-          stroke="var(--bg)"
-        />
-        <text
-          data-testid="thread-pin-count"
-          x={14 * scale}
-          y={18 * scale}
-          font-size={11 * scale}
-          fill={badgeInk}
-        >
-          {count}
-        </text>
+        {#if !newThread}<Outline
+            box={{
+              x: 14 * scale - badgeWidth / 2,
+              y: 5.5 * scale,
+              width: badgeWidth,
+              height: 17 * scale,
+            }}
+            rx={8.5 * scale}
+            fill={badgeFill}
+            stroke="var(--bg)"
+          />
+          <text
+            data-testid="thread-pin-count"
+            x={14 * scale}
+            y={18 * scale}
+            font-size={11 * scale}
+            fill={badgeInk}
+          >
+            {count}
+          </text>{/if}
       </g>
     {/if}
     <foreignObject
@@ -406,7 +411,9 @@
           data-resolved={resolved || undefined}
           data-thread={thread.id}
           data-outdated={thread.outdated || undefined}
-          aria-label={`${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
+          aria-label={newThread
+            ? "New thread, not sent"
+            : `${resolved ? "Resolved thread" : "Thread"} by ${thread.author?.displayName ?? "Someone"}, ${count} comments: ${threadTitle(thread)}`}
           popovertarget={id}
           {@attach isolate}
           onclick={(event) => {
@@ -428,11 +435,12 @@
         {id}
         popover="auto"
         data-testid="thread-preview"
-        aria-label="Thread discussion"
+        aria-label={newThread ? "New comment" : "Thread discussion"}
         ontoggle={() => {
           expanded = panel.matches(":popover-open");
           if (!expanded) {
             pinned = false;
+            newThread?.closed();
             onDismiss();
           }
         }}
@@ -491,42 +499,53 @@
           {#if canComment}
             <!-- A long reply scrolls in its box: the popup only has the room
                  beside the pin. -->
-            <div class="flex-none px-3 pb-2.5 [&_.textarea]:max-h-32">
+            <div
+              class={[
+                "flex-none px-3 pb-2.5 [&_.textarea]:max-h-32",
+                newThread && "pt-2.5",
+              ]}
+            >
               <CommentComposer
                 {draft}
-                submitLabel="Reply"
-                placeholder="Reply… @mention"
-                onSubmit={reply}
+                autofocus={newThread !== null}
+                submitLabel={newThread ? "Comment" : "Reply"}
+                placeholder={newThread
+                  ? "Comment… @mention"
+                  : "Reply… @mention"}
+                onSubmit={newThread?.start ?? reply}
+                onDiscard={newThread?.discard}
               />
             </div>
           {/if}
-          <footer class="flex flex-none justify-end gap-1 px-2 py-1">
-            {#if canComment}
+          {#if !newThread}<footer
+              class="flex flex-none justify-end gap-1 px-2 py-1"
+            >
+              {#if canComment}
+                <button
+                  class="btn btn-ghost btn-xs"
+                  disabled={busy}
+                  onclick={toggleResolved}
+                >
+                  <Icon
+                    icon={builtin(resolved ? "rotate-ccw" : "check")}
+                    class="size-3"
+                  />
+                  {resolved ? "Reopen" : "Resolve"}
+                </button>
+              {/if}
               <button
                 class="btn btn-ghost btn-xs"
-                disabled={busy}
-                onclick={toggleResolved}
+                onclick={() => {
+                  panel.hidePopover();
+                  onManage?.(thread.id);
+                }}
               >
-                <Icon
-                  icon={builtin(resolved ? "rotate-ccw" : "check")}
+                Open in sidebar <Icon
+                  icon={builtin("arrow-right")}
                   class="size-3"
                 />
-                {resolved ? "Reopen" : "Resolve"}
               </button>
-            {/if}
-            <button
-              class="btn btn-ghost btn-xs"
-              onclick={() => {
-                panel.hidePopover();
-                onManage?.(thread.id);
-              }}
-            >
-              Open in sidebar <Icon
-                icon={builtin("arrow-right")}
-                class="size-3"
-              />
-            </button>
-          </footer>
+            </footer>{/if}
         {/if}
       </section>
     </foreignObject>
