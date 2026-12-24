@@ -2,6 +2,9 @@
 
 ### Feat
 
+- **core**: let a connection be realized by hops through routers, VPN servers or message brokers
+- **core**: let a connection be realized over its own protocol, such as HTTP through a proxy
+- **core**: let two protocols carry each other, as IP and a VPN do
 - **web**: put the Flow player at the bottom of the screen on phones
 - **web**: show history as a list with icons that opens for details
 
