@@ -14,7 +14,7 @@
     when,
   } from "../../account/activityText";
   import CommentExcerpt from "../CommentExcerpt.svelte";
-  import HistoryItem from "../history/HistoryItem.svelte";
+  import AccordionItem from "../AccordionItem.svelte";
   import ChangeList from "../history/ChangeList.svelte";
 
   // A project's activity feed on its Overview (database mode): who changed
@@ -136,7 +136,7 @@
         {#if entry.type === "edits"}
           {const listed = $derived(sessionHighlights(entry))}
           {const revisions = $derived(sessionRevisions(entry))}
-          <HistoryItem
+          <AccordionItem
             icon={sessionIcon({
               created: entry.created,
               counts: entry.changes,
@@ -178,7 +178,7 @@
                 </p>
               {/if}
             {/snippet}
-          </HistoryItem>
+          </AccordionItem>
         {:else}
           {const revision = $derived(eventRevision(entry))}
           {#snippet eventSummary()}
@@ -210,7 +210,7 @@
               </button>
             {/if}
           {/snippet}
-          <HistoryItem
+          <AccordionItem
             icon={eventIcon(entry.kind)}
             {accordion}
             testid="activity-entry"

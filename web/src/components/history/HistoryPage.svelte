@@ -13,7 +13,7 @@
     sessionIcon,
     when,
   } from "../../account/activityText";
-  import HistoryItem from "./HistoryItem.svelte";
+  import AccordionItem from "../AccordionItem.svelte";
   import ChangeList from "./ChangeList.svelte";
   import {
     type Baseline,
@@ -388,7 +388,7 @@
             {const oldest = $derived(group.revisions.at(-1))}
             {#if newest !== undefined && oldest !== undefined}
               {const session = $derived(sessionOf(group))}
-              <HistoryItem
+              <AccordionItem
                 icon={sessionIcon({
                   created: session.created,
                   counts: session.changes,
@@ -570,7 +570,7 @@
                     {/each}
                   </ul>
                 {/snippet}
-              </HistoryItem>
+              </AccordionItem>
             {/if}
           {/each}
         </ol>
