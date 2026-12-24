@@ -1,11 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import ThreadsPanel from "./ThreadsPanel.svelte";
-import { SharingClient } from "../../account/sharing";
 import { ThreadsClient } from "../../threads/threads";
 import { ProjectThreads } from "../../threads/projectThreads.svelte";
-import { fakeAccount } from "../../testing/fakeAccountServer";
-import { makeFakeSharingServer } from "../../testing/fakeSharingServer";
 import {
   GRACE,
   fakeComment,
@@ -68,14 +65,6 @@ function store(seed = threads): ProjectThreads {
   return loaded;
 }
 
-const sharing = new SharingClient({
-  fetch: makeFakeSharingServer({
-    me: fakeAccount("ada", { displayName: "Ada Lovelace" }),
-    users: [fakeAccount("grace", { displayName: "Grace Hopper" })],
-  }).fetch,
-  headers: () => ({}),
-});
-
 const meta = {
   title: "Components/Threads/ThreadsPanel",
   component: ThreadsPanel,
@@ -93,7 +82,6 @@ export const List: Story = {
     store: store(),
     me: "ada",
     canComment: true,
-    sharing,
     onClose: () => undefined,
   },
   play: async ({ canvasElement }) => {
