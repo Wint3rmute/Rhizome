@@ -458,15 +458,16 @@ fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
                 );
             }
 
-            // W021 -- the realizing protocol must list the realized one in
-            // `encapsulates`. Skipped when either protocol is undefined.
+            // W021 -- the realizing protocol must be the realized one or list
+            // it in `encapsulates`. Skipped when either protocol is undefined.
             if let (Some(p), Some(q)) = (
                 model.connection_protocol(parent_id),
                 model.connection_protocol(child_id),
             ) {
-                let carries = model
-                    .protocol(q)
-                    .is_some_and(|proto| proto.encapsulates_ids.contains(&p));
+                let carries = p == q
+                    || model
+                        .protocol(q)
+                        .is_some_and(|proto| proto.encapsulates_ids.contains(&p));
                 if !carries {
                     let name = |pid: ProtocolId| {
                         model
@@ -2039,6 +2040,13 @@ system "s" {{
             "",
         );
         assert_eq!(realization_warnings(&src), vec!["W021"]);
+    }
+
+    #[test]
+    fn w021_not_raised_for_a_hop_on_the_parent_protocol() {
+        // `request` uses the parent's own protocol, `fund`.
+        let src = realization_fixture("bank-a/core/fund", "bank-a/core/fund", "bank-b/core/fund", "");
+        assert_eq!(realization_warnings(&src), Vec::<&str>::new());
     }
 
     #[test]
