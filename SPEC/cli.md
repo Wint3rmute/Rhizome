@@ -131,8 +131,9 @@ account is deactivated.
 - *Visibility.* A project is `private` (namespace roles, explicit project
   grants, and instance admins), `internal` (also every signed-in account,
   guests included, as Viewers) or `public` (also anyone, as Viewers).
-  Visibility never lowers an instance admin's Owner role. New projects are
-  public. A project the caller cannot read answers 404, as if it did not
+  Visibility never lowers an instance admin's Owner role. A new project
+  is public unless the save that creates it names another visibility, which
+  the web app always does (Internal by default). A project the caller cannot read answers 404, as if it did not
   exist; a change their role does not allow answers 403. The same check guards the HTTP routes and MCP.
 - *Redirects.* Renaming or moving a project, or renaming a user's or group's
   username, leaves the old address behind: reads there answer 308 to the new
@@ -294,7 +295,7 @@ The server exposes the routes below. The project routes that take a body
   is gone. Answered with `Cache-Control: no-store`; the last use is recorded
   at most once a minute. 404 in folder mode.
 - `PUT /api/projects/{namespace}/{slug}/files` — replace the project's tree
-  (`{ base_revision?, in_flight?, creation?, files: [{ path, content? }], hints? }`), creating the
+  (`{ base_revision?, in_flight?, creation?, visibility?, files: [{ path, content? }], hints? }`), creating the
   project when needed. `hints` say what the save did, for the audit trail
   only: `label` (the undo label), `actions` (the core's logged actions),
   `renames` (rename effects) and `moved` (files moved, old path to new);
@@ -302,7 +303,9 @@ The server exposes the routes below. The project routes that take a body
   `"0"` stands for no project: the save creates it, and is refused when there is one by now.
   In folder mode anything at that address refuses it, also a directory that
   is not a project, and a creation that fails leaves nothing behind.
-  Such a save can carry `creation`, any mark of up to 64 characters.
+  Such a save can carry `creation`, any mark of up to 64 characters, and in
+  database mode `visibility`, who may see the new project (`public` when
+  absent); on any other save `visibility` changes nothing.
   A page being closed adds `in_flight: true` when an earlier save of the same
   tab may not be answered yet: the base then also stands for the versions
   that tab's own saves made out of it, and nobody else's.

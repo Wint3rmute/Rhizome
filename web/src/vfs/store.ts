@@ -16,7 +16,7 @@
 // implementation will need, so adopting one later is a drop-in
 // replacement — no call sites elsewhere in the app need to change.
 import type { FileReplacement } from "./operations";
-import type { FsDirectory, FsFile, FsNode, Project } from "./types";
+import type { FsDirectory, FsFile, FsNode, Project, Visibility } from "./types";
 
 /**
  * What a tab had been shown of a project when it began an edit, as
@@ -25,6 +25,17 @@ import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 export interface EditStart {
   readonly refusals: number;
   readonly takenIn: number;
+}
+
+/** Where a new project goes and who sees it (database mode). */
+export interface CreateProjectOptions {
+  /**
+   * Overrides the store's default namespace (the account's handle), so a
+   * project can start in a group the account owns.
+   */
+  namespace?: string | undefined;
+  /** Who may see it, from its first save on. Absent: the server's default. */
+  visibility?: Visibility | undefined;
 }
 
 /**
@@ -36,13 +47,11 @@ export interface ProjectStore {
   /**
    * Creates a project whose id is `<namespace>/<slug of name>` (see
    * ./projectId and ./slug), so the address is derived, never supplied.
-   * `namespace` overrides the store's default (the account's handle in
-   * database mode) for this creation, so a project can start in a group the
-   * account owns; stores without namespaces ignore it.
+   * Stores without namespaces and visibility ignore `options`.
    * Rejects with `DuplicateProjectError` when that address is taken, or
    * `InvalidProjectNameError` when the name has nothing usable in it.
    */
-  createProject(name: string, namespace?: string): Promise<Project>;
+  createProject(name: string, options?: CreateProjectOptions): Promise<Project>;
   /**
    * Renames a project, re-deriving its slug from the new name (the namespace
    * stays) and carrying every one of its nodes to the new id. Returns the

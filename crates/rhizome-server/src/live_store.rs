@@ -224,10 +224,11 @@ impl Store for LiveStore {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
         hints: serde_json::Map<String, serde_json::Value>,
+        visibility: Option<Visibility>,
     ) -> Result<String, WriteProjectError> {
         let version = self
             .inner
-            .save_project(project, holder, base_version, files, hints)
+            .save_project(project, holder, base_version, files, hints, visibility)
             .await?;
         self.saved(project, holder, version.clone());
         self.recorded(project, holder.actor.as_ref()).await;

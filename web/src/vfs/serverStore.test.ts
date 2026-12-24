@@ -148,16 +148,39 @@ describe("ServerProjectStore", () => {
         return Promise.resolve("ada");
       },
     });
-    const project = await store.createProject("Rover", "drone-team");
+    const project = await store.createProject("Rover", {
+      namespace: "drone-team",
+      visibility: "internal",
+    });
     expect(project.id).toBe("drone-team/rover");
     expect(project.role).toBe("owner");
-    expect(project.visibility).toBe("public");
+    expect(project.visibility).toBe("internal");
     // The chosen namespace replaces the default, so the account is not asked.
     expect(asked).toBe(0);
     expect(sent(server)).toEqual(["GET /api/projects/drone-team/rover"]);
     // A rename before the first save keeps the chosen namespace.
     const renamed = await store.renameProject(project.id, "Quad");
     expect(renamed.id).toBe("drone-team/quad");
+    expect(renamed.visibility).toBe("internal");
+  });
+
+  it("sends the visibility only with the save that creates the project", async () => {
+    const server = makeFakeFolderServer();
+    const store = new ServerProjectStore(BASE, {
+      fetch: server.fetch,
+      namespace: () => Promise.resolve("local"),
+    });
+    const project = await store.createProject("Rover", {
+      visibility: "internal",
+    });
+    await store.createFile(project.id, null, "main.hcl", "system {}");
+    await store.createFile(project.id, null, "more.hcl", "system {}");
+    const saves = server.calls
+      .filter((call) => call.method === "PUT" || call.method === "PATCH")
+      .map((call) => JSON.parse(call.body ?? "{}") as object);
+    expect(saves).toHaveLength(2);
+    expect(saves[0]).toMatchObject({ visibility: "internal" });
+    expect(saves[1]).not.toHaveProperty("visibility");
   });
 
   it("keeps the listed namespace name after creating and renaming a project", async () => {

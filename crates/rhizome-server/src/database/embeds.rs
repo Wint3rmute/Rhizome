@@ -384,6 +384,7 @@ mod tests {
                     file("docs/q.md", "# Secret notes\n"),
                 ],
                 serde_json::Map::new(),
+                None,
             )
             .await
             .unwrap();

@@ -3,11 +3,14 @@
   // the shared Modal. Mounted once, in the root layout.
   import Modal from "./Modal.svelte";
   import FieldLabel from "./FieldLabel.svelte";
+  import VisibilityPicker from "./VisibilityPicker.svelte";
   import { dialogState } from "../DialogState.svelte";
+  import type { Visibility } from "../vfs/types";
 
   let request = $derived(dialogState.current);
   let value = $state("");
   let choice = $state("");
+  let visibility = $state<Visibility>();
 
   $effect(() => {
     if (request?.kind === "prompt") {
@@ -15,13 +18,14 @@
     } else if (request?.kind === "choice-prompt") {
       value = request.initial;
       choice = request.initialChoice;
+      visibility = request.initialVisibility;
     }
   });
 
   function submit(): void {
     if (request?.kind === "prompt") dialogState.answer(value);
     else if (request?.kind === "choice-prompt")
-      dialogState.answer({ text: value, choice });
+      dialogState.answer({ text: value, choice, visibility });
     else dialogState.answer(true);
   }
 </script>
@@ -85,6 +89,15 @@
               <option value={option.value}>{option.label}</option>
             {/each}
           </select>
+        </div>
+      {/if}
+      {#if visibility !== undefined && request.kind === "choice-prompt"}
+        <div class="mt-3">
+          <p class="py-1 text-xs font-semibold text-muted">Visibility</p>
+          <VisibilityPicker
+            value={visibility}
+            onchange={(picked) => (visibility = picked)}
+          />
         </div>
       {/if}
     {/if}

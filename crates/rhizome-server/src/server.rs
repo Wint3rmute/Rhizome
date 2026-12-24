@@ -896,6 +896,10 @@ struct WriteFilesRequest {
     /// `GET .../files` answers it back.
     #[serde(default)]
     creation: Option<String>,
+    /// Who may see the project when this save creates it: `private`,
+    /// `internal` or `public`, the default (database mode).
+    #[serde(default)]
+    visibility: Option<String>,
     /// What the save did, for the audit trail: the undo label, the logged
     /// model actions, the rename effects and the view files moved.
     #[serde(default)]
@@ -922,6 +926,11 @@ async fn write_project_files(
         Ok(request) => request,
         Err((status, message)) => return error_response(status, message),
     };
+    let visibility = match request.visibility.as_deref().map(Visibility::parse) {
+        Some(None) => return unknown_visibility_response(),
+        Some(visibility) => visibility,
+        None => None,
+    };
     let holder = caller.holder();
     let mut turn = state.saves.turn(&address).await;
     let base = request
@@ -935,6 +944,7 @@ async fn write_project_files(
             base.clone(),
             request.files,
             events::save_hints(request.hints),
+            visibility,
         )
         .await;
     if let (Some(previous), Ok(version)) = (base, &written) {
@@ -1052,6 +1062,14 @@ fn saved_response(
     }
 }
 
+/// The answer to a visibility that does not exist.
+fn unknown_visibility_response() -> Response {
+    message_response(
+        StatusCode::BAD_REQUEST,
+        "visibility must be `private`, `internal` or `public`",
+    )
+}
+
 /// Body of `PATCH /api/projects/{namespace}/{slug}`: what changes, each
 /// part optional, applied in this order.
 #[derive(Debug, serde::Deserialize)]
@@ -1096,10 +1114,7 @@ async fn update_project(
     let mut updated = None;
     if let Some(visibility) = request.visibility {
         let Some(visibility) = Visibility::parse(&visibility) else {
-            return message_response(
-                StatusCode::BAD_REQUEST,
-                "visibility must be `private`, `internal` or `public`",
-            );
+            return unknown_visibility_response();
         };
         match state
             .store
@@ -2218,6 +2233,46 @@ mod tests {
             .send("PATCH", &project, Some(&json!({ "visibility": "secret" })))
             .await;
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn the_save_that_creates_a_project_sets_its_visibility() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = database_app(&tmp).await;
+        let mut alice = Tab::new(&app, "alice");
+        let handle = alice.handle().await;
+        let project = format!("/api/projects/{handle}/drone");
+        let files = format!("{project}/files");
+        let save = |visibility: &str, content: &str| {
+            json!({
+                "files": [{ "path": "main.hcl", "content": content }],
+                "visibility": visibility,
+            })
+        };
+
+        let invalid = alice.send("PUT", &files, Some(&save("secret", ""))).await;
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            alice.send("GET", &project, None).await.status(),
+            StatusCode::NOT_FOUND
+        );
+
+        let created = alice.send("PUT", &files, Some(&save("internal", ""))).await;
+        assert_eq!(created.status(), StatusCode::OK);
+        let read = body_json(alice.send("GET", &project, None).await).await;
+        assert_eq!(read["visibility"], json!("internal"));
+        assert_eq!(
+            anonymous_get(&app, &project).await.status(),
+            StatusCode::NOT_FOUND
+        );
+
+        // Only `PATCH`, which is for owners, changes it afterwards.
+        let saved = alice
+            .send("PUT", &files, Some(&save("public", "system \"q\" {}\n")))
+            .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        let read = body_json(alice.send("GET", &project, None).await).await;
+        assert_eq!(read["visibility"], json!("internal"));
     }
 
     #[tokio::test]

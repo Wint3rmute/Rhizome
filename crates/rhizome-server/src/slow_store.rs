@@ -4,6 +4,7 @@
 use rhizome_core::Source;
 use tokio::sync::Semaphore;
 
+use crate::access::Visibility;
 use crate::accounts::Actor;
 use crate::locks::{Holder, LockInfo};
 use crate::storage::{
@@ -118,10 +119,11 @@ impl Store for SlowStore {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
         hints: serde_json::Map<String, serde_json::Value>,
+        visibility: Option<Visibility>,
     ) -> Result<String, WriteProjectError> {
         self.delay(project).await;
         self.inner
-            .save_project(project, holder, base_version, files, hints)
+            .save_project(project, holder, base_version, files, hints, visibility)
             .await
     }
 

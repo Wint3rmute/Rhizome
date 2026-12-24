@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{DatabaseStore, Denied, Head, ProjectRow, files_of, io, now, tree_of};
+use super::{DatabaseStore, Denied, Head, ProjectRow, Target, files_of, io, now, tree_of};
 use crate::access::{Action, Role};
 use crate::accounts::{Actor, is_unique_violation};
 use crate::events::{self, Event, EventActor, Kind, Origin};
@@ -310,7 +310,13 @@ impl DatabaseStore {
         );
         details.insert("restoredFrom".to_owned(), Value::from(number));
         let version = self
-            .commit(project, Some(&row), holder, (&head, &tree), details)
+            .commit(
+                project,
+                Target::Existing(&row),
+                holder,
+                (&head, &tree),
+                details,
+            )
             .await
             .map_err(io)?;
         Ok(version)
@@ -458,6 +464,7 @@ mod tests {
                     file("views/main.hcl", "view \"main\" {\n  system = \"q\"\n}\n"),
                 ],
                 hints,
+                None,
             )
             .await
             .unwrap();

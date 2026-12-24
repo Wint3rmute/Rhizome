@@ -638,6 +638,9 @@ The Overview footer offers Rename project and Delete project to owners
 (`canManage`) on the current revision. Instance admins are Owners everywhere,
 so they see these controls on every project. The account menu links to your
 namespace, Groups, Application settings and Access tokens. The UI calls a handle a username for users and groups alike.
+The dialogs that create a project (new, from an example, import, saving
+rejected edits) ask for its visibility with the settings page's radios
+(`VisibilityPicker.svelte`), Internal unless changed.
 The sharing pages:
 
 - `/projects/<username>`: a user's or group's projects that you can see; a

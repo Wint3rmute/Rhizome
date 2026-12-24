@@ -32,7 +32,7 @@
   import { withTimeout } from "./requestTimeout";
   import { toastState } from "./ToastState.svelte";
   import { projectLock } from "./collab/projectLock.svelte";
-  import type { ProjectStore } from "./vfs/store";
+  import type { CreateProjectOptions, ProjectStore } from "./vfs/store";
   import type { Project } from "./vfs/types";
 
   // Where the projects live follows the instance (see ./instance.ts): on a
@@ -225,9 +225,9 @@
   export async function createProjectWithMainFile(
     name: string,
     content: string,
-    namespace?: string,
+    options?: CreateProjectOptions,
   ): Promise<Project> {
-    const project = await projectStore.createProject(name, namespace);
+    const project = await projectStore.createProject(name, options);
     const fs = openProjectFs(projectStore, project.id);
     const seed = get_empty_project();
     await fs.writeFiles([
@@ -251,9 +251,9 @@
   export async function createProjectWithFiles(
     name: string,
     files: Array<{ path: string; content?: string }>,
-    namespace?: string,
+    options?: CreateProjectOptions,
   ): Promise<Project> {
-    const project = await projectStore.createProject(name, namespace);
+    const project = await projectStore.createProject(name, options);
     const fs = openProjectFs(projectStore, project.id);
     try {
       await populateProjectFiles(fs, files);

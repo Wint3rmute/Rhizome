@@ -15,6 +15,7 @@ import {
   type ExampleProject,
   get_empty_project,
 } from "../rhizome_wasm_wrapper";
+import type { CreateProjectOptions } from "../vfs/store";
 import type { Project } from "../vfs/types";
 import { openProjectFs } from "../vfs/fs";
 import type { RejectedDraft } from "../vfs/serverStore";
@@ -68,11 +69,11 @@ export async function tryProjectChange(
 
 interface NewProjectRequest {
   name: string;
-  namespace?: string;
+  options: CreateProjectOptions;
 }
 
-// In database mode, show the account's own namespace first, followed by
-// any groups it owns.
+// In database mode, also asks for the namespace (the account's own first, then
+// any groups it owns) and for who may see the project.
 async function promptNewProject(options: {
   title: string;
   initial: string;
@@ -93,11 +94,15 @@ async function promptNewProject(options: {
     confirmLabel: options.confirmLabel ?? "Create project",
     choiceLabel: "Namespace",
     choices,
+    ...(hasAccounts() && { initialVisibility: "internal" }),
   });
   if (answer === null) return null;
   return {
     name: answer.text,
-    ...(choices.length > 0 && { namespace: answer.choice }),
+    options: {
+      ...(choices.length > 0 && { namespace: answer.choice }),
+      visibility: answer.visibility,
+    },
   };
 }
 
@@ -105,7 +110,7 @@ async function promptNewProject(options: {
 // to open on arrival, then the new project opens.
 async function createAndOpen(
   request: NewProjectRequest | null,
-  create: (name: string, namespace?: string) => Promise<Project>,
+  create: (name: string, options: CreateProjectOptions) => Promise<Project>,
 ): Promise<boolean> {
   if (!request?.name) return false;
   const firstEver = (await projectStore.listProjects()).length === 0;
@@ -113,7 +118,7 @@ async function createAndOpen(
   // taken (or unusable) is refused by the store — report it and stay here
   // rather than navigating to a project that doesn't exist.
   const project = await tryProjectChange(() =>
-    create(request.name, request.namespace),
+    create(request.name, request.options),
   );
   if (!project) return false;
   if (firstEver) pendTourStart();
@@ -132,8 +137,8 @@ export async function saveRejectedDraft(
     title: "Save your edits as a new project",
     initial: `${draft.project.name} (my edits)`,
   });
-  return createAndOpen(request, (name, namespace) =>
-    createProjectWithFiles(name, draft.files, namespace),
+  return createAndOpen(request, (name, options) =>
+    createProjectWithFiles(name, draft.files, options),
   );
 }
 
@@ -142,12 +147,8 @@ export async function createEmptyProject(): Promise<void> {
     title: "New project",
     initial: "Untitled project",
   });
-  await createAndOpen(request, (name, namespace) =>
-    createProjectWithMainFile(
-      name,
-      get_empty_project().main_content,
-      namespace,
-    ),
+  await createAndOpen(request, (name, options) =>
+    createProjectWithMainFile(name, get_empty_project().main_content, options),
   );
 }
 
@@ -158,8 +159,8 @@ export async function createExampleProject(
     title: "New project from example",
     initial: example.name,
   });
-  await createAndOpen(request, (name, namespace) =>
-    createProjectWithFiles(name, example.files, namespace),
+  await createAndOpen(request, (name, options) =>
+    createProjectWithFiles(name, example.files, options),
   );
 }
 
@@ -200,8 +201,8 @@ export async function importProjectFromZip(file: File): Promise<void> {
     initial: archive.name,
     confirmLabel: "Import project",
   });
-  await createAndOpen(request, (name, namespace) =>
-    createProjectWithFiles(name, archive.files, namespace),
+  await createAndOpen(request, (name, options) =>
+    createProjectWithFiles(name, archive.files, options),
   );
 }
 

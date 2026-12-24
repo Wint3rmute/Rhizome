@@ -16,8 +16,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The New project dialog in database mode: a name and the namespace picker
- * with the account's own username and the groups it owns.
+ * The New project dialog in database mode: a name, the namespace picker with
+ * the account's own username and the groups it owns, and who may see it.
  */
 export const NewProjectWithNamespace: Story = {
   play: async ({ canvasElement }) => {
@@ -30,6 +30,7 @@ export const NewProjectWithNamespace: Story = {
         { value: "ada", label: "@ada (your namespace)" },
         { value: "drone-team", label: "@drone-team (Drone team)" },
       ],
+      initialVisibility: "internal",
       confirmLabel: "Create project",
     });
     const canvas = within(canvasElement);
@@ -40,6 +41,7 @@ export const NewProjectWithNamespace: Story = {
       "Untitled project",
     );
     await expect(canvas.getByLabelText("Namespace")).toHaveValue("ada");
+    await expect(canvas.getByRole("radio", { name: /Internal/ })).toBeChecked();
     await expect(
       canvas.getByRole("button", { name: "Create project" }),
     ).toBeVisible();
