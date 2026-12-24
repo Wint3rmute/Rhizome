@@ -219,7 +219,7 @@
     </button>
   {/each}
 </div>
-<div class={["relative", fill && "flex-1 min-h-0", disabled && "opacity-60"]}>
+<div class={["relative", fill && "flex-1 min-h-0", disabled && "opacity-40"]}>
   <div bind:this={host} class={[fill && "h-full"]}></div>
   {#if empty}
     <span

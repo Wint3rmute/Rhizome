@@ -143,7 +143,7 @@
         data-testid="delete-connection-endpoints"
       >
         <div class="flex-1 min-w-0 text-center">
-          <div class="text-xs text-base-content/60">From</div>
+          <div class="text-xs text-muted">From</div>
           <div
             class="font-semibold truncate"
             data-testid="delete-connection-from"
@@ -151,14 +151,14 @@
             {request.from.component}
           </div>
           {#if request.from.port !== undefined}
-            <code class="text-xs text-base-content/70">
+            <code class="text-xs text-muted">
               {request.from.port}
             </code>
           {/if}
         </div>
-        <div class="text-primary" aria-hidden="true">→</div>
+        <div class="text-muted" aria-hidden="true">→</div>
         <div class="flex-1 min-w-0 text-center">
-          <div class="text-xs text-base-content/60">To</div>
+          <div class="text-xs text-muted">To</div>
           <div
             class="font-semibold truncate"
             data-testid="delete-connection-to"
@@ -166,7 +166,7 @@
             {request.to.component}
           </div>
           {#if request.to.port !== undefined}
-            <code class="text-xs text-base-content/70">
+            <code class="text-xs text-muted">
               {request.to.port}
             </code>
           {/if}
@@ -186,7 +186,7 @@
         />
         <span class="label-text">
           Also remove ports on connected components
-          <span class="block text-xs text-base-content/60">
+          <span class="block text-xs text-muted">
             Ports live on component definitions, so every instance of a
             definition loses them. Tick individual ports below to select which
             ones go.
@@ -195,11 +195,9 @@
       </label>
 
       <div data-testid="delete-connection-ports">
-        <h4 class="font-semibold text-xs text-base-content/70 mb-2">
-          Endpoint ports
-        </h4>
+        <h4 class="font-semibold text-xs text-muted mb-2">Endpoint ports</h4>
         {#if request.removablePorts.length === 0 && request.keptPorts.length === 0}
-          <p class="text-sm text-base-content/60">
+          <p class="text-sm text-muted">
             Endpoint ports could not be resolved for this connection.
           </p>
         {:else}
@@ -220,7 +218,7 @@
                   aria-label={`Remove port ${port.port} on ${port.definition}`}
                 />
                 <code class="inline-code">{port.port}</code>
-                <span class="text-base-content/70">on {port.definition}</span>
+                <span class="text-muted">on {port.definition}</span>
                 <StatusBadge
                   status={checked ? "error" : "neutral"}
                   class="ml-auto"
@@ -242,7 +240,7 @@
                   aria-label={`Port ${port.port} on ${port.definition} is used elsewhere`}
                 />
                 <code class="inline-code">{port.port}</code>
-                <span class="text-base-content/70">on {port.definition}</span>
+                <span class="text-muted">on {port.definition}</span>
                 <StatusBadge status="warning" class="ml-auto">
                   Used by {port.usedBy.join(", ")}
                 </StatusBadge>
@@ -254,7 +252,7 @@
 
       {#if request.flowSteps !== undefined && request.flowSteps.length > 0}
         <div data-testid="delete-connection-flow-steps">
-          <h4 class="font-semibold text-xs text-base-content/70 mb-2">
+          <h4 class="font-semibold text-xs text-muted mb-2">
             Flow steps that highlight it (they will show it as missing)
           </h4>
           <ul class="list text-sm">

@@ -408,7 +408,7 @@
           The project failed to compile in the browser — details below.
         </div>
       {:else if Object.keys(boxes).length === 0}
-        <div class="py-6 text-center text-sm text-base-content/60">
+        <div class="py-6 text-center text-sm text-muted">
           No placed components in this diagram.
         </div>
       {:else}

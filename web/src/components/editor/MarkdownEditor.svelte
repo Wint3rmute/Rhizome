@@ -292,7 +292,7 @@
     {/if}
     {#if suggestions.length > 0 && completion}
       <ul
-        class="menu menu-sm bg-base-100 rounded-box shadow absolute left-0 right-0 top-full z-20 mt-1 p-1"
+        class="menu menu-sm absolute left-0 right-0 top-full z-20 mt-1"
         role="listbox"
         aria-label={completion.label}
         data-testid="completion-suggestions"

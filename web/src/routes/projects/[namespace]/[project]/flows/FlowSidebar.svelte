@@ -25,6 +25,7 @@
   import { runFlowEdit } from "./flowEditing";
   import { deleteFlowFile } from "./flowSave";
   import { displayName } from "./playback";
+  import StatusBadge from "../../../../../components/StatusBadge.svelte";
 
   let {
     projectId,
@@ -186,7 +187,7 @@
               testid="flow-card-broken"
             >
               {#snippet badges()}
-                <span class="badge badge-error badge-sm">Error</span>
+                <StatusBadge status="error">Error</StatusBadge>
               {/snippet}
             </ListCard>
           </li>

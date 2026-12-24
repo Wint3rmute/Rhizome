@@ -73,13 +73,13 @@
   {#if viewer?.isAdmin !== true}
     <div role="alert" class="alert">Only admins can change the settings.</div>
   {:else if current === null}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else}
     <div class="card bg-base-200 p-4">
       <label class="flex items-start gap-4 cursor-pointer">
         <div class="flex-1">
           <span class="font-semibold">Embed links</span>
-          <p class="text-sm text-base-content/70 mt-1">
+          <p class="text-sm text-muted mt-1">
             Editors can make links that show one view of a project to anyone who
             has them, for example in an iframe on a Confluence page. Off, every
             embed link stops working and no new ones can be made; turned on

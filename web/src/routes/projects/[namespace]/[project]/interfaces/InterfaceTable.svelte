@@ -144,6 +144,7 @@
                 aria-expanded={expanded}
                 aria-controls={domId(id)}
                 aria-label={`${expanded ? "Hide" : "Show"} details of ${row.port}`}
+                title={expanded ? "Hide details" : "Show details"}
                 onclick={() => toggle(id)}
               >
                 <Icon
@@ -366,6 +367,7 @@
     color: var(--color-muted);
   }
   .expander:hover {
+    background: var(--color-sunken);
     color: var(--color-base-content);
   }
   .interface-row {

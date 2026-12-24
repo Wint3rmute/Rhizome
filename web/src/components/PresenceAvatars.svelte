@@ -100,9 +100,7 @@
       class="dropdown-content z-50 mt-1 w-72 rounded-box border border-base-300 bg-base-100 p-2 shadow-(--shadow-overlay)"
       data-testid="presence-list"
     >
-      <p class="px-2 pb-1 text-xs font-semibold text-base-content/60">
-        Also viewing
-      </p>
+      <p class="px-2 pb-1 text-xs font-semibold text-muted">Also viewing</p>
       <ul class="flex flex-col">
         {#each people as viewer, index (index)}
           <li
@@ -125,7 +123,7 @@
                   <span class="badge badge-ghost badge-xs">guest</span>
                 {/if}
               </div>
-              <div class="truncate text-xs text-base-content/60">
+              <div class="truncate text-xs text-muted">
                 {viewer.view ?? "Viewing"}
               </div>
             </div>

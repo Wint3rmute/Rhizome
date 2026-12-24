@@ -319,7 +319,7 @@
       testid: "new-connection-create",
     }}
   >
-    {#snippet heading()}<span class="text-primary">+</span> New connection{/snippet}
+    {#snippet heading()}<span class="text-muted">+</span> New connection{/snippet}
 
     <div class="overflow-y-auto flex-1 py-4 pr-1 flex flex-col gap-4">
       <svg
@@ -541,7 +541,7 @@
           </FieldError>
         {:else if isNewProtocol}
           <p
-            class="text-xs text-base-content/60 mt-1"
+            class="text-xs text-muted mt-1"
             data-testid="new-connection-protocol-hint"
           >
             “{protocolText}” will be created as an empty protocol.
@@ -557,7 +557,7 @@
           >
             <legend class="text-sm font-semibold">
               {column.end.label}
-              <span class="font-normal text-base-content/60">port</span>
+              <span class="font-normal text-muted">port</span>
             </legend>
 
             {#if column.end.existingPort !== undefined}
@@ -568,7 +568,7 @@
                 </span>
               </p>
               {#if column.isOuter}
-                <p class="text-xs text-base-content/60">
+                <p class="text-xs text-muted">
                   Inherits its type from the inner port — leave protocol and
                   role blank.
                 </p>
@@ -576,9 +576,7 @@
             {:else}
               <div class="form-control">
                 <label class="label py-1" for="new-conn-{column.side}-name">
-                  <span class="label-text text-xs text-base-content/70">
-                    Name
-                  </span>
+                  <span class="label-text text-xs text-muted"> Name </span>
                 </label>
                 <input
                   id="new-conn-{column.side}-name"
@@ -596,15 +594,13 @@
               </div>
 
               {#if column.isOuter}
-                <p class="text-xs text-base-content/60">
+                <p class="text-xs text-muted">
                   Inherits its type from the inner port — no role to pick.
                 </p>
               {:else}
                 <div class="form-control">
                   <label class="label py-1" for="new-conn-{column.side}-role">
-                    <span class="label-text text-xs text-base-content/70">
-                      Role
-                    </span>
+                    <span class="label-text text-xs text-muted"> Role </span>
                   </label>
                   {#if activeProtocol !== undefined && activeProtocol.roles.length > 0}
                     <select

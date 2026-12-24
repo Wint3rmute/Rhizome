@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusBadge from "../StatusBadge.svelte";
   import PageShell from "../PageShell.svelte";
   // Every thread of a project, by view (proposal 0007, task 0007.7). Threads
   // whose view was deleted stay reachable here; each row opens the thread on
@@ -59,7 +60,7 @@
   <div class="flex items-end justify-between gap-4">
     <div>
       <h1 class="text-2xl font-semibold text-base-content">Threads</h1>
-      <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
+      <p class="text-sm text-muted mt-1 font-mono">{projectId}</p>
     </div>
     {#if available && resolvedCount > 0}
       <label class="label cursor-pointer gap-2 text-sm">
@@ -80,7 +81,7 @@
       description="Projects keep their discussions on a Rhizome server in database mode."
     />
   {:else if !store.loaded}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if store.error !== null}
     <div role="alert" class="alert">The threads could not be loaded.</div>
   {:else if groups.length === 0}
@@ -100,27 +101,27 @@
             {const comments = $derived(liveComments(thread))}
             <li>
               <a
-                class="flex flex-col gap-0.5 py-3 hover:bg-base-200"
+                class="flex flex-col gap-0.5 py-3 hover:bg-sunken"
                 href={threadHref(thread.id)}
                 data-testid="project-thread-row"
               >
                 <span class="text-sm">{threadTitle(thread)}</span>
                 <span
-                  class="flex flex-wrap items-center gap-1 text-xs text-base-content/60"
+                  class="flex flex-wrap items-center gap-1 text-xs text-muted"
                 >
                   {thread.author?.displayName ?? "Someone"} · {when(
                     thread.createdAt,
                   )} · {comments.length}
                   {comments.length === 1 ? "comment" : "comments"}
                   {#if thread.resolvedAt !== null}
-                    <span class="badge badge-xs badge-success badge-soft">
+                    <StatusBadge status="success" size="xs" quiet>
                       Resolved
-                    </span>
+                    </StatusBadge>
                   {/if}
                   {#if thread.outdated}
-                    <span class="badge badge-xs badge-warning badge-soft">
+                    <StatusBadge status="warning" size="xs" quiet>
                       Outdated
-                    </span>
+                    </StatusBadge>
                   {/if}
                 </span>
               </a>

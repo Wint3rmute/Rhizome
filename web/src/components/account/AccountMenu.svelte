@@ -87,14 +87,14 @@
       {#if shown}
         <AccountName account={shown} showHandle />
         {#if shown.isGuest}
-          <p class="text-base-content/60 mt-2">
+          <p class="text-muted mt-2">
             A guest account, made with your first change. Your work is credited
             to it, and this browser stays signed in to it.
           </p>
         {/if}
       {:else}
         <p class="font-semibold">Not signed in</p>
-        <p class="text-base-content/60 mt-2">
+        <p class="text-muted mt-2">
           Your first change makes a guest account, so your work is credited to
           you.
         </p>

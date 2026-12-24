@@ -370,7 +370,7 @@
     cursor: text;
   }
   .query:focus-within {
-    border-color: var(--color-accent-fill, var(--color-primary));
+    border-color: var(--accent);
     box-shadow: var(--focus-ring);
   }
   .chip-key,

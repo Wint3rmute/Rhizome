@@ -38,7 +38,7 @@
     disabled: !label.trim(),
   }}
 >
-  {#snippet heading()}<span class="text-primary">+</span> Create New System{/snippet}
+  {#snippet heading()}<span class="text-muted">+</span> Create New System{/snippet}
   <div class="overflow-y-auto flex-1 py-4 pr-1">
     <div class="form-control">
       <FieldLabel for="new-sys-name" required>System Name</FieldLabel>

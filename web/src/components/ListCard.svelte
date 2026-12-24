@@ -55,7 +55,7 @@
         {@render badges?.()}
       </div>
       {#if subtitle}
-        <p class="mt-1 text-xs text-base-content/60 line-clamp-2">
+        <p class="mt-1 text-xs text-muted line-clamp-2">
           {subtitle}
         </p>
       {/if}
@@ -65,8 +65,8 @@
 
 <div
   class="relative border transition-colors {selected
-    ? 'bg-base-200 border-primary/60 ring-1 ring-primary/40'
-    : 'bg-base-100 border-base-300 hover:bg-base-200/60'}"
+    ? 'bg-accent-tint border-line-strong'
+    : 'bg-base-100 border-base-300 hover:bg-sunken'}"
 >
   {#if href !== undefined}
     <a

@@ -187,7 +187,7 @@ export function buildComponentTree(
           id: portRowId(index, label),
           name: label,
           isExpandable: false,
-          labelClass: "text-xs text-base-content/70",
+          labelClass: "text-xs text-muted",
           children: [],
         });
       }

@@ -10,6 +10,7 @@
   import { getAccount } from "../../account/accountState.svelte";
   import { SharingClient, type Handle } from "../../account/sharing";
   import type { Project } from "../../vfs/types";
+  import StatusBadge from "../StatusBadge.svelte";
 
   // `/projects/<handle>` (database mode): a user's or a group's projects,
   // the ones the viewer can see. A group's page links to the group, where
@@ -78,7 +79,7 @@
     current={namespace}
   />
   {#if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if localOwner === null}
     <div class="flex justify-center py-12">
       <EmptyState
@@ -98,16 +99,14 @@
       <h1 class="text-2xl font-semibold text-base-content">
         {localOwner.displayName}
       </h1>
-      <span class="font-mono text-sm text-base-content/60">
+      <span class="font-mono text-sm text-muted">
         @{localOwner.handle}
       </span>
       <span class="badge badge-sm badge-ghost">
         {localOwner.kind === "group" ? "group" : "user"}
       </span>
       {#if localOwner.deactivated}
-        <span class="badge badge-sm badge-warning badge-outline">
-          deactivated
-        </span>
+        <StatusBadge status="warning">deactivated</StatusBadge>
       {/if}
       {#if localOwner.kind === "group"}
         <a
@@ -119,7 +118,7 @@
       {/if}
     </div>
     {#if localProjects.length === 0}
-      <p class="text-base-content/60" data-testid="namespace-empty">
+      <p class="text-muted" data-testid="namespace-empty">
         {#if canSeeAll}
           No projects yet.
         {:else}

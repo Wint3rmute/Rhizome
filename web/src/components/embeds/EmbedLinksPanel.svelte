@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusBadge from "../StatusBadge.svelte";
   import { dialogState } from "../../DialogState.svelte";
   import { toastState } from "../../ToastState.svelte";
   import { copyToClipboard } from "../../clipboard";
@@ -157,7 +158,7 @@
 <div class="flex flex-col gap-3" data-testid="embed-links">
   <div>
     <h4 class="font-semibold text-sm">Embed links</h4>
-    <p class="text-xs text-base-content/70 mt-1">
+    <p class="text-xs text-muted mt-1">
       Anyone with an embed link sees this view, even when the project is
       private, and nothing else of it. Revoke a link to stop it.
     </p>
@@ -234,7 +235,7 @@
   {/if}
 
   {#if loading}
-    <p class="text-xs text-base-content/60">Loading…</p>
+    <p class="text-xs text-muted">Loading…</p>
   {:else if shown.length > 0}
     <ul class="flex flex-col gap-1.5" data-testid="embed-link-list">
       {#each shown as link (link.id)}
@@ -243,10 +244,10 @@
             <div class="flex items-center gap-2">
               <span class="font-semibold">{shows(link)}</span>
               {#if isExpired(link)}
-                <span class="badge badge-sm badge-warning">Expired</span>
+                <StatusBadge status="warning">Expired</StatusBadge>
               {/if}
             </div>
-            <div class="text-base-content/60 mt-0.5">
+            <div class="text-muted mt-0.5">
               By {link.creator?.displayName ?? "someone"} on {when(
                 link.createdAt,
                 "",

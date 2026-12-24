@@ -634,7 +634,7 @@
         <span>
           Comparing with <span class="font-semibold">{comparedName}</span>
           {#if compared !== null && comparePin.kind === "baseline"}
-            <span class="text-base-content/60">
+            <span class="text-muted">
               (revision {compared.revision})
             </span>
           {/if}
@@ -643,7 +643,7 @@
         {#if compareFailed}
           <span class="text-error-ink">: it could not be loaded.</span>
         {:else if compared !== null}
-          <span class="text-base-content/60" data-testid="compare-summary">
+          <span class="text-muted" data-testid="compare-summary">
             · {differing.length === 0
               ? "no files differ"
               : differing.length === 1
@@ -652,7 +652,7 @@
           </span>
           {#each differing as file (file.path)}
             {#if file.removed}
-              <span class="font-mono text-xs text-base-content/60">
+              <span class="font-mono text-xs text-muted">
                 {file.path} (not here)
               </span>
             {:else}

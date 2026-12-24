@@ -71,15 +71,15 @@
 
 <PageShell testid="groups-page">
   <h1 class="text-2xl font-semibold text-base-content">Groups</h1>
-  <p class="text-base-content/60">
+  <p class="text-muted">
     A group owns projects together. Its owners manage it and own its projects;
     its members get the group's default role on them.
   </p>
 
   {#if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if list.length === 0}
-    <p class="text-base-content/60" data-testid="no-groups">
+    <p class="text-muted" data-testid="no-groups">
       You are not in any group yet.
     </p>
   {:else}
@@ -91,7 +91,7 @@
             href={resolve("/groups/[handle]", { handle: group.handle })}
           >
             <span class="font-semibold">{group.displayName}</span>
-            <span class="font-mono text-xs text-base-content/60 ml-2">
+            <span class="font-mono text-xs text-muted ml-2">
               @{group.handle}
             </span>
           </a>
@@ -141,7 +141,7 @@
       </button>
     </form>
   {:else}
-    <p class="text-sm text-base-content/60" data-testid="admins-create-groups">
+    <p class="text-sm text-muted" data-testid="admins-create-groups">
       Only admins create groups. Ask one to make a group and add you to it.
     </p>
   {/if}

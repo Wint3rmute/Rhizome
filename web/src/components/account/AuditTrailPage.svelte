@@ -141,13 +141,13 @@
   {#if viewer?.isAdmin !== true}
     <div role="alert" class="alert">Only admins can see the audit trail.</div>
   {:else if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if failure !== null && events.length === 0}
     <div role="alert" class="alert alert-error">
       Could not read the audit trail: {failure}
     </div>
   {:else if events.length === 0}
-    <p class="text-base-content/60">Nothing recorded yet.</p>
+    <p class="text-muted">Nothing recorded yet.</p>
   {:else}
     <ul
       class="divide-y divide-line border border-line"
@@ -175,7 +175,7 @@
             {#if eventExcerpt(event) !== ""}
               <CommentExcerpt
                 markdown={eventExcerpt(event)}
-                class="mt-1 text-sm text-base-content/80"
+                class="mt-1 text-sm text-base-content"
               />
             {/if}
             <span class="mt-1 block text-xs text-muted tabular-nums">

@@ -45,8 +45,7 @@
 
   // Four cards of the same size; New project keeps the primary colour so a
   // first-time visitor sees where to start.
-  const cardClass =
-    "card hover:bg-sunken transition-colors text-left p-5 cursor-pointer";
+  const cardClass = "card text-left p-5 cursor-pointer";
   const primaryCardClass =
     "card bg-primary text-primary-content border-primary hover:bg-electric hover:text-on-electric hover:border-electric transition-colors text-left p-5 cursor-pointer";
 </script>
@@ -86,7 +85,7 @@
         </p>
         {#if recent}
           <a
-            class="flex items-center gap-3 w-full max-w-2xl p-3 border border-line hover:border-line-strong hover:bg-sunken"
+            class="flex items-center gap-3 w-full max-w-2xl p-3 border border-line hover:border-line-strong"
             href={resolve(
               "/projects/[namespace]/[project]/overview",
               projectParams(recent.id),
@@ -122,7 +121,7 @@
               class="mb-3 h-6 w-6"
             />
             <div class="font-semibold text-base-content">All projects</div>
-            <p class="text-xs text-base-content/70 mt-1">{projectsSummary}</p>
+            <p class="text-xs text-muted mt-1">{projectsSummary}</p>
           </a>
           <button class={cardClass} onclick={() => (showExamples = true)}>
             <Icon
@@ -131,7 +130,7 @@
               class="mb-3 h-6 w-6"
             />
             <div class="font-semibold text-base-content">Learn by example</div>
-            <p class="text-xs text-base-content/70 mt-1">
+            <p class="text-xs text-muted mt-1">
               Explore example systems - moon rocket, a drone, web app and more.
             </p>
           </button>
@@ -150,7 +149,7 @@
               class="mb-3 h-6 w-6"
             />
             <div class="font-semibold text-base-content">Read the book</div>
-            <p class="text-xs text-base-content/70 mt-1">
+            <p class="text-xs text-muted mt-1">
               A guided tour of modeling in Rhizome - from basic to advanced
               concepts.
             </p>

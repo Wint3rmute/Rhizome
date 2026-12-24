@@ -92,7 +92,7 @@
 
 <section
   aria-label="Tips"
-  class="alert alert-warning alert-soft text-base-content shadow-sm"
+  class="alert alert-warning alert-soft text-base-content"
 >
   {#if starIcon}
     <Icon

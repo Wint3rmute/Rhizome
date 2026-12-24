@@ -166,7 +166,7 @@
               {/if}
               {#if entry.labels.length > 0}
                 <p
-                  class="text-sm text-base-content/80"
+                  class="text-sm text-base-content"
                   data-testid="activity-labels"
                 >
                   {entry.labels.join(" · ")}
@@ -189,7 +189,7 @@
             {#if eventExcerpt(entry) !== ""}
               <CommentExcerpt
                 markdown={eventExcerpt(entry)}
-                class="mt-1 text-sm text-base-content/80"
+                class="mt-1 text-sm text-base-content"
               />
             {/if}
             <span class="mt-1 block text-xs text-muted tabular-nums">

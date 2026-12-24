@@ -126,14 +126,11 @@
       {/if}
     </div>
     {#if !inbox.loaded}
-      <p class="px-3 py-4 text-sm text-base-content/60">
+      <p class="px-3 py-4 text-sm text-muted">
         {inbox.failed ? "Notifications could not be loaded." : "Loading…"}
       </p>
     {:else if notifications.length === 0}
-      <p
-        class="px-3 py-4 text-sm text-base-content/60"
-        data-testid="inbox-empty"
-      >
+      <p class="px-3 py-4 text-sm text-muted" data-testid="inbox-empty">
         Nothing yet. Mentions, replies in your threads and new roles show up
         here.
       </p>
@@ -160,10 +157,10 @@
               {#if typeof excerpt === "string" && excerpt !== ""}
                 <CommentExcerpt
                   markdown={excerpt}
-                  class="line-clamp-2 text-xs text-base-content/70"
+                  class="line-clamp-2 text-xs text-muted"
                 />
               {/if}
-              <span class="text-xs text-base-content/50">
+              <span class="text-xs text-muted">
                 {notification.event.project ?? ""} · {when(
                   notification.event.at,
                 )}

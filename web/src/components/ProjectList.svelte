@@ -40,14 +40,14 @@
         <div class="flex-1 min-w-0">
           <div class="flex flex-wrap items-baseline gap-x-1">
             <a
-              class="z-10 link link-hover font-mono text-sm text-base-content/60"
+              class="z-10 link link-hover font-mono text-sm text-muted"
               href={resolve("/projects/[namespace]", {
                 namespace: params.namespace,
               })}
             >
               {params.namespace}
             </a>
-            <span class="text-base-content/40">/</span>
+            <span class="text-muted">/</span>
             <button
               class="text-left cursor-pointer after:absolute after:inset-0 font-semibold text-base-content"
               onclick={() => openProject(project)}
@@ -56,7 +56,7 @@
             </button>
             {@render badges()}
           </div>
-          <div class="text-xs text-base-content/50">
+          <div class="text-xs text-muted">
             Updated {new Date(project.updatedAt).toLocaleString()}
           </div>
         </div>
@@ -69,7 +69,7 @@
             {project.name}
             {@render badges()}
           </div>
-          <div class="text-xs text-base-content/50">
+          <div class="text-xs text-muted">
             Updated {new Date(project.updatedAt).toLocaleString()}
           </div>
         </button>

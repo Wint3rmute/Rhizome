@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Account } from "../../account/account";
+  import StatusBadge from "../StatusBadge.svelte";
 
   // An account's name wherever it shows, with what kind of account it is:
   // `admin`, `guest`, and `deactivated` for an account that can no longer
@@ -22,7 +23,7 @@
 >
   <span class="font-semibold truncate">{account.displayName}</span>
   {#if showHandle}
-    <span class="font-mono text-xs text-base-content/60">
+    <span class="font-mono text-xs text-muted">
       @{account.handle}
     </span>
   {/if}
@@ -33,11 +34,11 @@
     <span class="badge badge-sm badge-ghost">guest</span>
   {/if}
   {#if account.deactivated}
-    <span
-      class="badge badge-sm badge-warning"
+    <StatusBadge
+      status="warning"
       title="This account is deactivated: it can no longer sign in"
     >
       deactivated
-    </span>
+    </StatusBadge>
   {/if}
 </span>

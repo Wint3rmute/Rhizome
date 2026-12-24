@@ -168,7 +168,7 @@
 <PageShell testid="group-page">
   <PageTrail href={resolve("/groups")} parent="Groups" current={handle} />
   {#if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if current === null || missing}
     <div role="alert" class="alert">
       No group has the username "{handle}".
@@ -178,7 +178,7 @@
       <h1 class="text-2xl font-semibold text-base-content">
         {current.displayName}
       </h1>
-      <span class="font-mono text-sm text-base-content/60">
+      <span class="font-mono text-sm text-muted">
         @{current.handle}
       </span>
       <div class="ml-auto flex gap-2">
@@ -220,7 +220,7 @@
             <option value={option.role}>{option.label}</option>
           {/each}
         </select>
-        <span class="text-sm text-base-content/60">
+        <span class="text-sm text-muted">
           Owners of the group always own its projects.
         </span>
       </label>

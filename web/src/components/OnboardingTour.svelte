@@ -147,6 +147,7 @@
               {...api.getCloseTriggerProps()}
               class="btn btn-ghost btn-xs btn-square"
               aria-label="Close tour"
+              title="Close tour"
             >
               <Icon icon={closeIcon} class="h-3.5 w-3.5" />
             </button>

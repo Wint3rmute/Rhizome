@@ -201,7 +201,7 @@
         </div>
       </div>
 
-      <p class="text-base-content/60">
+      <p class="text-muted">
         You can undo the rename with Ctrl+Z (⌘Z on a Mac).
       </p>
     </div>

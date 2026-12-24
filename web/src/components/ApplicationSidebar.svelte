@@ -40,11 +40,7 @@
         {#each section.links as item (item.href)}
           {const active = $derived(current(item.href))}
           <li>
-            <a
-              href={item.href}
-              aria-current={active}
-              class={[!!active && "menu-active"]}
-            >
+            <a href={item.href} aria-current={active}>
               <Icon icon={item.icon} class="size-4" />
               {item.label}
             </a>

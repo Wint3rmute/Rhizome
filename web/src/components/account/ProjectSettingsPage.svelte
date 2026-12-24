@@ -29,6 +29,7 @@
     type Role,
     type Visibility,
   } from "../../vfs/types";
+  import StatusBadge from "../StatusBadge.svelte";
 
   // `/projects/<namespace>/<slug>/settings` (database mode): who may see the
   // project, the people and groups it grants a role to, and moving it to
@@ -213,13 +214,13 @@
 <PageShell testid="project-settings-page">
   <div>
     <h1 class="text-2xl font-semibold text-base-content">Project settings</h1>
-    <p class="text-sm text-base-content/60 mt-1 font-mono">{projectId}</p>
+    <p class="text-sm text-muted mt-1 font-mono">{projectId}</p>
   </div>
 
   {#if !showSharing}
     <!-- Folder mode: nobody to share with. -->
   {:else if loading}
-    <p class="text-base-content/60">Loading…</p>
+    <p class="text-muted">Loading…</p>
   {:else if current === null}
     <div role="alert" class="alert">This project could not be loaded.</div>
   {:else}
@@ -245,7 +246,7 @@
             />
             <span>
               <span class="font-semibold">{option.label}</span>
-              <span class="block text-sm text-base-content/60">
+              <span class="block text-sm text-muted">
                 {option.description}
               </span>
             </span>
@@ -268,16 +269,14 @@
                   <span class="font-semibold truncate">
                     {member.displayName}
                   </span>
-                  <span class="font-mono text-xs text-base-content/60">
+                  <span class="font-mono text-xs text-muted">
                     @{member.handle}
                   </span>
                   {#if member.kind === "group"}
                     <span class="badge badge-sm badge-ghost">group</span>
                   {/if}
                   {#if member.deactivated}
-                    <span class="badge badge-sm badge-warning badge-outline">
-                      deactivated
-                    </span>
+                    <StatusBadge status="warning">deactivated</StatusBadge>
                   {/if}
                 </div>
                 <select
@@ -350,7 +349,7 @@
     <h2 class="text-lg font-semibold">Move</h2>
     {#if showSharing && !loading && current !== null && manages}
       {#if targets.length === 0}
-        <p class="text-base-content/60">
+        <p class="text-muted">
           You can move a project to your own namespace or to a group you own.
           You own no other.
         </p>

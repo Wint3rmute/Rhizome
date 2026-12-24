@@ -100,8 +100,8 @@
         class="flex items-center justify-between pb-2 border-b border-base-300 mb-4"
       >
         <h3 class="font-bold text-base flex items-center gap-2">
-          <span>🔗</span> Embed Diagram:
-          <span class="font-mono text-primary text-sm">
+          Embed Diagram:
+          <span class="font-mono text-sm">
             {normalizeDiagramName(diagramPath)}
           </span>
         </h3>
@@ -125,7 +125,7 @@
         {/if}
         <!-- Direct URL -->
         <div class="flex flex-col gap-1.5">
-          <span class="font-semibold text-xs text-base-content/70">
+          <span class="font-semibold text-xs text-muted">
             Direct Embed URL
           </span>
           <div class="join w-full">
@@ -149,7 +149,7 @@
 
         <!-- iframe Snippet -->
         <div class="flex flex-col gap-1.5">
-          <span class="font-semibold text-xs text-base-content/70">
+          <span class="font-semibold text-xs text-muted">
             HTML &lt;iframe&gt; Embed Code
           </span>
           <textarea
@@ -176,14 +176,14 @@
         <div
           class="pt-2 flex items-center justify-between border-t border-base-300"
         >
-          <span class="text-xs text-base-content/60">
+          <span class="text-xs text-muted">
             Embeds are read-only with pan/zoom.
           </span>
           <a
             href={embedPath}
             target="_blank"
             rel="noopener noreferrer"
-            class="btn btn-ghost btn-xs text-primary flex items-center gap-1"
+            class="btn btn-ghost btn-xs flex items-center gap-1"
           >
             <span>Preview in new tab</span>
             <span aria-hidden="true">↗</span>

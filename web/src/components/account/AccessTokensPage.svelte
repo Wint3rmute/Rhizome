@@ -123,7 +123,7 @@
   title="Access tokens"
   testid="access-tokens-page"
 >
-  <p class="text-base-content/70">
+  <p class="text-muted">
     Personal access tokens let MCP clients and scripts act for your account.
     Send one as <code class="font-mono">
       Authorization: Bearer rhz_pat_…
@@ -202,18 +202,16 @@
       </button>
     </form>
     {#if getAccount() === null && tokens === null}
-      <p class="text-sm text-base-content/60">
+      <p class="text-sm text-muted">
         You don't have an account yet: creating a token makes a guest account
         for you.
       </p>
     {/if}
 
     {#if loading}
-      <p class="text-base-content/60">Loading…</p>
+      <p class="text-muted">Loading…</p>
     {:else if list.length === 0}
-      <p class="text-base-content/60" data-testid="no-tokens">
-        No access tokens yet.
-      </p>
+      <p class="text-muted" data-testid="no-tokens">No access tokens yet.</p>
     {:else}
       <ul class="space-y-2" data-testid="token-list">
         {#each list as token (token.id)}
@@ -225,7 +223,7 @@
                   {token.scope === "write" ? "read and write" : "read only"}
                 </span>
               </div>
-              <div class="text-xs text-base-content/60 mt-1">
+              <div class="text-xs text-muted mt-1">
                 Created {when(token.createdAt, "")} · Last used {when(
                   token.lastUsedAt,
                   "never",

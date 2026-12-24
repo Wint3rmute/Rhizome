@@ -67,7 +67,7 @@
     disabled: !name.trim() || !selectedSystem,
   }}
 >
-  {#snippet heading()}<span class="text-primary">+</span> Create New View{/snippet}
+  {#snippet heading()}<span class="text-muted">+</span> Create New View{/snippet}
 
   <div class="py-4 space-y-4">
     <div class="form-control">
@@ -99,7 +99,7 @@
           disabled
           class="input input-sm w-full font-mono text-xs"
         />
-        <p class="text-xs text-base-content/50 mt-1">
+        <p class="text-xs text-muted mt-1">
           No systems yet — the view will bind to a new "main" system.
         </p>
       {:else}
@@ -112,7 +112,7 @@
             <option value={system.label}>{system.label}</option>
           {/each}
         </select>
-        <p class="text-xs text-base-content/50 mt-1">
+        <p class="text-xs text-muted mt-1">
           Immutable after creation — delete and recreate to re-bind.
         </p>
       {/if}

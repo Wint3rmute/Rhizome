@@ -79,9 +79,7 @@
         <option value={opt.value}>{opt.label}</option>
       {/each}
     </select>
-    <p class="mt-1 text-xs text-base-content/60">
-      Auto follows the browser preference.
-    </p>
+    <p class="mt-1 text-xs text-muted">Auto follows the browser preference.</p>
   </div>
 
   <div class="form-control w-full">
@@ -98,7 +96,7 @@
         <option value={level}>{warningLevelLabel(level)}</option>
       {/each}
     </select>
-    <p class="mt-1 text-xs text-base-content/60">
+    <p class="mt-1 text-xs text-muted">
       Gates which warnings the compiler reports. Errors always show.
     </p>
   </div>
@@ -139,7 +137,7 @@
 
   <div class="form-control w-full">
     <span class="label-text font-medium">Guided tour</span>
-    <p class="mt-1 text-xs text-base-content/60">
+    <p class="mt-1 text-xs text-muted">
       Explore a project step by step. If you have no projects, the tour creates
       the drone example.
     </p>

@@ -15,7 +15,7 @@
   } = $props();
 </script>
 
-<ul class="space-y-0.5 text-base-content/80" data-testid={testid}>
+<ul class="space-y-0.5 text-base-content" data-testid={testid}>
   {#each groupLines(lines) as line (line.text)}
     <li class="font-mono text-xs break-all">
       {line.text}

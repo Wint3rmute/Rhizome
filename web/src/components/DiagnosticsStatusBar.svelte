@@ -272,7 +272,7 @@
   <div class="relative text-sm">
     <button
       type="button"
-      class="absolute inset-0 cursor-pointer hover:bg-base-200/60"
+      class="absolute inset-0 cursor-pointer hover:bg-sunken"
       onclick={toggleExpanded}
       aria-expanded={expanded}
       aria-label={toggleLabel}

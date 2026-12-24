@@ -470,6 +470,7 @@
             <button
               class="btn btn-ghost btn-square btn-xs"
               aria-label="Close discussion"
+              title="Close discussion"
               popovertarget={id}
               popovertargetaction="hide"
             >
@@ -483,7 +484,7 @@
                   <strong class="truncate font-semibold">
                     {comment.author?.displayName ?? "Someone"}
                   </strong>
-                  <time class="shrink-0 font-mono text-xs text-base-content/70">
+                  <time class="shrink-0 font-mono text-xs text-muted">
                     {when(comment.createdAt)}
                   </time>
                 </div>
