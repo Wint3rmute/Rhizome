@@ -92,7 +92,7 @@
       {/if}
     </button>
     <span
-      class="ml-auto pr-4 font-mono text-[12px] text-muted"
+      class="ml-auto pr-4 text-[12px] tabular-nums text-muted"
       data-testid="interface-count"
     >
       {shown === allRows.length

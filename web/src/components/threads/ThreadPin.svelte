@@ -334,7 +334,7 @@
         aria-hidden="true"
         pointer-events="none"
         text-anchor="middle"
-        font-family="var(--font-mono)"
+        font-family="var(--font-sans)"
         font-weight="500"
       >
         <Outline
@@ -465,8 +465,8 @@
                   ? thread.anchor.connection
                   : thread.view}
             </span>
-            {#if thread.outdated}Outdated{/if}
-            {#if resolved}Resolved{/if}
+            {#if thread.outdated}<span class="font-sans">Outdated</span>{/if}
+            {#if resolved}<span class="font-sans">Resolved</span>{/if}
             <button
               class="btn btn-ghost btn-square btn-xs"
               aria-label="Close discussion"
@@ -484,7 +484,7 @@
                   <strong class="truncate font-semibold">
                     {comment.author?.displayName ?? "Someone"}
                   </strong>
-                  <time class="shrink-0 font-mono text-xs text-muted">
+                  <time class="shrink-0 text-xs tabular-nums text-muted">
                     {when(comment.createdAt)}
                   </time>
                 </div>

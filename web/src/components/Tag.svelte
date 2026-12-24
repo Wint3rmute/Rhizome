@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A Tag (DESIGN.md "Status blocks and tags"): a square mono label on
-  // `surface` with a `line-strong` hairline. Model values (tags, port and
-  // protocol names, authors) keep their case. `tone="quiet"` drops the
+  // A Tag (DESIGN.md "Status blocks and tags"): a square label on
+  // `surface` with a `line-strong` hairline. `mono` is for tags that hold an
+  // identifier from the model (a tag, port or protocol name). `tone="quiet"` drops the
   // fill and softens the outline, for secondary marks such as `leaf` or
   // `proxy`; `tone="strong"` outlines in ink, for the active item of a set.
   // With `onremove`, a small remove button follows the text; it stops the
@@ -19,6 +19,7 @@
     onremove,
     removeLabel = "Remove",
     disabled = false,
+    mono = false,
     class: className = "",
     children,
     ...rest
@@ -28,6 +29,7 @@
     onremove?: () => void;
     removeLabel?: string;
     disabled?: boolean;
+    mono?: boolean;
     class?: string;
     children: Snippet;
   } & Omit<HTMLAttributes<HTMLSpanElement>, "class"> = $props();
@@ -41,7 +43,9 @@
 </script>
 
 <span
-  class="badge normal-case {sizeClass[size]} {toneClass[tone]} {className}"
+  class="badge normal-case {sizeClass[size]} {toneClass[tone]} {mono
+    ? 'font-mono'
+    : ''} {className}"
   {...rest}
 >
   {@render children()}

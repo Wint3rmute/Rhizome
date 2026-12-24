@@ -742,11 +742,11 @@
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Mono: eyebrows, tags, status, table headers."
+        "purpose": "Eyebrows, tags, status, table headers."
       },
       "label-sm": {
         "displayName": "Label Small",
-        "purpose": "Mono: canvas meta lines, tiny counts."
+        "purpose": "Canvas meta lines, tiny counts."
       },
       "code": {
         "displayName": "Code",
@@ -941,15 +941,15 @@
       "refersTo": "status-success",
       "description": "A solid result block with near-black text and an icon.",
       "html": "<span class=\"ds-status ds-ok\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Passed</span> <span class=\"ds-status ds-err\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>3 errors</span>",
-      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; color: var(--on-status); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; } .ds-ok { background: var(--success-solid); } .ds-err { background: var(--error-solid); }"
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; color: var(--on-status); font-size: 12px; font-family: var(--font-sans, 'Inter', ui-sans-serif, sans-serif); font-weight: 500; letter-spacing: 0; } .ds-ok { background: var(--success-solid); } .ds-err { background: var(--error-solid); }"
     },
     {
       "name": "Tag",
       "kind": "chip",
       "refersTo": "tag",
-      "description": "A square outlined mono label; model values keep their case.",
+      "description": "A square outlined label; model identifiers are mono.",
       "html": "<span class=\"ds-tag\">System</span> <span class=\"ds-tag ds-tag-id\">dshot600</span>",
-      "css": ".ds-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 500; letter-spacing: 0; } .ds-tag-id { text-transform: none; letter-spacing: normal; }"
+      "css": ".ds-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-family: var(--font-sans, 'Inter', ui-sans-serif, sans-serif); font-weight: 500; letter-spacing: 0; } .ds-tag-id { text-transform: none; letter-spacing: normal; }"
     },
     {
       "name": "Text Field",
@@ -1011,12 +1011,12 @@
       },
       {
         "name": "The Two Voices Rule",
-        "body": "Inter is for language and actions: titles, sentences, inputs, buttons, pane headers. Mono is for labels: nouns or states (\"Live\", \"Not built\"), never sentences. Both are sentence case, and labels are untracked; only Netrunner titles are set in capitals. Counts, scores and timestamps use tabular figures.",
+        "body": "Mono is only for identifiers and code. Everything else is Inter, including tags, statuses, table headers, counts, times and `kbd` keys. Text is sentence case; only Netrunner titles are set in capitals. Counts, scores and timestamps use tabular figures.",
         "section": "typography"
       },
       {
         "name": "The Identifier Rule",
-        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case wherever they appear, inputs included.",
+        "body": "Identifiers (`flight-controller`, `main.hcl:14`, protocol and tag names, diagnostic codes, handles) are mono in their original case wherever they appear, inputs included. The words around them stay in Inter.",
         "section": "typography"
       },
       {
@@ -1052,6 +1052,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "9b343e9067a991cddff79d3b51fcb902dd83a869b6f2389c4ebb8aabe415beaf"
+    "digest": "4d681992f7b46294fdb11d5e09b458cf8d1e80b96d5435ea880aceea6896d77c"
   }
 }

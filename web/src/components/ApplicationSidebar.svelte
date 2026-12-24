@@ -33,7 +33,7 @@
 >
   {#each sections as section (section.label)}
     <div>
-      <div class="px-4 py-1 font-mono text-label text-muted">
+      <div class="px-4 py-1 text-label text-muted">
         {section.label}
       </div>
       <ul class="menu w-full px-1 py-0 shadow-none bg-transparent">

@@ -60,7 +60,7 @@
       {#if activeIcon}
         <Icon icon={activeIcon} class="w-4 h-4" />
       {:else}
-        <span class="text-[10px] select-none opacity-40 font-mono">∅</span>
+        <span class="text-[10px] select-none opacity-40">∅</span>
       {/if}
     </div>
 

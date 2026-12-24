@@ -64,6 +64,7 @@
   <section class="flex flex-wrap items-center gap-2" aria-label="Tags">
     {#each tags as tag (tag)}
       <Tag
+        mono
         removeLabel={`Remove tag ${tag}`}
         onremove={() => (tags = tags.filter((t) => t !== tag))}
       >
@@ -72,7 +73,7 @@
     {/each}
     <Tag size="xs" tone="quiet">leaf</Tag>
     <Tag tone="quiet">L2</Tag>
-    <Tag size="md" tone="strong">flight-controller</Tag>
+    <Tag size="md" tone="strong" mono>flight-controller</Tag>
   </section>
 
   <section class="flex flex-wrap items-center gap-2" aria-label="Statuses">

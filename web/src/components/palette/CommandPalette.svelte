@@ -208,7 +208,7 @@
       class="palette w-full max-w-[560px] max-h-[70vh] bg-base-100 border border-line shadow-(--shadow-overlay) flex flex-col overflow-hidden cursor-default"
     >
       <div
-        class="flex items-center gap-2 px-4 py-2 border-b border-line font-mono text-[11px] leading-[14px] font-medium text-muted"
+        class="flex items-center gap-2 px-4 py-2 border-b border-line text-[11px] leading-[14px] font-medium text-muted"
       >
         {#if title}<span class="truncate">{title}</span>{/if}
         {#if items.length > 0}
@@ -236,7 +236,7 @@
             : undefined}
           {placeholder}
           autocomplete="off"
-          class="w-full min-w-0 font-mono text-sm bg-transparent outline-none placeholder:text-muted"
+          class="w-full min-w-0 text-sm bg-transparent outline-none placeholder:text-muted"
           data-testid="command-palette-input"
           oninput={() => (highlightedIndex = 0)}
         />
@@ -254,7 +254,7 @@
           {#if showGroups && row.item.group !== undefined && row.item.group !== rows[i - 1]?.item.group}
             <li
               role="presentation"
-              class="px-2.5 pt-2.5 pb-1 font-mono text-[11px] leading-[14px] font-medium text-muted"
+              class="px-2.5 pt-2.5 pb-1 text-[11px] leading-[14px] font-medium text-muted"
             >
               {row.item.group}
             </li>
@@ -333,8 +333,7 @@
             </span>
             {#if row.item.detail}
               <span
-                class="ml-auto min-w-0 truncate font-mono text-xs {highlightedIndex ===
-                i
+                class="ml-auto min-w-0 truncate text-xs {highlightedIndex === i
                   ? 'opacity-70'
                   : 'text-muted'}"
               >
@@ -360,7 +359,7 @@
         <span>↑↓ navigate</span>
         <span>↵ select</span>
         <span>esc close</span>
-        <span class="ml-auto font-mono">
+        <span class="ml-auto">
           {paletteShortcutHint(
             typeof navigator === "undefined" ? "" : navigator.userAgent,
           )}

@@ -90,7 +90,7 @@ design document.
   (https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga). It defines the look as an
   "engineering instrument": greyscale chrome with hairline structure, one
   `accent` signal per view, status as solid blocks, square corners, Inter for
-  language and buttons, JetBrains Mono for labels, CAD-style
+  everything except identifiers and code, which are JetBrains Mono, CAD-style
   diagrams where model colour is only ever a 1px line, Lucide line icons, light
   and dark as equals plus an opt-in Netrunner theme. All design work follows it;
   its tokens, components and rules are not restated here (see `DESIGN.md`).
@@ -113,7 +113,7 @@ design document.
   (component, interface, system, connection, protocol). Diagnostic rows read
   location, code, message (the app changed this from the design system's
   code, message, location). Numbers are terse and tabular ("Score 84%", "3 errors · 2
-  warnings"). Mono labels are nouns or states, never instructions.
+  warnings"). Labels are nouns or states, never instructions.
 - **Book voice:** first-person, candid, engineer-to-engineer; plain language, a
   little irreverent ("ramblings of the author ahead!"). This is for the book,
   not the app's UI copy.

@@ -17,7 +17,7 @@
 
 <ul class="space-y-0.5 text-base-content" data-testid={testid}>
   {#each groupLines(lines) as line (line.text)}
-    <li class="font-mono text-xs break-all">
+    <li class="text-xs [overflow-wrap:anywhere]">
       {line.text}
       {#if line.count > 1}
         <span class="text-muted tabular-nums">×{line.count}</span>

@@ -19,7 +19,7 @@
 
 <PageShell {testid}>
   <header class="space-y-2">
-    <div class="font-mono text-label text-muted">{section}</div>
+    <div class="text-label text-muted">{section}</div>
     <div class="flex flex-wrap items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold text-base-content">{title}</h1>
       {@render actions?.()}

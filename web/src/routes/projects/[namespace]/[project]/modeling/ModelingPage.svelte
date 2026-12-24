@@ -5416,10 +5416,10 @@
           >
             {#if firstError}
               <div
-                class="bg-base-200 p-2.5 text-xs font-mono text-left text-error-ink border border-error/20 break-words whitespace-normal"
+                class="bg-base-200 p-2.5 text-xs text-left text-error-ink border border-error/20 break-words whitespace-normal"
                 title={firstError.message}
               >
-                <span class="font-bold">[{firstError.code}]</span>
+                <span class="font-mono font-bold">[{firstError.code}]</span>
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
                 {@html renderMarkdownInline(firstError.message)}
               </div>

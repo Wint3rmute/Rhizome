@@ -591,7 +591,7 @@
                         onclick={() => closeAllSteps(false)}
                       >
                         <span
-                          class="w-5 shrink-0 font-mono text-xs tabular-nums text-right text-muted"
+                          class="w-5 shrink-0 text-xs tabular-nums text-right text-muted"
                         >
                           {i + 1}
                         </span>

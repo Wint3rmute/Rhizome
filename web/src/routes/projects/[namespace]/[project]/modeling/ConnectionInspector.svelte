@@ -410,11 +410,11 @@
     <div class="divide-y divide-base-300 [&>*]:py-3 [&>*:first-child]:pt-0">
       {#each ends as e (e.end)}
         <div class="space-y-2" data-testid="connection-{e.end}">
-          <div class="flex items-center gap-1.5 min-w-0 font-mono">
+          <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-muted">{e.heading}:</span>
             <ComponentIcon icon={e.icon} defaultClass="text-muted" />
             <span
-              class="font-semibold truncate"
+              class="font-mono font-semibold truncate"
               data-testid="connection-{e.end}-component"
             >
               {e.label}
@@ -495,11 +495,13 @@
         <div>{protocol.full_name}</div>
       {/if}
       <div class="text-xs text-muted">
-        Roles: <span class="font-mono">{roleSummary}</span>
+        Roles: <span class={[protocol.roles.length > 0 && "font-mono"]}>
+          {roleSummary}
+        </span>
       </div>
       <div class="text-xs text-muted">
         Can carry:
-        <span class="font-mono">
+        <span class={[protocol.encapsulates.length > 0 && "font-mono"]}>
           {protocol.encapsulates.length === 0
             ? "nothing"
             : protocol.encapsulates.join(", ")}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Status block (DESIGN.md "Status blocks and tags"): a mono word plus
+  // A Status block (DESIGN.md "Status blocks and tags"): a word plus
   // an icon, so a status never depends on colour alone. `status` picks the
   // colour and the icon; `quiet` is the tinted form for dense lists and
   // matrices. The look is `.badge-*` in app.css.

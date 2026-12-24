@@ -205,7 +205,7 @@
             <td>
               <div class="flex flex-wrap gap-1">
                 {#each row.tags as tag (tag)}
-                  <Tag>{tag}</Tag>
+                  <Tag mono>{tag}</Tag>
                 {/each}
               </div>
             </td>
@@ -213,7 +213,7 @@
               {#each row.warnings as warning (warning.code + warning.text)}
                 <button
                   type="button"
-                  class="badge badge-sm badge-warning cursor-pointer"
+                  class="badge badge-sm badge-warning cursor-pointer font-mono"
                   aria-expanded={expanded}
                   aria-controls={domId(id)}
                   title={warning.text}
@@ -385,8 +385,7 @@
   /* The detail's headings speak like the column headers above them. */
   .detail-label {
     margin-bottom: 4px;
-    font: 500 12px/16px var(--font-mono);
-    letter-spacing: 0.06em;
+    font: 500 12px/16px var(--font-sans);
     color: var(--color-muted);
   }
   .interface-row.expanded,
@@ -395,7 +394,6 @@
   }
   .group-row th {
     background: var(--color-sunken);
-    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--color-base-content);
   }
