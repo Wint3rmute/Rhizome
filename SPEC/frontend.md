@@ -351,6 +351,15 @@ its two ends, under these headings:
 A connection on a leaf protocol and a delegation edge take no `realized_by`
 (`E019`). The inspector says so in place of the picker.
 
+### Showing a realization on the canvas
+
+While a connection is selected in Modeling, the connections that realize it
+pulse in yellow and stay dashed. These are the ones in its `realized_by`, the
+ones that realize those, and so on down, as far as the view draws them. When the
+view hides a layer, the layers below it still pulse. The yellow takes a second
+to fade in, which shows that it follows from the selection. With reduced motion
+they turn yellow at once and don't pulse.
+
 ### Renaming a protocol
 
 The name field at the top of the Inventory's protocol detail pane renames the

@@ -97,10 +97,10 @@ export const EditorChrome: Story = {
     const selectedEdge = canvasElement.querySelector(
       "[data-testid='diagram-edge']",
     );
-    const selectedPath = selectedEdge?.querySelector(
-      'path[stroke-width="1.5"]',
-    );
-    await expect(selectedPath?.getAttribute("d")).toBe(
+    const selectedPath = selectedEdge?.querySelector(".diagram-edge-line");
+    if (!selectedPath) throw new Error("expected the edge's line");
+    await expect(getComputedStyle(selectedPath).strokeWidth).toBe("1.5px");
+    await expect(selectedPath.getAttribute("d")).toBe(
       elbowPath(edge.a.x, edge.a.y, edge.b.x, edge.b.y, edge.orientation),
     );
     await expect(

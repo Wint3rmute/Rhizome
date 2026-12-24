@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import {
   createNewProject,
   replaceModel,
@@ -144,6 +144,18 @@ async function openConnection(page: Page, label: string): Promise<void> {
   ).toHaveValue(label);
 }
 
+/** RGBA of a shape's stroke. The browser reports a colour that is being
+ * animated in another notation than the same colour at rest. */
+function strokeColor(shape: Locator): Promise<number[]> {
+  return shape.evaluate((element) => {
+    const context = new OffscreenCanvas(1, 1).getContext("2d");
+    if (!context) throw new Error("no 2D canvas");
+    context.fillStyle = getComputedStyle(element).stroke;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  });
+}
+
 test("a realization can be removed, and undo brings it back", async ({
   page,
 }) => {
@@ -187,6 +199,100 @@ test("a realization can be removed, and undo brings it back", async ({
       .getByTestId("realized-by-list")
       .getByText("http-request"),
   ).toBeVisible();
+});
+
+test("the connections that realize the selected one pulse", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E pulse");
+  // `request` runs over `speaker`, which runs over `cable-1`. The view hides
+  // `speaker`, so of the two layers only the cable is drawn.
+  await replaceModel(
+    page,
+    NETWORK.replace(`protocol "audio" { leaf = true }`, `protocol "audio" {}`)
+      .replace(
+        `to   = "server/http"`,
+        `to   = "server/http"
+    realized_by = ["speaker"]`,
+      )
+      .replace(
+        `to   = "server/jack"`,
+        `to   = "server/jack"
+    realized_by = ["cable-1"]`,
+      ),
+  );
+  await seedFile(page, id, "views/network.hcl", NETWORK_VIEW);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/projects/${id}/modeling/network.hcl`);
+  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
+
+  const pulsing = page
+    .getByTestId("diagram-canvas")
+    .locator(".diagram-edge--realizing");
+  await expect(pulsing).toHaveCount(0);
+  await openConnection(page, "request");
+  await expect(pulsing).toHaveText(["cable-1"]);
+  await expect(pulsing).toHaveCSS(
+    "animation-name",
+    /realization-pulse, .*realization-in$/,
+  );
+
+  // A hop added later pulses too, in step with the first.
+  await page
+    .getByTestId("connection-attributes")
+    .getByLabel("Add realization")
+    .selectOption({ label: "cable-2: router → server" });
+  await expect(pulsing).toHaveText(["cable-1", "cable-2"]);
+  const starts = await pulsing.evaluateAll((edges) =>
+    edges.map((edge) => edge.getAnimations()[0]?.startTime),
+  );
+  expect(starts[0]).toBeGreaterThan(0);
+  expect(starts[1]).toBe(starts[0]);
+
+  // Nothing realizes a cable.
+  await openConnection(page, "cable-1");
+  await expect(pulsing).toHaveCount(0);
+
+  // A hop keeps its look when its owner is selected, and takes a second from
+  // there to turn yellow (daisyUI's `warning`), on the line and around the name.
+  // The fade-in is held where it starts, so that the test sets the time.
+  await page.addStyleTag({
+    content:
+      ".diagram-edge--realizing { animation-play-state: paused !important; }",
+  });
+  const hop = page.getByTestId("diagram-edge").filter({ hasText: "cable-2" });
+  const line = hop.locator(".diagram-edge-line");
+  const frame = hop.locator("rect");
+  const seek = (time: number) =>
+    hop.evaluate((edge, at) => {
+      for (const animation of edge.getAnimations()) {
+        animation.pause();
+        animation.currentTime = at;
+      }
+    }, time);
+  const grey = await strokeColor(line);
+  const yellow = [245, 176, 46, 255];
+  await openConnection(page, "request");
+  await expect(pulsing).toHaveText(["cable-1", "cable-2"]);
+  await seek(0);
+  expect(await strokeColor(line)).toEqual(grey);
+  expect(await strokeColor(frame)).toEqual(grey);
+  await expect(line).toHaveCSS("stroke-width", "1px");
+  await seek(500);
+  await expect(line).toHaveCSS("stroke-width", "1.25px");
+  await seek(1000);
+  expect(await strokeColor(line)).toEqual(yellow);
+  expect(await strokeColor(frame)).toEqual(yellow);
+  await expect(line).toHaveCSS("stroke-width", "1.5px");
+  // From there on it pulses.
+  await seek(2000);
+  expect(await strokeColor(line)).not.toEqual(yellow);
+
+  // Whoever asks for less motion gets the yellow at once, without the pulse.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(hop).toHaveCSS("animation-name", "none");
+  expect(await strokeColor(line)).toEqual(yellow);
+  expect(await strokeColor(frame)).toEqual(yellow);
 });
 
 test("the hops of a route are offered one after the other", async ({

@@ -275,6 +275,7 @@ A separate seven-colour palette belongs to the user's model.
 - **Status blocks** (`success-solid`, `warning-solid`, `error-solid`, the same in light and dark) always carry near-black `on-status` text (7.6:1, 10.5:1, 6.4:1). White text would fail on them.
 - **Quiet status** (`success`, `warning`, `error` text on their `-tint`): dense result matrices, soft alerts, and E/W code colours in diagnostics. `error` is for `E…` diagnostics, failed runs and destructive confirmation; `warning` for `W…` and stale output; `success` for passed and built.
 - Neutral states (NOT BUILT, SKIPPED) are an ink outline with ink text, not a fourth colour.
+- On the canvas, `warning-solid` also marks the connections that realize the selected one. It reports no warning there.
 
 ### Model palette
 - **Seven named strokes** (`blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`, exposed to Tailwind as `model-*`): the colours a user writes as `color = "amber"` in HCL. They appear only on the diagram and in model-derived views (inventory swatches, legends). Lightness is even within each theme, and every stroke is at least 4.7:1 on `bg` in light and 8.6:1 in dark.
@@ -389,6 +390,7 @@ Diagrams are drawn like CAD parts.
 - **Ports:** 7px square pins on the outline, `bg` fill, `line-strong` stroke.
 - **Connections:** orthogonal 1px dashed (4/4) `line-strong` lines, labelled with square mono labels in the model's own case.
 - **Selection:** the only accent on the canvas. The part keeps its outline colour and gains two nested frames (`line-strong` at 4px, `accent-tint` at 9px) that scale and fade in over 160ms, plus `accent` square handles. Its connections turn solid `accent` at 1.5px.
+- **Realization:** while a connection is selected, the ones that realize it, on every layer below, stay dashed but go to 1.5px, and their line and label frame pulse in `warning-solid`. The pulse goes halfway to `line-strong` instead of fading out, because yellow is faint on the light ground. Colour and weight take 1s to fade in, so the eye sees the selected connection change first and the ones below follow from it.
 - **Systems:** hairline frames with 10px `line-strong` corner ticks and the name cut into the top edge as a mono label.
 
 ### Diagnostics strip
@@ -401,7 +403,7 @@ A 36px `chrome` strip with a `line` top edge. Collapsed, it shows flush full-hei
 Lucide line icons only, in `currentColor` with round caps, never filled and never two-tone. Stroke is 2 for 16px UI icons, 2.5 in buttons, status and toasts, and 1.5 on canvas components and 24px empty-state icons. Sizes: 16px in controls and rows, 12–14px in labels, 24px only in empty states. An icon-only button needs `aria-label` and `title`. An unknown model icon renders `package`.
 
 ### Motion
-Durations are 100ms for hover, press and colour changes, 150ms for menus, popovers, toasts and the palette (a fade plus a 4px rise), and 200ms at most for panels. Easing is `ease-out` in and `ease-in` out, with no bounce, spring or parallax. Under reduced motion nothing moves: overlays only fade, and spinners, indeterminate bars and the press nudge hold still.
+Durations are 100ms for hover, press and colour changes, 150ms for menus, popovers, toasts and the palette (a fade plus a 4px rise), and 200ms at most for panels. The realization on the canvas takes 1s to fade in, on purpose. Easing is `ease-out` in and `ease-in` out, with no bounce, spring or parallax. Under reduced motion nothing moves: overlays only fade, and spinners, indeterminate bars, the press nudge and the realization pulse hold still.
 
 ### Netrunner theme
 An opt-in third theme (`data-theme="netrunner"`), scoped so light and dark are untouched:

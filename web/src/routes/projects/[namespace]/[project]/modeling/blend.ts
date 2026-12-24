@@ -633,20 +633,23 @@ function buildPlan(
       matchedEdges.add(match);
       edges.push({
         kind: "match",
-        base: { ...match, selected: false },
+        base: { ...match, selected: false, realizing: false },
         fromOpacity: edge.opacity ?? 1,
       });
     } else {
       edges.push({
         kind: "leave",
-        base: { ...edge, selected: false },
+        base: { ...edge, selected: false, realizing: false },
         fromOpacity: edge.opacity ?? 1,
       });
     }
   }
   for (const edge of drawnTo) {
     if (matchedEdges.has(edge)) continue;
-    edges.push({ kind: "arrive", base: { ...edge, selected: false } });
+    edges.push({
+      kind: "arrive",
+      base: { ...edge, selected: false, realizing: false },
+    });
   }
 
   return {

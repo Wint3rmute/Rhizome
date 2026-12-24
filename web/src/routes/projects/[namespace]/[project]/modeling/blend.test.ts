@@ -501,6 +501,35 @@ describe("blendScenes", () => {
     expect(mid.overlays).toEqual([]);
   });
 
+  it("stops every edge highlight while a tween is in flight", () => {
+    const highlighted = (id: string, to: number) => ({
+      id,
+      label: id,
+      from: 0,
+      to,
+      selected: true,
+      realizing: true,
+    });
+    const a = node("a", 0, 0, { index: 0 });
+    const b = node("b", 200, 0, { index: 1 });
+    const gone = node("gone", 0, 200, { index: 2 });
+    const fresh = node("fresh", 200, 200, { index: 3 });
+    const edges = [
+      highlighted("stay", 1),
+      highlighted("leave", 2),
+      highlighted("arrive", 3),
+    ];
+    const mid = blendScenes(
+      scene({ nodes: [a, b, gone], edges }),
+      scene({ nodes: [a, b, fresh], edges }),
+      0.5,
+    );
+    expect(mid.edges).toHaveLength(3);
+    for (const edge of mid.edges) {
+      expect(edge).toMatchObject({ selected: false, realizing: false });
+    }
+  });
+
   it("fades every note out and in, even when both views use note-0", () => {
     const from = scene({
       notes: [
