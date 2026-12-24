@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: choose who can see a new project when creating it
 - **web**: write a new comment right at its pin on the diagram
 - **web**: show the realizations of a connection as rows that open for details
 - **web**: pulse the connections that realize the selected one on the canvas
