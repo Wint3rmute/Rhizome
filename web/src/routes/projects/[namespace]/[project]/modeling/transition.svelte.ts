@@ -85,6 +85,7 @@ export function createDiagramTransition() {
     next: DiagramScene,
     nextCamera: Camera | null,
     opts: {
+      /** The view `next` shows; left out, the one already on screen. */
       viewKey?: string | null;
       transition: boolean;
       moveCamera: boolean;
@@ -102,20 +103,22 @@ export function createDiagramTransition() {
         ? frameAt(tween, now)
         : { scene, camera: opts.fromCamera ?? camera },
     );
+    const key = opts.viewKey === undefined ? destination : opts.viewKey;
+    const sameView = key === destination;
     const result = advance(
       displayed,
       { scene: next, camera: nextCamera },
       {
         transition: opts.transition,
         moveCamera: opts.moveCamera,
+        sameView,
         reducedMotion: prefersReducedMotion(),
         now,
         tween,
         durationMs: opts.durationMs ?? untrack(() => getTransitionMs()),
       },
     );
-    const key = opts.viewKey === undefined ? destination : opts.viewKey;
-    outgoing = result.settling && key !== destination ? overlay : null;
+    outgoing = result.settling && !sameView ? overlay : null;
     destination = key;
     if (!outgoing) overlay = { key, opacity: 1 };
     tween = result.tween;
