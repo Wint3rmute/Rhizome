@@ -123,44 +123,57 @@ let
   # an edit, relinking the debug test and server binaries is most of the wait,
   # and mold does it several times faster than GNU ld. gcc still drives the link,
   # and nixpkgs wraps mold like `ld`, so rpaths and the dynamic linker stay
-  # Nix-correct. Every task that compiles Rust lists it (without it the first
-  # link fails with "cannot find ld.mold"). macOS has no mold and keeps Apple's
-  # linker, so the list is empty there.
+  # Nix-correct. Without it the first link fails with "cannot find ld.mold".
+  # macOS has no mold and keeps Apple's linker, so the list is empty there.
   moldInputs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.mold;
 
+  # The `cc` driver. rustc links build scripts, proc macros and binaries through
+  # it, and nixpkgs' `rustc` brings none of its own. `lld` is not a substitute:
+  # it is the linker behind that driver, not a `cc`.
+  #
+  # On macOS every Rust binary links `-liconv`, which nixpkgs strips from the
+  # Apple SDK and ships as its own package. A devshell puts that package on the
+  # linker's search path; `nix run` only sets PATH, so `cc` has to do it here.
+  # It is clang, the compiler `nix build` uses on macOS.
+  ccInputs =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      [
+        (pkgs.writeShellScriptBin "cc" ''
+          export LIBRARY_PATH="${pkgs.lib.getLib pkgs.libiconv}/lib''${LIBRARY_PATH:+:$LIBRARY_PATH}"
+          exec ${pkgs.stdenv.cc}/bin/cc "$@"
+        '')
+      ]
+    else
+      [ pkgs.gcc ];
+
+  # Every task that compiles Rust lists these.
+  linkInputs = ccInputs ++ moldInputs;
+
   # Single source of truth for toolchain packages (see header).
-  #
-  # Every task that compiles Rust carries `gcc`: rustc links build scripts,
-  # proc macros and test binaries by invoking the `cc` driver, and `rustc`
-  # from nixpkgs has no linker of its own. `lld` is not a substitute — it is
-  # the linker behind that driver, not a `cc`. The old `nix develop` devshell
-  # provided `cc` implicitly through stdenv's native build inputs; these
-  # `nix run` shells only see what is listed here.
-  #
   taskInputs = with pkgs; {
     bump = [ commitizen git coreutils bash ];
     changelog = [ commitizen git coreutils bash ];
     format = [ cargo rustfmt nodejs coreutils bash ];
-    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld gcc coreutils bash ] ++ moldInputs;
-    doc = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
+    "lint-rust" = [ cargo rustc rustfmt clippy cargo-machete lld coreutils bash ] ++ linkInputs;
+    doc = [ cargo rustc lld coreutils bash ] ++ linkInputs;
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
     # pinned one.
-    msrv = [ rustup gcc gnugrep gnused coreutils bash ] ++ moldInputs;
+    msrv = [ rustup gnugrep gnused coreutils bash ] ++ linkInputs;
     "install-web" = [ nodejs coreutils bash ];
-    "test-rust" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
-    "sqlx-prepare" = [ cargo rustc sqlx-cli lld gcc coreutils bash ] ++ moldInputs;
+    "test-rust" = [ cargo rustc lld coreutils bash ] ++ linkInputs;
+    "sqlx-prepare" = [ cargo rustc sqlx-cli lld coreutils bash ] ++ linkInputs;
     "db-diagram" = [ sqlx-cli tbls imagemagick gnused coreutils bash ];
-    "examples-readme" = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
+    "examples-readme" = [ cargo rustc lld coreutils bash ] ++ linkInputs;
     "test-web" = [ nodejs playwright-driver.browsers coreutils bash ];
     "test-e2e" = [ nodejs playwright-driver.browsers python3 coreutils bash ];
-    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm gcc coreutils bash ] ++ moldInputs;
-    build = [ cargo rustc lld gcc nodejs coreutils bash ] ++ moldInputs;
-    book = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
-    "book-accept" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
-    "book-serve" = [ cargo rustc mdbook lld gcc coreutils bash ] ++ moldInputs;
+    coverage = [ rustc cargo cargo-llvm-cov llvmPackages_23.llvm coreutils bash ] ++ linkInputs;
+    build = [ cargo rustc lld nodejs coreutils bash ] ++ linkInputs;
+    book = [ cargo rustc mdbook lld coreutils bash ] ++ linkInputs;
+    "book-accept" = [ cargo rustc mdbook lld coreutils bash ] ++ linkInputs;
+    "book-serve" = [ cargo rustc mdbook lld coreutils bash ] ++ linkInputs;
     brandbook = [ coreutils gnugrep bash ];
     vrt = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
@@ -178,7 +191,7 @@ let
     dev = taskInputs.serve ++ taskInputs.build ++ [ cargo-watch ];
     dev-web = [ nodejs coreutils bash ];
     storybook = [ nodejs coreutils bash ];
-    serve = [ cargo rustc lld gcc coreutils bash ] ++ moldInputs;
+    serve = [ cargo rustc lld coreutils bash ] ++ linkInputs;
   };
 
   scripts = rec {
