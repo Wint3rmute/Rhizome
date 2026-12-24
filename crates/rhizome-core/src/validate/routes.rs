@@ -1,0 +1,196 @@
+//! Routes through a `realized_by` list (`SPEC.md` §4, Realization Validation).
+//!
+//! The connections realizing a parent have to link the parent's two ends, and
+//! each of them has to be on a route between those ends. A route follows
+//! connections in either direction and uses each of them at most once.
+
+use crate::model::{ComponentId, ComponentParent, Connection, ConnectionId, Model};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+
+/// The connections realizing `parent` that are on no route from its `from` to
+/// its `to` component, in declaration order. All of them when there is no such
+/// route.
+///
+/// Empty when an endpoint did not resolve: that is an error of its own, and the
+/// routes cannot be judged without it.
+pub(super) fn off_route(model: &Model, parent: &Connection) -> Vec<ConnectionId> {
+    let hops: Vec<(ConnectionId, &Connection)> = parent
+        .realized_by_ids
+        .iter()
+        .filter_map(|id| Some((*id, model.connection(*id)?)))
+        .collect();
+
+    let named: HashSet<ComponentId> = std::iter::once(parent)
+        .chain(hops.iter().map(|(_, hop)| *hop))
+        .flat_map(|connection| [connection.from.component, connection.to.component])
+        .collect();
+    if named.iter().any(|id| model.component(*id).is_none()) {
+        return Vec::new();
+    }
+
+    let places = |connection: &Connection| {
+        (
+            place(model, &named, connection.from.component),
+            place(model, &named, connection.to.component),
+        )
+    };
+    let edges: Vec<_> = hops.iter().map(|(_, hop)| places(hop)).collect();
+    let (from, to) = places(parent);
+    hops.iter()
+        .zip(on_route(&edges, from, to))
+        .filter(|(_, on_route)| !on_route)
+        .map(|((id, _), _)| *id)
+        .collect()
+}
+
+/// The place an endpoint on `component` counts as: the outermost component in
+/// `named` that is `component` or contains it.
+///
+/// `named` holds the endpoints of the parent and of all its hops. One of them
+/// on `server` stands for all of `server`, so everything inside is the same
+/// place. Without one, `server/app` and `server/database` are two places.
+fn place(model: &Model, named: &HashSet<ComponentId>, component: ComponentId) -> ComponentId {
+    let mut place = component;
+    let mut current = component;
+    while let Some(ComponentParent::Component(parent)) =
+        model.component(current).and_then(|c| c.parent)
+    {
+        if named.contains(&parent) {
+            place = parent;
+        }
+        current = parent;
+    }
+    place
+}
+
+/// For each edge, whether it is on a route from `from` to `to`.
+///
+/// An extra edge between `to` and `from` closes every route into a loop, so an
+/// edge is on a route exactly when some loop holds both it and the extra edge.
+/// Those are the edges between places that no single edge cuts off from `from`.
+/// They are found by crossing every edge once, depth-first from `from`: one can
+/// get back from such a place by following edges only the way they were crossed.
+/// This takes time linear in the number of edges.
+fn on_route<P: Copy + Eq + Hash>(edges: &[(P, P)], from: P, to: P) -> Vec<bool> {
+    let mut uncrossed: HashMap<P, Vec<(usize, P)>> = HashMap::new();
+    for (index, (a, b)) in edges.iter().copied().chain([(to, from)]).enumerate() {
+        uncrossed.entry(a).or_default().push((index, b));
+        uncrossed.entry(b).or_default().push((index, a));
+    }
+
+    let mut crossed: HashSet<usize> = HashSet::new();
+    let mut crossed_from: HashMap<P, Vec<P>> = HashMap::new();
+    let mut seen = HashSet::from([from]);
+    let mut path = vec![from];
+    while let Some(&here) = path.last() {
+        let Some((index, there)) = uncrossed.get_mut(&here).and_then(Vec::pop) else {
+            path.pop();
+            continue;
+        };
+        if !crossed.insert(index) {
+            continue;
+        }
+        crossed_from.entry(there).or_default().push(here);
+        if seen.insert(there) {
+            path.push(there);
+        }
+    }
+
+    let mut gets_back = HashSet::from([from]);
+    let mut queue = vec![from];
+    while let Some(here) = queue.pop() {
+        for &previous in crossed_from.get(&here).into_iter().flatten() {
+            if gets_back.insert(previous) {
+                queue.push(previous);
+            }
+        }
+    }
+
+    edges
+        .iter()
+        .map(|(a, b)| [to, *a, *b].iter().all(|place| gets_back.contains(place)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`on_route`] by its definition: walks every route from `from`, crossing
+    /// each edge at most once, and marks the edges of those that end on `to`.
+    fn on_route_by_walking(edges: &[(u8, u8)], from: u8, to: u8) -> Vec<bool> {
+        fn walk(edges: &[(u8, u8)], here: u8, to: u8, used: &mut Vec<usize>, found: &mut [bool]) {
+            if here == to {
+                for &index in used.iter() {
+                    found[index] = true;
+                }
+            }
+            for (index, &(a, b)) in edges.iter().enumerate() {
+                if used.contains(&index) {
+                    continue;
+                }
+                for (start, end) in [(a, b), (b, a)] {
+                    if start == here {
+                        used.push(index);
+                        walk(edges, end, to, used, found);
+                        used.pop();
+                    }
+                }
+            }
+        }
+        let mut found = vec![false; edges.len()];
+        walk(edges, from, to, &mut Vec::new(), &mut found);
+        found
+    }
+
+    /// Every list of up to `len` edges between `places` places.
+    fn edge_lists(places: u8, len: usize) -> Vec<Vec<(u8, u8)>> {
+        let edges: Vec<(u8, u8)> = (0..places)
+            .flat_map(|a| (a..places).map(move |b| (a, b)))
+            .collect();
+        let mut lists = vec![Vec::new()];
+        let mut longest = lists.clone();
+        for _ in 0..len {
+            longest = longest
+                .iter()
+                .flat_map(|list| {
+                    // Lists that differ only in order are the same graph.
+                    let least = list.last().copied().unwrap_or((0, 0));
+                    edges
+                        .iter()
+                        .filter(move |edge| **edge >= least)
+                        .map(|edge| {
+                            let mut list = list.clone();
+                            list.push(*edge);
+                            list
+                        })
+                })
+                .collect();
+            lists.extend(longest.iter().cloned());
+        }
+        lists
+    }
+
+    #[test]
+    fn on_route_agrees_with_walking_every_route() {
+        let mut graphs = edge_lists(4, 5);
+        graphs.extend(edge_lists(5, 4));
+        for edges in graphs {
+            for (from, to) in [(0, 1), (0, 0)] {
+                assert_eq!(
+                    on_route(&edges, from, to),
+                    on_route_by_walking(&edges, from, to),
+                    "from {from} to {to} over {edges:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn on_route_handles_a_chain_of_many_hops() {
+        let edges: Vec<(usize, usize)> = (0..50_000).map(|i| (i, i + 1)).collect();
+        assert!(on_route(&edges, 0, 50_000).iter().all(|on_route| *on_route));
+        assert!(!on_route(&edges, 0, 50_001).iter().any(|on_route| *on_route));
+    }
+}

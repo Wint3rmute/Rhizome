@@ -151,8 +151,9 @@ The parser records a `SourceLocation` on every labeled block, and resolution
 copies it onto the resolved entity (`System`, `Component`, `Port`,
 `Connection`, `Protocol`, `Message`, `Field`). Rules:
 
-- **Point at the subject of the message.** `W020` names the realizing
-  connection, so it points there; `W021` names the realized one.
+- **Point at the subject of the message.** `W020` and `W021` are about a
+  connection's `realized_by` list, so they point at the connection that declares
+  it.
 - **A placed instance points at its `instance` block**, a definition at its
   `component` block.
 - **Ports and connections an instance copies from its definition point at the

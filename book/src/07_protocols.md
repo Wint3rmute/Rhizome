@@ -75,9 +75,47 @@ system "web-app" {
 
 `auth` is typed with the non-leaf `jwt` protocol. It is realized by `rest-api`,
 which runs on the leaf `https` protocol. `https` lists `jwt` in `encapsulates`,
-so the compatibility check (`W021`) passes. The realizing connection must also
-run between the same components (or their descendants) as the connection it
-realizes (`W020`).
+so the compatibility check (`W021`) passes.
+
+### Hops
+
+The realizing connections do not have to run between the same two components.
+They can pass through others, such as a router, a VPN server or a message
+broker. List every hop:
+
+```hcl
+system "network" {
+  connection "request" {
+    from        = "client/http"
+    to          = "server/http"
+    realized_by = ["cable-1", "cable-2"]
+  }
+
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/in"
+  }
+
+  connection "cable-2" {
+    from = "router/out"
+    to   = "server/eth"
+  }
+}
+```
+
+Together the hops must link the two ends of the connection they realize. If one
+is missing, or one leads somewhere else, the compiler reports `W020` and names
+the hops concerned. Their order and direction do not matter.
+
+Each hop needs a protocol that can carry the realized one, so the protocol of the
+cables lists `http` in `encapsulates`. A hop can also use the same protocol. An
+HTTP request that passes through a proxy is an HTTP request on both sides of it,
+and each side has a `realized_by` of its own.
+
+Layers and hops combine. The [homelab
+example](https://github.com/Wint3rmute/Rhizome/tree/main/examples/homelab) opens
+a photo service over a VPN and breaks that down to the Wi-Fi, Ethernet and
+internet links underneath.
 
 ## Completeness
 

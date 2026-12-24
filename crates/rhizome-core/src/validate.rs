@@ -1,12 +1,14 @@
 //! Validation pass -- warning pass over the resolved Model.
 
 use crate::model::{
-    ComponentId, ComponentKind, ComponentParent, ConnectionId, Diagnostic, DiagnosticCode, Model,
-    PortId, ProtocolId, SourceLine, ViewDefinition,
+    ComponentId, ComponentKind, ComponentParent, Connection, ConnectionId, Diagnostic,
+    DiagnosticCode, Model, PortId, ProtocolId, SourceLine, ViewDefinition,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tracing::instrument;
+
+mod routes;
 
 /// Run the warning pass over a fully resolved [`Model`].
 ///
@@ -419,44 +421,20 @@ fn completeness_warnings(model: &Model) -> Vec<Diagnostic> {
     warnings
 }
 
-/// `W020` and `W021`: checks on every realizing pair (parent `A`, realizer `B`
-/// with `B` in `A.realized_by_ids`). One `W020` per pair names each endpoint
-/// outside the parent's hierarchy; `W021` needs both protocols defined.
+/// `W020` and `W021`: checks on every connection `A` with a `realized_by` list.
+/// `W020` is about the list as a whole and is reported once, on `A`. `W021`
+/// compares `A` with each entry and needs both protocols defined.
 fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
     let keys = model.component_keys();
-    let key = |id: ComponentId| keys.get(id.0).map_or("?", String::as_str);
     let mut warnings = Vec::new();
 
     for (idx, parent) in model.connections.iter().enumerate() {
         let parent_id = ConnectionId(idx);
+        warnings.extend(off_route_warning(model, parent, &keys));
         for &child_id in &parent.realized_by_ids {
             let Some(child) = model.connection(child_id) else {
                 continue;
             };
-
-            // W020 -- each realizing endpoint must sit at or below the parent's
-            // endpoint on the same side. Containment, not `level`.
-            let mut outside = Vec::new();
-            if !is_within(model, child.from.component, parent.from.component) {
-                outside.push(format!("from `{}`", key(child.from.component)));
-            }
-            if !is_within(model, child.to.component, parent.to.component) {
-                outside.push(format!("to `{}`", key(child.to.component)));
-            }
-            if !outside.is_empty() {
-                warnings.push(Diagnostic::warning(
-                    DiagnosticCode::W020,
-                    format!(
-                        "connection `{}` realizes `{}` but its {} is outside the component hierarchy of `{}`",
-                        child.label,
-                        parent.label,
-                        outside.join(" and "),
-                        parent.label
-                    ),
-                )
-                .at(child.location.as_ref()),
-                );
-            }
 
             // W021 -- the realizing protocol must be the realized one or list
             // it in `encapsulates`. Skipped when either protocol is undefined.
@@ -495,17 +473,42 @@ fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
     warnings
 }
 
-/// True when `candidate` is `ancestor` or one of its component descendants.
-fn is_within(model: &Model, mut candidate: ComponentId, ancestor: ComponentId) -> bool {
-    loop {
-        if candidate == ancestor {
-            return true;
-        }
-        match model.component(candidate).and_then(|comp| comp.parent) {
-            Some(ComponentParent::Component(parent)) => candidate = parent,
-            _ => return false,
-        }
-    }
+/// `W020`: the entries of `parent.realized_by` that are on no route between its
+/// two ends (see [`routes`]). `keys` are the model's component keys.
+fn off_route_warning(model: &Model, parent: &Connection, keys: &[String]) -> Option<Diagnostic> {
+    let off_route = routes::off_route(model, parent);
+    let names: Vec<String> = off_route
+        .iter()
+        .filter_map(|id| model.connection(*id))
+        .map(|hop| format!("`{}`", hop.label))
+        .collect();
+    let (last, others) = names.split_last()?;
+    let (hops, one) = if others.is_empty() {
+        (last.clone(), true)
+    } else {
+        (format!("{} and {last}", others.join(", ")), false)
+    };
+    // With every entry off route there is no route at all.
+    let gap = off_route.len() == parent.realized_by_ids.len();
+    let problem = match (gap, one) {
+        (true, true) => "does not link",
+        (true, false) => "do not link",
+        (false, true) => "is on no route from",
+        (false, false) => "are on no route from",
+    };
+    let key = |id: ComponentId| keys.get(id.0).map_or("?", String::as_str);
+    Some(
+        Diagnostic::warning(
+            DiagnosticCode::W020,
+            format!(
+                "connection `{}` is realized by {hops}, which {problem} `{}` to `{}`",
+                parent.label,
+                key(parent.from.component),
+                key(parent.to.component)
+            ),
+        )
+        .at(parent.location.as_ref()),
+    )
 }
 
 /// Run [`validate`] plus the missing-documentation check (W018).
@@ -853,6 +856,7 @@ mod tests {
     use crate::model::DiagnosticCode;
     use crate::parse::parse_dir;
     use crate::resolve::resolve;
+    use std::fmt::Write as _;
     use std::path::PathBuf;
 
     fn example_dir(name: &str) -> PathBuf {
@@ -2045,7 +2049,12 @@ system "s" {{
     #[test]
     fn w021_not_raised_for_a_hop_on_the_parent_protocol() {
         // `request` uses the parent's own protocol, `fund`.
-        let src = realization_fixture("bank-a/core/fund", "bank-a/core/fund", "bank-b/core/fund", "");
+        let src = realization_fixture(
+            "bank-a/core/fund",
+            "bank-a/core/fund",
+            "bank-b/core/fund",
+            "",
+        );
         assert_eq!(realization_warnings(&src), Vec::<&str>::new());
     }
 
@@ -2086,15 +2095,197 @@ system "s" {{
     }
 
     #[test]
-    fn w020_reversed_realization_is_reported_once_per_pair() {
-        // Both endpoints run the opposite way; still one warning for the pair.
+    fn w020_reversed_realization_passes() {
+        // The direction a connection is declared in does not matter.
         let src = realization_fixture(
             "bank-a/core/fund",
             "bank-b/core/http",
             "bank-a/core/http",
             "\"fund\"",
         );
-        assert_eq!(realization_warnings(&src), vec!["W020"]);
+        assert_eq!(realization_warnings(&src), Vec::<&str>::new());
+    }
+
+    /// Messages of the `W020` warnings for a connection `top`, given as
+    /// `(from, to)` and realized by `hops`, given as `(label, from, to)`.
+    ///
+    /// Boxes `a`, `b`, `c` and `d` each hold an `inner` and an `other` part.
+    /// Endpoints name a box (`a`) or a part (`a/inner`).
+    fn w020_messages(top: (&str, &str), hops: &[(&str, &str, &str)]) -> Vec<String> {
+        let mut connections = String::new();
+        let mut labels = Vec::new();
+        for (label, from, to) in hops {
+            labels.push(format!("\"{label}\""));
+            write!(
+                connections,
+                "  connection \"{label}\" {{\n    from = \"{from}/p\"\n    to = \"{to}/p\"\n  }}\n"
+            )
+            .unwrap();
+        }
+        let src = format!(
+            r#"
+protocol "net" {{}}
+component "part" {{
+  leaf = true
+  port "p" {{ protocol = "net" }}
+}}
+component "box" {{
+  port "p" {{ protocol = "net" }}
+  instance "inner" {{ source = "part" }}
+  instance "other" {{ source = "part" }}
+}}
+system "s" {{
+  instance "a" {{ source = "box" }}
+  instance "b" {{ source = "box" }}
+  instance "c" {{ source = "box" }}
+  instance "d" {{ source = "box" }}
+  connection "top" {{
+    from = "{}/p"
+    to = "{}/p"
+    realized_by = [{}]
+  }}
+{connections}}}
+"#,
+            top.0,
+            top.1,
+            labels.join(", ")
+        );
+        let raw = crate::parse::parse_file(&src, std::path::Path::new("test.hcl")).unwrap();
+        let (model, _) = resolve(raw).expect("fixture resolves");
+        validate(&model)
+            .into_iter()
+            .filter(|d| d.code == DiagnosticCode::W020)
+            .map(|d| d.message)
+            .collect()
+    }
+
+    #[test]
+    fn w020_hops_that_link_both_ends_pass() {
+        let clean: Vec<String> = Vec::new();
+        // Through one and through two middlemen, listed in any order.
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c"), ("y", "c", "b")]),
+            clean
+        );
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[("z", "d", "b"), ("x", "a", "c"), ("y", "c", "d")]
+            ),
+            clean
+        );
+        // Both hops are declared towards the middleman.
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c"), ("y", "b", "c")]),
+            clean
+        );
+        // Two routes: one direct and one through `c`.
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[("direct", "a", "b"), ("x", "a", "c"), ("y", "c", "b")]
+            ),
+            clean
+        );
+        // Through `c` twice, with `d` in between.
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[
+                    ("x", "a", "c"),
+                    ("there", "c", "d"),
+                    ("back", "d", "c"),
+                    ("y", "c", "b")
+                ]
+            ),
+            clean
+        );
+    }
+
+    #[test]
+    fn w020_missing_hop_is_reported_once_with_every_stranded_hop() {
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c"), ("y", "d", "b")]),
+            vec!["connection `top` is realized by `x` and `y`, which do not link `s/a` to `s/b`"]
+        );
+        // A loop next to `a` does not bring the route any closer to `b`.
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[("x", "a", "c"), ("x2", "a", "c"), ("y", "d", "b")]
+            ),
+            vec![
+                "connection `top` is realized by `x`, `x2` and `y`, which do not link `s/a` to `s/b`"
+            ]
+        );
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c")]),
+            vec!["connection `top` is realized by `x`, which does not link `s/a` to `s/b`"]
+        );
+    }
+
+    #[test]
+    fn w020_names_only_the_hops_beside_the_route() {
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "b"), ("dead-end", "b", "c")]),
+            vec![
+                "connection `top` is realized by `dead-end`, which is on no route from `s/a` to `s/b`"
+            ]
+        );
+        // `c` and `d` are joined twice, but only one hop leads there.
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[
+                    ("x", "a", "b"),
+                    ("out", "a", "c"),
+                    ("y", "c", "d"),
+                    ("z", "d", "c")
+                ]
+            ),
+            vec![
+                "connection `top` is realized by `out`, `y` and `z`, which are on no route from `s/a` to `s/b`"
+            ]
+        );
+    }
+
+    #[test]
+    fn w020_an_endpoint_stands_for_everything_inside_it() {
+        let clean: Vec<String> = Vec::new();
+        // The parent ends on the boxes, the hop on parts inside them.
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a/inner", "b/other")]),
+            clean
+        );
+        // The other way round.
+        assert_eq!(
+            w020_messages(("a/inner", "b/other"), &[("x", "a", "b")]),
+            clean
+        );
+        // One hop ends on `c`, the next starts inside it.
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c"), ("y", "c/inner", "b")]),
+            clean
+        );
+    }
+
+    #[test]
+    fn w020_two_parts_of_a_middleman_are_joined_only_by_a_hop() {
+        assert_eq!(
+            w020_messages(("a", "b"), &[("x", "a", "c/inner"), ("y", "c/other", "b")]),
+            vec!["connection `top` is realized by `x` and `y`, which do not link `s/a` to `s/b`"]
+        );
+        assert_eq!(
+            w020_messages(
+                ("a", "b"),
+                &[
+                    ("x", "a", "c/inner"),
+                    ("inside", "c/inner", "c/other"),
+                    ("y", "c/other", "b")
+                ]
+            ),
+            Vec::<String>::new()
+        );
     }
 
     // ── W019: completeness ──────────────────────────────────────────────────

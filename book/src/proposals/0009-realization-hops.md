@@ -1,6 +1,6 @@
 # 0009: Realization hops
 
-- **Status:** review
+- **Status:** implemented
 - **Author:** @wint3rmute
 - **Created:** 2026.12.24
 
