@@ -150,7 +150,7 @@
           {/if}
         </div>
         {#if comment.body === null}
-          <p class="text-sm text-muted">Comment deleted</p>
+          <p class="text-sm italic text-muted">Comment deleted</p>
         {:else if editing === comment.id}
           <CommentComposer
             initial={comment.body}
