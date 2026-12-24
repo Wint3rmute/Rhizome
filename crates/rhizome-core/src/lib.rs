@@ -1358,8 +1358,8 @@ system \"s\" {\n\
         }
     }
 
-    /// A realization that runs against the hierarchy (W020) and uses a protocol
-    /// that does not encapsulate the realized one (W021).
+    /// A realization that ends beside the realized connection (W020) and uses a
+    /// protocol that does not encapsulate the realized one (W021).
     const REALIZATION_WARNINGS: &str = "protocol \"fund\" {}\n\
 protocol \"http\" {}\n\
 component \"node\" {\n\
@@ -1376,14 +1376,15 @@ component \"node\" {\n\
 system \"s\" {\n\
   instance \"a\" { source = \"node\" }\n\
   instance \"b\" { source = \"node\" }\n\
+  instance \"c\" { source = \"node\" }\n\
   connection \"transfer\" {\n\
     from = \"a/fund\"\n\
     to   = \"b/fund\"\n\
     realized_by = [\"request\"]\n\
   }\n\
   connection \"request\" {\n\
-    from = \"b/http\"\n\
-    to   = \"a/http\"\n\
+    from = \"a/http\"\n\
+    to   = \"c/http\"\n\
   }\n\
 }";
 

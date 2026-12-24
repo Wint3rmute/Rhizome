@@ -524,8 +524,8 @@ system "s" {
     to   = "z/n"
   }
 }"#;
-    // W020: `wire` realizes `talk` but ends outside it.
-    assert_eq!(line_of(src, "W020", "`wire` realizes"), Some(17), "W020");
+    // W020: `talk` is realized by `wire`, which leads somewhere else.
+    assert_eq!(line_of(src, "W020", "`talk`"), Some(12), "W020");
     // W021: `talk` is realized by a protocol that does not carry it.
     assert_eq!(line_of(src, "W021", "`talk`"), Some(12), "W021");
 }
