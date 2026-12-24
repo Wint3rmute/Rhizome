@@ -81,9 +81,7 @@ export function flowModelOf(model: ModelJS | undefined): FlowModel {
     keys: model.component_keys(),
     indexByKey,
     connections: model.connections().map((conn: ConnectionJS, i) => ({
-      ...normalizeEndpointRef(
-        conn as unknown as Parameters<typeof normalizeEndpointRef>[0],
-      ),
+      ...normalizeEndpointRef(conn),
       address: addresses[i] ?? "",
     })),
   };
