@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: offer only valid connections when adding a realization, the ones on the route first
 - **core**: let a connection be realized by hops through routers, VPN servers or message brokers
 - **core**: let a connection be realized over its own protocol, such as HTTP through a proxy
 - **core**: let two protocols carry each other, as IP and a VPN do
