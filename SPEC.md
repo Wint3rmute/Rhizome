@@ -237,14 +237,17 @@ protocol "spi" {
 
 `encapsulates` states a compatibility rule between protocol types,
 independently of any connection. Entries must name top-level `protocol`
-blocks, and the relation must be acyclic. Both rules, and the use of `leaf`
-for completeness, are described in
-[proposal 0002](book/src/proposals/0002-protocol-modeling.md).
+blocks (`W022`). A protocol may list itself, and two protocols may list each
+other: a VPN runs over IP and also carries IP. [§4](#realization-validation)
+describes how `encapsulates` and `leaf` are used.
 
 ```hcl
-protocol "http" {
-  leaf         = false
-  encapsulates = ["fund-transfer"]
+protocol "ip" {
+  encapsulates = ["vpn"]
+}
+
+protocol "vpn" {
+  encapsulates = ["ip"]
 }
 ```
 
@@ -404,7 +407,11 @@ system "drone" {
 | `realized_by`  | list(string) | no       | `[]`             | Paths to connections that realize this connection at the same or a lower level of abstraction (see §3) |
 
 `realized_by` is top-down (the higher-level connection declares how it is
-realized) and may point into other scopes of the same system.
+realized) and may point into other scopes of the same system. The listed
+connections together link `from` to `to`, and each of them can carry this
+connection's protocol (see [§4](#realization-validation)). They can be a lower
+layer between the same two components, a route through other components, or a mix
+of the two.
 
 ```hcl
 system "banking" {
@@ -417,6 +424,28 @@ system "banking" {
   connection "http-request" {
     from = "bank-a/http"
     to   = "bank-b/http"
+  }
+}
+```
+
+Here a request from a client to a server passes through a router:
+
+```hcl
+system "network" {
+  connection "request" {
+    from        = "client/http"
+    to          = "server/http"
+    realized_by = ["cable-1", "cable-2"]
+  }
+
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/in"
+  }
+
+  connection "cable-2" {
+    from = "router/out"
+    to   = "server/eth"
   }
 }
 ```
@@ -819,18 +848,30 @@ appear in `realized_by` (see `E019`); they do not participate in W019/W020/W021.
 
 ### Realization Validation
 
-Checked for every connection `A` and each connection `B` in its resolved
-`realized_by` list (`B` realizes `A`). These checks do not apply to connections
-without `realized_by`.
+Checked for every connection `A` with a resolved `realized_by` list, and each
+connection `B` in it (`B` realizes `A`). Connections without `realized_by` are
+skipped. If a `B` has a list of its own, that list is checked separately.
 
-- **Hierarchy (`W020`, architectural):** the `from` endpoint of `B` must be the
-  `from` component of `A` or one of its component descendants, and likewise for
-  `to`. Containment is checked through component parent links, not `level`, and
-  the direction is not swapped. One `W020` is reported per pair, naming each
-  endpoint that falls outside.
+- **Linking both ends (`W020`, architectural):** every `B` must be on a **route**
+  from the `from` component of `A` to its `to` component. A route is a sequence of
+  listed connections in which each starts at the place where the previous one
+  ended. It can follow a connection in either direction and uses it at most once,
+  but it may come back to a component. There can be several routes, such as two
+  parallel links. The compiler reports one `W020` per `A` and names the
+  connections that are on no route.
+
+  Two endpoints are at the same **place** when they are on the same component. An
+  endpoint on a component also stands for everything inside it: if `A` or any
+  listed connection has an endpoint on `server`, then `server` and all its
+  descendants are one place. Otherwise `server/app` and `server/database` are two
+  places, and a route needs a connection between them. Containment is checked
+  through component parent links, not `level`.
 - **Protocol compatibility (`W021`, architectural):** if `A` has protocol `P` and
-  `B` has protocol `Q` (see `Model::connection_protocol`), then `Q.encapsulates`
-  must contain `P`. The check is skipped when either protocol is undefined.
+  `B` has protocol `Q` (see `Model::connection_protocol`), then `Q` must be `P`
+  itself, or `Q.encapsulates` must contain `P`. The check is skipped when either
+  protocol is undefined. If `B` uses the same protocol as `A`, as on either side
+  of an HTTP proxy, it needs a `realized_by` of its own, because the protocol of
+  `A` is never a leaf (`E019`).
 
 Both warnings are reported at the architectural warning level and above.
 
@@ -855,7 +896,9 @@ A connection on a leaf protocol that also declares `realized_by` is `E019`, not
 `W019`.
 
 The completeness check is a warning like the realization checks: an incomplete
-chain does not stop compilation.
+chain does not stop compilation. The two do not affect each other: a list with a
+missing hop raises `W020`, but the connection is still complete when every
+connection in the list is.
 
 ### Projection Has No Validation Effect
 
