@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A canvas toolbar (DESIGN.md "Full-height cells"): flush cells split by
+  // A canvas toolbar (DESIGN.md "The Strip Rule"): flush cells split by
   // hairlines, each filling the strip's height. `floating` draws the 40px
   // overlay frame (surface, line border, overlay shadow) used over the
   // diagram canvas; place it with `class` (e.g. `absolute top-2 ...`). The

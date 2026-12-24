@@ -986,79 +986,72 @@
   ],
   "narrative": {
     "northStar": "The Engineering Instrument",
-    "overview": "Rhizome looks like a precision tool on an engineer's desk, not a marketing\nproduct. The chrome is greyscale and hairline-built. The user's model supplies\nthe colour, and colour otherwise only reports state. If a screen looks\ncolourful before a model is loaded, something is wrong. Information is dense\nbut calm: 14px body text, 28–36px controls, generous gutters between cards.\n\nInter is the default for titles, sentences, inputs, buttons and workspace\nchrome (pane headers, trees, canvas toolbars). JetBrains Mono marks tags,\nstatus blocks, table headers and model identifiers.\nButtons and status are deliberately brutalist blocks: the loudest things on a\nquiet page, so the action and the verdict are found at a glance. Diagrams are\ndrawn like parts in a CAD tool.\n\nLight and dark are equals: each is tuned separately and neither is derived from\nthe other. The app follows the browser unless the user pins a theme. A third,\nopt-in theme, **Netrunner**, puts the same components on black machine\nhousing with acid lime and electric ultramarine. It is never chosen\nautomatically.",
-    "keyCharacteristics": [
-      "Greyscale chrome (`bg`, `surface`, `sunken`, `line`, `ink`, `muted`), with colour reserved for the model and for state.",
-      "One `accent` signal per view.",
-      "Structure from 1px hairlines and the `surface`/`bg` step, never from shadows.",
-      "Square corners everywhere.",
-      "Inter for language and actions, JetBrains Mono for labels.",
-      "Solid status blocks with near-black text.",
-      "CAD-style diagrams: model colour is only ever a 1px line.",
-      "Quick, functional motion that stops entirely under reduced motion."
-    ],
+    "overview": "Rhizome looks like a precision tool on an engineer's desk, not a marketing\nproduct: greyscale, hairline-built, dense but calm. Buttons and status\nare brutalist blocks, so the action and the verdict are found at a glance.\nDiagrams look like CAD drawings.\n\nLight and dark are equals, each tuned separately, and the app follows the\nbrowser unless the user pins a theme. **Netrunner** is a third, opt-in theme.",
+    "keyCharacteristics": [],
     "rules": [
       {
         "name": "The Greyscale Chrome Rule",
-        "body": "The interface itself is greyscale. Colour on screen comes from the user's model or reports a state.",
+        "body": "The interface itself is greyscale: a screen that looks colourful before a model is loaded is wrong. Colour comes from the user's model, reports a state or marks the one signal, and these three never stand in for each other: a `red` component is not \"in error\". The one exception is the realization pulse on the canvas.",
         "section": "colors"
       },
       {
         "name": "The One Signal Rule",
-        "body": "`accent` marks one thing per view: the primary action, the focused control, the selected path, what is live. It is never decoration and never a heading colour.",
+        "body": "`accent` marks one thing per view: the primary action, the focused control, the selected path or what is live. It is never decoration, and never on headings or in the navbar.",
         "section": "colors"
       },
       {
-        "name": "The Separate Palettes Rule",
-        "body": "A component coloured `red` is not \"in error\". A failed check is an `error` status block, not a red component. Model colours and status colours never stand in for each other.",
+        "name": "The Status Rule",
+        "body": "A status is an icon plus a word, never colour alone. Only in a list row may the icon stand alone, when the row's details give the word. Solid fills carry near-black `on-status` text in every theme.",
         "section": "colors"
       },
       {
-        "name": "The Black-on-Status Rule",
-        "body": "Solid status fills always carry `on-status` near-black text, in every theme.",
+        "name": "The Token Rule",
+        "body": "Read every colour from its token (`var(--muted)`, `text-muted`, `bg-base-100`), never a hex. In every theme text holds 4.5:1 on its ground, and large text, focus rings and icons 3:1.",
         "section": "colors"
       },
       {
         "name": "The Two Voices Rule",
-        "body": "Use Inter for actions and mono for labels. Mono labels are nouns or states (\"Live\", \"System\", \"Not built\"), never sentences. Outside the Netrunner titles, nothing in the interface is set in capitals, and mono labels are not tracked.",
+        "body": "Inter is for language and actions: titles, sentences, inputs, buttons, pane headers. Mono is for labels: nouns or states (\"Live\", \"Not built\"), never sentences. Both are sentence case, and labels are untracked; only Netrunner titles are set in capitals. Counts, scores and timestamps use tabular figures.",
         "section": "typography"
       },
       {
         "name": "The Identifier Rule",
-        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case, in their original case wherever they appear.",
+        "body": "Identifiers from the model (`flight-controller`, `main.hcl:14`, protocol and tag names) are mono in their original case wherever they appear, inputs included.",
         "section": "typography"
       },
       {
-        "name": "The Sentence Case Rule",
-        "body": "Everything in Inter is sentence case (\"Create project\"). Counts, scores and timestamps use tabular figures.",
-        "section": "typography"
+        "name": "The Strip Rule",
+        "body": "The navbar, pane headers and the diagnostics strip are 36px tall with a hairline edge; canvas toolbars are 40px. In the navbar, toolbars and diagnostics strip, items are full-height cells that fill the strip with no inset or gap, and a cell's state floods all of it.",
+        "section": "layout"
       },
       {
         "name": "The Hairline Rule",
-        "body": "Regions are separated by 1px hairlines and the surface/ground step. A shadow on anything that does not float is a bug.",
+        "body": "Regions are separated by a 1px `line` and the step from `surface` to `bg`. A shadow on anything that does not float is a bug.",
         "section": "elevation"
       },
       {
         "name": "The Square Rule",
-        "body": "If it isn't a kbd key, inline code, or a dot, it has square corners.",
+        "body": "Every corner is square, except `kbd` keys and inline code (2px) and true dots such as the live indicator.",
         "section": "shapes"
+      },
+      {
+        "name": "The One Response Rule",
+        "body": "Every control answers in the same way: use a row of this table, never a new treatment.",
+        "section": "components"
       }
     ],
     "dos": [
-      "**Do** read every colour from its token (`var(--muted)`, `text-muted`, `bg-base-100`), so all three themes stay correct.",
-      "**Do** restyle shared controls once in `app.css` (the `rhizome` layer over daisyUI) rather than with utilities at each call site, and prefer daisyUI components over raw Tailwind.",
-      "**Do** keep text at 4.5:1 on its ground in every theme (3:1 at 24px and above, and for control borders, focus rings and icons). Tell states apart by lightness and by a word or icon, not by hue alone.",
-      "**Do** set model identifiers in mono in their original case.",
-      "**Do** give every icon-only control an `aria-label` and a `title`."
+      "**Do** restyle shared controls once in `app.css` (the `rhizome` layer over daisyUI), not with utilities at each call site, and prefer daisyUI components over raw Tailwind."
     ],
     "donts": [
-      "**Don't** use more than one `accent` thing per view, and never use accent on headings or as decoration.",
-      "**Don't** put shadows on anything that does not float, or round any corner other than a kbd key, inline code or a dot.",
-      "**Don't** fill or tint diagram parts, or colour their names: model colour is only ever the 1px outline and the icon.",
-      "**Don't** use a model colour to mean an error or a status colour to mean a model property.",
-      "**Don't** put white text on a status block, or set sentences in mono.",
-      "**Don't** use daisyUI's `secondary` or `accent` colour slots: they map to `ink` on purpose, so they add no colour.",
-      "**Don't** use exclamation marks or emoji in UI copy, or gradients, glows, bounce or parallax in the UI."
+      "**Don't** fill or tint diagram parts, or colour their names: a model colour is only ever the 1px outline and the icon.",
+      "**Don't** use daisyUI's `secondary` or `accent` colour slots. They map to `ink` in light and dark.",
+      "**Don't** use exclamation marks or emoji in UI copy, or gradients and glows in the UI."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "4249005d44cf04beb39c957614dedf9eaf686bad202dfd64630594687f3d552d"
   }
 }
