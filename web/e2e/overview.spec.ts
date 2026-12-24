@@ -152,3 +152,41 @@ test("overview gallery invites a first view in a new project", async ({
     }),
   ).toBeVisible();
 });
+
+test("the open mobile sidebar covers the page below it", async ({ page }) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E mobile sidebar layering",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const [path, control] of [
+    ["overview", page.getByRole("toolbar", { name: "Gallery controls" })],
+    ["modeling", page.getByTestId("diagnostics-status-bar")],
+  ] as const) {
+    await page.goto(`/projects/${id}/${path}`);
+    await expect(control).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    const sidebar = page.getByRole("navigation", { name: "Application" });
+    await expect(sidebar).toBeVisible();
+
+    // Every point of the sidebar shows the sidebar. The page below is inert,
+    // which hides it from hit testing but not from view, so lift that first.
+    const covering = await sidebar.evaluate((nav) => {
+      const content = document.querySelector(".drawer-content");
+      content?.removeAttribute("inert");
+      const { left, top, right, bottom } = nav.getBoundingClientRect();
+      const found = new Set<string>();
+      for (let y = top + 4; y < bottom; y += 8) {
+        for (let x = left + 4; x < right; x += 8) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && !nav.contains(hit)) found.add(hit.outerHTML.slice(0, 120));
+        }
+      }
+      content?.setAttribute("inert", "");
+      return [...found];
+    });
+    expect(covering, `drawn over the sidebar on ${path}`).toEqual([]);
+  }
+});

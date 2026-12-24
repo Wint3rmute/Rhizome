@@ -60,8 +60,10 @@
         hidden
         checked={!desktop.current && sidebarOpen}
       />
+      <!-- z-25 on mobile: over everything a page layers in itself (up to z-20),
+           under the navbar (z-30) and its menus, and full-screen overlays. -->
       <div
-        class="drawer-side h-full max-lg:absolute transition-none *:transition-none"
+        class="drawer-side h-full max-lg:absolute max-lg:z-25 transition-none *:transition-none"
         inert={!sidebarOpen}
       >
         {#if !desktop.current}
