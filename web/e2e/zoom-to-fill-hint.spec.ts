@@ -29,7 +29,8 @@ test("zoom to fill flashes a hint via toolbar click and via F", async ({
 
 // Zoom to fill glides the camera with the view-transition system instead of
 // snapping: halfway through the transition the viewBox is between the start
-// and the fitted frame.
+// and the fitted frame, and the annotations, which stay where they are, are
+// as solid as before.
 test("zoom to fill animates the camera instead of snapping", async ({
   page,
 }) => {
@@ -43,12 +44,14 @@ test("zoom to fill animates the camera instead of snapping", async ({
   // A fake clock, so the test decides when animation frames run. Sampling
   // them as they happen raced the key press on a busy machine.
   await page.clock.install();
-  await page.goto(`/projects/${id}/modeling`);
+  await page.goto(`/projects/${id}/modeling/quadcopter.hcl`);
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toBeVisible();
   await page.waitForTimeout(1500);
 
   const viewBox = async () => (await canvas.getAttribute("viewBox")) ?? "";
+  const annotation = canvas.getByText("GPS feed is noisy");
+  await expect(annotation).toHaveCount(1);
   const opened = await viewBox();
   const box = await canvas.boundingBox();
   if (!box) throw new Error("canvas has no box");
@@ -68,6 +71,16 @@ test("zoom to fill animates the camera instead of snapping", async ({
   // Half of the default 800ms transition, then well past its end.
   await page.clock.runFor(400);
   const midway = await viewBox();
+  await expect(annotation).toHaveCount(1);
+  expect(
+    await annotation.evaluate((text) => {
+      let opacity = 1;
+      for (let el: Element | null = text; el; el = el.parentElement) {
+        opacity *= Number(getComputedStyle(el).opacity);
+      }
+      return opacity;
+    }),
+  ).toBe(1);
   await page.clock.runFor(800);
   const fitted = await viewBox();
 
