@@ -14,6 +14,8 @@
 
 ### Fix
 
+- **web**: keep monospace text for identifiers and code only
+- **web**: use one look for faded text, selected items, hover and statuses
 - **web**: flip the arrow of an open history entry when reduced motion is on
 - **web**: keep unchanged annotations still when moving within one view
 - **web**: render Markdown in comments quoted in activity and notifications
