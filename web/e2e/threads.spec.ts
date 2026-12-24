@@ -559,10 +559,15 @@ test("comments on what is under the pointer with C", async ({
   await expect(editor).toBeFocused();
   await expect(pin).toHaveCount(1);
 
-  // One can also be thrown away.
-  await page.keyboard.press("Escape");
+  // One can also be thrown away. C right after the popup closes, before the
+  // browser reports the closing, still starts in the new thread's box.
   await page.mouse.move(box.x + 8, box.y + 8);
-  await page.keyboard.press("c");
+  await form.evaluate((popup) => {
+    popup.hidePopover();
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "c", bubbles: true }),
+    );
+  });
   await expect(pin).toHaveCount(2);
   await expect(editor).toBeFocused();
   await page.keyboard.type("Never mind");

@@ -91,6 +91,10 @@
     }
   });
   let expanded = $state(false);
+  // Counts the times the popup opened. Closing and reopening at once (Escape,
+  // then C) gives one `toggle` event, so `expanded` never turns false: this
+  // is what gives the new thread a fresh box, which takes the focus.
+  let openings = $state(0);
   // Resting the pointer on a pin (HOVER_REST_MS) opens its discussion;
   // leaving the pin and the discussion closes it again, unless a click (or
   // keyboard) opened or kept it open.
@@ -436,6 +440,9 @@
         popover="auto"
         data-testid="thread-preview"
         aria-label={newThread ? "New comment" : "Thread discussion"}
+        onbeforetoggle={(event) => {
+          if (event.newState === "open") openings += 1;
+        }}
         ontoggle={() => {
           expanded = panel.matches(":popover-open");
           if (!expanded) {
@@ -456,97 +463,99 @@
         {@attach isolate}
       >
         {#if expanded}
-          <header class="popup-header">
-            <Icon icon={builtin("messages-square")} class="size-4" />
-            <span class="min-w-0 flex-1 truncate">
-              {thread.anchor.kind === "node"
-                ? thread.anchor.node
-                : thread.anchor.kind === "connection"
-                  ? thread.anchor.connection
-                  : thread.view}
-            </span>
-            {#if thread.outdated}<span class="font-sans">Outdated</span>{/if}
-            {#if resolved}<span class="font-sans">Resolved</span>{/if}
-            <button
-              class="btn btn-ghost btn-square btn-xs"
-              aria-label="Close discussion"
-              title="Close discussion"
-              popovertarget={id}
-              popovertargetaction="hide"
-            >
-              <Icon icon={builtin("x")} class="size-4" />
-            </button>
-          </header>
-          <div bind:this={comments} class="overflow-auto overscroll-contain">
-            {#each thread.comments as comment (comment.id)}
-              <article class="px-3 py-2.5">
-                <div class="mb-1 flex justify-between gap-2 text-sm">
-                  <strong class="truncate font-semibold">
-                    {comment.author?.displayName ?? "Someone"}
-                  </strong>
-                  <time class="shrink-0 text-xs tabular-nums text-muted">
-                    {when(comment.createdAt)}
-                  </time>
-                </div>
-                {#if comment.body === null}<em>
-                    Deleted comment
-                  </em>{:else}<CommentBody body={comment.body} />{/if}
-              </article>
-            {/each}
-          </div>
-          {#if failure}
-            <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
-          {/if}
-          {#if canComment}
-            <!-- A long reply scrolls in its box: the popup only has the room
-                 beside the pin. -->
-            <div
-              class={[
-                "flex-none px-3 pb-2.5 [&_.textarea]:max-h-32",
-                newThread && "pt-2.5",
-              ]}
-            >
-              <CommentComposer
-                {draft}
-                autofocus={newThread !== null}
-                submitLabel={newThread ? "Comment" : "Reply"}
-                placeholder={newThread
-                  ? "Comment… @mention"
-                  : "Reply… @mention"}
-                onSubmit={newThread?.start ?? reply}
-                onDiscard={newThread?.discard}
-              />
+          {#key openings}
+            <header class="popup-header">
+              <Icon icon={builtin("messages-square")} class="size-4" />
+              <span class="min-w-0 flex-1 truncate">
+                {thread.anchor.kind === "node"
+                  ? thread.anchor.node
+                  : thread.anchor.kind === "connection"
+                    ? thread.anchor.connection
+                    : thread.view}
+              </span>
+              {#if thread.outdated}<span class="font-sans">Outdated</span>{/if}
+              {#if resolved}<span class="font-sans">Resolved</span>{/if}
+              <button
+                class="btn btn-ghost btn-square btn-xs"
+                aria-label="Close discussion"
+                title="Close discussion"
+                popovertarget={id}
+                popovertargetaction="hide"
+              >
+                <Icon icon={builtin("x")} class="size-4" />
+              </button>
+            </header>
+            <div bind:this={comments} class="overflow-auto overscroll-contain">
+              {#each thread.comments as comment (comment.id)}
+                <article class="px-3 py-2.5">
+                  <div class="mb-1 flex justify-between gap-2 text-sm">
+                    <strong class="truncate font-semibold">
+                      {comment.author?.displayName ?? "Someone"}
+                    </strong>
+                    <time class="shrink-0 text-xs tabular-nums text-muted">
+                      {when(comment.createdAt)}
+                    </time>
+                  </div>
+                  {#if comment.body === null}<em>
+                      Deleted comment
+                    </em>{:else}<CommentBody body={comment.body} />{/if}
+                </article>
+              {/each}
             </div>
-          {/if}
-          {#if !newThread}<footer
-              class="flex flex-none justify-end gap-1 px-2 py-1"
-            >
-              {#if canComment}
+            {#if failure}
+              <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
+            {/if}
+            {#if canComment}
+              <!-- A long reply scrolls in its box: the popup only has the room
+                 beside the pin. -->
+              <div
+                class={[
+                  "flex-none px-3 pb-2.5 [&_.textarea]:max-h-32",
+                  newThread && "pt-2.5",
+                ]}
+              >
+                <CommentComposer
+                  {draft}
+                  autofocus={newThread !== null}
+                  submitLabel={newThread ? "Comment" : "Reply"}
+                  placeholder={newThread
+                    ? "Comment… @mention"
+                    : "Reply… @mention"}
+                  onSubmit={newThread?.start ?? reply}
+                  onDiscard={newThread?.discard}
+                />
+              </div>
+            {/if}
+            {#if !newThread}<footer
+                class="flex flex-none justify-end gap-1 px-2 py-1"
+              >
+                {#if canComment}
+                  <button
+                    class="btn btn-ghost btn-xs"
+                    disabled={busy}
+                    onclick={toggleResolved}
+                  >
+                    <Icon
+                      icon={builtin(resolved ? "rotate-ccw" : "check")}
+                      class="size-3"
+                    />
+                    {resolved ? "Reopen" : "Resolve"}
+                  </button>
+                {/if}
                 <button
                   class="btn btn-ghost btn-xs"
-                  disabled={busy}
-                  onclick={toggleResolved}
+                  onclick={() => {
+                    panel.hidePopover();
+                    onManage?.(thread.id);
+                  }}
                 >
-                  <Icon
-                    icon={builtin(resolved ? "rotate-ccw" : "check")}
+                  Open in sidebar <Icon
+                    icon={builtin("arrow-right")}
                     class="size-3"
                   />
-                  {resolved ? "Reopen" : "Resolve"}
                 </button>
-              {/if}
-              <button
-                class="btn btn-ghost btn-xs"
-                onclick={() => {
-                  panel.hidePopover();
-                  onManage?.(thread.id);
-                }}
-              >
-                Open in sidebar <Icon
-                  icon={builtin("arrow-right")}
-                  class="size-3"
-                />
-              </button>
-            </footer>{/if}
+              </footer>{/if}
+          {/key}
         {/if}
       </section>
     </foreignObject>
