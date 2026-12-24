@@ -37,7 +37,7 @@
       name={accordion}
     >
       <summary
-        class="collapse-title flex min-h-0 items-start gap-3 py-3 ps-4 font-normal after:text-muted focus-visible:outline-2 focus-visible:-outline-offset-2"
+        class="collapse-title flex min-h-0 items-start gap-3 py-3 ps-4 font-normal after:text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent)"
       >
         {@render head()}
       </summary>
@@ -51,3 +51,11 @@
     </div>
   {/if}
 </li>
+
+<style>
+  /* daisyUI flips the arrow of an open item only when motion is welcome. With
+     reduced motion it has to flip too, just without the turn. */
+  details[open] > summary::after {
+    transform: translateY(-50%) rotate(225deg);
+  }
+</style>
