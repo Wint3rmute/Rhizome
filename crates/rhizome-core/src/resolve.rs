@@ -1256,11 +1256,10 @@ fn resolve_endpoint(
 }
 
 /// Resolve protocol `encapsulates` labels to [`ProtocolId`]s (`W022` for labels
-/// naming no top-level protocol), then reject cycles (`E020`).
+/// naming no top-level protocol). Protocols may carry each other, or
+/// themselves: a VPN runs over IP and carries IP.
 fn resolve_protocol_encapsulates(r: &mut Resolver) {
-    let labels: Vec<String> = r.model.protocols.iter().map(|p| p.label.clone()).collect();
-
-    let mut graph: Vec<Vec<ProtocolId>> = Vec::with_capacity(labels.len());
+    let mut resolved: Vec<Vec<ProtocolId>> = Vec::with_capacity(r.model.protocols.len());
     let mut warnings: Vec<Diagnostic> = Vec::new();
     for proto in &r.model.protocols {
         let mut ids: Vec<ProtocolId> = Vec::new();
@@ -1280,104 +1279,12 @@ fn resolve_protocol_encapsulates(r: &mut Resolver) {
                 ),
             }
         }
-        graph.push(ids);
+        resolved.push(ids);
     }
     r.diagnostics.extend(warnings);
 
-    // Visit roots in label order so that the reported cycles are deterministic.
-    let mut roots: Vec<usize> = (0..labels.len()).collect();
-    roots.sort_by_key(|i| labels.get(*i).cloned());
-
-    let mut state = vec![VisitState::Unvisited; labels.len()];
-    let mut path: Vec<usize> = Vec::new();
-    let mut chains: Vec<(usize, String)> = Vec::new();
-    for root in roots {
-        if state.get(root) == Some(&VisitState::Unvisited) {
-            visit_protocol_encapsulates(
-                root,
-                &mut graph,
-                &labels,
-                &mut state,
-                &mut path,
-                &mut chains,
-            );
-        }
-    }
-    for (node, chain) in chains {
-        let at = r.model.protocols.get(node).and_then(|p| p.location.clone());
-        r.push_error(
-            DiagnosticCode::E020,
-            at.as_ref(),
-            format!("circular protocol encapsulation: {chain}"),
-        );
-    }
-
-    for (proto, ids) in r.model.protocols.iter_mut().zip(graph) {
+    for (proto, ids) in r.model.protocols.iter_mut().zip(resolved) {
         proto.encapsulates_ids = ids;
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum VisitState {
-    Unvisited,
-    OnPath,
-    Done,
-}
-
-/// DFS step of the `encapsulates` cycle check. Each back edge closes one cycle,
-/// which is recorded in `chains` (with the protocol whose edge closes it) and
-/// removed from `graph`, so the remaining graph is acyclic.
-fn visit_protocol_encapsulates(
-    node: usize,
-    graph: &mut [Vec<ProtocolId>],
-    labels: &[String],
-    state: &mut [VisitState],
-    path: &mut Vec<usize>,
-    chains: &mut Vec<(usize, String)>,
-) {
-    if let Some(slot) = state.get_mut(node) {
-        *slot = VisitState::OnPath;
-    }
-    path.push(node);
-
-    let successors = graph.get(node).cloned().unwrap_or_default();
-    let mut kept: Vec<ProtocolId> = Vec::with_capacity(successors.len());
-    for succ in successors {
-        let next = succ.0;
-        match state.get(next).copied().unwrap_or(VisitState::Done) {
-            VisitState::OnPath => {
-                let start = path.iter().position(|&p| p == next).unwrap_or(0);
-                let mut chain: Vec<String> = path
-                    .get(start..)
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|&p| labels.get(p).cloned())
-                    .collect();
-                if let Some(first) = chain.first().cloned() {
-                    chain.push(first);
-                }
-                let shown = chain
-                    .iter()
-                    .map(|l| format!("`{l}`"))
-                    .collect::<Vec<_>>()
-                    .join(" -> ");
-                chains.push((node, shown));
-                // The back edge is dropped, so this cycle cannot recur.
-            }
-            VisitState::Unvisited => {
-                kept.push(succ);
-                visit_protocol_encapsulates(next, graph, labels, state, path, chains);
-            }
-            VisitState::Done => kept.push(succ),
-        }
-    }
-    if let Some(slot) = graph.get_mut(node) {
-        *slot = kept;
-    }
-
-    path.pop();
-    if let Some(slot) = state.get_mut(node) {
-        *slot = VisitState::Done;
     }
 }
 
@@ -2363,6 +2270,13 @@ fn resolve_realized_by(r: &mut Resolver) {
         }
     }
     r.diagnostics.extend(e019);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VisitState {
+    Unvisited,
+    OnPath,
+    Done,
 }
 
 /// DFS step of the `realized_by` cycle check. Each back edge closes one cycle,
@@ -3793,52 +3707,26 @@ protocol "http" {
     }
 
     #[test]
-    fn e020_protocol_listing_itself_is_a_cycle() {
+    fn encapsulates_loops_are_clean_and_resolved() {
+        // `ip` and `vpn` carry each other, and `vpn` carries itself.
         let src = r#"
-protocol "http" {
-  encapsulates = ["http"]
+protocol "ip" {
+  encapsulates = ["vpn"]
+}
+protocol "vpn" {
+  encapsulates = ["ip", "vpn"]
 }
 "#;
-        let diags = resolve_src(src).expect_err("self-reference must be an error");
-        assert_eq!(codes(&diags), vec!["E020"]);
-        assert!(diags[0].message.contains("http"), "{}", diags[0].message);
-    }
-
-    #[test]
-    fn e020_two_protocol_cycle_reported_once() {
-        let src = r#"
-protocol "http" {
-  encapsulates = ["tls"]
-}
-protocol "tls" {
-  encapsulates = ["http"]
-}
-"#;
-        let diags = resolve_src(src).expect_err("2-cycle must be an error");
-        assert_eq!(codes(&diags), vec!["E020"]);
-        let msg = &diags[0].message;
-        assert!(msg.contains("http") && msg.contains("tls"), "{msg}");
-    }
-
-    #[test]
-    fn e020_longer_cycle_reported_once() {
-        let src = r#"
-protocol "a" {
-  encapsulates = ["b"]
-}
-protocol "b" {
-  encapsulates = ["c"]
-}
-protocol "c" {
-  encapsulates = ["a"]
-}
-"#;
-        let diags = resolve_src(src).expect_err("3-cycle must be an error");
-        assert_eq!(codes(&diags), vec!["E020"]);
-        let msg = &diags[0].message;
-        assert!(
-            msg.contains('a') && msg.contains('b') && msg.contains('c'),
-            "{msg}"
+        let (model, warnings) = resolve_src(src).expect("a loop between protocols is allowed");
+        assert!(codes(&warnings).is_empty(), "{warnings:?}");
+        let ids: Vec<Vec<ProtocolId>> = model
+            .protocols
+            .iter()
+            .map(|p| p.encapsulates_ids.clone())
+            .collect();
+        assert_eq!(
+            ids,
+            vec![vec![ProtocolId(1)], vec![ProtocolId(0), ProtocolId(1)]]
         );
     }
 

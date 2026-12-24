@@ -39,7 +39,19 @@ protocol "https" {
 
 Here HTTPS can carry JWT tokens. The direction is payload nesting, so the list
 says what a protocol *can carry*. Labels that do not name a top-level protocol
-produce `W022`, and a cycle in `encapsulates` is an error (`E020`).
+produce `W022`.
+
+Two protocols can carry each other. A VPN runs over IP and carries IP:
+
+```hcl
+protocol "ip" {
+  encapsulates = ["vpn"]
+}
+
+protocol "vpn" {
+  encapsulates = ["ip"]
+}
+```
 
 ## Realization
 

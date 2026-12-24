@@ -130,30 +130,21 @@ test("the protocol overview edits full name, leaf and encapsulates in the file",
     .not.toMatch(/encapsulates\s*=/);
 });
 
-test("an encapsulates cycle is refused with a toast and writes nothing", async ({
+test("a refused protocol edit shows a toast and writes nothing", async ({
   page,
 }) => {
-  const id = await seededProject(page, "E2E protocols cycle");
-  // power -> bus first, so the reverse edge closes a cycle.
+  const id = await seededProject(page, "E2E protocols refusal");
   await openProtocol(page, id, "power");
-  const powerPane = page.getByTestId("protocol-detail-pane");
-  await powerPane.getByLabel("Add a protocol").fill("bus");
-  await powerPane.getByTestId("protocol-encapsulates-option").click();
-  await expect
-    .poll(() => modelFile(page), { timeout: 10_000 })
-    .toMatch(/encapsulates\s*=\s*\["bus"\]/);
-
   const before = await modelFile(page);
-  await openProtocol(page, id, "bus");
-  const busPane = page.getByTestId("protocol-detail-pane");
-  await busPane.getByLabel("Add a protocol").fill("power");
-  await busPane.getByTestId("protocol-encapsulates-option").click();
+  const roles = page.getByTestId("protocol-detail-pane").getByLabel("Roles");
+
+  // The battery's port has the role "provider", which this list leaves out.
+  await roles.fill("consumer");
+  await roles.press("Tab");
 
   await expect(page.getByText(/Change refused/)).toBeVisible();
-  // The list stays at the model's value (empty) and nothing is written.
-  await expect(
-    busPane.getByTestId("protocol-encapsulates-empty"),
-  ).toBeVisible();
+  // The field goes back to the model's value (empty) and nothing is written.
+  await expect(roles).toHaveValue("");
   expect(await modelFile(page)).toBe(before);
 });
 

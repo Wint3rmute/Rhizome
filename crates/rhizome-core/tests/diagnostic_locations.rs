@@ -367,17 +367,6 @@ system "s" {
 }
 
 #[test]
-fn e020_encapsulation_cycle_points_at_the_protocol_closing_it() {
-    let src = r#"protocol "p" {
-  encapsulates = ["q"]
-}
-protocol "q" {
-  encapsulates = ["p"]
-}"#;
-    assert_eq!(line_of(src, "E020", "circular"), Some(4));
-}
-
-#[test]
 fn e022_proxy_port_without_external_points_at_the_port() {
     let src = r#"component "chip" {
   leaf = true

@@ -433,8 +433,8 @@ pub struct Protocol {
     #[serde(default)]
     pub encapsulates: Vec<String>,
     /// Resolved [`ProtocolId`]s of [`Protocol::encapsulates`]. Labels that name
-    /// no top-level protocol (`W022`) and edges on an `encapsulates` cycle
-    /// (`E020`) are dropped.
+    /// no top-level protocol (`W022`) are dropped. Protocols may carry each
+    /// other or themselves, so following these ids can loop.
     #[serde(default)]
     pub encapsulates_ids: Vec<ProtocolId>,
     /// Where the entity's block was declared, for diagnostics. Never
