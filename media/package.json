@@ -7,16 +7,16 @@
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.549",
-    "@remotion/media": "4.0.548",
-    "opentype.js": "^2.0.0",
+    "@remotion/cli": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "opentype.js": "2.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.548"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "@remotion/eslint-config-flat": "4.0.548",
+    "@remotion/eslint-config-flat": "4.0.551",
     "@types/node": "^24.19.4",
     "@types/react": "19.3.0",
     "@types/web": "0.0.166",

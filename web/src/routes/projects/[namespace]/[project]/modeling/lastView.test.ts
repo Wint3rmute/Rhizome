@@ -145,8 +145,6 @@ describe("resolveViewToOpen", () => {
       expected: null,
     },
   ])("$name", ({ input, expected }) => {
-    expect(
-      resolveViewToOpen(input as Parameters<typeof resolveViewToOpen>[0]),
-    ).toBe(expected);
+    expect(resolveViewToOpen(input)).toBe(expected);
   });
 });

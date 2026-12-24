@@ -233,7 +233,7 @@ describe("Flow files", () => {
   const FLOWS = { files: "flows", inventory: false } as const;
 
   it("lists only flows/<label>.hcl on Flows, and plays the chosen one", () => {
-    expect(fileItems(files as never, FLOWS).map((item) => item.label)).toEqual([
+    expect(fileItems(files, FLOWS).map((item) => item.label)).toEqual([
       "flows/drone.hcl",
     ]);
     expect(fileTargetFor("flows/drone.hcl")).toEqual({
