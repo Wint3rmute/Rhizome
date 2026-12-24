@@ -17,7 +17,6 @@
   import {
     ROLES,
     SharingClient,
-    VISIBILITIES,
     type Group,
     type Handle,
     type ProjectMember,
@@ -30,6 +29,7 @@
     type Visibility,
   } from "../../vfs/types";
   import StatusBadge from "../StatusBadge.svelte";
+  import VisibilityPicker from "../VisibilityPicker.svelte";
 
   // `/projects/<namespace>/<slug>/settings` (database mode): who may see the
   // project, the people and groups it grants a role to, and moving it to
@@ -232,27 +232,11 @@
 
     <section class="space-y-3">
       <h2 class="text-lg font-semibold">Visibility</h2>
-      <div class="space-y-2" role="radiogroup" aria-label="Visibility">
-        {#each VISIBILITIES as option (option.visibility)}
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              class="radio radio-sm mt-0.5"
-              name="visibility"
-              value={option.visibility}
-              checked={current.visibility === option.visibility}
-              disabled={!manages || busy}
-              onchange={() => void setVisibility(option.visibility)}
-            />
-            <span>
-              <span class="font-semibold">{option.label}</span>
-              <span class="block text-sm text-muted">
-                {option.description}
-              </span>
-            </span>
-          </label>
-        {/each}
-      </div>
+      <VisibilityPicker
+        value={current.visibility}
+        disabled={!manages || busy}
+        onchange={(visibility) => void setVisibility(visibility)}
+      />
     </section>
 
     {#if manages}

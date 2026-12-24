@@ -152,12 +152,36 @@ test("a new project shows the personal namespace even without groups", async ({
   await signIn(page, rhizome, "ada", "Ada Lovelace");
   await page.getByRole("button", { name: "New project" }).first().click();
   const dialog = page.getByTestId("app-dialog");
-  const picker = dialog.getByLabel("Namespace");
+  const picker = dialog.getByRole("combobox", { name: "Namespace" });
   await expect(picker).toBeVisible();
   await expect(picker.locator("option")).toHaveText(["@ada (your namespace)"]);
   await expect(picker).toHaveValue("ada");
+  await expect(dialog.getByRole("radio", { name: /Internal/ })).toBeChecked();
   await answerAppDialog(page, "Probe");
   await expect(page).toHaveURL(/\/projects\/ada\/probe\/overview$/);
+  await page.goto("/projects/ada/probe/settings");
+  await expect(page.getByRole("radio", { name: /Internal/ })).toBeChecked();
+});
+
+test("a new project starts with the visibility picked for it", async ({
+  page,
+  browser,
+  baseURL,
+  rhizome,
+}) => {
+  await signIn(page, rhizome, "ada", "Ada Lovelace");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  const dialog = page.getByTestId("app-dialog");
+  await dialog.getByRole("radio", { name: /Private/ }).check();
+  await answerAppDialog(page, "Secret");
+  await expect(page).toHaveURL(/\/projects\/ada\/secret\/overview$/);
+  await page.goto("/projects/ada/secret/settings");
+  await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
+
+  const grace = await otherPerson(browser, baseURL ?? "");
+  await signIn(grace, rhizome, "grace", "Grace Hopper");
+  await grace.goto("/projects/ada/secret/overview");
+  await expect(grace.getByText("Project not found")).toBeVisible();
 });
 
 test("a new project can start in a group its owner belongs to", async ({

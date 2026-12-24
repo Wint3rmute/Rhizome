@@ -37,7 +37,7 @@
 // server's session cookie rides along on its own.
 import * as ops from "./operations";
 import { emptyVfsData, type VfsData } from "./operations";
-import type { EditStart, ProjectStore } from "./store";
+import type { CreateProjectOptions, EditStart, ProjectStore } from "./store";
 import {
   type FsDirectory,
   type FsFile,
@@ -1317,6 +1317,9 @@ export class ServerProjectStore implements ProjectStore {
     // What the save did, for the server's audit trail: only described,
     // never applied.
     const hints = takeSaveHints();
+    // Goes with the save that creates the project, so that it is never seen
+    // by more people than its creator picked.
+    const visibility = this.unsaved.get(projectId)?.visibility;
     const send = (method: "PUT" | "PATCH", payload: object) => {
       const body = JSON.stringify({
         ...payload,
@@ -1324,6 +1327,8 @@ export class ServerProjectStore implements ProjectStore {
         ...(leaving && { in_flight: true }),
         ...(from.version === null &&
           from.creation !== null && { creation: from.creation }),
+        ...(from.version === null &&
+          visibility !== undefined && { visibility }),
         ...(hints !== undefined && { hints }),
       });
       return this.fetchImpl(`${this.projectUrl(projectId)}/files`, {
@@ -1583,7 +1588,10 @@ export class ServerProjectStore implements ProjectStore {
   // Creating and deleting a project announce themselves on the console, as
   // in VfsProjectStore: those are the moments where the user's data changes
   // shape.
-  async createProject(name: string, namespace?: string): Promise<Project> {
+  async createProject(
+    name: string,
+    { namespace, visibility = "public" }: CreateProjectOptions = {},
+  ): Promise<Project> {
     const project = await this.enqueue(async () => {
       const slug = projectSlug(name); // throws InvalidProjectNameError
       const id = `${namespace ?? (await this.namespace())}/${slug}`;
@@ -1595,9 +1603,7 @@ export class ServerProjectStore implements ProjectStore {
         createdAt: now,
         updatedAt: now,
         // Match the database defaults until the next project listing.
-        ...(this.ownsCreated
-          ? ({ role: "owner", visibility: "public" } as const)
-          : {}),
+        ...(this.ownsCreated ? { role: "owner" as const, visibility } : {}),
       };
       this.unsaved.set(id, created);
       this.local.set(id, created);

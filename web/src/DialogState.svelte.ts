@@ -4,6 +4,8 @@
 // dialogs they follow the design system, do not block the page, and can be
 // driven by tests like any other dialog.
 
+import type { Visibility } from "./vfs/types";
+
 /** A list shown under a confirm's message, e.g. what a delete leaves
  * behind. */
 export interface ConfirmDetails {
@@ -35,10 +37,12 @@ export interface PromptChoice {
   label: string;
 }
 
-/** The answer to a prompt that also asks to pick one of its choices. */
+/** The answer to a prompt that also asks to pick one of its choices, and
+ * who may see what it makes when it offers that. */
 export interface PromptChoiceAnswer {
   text: string;
   choice: string;
+  visibility?: Visibility | undefined;
 }
 
 export interface ChoicePromptRequest {
@@ -49,6 +53,7 @@ export interface ChoicePromptRequest {
   choiceLabel: string;
   choices: PromptChoice[];
   initialChoice: string;
+  initialVisibility?: Visibility | undefined;
   confirmLabel: string;
   resolve: (value: PromptChoiceAnswer | null) => void;
 }
@@ -99,7 +104,8 @@ export class DialogState {
 
   /**
    * Ask for one line of text and one of `choices` (e.g. a project name and
-   * its namespace). Resolves both, or `null` on cancel.
+   * its namespace), and with `initialVisibility` for a visibility, which
+   * starts at that. Resolves them all, or `null` on cancel.
    */
   promptChoice(options: {
     title: string;
@@ -108,6 +114,7 @@ export class DialogState {
     choiceLabel: string;
     choices: PromptChoice[];
     initialChoice?: string;
+    initialVisibility?: Visibility;
     confirmLabel?: string;
   }): Promise<PromptChoiceAnswer | null> {
     this.#cancelCurrent();
@@ -120,6 +127,7 @@ export class DialogState {
         choiceLabel: options.choiceLabel,
         choices: options.choices,
         initialChoice: options.initialChoice ?? options.choices[0]?.value ?? "",
+        initialVisibility: options.initialVisibility,
         confirmLabel: options.confirmLabel ?? "OK",
         resolve,
       };

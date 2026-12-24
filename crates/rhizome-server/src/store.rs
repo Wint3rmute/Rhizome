@@ -218,7 +218,7 @@ async fn save_patch<S: Store + ?Sized>(
         String::new()
     };
     let version = store
-        .save_project(project, holder, Some(previous.clone()), files, hints)
+        .save_project(project, holder, Some(previous.clone()), files, hints, None)
         .await?;
     Ok(Patched {
         previous,
@@ -424,7 +424,9 @@ pub trait Store: Send + Sync + fmt::Debug {
     /// needed; returns the new version. `hints` say what the save did (the
     /// web app's undo label, logged actions and renames) for the audit
     /// trail, already checked by [`crate::events::save_hints`]; folder mode
-    /// keeps no trail and ignores them.
+    /// keeps no trail and ignores them. `visibility` is who may see the
+    /// project when this save creates it ([`Visibility::DEFAULT`] when
+    /// absent); any other save leaves it as it is, and folder mode has none.
     async fn save_project(
         &self,
         project: &ProjectAddress,
@@ -432,9 +434,10 @@ pub trait Store: Send + Sync + fmt::Debug {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
         hints: serde_json::Map<String, serde_json::Value>,
+        visibility: Option<Visibility>,
     ) -> Result<String, WriteProjectError>;
 
-    /// [`Store::save_project`] without hints.
+    /// [`Store::save_project`] without hints or a visibility.
     async fn write_project(
         &self,
         project: &ProjectAddress,
@@ -442,8 +445,15 @@ pub trait Store: Send + Sync + fmt::Debug {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
     ) -> Result<String, WriteProjectError> {
-        self.save_project(project, holder, base_version, files, serde_json::Map::new())
-            .await
+        self.save_project(
+            project,
+            holder,
+            base_version,
+            files,
+            serde_json::Map::new(),
+            None,
+        )
+        .await
     }
 
     /// Changes only the files in `changes` (a path to its new content, or
@@ -1110,6 +1120,7 @@ impl Store for FolderStore {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
         _hints: serde_json::Map<String, serde_json::Value>,
+        _visibility: Option<Visibility>,
     ) -> Result<String, WriteProjectError> {
         let Some(slug) = local_slug(project) else {
             return Err(WriteProjectError::Unknown(project.to_string()));

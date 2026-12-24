@@ -242,6 +242,15 @@ fn account_io(err: AccountError) -> std::io::Error {
     std::io::Error::other(err)
 }
 
+/// What a commit saves to.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    /// The project in this row, as its next revision.
+    Existing(&'a ProjectRow),
+    /// A new project, seen by whom this says.
+    New(Visibility),
+}
+
 /// Why `context` may not create a project at `project`, if they may not:
 /// new projects go in the creator's own namespace (the handle of their
 /// account) or in a group they own.
@@ -744,7 +753,7 @@ impl DatabaseStore {
     }
 
     /// Saves `tree` as `project`'s next revision, by `holder`, creating the
-    /// project when `existing` is `None`. `old` is the head the tree
+    /// project when `target` says it is new. `old` is the head the tree
     /// replaces, so unchanged files keep the revision they last changed in.
     /// The save's event carries `details` (what the save did, from the web
     /// app's hints or the MCP tool) and the files it changed. Restarts the
@@ -752,7 +761,7 @@ impl DatabaseStore {
     async fn commit(
         &self,
         project: &ProjectAddress,
-        existing: Option<&ProjectRow>,
+        target: Target<'_>,
         holder: &Holder,
         (old, tree): (&Head, &Tree),
         details: Map<String, Value>,
@@ -771,25 +780,31 @@ impl DatabaseStore {
         };
 
         let mut tx = self.pool.begin().await?;
-        let (project_id, created_at, number) = if let Some(row) = existing {
-            let number = row.head_revision.saturating_add(1);
-            (row.id, row.created_at.as_str(), number)
-        } else {
-            let id = sqlx::query_scalar!(
-                "INSERT INTO projects (namespace, slug, name, head_revision, created_at, updated_at)
-                 VALUES (?, ?, ?, 0, ?, ?) RETURNING id",
-                project.namespace,
-                project.slug,
-                project.slug,
-                now,
-                now,
-            )
-            .fetch_one(&mut *tx)
-            .await?;
-            // A project that comes to live here takes the address over from
-            // any project that used to.
-            Self::drop_redirect(&mut tx, project).await?;
-            (id, now.as_str(), 1)
+        let (project_id, created_at, number, kind) = match target {
+            Target::Existing(row) => {
+                let number = row.head_revision.saturating_add(1);
+                (row.id, row.created_at.as_str(), number, Kind::ProjectSaved)
+            }
+            Target::New(visibility) => {
+                let visibility = visibility.as_str();
+                let id = sqlx::query_scalar!(
+                    "INSERT INTO projects (namespace, slug, name, head_revision, created_at, updated_at,
+                                           visibility)
+                     VALUES (?, ?, ?, 0, ?, ?, ?) RETURNING id",
+                    project.namespace,
+                    project.slug,
+                    project.slug,
+                    now,
+                    now,
+                    visibility,
+                )
+                .fetch_one(&mut *tx)
+                .await?;
+                // A project that comes to live here takes the address over
+                // from any project that used to.
+                Self::drop_redirect(&mut tx, project).await?;
+                (id, now.as_str(), 1, Kind::ProjectCreated)
+            }
         };
         let actor = holder.actor.as_ref();
         let author_id = actor.map(|actor| actor.user_id);
@@ -832,11 +847,6 @@ impl DatabaseStore {
         )
         .execute(&mut *tx)
         .await?;
-        let kind = if existing.is_some() {
-            Kind::ProjectSaved
-        } else {
-            Kind::ProjectCreated
-        };
         let event = Event::new(kind)
             .project(project_id, project)
             .revision(number)
@@ -1058,6 +1068,7 @@ impl Store for DatabaseStore {
         base_version: Option<String>,
         files: Vec<ProjectFileJson>,
         hints: Map<String, Value>,
+        visibility: Option<Visibility>,
     ) -> Result<String, WriteProjectError> {
         let tree = plan_tree(&files)?;
         let _writing = self.writer.lock().await;
@@ -1115,8 +1126,12 @@ impl Store for DatabaseStore {
             let _ = self.locks.note_edit(&project.to_string(), holder);
             return Ok(current);
         }
+        let target = existing.as_ref().map_or_else(
+            || Target::New(visibility.unwrap_or(Visibility::DEFAULT)),
+            Target::Existing,
+        );
         let version = self
-            .commit(project, existing.as_ref(), holder, (&head, &tree), hints)
+            .commit(project, target, holder, (&head, &tree), hints)
             .await
             .map_err(io)?;
         Ok(version)
@@ -1930,7 +1945,13 @@ impl Store for DatabaseStore {
         );
         let details = tool_details("create_project");
         let version = self
-            .commit(project, None, holder, (&Head::new(), &tree), details)
+            .commit(
+                project,
+                Target::New(Visibility::DEFAULT),
+                holder,
+                (&Head::new(), &tree),
+                details,
+            )
             .await
             .map_err(io)?;
         Ok(version)
@@ -2041,7 +2062,7 @@ impl Store for DatabaseStore {
         put_file(&mut tree, &normalized, content.to_owned())?;
         self.commit(
             project,
-            Some(&row),
+            Target::Existing(&row),
             holder,
             (&head, &tree),
             tool_details("create_file"),
@@ -2085,7 +2106,7 @@ impl Store for DatabaseStore {
         tree.insert(normalized, Some(updated.clone()));
         self.commit(
             project,
-            Some(&row),
+            Target::Existing(&row),
             holder,
             (&head, &tree),
             tool_details("edit_file"),
@@ -2169,9 +2190,15 @@ impl Store for DatabaseStore {
                 serde_json::to_value(&result.renames).unwrap_or_default(),
             );
         }
-        self.commit(project, Some(&row), holder, (&head, &tree), details)
-            .await
-            .map_err(io)?;
+        self.commit(
+            project,
+            Target::Existing(&row),
+            holder,
+            (&head, &tree),
+            details,
+        )
+        .await
+        .map_err(io)?;
         Ok(result)
     }
 }
@@ -3634,6 +3661,7 @@ system "demo" {
                 None,
                 vec![file("main.hcl", "")],
                 hints,
+                None,
             )
             .await
             .unwrap();

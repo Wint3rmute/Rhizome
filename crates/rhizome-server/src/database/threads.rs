@@ -1767,6 +1767,7 @@ mod tests {
                     file("views/lan.hcl", "view \"lan\" {\n  system = \"lab\"\n}\n"),
                 ],
                 hints,
+                None,
             )
             .await
             .unwrap();

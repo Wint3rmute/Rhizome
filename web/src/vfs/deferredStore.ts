@@ -2,7 +2,7 @@
 // store depends on the instance (browser-only, or a server), which is known
 // only once `GET /api/instance` has answered; forwarding lets the store be
 // one constant that every module can import when it loads.
-import type { EditStart, ProjectStore } from "./store";
+import type { CreateProjectOptions, EditStart, ProjectStore } from "./store";
 import type { FileReplacement } from "./operations";
 import type { FsDirectory, FsFile, FsNode, Project } from "./types";
 
@@ -36,8 +36,11 @@ export class DeferredProjectStore implements ProjectStore {
     return (await this.store()).listProjects();
   }
 
-  async createProject(name: string, namespace?: string): Promise<Project> {
-    return (await this.store()).createProject(name, namespace);
+  async createProject(
+    name: string,
+    options?: CreateProjectOptions,
+  ): Promise<Project> {
+    return (await this.store()).createProject(name, options);
   }
 
   async renameProject(id: string, name: string): Promise<Project> {
