@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show the realizations of a connection as rows that open for details
 - **web**: pulse the connections that realize the selected one on the canvas
 - **web**: offer only valid connections when adding a realization, the ones on the route first
 - **core**: let a connection be realized by hops through routers, VPN servers or message brokers
@@ -12,6 +13,7 @@
 
 ### Fix
 
+- **web**: flip the arrow of an open history entry when reduced motion is on
 - **web**: keep unchanged annotations still when moving within one view
 - **web**: render Markdown in comments quoted in activity and notifications
 - **server**: delete a project's activity history when it is purged
