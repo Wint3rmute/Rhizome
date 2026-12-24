@@ -1,8 +1,8 @@
 <script lang="ts">
-  // One entry of an accordion list (Overview activity, History page, audit
-  // trail): an icon for what kind of thing it is and a summary. With `details`
-  // it is closed until asked for; entries of one list share an `accordion`
-  // name, so only one is open at a time.
+  // One entry of an accordion list (history lists, the realizations in the
+  // connection inspector): an icon for what kind of thing it is and a summary.
+  // With `details` it is closed until asked for; entries of one list share an
+  // `accordion` name, so only one is open at a time.
   import type { Snippet } from "svelte";
   import type { HTMLLiAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
@@ -10,6 +10,8 @@
 
   let {
     icon,
+    iconClass = "text-muted",
+    size = "md",
     accordion,
     testid,
     summary,
@@ -18,15 +20,35 @@
   }: {
     /** Lucide name. */
     icon: string;
+    /** Colour of the icon, when it reports a state. */
+    iconClass?: string;
+    /** `sm` fits a side panel. */
+    size?: "sm" | "md";
     accordion: string;
     testid: string;
     summary: Snippet;
     details?: Snippet | undefined;
   } & HTMLLiAttributes = $props();
+
+  const sizes = {
+    sm: {
+      head: "gap-2 py-2 ps-2.5 pe-8",
+      icon: "mt-px h-3.5 w-3.5",
+      arrow: "after:end-3",
+      details: "space-y-3 ps-8 pe-2.5 pt-1 pb-3",
+    },
+    md: {
+      head: "gap-3 py-3 ps-4 pe-12",
+      icon: "mt-0.5 h-4 w-4",
+      arrow: "",
+      details: "space-y-2 ps-11 pe-4",
+    },
+  };
+  let look = $derived(sizes[size]);
 </script>
 
 {#snippet head()}
-  <Icon icon={builtin(icon)} class="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+  <Icon icon={builtin(icon)} class="shrink-0 {look.icon} {iconClass}" />
   <span class="block min-w-0 flex-1">{@render summary()}</span>
 {/snippet}
 
@@ -37,16 +59,16 @@
       name={accordion}
     >
       <summary
-        class="collapse-title flex min-h-0 items-start gap-3 py-3 ps-4 font-normal after:text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent)"
+        class="collapse-title flex min-h-0 items-start font-normal after:text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent) {look.head} {look.arrow}"
       >
         {@render head()}
       </summary>
-      <div class="collapse-content space-y-2 ps-11 pe-4">
+      <div class="collapse-content {look.details}">
         {@render details()}
       </div>
     </details>
   {:else}
-    <div class="flex items-start gap-3 py-3 ps-4 pe-12">
+    <div class="flex items-start {look.head}">
       {@render head()}
     </div>
   {/if}

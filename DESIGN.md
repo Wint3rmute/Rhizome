@@ -366,7 +366,15 @@ Brutalist blocks that you find at a glance.
 
 ### Status blocks and tags
 - **Status:** a solid square block (28px; 24px in tables and the diagnostics bar) in `*-solid` with `on-status` text, a mono word and a 2.5-stroke icon: Passed, Generated, Failed. Neutral states are ink-outlined. A word plus an icon, so status never depends on colour alone. The quiet tinted form is only for dense matrices.
+- **Status text:** in a side panel, the same icon and word in Inter 12px in the status ink, with no block ("Complete"). In a list row the icon stands alone, and the row's details give the word.
 - **Tag:** a square, 24px mono label on `surface` with a `line-strong` hairline and an optional icon. Used for eyebrows, categories and the live indicator. Tags holding model values keep their case.
+
+### Accordion lists
+Rows that hold more than they show: history entries, the realizations of a connection (`AccordionItem`).
+- **List:** a 1px `line` frame with a hairline between the rows.
+- **Row:** an icon, a summary of one or two lines and an arrow that flips when the row opens. It hovers to `sunken`. Long names wrap instead of being cut off.
+- **Open:** one row at a time. The details line up with the summary's text, and the row's actions come last.
+- **Sizes:** `md` on pages, `sm` in side panels (12px text, 14px icons).
 
 ### Cards / Containers
 - **Corner Style:** square (0).

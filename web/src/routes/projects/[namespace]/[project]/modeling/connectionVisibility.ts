@@ -16,7 +16,7 @@ export interface ConnectionRef {
 }
 
 /** Both endpoints placed on the canvas, ignoring visibility. */
-export function isPlacedInSystem(
+function isPlacedInSystem(
   conn: Pick<ConnectionRef, "from" | "to">,
   placed: ReadonlySet<number>,
   inSystem: (index: number) => boolean,

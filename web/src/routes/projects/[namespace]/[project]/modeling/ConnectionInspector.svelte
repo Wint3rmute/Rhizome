@@ -1,11 +1,10 @@
 <script lang="ts">
+  import AccordionItem from "../../../../../components/AccordionItem.svelte";
   import ComponentIcon from "../../../../../components/ComponentIcon.svelte";
   import EntityHeader from "../../../../../components/EntityHeader.svelte";
   import Tag from "../../../../../components/Tag.svelte";
-  import StatusBadge from "../../../../../components/StatusBadge.svelte";
   import FieldLabel from "../../../../../components/FieldLabel.svelte";
   import Icon from "../../../../../components/Icon.svelte";
-  import IconButton from "../../../../../components/IconButton.svelte";
   import type {
     ConnectionPatch,
     ConnectionRef,
@@ -23,7 +22,6 @@
   import { keyWithinRoot } from "../../../../../modelKeys";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
   import { builtin } from "../../../../../iconHelper";
-  const removeIcon = builtin("x");
   import { nameProblem } from "../../../../../modelNames";
   import TagInput from "../../../../../components/TagInput.svelte";
   import PortEditor from "./PortEditor.svelte";
@@ -78,8 +76,8 @@
     protocolReason: string | undefined;
     /** How many other connections and ports use the protocol. */
     protocolUsage: { connections: number; ports: number } | undefined;
-    /** Labels of the connections placed in the open view. */
-    placedLabels: readonly string[];
+    /** Labels of the connections that the open view draws. */
+    shownLabels: readonly string[];
     onupdate: (patch: ConnectionPatch) => void;
     /** Renames the connection (its HCL label). */
     onrename?: (newLabel: string) => void;
@@ -93,8 +91,8 @@
     ondelete: () => void;
     /**
      * Disables every mutating control (inputs, realization add/remove,
-     * delete) but leaves navigation live: the "Show" row buttons and the
-     * "Edit protocol" link keep working.
+     * delete) but leaves navigation live: "Show on canvas" and the "Edit
+     * protocol" link keep working.
      */
     readonly?: boolean;
   }
@@ -120,7 +118,7 @@
     protocol,
     protocolReason,
     protocolUsage,
-    placedLabels,
+    shownLabels,
     onupdate,
     onrename = undefined,
     onreverse = undefined,
@@ -193,18 +191,42 @@
     onupdate({ level: editLevel });
   }
 
+  // How far a connection is realized, as this panel words and draws it.
+  const COMPLETE = {
+    word: "Complete",
+    icon: "check",
+    ink: "text-success-ink",
+  };
+  const INCOMPLETE = {
+    word: "Incomplete",
+    icon: "triangle-exclamation-point",
+    ink: "text-warning-ink",
+  };
+  const UNRESOLVED = {
+    word: "Unresolved",
+    icon: "x",
+    ink: "text-error-ink",
+  };
+
+  function completeness(target: ConnectionData | undefined) {
+    if (target === undefined) return UNRESOLVED;
+    return target.complete ? COMPLETE : INCOMPLETE;
+  }
+
   let realizedRows = $derived(
     connection.realized_by.map((ref) => {
       const target = connectionByRef(connections, ref);
       return {
         ref,
-        found: target !== undefined,
-        protocol: target?.protocol,
-        complete: target?.complete ?? false,
-        placed: placedLabels.includes(ref.label),
+        target,
+        state: completeness(target),
+        shown: shownLabels.includes(ref.label),
       };
     }),
   );
+
+  // Opens one realization at a time.
+  const accordion = $props.id();
 
   // The candidates under a heading each, so the hops that lead from one end to
   // the other come before the rest of the model.
@@ -253,8 +275,9 @@
     });
   }
 
-  function refLabel(ref: ConnectionRef): string {
-    return ref.scopePath === "" ? ref.label : `${ref.label} (${ref.scopePath})`;
+  /** A connection's path in its system: `router/bridge`, or just `cable-1`. */
+  function refPath({ scopePath, label }: ConnectionRef): string {
+    return keyWithinRoot(`${scopePath}/${label}`);
   }
 
   // Endpoint component icons, resolved the same way as the component tree
@@ -295,6 +318,55 @@
       : protocol.roles.join(", "),
   );
 </script>
+
+<!-- Two names in a pane that may be too narrow for both: the line wraps after
+     the arrow before it breaks a name. -->
+{#snippet fromTo(from: string, to: string)}
+  <span class="inline-block">{from} →</span>
+  <span class="inline-block">{to}</span>
+{/snippet}
+
+<!-- What a closed row leaves out. An incomplete connection says here what it is
+     missing. -->
+{#snippet realizationFacts({ target, state }: (typeof realizedRows)[number])}
+  {#if target !== undefined && target.full_name !== ""}
+    <p>{target.full_name}</p>
+  {/if}
+  <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+    <dt class="text-muted">Status</dt>
+    <dd>{state.word}</dd>
+    {#if target !== undefined}
+      {#if target.blocking !== undefined}
+        <dt class="text-muted">Blocked by</dt>
+        <dd class="font-mono wrap-anywhere">{refPath(target.blocking)}</dd>
+      {/if}
+      <dt class="text-muted">Protocol</dt>
+      {#if target.protocol === undefined}
+        <dd>not defined</dd>
+      {:else}
+        <dd class="font-mono wrap-anywhere">{target.protocol}</dd>
+      {/if}
+      {#if target.from_port !== undefined || target.to_port !== undefined}
+        <dt class="text-muted">Ports</dt>
+        <dd class="font-mono wrap-anywhere">
+          {@render fromTo(
+            target.from_port ?? "no port",
+            target.to_port ?? "no port",
+          )}
+        </dd>
+      {/if}
+      {#if target.realized_by.length > 0}
+        <dt class="text-muted">Realized by</dt>
+        {#each target.realized_by as ref (connectionRefKey(ref))}
+          <dd class="col-start-2 font-mono wrap-anywhere">{refPath(ref)}</dd>
+        {/each}
+      {:else if !target.complete && target.protocol !== undefined}
+        <dt class="text-muted">Realized by</dt>
+        <dd>nothing yet</dd>
+      {/if}
+    {/if}
+  </dl>
+{/snippet}
 
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
@@ -498,20 +570,21 @@
     </div>
 
     <div class="space-y-2 pt-1" data-testid="realization">
+      {const state = $derived(completeness(connection))}
       <div class="flex items-center justify-between">
         <span class="panel-section-title"> Realization </span>
-        <StatusBadge
-          size="xs"
-          status={connection.complete ? "success" : "warning"}
+        <span
+          class="flex items-center gap-1 text-xs {state.ink}"
           data-testid="realization-status"
         >
-          {connection.complete ? "complete" : "incomplete"}
-        </StatusBadge>
+          <Icon icon={builtin(state.icon)} class="h-3.5 w-3.5" />
+          {state.word}
+        </span>
       </div>
       {#if !connection.complete && connection.blocking !== undefined}
         <p class="text-xs text-muted">
-          Blocked by <span class="font-mono">
-            {refLabel(connection.blocking)}
+          Blocked by <span class="font-mono wrap-anywhere">
+            {refPath(connection.blocking)}
           </span>
         </p>
       {/if}
@@ -529,53 +602,67 @@
       {/if}
 
       {#if realizedRows.length > 0}
-        <ul class="space-y-1" data-testid="realized-by-list">
-          {#each realizedRows as row (connectionRefKey(row.ref))}
-            <li
-              class="flex items-center gap-1.5 text-xs"
-              data-testid="realized-by-row"
-            >
-              <span class="font-mono truncate">{refLabel(row.ref)}</span>
-              {#if row.protocol}
-                <Tag size="xs" tone="quiet">{row.protocol}</Tag>
-              {/if}
-              {#if row.found}
-                <StatusBadge
-                  size="xs"
-                  status={row.complete ? "success" : "warning"}
-                >
-                  {row.complete ? "complete" : "incomplete"}
-                </StatusBadge>
-              {:else}
-                <StatusBadge size="xs" status="error">unresolved</StatusBadge>
-              {/if}
-              <button
-                class="btn btn-xs btn-ghost ml-auto"
-                aria-label="Select {row.ref.label} on canvas"
-                title={row.placed
-                  ? "Select on canvas"
-                  : "Not placed in this view"}
-                disabled={!row.placed}
-                onclick={() => onselect(row.ref)}
+        <!-- Another connection starts with every row closed. -->
+        {#key connectionRefKey(connection.ref)}
+          <ul
+            class="divide-y divide-line border border-line text-xs"
+            data-testid="realized-by-list"
+          >
+            {#each realizedRows as row (connectionRefKey(row.ref))}
+              <AccordionItem
+                icon={row.state.icon}
+                iconClass={row.state.ink}
+                size="sm"
+                {accordion}
+                testid="realized-by-row"
               >
-                Show
-              </button>
-              <IconButton
-                icon={removeIcon}
-                label="Remove realization {row.ref.label}"
-                title="Remove realization"
-                tone="danger"
-                disabled={readonly}
-                onclick={() => removeRealization(connectionRefKey(row.ref))}
-              />
-            </li>
-          {/each}
-        </ul>
+                {#snippet summary()}
+                  <span class="sr-only">{row.state.word}</span>
+                  <span class="block font-mono font-medium wrap-anywhere">
+                    {refPath(row.ref)}
+                  </span>
+                  {#if row.target !== undefined}
+                    <span class="block font-mono text-muted wrap-anywhere">
+                      {@render fromTo(
+                        keyWithinRoot(row.target.from),
+                        keyWithinRoot(row.target.to),
+                      )}
+                    </span>
+                  {/if}
+                {/snippet}
+                {#snippet details()}
+                  {@render realizationFacts(row)}
+                  <div class="flex flex-wrap items-center gap-2">
+                    {#if row.shown}
+                      <button
+                        class="btn btn-xs btn-outline"
+                        onclick={() => onselect(row.ref)}
+                      >
+                        Show on canvas
+                      </button>
+                    {:else}
+                      <span class="text-muted">Not in this view</span>
+                    {/if}
+                    <button
+                      class="btn btn-xs btn-ghost ms-auto text-error-ink"
+                      aria-label="Remove realization {row.ref.label}"
+                      disabled={readonly}
+                      onclick={() =>
+                        removeRealization(connectionRefKey(row.ref))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                {/snippet}
+              </AccordionItem>
+            {/each}
+          </ul>
+        {/key}
       {/if}
 
       {#if !connection.isDelegation && !protocol?.leaf}
         <select
-          class="select select-xs w-full"
+          class="select select-sm w-full"
           aria-label="Add realization"
           disabled={readonly || candidates.length === 0}
           onchange={(event) => {

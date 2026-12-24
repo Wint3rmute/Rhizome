@@ -200,7 +200,7 @@
     type EditorSceneEdgeInput,
     portsUsedByEdges,
   } from "./scene";
-  import { findViewConnection, isPlacedInSystem } from "./connectionVisibility";
+  import { findViewConnection } from "./connectionVisibility";
   import {
     delegationArrowDirection,
     isProjectionDrawn,
@@ -744,18 +744,10 @@
     ),
   );
 
-  // Labels for the inspector's per-realization "Show" buttons: connections
-  // with both endpoints placed in the view's system (the pre-projection
-  // listing rule), so Show never targets an edge the canvas cannot draw yet.
-  let placedConnectionLabels = $derived.by(() => {
-    const labels = new SvelteSet<string>();
-    for (const conn of connections) {
-      if (isPlacedInSystem(conn, checkedIndices, isInViewSystem)) {
-        labels.add(conn.label);
-      }
-    }
-    return [...labels].sort();
-  });
+  // The connections on the canvas, for the inspector's "Show on canvas".
+  let shownConnectionLabels = $derived(
+    systemConnections.filter((row) => row.shown).map((row) => row.label),
+  );
 
   let fullDiagramPath = $derived(
     selectedDiagramPath === null
@@ -4345,8 +4337,8 @@
     );
   }
 
-  // Selects a connection from the inspector's realization list. Only placed
-  // connections can be selected on the canvas, so the caller checks that.
+  // Selects a connection from the inspector's realization list, which offers
+  // this only for a connection that the canvas draws.
   function selectConnectionByRef(ref: ConnectionRef): void {
     selectedConnection = ref.label;
     clearSelection();
@@ -5213,7 +5205,7 @@
           protocol={selectedConnectionInspector.protocol}
           protocolReason={selectedConnectionInspector.protocolReason}
           protocolUsage={selectedConnectionInspector.protocolUsage}
-          placedLabels={placedConnectionLabels}
+          shownLabels={shownConnectionLabels}
           {readonly}
           onupdate={(patch) =>
             void handleUpdateSelectedConnection(patch).catch(

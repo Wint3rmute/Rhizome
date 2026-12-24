@@ -156,6 +156,17 @@ function strokeColor(shape: Locator): Promise<number[]> {
   });
 }
 
+// A realization is one row of an accordion; its details and buttons show once
+// it is open.
+async function openRealization(page: Page, label: string): Promise<Locator> {
+  const row = page
+    .getByTestId("realized-by-row")
+    .filter({ has: page.getByText(label, { exact: true }) });
+  await row.locator("summary").click();
+  await expect(row.locator("dl")).toBeVisible();
+  return row;
+}
+
 test("a realization can be removed, and undo brings it back", async ({
   page,
 }) => {
@@ -170,14 +181,19 @@ test("a realization can be removed, and undo brings it back", async ({
   const realized = connection.getByTestId("realized-by-list");
   await expect(realized.getByText("http-request")).toBeVisible();
   const status = connection.getByTestId("realization-status");
-  await expect(status).toHaveText("complete");
+  await expect(status).toHaveText("Complete");
 
   // Remove the realization: fund-transfer is no longer complete.
-  await realized
-    .getByRole("button", { name: "Remove realization http-request" })
-    .click();
+  const remove = realized.getByRole("button", {
+    name: "Remove realization http-request",
+  });
+  await expect(remove).toBeHidden();
+  const row = await openRealization(page, "http-request");
+  await expect(row).toContainText("bank-a → bank-b");
+  await expect(row).toContainText("web → web");
+  await remove.click();
   await expect(realized.getByText("http-request")).toBeHidden();
-  await expect(status).toHaveText("incomplete");
+  await expect(status).toHaveText("Incomplete");
   await expect
     .poll(async () => (await systemText(page)).includes("realized_by"), {
       timeout: 10_000,
@@ -236,6 +252,10 @@ test("the connections that realize the selected one pulse", async ({
     "animation-name",
     /realization-pulse, .*realization-in$/,
   );
+  // The inspector lists the hidden layer, and names the cable under it.
+  const hidden = await openRealization(page, "speaker");
+  await expect(hidden.getByText("cable-1", { exact: true })).toBeVisible();
+  await expect(hidden).toContainText("Not in this view");
 
   // A hop added later pulses too, in step with the first.
   await page
@@ -248,6 +268,10 @@ test("the connections that realize the selected one pulse", async ({
   );
   expect(starts[0]).toBeGreaterThan(0);
   expect(starts[1]).toBe(starts[0]);
+  const drawn = await openRealization(page, "cable-2");
+  await expect(
+    drawn.getByRole("button", { name: "Show on canvas" }),
+  ).toBeVisible();
 
   // Nothing realizes a cable.
   await openConnection(page, "cable-1");
@@ -333,16 +357,19 @@ test("the hops of a route are offered one after the other", async ({
 
   await picker.selectOption({ label: "cable-2: router → server" });
   await expect(connection.getByTestId("realization-status")).toHaveText(
-    "complete",
+    "Complete",
   );
   await expect
     .poll(() => systemText(page), { timeout: 10_000 })
     .toMatch(/realized_by\s*=\s*\["cable-1", "cable-2"\]/);
 
+  // One hop is open at a time.
+  const second = await openRealization(page, "cable-2");
+  const first = await openRealization(page, "cable-1");
+  await expect(second.locator("dl")).toBeHidden();
+
   // A cable is on a leaf protocol, so there is nothing to pick.
-  await connection
-    .getByRole("button", { name: "Select cable-1 on canvas" })
-    .click();
+  await first.getByRole("button", { name: "Show on canvas" }).click();
   await expect(
     page.getByTestId("connection-inspector").getByLabel("Connection name"),
   ).toHaveValue("cable-1");
