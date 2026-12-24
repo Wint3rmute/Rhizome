@@ -15,6 +15,7 @@
 
 ### Fix
 
+- **web**: show a connection's realizations across the full inspector width
 - **web**: start typing in a new comment even right after closing another
 - **web**: show the component name in the documentation popup when it has no full name
 - **web**: keep the open mobile sidebar above the page's own toolbars
