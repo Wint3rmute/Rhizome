@@ -22,7 +22,11 @@
     icon: string;
     /** Colour of the icon, when it reports a state. */
     iconClass?: string;
-    /** `sm` fits a side panel. */
+    /**
+     * `sm` fits a side panel, in a list that spans the panel's full width: the
+     * row brings the panel's 16px padding itself, so its icon and arrow line up
+     * with the content above and below.
+     */
     size?: "sm" | "md";
     accordion: string;
     testid: string;
@@ -32,10 +36,10 @@
 
   const sizes = {
     sm: {
-      head: "gap-2 py-2 ps-2.5 pe-8",
+      head: "gap-2 py-2 ps-4 pe-10",
       icon: "mt-px h-3.5 w-3.5",
-      arrow: "after:end-3",
-      details: "space-y-3 ps-8 pe-2.5 pt-1 pb-3",
+      arrow: "after:end-5",
+      details: "space-y-3 ps-9.5 pe-4 pt-1 pb-3",
     },
     md: {
       head: "gap-3 py-3 ps-4 pe-12",

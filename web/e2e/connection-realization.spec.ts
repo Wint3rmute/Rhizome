@@ -182,6 +182,18 @@ test("a realization can be removed, and undo brings it back", async ({
   await expect(realized.getByText("http-request")).toBeVisible();
   const status = connection.getByTestId("realization-status");
   await expect(status).toHaveText("Complete");
+  // The list spans the pane from edge to edge.
+  const edges = await realized.evaluate((list) => {
+    const scroller = list.closest(".overflow-y-auto");
+    if (!scroller) throw new Error("the inspector's pane does not scroll");
+    const pane = scroller.getBoundingClientRect();
+    const { left, width } = list.getBoundingClientRect();
+    return {
+      left: left - pane.left,
+      right: scroller.clientWidth - width,
+    };
+  });
+  expect(edges).toEqual({ left: 0, right: 0 });
 
   // Remove the realization: fund-transfer is no longer complete.
   const remove = realized.getByRole("button", {
