@@ -5,7 +5,6 @@
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
-  import type { SharingClient } from "../../account/sharing";
   import {
     liveComments,
     threadTitle,
@@ -28,7 +27,6 @@
     /** A link to the view at a thread's starting revision. */
     thenHref?: ((revision: number) => string) | undefined;
     onClose?: (() => void) | undefined;
-    sharing?: SharingClient;
   }
 
   let {
@@ -41,7 +39,6 @@
     showResolved = $bindable(false),
     thenHref,
     onClose,
-    sharing,
   }: Props = $props();
 
   let onView = $derived(threadsOnView(store.threads, view));
@@ -90,7 +87,6 @@
         {me}
         {canComment}
         {owns}
-        {...sharing !== undefined && { sharing }}
         thenHref={thenHref?.(selected.revision) ?? null}
         onBack={() => (selectedId = null)}
         draft={store.draft(selected.id)}

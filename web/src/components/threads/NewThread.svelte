@@ -1,14 +1,9 @@
 <script lang="ts">
   // The dialog for the first comment of a new thread, once a spot of the
   // view was chosen (`ui.pending`).
-  import type { SharingClient } from "../../account/sharing";
   import type { ThreadsUi } from "../../threads/threadsUi.svelte";
   import CommentComposer from "./CommentComposer.svelte";
-  let {
-    ui,
-    view,
-    sharing,
-  }: { ui: ThreadsUi; view: string; sharing?: SharingClient } = $props();
+  let { ui, view }: { ui: ThreadsUi; view: string } = $props();
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
   }
@@ -40,7 +35,6 @@
         autofocus
         submitLabel="Start thread"
         placeholder="What do you want to discuss? @mention people or groups"
-        {...sharing !== undefined && { sharing }}
         onCancel={cancel}
         onSubmit={async (body) => {
           const thread = await ui.store.start(view, anchor, body);

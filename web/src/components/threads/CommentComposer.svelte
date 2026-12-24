@@ -16,8 +16,6 @@
     placeholder?: string;
     /** Text to start from (editing a comment). */
     initial?: string;
-    /** Looks handles up; the browser's server by default. */
-    sharing?: SharingClient;
     autofocus?: boolean;
     /** Keeps the text for a host that may take the box away; `initial` does
      * not apply then. */
@@ -30,13 +28,12 @@
     submitLabel = "Comment",
     placeholder = "Write a comment… @mention people or groups",
     initial = "",
-    sharing = new SharingClient(),
     autofocus = false,
     draft = new CommentDraft(initial),
   }: Props = $props();
 
   let editor = $state<MarkdownEditor | null>(null);
-  const completion = $derived(mentionCompletion(sharing));
+  const completion = mentionCompletion(new SharingClient());
 
   async function submit(): Promise<void> {
     if (!(await draft.submit(onSubmit))) return;

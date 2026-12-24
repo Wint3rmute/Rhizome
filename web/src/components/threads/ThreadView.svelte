@@ -5,7 +5,6 @@
   import Icon from "../Icon.svelte";
   import { builtin } from "../../iconHelper";
   import { when } from "../../account/activityText";
-  import type { SharingClient } from "../../account/sharing";
   import { attemptResolve, type Thread } from "../../threads/threads";
   import type { CommentDraft } from "../../threads/commentDraft.svelte";
   import CommentBody from "./CommentBody.svelte";
@@ -21,14 +20,13 @@
     owns?: boolean;
     onReply: (body: string) => Promise<void>;
     /** The unsent reply, kept by the host. */
-    draft?: CommentDraft;
+    draft: CommentDraft;
     onResolve: (resolved: boolean) => Promise<void>;
     onEdit: (comment: number, body: string) => Promise<void>;
     onDelete: (comment: number) => Promise<void>;
     onBack?: (() => void) | undefined;
     /** Opens the view at the revision the thread was started on. */
     thenHref?: string | null;
-    sharing?: SharingClient;
   }
 
   let {
@@ -43,7 +41,6 @@
     onDelete,
     onBack,
     thenHref = null,
-    sharing,
   }: Props = $props();
 
   let editing = $state<number | null>(null);
@@ -156,7 +153,6 @@
             initial={comment.body}
             submitLabel="Save"
             autofocus
-            {...sharing !== undefined && { sharing }}
             onCancel={() => (editing = null)}
             onSubmit={async (body) => {
               await onEdit(comment.id, body);
@@ -178,8 +174,7 @@
     <CommentComposer
       submitLabel="Reply"
       placeholder="Reply… @mention people or groups"
-      {...sharing !== undefined && { sharing }}
-      {...draft !== undefined && { draft }}
+      {draft}
       onSubmit={onReply}
     />
   {/if}
