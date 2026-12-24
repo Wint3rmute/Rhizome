@@ -30,11 +30,20 @@ describe("ComponentDocs", () => {
   it("shows a component's tags even without a doc", () => {
     const docs = new ComponentDocs();
     expect(docs.hoverDoc(component("mcu", ["compute"]))).toEqual({
-      fullName: "mcu board",
+      title: "mcu board",
       tags: ["compute"],
       content: undefined,
     });
   });
+
+  it.each(["", "  "])(
+    "titles a component with full_name %j by its label",
+    (full_name) => {
+      const docs = new ComponentDocs();
+      const unnamed = { ...component("mcu", ["compute"]), full_name };
+      expect(docs.hoverDoc(unnamed)?.title).toBe("mcu");
+    },
+  );
 
   it("shows the doc whose key is the component's label once loaded", async () => {
     const docs = new ComponentDocs();
