@@ -91,11 +91,27 @@ view "homelab" {
     hidden = true
   }
 
+  connection "laptop-wan" {
+    hidden = true
+  }
+
   connection "nextcloud-http" {
     hidden = true
   }
 
+  connection "photos" {
+    hidden = true
+  }
+
   connection "thinkcentre-vpn" {
+    hidden = true
+  }
+
+  connection "thinkcentre-wan" {
+    hidden = true
+  }
+
+  connection "vpn-network" {
     hidden = true
   }
 

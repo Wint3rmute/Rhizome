@@ -22,10 +22,14 @@ view "ovh" {
     text_align = "top-center"
 
     port "eth" {
+      side    = "bottom"
+      offset  = 0.3333333333333333
       visible = true
     }
 
     port "wireguard" {
+      side    = "bottom"
+      offset  = 0.6666666666666666
       visible = true
     }
   }
@@ -83,7 +87,23 @@ view "ovh" {
     hidden = true
   }
 
+  connection "laptop-wan" {
+    hidden = true
+  }
+
   connection "nextcloud-http" {
+    hidden = true
+  }
+
+  connection "photos" {
+    hidden = true
+  }
+
+  connection "thinkcentre-wan" {
+    hidden = true
+  }
+
+  connection "vpn-network" {
     hidden = true
   }
 

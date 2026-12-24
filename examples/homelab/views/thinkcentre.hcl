@@ -7,6 +7,11 @@ view "thinkcentre" {
     width      = 100
     height     = 100
     text_align = "center"
+
+    port "wireguard" {
+      side   = "bottom"
+      offset = 0.5
+    }
   }
 
   node "homelab/thinkcentre" {
@@ -17,6 +22,8 @@ view "thinkcentre" {
     text_align = "top-center"
 
     port "eth" {
+      side    = "bottom"
+      offset  = 0.5
       visible = true
     }
 
@@ -64,6 +71,10 @@ view "thinkcentre" {
   }
 
   connection "nextcloud-http" {
+    hidden = true
+  }
+
+  connection "thinkcentre-wan" {
     hidden = true
   }
 

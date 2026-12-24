@@ -65,6 +65,10 @@ view "laptop" {
     hidden = true
   }
 
+  connection "laptop-wan" {
+    hidden = true
+  }
+
   annotation {
     x     = 300
     y     = 1000

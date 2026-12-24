@@ -65,6 +65,10 @@ view "caddy" {
     }
   }
 
+  connection "photos" {
+    hidden = true
+  }
+
   annotation {
     x     = 200
     y     = 900
