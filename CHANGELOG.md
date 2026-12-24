@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: write a new comment right at its pin on the diagram
 - **web**: show the realizations of a connection as rows that open for details
 - **web**: pulse the connections that realize the selected one on the canvas
 - **web**: offer only valid connections when adding a realization, the ones on the route first
