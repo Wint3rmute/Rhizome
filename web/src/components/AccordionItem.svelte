@@ -1,12 +1,12 @@
 <script lang="ts">
-  // One entry of a history list (Overview activity, History page, audit
-  // trail): an icon for what kind of thing happened and a summary. With
-  // `details` it is an accordion item, closed until asked for; entries of one
-  // list share an `accordion` name, so only one is open at a time.
+  // One entry of an accordion list (Overview activity, History page, audit
+  // trail): an icon for what kind of thing it is and a summary. With `details`
+  // it is closed until asked for; entries of one list share an `accordion`
+  // name, so only one is open at a time.
   import type { Snippet } from "svelte";
   import type { HTMLLiAttributes } from "svelte/elements";
-  import Icon from "../Icon.svelte";
-  import { builtin } from "../../iconHelper";
+  import Icon from "./Icon.svelte";
+  import { builtin } from "../iconHelper";
 
   let {
     icon,

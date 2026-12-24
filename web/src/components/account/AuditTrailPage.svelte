@@ -12,7 +12,7 @@
     when,
   } from "../../account/activityText";
   import CommentExcerpt from "../CommentExcerpt.svelte";
-  import HistoryItem from "../history/HistoryItem.svelte";
+  import AccordionItem from "../AccordionItem.svelte";
 
   // `/admin/events`: everything that happened on the instance, newest first,
   // for admins. Saves, renames, moves, visibility and membership changes,
@@ -156,7 +156,7 @@
       {#each events as event (event.id)}
         {const place = $derived(where(event))}
         {const revision = $derived(eventRevision(event))}
-        <HistoryItem
+        <AccordionItem
           icon={eventIcon(event.kind)}
           {accordion}
           testid="audit-event"
@@ -199,7 +199,7 @@
               {/if}
             </dl>
           {/snippet}
-        </HistoryItem>
+        </AccordionItem>
       {/each}
     </ul>
     {#if next !== null}
