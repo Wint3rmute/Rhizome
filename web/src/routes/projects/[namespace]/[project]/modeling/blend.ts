@@ -37,6 +37,8 @@ export interface Tween {
   fromCamera: Camera;
   toCamera: Camera;
   moveCamera: boolean;
+  /** Both ends show the same view, so its unchanged notes stay put. */
+  sameView: boolean;
   startedAt: number;
   duration: number;
 }
@@ -327,12 +329,17 @@ type EdgePlan =
   | { kind: "leave"; base: DiagramEdge; fromOpacity: number }
   | { kind: "arrive"; base: DiagramEdge };
 
+type NotePlan =
+  | { kind: "match"; base: DiagramNote; fromOpacity: number }
+  | { kind: "leave"; base: DiagramNote; fromOpacity: number }
+  | { kind: "arrive"; base: DiagramNote };
+
 interface BlendPlan {
+  sameView: boolean;
   /** Already in parents-first paint order. */
   nodes: NodePlan[];
   edges: EdgePlan[];
-  leavingNotes: { base: DiagramNote; fromOpacity: number }[];
-  arrivingNotes: DiagramNote[];
+  notes: NotePlan[];
 }
 
 // Port labels each node index draws in a scene: marked shown, or named by a
@@ -501,7 +508,65 @@ function poolById<T extends { id: string }>(
   return pool;
 }
 
-function buildPlan(from: DiagramScene, to: DiagramScene): BlendPlan {
+// Notes have no stable id: scenes key them by index (`note-0`), which names
+// an unrelated note in another view and shifts when one is deleted. So only
+// notes of the same view are matched, by content: one with the same text,
+// place and size stays solid. Every other note fades out or in, under a
+// prefixed id so that two notes never share a Svelte key.
+function planNotes(
+  from: readonly DiagramNote[],
+  to: readonly DiagramNote[],
+  sameView: boolean,
+): NotePlan[] {
+  const matches = new Map<DiagramNote, DiagramNote>();
+  if (sameView) {
+    const free = new Set(from);
+    for (const note of to) {
+      let best: DiagramNote | undefined;
+      for (const candidate of free) {
+        if (
+          candidate.text === note.text &&
+          candidate.x === note.x &&
+          candidate.y === note.y &&
+          candidate.scale === note.scale &&
+          // A retargeted tween can start from two copies of a note, one
+          // leaving and one arriving: go on from the more visible one.
+          (best === undefined || (candidate.opacity ?? 1) > (best.opacity ?? 1))
+        ) {
+          best = candidate;
+        }
+      }
+      if (best === undefined) continue;
+      free.delete(best);
+      matches.set(note, best);
+    }
+  }
+  const matched = new Set(matches.values());
+  return [
+    ...from
+      .filter((note) => !matched.has(note))
+      .map((note): NotePlan => ({
+        kind: "leave",
+        base: { ...note, id: `out:${note.id}`, selected: false },
+        fromOpacity: note.opacity ?? 1,
+      })),
+    ...to.map((note): NotePlan => {
+      const match = matches.get(note);
+      return match
+        ? { kind: "match", base: note, fromOpacity: match.opacity ?? 1 }
+        : {
+            kind: "arrive",
+            base: { ...note, id: `in:${note.id}`, selected: false },
+          };
+    }),
+  ];
+}
+
+function buildPlan(
+  from: DiagramScene,
+  to: DiagramScene,
+  sameView: boolean,
+): BlendPlan {
   const drawnFrom = drawnEdges(from);
   const drawnTo = drawnEdges(to);
   const fromPorts = drawnPortLabels(from, drawnFrom);
@@ -584,24 +649,11 @@ function buildPlan(from: DiagramScene, to: DiagramScene): BlendPlan {
     edges.push({ kind: "arrive", base: { ...edge, selected: false } });
   }
 
-  // Notes are not matched. Both views key them by index (`note-0`), so a
-  // crossfade would put two notes under one Svelte key. Fade every outgoing
-  // note out and every incoming note in, and prefix the ids so they cannot collide.
-  const leavingNotes = from.notes.map((note) => ({
-    base: { ...note, id: `out:${note.id}`, selected: false },
-    fromOpacity: note.opacity ?? 1,
-  }));
-  const arrivingNotes = to.notes.map((note) => ({
-    ...note,
-    id: `in:${note.id}`,
-    selected: false,
-  }));
-
   return {
+    sameView,
     nodes: parentsFirst(nodes).map((entry) => entry.plan),
     edges,
-    leavingNotes,
-    arrivingNotes,
+    notes: planNotes(from.notes, to.notes, sameView),
   };
 }
 
@@ -609,15 +661,19 @@ function buildPlan(from: DiagramScene, to: DiagramScene): BlendPlan {
 // object identity is a safe key, and weak keys let finished tweens go.
 const plans = new WeakMap<DiagramScene, WeakMap<DiagramScene, BlendPlan>>();
 
-function planFor(from: DiagramScene, to: DiagramScene): BlendPlan {
+function planFor(
+  from: DiagramScene,
+  to: DiagramScene,
+  sameView: boolean,
+): BlendPlan {
   let byTarget = plans.get(from);
   if (!byTarget) {
     byTarget = new WeakMap();
     plans.set(from, byTarget);
   }
   let plan = byTarget.get(to);
-  if (!plan) {
-    plan = buildPlan(from, to);
+  if (plan?.sameView !== sameView) {
+    plan = buildPlan(from, to, sameView);
     byTarget.set(to, plan);
   }
   return plan;
@@ -625,18 +681,20 @@ function planFor(from: DiagramScene, to: DiagramScene): BlendPlan {
 
 // `t` is the eased progress that drives geometry. `raw` is the linear time
 // fraction that drives the fade windows, so they span true fractions of the duration
-// rather than fractions of the eased curve.
+// rather than fractions of the eased curve. `sameView` says both scenes show
+// the same view, so notes that did not change stay solid.
 export function blendScenes(
   from: DiagramScene,
   to: DiagramScene,
   t: number,
   raw: number = t,
+  sameView = false,
 ): DiagramScene {
   if (t <= 0) return from;
   if (t >= 1) return to;
   const out = fadeOutAt(raw);
   const arriving = fadeInAt(raw);
-  const plan = planFor(from, to);
+  const plan = planFor(from, to, sameView);
 
   const nodes = plan.nodes.map((entry): DiagramNode => {
     switch (entry.kind) {
@@ -683,13 +741,16 @@ export function blendScenes(
     }
   });
 
-  const notes: DiagramNote[] = [
-    ...plan.leavingNotes.map(({ base, fromOpacity }) => ({
-      ...base,
-      opacity: fromOpacity * out,
-    })),
-    ...plan.arrivingNotes.map((base) => ({ ...base, opacity: arriving })),
-  ];
+  const notes = plan.notes.map((entry): DiagramNote => {
+    switch (entry.kind) {
+      case "match":
+        return { ...entry.base, opacity: lerp(entry.fromOpacity, 1, t) };
+      case "leave":
+        return { ...entry.base, opacity: entry.fromOpacity * out };
+      case "arrive":
+        return { ...entry.base, opacity: arriving };
+    }
+  });
 
   return { nodes, edges, notes, overlays: [] };
 }
@@ -739,7 +800,13 @@ export function frameAt(
   }
   const t = easeInOutCubic(Math.max(0, raw));
   return {
-    scene: blendScenes(tween.fromScene, tween.toScene, t, Math.max(0, raw)),
+    scene: blendScenes(
+      tween.fromScene,
+      tween.toScene,
+      t,
+      Math.max(0, raw),
+      tween.sameView,
+    ),
     camera: tween.moveCamera
       ? blendCamera(tween.fromCamera, tween.toCamera, t)
       : tween.fromCamera,
@@ -753,6 +820,8 @@ export function advance(
   opts: {
     transition: boolean;
     moveCamera: boolean;
+    /** The desired scene shows the view already on screen (default: no). */
+    sameView?: boolean;
     reducedMotion: boolean;
     now: number;
     tween: Tween | null;
@@ -785,6 +854,7 @@ export function advance(
     toCamera:
       opts.moveCamera && desired.camera ? desired.camera : current.camera,
     moveCamera: opts.moveCamera && desired.camera !== null,
+    sameView: opts.sameView ?? false,
     startedAt: opts.now,
     duration: durationMs,
   };

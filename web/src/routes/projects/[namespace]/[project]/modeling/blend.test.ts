@@ -43,6 +43,23 @@ function scene(partial: Partial<DiagramScene> = {}): DiagramScene {
   };
 }
 
+function note(
+  index: number,
+  text: string,
+  extra: Partial<DiagramScene["notes"][number]> = {},
+): DiagramScene["notes"][number] {
+  return {
+    id: `note-${String(index)}`,
+    index,
+    text,
+    x: 0,
+    y: 0,
+    scale: 1,
+    selected: false,
+    ...extra,
+  };
+}
+
 const camera: Camera = { x: 0, y: 0, zoom: 1 };
 
 describe("blendScenes", () => {
@@ -518,6 +535,56 @@ describe("blendScenes", () => {
     ]);
     expect(mid.notes[0]).toMatchObject({ text: "old", x: 0, opacity: 0.5 });
     expect(mid.notes[1]).toMatchObject({ text: "new", x: 40, opacity: 0 });
+  });
+
+  it("keeps an unchanged note solid when both scenes show the same view", () => {
+    const from = scene({ notes: [note(0, "a"), note(1, "b", { x: 50 })] });
+    const to = scene({ notes: [note(0, "a"), note(1, "b", { x: 50 })] });
+    const mid = blendScenes(from, to, 0.5, 0.5, true);
+    expect(mid.notes.map((n) => [n.id, n.text, n.opacity])).toEqual([
+      ["note-0", "a", 1],
+      ["note-1", "b", 1],
+    ]);
+  });
+
+  it("still fades an unchanged note when the view changes", () => {
+    const from = scene({ notes: [note(0, "a")] });
+    const to = scene({ notes: [note(0, "a")] });
+    // Both ways round, so a cached plan of one kind never serves the other.
+    expect(blendScenes(from, to, 0.5, 0.5, true).notes).toHaveLength(1);
+    expect(blendScenes(from, to, 0.5, 0.5, false).notes).toHaveLength(2);
+    expect(blendScenes(from, to, 0.5, 0.5, true).notes).toHaveLength(1);
+  });
+
+  it("matches same-view notes by content, not by their place in the list", () => {
+    const from = scene({ notes: [note(0, "gone"), note(1, "stays")] });
+    const to = scene({ notes: [note(0, "stays")] });
+    const mid = blendScenes(from, to, 0.5, 0.2, true);
+    expect(mid.notes.map((n) => [n.id, n.text, n.opacity])).toEqual([
+      ["out:note-0", "gone", 0.5],
+      ["note-0", "stays", 1],
+    ]);
+  });
+
+  it.each([
+    ["moved", { x: 40 }],
+    ["resized", { scale: 2 }],
+    ["edited", { text: "b" }],
+  ])("fades a same-view note that was %s", (_, change) => {
+    const from = scene({ notes: [note(0, "a")] });
+    const to = scene({ notes: [note(0, "a", change)] });
+    const mid = blendScenes(from, to, 0.5, 0.2, true);
+    expect(mid.notes.map((n) => [n.id, n.opacity])).toEqual([
+      ["out:note-0", 0.5],
+      ["in:note-0", 0],
+    ]);
+  });
+
+  it("pairs identical same-view notes one to one", () => {
+    const from = scene({ notes: [note(0, "a"), note(1, "a")] });
+    const to = scene({ notes: [note(0, "a")] });
+    const mid = blendScenes(from, to, 0.5, 0.2, true);
+    expect(mid.notes.map((n) => n.id)).toEqual(["out:note-1", "note-0"]);
   });
 });
 
