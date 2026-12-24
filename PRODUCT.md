@@ -86,7 +86,7 @@ design document.
 
 ## Brand Commitments
 
-- **Binding visual authority: the Rhizome 0.17.0 design system**
+- **Binding visual authority: the Rhizome design system**
   (https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga). It defines the look as an
   "engineering instrument": greyscale chrome with hairline structure, one
   `accent` signal per view, status as solid blocks, square corners, Inter for

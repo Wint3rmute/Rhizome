@@ -191,8 +191,8 @@ components:
 
 # Design System: Rhizome
 
-This file records the shipped 0.17.0 design system, published as
-[Rhizome 0.17.0](https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga) and
+This file records the shipped design system, published as
+[Rhizome](https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga) and
 implemented in `web/src/app.css`. Where they disagree, `app.css` is what
 ships: correct the other two, or change the code on purpose.
 
