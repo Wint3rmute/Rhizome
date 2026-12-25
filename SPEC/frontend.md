@@ -361,9 +361,26 @@ a definition. When more than one matches, the user chooses the scope. Links
 can address a specific copy or definition with `?scope=<scopePath>` and retain
 the project's revision or baseline.
 
-Horizontal spans show declared direction. Downward arrows follow
-`realized_by`. A column represents a place under the compiler's containment
-rule. A route can revisit a place and use a connection in either direction.
+The breakdown is a read-only Rhizome diagram with the grid, component boxes,
+port labels and connections of Modeling. A column represents a place under the
+compiler's containment rule, with the component's box at the top. A route can
+revisit a place, which then gets another box, and can use a connection in
+either direction. Each hop is a dashed connection between two columns, with its
+arrowhead at the declared destination. Solid connectors lead down from a
+connection to the hops in its `realized_by`.
+
+The boxes name the ports that the selected hop's layer uses, at most one for
+each side. The two boxes at the ends of the selected hop name only its own
+ports. A port of a nested component is shown with its path, such as
+`immich/http`. The selected hop is drawn solid. Other uses of the same
+connection take its colour and stay dashed. A blocker has a warning icon and a
+tinted name, and the connections above it that it leaves incomplete have a
+dashed circle. The line below a name shows the protocol, unless its hops are
+drawn underneath, and the warnings "Off route" and "Incompatible".
+
+The drawing grows with the page and scrolls once the names no longer fit. Where
+it would be narrower than 600 px, the hops are a list instead, as on a phone.
+
 Parallel hops occupy separate rows in the same layer. Shared connections are
 counted once and can be selected in each parent. Their descendants expand at
 the first occurrence, with a link to it from the other occurrences.

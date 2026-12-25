@@ -18,14 +18,56 @@ function diagramOf(canvasElement: HTMLElement) {
   );
 }
 
+/** What each component box shows, from left to right: its name and ports. */
+function boxes(canvasElement: HTMLElement) {
+  return diagramOf(canvasElement)
+    .getAllByTestId("breakdown-place")
+    .map((box) =>
+      [...box.querySelectorAll("text")].map((t) => t.textContent.trim()),
+    );
+}
+
+/** The drawn line and arrowhead of the hop that `button` selects. */
+function wireOf(canvasElement: HTMLElement, button: HTMLElement) {
+  const middle = (element: Element) => {
+    const { left, width, top, height } = element.getBoundingClientRect();
+    return { x: left + width / 2, y: top + height / 2 };
+  };
+  const at = middle(button);
+  const label = diagramOf(canvasElement)
+    .getAllByTestId("diagram-connection-label")
+    .find((name) => {
+      const { x, y } = middle(name);
+      return Math.abs(x - at.x) < 2 && Math.abs(y - at.y) < 2;
+    });
+  const line = label?.parentElement?.querySelector(".diagram-edge-line");
+  const head = label?.parentElement?.querySelector(".diagram-edge-head");
+  if (!line || !head) throw new Error("This hop is not drawn");
+  return {
+    solid: !line.hasAttribute("stroke-dasharray"),
+    color: line.getAttribute("stroke"),
+    pointsLeft: middle(head).x < at.x,
+  };
+}
+
 // Without its realization, the last VPN leg of the Homelab route blocks it.
 const BLOCKED: [string, string][] = [
   ['realized_by  = ["thinkcentre-wan"]', ""],
 ];
 
-/** The return visit to a shared uplink is selected, which marks the first. */
+/** The return visit to a shared uplink is selected, which marks the first.
+ * The boxes name the ports of the physical layer. */
 export const SharedUplinks: Story = {
   play: async ({ canvasElement }) => {
+    await expect(boxes(canvasElement)).toEqual([
+      ["laptop", "browser"],
+      ["router"],
+      ["internet"],
+      ["ovh"],
+      ["internet"],
+      ["router"],
+      ["thinkcentre", "immich/http"],
+    ]);
     const uplinks = diagramOf(canvasElement).getAllByRole("button", {
       name: /home-uplink/,
     });
@@ -35,6 +77,25 @@ export const SharedUplinks: Story = {
     await userEvent.click(second);
     await expect(second).toHaveAttribute("aria-pressed", "true");
     await expect(first).toHaveAttribute("aria-pressed", "false");
+    // Both visits take the accent, only the chosen one is solid. The way back
+    // runs against the route, like its arrowhead.
+    await expect(wireOf(canvasElement, first)).toEqual({
+      solid: false,
+      color: "var(--accent)",
+      pointsLeft: false,
+    });
+    await expect(wireOf(canvasElement, second)).toEqual({
+      solid: true,
+      color: "var(--accent)",
+      pointsLeft: true,
+    });
+    // The chosen visit runs from the router's port to the internet's.
+    const shown = boxes(canvasElement);
+    await expect(shown.slice(4)).toEqual([
+      ["internet", "home"],
+      ["router", "wan"],
+      ["thinkcentre", "eth"],
+    ]);
     const list = within(
       within(canvasElement).getByTestId("connections-pane-left"),
     );
@@ -128,6 +189,48 @@ export const NestedRoutes: Story = {
         name: "Realization path",
       }),
     ).toHaveTextContent(/session.*query.*ip-link.*inside/);
+    // The hop joins two ports of the system inside the same server.
+    await expect(boxes(canvasElement).slice(4, 6)).toEqual([
+      ["a", "os/local"],
+      ["a", "os/eth"],
+    ]);
+  },
+};
+
+/** Three cables side by side, the last one declared from the far end. */
+export const ParallelCables: Story = {
+  tags: ["no-vrt"],
+  args: {
+    model: "nested-route",
+    connection: "query",
+    edits: [
+      [
+        'from = "a/os/local"\n    to = "a/os/eth"',
+        'from = "b/os/local"\n    to = "a/os/local"',
+      ],
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const diagram = diagramOf(canvasElement);
+    await expect(boxes(canvasElement)).toEqual([
+      ["a", "db"],
+      ["b", "db"],
+    ]);
+    const cables = ["cable", "second", "inside"].map((name) =>
+      diagram.getByRole("button", { name: new RegExp(name) }),
+    );
+    const rows = cables.map((c) => c.getBoundingClientRect().top);
+    await expect(new Set(rows).size).toBe(3);
+    await expect(
+      cables.map((c) => wireOf(canvasElement, c).pointsLeft),
+    ).toEqual([false, false, true]);
+    const [, , last] = cables;
+    if (!last) throw new Error("Missing a cable");
+    await userEvent.click(last);
+    await expect(boxes(canvasElement)).toEqual([
+      ["a", "os/local"],
+      ["b", "os/local"],
+    ]);
   },
 };
 

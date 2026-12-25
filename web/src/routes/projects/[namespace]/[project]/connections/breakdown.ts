@@ -74,6 +74,14 @@ export function blocker(entry: Entry) {
   return !entry.complete && !entry.blocking && !entry.isDelegation;
 }
 
+/** What is wrong with a hop's place in its route, or an empty string. */
+export function warning(node: Occurrence) {
+  const flags = [];
+  if (node.hop?.on_route === false) flags.push("Off route");
+  if (node.hop?.compatible === false) flags.push("Incompatible");
+  return flags.join(" · ");
+}
+
 export function breakdown(
   model: ModelJS,
   index: Entry[],

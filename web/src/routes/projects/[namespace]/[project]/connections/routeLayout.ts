@@ -185,25 +185,40 @@ function arrange(
 
 /** Where a connector can run down past the hops in between: straight above
  * its target or below its parent if nothing is in the way, else beside the
- * hop closest to the target. Runs along `taken` belong to other connectors. */
+ * hop closest to the target, as far from it as the first of `gaps` that
+ * leaves room on both sides. Runs along `taken` belong to other connectors. */
 export function clearRun(
   between: readonly { cx: number; width: number }[],
   target: number,
   parent: number,
   taken: readonly number[] = [],
+  gaps: readonly number[] = [12],
 ): number {
-  const clear = [
-    target,
-    parent,
-    ...between
-      .flatMap((s) => [s.cx - s.width / 2 - 14, s.cx + s.width / 2 + 14])
-      .sort((a, b) => Math.abs(a - target) - Math.abs(b - target)),
-  ].filter((x) => between.every((s) => Math.abs(x - s.cx) >= s.width / 2 + 12));
+  const clear = (x: number, gap: number) =>
+    between.every((s) => Math.abs(x - s.cx) >= s.width / 2 + gap);
+  const beside = between
+    .flatMap((s) =>
+      [-1, 1].map((side) =>
+        gaps.map((gap) => ({
+          x: s.cx + side * (s.width / 2 + gap + 2),
+          gap,
+        })),
+      ),
+    )
+    .sort(
+      ([a], [b]) =>
+        Math.abs((a?.x ?? 0) - target) - Math.abs((b?.x ?? 0) - target),
+    )
+    .flatMap((runs) => runs.find(({ x, gap }) => clear(x, gap))?.x ?? []);
+  const runs = [
+    ...[target, parent].filter((x) => clear(x, Math.min(...gaps))),
+    ...beside,
+  ];
   return (
-    clear.find(
+    runs.find(
       (x) => x === target || taken.every((run) => Math.abs(x - run) >= 12),
     ) ??
-    clear[0] ??
+    runs[0] ??
     36
   );
 }

@@ -1,21 +1,45 @@
 <script lang="ts">
+  // The breakdown drawn as a Rhizome diagram: the places of a route as
+  // component boxes and a connection per hop below them, from the parts that
+  // Modeling draws. Only the layout is its own (./routeLayout, ./drawing).
+  // It is read-only: a click selects a hop and nothing can be moved.
   import { tick } from "svelte";
-  import ComponentIcon from "../../../../../components/ComponentIcon.svelte";
   import Icon from "../../../../../components/Icon.svelte";
-  import { builtin } from "../../../../../iconHelper";
+  import { builtin, resolveModelIcon } from "../../../../../iconHelper";
   import { keyWithinRoot } from "../../../../../modelKeys";
-  import GridPatterns from "../modeling/primitives/GridPatterns.svelte";
+  import DiagramConnectionBody from "../modeling/DiagramConnectionBody.svelte";
+  import DiagramNodeBody from "../modeling/DiagramNodeBody.svelte";
+  import DiagramPortLabel from "../modeling/DiagramPortLabel.svelte";
+  import { arrowheadPoints, elbowPath, type Box } from "../modeling/geometry";
+  import Grid from "../modeling/primitives/Grid.svelte";
   import Pin from "../modeling/primitives/Pin.svelte";
-  import { HAIRLINE, EMPHASIS } from "../modeling/primitives/stroke";
-  import { buildGraduatedGridPatterns } from "../modeling/grid";
+  import { EMPHASIS, HAIRLINE } from "../modeling/primitives/stroke";
   import {
     ancestry,
     blocker,
     pathOf,
+    warning,
     type Breakdown,
     type Occurrence,
   } from "./breakdown";
-  import { clearRun, layout, routeList } from "./routeLayout";
+  import {
+    columnX,
+    componentLabel,
+    connector,
+    connectorTip,
+    fitFrame,
+    MARGIN,
+    measure,
+    occupied,
+    paintOrder,
+    PIN,
+    portTags,
+    rowY,
+    spansOf,
+    TAG,
+    type Span,
+  } from "./drawing";
+  import { layout, routeList } from "./routeLayout";
 
   let {
     graph,
@@ -28,80 +52,76 @@
     limit: number;
     select: (node: Occurrence) => void;
   } = $props();
-  const patterns = buildGraduatedGridPatterns();
   let available = $state(0);
   let room = $state(0);
   let region: HTMLElement;
   const compact = $derived(available > 0 && available < 600);
   const drawing = $derived(layout(graph.root, limit, graph.keys));
-  const width = $derived(Math.max(available, drawing.columns.length * 132));
-  const margin = $derived(Math.min(78, width / (drawing.columns.length * 2)));
-  // Spend spare height on whitespace. On shorter screens, tighten only
-  // the gaps, preserving label sizes and scrolling once the rows no longer fit.
-  const rowsBetween = $derived(drawing.rows - 1);
-  const tight = $derived(room < 158 + rowsBetween * 88);
-  const firstY = $derived(tight ? 88 : 110);
-  const bottomSpace = $derived(
-    tight && !drawing.nodes.some((n) => warning(n.node)) ? 32 : 48,
-  );
-  const pitch = $derived(
-    Math.min(
-      88,
-      Math.max(
-        68,
-        Math.floor((room - firstY - bottomSpace) / Math.max(1, rowsBetween)),
-      ),
-    ),
-  );
-  const height = $derived(firstY + rowsBetween * pitch + bottomSpace);
   const lineage = $derived(ancestry(selected));
-  function x(col: number) {
-    return Math.round(
-      margin + (col * (width - 2 * margin)) / (drawing.columns.length - 1),
-    );
-  }
-  const spans = $derived(
-    drawing.nodes.map(({ node, entry, from, to, row }) => {
-      const a = x(from),
-        b = x(to);
-      return {
-        node,
-        entry,
-        a,
-        b,
-        cx: Math.round((a + b) / 2),
-        cy: firstY + row * pitch,
-        dir: Math.sign(b - a),
-        // Leave room for the arrowhead beside a selected hop's handles.
-        width: Math.min(202, Math.abs(a - b) - 48),
-      };
-    }),
+
+  const frame = $derived(
+    fitFrame({ width: available, height: room }, measure(drawing, limit)),
   );
-  const positions = $derived(new Map(spans.map((span) => [span.node, span])));
-  // When parallel spans occupy several rows, a straight line down the
-  // middle would make one sibling look like a child of another. Find a
-  // clear vertical run beside the intervening labels.
-  function connector(
-    parent: { cx: number; cy: number },
-    cx: number,
-    y: number,
-    cy: number,
-  ) {
-    const top = parent.cy + pitch / 2;
-    const bottom = cy - pitch / 2;
-    const start = `${parent.cx},${parent.cy + 24} ${parent.cx},${top}`;
-    const end = `${cx},${bottom} ${cx},${y}`;
-    if (top === bottom) return `${start} ${end}`;
-    const clear = clearRun(
-      spans.filter((s) => s.cy > top && s.cy < bottom),
-      cx,
-      parent.cx,
-      // A hop further down gets its own run, straight above it.
-      spans.filter((s) => s.cy > cy).map((s) => s.cx),
-    );
-    return `${start} ${clear},${top} ${clear},${bottom} ${end}`;
+  const spans = $derived(spansOf(drawing, frame, limit));
+  const placed = $derived(new Map(spans.map((span) => [span.node, span])));
+  const selectedSpan = $derived(placed.get(selected));
+  const ports = $derived(portTags(drawing, selected, frame.box));
+  // Connectors share the stem below their parent: the path to the selected
+  // hop is drawn over the ones to incomplete hops, and those over the rest.
+  const connectors = $derived(
+    spans
+      .flatMap((span) => {
+        const parent = span.node.parent && placed.get(span.node.parent);
+        const rank = lineage.includes(span.node)
+          ? 2
+          : Number(!span.node.entry.complete);
+        return parent
+          ? [{ span, rank, path: connector(frame, spans, parent, span) }]
+          : [];
+      })
+      .sort((a, b) => a.rank - b.rank),
+  );
+  const CONNECTOR_COLORS = [
+    "var(--line-strong)",
+    "var(--warning)",
+    "var(--accent)",
+  ];
+  // Every visit to the selected connection takes the accent. Only the
+  // selected one is drawn solid.
+  function colorOf(node: Occurrence) {
+    if (node.entry === selected.entry) return "var(--accent)";
+    return !node.entry.complete || warning(node)
+      ? "var(--warning)"
+      : "var(--line-strong)";
   }
-  const selectedSpan = $derived(positions.get(selected));
+
+  // The drawing sits in the middle of the area. The half pixel puts strokes
+  // on whole pixels instead of across two.
+  const paper = $derived({
+    width: Math.max(available, Math.ceil(frame.width * frame.zoom)),
+    height: Math.max(room, Math.ceil(frame.height * frame.zoom)),
+  });
+  function centred(outer: number, inner: number) {
+    const before = Math.round((outer - inner * frame.zoom) / 2) + 0.5;
+    return -before / frame.zoom - MARGIN;
+  }
+  const view = $derived({
+    x: centred(paper.width, frame.width),
+    y: centred(paper.height, frame.height),
+    width: paper.width / frame.zoom,
+    height: paper.height / frame.zoom,
+  });
+  // Puts an element over a box of the drawing. `outer` is the box of the
+  // element around it.
+  function over(box: Box, outer: Box = view) {
+    const px = (length: number) => `${String(length * frame.zoom)}px`;
+    return `left: ${px(box.x - outer.x)}; top: ${px(box.y - outer.y)}; width: ${px(box.width)}; height: ${px(box.height)}`;
+  }
+  // The whole wire takes the click, like a connection in Modeling.
+  function hitArea({ a, b, y }: Span): Box {
+    return { x: Math.min(a, b), y: y - 10, width: Math.abs(b - a), height: 20 };
+  }
+
   // Keep the selected hop in view when the selection (including a different
   // occurrence of a shared link), the number of layers or the switch between
   // diagram and list changes. A recompile replaces every span and must not
@@ -118,12 +138,6 @@
         ?.scrollIntoView({ block: "nearest", inline: "center" }),
     );
   });
-  function warning(node: Occurrence) {
-    const flags = [];
-    if (node.hop?.on_route === false) flags.push("Off route");
-    if (node.hop?.compatible === false) flags.push("Incompatible");
-    return flags.join(" · ");
-  }
 </script>
 
 <section
@@ -135,150 +149,138 @@
 >
   {#if !compact}
     <div
-      class="paper"
-      style:width={width + "px"}
-      style:min-height={height + "px"}
+      class="relative"
+      style:width={paper.width + "px"}
+      style:height={paper.height + "px"}
+      style:font-size={TAG.font * frame.zoom + "px"}
     >
       <svg
-        width="100%"
-        height="100%"
-        class="absolute inset-0"
-        aria-hidden="true"
+        width={paper.width}
+        height={paper.height}
+        viewBox="{view.x} {view.y} {view.width} {view.height}"
+        class="diagram-text absolute inset-0"
       >
-        <defs><GridPatterns {patterns} /></defs>
-        <rect
-          width="100%"
-          height="100%"
-          opacity=".55"
-          fill="url(#{patterns.at(-1)?.id})"
-        />
-      </svg>
-      <div class="relative my-auto" style:height={height + "px"}>
-        <svg {width} {height} class="absolute inset-0" aria-hidden="true">
+        <Grid box={view} />
+        <g aria-hidden="true">
           {#each drawing.columns as _, i (i)}
-            {const at = $derived(x(i))}
-            <line
-              x1={at}
-              x2={at}
-              y1="62"
-              y2={firstY + (drawing.lastRows[i] ?? 0) * pitch + 14}
-              stroke={at === selectedSpan?.a || at === selectedSpan?.b
-                ? "var(--accent)"
-                : "var(--line-strong)"}
-              stroke-width={HAIRLINE}
-              opacity=".7"
-              stroke-dasharray="2 4"
-            />
-          {/each}
-          {#each spans as { node, cx, cy } (node)}
-            {const parent = $derived(node.parent && positions.get(node.parent))}
-            {#if parent}
-              {const y = $derived(cy - (node === selected ? 31 : 26))}
-              {const active = $derived(lineage.includes(node))}
-              <g
-                stroke={!node.entry.complete
-                  ? "var(--warning)"
-                  : active
-                    ? "var(--accent)"
-                    : "var(--line-strong)"}
-                stroke-width={active || !node.entry.complete
-                  ? EMPHASIS
-                  : HAIRLINE}
-                fill="none"
-              >
-                <polyline points={connector(parent, cx, y, cy)} />
-                <polyline
-                  points={`${cx - 4},${y - 5} ${cx},${y} ${cx + 4},${y - 5}`}
-                />
-              </g>
-            {/if}
-          {/each}
-          {#each spans as { node, a, b, cy, dir } (node)}
-            {const on = $derived(node === selected)}
-            {const ink = $derived(
-              on || node.entry === selected.entry
-                ? "var(--accent)"
-                : warning(node)
-                  ? "var(--warning)"
-                  : "var(--line-strong)",
+            {const x = $derived(columnX(frame, i))}
+            {const bottom = $derived(
+              rowY(frame, drawing.lastRows[i] ?? 0) + 10,
             )}
-            <line
-              x1={a}
-              x2={b}
-              y1={cy}
-              y2={cy}
-              stroke={ink}
-              stroke-width={on ? EMPHASIS : HAIRLINE}
-              stroke-dasharray={on ? undefined : "4 4"}
-            />
-            <polyline
-              stroke={ink}
-              stroke-width={EMPHASIS}
-              fill="none"
-              points={`${b - dir * 13},${cy - 4} ${b - dir * 9},${cy} ${b - dir * 13},${cy + 4}`}
-            />
-            {#each [a, b] as end (end)}
-              <Pin cx={end} {cy} size={7} stroke={ink} fill="var(--surface)" />
-            {/each}
+            {const own = $derived(
+              selectedSpan && [selectedSpan.a, selectedSpan.b].includes(x)
+                ? selectedSpan.y
+                : frame.box.height,
+            )}
+            {@render guide(x, frame.box.height, own, "var(--accent)")}
+            {@render guide(x, own, bottom, "var(--line-strong)")}
           {/each}
-          {#if selectedSpan}
-            {#each [selectedSpan.a, selectedSpan.b] as end (end)}
+          {#each connectors as { span, rank, path } (span.node)}
+            {const tip = $derived(connectorTip(span))}
+            <path
+              d="{path}M{tip.x - 4},{tip.y - 5}L{tip.x},{tip.y}L{tip.x +
+                4},{tip.y - 5}"
+              stroke={CONNECTOR_COLORS[rank]}
+              stroke-width={rank === 2 ? EMPHASIS : HAIRLINE}
+              fill="none"
+            />
+          {/each}
+          {#each paintOrder(spans, selected) as { node, a, b, cx, y, label } (node)}
+            {const color = $derived(colorOf(node))}
+            {const on = $derived(node === selected)}
+            {const cause = $derived(blocker(node.entry))}
+            {const edge = $derived((Math.sign(b - a) * PIN) / 2)}
+            {const from = $derived({ x: a + edge, y })}
+            {const tip = $derived({ x: b - edge, y })}
+            <g stroke-width={on ? EMPHASIS : HAIRLINE}>
+              <DiagramConnectionBody
+                {label}
+                path={elbowPath(from.x, y, tip.x, y, "horizontal")}
+                heads={[arrowheadPoints(tip, from, "horizontal")]}
+                x={cx}
+                {y}
+                {color}
+                selected={on}
+                status={node.entry.complete
+                  ? undefined
+                  : builtin(
+                      cause ? "triangle-exclamation-point" : "circle-dashed",
+                    )}
+                statusColor="var(--warning)"
+                labelFill={cause ? "var(--warning-tint)" : undefined}
+              />
+            </g>
+            {#each [a, b] as end (end)}
               <Pin
                 cx={end}
-                cy={selectedSpan.cy}
-                size={7}
-                stroke="var(--accent)"
-                strokeWidth={EMPHASIS}
-                fill="var(--surface)"
+                cy={y}
+                size={PIN}
+                stroke={color}
+                strokeWidth={on ? EMPHASIS : HAIRLINE}
+                fill="var(--bg)"
               />
             {/each}
-          {/if}
-        </svg>
+          {/each}
+        </g>
         {#each drawing.columns as key, i (i)}
           {const component = $derived(graph.components.get(key))}
-          <div
-            class="place"
-            style:left={x(i) + "px"}
-            style:max-width={2 * margin - 4 + "px"}
-            title={key}
+          <svg
+            data-testid="breakdown-place"
+            x={columnX(frame, i) - frame.box.width / 2}
+            overflow="visible"
           >
-            <span
-              class="grid size-7 place-items-center border border-line bg-(--surface)"
-            >
-              <ComponentIcon
-                icon={component?.icon}
-                color={component?.color}
-                size="lg"
-                strokeWidth={1.5}
-              />
-            </span>
-            <span class="truncate max-w-full font-mono bg-(--bg) px-1">
-              {keyWithinRoot(key)}
-            </span>
-          </div>
+            <title>{key}</title>
+            <DiagramNodeBody
+              label={componentLabel(key, frame)}
+              width={frame.box.width}
+              height={frame.box.height}
+              icon={resolveModelIcon(component?.icon)?.icon ?? null}
+              color={component?.color}
+              border={component?.border}
+              font={component?.font}
+            />
+            {#each ports[i] ?? [] as port (port.side)}
+              <g transform="translate({port.x}, {port.y})">
+                <DiagramPortLabel
+                  label={port.label}
+                  side={port.side}
+                  color={component?.color}
+                />
+              </g>
+            {/each}
+          </svg>
         {/each}
-        {#each spans as { node, entry, cx, cy, width: box } (node)}
-          <button
-            type="button"
-            class={[
-              "hop",
-              {
-                cause: blocker(entry),
-                shared: entry === selected.entry && node !== selected,
-              },
-            ]}
-            aria-pressed={node === selected}
-            title={`${pathOf(entry)} · ${entry.from}/${entry.from_port} → ${entry.to}/${entry.to_port}`}
-            style:left={cx + "px"}
-            style:top={cy + "px"}
-            style:width={box + "px"}
-            onclick={() => select(node)}
+      </svg>
+      {#each spans as span (span.node)}
+        {const { node } = $derived(span)}
+        {const { entry } = $derived(node)}
+        {const area = $derived(hitArea(span))}
+        {const { name, note } = $derived(occupied(span))}
+        <button
+          type="button"
+          class="hop"
+          aria-pressed={node === selected}
+          title={`${pathOf(entry)} · ${entry.protocol || "No protocol"} · ${entry.from}/${entry.from_port} → ${entry.to}/${entry.to_port}`}
+          style={over(area)}
+          onclick={() => select(node)}
+        >
+          <span class="name" style={over(name, area)}>
+            <span class="sr-only">{entry.ref.label}</span>
+          </span>
+          <span
+            class={["note", span.aside && "aside"]}
+            style={note && over(note, area)}
           >
-            {@render label(node)}
-            {#if warning(node)}<span class="flag">{warning(node)}</span>{/if}
-          </button>
-        {/each}
-      </div>
+            {@render traits(node, span.aside)}
+            {#if warning(node)}
+              <Icon
+                icon={builtin("triangle-exclamation-point")}
+                class="text-warning-ink"
+              /><span class="flag">{warning(node)}</span>
+            {/if}
+          </span>
+        </button>
+      {/each}
     </div>
   {:else}
     {#each routeList(graph.root, limit) as node (node)}
@@ -291,7 +293,12 @@
         style:padding-left={Math.min(node.depth, 5) * 14 + "px"}
       >
         <span class="min-w-0 flex flex-col gap-1">
-          {@render label(node)}
+          <span class="max-w-full truncate font-mono font-semibold">
+            {entry.ref.label}
+          </span>
+          <span class="flex items-center gap-1 max-w-full text-muted text-xs">
+            {@render traits(node, false)}
+          </span>
           {#if warning(node)}<span class="text-warning-ink">
               {warning(node)}
             </span>{/if}
@@ -304,113 +311,98 @@
   {/if}
 </section>
 
-{#snippet label(node: Occurrence)}
+{#snippet guide(x: number, from: number, to: number, stroke: string)}
+  {#if to > from}
+    <line
+      x1={x}
+      x2={x}
+      y1={from}
+      y2={to}
+      {stroke}
+      stroke-width={HAIRLINE}
+      opacity=".7"
+      stroke-dasharray="2 4"
+    />
+  {/if}
+{/snippet}
+
+<!-- `brief` leaves out what the hops drawn below already show. -->
+{#snippet traits(node: Occurrence, brief: boolean)}
   {const entry = $derived(node.entry)}
-  <span class="max-w-full truncate font-mono font-semibold">
-    {entry.ref.label}
-  </span>
-  <span class="flex items-center gap-1 max-w-full text-muted text-xs">
-    {#if !entry.complete}
+  {#if !entry.complete}
+    <!-- In the diagram this icon stands in front of the name. -->
+    {#if compact}
       <Icon
         icon={builtin(
           blocker(entry) ? "triangle-exclamation-point" : "circle-dashed",
         )}
         class="size-3.5 shrink-0 text-warning-ink"
       />
-      <span class="sr-only">{blocker(entry) ? "Blocker" : "Incomplete"}</span>
-    {:else if entry.realized_by.length === 0}
-      <Icon
-        icon={builtin("leaf")}
-        class="size-3.5 shrink-0 text-success-ink"
-      /><span class="sr-only">Leaf</span>
-    {:else}
-      <Icon icon={builtin("layers")} class="size-3.5 shrink-0" />
     {/if}
-    <span class="truncate">{entry.protocol || "No protocol"}</span>
-    {#if node.copies.length > 1}
-      <Icon icon={builtin("link-2")} class="size-3.5 shrink-0" /><span
-        class="sr-only"
-      >
-        Shared
-      </span>
-    {/if}
+    <span class="sr-only">{blocker(entry) ? "Blocker" : "Incomplete"}</span>
+  {:else if entry.realized_by.length === 0}
+    <Icon
+      icon={builtin("leaf")}
+      class="size-3.5 shrink-0 text-success-ink"
+    /><span class="sr-only">Leaf</span>
+  {:else if !brief}
+    <Icon icon={builtin("layers")} class="size-3.5 shrink-0" />
+  {/if}
+  <span class={brief ? "sr-only" : "truncate"}>
+    {entry.protocol || "No protocol"}
   </span>
+  {#if node.copies.length > 1}
+    <Icon icon={builtin("link-2")} class="size-3.5 shrink-0" /><span
+      class="sr-only"
+    >
+      Shared
+    </span>
+  {/if}
 {/snippet}
 
 <style>
-  .paper {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .place,
-  .hop {
-    scroll-margin-block: 26px;
+  .hop,
+  .name,
+  .note {
     position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-  }
-  .place {
-    top: 12px;
-    transform: translateX(-50%);
-    width: 152px;
-    gap: 3px;
   }
   .hop {
-    transform: translate(-50%, -50%);
-    height: 48px;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    padding: 0 6px;
+    scroll-margin-block: 36px;
     cursor: pointer;
-    gap: 2px;
   }
-  .hop:hover,
-  .hop[aria-pressed="true"],
-  .shared {
-    border-color: var(--accent);
-    background: var(--accent-tint);
+  .hop:focus-visible {
+    outline: none;
   }
-  .cause {
-    border-color: var(--warning);
-    background: var(--warning-tint);
+  .hop:focus-visible .name {
+    z-index: 1;
+    box-shadow: var(--focus-ring);
   }
-  .hop[aria-pressed="true"] {
-    outline: 1px solid var(--accent);
-    outline-offset: 3px;
+  /* The line under a name (NOTE in ./drawing), clear of the grid. */
+  .note {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: calc(3em / 9);
+    box-sizing: content-box;
+    margin-inline: -2px;
+    padding-inline: 2px;
+    font-family: var(--font-mono);
+    line-height: calc(10em / 9);
+    color: var(--muted);
+    background: var(--bg);
   }
-  .hop[aria-pressed="true"]::before,
-  .hop[aria-pressed="true"]::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    background: var(--surface);
-    border: 1px solid var(--accent);
-    transform: translateY(-50%);
+  .aside {
+    justify-content: flex-start;
   }
-  .hop[aria-pressed="true"]::before {
-    left: -8px;
-  }
-  .hop[aria-pressed="true"]::after {
-    right: -8px;
-  }
-  .shared {
-    outline: 1px dashed var(--accent);
-    outline-offset: 3px;
+  .note :global(svg) {
+    align-self: center;
+    flex: none;
+    width: calc(10em / 9);
+    height: calc(10em / 9);
   }
   .flag {
-    position: absolute;
-    /* On the border, clear of the connector that leaves the hop below. */
-    top: calc(100% - 5px);
+    font-family: var(--font-sans);
     white-space: nowrap;
-    font-size: 11px;
     color: var(--warning);
-    background: var(--warning-tint);
-    padding-inline: 3px;
   }
 </style>

@@ -242,6 +242,22 @@ it("runs a connector beside the hop above its target, not past an unrelated rout
   expect(clearRun([unrelated, above], 1275, 1275, [1155])).toBe(1389);
 });
 
+it("squeezes a connector in beside a long name instead of leading it around the hop", () => {
+  // A name, the pins at both ends and an arrowhead on the right.
+  const hop = [
+    { cx: 100, width: 67 },
+    { cx: 45, width: 7 },
+    { cx: 155, width: 7 },
+    { cx: 147.5, width: 8 },
+  ];
+  expect(clearRun(hop, 100, 100)).toBe(27.5);
+  expect(clearRun(hop, 100, 100, [], [6])).toBe(58.5);
+  // The arrowhead of a hop the other way leaves even less room.
+  const back = [...hop, { cx: 52.5, width: 8 }];
+  expect(clearRun(back, 100, 100, [], [6])).toBe(33.5);
+  expect(clearRun(back, 100, 100, [], [6, 3])).toBe(138.5);
+});
+
 it("disambiguates placed copies and scopes warnings to the chosen route", () => {
   const text =
     sample
