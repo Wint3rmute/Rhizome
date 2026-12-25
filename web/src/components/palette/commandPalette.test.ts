@@ -214,6 +214,21 @@ describe("paletteRows", () => {
     ]);
   });
 
+  it("finds the end of a long label, after what the index ranks", () => {
+    const path = "views/a-folder-with-a-long-name/and-another/engine.hcl";
+    const index = createPaletteIndex([
+      { id: "deep", label: path },
+      { id: "engine", label: "engine.hcl" },
+    ]);
+    const rows = paletteRows(index, "Engine");
+    expect(rows.map((r) => r.item.id)).toEqual(["engine", "deep"]);
+    expect(rows[1]?.segments).toEqual([
+      { text: path.slice(0, -"engine.hcl".length), matched: false },
+      { text: "engine", matched: true },
+      { text: ".hcl", matched: false },
+    ]);
+  });
+
   it("carries detail and group through untouched", () => {
     const index = createPaletteIndex(ITEMS);
     const row = paletteRows(index, "system")[0];
