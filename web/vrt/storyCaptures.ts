@@ -18,6 +18,7 @@ interface Capture {
 const dialog = ".modal-box";
 const detail = '[data-testid="inventory-pane-right"]';
 const preview = '[data-testid="inventory-diagram"]';
+const breakdown = '[data-testid="connection-breakdown"]';
 const toolbar = '[data-testid="diagram-toolbar"]';
 // The scrolling photographic backdrop: blur/scale compositing renders with
 // sub-perceptual machine-dependent variance (same commit renders ±20 levels
@@ -30,6 +31,18 @@ const scrollingBackdrop = '[data-testid="scrolling-background"]';
 // region, not the responsive layout the story and its play function use.
 const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-code--default": false,
+  // The whole workspace: the list beside the diagram, its legend and details.
+  "pages-connection-breakdown--shared-uplinks": { themes: LIGHT },
+  "pages-connection-breakdown--incomplete": { themes: BOTH },
+  "pages-connection-breakdown--incomplete-on-phone": { themes: LIGHT },
+  "pages-connection-breakdown--nested-routes": {
+    themes: LIGHT,
+    target: breakdown,
+  },
+  "pages-connection-breakdown--route-warnings": {
+    themes: LIGHT,
+    target: breakdown,
+  },
   "pages-diagrams-detail-view-menu--offers-to-create": false,
   "pages-diagrams-compilation-error--duplicate-project-block": {
     themes: BOTH,
