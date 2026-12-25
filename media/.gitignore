@@ -1,6 +1,8 @@
 node_modules/
 remotion/out/
 renders/png/
+# Social MP4 is a local render artifact; only its JPG poster is committed.
+renders/video/rhizome-remotion-social.mp4
 .playwright-mcp/
 remotion/public/*-text.svg
 remotion/public/tutorial-captures/
