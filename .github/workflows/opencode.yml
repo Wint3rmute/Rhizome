@@ -25,13 +25,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same toolchain the other jobs use: install Nix and warm /nix/store
-      # from cache. Upstream Nix (determinate: false) skips the FlakeHub
-      # login, which this repo never uses.
+      # Same toolchain the other jobs use. Upstream Nix (determinate: false)
+      # skips the FlakeHub login, which this repo never uses.
       - uses: DeterminateSystems/nix-installer-action@main
         with:
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
 
       # `just` itself lives in the devshell, so exposing the devshell's PATH
       # is enough: `just`, `cargo`, `npm`, … resolve for the agent, and each

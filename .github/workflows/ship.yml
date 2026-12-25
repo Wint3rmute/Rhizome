@@ -31,16 +31,13 @@ jobs:
           # Upstream Nix: skips the FlakeHub login (private flakes / binary
           # caches), which this repo never uses — the login's transient
           # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
+          # anyway.
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
 
       # Put the exact binary e2e tested into this job's store. `.#rhizome-docker`
       # wraps `rhizome`; with the tested closure already present Nix
-      # uses it as is, instead of fetching from the cache or (on a cache miss,
-      # e.g. a throttled GitHub cache) rebuilding it from source, which could
-      # differ byte for byte. The check below fails the job if this commit's
+      # uses it as is, instead of rebuilding it from source, which could differ
+      # byte for byte. The check below fails the job if this commit's
       # `rhizome` is not the store path `build` produced and `e2e` ran
       # (tag pushes evaluate with the same `--impure` `RHIZOME_GIT_TAG`).
       - uses: actions/download-artifact@v8

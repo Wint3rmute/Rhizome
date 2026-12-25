@@ -1,0 +1,27 @@
+name: Save compiled dependencies
+description: >
+  Stores the dependencies of finished Nix builds in GitHub's Actions cache, for
+  setup-nix to restore. Saves nothing unless a dependency changed.
+
+inputs:
+  cache:
+    description: The same name the job gave setup-nix.
+    required: true
+  results:
+    description: Out-links of the builds.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Collect dependencies
+      id: collect
+      shell: bash
+      run: nix run .#cache-deps -- ~/nix-deps ${{ inputs.results }}
+
+    # Caches cannot be overwritten, so every save needs a new key.
+    - uses: actions/cache/save@v6
+      if: steps.collect.outputs.changed == 'true'
+      with:
+        path: ~/nix-deps
+        key: nix-deps-${{ inputs.cache }}-${{ github.run_id }}-${{ github.run_attempt }}

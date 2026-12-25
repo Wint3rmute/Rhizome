@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 # All toolchains come from flake.nix (pinned via flake.lock): every job
-# installs Nix, warms /nix/store from cache, then runs a runnable task script
+# installs Nix, then runs a runnable task script
 # (`nix run .#<task>`, see nix/tasks.nix) — the same scripts `just` runs
 # locally, without entering the devshell. No per-tool setup actions
 # (rust-toolchain, setup-node, mdbook, wasm-pack installer) remain.
@@ -29,10 +29,8 @@ jobs:
           # Upstream Nix: skips the FlakeHub login (private flakes / binary
           # caches), which this repo never uses — the login's transient
           # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
+          # anyway.
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#book
       - run: |
           rm -rf book-artifact
@@ -62,17 +60,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: ./.github/actions/setup-nix
         with:
-          # Upstream Nix: skips the FlakeHub login (private flakes / binary
-          # caches), which this repo never uses — the login's transient
-          # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
+          cache: backend-check
       # The same crane derivation `backend.yml` builds as a check, so the
-      # dependency build comes from the Nix store cache.
+      # dependency build comes from that job's cache.
       - run: nix build -L --out-link doc-result .#checks.x86_64-linux.doc
       - run: |
           mkdir -p docs-artifact

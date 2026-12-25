@@ -17,18 +17,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: ./.github/actions/setup-nix
         with:
-          # Upstream Nix: skips the FlakeHub login (private flakes / binary
-          # caches), which this repo never uses.
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
+          cache: wasm
 
       - name: Build WASM
         run: |
           nix build --out-link result-wasm .#rhizome-wasm
           nix copy --to "file://$PWD/wasm-closure" ./result-wasm
           readlink -f result-wasm > wasm-closure/out-path
+
+      - uses: ./.github/actions/save-nix-deps
+        continue-on-error: true
+        with:
+          cache: wasm
+          results: result-wasm
 
       # Mirrors the tail of `just wasm` (see Justfile): the derivation's
       # output is a read-only store path, so it has to be dereferenced and
