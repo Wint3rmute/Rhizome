@@ -45,6 +45,9 @@ craneLib.mkCargoDerivation (
       wasm-pack
       wasm-bindgen-cli
       binaryen
+      # Panic messages name vendored source files, which would make the package
+      # depend on hundreds of crate sources (460 MiB). `buildPackage` does the same.
+      craneLib.removeReferencesToVendoredSourcesHook
     ] ++ commonArgs.nativeBuildInputs;
 
     buildPhaseCargoCommand = ''

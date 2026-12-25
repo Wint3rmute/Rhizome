@@ -28,6 +28,10 @@ let
     }
   );
 
+  # Nothing builds on top of a check, and its compiled output is hundreds of
+  # megabytes that CI would upload to the binary cache on every Rust change.
+  checkOnly.doInstallCargoArtifacts = false;
+
   # The sandbox has no CA store, which the server's HTTP client loads.
   testArgs = commonArgs // {
     inherit cargoArtifacts;
@@ -57,6 +61,7 @@ in
 
   clippy = craneLib.cargoClippy (
     commonArgs
+    // checkOnly
     // {
       inherit cargoArtifacts;
       cargoClippyExtraArgs = "--all-targets -- -D warnings";
@@ -80,11 +85,11 @@ in
   );
 
   nextest = craneLib.cargoNextest (
-    testArgs // { cargoNextestExtraArgs = "--workspace"; }
+    testArgs // checkOnly // { cargoNextestExtraArgs = "--workspace"; }
   );
 
   # nextest does not run doctests.
   doctest = craneLib.cargoDocTest (
-    testArgs // { cargoTestExtraArgs = "--workspace"; }
+    testArgs // checkOnly // { cargoTestExtraArgs = "--workspace"; }
   );
 }
