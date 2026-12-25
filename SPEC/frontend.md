@@ -350,7 +350,9 @@ The resizable left pane lists the project's connections. Search by label, full
 name, scope, endpoint path or protocol. Selecting a result keeps the search
 and opens the breakdown on the right. On a phone the list and breakdown take
 turns using the available width. Tapping the current connection returns to
-its breakdown. Each hop is immediately followed by its visible descendants
+its breakdown. On this page the Ctrl-K palette lists the same connections, with
+no files, and finds one by its name, full name or protocol. Choosing one opens
+its breakdown. In the breakdown, each hop is immediately followed by its visible descendants
 in route order. Parallel alternatives retain their declaration order.
 
 The inspector's **Breakdown** link and the connections on a protocol's Usage

@@ -14,6 +14,9 @@
   import { actionItems } from "./actionItems";
   import { requestThreadsSidebarToggle } from "./threadsSidebarRequest.svelte";
   import { toggleCinematic } from "../CinematicState.svelte";
+  import { connectionItems } from "./connectionItems";
+  import { connectionIndex } from "../routes/projects/[namespace]/[project]/connections/breakdown";
+  import { connectionHref } from "../routes/projects/[namespace]/[project]/connections/connectionLink";
   import { commandItems, projectsListItem } from "./commandItems";
   import { requestDiagnosticsPanelToggle } from "./diagnosticsPanelRequest.svelte";
   import { editorTargetFor, fileItems, fileTargetFor } from "./fileSwitcher";
@@ -26,7 +29,7 @@
   // `pathname` defaults to the live route and is never passed by the app. It
   // exists because what the palette offers depends on which page you are on,
   // and a story is not on one: without this the scoped sections (diagrams on
-  // Modeling, entities on Inventory) would be unreachable outside a browser
+  // Modeling, entities on Inventory, …) would be unreachable outside a browser
   // driving real routes. Same kind of seam as Navbar's `isOpen`.
   let {
     projectId,
@@ -41,8 +44,8 @@
   const projectModel = getProjectModel();
 
   // Which page you are on decides what is worth offering — the diagrams on
-  // Modeling, every file on Code, and on Inventory the model's own definitions
-  // with no files at all. Re-read on every navigation rather than captured at
+  // Modeling, every file on Code, and on Inventory and Connections the model's
+  // own definitions or connections with no files at all. Re-read on every navigation rather than captured at
   // mount, because the host outlives every page inside it.
   let scope = $derived(paletteScopeForPath(pathname));
   // Whether the page is Code. A file row's destination depends on it (see
@@ -61,7 +64,7 @@
   const FLOWS_GROUP = "Flows";
 
   // Commands first, then actions, then the page's files, then (on
-  // Inventory) its entities. That is the order of the questions the palette
+  // Inventory and Connections) its entities or connections. That is the order of the questions the palette
   // answers — "where can I go?", "what can I do?", "where is that file?",
   // "where is that thing?" — and it means Enter on an untouched palette does
   // the most common thing rather than opening whichever row happens to sort
@@ -108,6 +111,12 @@
             }),
           );
         })
+      : []),
+    ...(scope.connections && projectModel.model !== undefined
+      ? connectionItems(
+          connectionIndex(projectModel.model),
+          (ref, scoped) => void goto(connectionHref(projectId, ref, scoped)),
+        )
       : []),
   ]);
 

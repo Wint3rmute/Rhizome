@@ -34,6 +34,36 @@ export function matches(index: Entry[], label: string, scope: string | null) {
   return placed.length ? placed : named;
 }
 
+export interface ConnectionRow {
+  entry: Entry;
+  /** Both ends, as "laptop/vpn → router/vpn". */
+  ends: string;
+  /** Whether another connection has the same name in another scope. */
+  scoped: boolean;
+}
+
+/** The connections as lists offer them: by name, definitions last. */
+export function connectionRows(index: readonly Entry[]): ConnectionRow[] {
+  const counts = new Map<string, number>();
+  for (const { ref } of index)
+    counts.set(ref.label, (counts.get(ref.label) ?? 0) + 1);
+  return index
+    .map((entry) => ({
+      entry,
+      ends: [
+        [keyWithinRoot(entry.from), entry.from_port].join("/"),
+        [keyWithinRoot(entry.to), entry.to_port].join("/"),
+      ].join(" → "),
+      scoped: counts.get(entry.ref.label) !== 1,
+    }))
+    .sort(
+      (a, b) =>
+        Number(a.entry.definition) - Number(b.entry.definition) ||
+        a.entry.ref.label.localeCompare(b.entry.ref.label) ||
+        a.entry.ref.scopePath.localeCompare(b.entry.ref.scopePath),
+    );
+}
+
 // ModelJS.realization_route: each pair of places is local to this ONE
 // realized_by list. In particular two children of the same host need not meet.
 interface Hop {

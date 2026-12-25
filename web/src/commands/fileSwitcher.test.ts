@@ -102,9 +102,9 @@ describe("editorTargetFor", () => {
   });
 });
 
-const ALL = { files: "all", inventory: false } as const;
-const VIEWS = { files: "views", inventory: false } as const;
-const NONE = { files: "none", inventory: true } as const;
+const ALL = { files: "all", inventory: false, connections: false } as const;
+const VIEWS = { files: "views", inventory: false, connections: false } as const;
+const NONE = { files: "none", inventory: true, connections: false } as const;
 
 describe("fileItems", () => {
   it("lists every project file when the scope is all", () => {
@@ -230,7 +230,11 @@ describe("Flow files", () => {
     isFile: () => true,
     isDirectory: () => false,
   }));
-  const FLOWS = { files: "flows", inventory: false } as const;
+  const FLOWS = {
+    files: "flows",
+    inventory: false,
+    connections: false,
+  } as const;
 
   it("lists only flows/<label>.hcl on Flows, and plays the chosen one", () => {
     expect(fileItems(files, FLOWS).map((item) => item.label)).toEqual([
