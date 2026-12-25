@@ -49,6 +49,11 @@ lint-commit base="origin/main":
 audit:
     nix run .#audit
 
+# Advisory scan of the npm lockfiles (web/ and media/). Fails on high and
+# critical advisories. CI runs the same check.
+audit-npm:
+    nix run .#audit-npm
+
 # Type-checks on the oldest supported Rust (`rust-version` in Cargo.toml).
 # CI runs the same check.
 msrv:

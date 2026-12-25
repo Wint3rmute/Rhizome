@@ -154,6 +154,22 @@ jobs:
       # with only the Node toolchain.
       - run: nix run .#lint-frontend
 
+  # Scans web/ and media/ package-lock.json against the npm advisory database:
+  # the frontend counterpart of the `audit` job in rust.yml. Reads the
+  # lockfiles only, so it waits for no other job. Fails on high and critical
+  # advisories. Like the Rust one it has no schedule and does not hold back the
+  # image: Dependabot alerts cover advisories published between pushes.
+  audit:
+    name: audit (npm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#audit-npm
+
   # Vitest suite (`npm run test`, incl. the Storybook browser project).
   # Split out of `lint` so the long test run doesn't block lint/typecheck.
   # Browsers come from the flake (PLAYWRIGHT_BROWSERS_PATH).
