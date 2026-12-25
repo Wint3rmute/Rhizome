@@ -14,10 +14,11 @@
 </script>
 
 <script lang="ts">
-  // One drawn connection: its line (dashed, solid once selected), its
-  // arrowheads, its name and what there is to say below that. The canvas owns
-  // the surrounding <g>: event handlers, opacity, and the stroke width, which
-  // it animates there and the line inherits.
+  // One drawn connection: its line, its arrowheads, its name and what there
+  // is to say below that. The line is solid: dashes are for realizations and
+  // for connections that are still being drawn. The canvas owns the
+  // surrounding <g>: event handlers, opacity, and the stroke width, which it
+  // animates there and the line inherits.
   import DiagramCaption from "./DiagramCaption.svelte";
   import DiagramTag from "./DiagramTag.svelte";
   import type { DiagramEdge } from "./scene";
@@ -58,7 +59,6 @@
   class="diagram-edge-line"
   d={path}
   stroke={color}
-  stroke-dasharray={edge.selected ? undefined : "4 4"}
   fill="none"
   style={interactive ? undefined : "pointer-events: none"}
 />

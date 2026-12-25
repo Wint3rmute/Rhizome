@@ -348,9 +348,9 @@ Collapsed: status blocks with counts, the score, then the strictness control. Ex
 ### Diagram parts (signature component)
 - **Component:** a box on `bg` with a `line-strong` or model-colour outline, a 44px icon cell, a 13px mono name and a `muted` meta line.
 - **Ports:** 7px pins on the outline, `bg` fill, `line-strong` stroke.
-- **Connections:** orthogonal 1px dashed (4/4) `line-strong` lines, labelled with their identifiers.
-- **Selection:** the only accent on the canvas. The part keeps its outline and gains two nested frames (`line-strong` at 4px, `accent-tint` at 9px) and `accent` square handles, all fading in over 160ms. Its connections turn solid `accent` at 1.5px.
-- **Realization:** while a connection is selected, the ones that realize it on the layers below stay dashed at 1.5px, and their line and label frame pulse between `warning-solid` and halfway to `line-strong`. It takes 1s to fade in, so the selected connection changes first.
+- **Connections:** orthogonal 1px solid `line-strong` lines, labelled with their identifiers. One that is still being drawn is dashed.
+- **Selection:** the only accent on the canvas. The part keeps its outline and gains two nested frames (`line-strong` at 4px, `accent-tint` at 9px) and `accent` square handles, all fading in over 160ms. Its connections turn `accent` at 1.5px.
+- **Realization:** while a connection is selected, the ones that realize it on the layers below are drawn at 1.5px, and their line and label frame pulse between `warning-solid` and halfway to `line-strong`. It takes 1s to fade in, so the selected connection changes first. In a connection's breakdown, dashed (4/4) lines lead to the ones that realize it.
 - **Systems:** hairline frames with corner ticks, the name cut into the top edge.
 
 ### Icons

@@ -56,16 +56,21 @@
   const LINE_RADIUS = 10;
   const GUIDE_OPACITY = 0.7;
   const OPEN_TIP = { side: 4, height: 5 };
-  function linePath({ kind, points }: DiagramLine): string {
+  /** The tip is a path of its own, so that the dashes don't break it up. */
+  function linePaths({ kind, points }: DiagramLine): {
+    line: string;
+    tip?: string;
+  } {
+    const line = roundedPath(points, LINE_RADIUS);
     const end = points.at(-1);
-    if (kind === "guide" || !end) return roundedPath(points, LINE_RADIUS);
-    // The tip points down, on a straight piece of its own height.
+    if (kind === "guide" || !end) return { line };
     const at = (x: number, y: number) =>
       `${String(end.x + x)},${String(end.y + y)}`;
     const { side, height } = OPEN_TIP;
-    const neck = { x: end.x, y: end.y - height };
-    const line = roundedPath([...points.slice(0, -1), neck], LINE_RADIUS);
-    return `${line} L ${at(0, 0)} M ${at(-side, -height)} L ${at(0, 0)} L ${at(side, -height)}`;
+    return {
+      line,
+      tip: `M ${at(-side, -height)} L ${at(0, 0)} L ${at(side, -height)}`,
+    };
   }
 
   let {
@@ -572,15 +577,18 @@
 
 {#each scene.lines ?? [] as line (line.id)}
   {const guide = $derived(line.kind === "guide")}
-  <path
-    d={linePath(line)}
+  {const paths = $derived(linePaths(line))}
+  <g
+    data-testid="diagram-{line.kind}"
     stroke={toneColor(line.tone)}
     stroke-width={line.tone === "accent" && !guide ? EMPHASIS : HAIRLINE}
-    stroke-dasharray={guide ? "2 4" : undefined}
     fill="none"
     opacity={guide ? (line.opacity ?? 1) * GUIDE_OPACITY : fade(line.opacity)}
     style="pointer-events: none"
-  />
+  >
+    <path d={paths.line} stroke-dasharray={guide ? "1 4" : "4 4"} />
+    {#if paths.tip}<path d={paths.tip} />{/if}
+  </g>
 {/each}
 
 {#snippet edgeGraphic({ conn, path, heads, name }: DrawnEdge)}
@@ -867,7 +875,7 @@
   }
 
   /* While a connection is selected, the ones that realize it pulse in yellow.
-     They are drawn as heavy as the selected one and stay dashed. Yellow is
+     They are drawn as heavy as the selected one. Yellow is
      faint on a light canvas, so the pulse goes halfway to the usual grey
      instead of fading out. It takes a second to fade in from the look of any
      other connection, which shows that it follows from the selection. */
