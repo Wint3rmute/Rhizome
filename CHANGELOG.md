@@ -1,3 +1,9 @@
+## Unreleased
+
+### Feat
+
+- **web**: browse connections and trace their hops and blockers
+
 ## 0.24.0 (2026-12-25)
 
 ### Feat
