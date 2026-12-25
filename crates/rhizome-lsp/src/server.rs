@@ -724,16 +724,9 @@ mod tests {
                 .expect("server is listening");
         }
 
-        /// Collect every server-to-client message still queued.
-        fn drain(&self) -> Vec<Message> {
-            self.connection.receiver.try_iter().collect()
-        }
-
         /// Shut the server down; returns every `publishDiagnostics` it sent,
         /// in order, as `(path, diagnostic count)`.
         fn shutdown(self) -> Vec<(PathBuf, usize)> {
-            // Drain any pending registration request so it does not linger.
-            let _drained = self.drain();
             self.request(99, "shutdown", serde_json::Value::Null);
             self.notify("exit", serde_json::Value::Null);
             self.server
@@ -761,7 +754,6 @@ mod tests {
 
         /// Shut down and return every server-to-client response.
         fn shutdown_responses(self) -> Vec<lsp_server::Response> {
-            let _drained = self.drain();
             self.request(99, "shutdown", serde_json::Value::Null);
             self.notify("exit", serde_json::Value::Null);
             self.server
