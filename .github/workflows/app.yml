@@ -1,8 +1,8 @@
 name: app
 
-# Stages 3 and 4 of ci.yml: builds the shipped `rhizome` binary once, then runs
-# the end-to-end tests and the video tutorials against it. Expects the artifacts
-# of wasm.yml and frontend.yml in the same run.
+# Stages 3 and 4 of ci.yml: builds the shipped `rhizome` binary once, next to the
+# visual regression tests, then runs the end-to-end tests and the video tutorials
+# against it. Expects the artifacts of wasm.yml and frontend.yml in the same run.
 
 on:
   workflow_call:
@@ -18,12 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: ./.github/actions/setup-nix
         with:
-          # Upstream Nix: skips the FlakeHub login (private flakes / binary
-          # caches), which this repo never uses.
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
+          cache: app
       - uses: actions/download-artifact@v8
         with:
           name: rhizome-frontend-closure
@@ -51,6 +48,12 @@ jobs:
           mkdir -p release-bin
           cp -L result-rhizome/bin/rhizome release-bin/rhizome
 
+      - uses: ./.github/actions/save-nix-deps
+        continue-on-error: true
+        with:
+          cache: app
+          results: result-rhizome
+
       - uses: actions/upload-artifact@v7
         with:
           name: rhizome
@@ -74,10 +77,8 @@ jobs:
           # Upstream Nix: skips the FlakeHub login (private flakes / binary
           # caches), which this repo never uses — the login's transient
           # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
+          # anyway.
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - uses: actions/download-artifact@v8
         with:
           name: rhizome-wasm
@@ -123,7 +124,6 @@ jobs:
         with:
           # Upstream Nix, as in `e2e`.
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - uses: actions/download-artifact@v8
         with:
           name: rhizome
@@ -142,3 +142,43 @@ jobs:
         with:
           name: tutorials-report
           path: media/tutorials-report/
+
+  # Visual regression tests over every Storybook story (web/vrt). Split out
+  # of `e2e` so a story diff doesn't queue behind the full browser suite. The
+  # static diff gallery is kept as an artifact for post-failure inspection.
+  #
+  # Runs next to `build`, which it needs nothing from.
+  visual-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # VRT baselines (web/vrt/__screenshots__/*.png) live in Git LFS.
+          lfs: true
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses — the login's transient
+          # failures were stalling every job for 10-15s before continuing
+          # anyway.
+          determinate: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - run: nix run .#install-web
+
+      # The wasm pkg comes from the artifact above. `vrt` builds Storybook
+      # itself, then runs every story screenshot. No app build: VRT serves
+      # storybook-static/ alone (see vrt/serve.ts).
+      - run: nix run .#vrt
+
+      # Static diff gallery: download, unzip, open index.html.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vrt-report
+          path: web/vrt-report/
+          if-no-files-found: ignore

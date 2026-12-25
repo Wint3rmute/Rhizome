@@ -159,6 +159,7 @@ let
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
+    "cache-deps" = [ findutils gawk gnugrep gnused coreutils bash ];
     "audit-npm" = [ nodejs coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
     # pinned one.
@@ -278,6 +279,61 @@ let
         else
           exec ${pkgs.commitizen}/bin/cz check --rev-range "$base"..HEAD
         fi
+      '';
+    };
+
+    # Copies the dependencies of finished builds (`nix build` out-links) into a
+    # directory that Nix can use as a binary cache: `cache-deps <dir> <result>…`.
+    # CI keeps it between runs (.github/actions/save-nix-deps). Left out:
+    #
+    #   - what cache.nixos.org has;
+    #   - this repo's own code, which most commits change. By name: `rhizome-…`
+    #     without `-deps`.
+    #
+    # Does nothing when the directory already has every dependency. Otherwise it
+    # also drops those these builds no longer use, so the cache cannot grow.
+    "cache-deps" = write {
+      name = "cache-deps";
+      runtimeInputs = taskInputs."cache-deps";
+      text = ''
+        cache=$1
+        shift
+        tmp=$(mktemp -d)
+        changed() { echo "changed=$1" >> "''${GITHUB_OUTPUT:-/dev/stdout}"; }
+
+        # Every output that any step of these builds makes, built here or not.
+        nix-store --query --deriver "$@" \
+          | xargs nix-store --query --requisites | grep '\.drv$' \
+          | xargs nix-store --query --outputs | sort -u \
+          | awk '!/\/[a-z0-9]+-rhizome-/ || /-deps-/' > "$tmp/used"
+
+        while read -r path; do [ ! -e "$path" ] || echo "$path"; done < "$tmp/used" \
+          | xargs nix path-info --sigs | awk '!/cache\.nixos\.org-1:/ { print $1 }' > "$tmp/deps"
+
+        narinfo() { sed -E "s|^/nix/store/([a-z0-9]+)-.*|$cache/\1.narinfo|"; }
+        while read -r path; do
+          [ -e "$(narinfo <<< "$path")" ] || echo "$path"
+        done < "$tmp/deps" > "$tmp/new"
+        echo "$(wc -l < "$tmp/deps") dependencies, $(wc -l < "$tmp/new") of them new"
+        if [ ! -s "$tmp/new" ]; then
+          changed false
+          exit
+        fi
+        head -n 40 "$tmp/new"
+
+        # Uncompressed, since the cache action compresses the whole directory.
+        # `nix copy` insists on complete closures, so it brings along paths that
+        # cache.nixos.org has; they go again below.
+        xargs nix copy --to "file://$cache?compression=none" < "$tmp/new"
+        narinfo < "$tmp/used" | sort > "$tmp/keep"
+        find "$cache" -name '*.narinfo' | sort | comm -23 - "$tmp/keep" | xargs -r rm
+        find "$cache" -name '*.narinfo' -print0 \
+          | xargs -0 awk '/^Sig: cache\.nixos\.org-1:/ { print FILENAME }' | sort -u | xargs -r rm
+        find "$cache" -name '*.narinfo' -print0 \
+          | xargs -0 sed -n "s|^URL: |$cache/|p" | sort -u > "$tmp/keep"
+        find "$cache/nar" -type f | sort | comm -23 - "$tmp/keep" | xargs -r rm
+        du -sh "$cache"
+        changed true
       '';
     };
 

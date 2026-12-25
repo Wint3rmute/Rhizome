@@ -7,15 +7,16 @@ name: ci
 #
 #   1. wasm, audits
 #   2. frontend and backend checks, frontend build
-#   3. the `rhizome` binary with the frontend embedded
+#   3. the `rhizome` binary with the frontend embedded, visual regressions
 #   4. end-to-end tests on that binary, then (main and tags) image and deploy
 #
 # Exceptions: the backend checks need nothing from stage 1, so they start at once,
 # and nothing waits for the audits.
 #
-# Toolchains come from flake.nix (pinned via flake.lock): jobs install Nix, warm
-# /nix/store from cache, then run a Nix derivation or a task script (`nix run
-# .#<task>`, see nix/tasks.nix), the same scripts `just` runs locally.
+# Toolchains come from flake.nix (pinned via flake.lock): jobs install Nix,
+# then run a Nix derivation or a task script (`nix run .#<task>`, see
+# nix/tasks.nix), the same scripts `just` runs locally. Jobs that build
+# derivations keep their dependencies in a cache (.github/actions/setup-nix).
 #
 # Outside this file: docs.yml (book and Pages), commitizen.yml (commit messages,
 # changelog) and release.yml (the draft release of a tag).

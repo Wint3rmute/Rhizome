@@ -16,28 +16,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: ./.github/actions/setup-nix
         with:
-          # Upstream Nix: skips the FlakeHub login (private flakes / binary
-          # caches), which this repo never uses — the login's transient
-          # failures were stalling every job for 10-15s before continuing
-          # anyway. The /nix/store caching (magic-nix-cache-action) is
-          # unaffected.
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      # fmt, machete, doc, clippy, nextest and doctests are crane derivations
-      # (nix/checks.nix) sharing one dependency build, so they are cached in
-      # /nix/store like everything else and a change rebuilds only workspace
-      # crates. They use the same dev-profile settings as `just lint` /
-      # `just test`.
+          cache: backend-check
+      # Crane derivations (nix/checks.nix) with the same dev-profile settings as
+      # `just lint`. doc and clippy share one dependency build with the `test`
+      # job, so a change rebuilds only workspace crates.
       - run: >
-          nix build -L --no-link
+          nix build -L --out-link result-checks
           .#checks.x86_64-linux.fmt
           .#checks.x86_64-linux.machete
           .#checks.x86_64-linux.doc
           .#checks.x86_64-linux.clippy
+
+      - uses: ./.github/actions/save-nix-deps
+        continue-on-error: true
+        with:
+          cache: backend-check
+          results: result-checks*
+
+      # The schema diagram (SPEC/schema.png) must match the migrations: the
+      # `db-diagram` task regenerates it from a scratch database and, with
+      # --check, fails when the rendered pixels differ (ImageMagick compare).
+      # Refresh it with `just db-diagram`.
+      - run: nix run .#db-diagram -- --check
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-nix
+        with:
+          cache: backend-test
+      # The tests as `just test` runs them.
+      - run: >
+          nix build -L --out-link result-tests
           .#checks.x86_64-linux.nextest
           .#checks.x86_64-linux.doctest
+
       # Single instrumented pass (nix/checks.nix `coverage`): runs all tests
       # (incl. doctests), enforces the 80% line-coverage gate and produces the
       # lcov report. rhizome-wasm is excluded (wasm cdylib, no host tests) and
@@ -49,11 +65,11 @@ jobs:
           mkdir -p target/coverage
           cp coverage-result target/coverage/lcov.info
 
-      # The schema diagram (SPEC/schema.png) must match the migrations: the
-      # `db-diagram` task regenerates it from a scratch database and, with
-      # --check, fails when the rendered pixels differ (ImageMagick compare).
-      # Refresh it with `just db-diagram`.
-      - run: nix run .#db-diagram -- --check
+      - uses: ./.github/actions/save-nix-deps
+        continue-on-error: true
+        with:
+          cache: backend-test
+          results: result-tests* coverage-result
 
       # Raw lcov report kept for humans who want the data outside the log.
       - uses: actions/upload-artifact@v7
@@ -73,7 +89,6 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
         with:
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#sqlx-prepare -- --check
 
   # Type-checks everything on the oldest Rust the manifests promise to support
@@ -88,5 +103,4 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
         with:
           determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#msrv

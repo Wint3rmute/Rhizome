@@ -1,0 +1,40 @@
+name: Set up Nix with cached dependencies
+description: >
+  Installs Nix and gives it the compiled dependencies that save-nix-deps stored
+  in GitHub's Actions cache, so Nix rebuilds only this repo's own code.
+
+# For jobs that build this repo's own derivations. The others need nothing but
+# cache.nixos.org, so they only install Nix.
+
+inputs:
+  cache:
+    description: Which cache to restore. One per job, since each builds other dependencies.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: DeterminateSystems/nix-installer-action@main
+      with:
+        # Upstream Nix: skips the FlakeHub login (private flakes / binary
+        # caches), which this repo never uses.
+        determinate: false
+
+    # Caches never match `key`, so this takes the newest one for the job: from
+    # this pull request, else from its base branch or `main`.
+    - uses: actions/cache/restore@v6
+      with:
+        path: ~/nix-deps
+        key: nix-deps-${{ inputs.cache }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: nix-deps-${{ inputs.cache }}-
+
+    # Nix copies only the paths it needs from the directory. They are unsigned,
+    # hence `trusted`: GitHub lets a run restore caches only from its own branch
+    # or pull request, its base branch and `main`.
+    - name: Use the cached dependencies
+      shell: bash
+      run: |
+        if [ -e ~/nix-deps/nix-cache-info ]; then
+          mkdir -p ~/.config/nix
+          echo "extra-substituters = file://$HOME/nix-deps?trusted=1&priority=30" >> ~/.config/nix/nix.conf
+        fi
