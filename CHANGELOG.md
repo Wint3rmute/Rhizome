@@ -2,9 +2,14 @@
 
 ### Feat
 
+- **media**: showcase diagram comments in the social preview
 - **web**: animate the breakdown when you switch connections or visible layers
 - **web**: draw a connection's breakdown as a diagram with component boxes and ports
 - **web**: browse connections and trace their hops and blockers
+
+### Fix
+
+- **web**: support lint on pre-BMI2 CPUs
 
 ## 0.24.0 (2026-12-25)
 
