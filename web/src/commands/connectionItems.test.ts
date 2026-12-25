@@ -90,4 +90,19 @@ describe("connectionItems", () => {
     expect(found("holiday")).toEqual(["connection:2"]);
     expect(found("https")).toEqual(["connection:2"]);
   });
+
+  it("finds a protocol behind a long full name", () => {
+    const index = [
+      entry(0, "home", "backup", {
+        full_name: "Nightly replication between primary and secondary storage",
+        protocol: "https",
+      }),
+      entry(1, "home", "photos", { protocol: "https" }),
+    ];
+    const palette = createPaletteIndex(connectionItems(index, vi.fn()));
+    expect(paletteRows(palette, "https").map((row) => row.item.id)).toEqual([
+      "connection:1",
+      "connection:0",
+    ]);
+  });
 });

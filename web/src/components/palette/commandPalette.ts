@@ -300,12 +300,39 @@ function subsequenceRows(
 }
 
 /**
+ * Rows that contain the query as typed but that the index left out.
+ *
+ * Fuse's penalty for where a match starts (see {@link paletteRows}) rejects
+ * even an exact match some 35 characters into a text, so the end of a long
+ * name, or a word behind one in the hint, would never be found. `known` holds
+ * the positions in `items` of the rows the index did find.
+ */
+function literalRows(
+  items: readonly PaletteItem[],
+  query: string,
+  known: ReadonlySet<number>,
+): PaletteRow[] {
+  const needle = query.toLowerCase();
+  return items.flatMap((item, position) => {
+    if (known.has(position)) return [];
+    const at = item.label.toLowerCase().indexOf(needle);
+    if (at === -1 && !item.hint?.toLowerCase().includes(needle)) return [];
+    const ranges: [number, number][] =
+      at === -1 ? [] : [[at, at + needle.length - 1]];
+    return [{ item, segments: labelSegments(item.label, ranges) }];
+  });
+}
+
+/**
  * The rows to show for a query. An empty query lists every item in the
  * order it was handed over — a palette whose untyped state is shuffled by a
  * relevance score nobody asked for is disorienting — and a real query
  * switches to Fuse's ranking.
  *
- * When Fuse rejects a query outright the rows come from
+ * Rows that contain the query as typed always show, after Fuse's own when it
+ * missed them (see {@link literalRows}).
+ *
+ * When neither finds anything the rows come from
  * {@link subsequenceRows} instead. That closes a real gap rather than
  * expressing a preference: Fuse scores a fuzzy match as its error rate *plus a
  * penalty for where in the text the match starts*, and every row here begins
@@ -325,9 +352,16 @@ export function paletteRows(index: PaletteIndex, query: string): PaletteRow[] {
   }
 
   const found = index.fuse.search(needle);
-  if (found.length === 0) return subsequenceRows(index.items, needle);
+  const literal = literalRows(
+    index.items,
+    needle,
+    new Set(found.map((result) => result.refIndex)),
+  );
+  if (found.length === 0 && literal.length === 0) {
+    return subsequenceRows(index.items, needle);
+  }
 
-  return found.map((result) => {
+  const ranked = found.map((result) => {
     // Fuse reports one match entry per searched key. Only `label` is on
     // screen, so only its offsets can be highlighted; a hit that came from
     // `hint` leaves the label whole.
@@ -339,6 +373,7 @@ export function paletteRows(index: PaletteIndex, query: string): PaletteRow[] {
       segments: labelSegments(result.item.label, ranges),
     };
   });
+  return [...ranked, ...literal];
 }
 
 /**
