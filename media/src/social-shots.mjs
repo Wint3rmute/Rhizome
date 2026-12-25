@@ -1,14 +1,13 @@
 // social-shots.mjs — real screenshots of the running app, for the social image.
 //
-// Creates a project from the Quadcopter Drone example in the app at --url,
-// opens an inventory entity and a diagram view and saves a 1920x1080 PNG of
-// each. The shots feed the Remotion SocialReveal composition and the reveal
+// Creates a project from the Quadcopter Drone example in the database-mode app
+// at --url, opens an inventory entity and a diagram view and saves a 1920x1080
+// PNG of each. The diagram shot includes a real pinned comment with its popup
+// open. The shots feed the Remotion SocialReveal composition and the reveal
 // video. Nothing is mocked: these are the app's own pixels.
 //
-// Run through `just media` (the `logo-social-shots` step): it starts the dev
-// server and provides Chromium.
-//
-//   node src/social-shots.mjs --url http://localhost:5199 --outdir remotion/public
+// Run through `just media` (the `logo-social-shots` step): it starts a
+// temporary server, creates a signed-in user and provides Chromium.
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -28,12 +27,42 @@ export const SHOTS = [
   ['modeling/quadcopter.hcl', 'drone-main.png', 'light'],
 ];
 
-export async function captureShots({ url, outdir }) {
+const VTX_COMMENT = 'Should we close the VTX link budget before PDR?';
+
+async function commentOnVtx(page) {
+  const vtx = page
+    .locator('[data-testid="diagram-node"][data-node-id$="/vtx"]')
+    .first();
+  await vtx.waitFor();
+  const outline = vtx.locator('[data-testid="diagram-node-box"]');
+  await outline.waitFor();
+  const box = await outline.boundingBox();
+  if (!box) throw new Error('vtx has no box');
+  // Keep the discussion clear of the node at its lower-right corner.
+  await page.mouse.click(box.x + box.width * 0.88, box.y + box.height * 0.88, {
+    button: 'right',
+  });
+  await page.getByRole('menuitem', { name: 'New comment' }).click();
+  const form = page.getByTestId('thread-preview');
+  await form.waitFor();
+  await form.getByLabel('Comment').fill(VTX_COMMENT);
+  await form.getByRole('button', { name: 'Comment', exact: true }).click();
+  await form.getByText(VTX_COMMENT, { exact: true }).waitFor();
+  await page.locator('[data-testid="thread-pin"][data-anchor="node"]').waitFor();
+  await page.mouse.move(0, 0);
+}
+
+export async function captureShots({ url, outdir, signInPath }) {
+  if (!signInPath) throw new Error('A one-time --sign-in-path is required.');
   fs.mkdirSync(outdir, { recursive: true });
   const browser = await chromium.launch();
   try {
     // reducedMotion cuts diagram transitions, so the frame is final when drawn.
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
+    await page.goto(new URL(signInPath, url).href);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL(/\/projects$/);
+    await page.getByRole('alert').filter({ hasText: /Signed in as / }).waitFor();
     await page.goto(url);
     await page.getByRole('button', { name: 'Learn by example' }).click();
     // The example list scrolls under the modal's footer, so click via the DOM.
@@ -42,6 +71,9 @@ export async function captureShots({ url, outdir }) {
     await dialog.getByTestId('app-dialog-input').fill('drone');
     await dialog.getByTestId('app-dialog-confirm').click();
     await page.waitForURL(/\/projects\/[^/]+\/[^/]+\/(code|overview)/);
+    const tour = page.locator('.tour-root').getByRole('dialog');
+    await tour.getByRole('button', { name: 'Skip' }).click();
+    await tour.waitFor({ state: 'hidden' });
     const base = page.url().replace(/\/(code|overview).*$/, '');
     for (const [route, out, theme = 'light'] of SHOTS) {
       // Fresh profile = "auto" selection, so the resolved theme follows the
@@ -60,7 +92,12 @@ export async function captureShots({ url, outdir }) {
         await page.getByTestId('inventory-workspace').waitFor();
         await page.getByText('Main flight computer').waitFor();
       }
+      if (route.startsWith('modeling/')) await commentOnVtx(page);
       await page.waitForTimeout(1500); // fit-to-view + font settle
+      if (route.startsWith('modeling/')) {
+        await page.getByTestId('thread-pin').waitFor();
+        await page.getByTestId('thread-preview').waitFor();
+      }
       await page.screenshot({ path: path.join(outdir, out) });
       console.log(`wrote ${path.join(outdir, out)}`);
     }
@@ -73,5 +110,9 @@ const isCLI = typeof process !== 'undefined' && process.argv && import.meta.url 
 if (isCLI) {
   const args = process.argv.slice(2);
   const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
-  await captureShots({ url: opt('url', 'http://localhost:5199'), outdir: opt('outdir', 'remotion/public') });
+  await captureShots({
+    url: opt('url', 'http://localhost:5199'),
+    outdir: opt('outdir', 'remotion/public'),
+    signInPath: opt('sign-in-path', ''),
+  });
 }
