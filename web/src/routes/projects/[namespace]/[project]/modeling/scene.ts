@@ -1,5 +1,5 @@
 // A diagram scene is the only input the shared canvas draws. Hosts build one
-// (read-only viewers, the modeling page, and later an animation player) and
+// (read-only viewers, the modeling page, a connection's breakdown) and
 // the canvas never loads a view, owns the camera, or decides what a pointer
 // event means. Node and edge ids are strings so a later tween can keep the
 // same DOM node across frames; paint order is the array order, which the
@@ -10,6 +10,8 @@ import {
   computePortPositions,
   computeRenderOrder,
   type ConnectionOrientation,
+  type PinnedEnds,
+  type Point,
   type PortAnchor,
   type PortGeometry,
   type FontSize,
@@ -23,6 +25,7 @@ import type {
   DiagramStaticPort,
 } from "./types";
 import { delegationArrowDirection } from "./connectionProjection";
+import type { CaptionPart } from "./tag";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
 
@@ -41,10 +44,10 @@ export interface DiagramNode {
   label: string;
   box: Box & { textAlign: TextAlign; fontSize?: FontSize | undefined };
   parentIndex?: number;
-  icon?: string;
-  color?: string;
-  border?: string;
-  font?: string;
+  icon?: string | undefined;
+  color?: string | undefined;
+  border?: string | undefined;
+  font?: string | undefined;
   selected: boolean;
   /** A Flow step points the reader here: a bold tinted frame, stronger
    * than a selection, drawn by the canvas around the part. */
@@ -60,6 +63,20 @@ export interface DiagramNode {
    * alignment and size the label is leaving and the tween's progress, so the
    * renderer can slide and grow/shrink it. */
   labelTween?: LabelTween | undefined;
+  /** Tooltip, for a label that is shortened to fit. */
+  title?: string | undefined;
+}
+
+/** A colour with a meaning of its own, apart from the selection. */
+export type DiagramTone = "accent" | "warning";
+
+/** Icons and words under a connection's name. */
+export interface EdgeCaption {
+  parts: CaptionPart[];
+  /** Beside the middle of the name, where lines leave it. */
+  beside: boolean;
+  /** Fade of a caption that changes mid-transition (absent: fully shown). */
+  opacity?: number | undefined;
 }
 
 export interface DiagramEdge {
@@ -84,6 +101,27 @@ export interface DiagramEdge {
   reverseArrow?: boolean | undefined;
   /** Two arrowheads (one at each end): delegation of a `peer` port. */
   doubleArrow?: boolean | undefined;
+  /** Runs between two pins in open space, not between the outlines of `from`
+   * and `to`. A connection's breakdown draws its hops like this, each below
+   * the boxes it joins. */
+  pins?: PinnedEnds | undefined;
+  tone?: DiagramTone | undefined;
+  /** Not realized down to a leaf protocol, or the reason that others are
+   * not. Marked in front of the name. */
+  status?: "incomplete" | "blocker" | undefined;
+  caption?: EdgeCaption | undefined;
+  title?: string | undefined;
+}
+
+/** A line that is no connection: a guide leads from a component to the hops
+ * below it, a realization from a connection to one that realizes it. */
+export interface DiagramLine {
+  id: string;
+  kind: "guide" | "realization";
+  /** Turns at right angles only. */
+  points: Point[];
+  tone?: DiagramTone | undefined;
+  opacity?: number | undefined;
 }
 
 export interface DiagramNote {
@@ -108,6 +146,8 @@ export type DiagramOverlay =
 
 export interface DiagramScene {
   nodes: DiagramNode[];
+  /** Drawn over the nodes and under the edges. */
+  lines?: DiagramLine[] | undefined;
   edges: DiagramEdge[];
   notes: DiagramNote[];
   overlays: DiagramOverlay[];

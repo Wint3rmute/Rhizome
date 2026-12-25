@@ -1,28 +1,38 @@
 <svelte:options namespace="svg" />
 
+<script module lang="ts">
+  import { builtin } from "../../../../../iconHelper";
+
+  // What stands in front of the name of a connection that is not realized.
+  const STATUS = {
+    incomplete: { icon: builtin("circle-dashed"), fill: undefined },
+    blocker: {
+      icon: builtin("triangle-exclamation-point"),
+      fill: "var(--warning-tint)",
+    },
+  };
+</script>
+
 <script lang="ts">
   // One drawn connection: its line (dashed, solid once selected), its
-  // arrowheads and its name. This is what the diagram canvas and the
-  // connection breakdown have in common, so it lives here once. Callers own
+  // arrowheads, its name and what there is to say below that. The canvas owns
   // the surrounding <g>: event handlers, opacity, and the stroke width, which
-  // the canvas animates there and the line inherits.
-  import DiagramConnectionLabel from "./DiagramConnectionLabel.svelte";
-  import type { ResolvedIcon } from "../../../../../iconHelper";
+  // it animates there and the line inherits.
+  import DiagramCaption from "./DiagramCaption.svelte";
+  import DiagramTag from "./DiagramTag.svelte";
+  import type { DiagramEdge } from "./scene";
 
   let {
-    label,
+    edge,
     path,
     heads,
     x,
     y,
     color,
-    selected = false,
     interactive = false,
-    status,
-    statusColor,
-    labelFill,
+    focusFrame = false,
   }: {
-    label: string;
+    edge: DiagramEdge;
     /** SVG path of the line. */
     path: string;
     /** The arrowheads, as `points` (see arrowheadPoints). */
@@ -32,14 +42,13 @@
     y: number;
     /** Colour of the line, the arrowheads and the name's frame. */
     color: string;
-    selected?: boolean | undefined;
     /** Let clicks on the line and the name select the connection. */
     interactive?: boolean;
-    /** Forwarded to the name (see DiagramConnectionLabel). */
-    status?: ResolvedIcon | undefined;
-    statusColor?: string | undefined;
-    labelFill?: string | undefined;
+    /** Frame the name while the keyboard is on the connection. */
+    focusFrame?: boolean;
   } = $props();
+
+  let mark = $derived(edge.status && STATUS[edge.status]);
 </script>
 
 {#if interactive}
@@ -49,7 +58,7 @@
   class="diagram-edge-line"
   d={path}
   stroke={color}
-  stroke-dasharray={selected ? undefined : "4 4"}
+  stroke-dasharray={edge.selected ? undefined : "4 4"}
   fill="none"
   style={interactive ? undefined : "pointer-events: none"}
 />
@@ -61,14 +70,22 @@
     style="pointer-events: none"
   />
 {/each}
-<DiagramConnectionLabel
-  {label}
-  {selected}
-  {color}
-  {interactive}
-  {status}
-  {statusColor}
-  fill={labelFill}
-  {x}
-  {y}
-/>
+<!-- Before the name, whose focus frame reaches over it. -->
+{#if edge.caption}
+  <DiagramCaption {...edge.caption} {x} {y} />
+{/if}
+<g
+  data-testid="diagram-connection-label"
+  class={[edge.selected && "diagram-label--highlighted"]}
+>
+  <DiagramTag
+    label={edge.label}
+    {x}
+    {y}
+    stroke={color}
+    fill={mark?.fill}
+    icon={mark?.icon}
+    {interactive}
+    {focusFrame}
+  />
+</g>
