@@ -343,6 +343,42 @@ connection's own `realized_by` and what it is missing when it is incomplete. One
 row is open at a time. An open row can also select its connection on the canvas,
 when the view draws it, and remove it from the list.
 
+### Connection breakdown
+
+**Connections** in the project navbar opens `/projects/<namespace>/<project>/connections`.
+The resizable left pane lists the project's connections. Search by label, full
+name, scope, endpoint path or protocol. Selecting a result keeps the search
+and opens the breakdown on the right. On a phone the list and breakdown take
+turns using the available width. Tapping the current connection returns to
+its breakdown. Each hop is immediately followed by its visible descendants
+in route order. Parallel alternatives retain their declaration order.
+
+The inspector's **Breakdown** link and the connections on a protocol's Usage
+tab open `/projects/<namespace>/<project>/connections/<name>/`. The page reads
+the whole compiled project, including connections hidden in the current view.
+A bare name selects a single placed connection or, if there are no placements,
+a definition. When more than one matches, the user chooses the scope. Links
+can address a specific copy or definition with `?scope=<scopePath>` and retain
+the project's revision or baseline.
+
+Horizontal spans show declared direction. Downward arrows follow
+`realized_by`. A column represents a place under the compiler's containment
+rule. A route can revisit a place and use a connection in either direction.
+Parallel hops occupy separate rows in the same layer. Shared connections are
+counted once and can be selected in each parent. Their descendants expand at
+the first occurrence, with a link to it from the other occurrences.
+Recompiling the same connection preserves the open tab, layer limit, scroll
+position and selected path, including which occurrence of a shared hop was selected.
+If a hop disappears, selection moves to its nearest remaining ancestor.
+
+The page opens on the first blocking connection, with buttons for every
+independent cause. Selecting a hop shows its ancestors, endpoint ports and
+inherited values, carrier check, and realizing hops. **HCL** shows the actual
+declarations with links into Code. **Checks** lists relevant compiler warnings
+at the project's warning level. A route gap or incompatible carrier can appear
+on a complete connection. Delegations and projects that fail to compile show
+an explanation and a source link instead of a diagram.
+
 ### Adding a realization
 
 The "Add realization" picker in the Connection Inspector adds one connection to

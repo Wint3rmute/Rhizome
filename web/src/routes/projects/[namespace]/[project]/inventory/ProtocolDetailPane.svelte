@@ -22,6 +22,7 @@
     ProtocolUsage,
   } from "../../../../../modelView";
   import { inventoryEntityHref, inventoryProtocolHref } from "./protocolLink";
+  import { connectionHref } from "../connections/connectionLink";
   import TagInput from "../../../../../components/TagInput.svelte";
   import { nameProblem } from "../../../../../modelNames";
 
@@ -434,7 +435,18 @@
           {:else}
             <ul class="flex flex-col gap-1 font-mono">
               {#each usage.connections as ref (`${ref.scopePath}/${ref.label}`)}
-                <li>{connectionLabel(ref)}</li>
+                <li>
+                  {#if projectId}
+                    <a
+                      class="link link-hover text-(--accent)"
+                      href={connectionHref(projectId, ref)}
+                    >
+                      {connectionLabel(ref)}
+                    </a>
+                  {:else}
+                    {connectionLabel(ref)}
+                  {/if}
+                </li>
               {/each}
             </ul>
           {/if}

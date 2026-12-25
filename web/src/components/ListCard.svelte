@@ -32,7 +32,7 @@
     mono?: boolean;
     selected?: boolean;
     testid: string;
-    /** Makes the card a button. */
+    /** Handles activation of the button or link. */
     onclick?: (() => void) | undefined;
     /** Makes the card a link instead (`aria-current` marks the selected one). */
     href?: ResolvedPathname | undefined;
@@ -71,6 +71,7 @@
   {#if href !== undefined}
     <a
       {href}
+      {onclick}
       class="block w-full text-left p-3 {actions ? 'pr-10' : ''}"
       aria-current={selected ? "page" : undefined}
       data-testid={testid}

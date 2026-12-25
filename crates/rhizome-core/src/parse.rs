@@ -701,6 +701,34 @@ fn parse_system(
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
+/// Original protocol and connection blocks indexed by the line used in
+/// diagnostics. Only needed on demand when inspecting a declaration.
+#[must_use]
+pub fn declaration_blocks(text: &str) -> std::collections::BTreeMap<u32, &str> {
+    let Ok(body) = hcl::edit::parser::parse_body(text) else {
+        return std::collections::BTreeMap::new();
+    };
+    let starts: Vec<_> = text.match_indices('\n').map(|(offset, _)| offset).collect();
+    body.blocks()
+        .flat_map(|b| std::iter::once(b).chain(b.body.blocks()))
+        .filter(|b| matches!(b.ident.as_str(), "connection" | "protocol"))
+        .filter_map(|b| {
+            let mut span = b.span()?;
+            let row = starts.partition_point(|&offset| offset < span.start);
+            // A block span starts at its keyword. Keep the original indentation
+            // on that first line too, without pulling in a preceding comment.
+            let start = row
+                .checked_sub(1)
+                .and_then(|i| starts.get(i))
+                .map_or(0, |offset| offset.saturating_add(1));
+            if text.get(start..span.start)?.trim().is_empty() {
+                span.start = start;
+            }
+            Some((u32::try_from(row.checked_add(1)?).ok()?, text.get(span)?))
+        })
+        .collect()
+}
+
 /// Parse a single `.hcl` source string into a `RawFile`.
 /// `path` is recorded in every block's [`SourceLocation`] and used in error
 /// messages.
@@ -1073,6 +1101,30 @@ mod tests {
             file: PathBuf::from("test.hcl"),
             line,
         }
+    }
+
+    #[test]
+    fn declaration_blocks_preserve_original_source() {
+        let text = r#"protocol "net" { leaf = true }
+system "s" {
+  connection "a" {
+    # } inside a comment
+    from = "a/p"
+    to = "b/p"
+  }
+}"#;
+        let blocks = super::declaration_blocks(text);
+        assert_eq!(blocks[&1], r#"protocol "net" { leaf = true }"#);
+        assert_eq!(
+            blocks[&3],
+            text.lines().skip(2).take(5).collect::<Vec<_>>().join("\n")
+        );
+    }
+
+    #[test]
+    fn declaration_blocks_do_not_capture_surrounding_inline_source() {
+        let text = "system \"s\" {\n  /* note */ connection \"a\" {}\n}";
+        assert_eq!(super::declaration_blocks(text)[&2], "connection \"a\" {}");
     }
 
     #[test]

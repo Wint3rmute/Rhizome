@@ -2,8 +2,8 @@ import { expect, type Page, test } from "./fixtures";
 import { expectInViewport, onAppDialog } from "./helpers";
 
 // Full walkthrough e2e: creating the first project auto-opens the guided
-// tour, and Next walks all fourteen stops across the six workspace pages to
-// Done. Desktop viewport only — the tour entry point is desktop-gated.
+// tour, and Next walks all stops through to Done. On tablets, preview stops
+// should spotlight the menu that contains the hidden desktop links.
 // Unit tests cover the step factory/targets/store; these specs prove the
 // cross-page wiring — mount, per-step navigation, spotlight, advance.
 //
@@ -34,11 +34,13 @@ async function createFirstProject(
   await expect(page).toHaveURL(/\/projects\/.+\/(code|overview)/);
 }
 
-for (const source of ["example", "empty"] as const) {
+for (const source of ["example", "empty", "tablet"] as const) {
   test(`first project (${source}) auto-opens the tour; Next walks all pages to Done`, async ({
     page,
   }) => {
-    await createFirstProject(page, source);
+    if (source === "tablet")
+      await page.setViewportSize({ width: 1100, height: 800 });
+    await createFirstProject(page, source === "tablet" ? "example" : source);
 
     // First-run pending start: the welcome dialog opens on its own.
     const dialog = page.locator(".tour-root").getByRole("dialog");
@@ -70,11 +72,31 @@ for (const source of ["example", "empty"] as const) {
       // Visibility is not enough: the card must sit fully in the viewport,
       // not float half off-screen on any stop.
       await expectInViewport(dialog);
+      if (source === "tablet" && title.startsWith("Up next")) {
+        const menu = page.getByRole("button", {
+          name: "Toggle navigation menu",
+        });
+        const button = await menu.boundingBox();
+        if (!button) throw new Error("Missing navigation button");
+        await expect
+          .poll(async () => {
+            const spot = await page.locator(".tour-spotlight").boundingBox();
+            return (
+              spot &&
+              Math.abs(spot.x + spot.width / 2 - button.x - button.width / 2)
+            );
+          })
+          .toBeLessThan(2);
+      }
     }
 
     // Last stop offers Done; the tour closes and the page stays usable.
     await dialog.getByText("Done").click();
     await expect(dialog).toBeHidden();
+    if (source === "tablet")
+      await page
+        .getByRole("button", { name: "Toggle navigation menu" })
+        .click();
     await expect(
       page.getByRole("link", { name: "Modeling" }).first(),
     ).toBeVisible();

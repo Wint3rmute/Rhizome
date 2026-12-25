@@ -9,7 +9,7 @@
   import { goto } from "$app/navigation";
   import type { ResolvedPathname } from "$app/types";
   import { untrack } from "svelte";
-  import { tourSelector } from "../tour/tourTargets";
+  import { tourTarget } from "../tour/tourTargets";
   import type { OnboardingStep } from "../tour/steps";
 
   interface Props {
@@ -39,12 +39,7 @@
       title: step.title,
       description: step.description,
       type: hasTarget ? "tooltip" : "dialog",
-      target:
-        targetKey !== undefined
-          ? () =>
-              document.querySelector<HTMLElement>(tourSelector(targetKey)) ??
-              null
-          : undefined,
+      target: targetKey !== undefined ? () => tourTarget(targetKey) : undefined,
       placement: step.placement ?? (hasTarget ? "bottom" : "center"),
       backdrop: true,
       arrow: hasTarget,

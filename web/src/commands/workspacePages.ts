@@ -19,6 +19,7 @@ export type WorkspacePageId =
   | "modeling"
   | "inventory"
   | "interfaces"
+  | "connections"
   | "flows"
   | "code"
   | "settings";
@@ -76,6 +77,13 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     tour: TOUR_TARGETS.navInterfaces,
     href: (id: string) =>
       resolve("/projects/[namespace]/[project]/interfaces", projectParams(id)),
+  },
+  {
+    id: "connections",
+    label: "Connections",
+    icon: resolveIcon("network"),
+    href: (id: string) =>
+      resolve("/projects/[namespace]/[project]/connections", projectParams(id)),
   },
   {
     id: "flows",

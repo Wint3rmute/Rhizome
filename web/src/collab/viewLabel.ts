@@ -6,6 +6,7 @@
 const PAGES: Record<string, string> = {
   overview: "Overview",
   modeling: "Modeling",
+  connections: "Connections",
   code: "Code",
   inventory: "Inventory",
   interfaces: "Interfaces",

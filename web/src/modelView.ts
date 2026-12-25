@@ -218,6 +218,8 @@ export interface RawModelPayload {
  */
 export interface ConnectionData {
   ref: ConnectionRef;
+  /** Declaration in main.hcl, shared by all copies. */
+  line?: number | undefined;
   /** Keys of the components at its two ends. */
   from: string;
   to: string;
@@ -360,6 +362,7 @@ export function connectionDataList(
     const blocking = connection.blocking;
     return {
       ref: { scopePath: connection.scope_path, label: connection.label },
+      line: connection.line,
       from: componentKeyAt(keys, connection.from),
       to: componentKeyAt(keys, connection.to),
       full_name: connection.full_name,

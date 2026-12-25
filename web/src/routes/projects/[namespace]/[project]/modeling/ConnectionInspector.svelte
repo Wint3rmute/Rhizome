@@ -21,6 +21,7 @@
   } from "../../../../../modelView";
   import { keyWithinRoot } from "../../../../../modelKeys";
   import { inventoryProtocolHref } from "../inventory/protocolLink";
+  import { connectionHref } from "../connections/connectionLink";
   import { builtin } from "../../../../../iconHelper";
   import { nameProblem } from "../../../../../modelNames";
   import TagInput from "../../../../../components/TagInput.svelte";
@@ -574,7 +575,29 @@
     <div class="space-y-2 pt-1" data-testid="realization">
       {const state = $derived(completeness(connection))}
       <div class="flex items-center justify-between">
-        <span class="panel-section-title"> Realization </span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="panel-section-title"> Realization </span>
+          {#if projectId && !connection.isDelegation}
+            <a
+              class="inline-flex items-center gap-0.5 text-xs text-(--accent) hover:underline"
+              aria-label="Open connection breakdown"
+              href={connectionHref(
+                projectId,
+                connection.ref,
+                connections.some(
+                  (c) =>
+                    c.ref.label === connection.ref.label &&
+                    c.ref.scopePath !== connection.ref.scopePath,
+                ),
+              )}
+            >
+              Breakdown <Icon
+                icon={builtin("arrow-up-right")}
+                class="size-3.5"
+              />
+            </a>
+          {/if}
+        </div>
         <span
           class="flex items-center gap-1 text-xs {state.ink}"
           data-testid="realization-status"
