@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: animate the breakdown when you switch connections or visible layers
 - **web**: draw a connection's breakdown as a diagram with component boxes and ports
 - **web**: browse connections and trace their hops and blockers
 
