@@ -281,7 +281,7 @@ let
       '';
     };
 
-    # Advisory scan of Cargo.lock (the `audit` job in rust.yml): `cargo audit` exits non-zero on
+    # Advisory scan of Cargo.lock (audit.yml): `cargo audit` exits non-zero on
     # real vulnerabilities but allows informational warnings, which is the
     # intended gate.
     audit = write {
@@ -293,7 +293,7 @@ let
       '';
     };
 
-    # Advisory scan of the npm lockfiles (the `audit` job in app.yml). Fails on
+    # Advisory scan of the npm lockfiles (audit.yml). Fails on
     # high and critical advisories; lower ones are printed but allowed. Reads
     # the lockfiles only, so it needs no `npm ci`. Both are scanned even when
     # the first one fails.

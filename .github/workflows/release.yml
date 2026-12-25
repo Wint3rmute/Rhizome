@@ -12,8 +12,8 @@ name: release
 # - Tags containing `-` (e.g. `0.6-rc.1`) are marked as prereleases.
 # - Re-pushing a tag updates the existing release instead of failing.
 # - Releases are immutable once published (no assets can be added), so a tag
-#   push creates the release as a *draft*. The app workflow's `release-binary`
-#   job attaches the binary after all checks pass and then publishes it.
+#   push creates the release as a *draft*. The `release-binary`
+#   job in ship.yml attaches the binary after all checks pass and then publishes it.
 #   Manual dispatches (backfills) have no such job and publish right away.
 on:
   push:

@@ -71,7 +71,7 @@ jobs:
           # unaffected.
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
-      # The same crane derivation `rust.yml` builds as a check, so the
+      # The same crane derivation `backend.yml` builds as a check, so the
       # dependency build comes from the Nix store cache.
       - run: nix build -L --out-link doc-result .#checks.x86_64-linux.doc
       - run: |

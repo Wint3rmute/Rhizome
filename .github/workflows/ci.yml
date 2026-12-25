@@ -1,0 +1,78 @@
+name: ci
+
+# The one entry point for checks, packaging and deploys. Each area has its own
+# file, called from here as a reusable workflow. Called workflows are part of
+# this run, so `needs` orders them and they share this run's artifacts; separate
+# workflows with their own triggers could do neither.
+#
+#   1. wasm, audits
+#   2. frontend and backend checks, frontend build
+#   3. the `rhizome` binary with the frontend embedded
+#   4. end-to-end tests on that binary, then (main and tags) image and deploy
+#
+# Exceptions: the backend checks need nothing from stage 1, so they start at once,
+# and nothing waits for the audits.
+#
+# Toolchains come from flake.nix (pinned via flake.lock): jobs install Nix, warm
+# /nix/store from cache, then run a Nix derivation or a task script (`nix run
+# .#<task>`, see nix/tasks.nix), the same scripts `just` runs locally.
+#
+# Outside this file: docs.yml (book and Pages), commitizen.yml (commit messages,
+# changelog) and release.yml (the draft release of a tag).
+
+on:
+  push:
+    branches: [main, master]
+    # Version tags (bare semver per cz.toml) go through the same pipeline as
+    # main: checks, e2e, then the image is pushed. Tags never deploy.
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+
+# Only here, not in the called files: `github.workflow` is the caller's name
+# there too, so the same group in both would make the run cancel itself.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # A newer push cancels stale PR/branch runs, but never a main or tag run:
+  # those end in an image push/deploy that must not be cut off half way.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Stage 1
+  wasm:
+    uses: ./.github/workflows/wasm.yml
+
+  # Nothing waits for the audits: a newly published advisory turns the run red,
+  # but does not hide the test results or hold back a deploy.
+  audit:
+    uses: ./.github/workflows/audit.yml
+
+  # Stage 2
+  frontend:
+    needs: wasm
+    uses: ./.github/workflows/frontend.yml
+
+  # Needs nothing from wasm, so it starts right away.
+  backend:
+    uses: ./.github/workflows/backend.yml
+
+  # Stages 3 and 4
+  app:
+    needs: [frontend, backend]
+    uses: ./.github/workflows/app.yml
+
+  # Only main and version tags ship, and only once everything above but the
+  # audits is green.
+  ship:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    needs: app
+    uses: ./.github/workflows/ship.yml
+    # The most the jobs in ship.yml may ask for.
+    permissions:
+      contents: write
+      packages: write
+    secrets:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
