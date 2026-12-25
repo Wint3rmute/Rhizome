@@ -29,11 +29,11 @@ brand generators; its sources live in `media/remotion/`.
   by `media/tutorials/` (props: `capture`, a folder under `public/`). See
   `media/videos/README.md`; `just video-renders` records and renders them all.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
-  command below, or `just media` from the repo root). A copy of the
-  social video is committed through Git LFS under `media/renders/video/`
-  (`rhizome-remotion-social.mp4` with a `.jpg` poster still), alongside the
-  other brand videos. That poster doubles as the repo's social preview
-  image: it is a still of `SocialReveal`'s last frame, refreshed with the
+  command below, or `just media` from the repo root). The social video copy at
+  `media/renders/video/rhizome-remotion-social.mp4` is also gitignored and
+  local-only; its `.jpg` poster still is committed alongside the other brand
+  videos. That poster doubles as the repo's social preview image: it is a
+  still of `SocialReveal`'s last frame, refreshed with the
   `still` command below (`--frame=239`) and scaled to 1920px wide
   (`ffmpeg -i still.png -vf scale=1920:-1 -q:v 3 poster.jpg`).
   `just media` regenerates the whole chain (SVGs, screenshots, intros,

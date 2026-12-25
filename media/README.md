@@ -10,7 +10,7 @@ downloads and usage guidelines. Edit the sources, never the generated files.
 | `src/` | Logo, favicon and social-screenshot generators (Node scripts). |
 | `brandbook/` | The standalone brandbook site. |
 | `remotion/` | Remotion compositions: the logo intro, the social preview and the `Tutorial` composition. See the [Remotion guide](remotion/README.md). |
-| `renders/` | Generated logo/social renders (videos in Git LFS). |
+| `renders/` | Generated logo/social renders (intro videos in Git LFS; the social MP4 is local-only). |
 | `tutorials/` | Video tutorial scripts (`*.tutorial.ts`) and the recorder that films them. |
 | `videos/` | Rendered video tutorials and their screenshot baselines (Git LFS). See [videos/README.md](videos/README.md). |
 
