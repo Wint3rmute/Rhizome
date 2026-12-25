@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "./fixtures";
 import {
+  createFromExample,
   createNewProject,
   replaceModel,
   seedFile,
@@ -166,6 +168,315 @@ async function openRealization(page: Page, label: string): Promise<Locator> {
   await expect(row.locator("dl")).toBeVisible();
   return row;
 }
+
+test("Connections searches every hop and keeps the list beside the breakdown", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E connection browser");
+  await replaceModel(page, NETWORK);
+  await page.goto(`/projects/${id}/overview`);
+  await page
+    .locator("header.app-navbar")
+    .getByRole("link", { name: "Connections", exact: true })
+    .click();
+  const pane = page.getByTestId("connections-pane-left");
+  const cards = pane.getByTestId("connection-card");
+  const search = pane.getByRole("searchbox", { name: "Search connections" });
+  await expect(cards).toHaveCount(5);
+  await search.fill("ETHERNET");
+  await expect(cards).toHaveCount(3);
+  await cards.filter({ hasText: "cable-2" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${id}/connections/cable-2/$`),
+  );
+  await expect(
+    page.getByTestId("connection-breakdown").getByRole("heading", { level: 1 }),
+  ).toContainText("cable-2");
+  await expect(search).toHaveValue("ETHERNET");
+  await cards.filter({ hasText: "cable-1" }).click();
+  await expect(
+    page.getByTestId("connection-breakdown").locator("h1"),
+  ).toContainText("cable-1");
+  await page.goBack();
+  await expect(pane.locator('[aria-current="page"]')).toContainText("cable-2");
+  await search.fill("unknown");
+  await expect(pane.getByText(/No connection matches/)).toBeVisible();
+  await search.fill("server/http");
+  await expect(cards).toHaveCount(1);
+  await cards.click();
+  await expect(
+    page.getByTestId("connection-breakdown").locator("h1"),
+  ).toContainText("request");
+  await page.getByRole("button", { name: "Hide Connections" }).click();
+  await expect(pane).toBeHidden();
+  await page.getByRole("button", { name: "Show Connections" }).click();
+  await expect(search).toHaveValue("server/http");
+});
+
+test("nested parallel cables and a local hop open in the diagram", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E nested route");
+  await replaceModel(page, await readFile("e2e/nested-route.hcl", "utf8"));
+  await page.goto(`/projects/${id}/connections/query/`);
+  const diagram = page.getByRole("region", { name: "Realization diagram" });
+  await expect(diagram.getByRole("button")).toHaveCount(5);
+  await diagram.getByRole("button", { name: /inside/ }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Realization path" }),
+  ).toContainText(/query.*ip-link.*inside/);
+});
+
+test("untyped endpoints name the missing protocol", async ({ page }) => {
+  const id = await createNewProject(page, "E2E missing protocols");
+  await replaceModel(
+    page,
+    NETWORK.replace('port "http" { protocol = "http" }', 'port "http" {}'),
+  );
+  await page.goto(`/projects/${id}/connections/request/`);
+  const endpoints = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Declared endpoints" }) })
+    .last();
+  await expect(endpoints.getByText(/No protocol/)).toHaveCount(2);
+});
+
+test("the project menu keeps Connections reachable at tablet widths", async ({
+  page,
+}) => {
+  await createNewProject(page, "E2E tablet navbar");
+  const nav = page.locator("header.app-navbar");
+  const menu = nav.getByRole("button", { name: "Toggle navigation menu" });
+  const connections = nav.getByRole("link", {
+    name: "Connections",
+    exact: true,
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await menu.click();
+  await connections.click();
+  await expect(page.getByTestId("connections-pane-left")).toBeVisible();
+  await page.setViewportSize({ width: 1279, height: 768 });
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await expect(menu).toBeHidden();
+  await expect(connections).toHaveAttribute("aria-current", "page");
+});
+
+test("Checks, layer limit and selected branch survive recompiling the model", async ({
+  page,
+}) => {
+  const id = await createFromExample(page, /homelab/i, "E2E layer selection");
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  const layers = page.getByLabel("Visible layers");
+  await chart.getByRole("button", { name: /thinkcentre-wan/ }).click();
+  const checks = page.getByRole("tab", { name: /Checks/ });
+  await checks.click();
+  await layers.selectOption("3");
+  await expect(checks).toHaveAttribute("aria-selected", "true");
+  await page.locator("select#warning-level").selectOption("business");
+  await expect(checks).toHaveAttribute("aria-selected", "true");
+  await expect(layers).toHaveValue("3");
+  await expect(chart.getByRole("button", { pressed: true })).toContainText(
+    "thinkcentre-vpn",
+  );
+  await layers.selectOption("5");
+  await chart
+    .getByRole("button", { name: /home-uplink/ })
+    .last()
+    .click();
+  await page.getByRole("tab", { name: "HCL" }).click();
+  // Scroll away from the selected occurrence before the next recompile.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await expect
+    .poll(() => chart.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(0);
+  await chart.evaluate((el) => (el.scrollTop = 0));
+  await page.locator("select#warning-level").selectOption("component");
+  await expect(page.getByRole("tab", { name: "HCL" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("navigation", { name: "Realization path" }),
+  ).toContainText("thinkcentre-wan");
+  await expect(
+    chart.getByRole("button", { name: /home-uplink/ }).last(),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => chart.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test("phone groups each VPN and its own hops, and keeps search open across recompiles", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /homelab/i,
+    "E2E compact connections",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  await expect(chart.getByRole("button")).toHaveText([
+    /photos/,
+    /vpn-network/,
+    /laptop-vpn/,
+    /laptop-wan/,
+    /wifi/,
+    /home-uplink/,
+    /ovh-uplink/,
+    /thinkcentre-vpn/,
+    /thinkcentre-wan/,
+    /ethernet/,
+    /home-uplink/,
+    /ovh-uplink/,
+  ]);
+  await page.getByRole("button", { name: "Show Connections" }).click();
+  const list = page.getByTestId("connections-pane-left");
+  await list.getByRole("searchbox").fill("photos");
+  await page.locator("select#warning-level").selectOption("business");
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("searchbox")).toHaveValue("photos");
+  await list.locator('[aria-current="page"]').click();
+  await expect(chart).toBeVisible();
+  await expect(list).toBeHidden();
+});
+
+test("phone keeps the selected hop in view on opening and when layers change", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E phone blocker");
+  const homelab = await readFile("../examples/homelab/main.hcl", "utf8");
+  await replaceModel(
+    page,
+    homelab.replace('realized_by  = ["thinkcentre-wan"]', ""),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  const selected = chart.getByRole("button", { pressed: true });
+  await expect(selected).toContainText("thinkcentre-vpn");
+  await expect(selected).toBeInViewport({ ratio: 0.9 });
+  for (const layers of ["3", "5"]) {
+    await page.getByLabel("Visible layers").selectOption(layers);
+    await expect(selected).toBeInViewport({ ratio: 0.9 });
+  }
+});
+
+test("the inspector opens the full realization, including its HCL", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E breakdown");
+  await replaceModel(page, MODEL);
+  await page.goto(`/projects/${id}/modeling`);
+  await placeInstances(page);
+  await openConnection(page, "fund-transfer");
+  await page.getByRole("link", { name: "Open connection breakdown" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${id}/connections/fund-transfer/$`),
+  );
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  await chart.getByRole("button", { name: /http-request/ }).click();
+  await expect(page.getByText("https can carry payment.")).toBeVisible();
+  await page.getByRole("tab", { name: "HCL" }).click();
+  await expect(page.locator("pre").first()).toContainText(
+    'connection "http-request"',
+  );
+  await page.getByLabel("Visible layers").selectOption("1");
+  await expect(chart.getByRole("button", { name: /http-request/ })).toHaveCount(
+    0,
+  );
+  await expect(page.locator("pre").first()).toContainText(
+    'realized_by = ["http-request"]',
+  );
+});
+
+test("a direct link finds every blocking hop and separates route warnings", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E blockers");
+  await replaceModel(
+    page,
+    NETWORK.replace("leaf         = true", "leaf         = false").replace(
+      'to   = "server/http"',
+      'to   = "server/http"\n    realized_by = ["printer-cable", "cable-1", "speaker"]',
+    ),
+  );
+  await page.goto(`/projects/${id}/connections/request/`);
+  const blockers = page.getByRole("region", { name: "Blocking connections" });
+  await expect(blockers.getByRole("button")).toHaveCount(2);
+  await blockers.getByRole("button", { name: "cable-1" }).click();
+  await expect(
+    page.getByText(
+      "ethernet is not a leaf and this connection has no realizing hops.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: /Checks/ }).click();
+  for (const code of ["W019", "W020", "W021"])
+    await expect(page.getByText(code, { exact: true }).first()).toBeVisible();
+  await page.goto(`/projects/${id}/connections/missing/`);
+  await expect(page.getByText("Connection not found")).toBeVisible();
+});
+
+test("the scope picker keeps identical declarations separate on a narrow screen", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E scoped breakdown");
+  await replaceModel(
+    page,
+    MODEL.replace('system "banking"', 'component "pair"') +
+      `
+system "banking" {
+  instance "west" { source = "pair" }
+  instance "east" { source = "pair" }
+}
+`,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${id}/connections/fund-transfer/`);
+  await page.getByRole("link", { name: "banking/west/fund-transfer" }).click();
+  await expect(
+    page.getByRole("heading", { name: /banking\/west/ }),
+  ).toBeVisible();
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  await chart.getByRole("button", { name: /http-request/ }).click();
+  await page.getByRole("link", { name: "Open as root" }).click();
+  await expect(
+    page.getByRole("heading", { name: /banking\/west.*http-request/ }),
+  ).toBeVisible();
+  await expect(chart.getByRole("button")).toHaveCount(1);
+  await page.getByRole("button", { name: "Show Connections" }).click();
+  const list = page.getByTestId("connections-pane-left");
+  await list.getByRole("searchbox").fill("banking/east/fund-transfer");
+  await list.getByTestId("connection-card").click();
+  await expect(list).toBeHidden();
+  await expect(
+    page.getByTestId("connection-breakdown").locator("h1"),
+  ).toContainText("banking/east");
+});
+
+test("an invalid realization links to the compiler error instead of inventing a route", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E invalid breakdown");
+  await replaceModel(page, MODEL.replace('["http-request"]', '["missing"]'));
+  await page.goto(`/projects/${id}/connections/fund-transfer/`);
+  const diagnostic = page.getByRole("link", { name: /E017.*missing/ });
+  await expect(diagnostic).toBeVisible();
+  const line =
+    MODEL.split("\n").findIndex((row) =>
+      row.includes('connection "fund-transfer"'),
+    ) + 1;
+  await expect(diagnostic).toHaveAttribute(
+    "href",
+    `/projects/${id}/code?file=main.hcl&line=${line}`,
+  );
+  await diagnostic.click();
+  // Code consumes the line parameter once it has moved the cursor.
+  await expect(
+    page.locator(".monaco-editor").first().locator(".active-line-number"),
+  ).toHaveText(String(line));
+});
 
 test("a realization can be removed, and undo brings it back", async ({
   page,

@@ -9,6 +9,58 @@ use crate::model::{ComponentId, ComponentParent, Connection, ConnectionId, Model
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
+/// One parent's endpoints after applying the containment rule for its list.
+#[derive(Debug, serde::Serialize)]
+pub struct RealizationRoute {
+    /// Place of the parent's declared source.
+    pub from: ComponentId,
+    /// Place of the parent's declared destination.
+    pub to: ComponentId,
+    /// One record per resolved entry, in declaration order.
+    pub hops: Vec<RealizationHop>,
+}
+
+/// A hop's endpoints and checks are relative to the parent using it.
+#[derive(Debug, serde::Serialize)]
+pub struct RealizationHop {
+    /// Index in the connection arena.
+    pub connection: ConnectionId,
+    /// Source place in this route.
+    pub from: ComponentId,
+    /// Destination place in this route.
+    pub to: ComponentId,
+    /// Whether a route can pass through this hop (W020).
+    pub on_route: bool,
+    /// Whether this hop can carry its parent (W021). Absent when untyped.
+    pub compatible: Option<bool>,
+}
+
+/// The compiler's route and carrier checks for a diagram. No route can be
+/// drawn if the parent, any hop or their endpoint components did not resolve.
+#[must_use]
+pub fn realization_route(model: &Model, id: ConnectionId) -> Option<RealizationRoute> {
+    let parent = model.connection(id)?;
+    let ids = &parent.realized_by_ids;
+    let (edges, from, to) = places(model, parent, ids)?;
+    let membership = on_route(&edges, from, to);
+    let payload = model.connection_protocol(id);
+    let hops = ids
+        .iter()
+        .zip(edges)
+        .zip(membership)
+        .map(|((&connection, (from, to)), on_route)| RealizationHop {
+            connection,
+            from,
+            to,
+            on_route,
+            compatible: payload
+                .zip(model.connection_protocol(connection))
+                .map(|(p, q)| super::carries(model, q, p)),
+        })
+        .collect();
+    Some(RealizationRoute { from, to, hops })
+}
+
 /// The connections realizing `parent` that are on no route from its `from` to
 /// its `to` component, in declaration order. All of them when there is no such
 /// route.

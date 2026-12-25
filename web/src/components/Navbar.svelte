@@ -212,7 +212,7 @@
            copy below): querySelector resolves the first match, so a
            duplicated anchor would spotlight the hidden desktop link on
            mobile. -->
-      <div class="hidden lg:flex items-stretch shrink-0">
+      <div class="hidden xl:flex items-stretch shrink-0">
         {#each navLinks as link (link.label)}
           <a
             href={link.href}
@@ -281,7 +281,8 @@
       {#if activeProjectId}
         <button
           type="button"
-          class="nav-cell-btn nav-cell-btn--square lg:hidden"
+          class="nav-cell-btn nav-cell-btn--square xl:hidden"
+          data-tour={TOUR_TARGETS.navMenu}
           onclick={toggleMenu}
           aria-label="Toggle navigation menu"
           title="Toggle navigation menu"
@@ -296,7 +297,7 @@
   <!-- Mobile vertical menu: overlay the page instead of resizing it. -->
   {#if isOpen}
     <nav
-      class="absolute inset-x-0 top-full lg:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
+      class="absolute inset-x-0 top-full xl:hidden border-t border-base-300 bg-base-100 p-3 flex flex-col gap-2 shadow-(--shadow-overlay)"
     >
       {#if activeProjectId}
         <div class="flex flex-col gap-1">

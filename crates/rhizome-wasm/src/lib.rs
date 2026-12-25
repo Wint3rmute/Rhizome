@@ -5,6 +5,16 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+/// Source excerpts for the connection inspector, keyed by declaration line.
+///
+/// # Errors
+/// Returns an error if serialization fails.
+#[wasm_bindgen]
+pub fn declaration_blocks(text: &str) -> Result<JsValue, JsError> {
+    serde_wasm_bindgen::to_value(&rhizome_core::parse::declaration_blocks(text))
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
 // ── DiagnosticJS ──────────────────────────────────────────────────────────────
 
 /// A single diagnostic (error or warning) exposed to JavaScript.
@@ -640,6 +650,9 @@ impl From<&rhizome_core::Port> for PortJS {
 #[derive(Clone)]
 #[wasm_bindgen]
 pub struct ProtocolJS {
+    /// One-based line of the protocol in main.hcl.
+    #[wasm_bindgen(readonly)]
+    pub line: Option<u32>,
     label: String,
     full_name: String,
     tags: Vec<String>,
@@ -697,6 +710,7 @@ impl ProtocolJS {
 impl From<&rhizome_core::Protocol> for ProtocolJS {
     fn from(proto: &rhizome_core::Protocol) -> Self {
         Self {
+            line: proto.location.as_ref().map(|loc| loc.line),
             label: proto.label.clone(),
             full_name: proto.full_name.clone(),
             tags: proto.tags.clone(),
@@ -956,6 +970,18 @@ impl ModelJS {
             fit: candidate.fit,
         })
         .collect()
+    }
+
+    /// Places, route membership and carrier compatibility for one realization.
+    ///
+    /// # Errors
+    /// Returns an error if serialization fails.
+    pub fn realization_route(&self, index: usize) -> Result<JsValue, JsError> {
+        let route = rhizome_core::validate::realization_route(
+            &self.inner,
+            rhizome_core::ConnectionId(index),
+        );
+        serde_wasm_bindgen::to_value(&route).map_err(|e| JsError::new(&e.to_string()))
     }
 
     /// Returns all top-level protocols as typed wrappers.

@@ -11,6 +11,8 @@
 export const TOUR_TARGETS = {
   /** Top navigation bar (links + project controls). */
   navbar: "navbar",
+  /** Entry point to project pages when their navbar links are collapsed. */
+  navMenu: "nav-menu",
   /** Navbar link to the Overview page (tour preview stops). */
   navOverview: "nav-overview",
   /** Navbar link to the Modeling page (tour preview stops). */
@@ -42,4 +44,16 @@ export type TourTargetKey = keyof typeof TOUR_TARGETS;
 /** Builds the `[data-tour="..."]` selector Zag resolves the target with. */
 export function tourSelector(key: TourTargetKey): string {
   return `[data-tour="${TOUR_TARGETS[key]}"]`;
+}
+
+export function tourTarget(key: TourTargetKey): HTMLElement | null {
+  const target = document.querySelector<HTMLElement>(tourSelector(key));
+  // The desktop links stay mounted when the project menu takes over.
+  // Follow the rendered navbar instead of duplicating its breakpoint.
+  if (target && !target.getClientRects().length) {
+    const navbar = target.closest(tourSelector("navbar"));
+    const menu = navbar?.querySelector<HTMLElement>(tourSelector("navMenu"));
+    if (menu?.getClientRects().length) return menu;
+  }
+  return target;
 }

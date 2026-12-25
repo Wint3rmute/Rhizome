@@ -15,6 +15,12 @@ describe("pageLabelForPath", () => {
       "Inventory",
     );
     expect(pageLabelForPath("/projects/local/drone/flows")).toBe("Flows");
+    expect(pageLabelForPath("/projects/local/drone/connections")).toBe(
+      "Connections",
+    );
+    expect(pageLabelForPath("/projects/local/drone/connections/radio/")).toBe(
+      "Connections",
+    );
     expect(pageLabelForPath("/projects/local/drone/code")).toBe("Code");
     expect(pageLabelForPath("/projects/local/drone/history")).toBe("History");
     expect(pageLabelForPath("/projects/local/drone/threads")).toBe("Threads");

@@ -12,6 +12,7 @@ mod candidates;
 mod routes;
 
 pub use candidates::{RealizationCandidate, RealizationFit, realization_candidates};
+pub use routes::{RealizationHop, RealizationRoute, realization_route};
 
 /// Run the warning pass over a fully resolved [`Model`].
 ///
@@ -2028,6 +2029,25 @@ system "s" {{
 }}
 "#
         )
+    }
+
+    #[test]
+    fn realization_route_reports_carriage_separately_from_linkage() {
+        let src = realization_fixture(
+            "bank-a/core/fund",
+            "bank-b/core/http",
+            "bank-a/core/http",
+            "",
+        );
+        let raw = crate::parse::parse_file(&src, std::path::Path::new("test.hcl")).unwrap();
+        let (model, _) = resolve(raw).unwrap();
+        let route = super::realization_route(&model, crate::ConnectionId(0)).unwrap();
+        let [hop] = route.hops.as_slice() else {
+            panic!("expected a single hop")
+        };
+        assert_eq!((hop.from, hop.to), (route.to, route.from));
+        assert!(hop.on_route);
+        assert_eq!(hop.compatible, Some(false));
     }
 
     #[test]
