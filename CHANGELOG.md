@@ -10,6 +10,7 @@
 
 ### Fix
 
+- **web**: find Ctrl-K rows by text far into a long name
 - **web**: support lint on pre-BMI2 CPUs
 
 ## 0.24.0 (2026-12-25)
