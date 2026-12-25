@@ -159,6 +159,7 @@ let
     "lint-frontend" = [ nodejs coreutils bash ];
     "lint-commit" = [ commitizen git coreutils bash ];
     audit = [ cargo cargo-audit coreutils bash ];
+    "audit-npm" = [ nodejs coreutils bash ];
     # rustup, not nixpkgs' rustc: the point is a toolchain *older* than the
     # pinned one.
     msrv = [ rustup gnugrep gnused coreutils bash ] ++ linkInputs;
@@ -289,6 +290,24 @@ let
       text = ''
         set -euo pipefail
         exec ${pkgs.cargo}/bin/cargo audit
+      '';
+    };
+
+    # Advisory scan of the npm lockfiles (the `audit` job in app.yml). Fails on
+    # high and critical advisories; lower ones are printed but allowed. Reads
+    # the lockfiles only, so it needs no `npm ci`. Both are scanned even when
+    # the first one fails.
+    "audit-npm" = write {
+      name = "audit-npm";
+      runtimeInputs = taskInputs."audit-npm";
+      text = ''
+        set -euo pipefail
+        status=0
+        for dir in web media; do
+          echo "== $dir/package-lock.json"
+          ${pkgs.nodejs}/bin/npm audit --prefix "$dir" --package-lock-only --audit-level=high || status=1
+        done
+        exit "$status"
       '';
     };
 
