@@ -50,9 +50,6 @@
   const CORNER_HANDLE_SIZE = 10;
   const EDGE_HANDLE_THICKNESS = 6;
 
-  /** How faint a guide is. */
-  const GUIDE_OPACITY = 0.7;
-
   let {
     scene,
     markerId = "arrow",
@@ -562,9 +559,9 @@
     points={line.points}
     tip={!guide}
     stroke={toneColor(line.tone)}
-    strokeWidth={line.tone === "accent" && !guide ? EMPHASIS : HAIRLINE}
-    dasharray={guide ? "1 4" : "4 4"}
-    opacity={guide ? (line.opacity ?? 1) * GUIDE_OPACITY : fade(line.opacity)}
+    strokeWidth={guide || line.tone === "accent" ? EMPHASIS : HAIRLINE}
+    dasharray={guide ? "2 4" : "4 4"}
+    opacity={fade(line.opacity)}
     style="pointer-events: none"
   />
 {/each}
