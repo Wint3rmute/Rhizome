@@ -1,5 +1,11 @@
 <script lang="ts">
   import { fontLoads } from "../../../../../FontLoadState.svelte";
+  import Icon from "../../../../../components/Icon.svelte";
+  import {
+    ICON_STROKE_EMPHASIS,
+    type ResolvedIcon,
+  } from "../../../../../iconHelper";
+  import { STATUS_ICON } from "./geometry";
   import Outline from "./primitives/Outline.svelte";
   // Centered pill behind a connection label, matching the port-label language:
   // solid fill (primary when selected, base-content otherwise) with
@@ -12,6 +18,9 @@
     selected = false,
     color,
     interactive = false,
+    status,
+    statusColor,
+    fill = "var(--surface)",
     x,
     y,
   }: {
@@ -21,6 +30,11 @@
     color: string;
     /** Let clicks on the label select its connection. */
     interactive?: boolean;
+    /** Icon before the name, for a connection in a state worth marking. */
+    status?: ResolvedIcon | undefined;
+    /** Colour of that icon; the line's when unset. */
+    statusColor?: string | undefined;
+    fill?: string | undefined;
     /** Centre of the pill: the midpoint of the connection. */
     x: number;
     y: number;
@@ -53,8 +67,9 @@
   // ~3.5px below the centre so 9px glyphs look centred in the box.
   let boxY = $derived(y - boxH / 2);
   let baselineY = $derived(y + 3.5);
-  let boxX = $derived(x - textW / 2 - padX);
-  let boxW = $derived(textW + padX * 2);
+  let statusW = $derived(status ? STATUS_ICON.size + STATUS_ICON.gap : 0);
+  let boxX = $derived(x - (textW + statusW) / 2 - padX);
+  let boxW = $derived(textW + statusW + padX * 2);
   // CanvasNode: a square mono label on `surface` with a hairline border in the
   // colour of its connection. The name keeps the case it has in the model, like
   // port and component names.
@@ -66,13 +81,24 @@
 >
   <Outline
     box={{ x: boxX, y: boxY, width: boxW, height: boxH }}
-    fill="var(--surface)"
+    {fill}
     stroke={color}
     style={interactive ? undefined : "pointer-events: none"}
   />
+  {#if status}
+    <Icon
+      icon={status}
+      x={boxX + padX}
+      y={y - STATUS_ICON.size / 2}
+      width={STATUS_ICON.size}
+      height={STATUS_ICON.size}
+      strokeWidth={ICON_STROKE_EMPHASIS}
+      style="color: {statusColor ?? color}; pointer-events: none"
+    />
+  {/if}
   <text
     bind:this={textEl}
-    {x}
+    x={x + statusW / 2}
     y={baselineY}
     text-anchor="middle"
     font-size="9"

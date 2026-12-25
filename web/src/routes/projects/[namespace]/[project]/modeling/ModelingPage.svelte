@@ -215,12 +215,7 @@
     type ComponentColor,
     DEFAULT_COLOR,
   } from "./visuals";
-  import {
-    buildGraduatedGridPatterns,
-    GRID_BASE_SPACING,
-    GRID_GRADUATIONS,
-  } from "./grid";
-  import GridPatterns from "./primitives/GridPatterns.svelte";
+  import Grid from "./primitives/Grid.svelte";
   import { nodeTopLeftAt, pickSpawnAnchor } from "./spawnPlacement";
   import { DRAG_FADE_DELAY_MS, translucentNodeIds } from "./translucentNodes";
   import {
@@ -290,20 +285,6 @@
   // available space with no letterboxing regardless of viewport size.
   let canvas_width = $state(800);
   let canvas_height = $state(600);
-
-  // Background grid: a chain of nested SVG patterns, one per "graduation"
-  // level, built from the constants in grid.ts. Tweak the ladder there and the
-  // canvas follows — no other code depends on the specific values. The
-  // GRID_BASE_SPACING matches the default node size snapped to the finest
-  // level, so the grid doubles as a snapping guide.
-  const gridPatterns = buildGraduatedGridPatterns(
-    GRID_GRADUATIONS,
-    GRID_BASE_SPACING,
-    "Grid",
-  );
-  // The pattern id the canvas rect fills with — the coarsest level, which
-  // draws every finer level beneath it.
-  const gridFillId = gridPatterns[gridPatterns.length - 1]?.id ?? "Grid";
 
   let {
     projectId,
@@ -5323,16 +5304,9 @@
           ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
           : ''}"
       >
-        <defs>
-          <!-- World-space graduated grid (see grid.ts / primitives/GridPatterns). -->
-          <GridPatterns patterns={gridPatterns} />
-        </defs>
-        <rect
-          fill={gridVisible ? `url(#${gridFillId})` : "transparent"}
-          x={gridRect.x}
-          y={gridRect.y}
-          width={gridRect.width}
-          height={gridRect.height}
+        <Grid
+          box={gridRect}
+          visible={gridVisible}
           onpointerdown={onCanvasMouseDown}
           ondblclick={onCanvasDblClick}
         />
