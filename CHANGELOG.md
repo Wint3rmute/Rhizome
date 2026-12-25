@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: draw connections as solid lines in every diagram
 - **web**: find connections with Ctrl-K on the Connections page
 - **media**: showcase diagram comments in the social preview
 - **web**: animate the breakdown when you switch connections or visible layers
