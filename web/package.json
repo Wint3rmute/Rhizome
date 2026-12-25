@@ -59,6 +59,9 @@
   },
   "overrides": {
     "dompurify": "$dompurify",
+    "knip": {
+      "oxc-parser": "0.164.0"
+    },
     "postcss-selector-parser": "^7.1.8"
   },
   "devDependencies": {
