@@ -8,7 +8,7 @@
   // from boxes on every render so a later tween can move boxes without morphing
   // path strings.
   import AnnotationText from "./AnnotationText.svelte";
-  import DiagramConnectionLabel from "./DiagramConnectionLabel.svelte";
+  import DiagramConnectionBody from "./DiagramConnectionBody.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
   import DiagramPortLabel from "./DiagramPortLabel.svelte";
   import { selectionMark } from "./selectionTransition";
@@ -26,7 +26,7 @@
     computeDirectionalHandles,
     computeResizeHandles,
     computeVisibleConnections,
-    ARROW_LENGTH,
+    arrowheadPoints,
     connectionLabelPoint,
     elbowKnee,
     portTagWidth,
@@ -144,25 +144,6 @@
 
   function fade(opacity: number | undefined): number | undefined {
     return opacity !== undefined && opacity < 1 ? opacity : undefined;
-  }
-
-  // Marker heads are painted in their own viewport and ignore the path's
-  // opacity, so a fading connection would leave a solid arrow behind. The
-  // head is drawn in the same group as the line; the last elbow segment
-  // always arrives along the end-orientation axis.
-  function arrowHead(
-    tipX: number,
-    tipY: number,
-    dirX: number,
-    dirY: number,
-  ): string {
-    const backX = tipX - dirX * ARROW_LENGTH;
-    const backY = tipY - dirY * ARROW_LENGTH;
-    const sideX = -dirY * 3;
-    const sideY = dirX * 3;
-    return `${tipX},${tipY} ${backX + sideX},${backY + sideY} ${backX - sideX},${
-      backY - sideY
-    }`;
   }
 
   // All pulses start together: when a connection joins, as one added to a
@@ -518,57 +499,21 @@
       : undefined}
     {@attach conn.realizing && startPulses}
   >
-    {#if edgeInteractive}
-      <path d={path} stroke="transparent" stroke-width="14" fill="none" />
-    {/if}
-    <path
-      class="diagram-edge-line"
-      d={path}
-      stroke={color}
-      stroke-dasharray={conn.selected ? undefined : "4 4"}
-      fill="none"
-      style={edgeInteractive ? undefined : "pointer-events: none"}
-    />
-    {#if conn.noArrow !== true}
-      {#if conn.doubleArrow === true}
-        <polygon
-          class="diagram-edge-head"
-          points={arrowHead(
-            b.x,
-            b.y,
-            endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
-            endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
-          )}
-          fill={color}
-          style="pointer-events: none"
-        />
-      {/if}
-      <polygon
-        class="diagram-edge-head"
-        points={conn.reverseArrow === true || conn.doubleArrow === true
-          ? arrowHead(
-              a.x,
-              a.y,
-              orientation === "horizontal" ? (a.x >= b.x ? 1 : -1) : 0,
-              orientation === "vertical" ? (a.y >= b.y ? 1 : -1) : 0,
-            )
-          : arrowHead(
-              b.x,
-              b.y,
-              endOrientation === "horizontal" ? (b.x >= a.x ? 1 : -1) : 0,
-              endOrientation === "vertical" ? (b.y >= a.y ? 1 : -1) : 0,
-            )}
-        fill={color}
-        style="pointer-events: none"
-      />
-    {/if}
-    <DiagramConnectionLabel
+    <!-- Marker heads would be painted in their own viewport and ignore the
+         group's opacity, so a fading connection would leave a solid arrow
+         behind. These are drawn in the same group as the line. -->
+    <DiagramConnectionBody
       label={conn.label}
-      selected={conn.selected}
-      {color}
-      interactive={edgeInteractive}
+      {path}
+      heads={[
+        ...(tags.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
+        ...(tags.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
+      ]}
       x={labelPoint.x}
       y={labelPoint.y}
+      {color}
+      selected={conn.selected}
+      interactive={edgeInteractive}
     />
   </g>
 {/each}

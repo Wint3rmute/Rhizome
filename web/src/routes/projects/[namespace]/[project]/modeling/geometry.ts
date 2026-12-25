@@ -724,12 +724,37 @@ const PORT_TAG_GLYPH_WIDTH = 5.2;
 
 /** Length of a connection's arrowhead along the wire, in world units. */
 export const ARROW_LENGTH = 8;
+const ARROW_HALF_WIDTH = 3;
+
+/**
+ * SVG `points` of the filled arrowhead at the `tip` of a wire coming from
+ * `from`, whose last segment runs along `orientation`.
+ */
+export function arrowheadPoints(
+  tip: { x: number; y: number },
+  from: { x: number; y: number },
+  orientation: ConnectionOrientation,
+): string {
+  const horizontal = orientation === "horizontal";
+  const dirX = horizontal ? (tip.x >= from.x ? 1 : -1) : 0;
+  const dirY = horizontal ? 0 : tip.y >= from.y ? 1 : -1;
+  const backX = tip.x - dirX * ARROW_LENGTH;
+  const backY = tip.y - dirY * ARROW_LENGTH;
+  const sideX = -dirY * ARROW_HALF_WIDTH;
+  const sideY = dirX * ARROW_HALF_WIDTH;
+  return `${String(tip.x)},${String(tip.y)} ${String(backX + sideX)},${String(
+    backY + sideY,
+  )} ${String(backX - sideX)},${String(backY - sideY)}`;
+}
 
 /** A port's label tag at one end of a connection, drawn inward from the port. */
 export interface PortTag {
   side: ConnectionSide;
   width: number;
 }
+
+/** The status icon in front of a connection's name (DiagramConnectionLabel). */
+export const STATUS_ICON = { size: 9, gap: 3 };
 
 /** Estimated width of the tag drawn for a port called `label`. */
 export function portTagWidth(label: string): number {

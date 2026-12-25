@@ -28,12 +28,7 @@
   import type { DiagramNode, DiagramScene } from "./scene";
   import type { Box } from "./geometry";
   import { createDiagramTransition } from "./transition.svelte";
-  import {
-    buildGraduatedGridPatterns,
-    GRID_BASE_SPACING,
-    GRID_GRADUATIONS,
-  } from "./grid";
-  import GridPatterns from "./primitives/GridPatterns.svelte";
+  import Grid from "./primitives/Grid.svelte";
 
   let {
     scene,
@@ -113,13 +108,6 @@
       Math.abs(a.y - b.y) * b.zoom < 1
     );
   }
-
-  const gridPatterns = buildGraduatedGridPatterns(
-    GRID_GRADUATIONS,
-    GRID_BASE_SPACING,
-    "Grid",
-  );
-  const gridFillId = gridPatterns[gridPatterns.length - 1]?.id ?? "Grid";
 
   export function zoomToFill(): void {
     if (viewportWidth === 0 || viewportHeight === 0) return;
@@ -234,18 +222,8 @@
       ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
       : ''}"
   >
-    <defs>
-      <GridPatterns patterns={gridPatterns} />
-    </defs>
     {#if gridVisible}
-      <rect
-        data-testid="diagram-grid"
-        fill="url(#{gridFillId})"
-        x={gridRect.x}
-        y={gridRect.y}
-        width={gridRect.width}
-        height={gridRect.height}
-      />
+      <Grid testid="diagram-grid" box={gridRect} />
     {/if}
     <DiagramCanvas
       scene={stage.shown ? stage.scene : scene}

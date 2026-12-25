@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   annotationBounds,
+  ARROW_LENGTH,
+  arrowheadPoints,
   type Box,
   boxBoundaryPoint,
   boxCenter,
@@ -427,6 +429,29 @@ function waypoints(d: string): { x: number; y: number }[] {
   }
   return points;
 }
+
+describe("arrowheadPoints", () => {
+  const at = { x: 100, y: 50 };
+
+  it("puts the tip where the wire ends, pointing the way it arrives", () => {
+    expect(ARROW_LENGTH).toBe(8);
+    expect(arrowheadPoints(at, { x: 0, y: 50 }, "horizontal")).toBe(
+      "100,50 92,53 92,47",
+    );
+    expect(arrowheadPoints(at, { x: 200, y: 50 }, "horizontal")).toBe(
+      "100,50 108,47 108,53",
+    );
+  });
+
+  it("follows the wire's last segment, not the straight line between its ends", () => {
+    expect(arrowheadPoints(at, { x: 0, y: 0 }, "vertical")).toBe(
+      "100,50 97,42 103,42",
+    );
+    expect(arrowheadPoints(at, { x: 0, y: 90 }, "vertical")).toBe(
+      "100,50 103,58 97,58",
+    );
+  });
+});
 
 describe("elbowPath", () => {
   it("crosses the middle segment at the given knee instead of halfway", () => {
