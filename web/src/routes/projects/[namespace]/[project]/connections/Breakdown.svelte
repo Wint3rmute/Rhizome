@@ -41,6 +41,11 @@
     return node;
   });
   const trail = $derived(ancestry(selected));
+  // The selected hop ends the path. Show that end when the path is too long.
+  let path: HTMLElement;
+  $effect(() => {
+    if (trail.length) path.scrollLeft = path.scrollWidth;
+  });
   const shared = $derived(
     graph.entries.filter((n) => n.copies.length > 1).length,
   );
@@ -163,6 +168,7 @@
   >
     <nav
       aria-label="Realization path"
+      bind:this={path}
       class="flex flex-1 items-center gap-2 overflow-auto min-w-32 py-2"
     >
       {#each trail as item, i (item)}
@@ -182,6 +188,7 @@
     <TabBar
       {tabs}
       label="Connection information"
+      class="border-transparent"
       bind:active={tab}
       count={(name) => (name === "Checks" ? graph.checks.length : undefined)}
     />

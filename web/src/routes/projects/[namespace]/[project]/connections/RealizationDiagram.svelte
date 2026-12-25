@@ -15,7 +15,7 @@
     type Breakdown,
     type Occurrence,
   } from "./breakdown";
-  import { layout, routeList } from "./routeLayout";
+  import { clearRun, layout, routeList } from "./routeLayout";
 
   let {
     graph,
@@ -72,7 +72,8 @@
         cx: Math.round((a + b) / 2),
         cy: firstY + row * pitch,
         dir: Math.sign(b - a),
-        width: Math.min(202, Math.abs(a - b) - 40),
+        // Leave room for the arrowhead beside a selected hop's handles.
+        width: Math.min(202, Math.abs(a - b) - 48),
       };
     }),
   );
@@ -91,19 +92,13 @@
     const start = `${parent.cx},${parent.cy + 24} ${parent.cx},${top}`;
     const end = `${cx},${bottom} ${cx},${y}`;
     if (top === bottom) return `${start} ${end}`;
-    const between = spans.filter((s) => s.cy > top && s.cy < bottom);
-    const candidates = [
+    const clear = clearRun(
+      spans.filter((s) => s.cy > top && s.cy < bottom),
       cx,
       parent.cx,
-      ...between.flatMap((s) => [
-        s.cx - s.width / 2 - 14,
-        s.cx + s.width / 2 + 14,
-      ]),
-    ];
-    const clear =
-      candidates.find((x) =>
-        between.every((s) => Math.abs(x - s.cx) >= s.width / 2 + 12),
-      ) ?? 36;
+      // A hop further down gets its own run, straight above it.
+      spans.filter((s) => s.cy > cy).map((s) => s.cx),
+    );
     return `${start} ${clear},${top} ${clear},${bottom} ${end}`;
   }
   const selectedSpan = $derived(positions.get(selected));
@@ -410,7 +405,8 @@
   }
   .flag {
     position: absolute;
-    top: calc(100% + 6px);
+    /* On the border, clear of the connector that leaves the hop below. */
+    top: calc(100% - 5px);
     white-space: nowrap;
     font-size: 11px;
     color: var(--warning);

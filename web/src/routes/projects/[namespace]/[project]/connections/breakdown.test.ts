@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { compile_system } from "../../../../../rhizome_wasm_wrapper";
 import { breakdown, connectionIndex, matches, reason } from "./breakdown";
-import { layout, routeList } from "./routeLayout";
+import { clearRun, layout, routeList } from "./routeLayout";
 
 const repo = resolve(__dirname, "../../../../../../..");
 beforeAll(async () => {
@@ -232,6 +232,15 @@ it.each([
     expect(nodes.slice(1).every((n) => n.from < n.to)).toBe(true);
   },
 );
+
+it("runs a connector beside the hop above its target, not past an unrelated route", () => {
+  const unrelated = { cx: 198, width: 200 };
+  const above = { cx: 1275, width: 200 };
+  expect(clearRun([unrelated], 1275, 1275)).toBe(1275);
+  expect(clearRun([unrelated, above], 1275, 1275)).toBe(1161);
+  // A hop further down already has a run there: take the other side.
+  expect(clearRun([unrelated, above], 1275, 1275, [1155])).toBe(1389);
+});
 
 it("disambiguates placed copies and scopes warnings to the chosen route", () => {
   const text =

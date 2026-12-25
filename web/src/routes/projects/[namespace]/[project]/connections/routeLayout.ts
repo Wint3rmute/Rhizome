@@ -183,6 +183,31 @@ function arrange(
   return { inside: expanded, spans };
 }
 
+/** Where a connector can run down past the hops in between: straight above
+ * its target or below its parent if nothing is in the way, else beside the
+ * hop closest to the target. Runs along `taken` belong to other connectors. */
+export function clearRun(
+  between: readonly { cx: number; width: number }[],
+  target: number,
+  parent: number,
+  taken: readonly number[] = [],
+): number {
+  const clear = [
+    target,
+    parent,
+    ...between
+      .flatMap((s) => [s.cx - s.width / 2 - 14, s.cx + s.width / 2 + 14])
+      .sort((a, b) => Math.abs(a - target) - Math.abs(b - target)),
+  ].filter((x) => between.every((s) => Math.abs(x - s.cx) >= s.width / 2 + 12));
+  return (
+    clear.find(
+      (x) => x === target || taken.every((run) => Math.abs(x - run) >= 12),
+    ) ??
+    clear[0] ??
+    36
+  );
+}
+
 interface Placed {
   node: Occurrence;
   entry: Occurrence["entry"];
