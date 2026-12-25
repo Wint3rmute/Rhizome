@@ -653,29 +653,52 @@ let
       '';
     };
 
-    # Re-captures the screenshots `assets` composes: starts the web dev
-    # server, drives the Quadcopter Drone example in real Chromium and saves
-    # media/remotion/public/drone-*.png. Needs the wasm package (`just wasm`).
-    # Internal building block composed by `media`; it has no Justfile recipe.
+    # Re-captures the screenshots `assets` composes: starts the shipped app in
+    # database mode with a temporary data dir and capture user, drives the
+    # Quadcopter Drone example in real Chromium and saves
+    # media/remotion/public/drone-*.png. Internal building block composed by
+    # `media`; it has no Justfile recipe.
     logo-social-shots = write {
       name = "logo-social-shots";
       runtimeInputs = taskInputs."logo-social-shots";
       text = ''
         set -euo pipefail
-      '' + playwrightEnv + ''
+      '' + playwrightEnv + rhizomeBin + ''
         if [ ! -d web/node_modules/playwright ]; then
           npm ci --prefix web --no-audit --no-fund
         fi
         PORT=5198
-        (cd web && npm run dev -- --port "$PORT" >/dev/null 2>&1) &
-        DEV_PID=$!
-        trap 'kill "$DEV_PID" 2>/dev/null || true; pkill -P "$DEV_PID" 2>/dev/null || true' EXIT
+        DATA_DIR=$(mktemp -d)
+        SERVER_PID=""
+        cleanup() {
+          if [ -n "$SERVER_PID" ]; then
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+          fi
+          rm -rf "$DATA_DIR"
+        }
+        trap cleanup EXIT
+        SIGN_IN_PATH=$(RHIZOME_DATA_DIR="$DATA_DIR" "$RHIZOME_BIN" users add ada --name "Ada Lovelace" --admin)
+        "$RHIZOME_BIN" web --addr "127.0.0.1:$PORT" --metrics-addr "127.0.0.1:0" \
+          --data-dir "$DATA_DIR" >"$DATA_DIR/server.log" 2>&1 &
+        SERVER_PID=$!
         for _ in $(seq 1 60); do
-          curl -sf "http://localhost:$PORT" >/dev/null && break
+          if curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null; then
+            break
+          fi
+          if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            cat "$DATA_DIR/server.log" >&2
+            exit 1
+          fi
           sleep 1
         done
+        if ! curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null; then
+          cat "$DATA_DIR/server.log" >&2
+          exit 1
+        fi
         cd media
-        node src/social-shots.mjs --url "http://localhost:$PORT" "$@"
+        node src/social-shots.mjs --url "http://127.0.0.1:$PORT" \
+          --sign-in-path "$SIGN_IN_PATH" "$@"
       '';
     };
 
