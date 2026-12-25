@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { MediaQuery, SvelteMap } from "svelte/reactivity";
+  import { MediaQuery } from "svelte/reactivity";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import ListCard from "../../../../../components/ListCard.svelte";
   import StatusBadge from "../../../../../components/StatusBadge.svelte";
@@ -11,9 +11,8 @@
     SIDE_PANEL_WIDTH_FRACTION,
     viewportCap,
   } from "../../../../../components/modular_ui/viewport";
-  import { keyWithinRoot } from "../../../../../modelKeys";
   import { connectionRefKey } from "../../../../../modelView";
-  import type { Entry } from "./breakdown";
+  import { connectionRows, type Entry } from "./breakdown";
   import { connectionHref } from "./connectionLink";
 
   let {
@@ -63,34 +62,22 @@
 
   let query = $state("");
   let list: HTMLDivElement;
-  const rows = $derived.by(() => {
-    const counts = new SvelteMap<string, number>();
-    for (const entry of index)
-      counts.set(entry.ref.label, (counts.get(entry.ref.label) ?? 0) + 1);
-    // Keep definitions available, after their placed instances.
-    return index
-      .map((entry) => {
-        const { ref, from, to, from_port, to_port, protocol, full_name } =
-          entry;
-        const ends = `${keyWithinRoot(from)}/${from_port} → ${keyWithinRoot(to)}/${to_port}`;
-        const text = [
-          ref.scopePath + "/" + ref.label,
-          full_name,
-          from + "/" + from_port,
-          to + "/" + to_port,
-          protocol,
-        ]
-          .join(" ")
-          .toLowerCase();
-        return { entry, ends, text, scoped: counts.get(ref.label) !== 1 };
-      })
-      .sort(
-        (a, b) =>
-          Number(a.entry.definition) - Number(b.entry.definition) ||
-          a.entry.ref.label.localeCompare(b.entry.ref.label) ||
-          a.entry.ref.scopePath.localeCompare(b.entry.ref.scopePath),
-      );
-  });
+  const rows = $derived(
+    connectionRows(index).map((row) => {
+      const { ref, from, to, from_port, to_port, protocol, full_name } =
+        row.entry;
+      const text = [
+        ref.scopePath + "/" + ref.label,
+        full_name,
+        from + "/" + from_port,
+        to + "/" + to_port,
+        protocol,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return { ...row, text };
+    }),
+  );
   const needle = $derived(query.trim().toLowerCase());
   const shown = $derived(rows.filter((row) => row.text.includes(needle)));
   $effect(() => {

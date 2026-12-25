@@ -6,7 +6,8 @@
 // asked for a canvas. On Inventory, which is about the model's definitions,
 // the files drop out entirely — the page switches and the definitions are
 // the two answers it can give, and a file row is a third thing to search
-// that lands the user on some other page entirely.
+// that lands the user on some other page entirely. Connections works the same
+// way, with the project's connections as its answer.
 //
 // The page switches are always offered regardless — they are how you leave a
 // page, so a palette that only showed what the current page was about would
@@ -35,15 +36,28 @@ export interface PaletteScope {
   files: FileScope;
   /** Whether the model's definitions get their own section (Inventory only). */
   inventory: boolean;
+  /** Whether the connections get their own section (Connections only). */
+  connections: boolean;
 }
+
+const EVERY_FILE: PaletteScope = {
+  files: "all",
+  inventory: false,
+  connections: false,
+};
 
 const VIEWS_PAGES = new Set(["modeling"]);
 
 export function paletteScopeForPath(pathname: string): PaletteScope {
   const subpage = projectSubpage(pathname) ?? "";
-  if (VIEWS_PAGES.has(subpage)) return { files: "views", inventory: false };
+  if (VIEWS_PAGES.has(subpage)) return { ...EVERY_FILE, files: "views" };
   // Flows is "which Flow?": its Flow files, each opening in the player.
-  if (subpage === "flows") return { files: "flows", inventory: false };
-  if (subpage === "inventory") return { files: "none", inventory: true };
-  return { files: "all", inventory: false };
+  if (subpage === "flows") return { ...EVERY_FILE, files: "flows" };
+  if (subpage === "inventory") {
+    return { ...EVERY_FILE, files: "none", inventory: true };
+  }
+  if (subpage === "connections") {
+    return { ...EVERY_FILE, files: "none", connections: true };
+  }
+  return EVERY_FILE;
 }

@@ -9,10 +9,12 @@ describe("paletteScopeForPath", () => {
     expect(paletteScopeForPath("/projects/local/p/modeling")).toEqual({
       files: "views",
       inventory: false,
+      connections: false,
     });
     expect(paletteScopeForPath("/projects/local/p/modeling/main.hcl")).toEqual({
       files: "views",
       inventory: false,
+      connections: false,
     });
   });
 
@@ -20,6 +22,7 @@ describe("paletteScopeForPath", () => {
     expect(paletteScopeForPath("/projects/local/p/code")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
     });
   });
 
@@ -31,10 +34,12 @@ describe("paletteScopeForPath", () => {
     expect(paletteScopeForPath("/projects/local/p/inventory")).toEqual({
       files: "none",
       inventory: true,
+      connections: false,
     });
     expect(paletteScopeForPath("/projects/local/p/inventory/battery")).toEqual({
       files: "none",
       inventory: true,
+      connections: false,
     });
   });
 
@@ -42,21 +47,39 @@ describe("paletteScopeForPath", () => {
     expect(paletteScopeForPath("/projects/local/p/flows/drone/play")).toEqual({
       files: "flows",
       inventory: false,
+      connections: false,
     });
+  });
+
+  it("offers the connections but no files on Connections", () => {
+    // Connections is "which connection?", with or without one open.
+    for (const path of [
+      "/projects/local/p/connections",
+      "/projects/local/p/connections/photos/",
+    ]) {
+      expect(paletteScopeForPath(path)).toEqual({
+        files: "none",
+        inventory: false,
+        connections: true,
+      });
+    }
   });
 
   it("falls back to every file on pages that are about neither", () => {
     expect(paletteScopeForPath("/projects/local/p/overview")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
     });
     expect(paletteScopeForPath("/projects")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
     });
     expect(paletteScopeForPath("/")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
     });
   });
 
@@ -82,14 +105,22 @@ describe("paletteScopeForPath", () => {
     expect(paletteScopeForPath("/projects/local/explore")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
     });
     expect(paletteScopeForPath("/projects/local/inventory")).toEqual({
       files: "all",
       inventory: false,
+      connections: false,
+    });
+    expect(paletteScopeForPath("/projects/local/connections")).toEqual({
+      files: "all",
+      inventory: false,
+      connections: false,
     });
     expect(paletteScopeForPath("/projects/local/p/inventory/explore")).toEqual({
       files: "none",
       inventory: true,
+      connections: false,
     });
   });
 });

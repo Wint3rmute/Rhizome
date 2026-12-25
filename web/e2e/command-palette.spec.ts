@@ -144,6 +144,41 @@ test("Inventory offers Go to system rows, and one opens the system", async ({
   );
 });
 
+test("Connections offers the connections, and opens the one searched for", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /homelab/i,
+    "E2E palette connections",
+  );
+  await gotoProject(page, id, "connections/photos/");
+  const heading = page
+    .getByTestId("connection-breakdown")
+    .getByRole("heading", { level: 1 });
+  await expect(heading).toContainText("photos");
+
+  await openPalette(page);
+  await expect(section(page, "Navigate")).toBeVisible();
+  await expect(section(page, "Connections")).toBeVisible();
+  await expect(section(page, "Files")).not.toBeVisible();
+  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(0);
+
+  await page.keyboard.type("vpn-network");
+  await expect(options(page, "Go to connection vpn-network")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(`/projects/${id}/connections/vpn-network/`);
+  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
+  await expect(heading).toContainText("vpn-network");
+  await expect(
+    page.getByTestId("connections-pane-left").locator('[aria-current="page"]'),
+  ).toContainText("vpn-network");
+});
+
 test("choosing a file opens it in the editor", async ({ page }) => {
   const id = await createNewProject(page, "E2E palette file");
   await gotoProject(page, id, "overview");
