@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: draw a connection's breakdown as a diagram with component boxes and ports
 - **web**: browse connections and trace their hops and blockers
 
 ## 0.24.0 (2026-12-25)
