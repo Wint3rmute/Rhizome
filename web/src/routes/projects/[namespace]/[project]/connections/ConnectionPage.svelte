@@ -1,6 +1,5 @@
 <script lang="ts">
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
-  import { connectionRefKey } from "../../../../../modelView";
   import EmptyState from "../../../../../components/EmptyState.svelte";
   import { builtin } from "../../../../../iconHelper";
   import { breakdown, connectionIndex, matches } from "./breakdown";
@@ -37,14 +36,12 @@
   failed={project.ready && !model}
 >
   {#if graph}
-    {#key connectionRefKey(graph.root.entry.ref)}
-      <Breakdown
-        {projectId}
-        {graph}
-        source={project.sources.find((s) => s.filename === "main.hcl")
-          ?.content ?? ""}
-      />
-    {/key}
+    <Breakdown
+      {projectId}
+      {graph}
+      source={project.sources.find((s) => s.filename === "main.hcl")?.content ??
+        ""}
+    />
   {:else}
     <div
       class="flex flex-1 items-center justify-center min-h-0 overflow-auto py-6"

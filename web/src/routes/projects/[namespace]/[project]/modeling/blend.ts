@@ -7,6 +7,7 @@ import {
   nearestPortSpot,
   DEFAULT_FONT_SIZE,
   type FontSize,
+  type Point,
   type TextAlign,
   unionBox,
 } from "./geometry";
@@ -14,9 +15,11 @@ import { TRANSITION_MS_DEFAULT } from "../../../../../transitionSetting";
 import { clampFitZoom, clampZoom } from "../../../../../zoom";
 import type {
   DiagramEdge,
+  DiagramLine,
   DiagramNode,
   DiagramNote,
   DiagramScene,
+  EdgeCaption,
 } from "./scene";
 
 // The tween length when a caller passes none: the Settings default.
@@ -62,6 +65,10 @@ export function easeInOutCubic(t: number): number {
 
 function lerp(from: number, to: number, t: number): number {
   return from + (to - from) * t;
+}
+
+function lerpPoint(from: Point, to: Point, t: number): Point {
+  return { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t) };
 }
 
 function lerpBox(from: Box, to: Box, t: number): Box {
@@ -252,15 +259,22 @@ function restingNode(
   };
 }
 
-// Edges a resting scene actually puts on screen: both endpoints placed.
-// Read-only scenes list every logical edge and leave this filter to the
-// canvas, so matching their raw lists by id treated an edge whose node leaves
-// (or arrives) as staying: solid while the node faded, then cut at t = 1.
+// Edges a resting scene actually puts on screen: both endpoints placed, or
+// on pins. Read-only scenes list every logical edge and leave this filter to
+// the canvas, so matching their raw lists by id treated an edge whose node
+// leaves (or arrives) as staying: solid while the node faded, then cut at
+// t = 1.
 function drawnEdges(scene: DiagramScene): DiagramEdge[] {
   const placed = new Set(scene.nodes.map((node) => node.index));
   return scene.edges.filter(
-    (edge) => placed.has(edge.from) && placed.has(edge.to),
+    (edge) => edge.pins ?? (placed.has(edge.from) && placed.has(edge.to)),
   );
+}
+
+// The selection is chrome like any other. Not on pins: one hop of a
+// breakdown is always selected, and what is around it is coloured to match.
+function movingEdge(edge: DiagramEdge): DiagramEdge {
+  return edge.pins ? edge : { ...edge, selected: false, realizing: false };
 }
 
 // Leaving entities fade out over the first 40% of the transition's time
@@ -324,22 +338,19 @@ type NodePlan =
   | { kind: "leave"; base: DiagramNode; fromOpacity: number }
   | { kind: "arrive"; base: DiagramNode };
 
-type EdgePlan =
-  | { kind: "match"; base: DiagramEdge; fromOpacity: number }
-  | { kind: "leave"; base: DiagramEdge; fromOpacity: number }
-  | { kind: "arrive"; base: DiagramEdge };
-
-type NotePlan =
-  | { kind: "match"; base: DiagramNote; fromOpacity: number }
-  | { kind: "leave"; base: DiagramNote; fromOpacity: number }
-  | { kind: "arrive"; base: DiagramNote };
+/** What becomes of an edge, a line or a note. */
+type ItemPlan<T> =
+  | { kind: "match"; from: T; base: T; fromOpacity: number }
+  | { kind: "leave"; base: T; fromOpacity: number }
+  | { kind: "arrive"; base: T };
 
 interface BlendPlan {
   sameView: boolean;
   /** Already in parents-first paint order. */
   nodes: NodePlan[];
-  edges: EdgePlan[];
-  notes: NotePlan[];
+  lines: ItemPlan<DiagramLine>[];
+  edges: ItemPlan<DiagramEdge>[];
+  notes: ItemPlan<DiagramNote>[];
 }
 
 // Port labels each node index draws in a scene: marked shown, or named by a
@@ -378,9 +389,9 @@ const NO_LABELS: ReadonlySet<string> = new Set();
 // drags, undo-to-default, and even side changes all travel the perimeter.
 // A port only the new view draws (hidden or not listed before) arrives: it is
 // pinned to its target spot and, when shown, fades in with the arriving
-// entities. One only the old view draws stays pinned where it was and
-// fades out. Sliding those from (or to) their invisible role default made a
-// newly shown port glide in from the bottom edge.
+// entities. One only the old view draws (hidden or not listed now) stays
+// pinned where it was and fades out. Sliding those from (or to) their
+// invisible role default made a newly shown port glide in from the bottom edge.
 function planPorts(
   fromBox: Box,
   from: DiagramNode["ports"],
@@ -404,6 +415,17 @@ function planPorts(
   const fromOriginal = new Map(from.map((port) => [port.label, port]));
   const toOriginal = new Map(to.map((port) => [port.label, port]));
   const out: PortPlan[] = [];
+  const leave = (port: Port, before: Port, { x, y }: Point) =>
+    out.push({
+      kind: "leave",
+      port: {
+        ...port,
+        spot:
+          before.spot ?? nearestPortSpot(fromBox.width, fromBox.height, x, y),
+        ...(before.visible === true ? { visible: true } : {}),
+      },
+      fromOpacity: before.opacity ?? 1,
+    });
   for (const [label, toPort] of toAt) {
     const original = toOriginal.get(label);
     if (original === undefined) continue;
@@ -421,23 +443,8 @@ function planPorts(
         to: toPort,
         fromOpacity: before?.opacity,
       });
-    } else if (fromPort !== undefined && wasDrawn) {
-      out.push({
-        kind: "leave",
-        port: {
-          ...original,
-          spot:
-            before?.spot ??
-            nearestPortSpot(
-              fromBox.width,
-              fromBox.height,
-              fromPort.x,
-              fromPort.y,
-            ),
-          ...(before?.visible === true ? { visible: true } : {}),
-        },
-        fromOpacity: before?.opacity ?? 1,
-      });
+    } else if (fromPort !== undefined && before !== undefined && wasDrawn) {
+      leave(original, before, fromPort);
     } else {
       out.push({
         kind: "arrive",
@@ -448,6 +455,12 @@ function planPorts(
             nearestPortSpot(toBox.width, toBox.height, toPort.x, toPort.y),
         },
       });
+    }
+  }
+  for (const [label, fromPort] of fromAt) {
+    const before = fromOriginal.get(label);
+    if (before !== undefined && !toAt.has(label) && fromDrawn.has(label)) {
+      leave(before, before, fromPort);
     }
   }
   return out;
@@ -493,6 +506,29 @@ function blendPorts(
   });
 }
 
+// Words cannot turn into other words on the way: a caption that changes fades
+// out like something that leaves, and the next one in like something new.
+function blendCaption(
+  from: EdgeCaption | undefined,
+  to: EdgeCaption | undefined,
+  t: number,
+  raw: number,
+): EdgeCaption | undefined {
+  if (
+    from?.beside === to?.beside &&
+    JSON.stringify(from?.parts) === JSON.stringify(to?.parts)
+  ) {
+    return from?.opacity !== undefined && to
+      ? { ...to, opacity: lerp(from.opacity, 1, t) }
+      : to;
+  }
+  const left = fadeOutAt(raw);
+  if (from && left > 0) {
+    return { ...from, opacity: (from.opacity ?? 1) * left };
+  }
+  return to && { ...to, opacity: fadeInAt(raw) };
+}
+
 // Pools target items by id, in order, so each source item takes the first
 // target with its id that is still free: a one-pass version of a linear
 // find-and-remove per item.
@@ -517,7 +553,7 @@ function planNotes(
   from: readonly DiagramNote[],
   to: readonly DiagramNote[],
   sameView: boolean,
-): NotePlan[] {
+): ItemPlan<DiagramNote>[] {
   const matches = new Map<DiagramNote, DiagramNote>();
   if (sameView) {
     const free = new Set(from);
@@ -545,20 +581,54 @@ function planNotes(
   return [
     ...from
       .filter((note) => !matched.has(note))
-      .map((note): NotePlan => ({
+      .map((note): ItemPlan<DiagramNote> => ({
         kind: "leave",
         base: { ...note, id: `out:${note.id}`, selected: false },
         fromOpacity: note.opacity ?? 1,
       })),
-    ...to.map((note): NotePlan => {
+    ...to.map((note): ItemPlan<DiagramNote> => {
       const match = matches.get(note);
       return match
-        ? { kind: "match", base: note, fromOpacity: match.opacity ?? 1 }
+        ? {
+            kind: "match",
+            from: match,
+            base: note,
+            fromOpacity: match.opacity ?? 1,
+          }
         : {
             kind: "arrive",
             base: { ...note, id: `in:${note.id}`, selected: false },
           };
     }),
+  ];
+}
+
+// Lines are matched by id. They keep the order of the new scene, which draws
+// some over others where they share a stretch.
+function planLines(
+  from: readonly DiagramLine[] = [],
+  to: readonly DiagramLine[] = [],
+): ItemPlan<DiagramLine>[] {
+  const leaving = new Map(from.map((line) => [line.id, line]));
+  const staying = to.map((line): ItemPlan<DiagramLine> => {
+    const match = leaving.get(line.id);
+    leaving.delete(line.id);
+    return match
+      ? {
+          kind: "match",
+          from: match,
+          base: line,
+          fromOpacity: match.opacity ?? 1,
+        }
+      : { kind: "arrive", base: line };
+  });
+  return [
+    ...[...leaving.values()].map((line): ItemPlan<DiagramLine> => ({
+      kind: "leave",
+      base: line,
+      fromOpacity: line.opacity ?? 1,
+    })),
+    ...staying,
   ];
 }
 
@@ -626,35 +696,34 @@ function buildPlan(
 
   const incomingEdges = poolById(drawnTo);
   const matchedEdges = new Set<DiagramEdge>();
-  const edges: EdgePlan[] = [];
+  const edges: ItemPlan<DiagramEdge>[] = [];
   for (const edge of drawnFrom) {
     const match = incomingEdges.get(edge.id)?.shift();
     if (match) {
       matchedEdges.add(match);
       edges.push({
         kind: "match",
-        base: { ...match, selected: false, realizing: false },
+        from: edge,
+        base: movingEdge(match),
         fromOpacity: edge.opacity ?? 1,
       });
     } else {
       edges.push({
         kind: "leave",
-        base: { ...edge, selected: false, realizing: false },
+        base: movingEdge(edge),
         fromOpacity: edge.opacity ?? 1,
       });
     }
   }
   for (const edge of drawnTo) {
     if (matchedEdges.has(edge)) continue;
-    edges.push({
-      kind: "arrive",
-      base: { ...edge, selected: false, realizing: false },
-    });
+    edges.push({ kind: "arrive", base: movingEdge(edge) });
   }
 
   return {
     sameView,
     nodes: parentsFirst(nodes).map((entry) => entry.plan),
+    lines: planLines(from.lines, to.lines),
     edges,
     notes: planNotes(from.notes, to.notes, sameView),
   };
@@ -733,29 +802,46 @@ export function blendScenes(
     }
   });
 
-  const edges = plan.edges.map((entry): DiagramEdge => {
-    switch (entry.kind) {
-      case "match":
-        return { ...entry.base, opacity: lerp(entry.fromOpacity, 1, t) };
-      case "leave":
-        return { ...entry.base, opacity: entry.fromOpacity * out };
-      case "arrive":
-        return { ...entry.base, opacity: arriving };
-    }
-  });
+  // `moved` is what else changes on an item that both scenes have.
+  const blendItem =
+    <T>(moved?: (from: T, to: T) => Partial<T>) =>
+    (entry: ItemPlan<T>): T & { opacity: number } => {
+      switch (entry.kind) {
+        case "match":
+          return {
+            ...entry.base,
+            ...moved?.(entry.from, entry.base),
+            opacity: lerp(entry.fromOpacity, 1, t),
+          };
+        case "leave":
+          return { ...entry.base, opacity: entry.fromOpacity * out };
+        case "arrive":
+          return { ...entry.base, opacity: arriving };
+      }
+    };
+  const lines = plan.lines.map(
+    blendItem<DiagramLine>((before, after) => ({
+      points: after.points.map((point, i) =>
+        lerpPoint(before.points[i] ?? point, point, t),
+      ),
+    })),
+  );
+  const edges = plan.edges.map(
+    blendItem<DiagramEdge>((before, after) =>
+      before.pins && after.pins
+        ? {
+            pins: {
+              a: lerpPoint(before.pins.a, after.pins.a, t),
+              b: lerpPoint(before.pins.b, after.pins.b, t),
+            },
+            caption: blendCaption(before.caption, after.caption, t, raw),
+          }
+        : {},
+    ),
+  );
+  const notes = plan.notes.map(blendItem<DiagramNote>());
 
-  const notes = plan.notes.map((entry): DiagramNote => {
-    switch (entry.kind) {
-      case "match":
-        return { ...entry.base, opacity: lerp(entry.fromOpacity, 1, t) };
-      case "leave":
-        return { ...entry.base, opacity: entry.fromOpacity * out };
-      case "arrive":
-        return { ...entry.base, opacity: arriving };
-    }
-  });
-
-  return { nodes, edges, notes, overlays: [] };
+  return { nodes, lines, edges, notes, overlays: [] };
 }
 
 // Nodes paint in array order and their bodies are opaque, so a container

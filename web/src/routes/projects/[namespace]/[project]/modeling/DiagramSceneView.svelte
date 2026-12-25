@@ -80,7 +80,8 @@
     overlay?: Snippet<[DiagramScene, ViewOverlay]> | undefined;
     /**
      * The camera to take, from a host that lays its scene out for the space
-     * it has and scrolls the rest (a connection's breakdown). Without it the
+     * it has and scrolls the rest (a connection's breakdown). A change of view
+     * glides there, and any other change is followed at once. Without it the
      * view is framed here.
      */
     camera?: Camera | undefined;
@@ -138,6 +139,12 @@
     });
   }
 
+  /** Tell a view that glides that its host has scrolled by so many pixels
+   * in the meantime, so that the picture does not jump. */
+  export function hold(dx: number, dy: number): void {
+    stage.hold(dx, dy);
+  }
+
   const stage = createDiagramTransition();
   let viewportWidth = $state(0);
   let viewportHeight = $state(0);
@@ -189,7 +196,12 @@
     // A scene update for the view already on screen must not cancel a tween
     // that started because the key changed.
     untrack(() => {
-      if (settling && presentedKey === viewKey) return;
+      if (settling && presentedKey === viewKey) {
+        // The page around the diagram changes with the view, and so does the
+        // space a host has for it. That is known only once the glide began.
+        if (camera) stage.retarget(scene, camera);
+        return;
+      }
       const switching = presentedKey !== null && presentedKey !== viewKey;
       const reframe =
         focus !== undefined &&

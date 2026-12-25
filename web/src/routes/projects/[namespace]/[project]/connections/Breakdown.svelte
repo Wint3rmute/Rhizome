@@ -20,14 +20,28 @@
     graph,
     source,
   }: { projectId: string; graph: Breakdown; source: string } = $props();
+  const root = $derived(graph.root.entry);
+  // The diagram glides from one connection to the next, so this component
+  // stays when the connection changes. What was chosen for the last one goes:
+  // these start over then, and only then, not when the model is recompiled.
+  const connection = $derived(connectionRefKey(root.ref));
+  function perConnection<T>(initial: T): T {
+    void connection;
+    return initial;
+  }
   const tabs = ["Details", "HCL", "Checks"] as const;
-  let tab = $state<(typeof tabs)[number]>("Details");
+  let tab = $derived(perConnection<(typeof tabs)[number]>("Details"));
   // A recompile replaces every occurrence. Keep the path, since a shared
   // hop can occur on either branch and arena indices can change.
-  let choice = $state.raw<string[] | null>(null);
-  let layers = $state<number | null>(null);
+  let choice = $derived(perConnection<string[] | null>(null));
+  let layers = $derived(perConnection<number | null>(null));
+  let page: HTMLElement;
+  let inspector: HTMLElement;
+  $effect.pre(() => {
+    void connection;
+    for (const pane of [page, inspector]) pane?.scrollTo(0, 0);
+  });
   const limit = $derived(Math.min(layers ?? graph.depth, graph.depth));
-  const root = $derived(graph.root.entry);
   const selected = $derived.by(() => {
     if (!choice) return graph.blockers[0] ?? graph.root;
     let node = graph.root;
@@ -69,6 +83,7 @@
 </script>
 
 <div
+  bind:this={page}
   class="breakdown flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
   data-testid="connection-breakdown"
 >
@@ -193,7 +208,7 @@
       count={(name) => (name === "Checks" ? graph.checks.length : undefined)}
     />
   </div>
-  <div class="inspector px-5 py-4 overflow-auto">
+  <div bind:this={inspector} class="inspector px-5 py-4 overflow-auto">
     {#if tab === "Details"}
       <HopDetails {graph} {selected} {select} {projectId} />
     {:else if tab === "HCL"}
