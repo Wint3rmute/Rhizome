@@ -14,6 +14,7 @@
   import { selectionMark } from "./selectionTransition";
   import Outline from "./primitives/Outline.svelte";
   import Pin from "./primitives/Pin.svelte";
+  import Route from "./primitives/Route.svelte";
   import {
     BOLD,
     cornerSquare,
@@ -33,12 +34,10 @@
     elbowPath,
     type Point,
     type ResizeHandle,
-    roundedPath,
   } from "./geometry";
   import { resolveModelIcon } from "../../../../../iconHelper";
   import type {
     DiagramEdge,
-    DiagramLine,
     DiagramNode,
     DiagramScene,
     DiagramTone,
@@ -51,27 +50,8 @@
   const CORNER_HANDLE_SIZE = 10;
   const EDGE_HANDLE_THICKNESS = 6;
 
-  /** Lines that are no connections: how round their corners are, how faint a
-   * guide is, and the size of the open tip that the others end in. */
-  const LINE_RADIUS = 10;
+  /** How faint a guide is. */
   const GUIDE_OPACITY = 0.7;
-  const OPEN_TIP = { side: 4, height: 5 };
-  /** The tip is a path of its own, so that the dashes don't break it up. */
-  function linePaths({ kind, points }: DiagramLine): {
-    line: string;
-    tip?: string;
-  } {
-    const line = roundedPath(points, LINE_RADIUS);
-    const end = points.at(-1);
-    if (kind === "guide" || !end) return { line };
-    const at = (x: number, y: number) =>
-      `${String(end.x + x)},${String(end.y + y)}`;
-    const { side, height } = OPEN_TIP;
-    return {
-      line,
-      tip: `M ${at(-side, -height)} L ${at(0, 0)} L ${at(side, -height)}`,
-    };
-  }
 
   let {
     scene,
@@ -577,18 +557,16 @@
 
 {#each scene.lines ?? [] as line (line.id)}
   {const guide = $derived(line.kind === "guide")}
-  {const paths = $derived(linePaths(line))}
-  <g
-    data-testid="diagram-{line.kind}"
+  <Route
+    testid="diagram-{line.kind}"
+    points={line.points}
+    tip={!guide}
     stroke={toneColor(line.tone)}
-    stroke-width={line.tone === "accent" && !guide ? EMPHASIS : HAIRLINE}
-    fill="none"
+    strokeWidth={line.tone === "accent" && !guide ? EMPHASIS : HAIRLINE}
+    dasharray={guide ? "1 4" : "4 4"}
     opacity={guide ? (line.opacity ?? 1) * GUIDE_OPACITY : fade(line.opacity)}
     style="pointer-events: none"
-  >
-    <path d={paths.line} stroke-dasharray={guide ? "1 4" : "4 4"} />
-    {#if paths.tip}<path d={paths.tip} />{/if}
-  </g>
+  />
 {/each}
 
 {#snippet edgeGraphic({ conn, path, heads, name }: DrawnEdge)}

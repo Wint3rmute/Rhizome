@@ -156,7 +156,7 @@ their names anywhere else, so that they look and move the same in the whole app.
 
 Draw strokes with the primitives in
 `web/src/routes/projects/[namespace]/[project]/modeling/primitives/`
-(`Outline`, `Pin`, `Crosshair`, `Grid`, weights in `stroke.ts`), not
+(`Outline`, `Pin`, `Crosshair`, `Route`, `Grid`, weights in `stroke.ts`), not
 raw stroked `<rect>`/`<path>`s. They keep every stroke centred on its
 coordinate and off clip edges, so shapes line up exactly at any zoom and device
 pixel ratio.
