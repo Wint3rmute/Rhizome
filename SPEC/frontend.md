@@ -367,15 +367,15 @@ The breakdown is a read-only Rhizome diagram with the grid, component boxes,
 port labels and connections of Modeling. A column represents a place under the
 compiler's containment rule, with the component's box at the top. A route can
 revisit a place, which then gets another box, and can use a connection in
-either direction. Each hop is a dashed connection between two columns, with its
-arrowhead at the declared destination. Solid connectors lead down from a
+either direction. Each hop is a solid connection between two columns, with its
+arrowhead at the declared destination. Dashed connectors lead down from a
 connection to the hops in its `realized_by`.
 
 The boxes name the ports that the selected hop's layer uses, at most one for
 each side. The two boxes at the ends of the selected hop name only its own
 ports. A port of a nested component is shown with its path, such as
-`immich/http`. The selected hop is drawn solid. Other uses of the same
-connection take its colour and stay dashed. A blocker has a warning icon and a
+`immich/http`. The selected hop is drawn heavier. Other uses of the same
+connection take its colour only. A blocker has a warning icon and a
 tinted name, and the connections above it that it leaves incomplete have a
 dashed circle. The line below a name shows the protocol, unless its hops are
 drawn underneath, and the warnings "Off route" and "Incompatible".
@@ -431,7 +431,7 @@ A connection on a leaf protocol and a delegation edge take no `realized_by`
 ### Showing a realization on the canvas
 
 While a connection is selected in Modeling, the connections that realize it
-pulse in yellow and stay dashed. These are the ones in its `realized_by`, the
+pulse in yellow. These are the ones in its `realized_by`, the
 ones that realize those, and so on down, as far as the view draws them. When the
 view hides a layer, the layers below it still pulse. The yellow takes a second
 to fade in, which shows that it follows from the selection. With reduced motion

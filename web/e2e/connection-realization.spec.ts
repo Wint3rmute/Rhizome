@@ -244,7 +244,7 @@ test("a click anywhere on a hop, or Enter, selects it and shows its ports on the
   ]);
   const ports = chart.getByTestId("diagram-port");
   await expect(ports).toHaveText(["browser", "immich/http"]);
-  // Its name is far to the right of this spot on the dashed line.
+  // Its name is far to the right of this spot on the line.
   const hop = chart.getByRole("button", { name: /thinkcentre-wan/ });
   await hop.click({ position: { x: 40, y: 6 } });
   await expect(hop).toHaveAttribute("aria-pressed", "true");

@@ -42,6 +42,7 @@ function wireOf(hop: HTMLElement) {
   };
   return {
     solid: !line.hasAttribute("stroke-dasharray"),
+    width: getComputedStyle(line).strokeWidth,
     color: line.getAttribute("stroke"),
     pointsLeft: middle(head) < middle(hop),
   };
@@ -74,18 +75,29 @@ export const SharedUplinks: Story = {
     await userEvent.click(second);
     await expect(second).toHaveAttribute("aria-pressed", "true");
     await expect(first).toHaveAttribute("aria-pressed", "false");
-    // Both visits take the accent, only the chosen one is solid. The way back
+    // Both visits take the accent, only the chosen one is heavier. The way back
     // runs against the route, like its arrowhead.
     await expect(wireOf(first)).toEqual({
-      solid: false,
+      solid: true,
+      width: "1px",
       color: "var(--accent)",
       pointsLeft: false,
     });
     await expect(wireOf(second)).toEqual({
       solid: true,
+      width: "1.5px",
       color: "var(--accent)",
       pointsLeft: true,
     });
+    // Dashes are for what leads from a connection to those that realize it.
+    for (const line of diagramOf(canvasElement).getAllByTestId(
+      "diagram-realization",
+    )) {
+      await expect(line.querySelector("path")).toHaveAttribute(
+        "stroke-dasharray",
+        "4 4",
+      );
+    }
     // The chosen visit runs from the router's port to the internet's.
     const shown = boxes(canvasElement);
     await expect(shown.slice(4)).toEqual([
