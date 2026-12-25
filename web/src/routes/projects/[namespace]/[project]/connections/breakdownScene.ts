@@ -6,6 +6,10 @@
 // What is left to do here is to lay it out, so that every name fits. Lengths
 // are the diagram's world units, on the same 10-unit grid as Modeling: a box
 // keeps its edges on grid lines, and one zoom maps the drawing to pixels.
+//
+// Every breakdown has the middle of its line of boxes at the same point of the
+// diagram, and shows that at the same point of the page. A transition zooms
+// around what stays where it is, and that is then the middle, not a corner.
 import { keyWithinRoot } from "../../../../../modelKeys";
 import { connectionRefKey } from "../../../../../modelView";
 import type { Camera } from "../modeling/blend";
@@ -53,6 +57,15 @@ type Placed = Drawing["nodes"][number];
  * pixels, and the furthest still shows a connection's name at 11px. */
 const ZOOMS = [1.5, 1.4, 1.3, 1.2] as const;
 
+/** Where the middle of the line of boxes is in the diagram, on both axes. That
+ * is the middle of a coarse cell of the grid, which keeps most guides and pins
+ * off its bold lines. */
+const MIDDLE = 50;
+/** How far that is below the upper edge of the area, in pixels. There is room
+ * for half a box at the closest zoom. It is the same for every drawing, so it
+ * must not depend on how much there is to draw. */
+const TOP = 94;
+
 /** Side of a component box, as in Modeling, and its height in a low area. */
 const BOX = 100;
 const LOW_BOX = 70;
@@ -69,10 +82,11 @@ const ROWS = [
   { pitch: 50, low: true },
   { pitch: 40, low: true },
 ] as const;
-/** From the boxes to the first row, which puts the rows between grid lines,
- * and from the last row to the lower edge of its captions. */
-const LEAD = 45;
-const FOOT = 19;
+/** From the boxes to the first row. There is no caption in between, so it can
+ * be closer than the next row. This also puts the rows between grid lines. */
+const lead = (rowPitch: number) => rowPitch - 15;
+/** From the last row past its captions, and the space beside the boxes. */
+const FOOT = 24;
 const MARGIN = 10;
 
 /** Wire left between a name and the middle of a pin: the arrowhead and a
@@ -95,21 +109,28 @@ export interface Frame {
   rowPitch: number;
   /** Size of a component box. */
   box: { width: number; height: number };
-  /** The whole drawing with its margins. */
+  /** The line that the boxes form. */
+  line: Box;
+  /** The whole drawing with its margins, in pixels. */
   width: number;
   height: number;
 }
 
-/** Column and row centres, from the top left corner of the first box. */
-function columnX(frame: Frame, column: number): number {
-  return frame.box.width / 2 + column * frame.pitch;
+/** Column and row centres. */
+function columnX({ line, box, pitch }: Frame, column: number): number {
+  return line.x + box.width / 2 + column * pitch;
 }
-function rowY(frame: Frame, row: number): number {
-  return frame.box.height + LEAD + row * frame.rowPitch;
+function rowY({ line, rowPitch }: Frame, row: number): number {
+  return line.y + line.height + lead(rowPitch) + row * rowPitch;
 }
 
 const snapUp = (length: number) =>
   Math.ceil(length / GRID_BASE_SPACING) * GRID_BASE_SPACING;
+
+/** Where a length starts that has its middle at MIDDLE, or half a grid step
+ * beyond if that is what puts both of its ends on grid lines. */
+const centred = (length: number) =>
+  MIDDLE - Math.floor(length / 2 / GRID_BASE_SPACING) * GRID_BASE_SPACING;
 
 /**
  * Spacing for a drawing shown in `area` (pixels). A large area zooms in and
@@ -127,57 +148,63 @@ export function fitFrame(
     Math.max(PITCH.least, snapUp(content.pitch), named + BOX_GAP),
   );
   const side = (pitch: number) => Math.min(BOX, pitch - BOX_GAP);
-  const widthAt = (pitch: number) =>
-    (content.columns - 1) * pitch + Math.max(named, side(pitch)) + 2 * MARGIN;
-  const heightAt = (box: number, rowPitch: number) =>
-    box + LEAD + (content.rows - 1) * rowPitch + FOOT + 2 * MARGIN;
+  const lineAt = (pitch: number) =>
+    (content.columns - 1) * pitch + Math.max(named, side(pitch));
+  const widthAt = (pitch: number, zoom: number) =>
+    Math.ceil((lineAt(pitch) + 2 * MARGIN) * zoom);
+  const heightAt = (box: number, pitch: number, zoom: number) => {
+    const rows = lead(pitch) + (content.rows - 1) * pitch + FOOT;
+    return TOP + Math.ceil((box / 2 + rows) * zoom);
+  };
 
   const zoom =
     ZOOMS.find(
       (z) =>
-        widthAt(Math.max(least, PITCH.comfortable)) * z <= area.width &&
-        heightAt(BOX, ROWS[1].pitch) * z <= area.height,
+        widthAt(Math.max(least, PITCH.comfortable), z) <= area.width &&
+        heightAt(BOX, ROWS[1].pitch, z) <= area.height,
     ) ?? ZOOMS[3];
   let pitch = PITCH.most;
-  while (pitch > least && widthAt(pitch) * zoom > area.width)
+  while (pitch > least && widthAt(pitch, zoom) > area.width)
     pitch -= GRID_BASE_SPACING;
   const boxHeight = (low: boolean) => (low ? LOW_BOX : side(pitch));
   const rows =
     ROWS.find(
-      (r) => heightAt(boxHeight(r.low), r.pitch) * zoom <= area.height,
+      (r) => heightAt(boxHeight(r.low), r.pitch, zoom) <= area.height,
     ) ?? ROWS[4];
   const height = boxHeight(rows.low);
+  const width = lineAt(pitch);
   return {
     zoom,
     pitch,
     rowPitch: rows.pitch,
     box: { width: Math.max(named, side(pitch)), height },
-    width: widthAt(pitch),
-    height: heightAt(height, rows.pitch),
+    line: { x: centred(width), y: centred(height), width, height },
+    width: widthAt(pitch, zoom),
+    height: heightAt(height, rows.pitch, zoom),
   };
 }
 
 /**
- * The paper a drawing is on, in pixels, and the camera that shows it in the
- * middle. The paper is as large as `area`, or as the drawing if that is
- * larger. The camera's half pixel puts strokes on whole pixels instead of
- * across two.
+ * The paper a drawing is on, in pixels, and the camera that shows the middle of
+ * its boxes halfway across, at the height that all of them have. The paper is
+ * as large as `area`, or as the drawing if that is larger. The camera's half
+ * pixel puts strokes on whole pixels instead of across two.
  */
 export function onPaper(
   frame: Frame,
   area: { width: number; height: number },
 ): { width: number; height: number; camera: Camera } {
-  const { zoom } = frame;
-  const width = Math.max(area.width, Math.ceil(frame.width * zoom));
-  const height = Math.max(area.height, Math.ceil(frame.height * zoom));
-  const start = (outer: number, inner: number) =>
-    -(Math.round((outer - inner * zoom) / 2) + 0.5) / zoom - MARGIN;
+  const { zoom, line } = frame;
+  const width = Math.max(area.width, frame.width);
+  const height = Math.max(area.height, frame.height);
+  const start = (at: number, middle: number) =>
+    -(Math.round(at - middle * zoom) + 0.5) / zoom;
   return {
     width,
     height,
     camera: {
-      x: start(width, frame.width),
-      y: start(height, frame.height),
+      x: start(width / 2, line.x + line.width / 2),
+      y: start(TOP, line.y + line.height / 2),
       zoom,
     },
   };
@@ -551,8 +578,8 @@ export function breakdownScene(
       title: key,
       box: {
         ...frame.box,
-        x: index * frame.pitch,
-        y: 0,
+        x: frame.line.x + index * frame.pitch,
+        y: frame.line.y,
         textAlign: "center",
       },
       icon: component?.icon,
@@ -578,7 +605,7 @@ export function breakdownScene(
   const chosen = hops.get(selected);
   const guides = nodes.flatMap(({ id, index }): DiagramLine[] => {
     const at = (y: number) => ({ x: columnX(frame, index), y });
-    const top = frame.box.height;
+    const top = frame.line.y + frame.line.height;
     const turn =
       chosen?.from === index || chosen?.to === index ? chosen.pins.a.y : top;
     const end = rowY(frame, drawing.lastRows[index] ?? 0) + GUIDE_END;

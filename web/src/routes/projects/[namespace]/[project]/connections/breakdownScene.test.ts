@@ -119,23 +119,28 @@ describe("fitFrame", () => {
 
   it.each([
     [952, 430], // 1280x720 window beside the list
-    [952, 397], // the same, above a list of blockers
+    [952, 387], // the same, above a list of blockers
     [1038, 478], // 1366x768
     [1112, 550], // 1440x900
     [1592, 730], // 1920x1080
   ])("shows the Homelab route in a %sx%s area without scrolling", (w, h) => {
     const frame = fitFrame({ width: w, height: h }, route);
-    expect(frame.width * frame.zoom).toBeLessThanOrEqual(w);
-    expect(frame.height * frame.zoom).toBeLessThanOrEqual(h);
+    expect(frame.width).toBeLessThanOrEqual(w);
+    expect(frame.height).toBeLessThanOrEqual(h);
   });
 
   it("keeps boxes and rows on the diagram grid, on whole pixels", () => {
-    for (let width = 600; width <= 2400; width += 37) {
-      const frame = fitFrame({ width, height: width / 2 }, route);
-      for (const length of [frame.pitch, frame.rowPitch, frame.box.width])
-        expect(length % 10).toBe(0);
-      expect((frame.zoom * 10) % 1).toBeCloseTo(0);
-    }
+    for (let width = 600; width <= 2400; width += 37)
+      for (const columns of [2, 3, 4, 7]) {
+        const area = { width, height: width / 2 };
+        const { line, ...frame } = fitFrame(area, { ...route, columns });
+        for (const length of [
+          ...[frame.pitch, frame.rowPitch, frame.box.width],
+          ...[line.x, line.y, line.width, line.height],
+        ])
+          expect(Math.abs(length % 10)).toBe(0);
+        expect((frame.zoom * 10) % 1).toBeCloseTo(0);
+      }
   });
 
   it("zooms in when there is room, and never past a readable size", () => {
@@ -150,8 +155,8 @@ describe("fitFrame", () => {
     const frame = fitFrame({ width: 640, height: 200 }, route);
     expect(frame.zoom).toBe(1.2);
     expect(frame.pitch).toBeGreaterThanOrEqual(route.pitch);
-    expect(frame.width * frame.zoom).toBeGreaterThan(640);
-    expect(frame.height * frame.zoom).toBeGreaterThan(200);
+    expect(frame.width).toBeGreaterThan(640);
+    expect(frame.height).toBeGreaterThan(200);
   });
 
   it("keeps a few places together instead of spreading them to the edges", () => {
@@ -179,28 +184,71 @@ describe("fitFrame", () => {
 });
 
 describe("onPaper", () => {
-  const frame = fitFrame(
-    { width: 1000, height: 600 },
-    { columns: 2, rows: 1, pitch: 80, name: 40 },
-  );
+  /** The middle of the line of component boxes. */
+  function middle(nodes: readonly { box: Box }[]) {
+    const [first, last] = [nodes[0]?.box, nodes.at(-1)?.box];
+    if (!first || !last) throw new Error("Nothing is drawn");
+    return {
+      x: (first.x + last.x + last.width) / 2,
+      y: first.y + first.height / 2,
+    };
+  }
+  const areas = [
+    { width: 952, height: 387 },
+    { width: 1112, height: 517 },
+    { width: 1112, height: 550 },
+    { width: 1592, height: 730 },
+  ];
 
-  it("centres the drawing, with its lines on whole pixels", () => {
-    const { width, height, camera } = onPaper(frame, {
-      width: 1000,
-      height: 600,
-    });
-    expect({ width, height }).toEqual({ width: 1000, height: 600 });
-    // The left edge of the first box and the right edge of the last one.
-    const left = (0 - camera.x) * camera.zoom;
-    const right = (frame.width - 20 - camera.x) * camera.zoom;
-    expect(left % 1).toBeCloseTo(0.5);
-    expect(Math.abs(left - (width - right))).toBeLessThan(2);
+  it("shows the middle of the boxes at one point, whatever it draws", async () => {
+    const text = await homelab();
+    const heights = new Set<number>();
+    for (const area of areas)
+      for (const g of graphs(text))
+        for (let limit = 1; limit <= g.depth; limit++) {
+          const { frame, scene } = draw(g, { limit, area });
+          const { width, height, camera } = onPaper(frame, area);
+          expect({ width, height }).toEqual(area);
+          const at = middle(scene.nodes);
+          const x = (at.x - camera.x) * camera.zoom;
+          expect(Math.abs(x - width / 2)).toBeLessThanOrEqual(1);
+          heights.add(Math.floor((at.y - camera.y) * camera.zoom));
+          // A transition zooms around what stays where it is. That is the
+          // middle, up to half a step of the grid.
+          expect([50, 55]).toContain(at.x);
+          expect([50, 55]).toContain(at.y);
+        }
+    expect(heights.size).toBe(1);
   });
 
-  it("grows with a drawing that does not fit", () => {
-    const { width, height } = onPaper(frame, { width: 100, height: 600 });
-    expect(width).toBe(Math.ceil(frame.width * frame.zoom));
-    expect(height).toBe(600);
+  it("puts lines on whole pixels", async () => {
+    const text = await homelab();
+    for (const area of [...areas, { width: 953, height: 388 }])
+      for (const g of graphs(text)) {
+        const { frame, scene } = draw(g, { area });
+        const { camera } = onPaper(frame, area);
+        const edges = scene.nodes.flatMap(({ box: { x, y, width, height } }) =>
+          [x - camera.x, x + width - camera.x].concat(
+            [y, y + height].map((edge) => edge - camera.y),
+          ),
+        );
+        for (const edge of edges)
+          expect((edge * camera.zoom) % 1).toBeCloseTo(0.5);
+      }
+  });
+
+  it("grows with a drawing that does not fit, which stays in the middle", async () => {
+    const area = { width: 400, height: 300 };
+    const { frame, scene } = draw(graph(await homelab(), "photos"), { area });
+    const { width, height, camera } = onPaper(frame, area);
+    expect({ width, height }).toEqual({
+      width: frame.width,
+      height: frame.height,
+    });
+    expect(width).toBeGreaterThan(area.width);
+    expect(height).toBeGreaterThan(area.height);
+    const x = (middle(scene.nodes).x - camera.x) * camera.zoom;
+    expect(Math.abs(x - width / 2)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -291,7 +339,7 @@ describe("the ports on the boxes", () => {
     const g = graph(await homelab(), "photos");
     const { scene } = draw(g, {
       selected: hop(g, "ethernet"),
-      area: { width: 952, height: 450 },
+      area: { width: 952, height: 480 },
     });
     const at = (index: number) => {
       const box = scene.nodes[index];
@@ -459,10 +507,11 @@ describe("breakdownScene", () => {
       );
       // At the other boxes the first piece has no length, so that it can grow.
       const x = box.x + box.width / 2;
-      const turn = index < 2 ? row : box.height;
+      const edge = box.y + box.height;
+      const turn = index < 2 ? row : edge;
       expect(chosen?.tone).toBe("accent");
       expect(chosen?.points).toEqual([
-        { x, y: box.height },
+        { x, y: edge },
         { x, y: turn },
       ]);
       expect(rest?.tone).toBeUndefined();
@@ -505,7 +554,7 @@ describe("breakdownScene", () => {
 describe("the whole drawing", () => {
   const areas = [
     { width: 696, height: 446 },
-    { width: 952, height: 397 },
+    { width: 952, height: 387 },
     { width: 952, height: 430 },
     { width: 1112, height: 550 },
     { width: 1592, height: 730 },
