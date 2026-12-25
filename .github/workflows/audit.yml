@@ -1,0 +1,45 @@
+name: audit
+
+# Stage 1 of ci.yml: known vulnerabilities in the Rust and npm dependencies.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Scans Cargo.lock against the current RustSec advisory database via the
+  # `audit` task script. Separate from `check` because it needs no target/ or
+  # rust-cache and finishes in seconds, so it runs in parallel and fails with a
+  # clear "advisory" signal. `cargo audit` exits non-zero on real
+  # vulnerabilities but only warns on informational advisories
+  # (unmaintained/unsound/notice), which is the intended gate. It runs on PRs
+  # and on pushes to main, but not on a schedule: a new advisory against an
+  # unchanged lockfile surfaces on the next PR or push.
+  rustsec:
+    name: RustSec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#audit
+
+  # Scans web/ and media/ package-lock.json against the npm advisory database:
+  # the frontend counterpart of the job above. Reads the
+  # lockfiles only, so it waits for no other job. Fails on high and critical
+  # advisories. Like the Rust one it has no schedule and does not hold back the
+  # image: Dependabot alerts cover advisories published between pushes.
+  npm:
+    name: npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#audit-npm

@@ -1,0 +1,159 @@
+name: frontend
+
+# Stage 2 of ci.yml: frontend checks and the production build of the web app.
+# Expects the artifacts of wasm.yml in the same run.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses — the login's transient
+          # failures were stalling every job for 10-15s before continuing
+          # anyway. The /nix/store caching (magic-nix-cache-action) is
+          # unaffected.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - run: nix run .#install-web
+
+      # web/.eslintcache (written by `npm run lint`) is pure derived state:
+      # a function of file contents + eslint config + version. It is only
+      # reusable across runs with `--cache-strategy content` (the default
+      # `metadata` keys on mtime, which a fresh checkout invalidates
+      # wholesale) — hence the strategy in the `lint` script. Cold lint of
+      # this tree is ~7 min, so restoring it is the difference between that
+      # and seconds. Keyed on the inputs that make a restored cache useless:
+      # the eslint config plus the npm lockfile / package.json pinning
+      # eslint's version. Linted sources are deliberately NOT part of the key
+      # — a PR that edits one file should still reuse the other ~170.
+      - uses: actions/cache@v6
+        with:
+          path: web/.eslintcache
+          key: eslint-${{ runner.os }}-${{ hashFiles('web/eslint.config.js', 'web/package-lock.json', 'web/package.json') }}
+          restore-keys: eslint-${{ runner.os }}-
+
+      # `lint-frontend` covers sync + format:check + eslint + svelte-check,
+      # with only the Node toolchain.
+      - run: nix run .#lint-frontend
+
+  # Vitest suite (`npm run test`, incl. the Storybook browser project).
+  # Split out of `lint` so the long test run doesn't block lint/typecheck.
+  # Browsers come from the flake (PLAYWRIGHT_BROWSERS_PATH).
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses — the login's transient
+          # failures were stalling every job for 10-15s before continuing
+          # anyway. The /nix/store caching (magic-nix-cache-action) is
+          # unaffected.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - run: nix run .#install-web
+
+      - run: nix run .#test-web
+
+  # Visual regression tests over every Storybook story (web/vrt). Split out
+  # of `e2e` so a story diff doesn't queue behind the full browser suite. The
+  # static diff gallery is kept as an artifact for post-failure inspection.
+  visual-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # VRT baselines (web/vrt/__screenshots__/*.png) live in Git LFS.
+          lfs: true
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses — the login's transient
+          # failures were stalling every job for 10-15s before continuing
+          # anyway. The /nix/store caching (magic-nix-cache-action) is
+          # unaffected.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - run: nix run .#install-web
+
+      # The wasm pkg comes from the artifact above. `vrt` builds Storybook
+      # itself, then runs every story screenshot. No app build: VRT serves
+      # storybook-static/ alone (see vrt/serve.ts).
+      - run: nix run .#vrt
+
+      # Static diff gallery: download, unzip, open index.html.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vrt-report
+          path: web/vrt-report/
+          if-no-files-found: ignore
+
+  # Generated graphics (logo SVGs, favicons) must match what the `assets` Nix
+  # script produces: regenerate them and fail if anything in the repo changed
+  # (see `assets-verify` in nix/tasks.nix). Videos and the social preview are
+  # excluded (not byte-reproducible): refresh them with `just media`.
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - run: nix run .#assets-verify
+
+  # The production web app (nix/frontend.nix), handed to app.yml, which embeds
+  # it in the binary. The wasm package comes from wasm.yml's store path, so Nix
+  # does not build it again.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm-closure
+          path: wasm-closure/
+
+      - run: |
+          nix copy --no-check-sigs --from "file://$PWD/wasm-closure" "$(cat wasm-closure/out-path)"
+          nix build -L --out-link result-frontend .#rhizome-frontend
+          nix copy --to "file://$PWD/frontend-closure" ./result-frontend
+          readlink -f result-frontend > frontend-closure/out-path
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-frontend-closure
+          path: frontend-closure/

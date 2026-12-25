@@ -1,23 +1,15 @@
-name: rust
+name: backend
+
+# Stage 2 of ci.yml: Rust checks. The production binary is built in app.yml and
+# the wasm package in wasm.yml. Toolchains come from flake.nix, except in the
+# `msrv` job: its task script installs the oldest supported Rust with rustup,
+# since the point is a toolchain older than the Nix-pinned one.
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
-
-# All toolchains come from flake.nix (pinned via flake.lock): every job
-# installs Nix, warms /nix/store from cache, then runs either a Nix derivation
-# or a runnable task script (`nix run .#<task>`, see nix/tasks.nix) — the same
-# scripts `just` runs locally, without entering the devshell. No per-tool
-# setup actions (rust-toolchain, setup-node, mdbook, wasm-pack installer)
-# remain. The `msrv` job is the one exception: its task script installs the
-# oldest supported Rust with rustup, since the point is a toolchain older than
-# the Nix-pinned one.
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -69,25 +61,6 @@ jobs:
           name: rust-coverage
           path: target/coverage/lcov.info
 
-  # Scans Cargo.lock against the current RustSec advisory database via the
-  # `audit` task script. Separate from `check` because it needs no target/ or
-  # rust-cache and finishes in seconds, so it runs in parallel and fails with a
-  # clear "advisory" signal. `cargo audit` exits non-zero on real
-  # vulnerabilities but only warns on informational advisories
-  # (unmaintained/unsound/notice), which is the intended gate. It runs on PRs
-  # and on pushes to main, but not on a schedule: a new advisory against an
-  # unchanged lockfile surfaces on the next PR or push.
-  audit:
-    name: audit (RustSec)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: DeterminateSystems/nix-installer-action@main
-        with:
-          determinate: false
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      - run: nix run .#audit
-
   # The server's query cache (crates/rhizome-server/.sqlx/) must match its
   # queries and migrations: the `sqlx-prepare` task rebuilds it against a
   # scratch database made from the migrations and, with --check, fails on any
@@ -117,10 +90,3 @@ jobs:
           determinate: false
       - uses: DeterminateSystems/magic-nix-cache-action@main
       - run: nix run .#msrv
-
-  # The production binary (`.#rhizome`) and the wasm package are built
-  # once per run, by the `build` job in app.yml, which hands them to the
-  # downstream jobs as artifacts.
-
-permissions:
-  contents: read

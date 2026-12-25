@@ -1,0 +1,54 @@
+name: wasm
+
+# Stage 1 of ci.yml: builds the wasm package once for every job that needs it.
+#
+# Artifacts:
+#   rhizome-wasm          the package, unpacked to crates/rhizome-wasm/pkg/
+#   rhizome-wasm-closure  the same as a Nix store path, for later Nix builds
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          # Upstream Nix: skips the FlakeHub login (private flakes / binary
+          # caches), which this repo never uses.
+          determinate: false
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Build WASM
+        run: |
+          nix build --out-link result-wasm .#rhizome-wasm
+          nix copy --to "file://$PWD/wasm-closure" ./result-wasm
+          readlink -f result-wasm > wasm-closure/out-path
+
+      # Mirrors the tail of `just wasm` (see Justfile): the derivation's
+      # output is a read-only store path, so it has to be dereferenced and
+      # made writable to land in the tree the artifact upload reads from.
+      # Nothing under crates/rhizome-wasm/pkg/ is committed (the pkg ships its
+      # own `*` .gitignore, so git hides it), and a fresh checkout has no such
+      # directory at all — hence the mkdir rather than a plain copy.
+      - name: Copy WASM package to worktree
+        run: |
+          rm -rf crates/rhizome-wasm/pkg
+          mkdir -p crates/rhizome-wasm/pkg
+          cp -rL result-wasm/. crates/rhizome-wasm/pkg/
+          chmod -R u+w crates/rhizome-wasm/pkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rhizome-wasm-closure
+          path: wasm-closure/
