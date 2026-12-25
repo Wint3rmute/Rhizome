@@ -146,6 +146,14 @@ excercise the new/changed functionality.
 
 ### Drawing on the diagram canvas
 
+There is one drawing engine for everything that looks like a Rhizome diagram: a
+`DiagramScene` (`modeling/scene.ts`) says what is on the canvas,
+`DiagramCanvas.svelte` draws it, and `blend.ts` animates the way from one scene
+to the next. A new kind of diagram is a function that builds a scene, like
+`connections/breakdownScene.ts`. If the scene cannot say something yet, extend
+the scene and the canvas. Never draw component boxes, ports, connections or
+their names anywhere else, so that they look and move the same in the whole app.
+
 Draw strokes with the primitives in
 `web/src/routes/projects/[namespace]/[project]/modeling/primitives/`
 (`Outline`, `Pin`, `Crosshair`, `Grid`, weights in `stroke.ts`), not

@@ -9,12 +9,9 @@
   import { fade } from "svelte/transition";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import { prefersReducedMotion } from "./blend";
-  import {
-    computeVisibleConnections,
-    connectionLabelPoint,
-    portTagWidth,
-  } from "./geometry";
+  import { computeVisibleConnections, connectionLabelPoint } from "./geometry";
   import { boxesByIndex, layoutScenePorts, type DiagramScene } from "./scene";
+  import { tagWidth } from "./tag";
   import {
     anchorAt,
     nodeKey,
@@ -92,7 +89,7 @@
       const tag = (index: number, label: string | undefined) => {
         if (label === undefined) return undefined;
         const port = ports.get(index)?.get(label);
-        return port && { side: port.side, width: portTagWidth(label) };
+        return port && { side: port.side, width: tagWidth(label) };
       };
       const point = connectionLabelPoint(a, b, orientation, endOrientation, {
         a: tag(conn.from, conn.fromPort),

@@ -7,6 +7,8 @@ import {
   annotationSvgLines,
   annotationSvgLineText,
 } from "./annotationMarkdown";
+import { PIN_SIZE, pinRect } from "./primitives/stroke";
+import { TAG } from "./tag";
 
 // Where a node's label is positioned within its box.
 export type TextAlign = "center" | "top-center" | "top-left";
@@ -48,6 +50,11 @@ export const NODE_ICON_SCALE: Record<FontSize, number> = { ...NODE_FONT_SCALE };
 /** The label's font size in world units; `undefined` means the default. */
 export function nodeFontSizePx(size: FontSize | undefined): number {
   return NODE_FONT_BASE_PX * NODE_FONT_SCALE[size ?? DEFAULT_FONT_SIZE];
+}
+
+export interface Point {
+  x: number;
+  y: number;
 }
 
 export interface Box {
@@ -282,6 +289,13 @@ export function surroundingBox(
   return expandBox(unionBox(boxes), margin, topMargin);
 }
 
+/** The ends of a connection that runs in open space instead of between two
+ * nodes. Each is marked with a pin. */
+export interface PinnedEnds {
+  a: Point;
+  b: Point;
+}
+
 export interface VisibleConnection<T> {
   conn: T;
   a: { x: number; y: number };
@@ -320,23 +334,27 @@ export function boxSidePoint(
 // Computes boundary connection points and routing for visible connections
 // between placed node boxes. Port-anchored ends (via `getPort`) pin the
 // endpoint to the dot and route from its side; otherwise the edge leaves
-// from the box boundary facing the other box's center. The knee decision
-// comes from `routeConnection`.
+// from the box boundary facing the other box's center. A connection on
+// `pins` runs between them in the same way, as between two tiny boxes. The
+// knee decision comes from `routeConnection`.
 export function computeVisibleConnections<
   T extends {
     from: number;
     to: number;
     fromPort?: string | undefined;
     toPort?: string | undefined;
+    pins?: PinnedEnds | undefined;
   },
 >(
   connections: T[],
   getBox: (index: number) => Box | null | undefined,
   getPort?: (index: number, portLabel: string) => PortAnchor | undefined,
 ): VisibleConnection<T>[] {
+  const pinBox = ({ x, y }: Point) => pinRect(x, y, PIN_SIZE);
   return connections.flatMap((conn) => {
-    const boxA = getBox(conn.from);
-    const boxB = getBox(conn.to);
+    const { pins } = conn;
+    const boxA = pins ? pinBox(pins.a) : getBox(conn.from);
+    const boxB = pins ? pinBox(pins.b) : getBox(conn.to);
     if (!boxA || !boxB) return [];
 
     const portA =
@@ -608,6 +626,57 @@ export function boxBoundaryPoint(
   return { x: center.x, y: center.y + sign * (box.height / 2) };
 }
 
+/**
+ * SVG path of a line that turns at right angles in some of its `points`,
+ * with those corners rounded by up to `radius`. Points on top of each other
+ * or on the way to the next one leave no trace, so that a line can keep its
+ * number of points while a transition moves them.
+ */
+export function roundedPath(points: readonly Point[], radius: number): string {
+  const corners: Point[] = [];
+  for (const point of points) {
+    const last = corners.at(-1);
+    const before = corners.at(-2);
+    if (last?.x === point.x && last.y === point.y) continue;
+    if (
+      last &&
+      before &&
+      ((before.x === last.x && last.x === point.x) ||
+        (before.y === last.y && last.y === point.y))
+    ) {
+      corners.pop();
+    }
+    corners.push(point);
+  }
+  const at = (x: number, y: number) => `${String(x)},${String(y)}`;
+  return corners
+    .flatMap((corner, i) => {
+      const from = corners[i - 1];
+      const to = corners[i + 1];
+      if (!from) return [`M ${at(corner.x, corner.y)}`];
+      if (!to) return [`L ${at(corner.x, corner.y)}`];
+      const before = Math.hypot(corner.x - from.x, corner.y - from.y);
+      const after = Math.hypot(to.x - corner.x, to.y - corner.y);
+      // Two corners share the piece between them.
+      const r = Math.min(
+        radius,
+        i === 1 ? before : before / 2,
+        i === corners.length - 2 ? after : after / 2,
+      );
+      const inX = Math.sign(corner.x - from.x);
+      const inY = Math.sign(corner.y - from.y);
+      const outX = Math.sign(to.x - corner.x);
+      const outY = Math.sign(to.y - corner.y);
+      // Clockwise on screen, where y points down.
+      const sweep = inX * outY - inY * outX > 0 ? 1 : 0;
+      return [
+        `L ${at(corner.x - inX * r, corner.y - inY * r)}`,
+        `A ${at(r, r)} 0 0,${String(sweep)} ${at(corner.x + outX * r, corner.y + outY * r)}`,
+      ];
+    })
+    .join(" ");
+}
+
 // Builds an SVG path with a straight/rounded-elbow route between two
 // points that always leaves/enters along `orientation`'s axis —
 // "horizontal" produces a horizontal-vertical-horizontal (H-V-H) jog,
@@ -623,10 +692,7 @@ export function boxBoundaryPoint(
 //
 // Both variants share one abstract shape, built in terms of a "primary"
 // axis p (the leave/enter direction) and "secondary" axis s (the jog
-// direction); only the final p/s -> x/y mapping differs. Swapping which
-// physical axis is p vs s is a reflection, which reverses the handedness
-// of the rounded corners, so the arc sweep-flags are flipped for the
-// vertical variant to keep corners rounding the correct way.
+// direction); only the final p/s -> x/y mapping differs.
 export function elbowPath(
   ax: number,
   ay: number,
@@ -641,86 +707,31 @@ export function elbowPath(
   knee?: number,
 ): string {
   const horizontal = orientation === "horizontal";
-  const toXY = (p: number, s: number): [number, number] =>
-    horizontal ? [p, s] : [s, p];
-  const sweep = (flag: 0 | 1): 0 | 1 =>
-    horizontal ? flag : ((1 - flag) as 0 | 1);
-
+  const toXY = (p: number, s: number): Point =>
+    horizontal ? { x: p, y: s } : { x: s, y: p };
   const [ap, as_] = horizontal ? [ax, ay] : [ay, ax];
   const [bp, bs] = horizontal ? [bx, by] : [by, bx];
-  const dp = bp - ap;
-  const ds = bs - as_;
+  const a = { x: ax, y: ay };
+  const b = { x: bx, y: by };
 
   if (endOrientation !== orientation) {
     // Single knee: the corner sits at (bp, as_) in (p, s) space — i.e.
     // (bx, ay) for a horizontal leave, (ax, by) for a vertical one.
-    const sp = dp >= 0 ? 1 : -1;
-    const ss = ds >= 0 ? 1 : -1;
-    const rc = Math.min(r, Math.abs(dp) / 2, Math.abs(ds) / 2);
-    const [x0, y0] = toXY(ap, as_);
-    const [x1, y1] = toXY(bp - sp * rc, as_);
-    const [x2, y2] = toXY(bp, as_ + ss * rc);
-    const [x3, y3] = toXY(bp, bs);
-    // Sweep follows the turn handedness in screen (y-down) coordinates:
-    // clockwise (positive cross product) rounds with flag 1.
-    const [lx, ly] = horizontal ? [sp, 0] : [0, sp];
-    const [ex, ey] = horizontal ? [0, ss] : [ss, 0];
-    const turn: 0 | 1 = lx * ey - ly * ex > 0 ? 1 : 0;
-    return [
-      `M ${String(x0)},${String(y0)}`,
-      `L ${String(x1)},${String(y1)}`,
-      `A ${String(rc)},${String(rc)} 0 0,${String(turn)} ${String(x2)},${String(
-        y2,
-      )}`,
-      `L ${String(x3)},${String(y3)}`,
-    ].join(" ");
+    return roundedPath(
+      [a, toXY(bp, as_), b],
+      Math.min(r, Math.abs(bp - ap) / 2, Math.abs(bs - as_) / 2),
+    );
   }
 
-  if (Math.abs(ds) < 0.5) {
-    const [x1, y1] = toXY(ap, as_);
-    const [x2, y2] = toXY(bp, bs);
-    return `M ${String(x1)},${String(y1)} L ${String(x2)},${String(y2)}`;
+  if (Math.abs(bs - as_) < 0.5) {
+    return `M ${String(ax)},${String(ay)} L ${String(bx)},${String(by)}`;
   }
 
   const mp = knee ?? (ap + bp) / 2;
-  const rc = Math.min(
-    r,
-    Math.abs(mp - ap),
-    Math.abs(bp - mp),
-    Math.abs(ds) / 2,
-  );
-  const sp = dp >= 0 ? 1 : -1;
-  const ss = ds >= 0 ? 1 : -1;
-  const t1 = dp * ds > 0 ? 1 : 0;
-  const t2 = 1 - t1;
-
-  const [x0, y0] = toXY(ap, as_);
-  const [x1, y1] = toXY(mp - sp * rc, as_);
-  const [x2, y2] = toXY(mp, as_ + ss * rc);
-  const [x3, y3] = toXY(mp, bs - ss * rc);
-  const [x4, y4] = toXY(mp + sp * rc, bs);
-  const [x5, y5] = toXY(bp, bs);
-
-  return [
-    `M ${String(x0)},${String(y0)}`,
-    `L ${String(x1)},${String(y1)}`,
-    `A ${String(rc)},${String(rc)} 0 0,${String(sweep(t1))} ${String(x2)},${String(
-      y2,
-    )}`,
-    `L ${String(x3)},${String(y3)}`,
-    `A ${String(rc)},${String(rc)} 0 0,${String(sweep(t2 as 0 | 1))} ${String(
-      x4,
-    )},${String(y4)}`,
-    `L ${String(x5)},${String(y5)}`,
-  ].join(" ");
+  // Both corners are equally round.
+  const rc = Math.min(r, Math.abs(mp - ap), Math.abs(bp - mp));
+  return roundedPath([a, toXY(mp, as_), toXY(mp, bs), b], rc);
 }
-
-// Port tags (DiagramPortLabel) are 13 units tall with 4 units of side padding
-// around ~5.2 units per glyph of 9px mono text. Canvas-side estimate of the
-// tag a port draws, mirroring DiagramPortLabel's pre-measurement fallback.
-const PORT_TAG_HEIGHT = 13;
-const PORT_TAG_PAD_X = 4;
-const PORT_TAG_GLYPH_WIDTH = 5.2;
 
 /** Length of a connection's arrowhead along the wire, in world units. */
 export const ARROW_LENGTH = 8;
@@ -753,14 +764,6 @@ export interface PortTag {
   width: number;
 }
 
-/** The status icon in front of a connection's name (DiagramConnectionLabel). */
-export const STATUS_ICON = { size: 9, gap: 3 };
-
-/** Estimated width of the tag drawn for a port called `label`. */
-export function portTagWidth(label: string): number {
-  return label.length * PORT_TAG_GLYPH_WIDTH + PORT_TAG_PAD_X * 2;
-}
-
 // The stretch of `axis` that the tag of the port at `p` covers. Left/right
 // tags hang inward from the port; top/bottom tags are centred on it.
 function portTagSpan(
@@ -781,12 +784,12 @@ function portTagSpan(
   }
   switch (tag.side) {
     case "top":
-      return [p.y, p.y + PORT_TAG_HEIGHT];
+      return [p.y, p.y + TAG.height];
     case "bottom":
-      return [p.y - PORT_TAG_HEIGHT, p.y];
+      return [p.y - TAG.height, p.y];
     case "left":
     case "right":
-      return [p.y - PORT_TAG_HEIGHT / 2, p.y + PORT_TAG_HEIGHT / 2];
+      return [p.y - TAG.height / 2, p.y + TAG.height / 2];
   }
 }
 
@@ -1034,7 +1037,8 @@ function orientationForSide(side: ConnectionSide): ConnectionOrientation {
   return side === "left" || side === "right" ? "horizontal" : "vertical";
 }
 
-const PORT_CORNER_INSET = 0.08;
+/** Least distance of a port from a corner, as a share of the side it is on. */
+export const PORT_CORNER_INSET = 0.08;
 
 function clampOffset(value: number): number {
   if (Number.isNaN(value)) return 0.5;

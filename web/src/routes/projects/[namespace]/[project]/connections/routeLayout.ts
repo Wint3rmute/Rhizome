@@ -239,6 +239,8 @@ export function layout(
   const first = { place: root.route.from },
     last = { place: root.route.to };
   const columns = [first, last];
+  // The same with fewer layers, as far as they go.
+  const inOrderOfUse = [first, last];
   let layer: Span[] = [{ node: root, from: first, to: last }];
   const levels: Span[][] = [];
   // Insert intermediate places only within the span of their own parent.
@@ -261,6 +263,7 @@ export function layout(
       const { inside, spans } = arrange(span, reversed);
       if (inside.length)
         columns.splice(columns.indexOf(reversed ? from : to), 0, ...inside);
+      inOrderOfUse.push(...inside);
       next.push(...spans);
     }
     layer = next;
@@ -300,6 +303,13 @@ export function layout(
     nodes,
     lastRows,
     columns: columns.map((c) => keys[c.place] ?? String(c.place)),
+    /** How many earlier columns show the same place. */
+    visits: columns.map(
+      (c) =>
+        inOrderOfUse
+          .slice(0, inOrderOfUse.indexOf(c))
+          .filter((other) => other.place === c.place).length,
+    ),
     rows: row,
   };
 }

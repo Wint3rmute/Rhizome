@@ -227,29 +227,38 @@ test("nested parallel cables and a local hop open in the diagram", async ({
   ).toContainText(/query.*ip-link.*inside/);
 });
 
-test("a click anywhere on a hop selects it and shows its ports on the boxes", async ({
+test("a click anywhere on a hop, or Enter, selects it and shows its ports on the boxes", async ({
   page,
 }) => {
   const id = await createFromExample(page, /homelab/i, "E2E breakdown ports");
   await page.goto(`/projects/${id}/connections/photos/`);
   const chart = page.getByRole("region", { name: "Realization diagram" });
-  const boxes = chart.getByTestId("breakdown-place");
-  await expect(boxes).toHaveText([
-    /laptop\s*browser/,
+  await expect(chart.getByTestId("diagram-node")).toHaveText([
+    /laptop$/,
     /router$/,
     /internet$/,
     /ovh$/,
     /internet$/,
     /router$/,
-    /thinkcentre\s*immich\/http/,
+    /thinkcentre$/,
   ]);
+  const ports = chart.getByTestId("diagram-port");
+  await expect(ports).toHaveText(["browser", "immich/http"]);
   // Its name is far to the right of this spot on the dashed line.
   const hop = chart.getByRole("button", { name: /thinkcentre-wan/ });
   await hop.click({ position: { x: 40, y: 6 } });
   await expect(hop).toHaveAttribute("aria-pressed", "true");
-  await expect(boxes.nth(3)).toHaveText(/ovh\s*wan-ip/);
-  await expect(boxes.last()).toHaveText(/thinkcentre\s*wan-ip/);
-  await expect(boxes.nth(1)).toHaveText(/router$/);
+  // On the boxes that its row connects, so not on the routers between them.
+  await expect(ports).toHaveText(["wan-ip", "wan-ip", "wan-ip"]);
+  for (const [i, place] of ["laptop", "ovh", "thinkcentre"].entries()) {
+    await expect(ports.nth(i)).toHaveAttribute(
+      "data-node-id",
+      `homelab/${place}`,
+    );
+  }
+  await chart.getByRole("button", { name: /laptop-vpn/ }).press("Enter");
+  await expect(hop).toHaveAttribute("aria-pressed", "false");
+  await expect(ports).toHaveText(["wireguard", "wireguard", "wireguard"]);
 });
 
 test("untyped endpoints name the missing protocol", async ({ page }) => {

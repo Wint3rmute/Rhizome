@@ -32,6 +32,7 @@ import {
   type PortAnchor,
   portSpotToXY,
   rebasePortSpots,
+  roundedPath,
   routeConnection,
   snapPortSpot,
   surroundingBox,
@@ -40,6 +41,7 @@ import {
   textPosition,
   unionBox,
 } from "./geometry";
+import { PIN_SIZE } from "./primitives/stroke";
 
 describe("normalizeAnnotationScale", () => {
   it("leaves clean scales untouched", () => {
@@ -449,6 +451,45 @@ describe("arrowheadPoints", () => {
     );
     expect(arrowheadPoints(at, { x: 0, y: 90 }, "vertical")).toBe(
       "100,50 103,58 97,58",
+    );
+  });
+});
+
+describe("roundedPath", () => {
+  const down = [
+    { x: 0, y: 0 },
+    { x: 0, y: 40 },
+    { x: 60, y: 40 },
+    { x: 60, y: 100 },
+  ];
+
+  it("rounds every corner it turns", () => {
+    expect(roundedPath(down, 10)).toBe(
+      "M 0,0 L 0,30 A 10,10 0 0,0 10,40 L 50,40 A 10,10 0 0,1 60,50 L 60,100",
+    );
+  });
+
+  it("rounds less where a piece of the line is shorter than two corners", () => {
+    const close = down.map(({ x, y }) => ({ x: x / 10, y }));
+    expect(roundedPath(close, 10)).toBe(
+      "M 0,0 L 0,37 A 3,3 0 0,0 3,40 L 3,40 A 3,3 0 0,1 6,43 L 6,100",
+    );
+  });
+
+  it("draws a line whose spare points lie on top of each other or on the way", () => {
+    // What a transition starts from or ends on: the same number of points,
+    // with nothing between some of them.
+    const [start, corner, end] = [
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+      { x: 60, y: 50 },
+    ];
+    const plain = roundedPath([start, corner, end], 10);
+    expect(
+      roundedPath([start, start, { x: 30, y: 0 }, corner, corner, end], 10),
+    ).toBe(plain);
+    expect(roundedPath([start, { x: 20, y: 0 }, corner], 10)).toBe(
+      "M 0,0 L 60,0",
     );
   });
 });
@@ -988,6 +1029,24 @@ describe("computeRenderOrder", () => {
 });
 
 describe("computeVisibleConnections", () => {
+  it("runs a connection between two pins without looking for boxes", () => {
+    const hop = {
+      from: 0,
+      to: 1,
+      pins: { a: { x: 200, y: 50 }, b: { x: 80, y: 50 } },
+    };
+    const [visible] = computeVisibleConnections([hop], () => null);
+    // The wire starts and ends on the edge of the pins, not in their middle.
+    expect(visible).toMatchObject({
+      conn: hop,
+      a: { x: 200 - PIN_SIZE / 2, y: 50 },
+      b: { x: 80 + PIN_SIZE / 2, y: 50 },
+      orientation: "horizontal",
+      endOrientation: "horizontal",
+      knees: 0,
+    });
+  });
+
   const boxes: Record<number, Box> = {
     0: { x: 0, y: 0, width: 100, height: 50 },
     1: { x: 200, y: 0, width: 100, height: 50 },

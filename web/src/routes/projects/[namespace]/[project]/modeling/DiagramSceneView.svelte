@@ -7,9 +7,9 @@
   // The same key re-supplied (e.g. an async layout resolving for the view
   // already on screen) is a cut, never a re-tween.
   //
-  // This is the single home of the present loop that DiagramViewer and the
-  // book-example embed used to duplicate; hosts keep chrome, empty/crash
-  // states, and hover/navigation callbacks.
+  // This is the single home of the present loop of every read-only diagram:
+  // DiagramViewer, the book-example embed and a connection's breakdown. Hosts
+  // keep chrome, empty/crash states, and hover/navigation callbacks.
   import { untrack, type Snippet } from "svelte";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import {
@@ -25,7 +25,7 @@
     DEFAULT_CINEMATIC,
     type CinematicOptions,
   } from "./cinematic";
-  import type { DiagramNode, DiagramScene } from "./scene";
+  import type { DiagramEdge, DiagramNode, DiagramScene } from "./scene";
   import type { Box } from "./geometry";
   import { createDiagramTransition } from "./transition.svelte";
   import Grid from "./primitives/Grid.svelte";
@@ -38,9 +38,11 @@
     onNodeClick,
     onNodeHover,
     onEdgeClick,
+    edgeLabel,
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
     overlay,
+    camera,
     focus,
     covered,
     zoom = 1,
@@ -63,6 +65,7 @@
     onEdgeClick?:
       | ((event: MouseEvent, edge: { id: string; label: string }) => void)
       | undefined;
+    edgeLabel?: ((edge: DiagramEdge) => string) | undefined;
     /** Whether the background grid is drawn. Defaults off so existing
      * read-only hosts (book example) keep their plain backdrop; explore and
      * inventory opt in and wire it to the minimal toolbar. */
@@ -75,6 +78,12 @@
     /** SVG drawn over the diagram inside the same camera (thread pins),
      * given the scene on screen. */
     overlay?: Snippet<[DiagramScene, ViewOverlay]> | undefined;
+    /**
+     * The camera to take, from a host that lays its scene out for the space
+     * it has and scrolls the rest (a connection's breakdown). Without it the
+     * view is framed here.
+     */
+    camera?: Camera | undefined;
     /**
      * What the camera should frame, for a host that points at part of the
      * view (Flow playback): `null` frames the whole scene. Set, it also
@@ -166,11 +175,13 @@
     // it nearly as large, then zoomed by `zoom`.
     const viewport = { width: viewportWidth, height: viewportHeight };
     const factor = zoom;
-    const fit = bounds
-      ? focus !== undefined
-        ? fitFocus(bounds, whole, viewport, covered, factor)
-        : fitCamera(bounds, viewport)
-      : null;
+    const fit =
+      camera ??
+      (bounds
+        ? focus !== undefined
+          ? fitFocus(bounds, whole, viewport, covered, factor)
+          : fitCamera(bounds, viewport)
+        : null);
     // Read here so a scene that changed mid-tween is shown once it settles
     // (the tween itself ends on the scene it started towards).
     const settling = stage.settling;
@@ -190,7 +201,8 @@
         viewKey,
         // A reframe within one view glides there too, rather than jumping.
         transition: switching || reframe,
-        moveCamera: presentedKey === null || switching || reframe,
+        moveCamera:
+          camera !== undefined || presentedKey === null || switching || reframe,
       });
       presentedKey = viewKey;
       presentedFit = fit;
@@ -233,6 +245,7 @@
       {onNodeClick}
       {onNodeHover}
       {onEdgeClick}
+      {edgeLabel}
       extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
       extrusionOpacity={cinematic.slabOpacity}
       extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}

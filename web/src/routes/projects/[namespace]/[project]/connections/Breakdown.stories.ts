@@ -20,33 +20,30 @@ function diagramOf(canvasElement: HTMLElement) {
 
 /** What each component box shows, from left to right: its name and ports. */
 function boxes(canvasElement: HTMLElement) {
-  return diagramOf(canvasElement)
-    .getAllByTestId("breakdown-place")
-    .map((box) =>
-      [...box.querySelectorAll("text")].map((t) => t.textContent.trim()),
-    );
+  const diagram = diagramOf(canvasElement);
+  const ports = diagram.queryAllByTestId("diagram-port");
+  return diagram
+    .getAllByTestId("diagram-node")
+    .map((box) => [
+      box.querySelector("text"),
+      ...ports.filter((p) => p.dataset.nodeId === box.dataset.nodeId),
+    ])
+    .map((texts) => texts.map((text) => text?.textContent.trim()));
 }
 
-/** The drawn line and arrowhead of the hop that `button` selects. */
-function wireOf(canvasElement: HTMLElement, button: HTMLElement) {
-  const middle = (element: Element) => {
-    const { left, width, top, height } = element.getBoundingClientRect();
-    return { x: left + width / 2, y: top + height / 2 };
-  };
-  const at = middle(button);
-  const label = diagramOf(canvasElement)
-    .getAllByTestId("diagram-connection-label")
-    .find((name) => {
-      const { x, y } = middle(name);
-      return Math.abs(x - at.x) < 2 && Math.abs(y - at.y) < 2;
-    });
-  const line = label?.parentElement?.querySelector(".diagram-edge-line");
-  const head = label?.parentElement?.querySelector(".diagram-edge-head");
+/** The drawn line and arrowhead of a hop. */
+function wireOf(hop: HTMLElement) {
+  const line = hop.querySelector(".diagram-edge-line");
+  const head = hop.querySelector(".diagram-edge-head");
   if (!line || !head) throw new Error("This hop is not drawn");
+  const middle = (element: Element) => {
+    const { left, width } = element.getBoundingClientRect();
+    return left + width / 2;
+  };
   return {
     solid: !line.hasAttribute("stroke-dasharray"),
     color: line.getAttribute("stroke"),
-    pointsLeft: middle(head).x < at.x,
+    pointsLeft: middle(head) < middle(hop),
   };
 }
 
@@ -79,12 +76,12 @@ export const SharedUplinks: Story = {
     await expect(first).toHaveAttribute("aria-pressed", "false");
     // Both visits take the accent, only the chosen one is solid. The way back
     // runs against the route, like its arrowhead.
-    await expect(wireOf(canvasElement, first)).toEqual({
+    await expect(wireOf(first)).toEqual({
       solid: false,
       color: "var(--accent)",
       pointsLeft: false,
     });
-    await expect(wireOf(canvasElement, second)).toEqual({
+    await expect(wireOf(second)).toEqual({
       solid: true,
       color: "var(--accent)",
       pointsLeft: true,
@@ -182,7 +179,11 @@ export const NestedRoutes: Story = {
   play: async ({ canvasElement }) => {
     const diagram = diagramOf(canvasElement);
     await expect(diagram.getAllByRole("button")).toHaveLength(12);
-    await expect(diagram.getAllByTitle("cluster/switch")).toHaveLength(2);
+    await expect(
+      diagram
+        .getAllByTestId("diagram-node")
+        .filter((box) => box.dataset.nodeId?.startsWith("cluster/switch")),
+    ).toHaveLength(2);
     await userEvent.click(diagram.getByRole("button", { name: /inside/ }));
     await expect(
       within(canvasElement).getByRole("navigation", {
@@ -221,9 +222,11 @@ export const ParallelCables: Story = {
     );
     const rows = cables.map((c) => c.getBoundingClientRect().top);
     await expect(new Set(rows).size).toBe(3);
-    await expect(
-      cables.map((c) => wireOf(canvasElement, c).pointsLeft),
-    ).toEqual([false, false, true]);
+    await expect(cables.map((c) => wireOf(c).pointsLeft)).toEqual([
+      false,
+      false,
+      true,
+    ]);
     const [, , last] = cables;
     if (!last) throw new Error("Missing a cable");
     await userEvent.click(last);

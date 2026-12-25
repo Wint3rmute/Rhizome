@@ -50,6 +50,10 @@ export function outlineRect(box: Box, offset = 0): Box {
   };
 }
 
+/** Side of a pin: a port on a component's outline, or the end of a
+ * connection in open space. */
+export const PIN_SIZE = 7;
+
 /** A `size`-wide square centred on (`cx`, `cy`). */
 export function pinRect(cx: number, cy: number, size: number): Box {
   return { x: cx - size / 2, y: cy - size / 2, width: size, height: size };

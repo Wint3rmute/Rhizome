@@ -10,7 +10,7 @@
   import AnnotationText from "./AnnotationText.svelte";
   import DiagramConnectionBody from "./DiagramConnectionBody.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
-  import DiagramPortLabel from "./DiagramPortLabel.svelte";
+  import DiagramTag from "./DiagramTag.svelte";
   import { selectionMark } from "./selectionTransition";
   import Outline from "./primitives/Outline.svelte";
   import Pin from "./primitives/Pin.svelte";
@@ -29,18 +29,44 @@
     arrowheadPoints,
     connectionLabelPoint,
     elbowKnee,
-    portTagWidth,
     type PortTag,
     elbowPath,
+    type Point,
     type ResizeHandle,
+    roundedPath,
   } from "./geometry";
   import { resolveModelIcon } from "../../../../../iconHelper";
-  import type { DiagramNode, DiagramScene } from "./scene";
+  import type {
+    DiagramEdge,
+    DiagramLine,
+    DiagramNode,
+    DiagramScene,
+    DiagramTone,
+  } from "./scene";
   import { boxesByIndex, layoutScenePorts, portEdgeSummary } from "./scene";
+  import { tagWidth } from "./tag";
+  import { colorToSvgStroke } from "./visuals";
 
   // Same hit-area sizes the modeling page used before this canvas existed.
   const CORNER_HANDLE_SIZE = 10;
   const EDGE_HANDLE_THICKNESS = 6;
+
+  /** Lines that are no connections: how round their corners are, how faint a
+   * guide is, and the size of the open tip that the others end in. */
+  const LINE_RADIUS = 10;
+  const GUIDE_OPACITY = 0.7;
+  const OPEN_TIP = { side: 4, height: 5 };
+  function linePath({ kind, points }: DiagramLine): string {
+    const end = points.at(-1);
+    if (kind === "guide" || !end) return roundedPath(points, LINE_RADIUS);
+    // The tip points down, on a straight piece of its own height.
+    const at = (x: number, y: number) =>
+      `${String(end.x + x)},${String(end.y + y)}`;
+    const { side, height } = OPEN_TIP;
+    const neck = { x: end.x, y: end.y - height };
+    const line = roundedPath([...points.slice(0, -1), neck], LINE_RADIUS);
+    return `${line} L ${at(0, 0)} M ${at(-side, -height)} L ${at(0, 0)} L ${at(side, -height)}`;
+  }
 
   let {
     scene,
@@ -58,6 +84,7 @@
     onResizePointerDown,
     onEdgeClick,
     onEdgeContextMenu,
+    edgeLabel,
     onNotePointerDown,
     onNoteDblClick,
     onNoteContextMenu,
@@ -117,6 +144,12 @@
       | undefined;
     onEdgeContextMenu?:
       ((event: MouseEvent, label: string) => void) | undefined;
+    /**
+     * How an edge announces itself, for surfaces where selecting one is what
+     * there is to do. It makes every edge a button for the keyboard and for
+     * assistive technology too, pressed while the edge is selected.
+     */
+    edgeLabel?: ((edge: DiagramEdge) => string) | undefined;
     onNotePointerDown?:
       ((event: PointerEvent, index: number) => void) | undefined;
     onNoteDblClick?: ((event: MouseEvent, index: number) => void) | undefined;
@@ -217,8 +250,95 @@
   ): PortTag | undefined {
     if (portLabel === undefined) return undefined;
     const port = portWorldByNode.get(index)?.get(portLabel);
-    return port && { side: port.side, width: portTagWidth(portLabel) };
+    return port && { side: port.side, width: tagWidth(portLabel) };
   }
+
+  const TONES: Record<DiagramTone, string> = {
+    accent: "var(--accent)",
+    warning: "var(--warning)",
+  };
+  function toneColor(tone: DiagramTone | undefined): string {
+    return tone ? TONES[tone] : "var(--line-strong)";
+  }
+  function edgeColor(edge: DiagramEdge): string {
+    return edge.selected
+      ? "var(--accent)"
+      : edge.realizing
+        ? "currentColor"
+        : toneColor(edge.tone);
+  }
+
+  // The ends of edges on pins. Two edges in a row share the pin between
+  // them, so what stands out is drawn over what does not, the selected edge
+  // over everything.
+  let pinnedEdges = $derived.by(() => {
+    const rank = ({ selected, tone }: DiagramEdge) =>
+      selected ? 3 : tone === "accent" ? 2 : tone ? 1 : 0;
+    return scene.edges
+      .filter((edge) => edge.pins)
+      .sort((a, b) => rank(a) - rank(b));
+  });
+
+  function pressEdge(event: KeyboardEvent): void {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.currentTarget?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+  }
+
+  // What each edge is drawn from. Its name keeps clear of the port tags and
+  // arrowheads at the ends. Between pins it stays in the very middle, where
+  // the lines from and to other connections meet it.
+  interface DrawnEdge {
+    conn: DiagramEdge;
+    path: string;
+    heads: string[];
+    /** Middle of the name. */
+    name: Point;
+  }
+  let drawnEdges = $derived(
+    visibleEdges.map(
+      ({ conn, a, b, orientation, endOrientation }): DrawnEdge => {
+        const arrow = conn.noArrow !== true;
+        const ends = {
+          a: portTag(conn.from, conn.fromPort),
+          b: portTag(conn.to, conn.toPort),
+          arrowA:
+            arrow && (conn.reverseArrow === true || conn.doubleArrow === true),
+          arrowB:
+            arrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
+        };
+        return {
+          conn,
+          path: elbowPath(
+            a.x,
+            a.y,
+            b.x,
+            b.y,
+            orientation,
+            10,
+            endOrientation,
+            elbowKnee(a, b, orientation, endOrientation, ends),
+          ),
+          // Marker heads would be painted in their own viewport and ignore the
+          // group's opacity, so a fading connection would leave a solid arrow
+          // behind. These are drawn in the same group as the line.
+          heads: [
+            ...(ends.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
+            ...(ends.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
+          ],
+          name: connectionLabelPoint(
+            a,
+            b,
+            orientation,
+            endOrientation,
+            conn.pins ? undefined : ends,
+          ),
+        };
+      },
+    ),
+  );
 
   function worldPoint(
     node: DiagramNode,
@@ -301,6 +421,7 @@
       ? (event) => onNodeHover?.(null, event)
       : undefined}
   >
+    {#if node.title}<title>{node.title}</title>{/if}
     <DiagramNodeBody
       label={node.label}
       width={node.box.width}
@@ -398,7 +519,6 @@
               <title>Drag connection from {handle.side}</title>
             </circle>
             <Pin
-              size={7}
               fill="var(--accent)"
               stroke="var(--bg)"
               style="pointer-events: none"
@@ -450,35 +570,39 @@
   {/if}
 {/each}
 
+{#each scene.lines ?? [] as line (line.id)}
+  {const guide = $derived(line.kind === "guide")}
+  <path
+    d={linePath(line)}
+    stroke={toneColor(line.tone)}
+    stroke-width={line.tone === "accent" && !guide ? EMPHASIS : HAIRLINE}
+    stroke-dasharray={guide ? "2 4" : undefined}
+    fill="none"
+    opacity={guide ? (line.opacity ?? 1) * GUIDE_OPACITY : fade(line.opacity)}
+    style="pointer-events: none"
+  />
+{/each}
+
+{#snippet edgeGraphic({ conn, path, heads, name }: DrawnEdge)}
+  <DiagramConnectionBody
+    edge={conn}
+    {path}
+    {heads}
+    x={name.x}
+    y={name.y}
+    color={edgeColor(conn)}
+    interactive={edgeInteractive}
+    focusFrame={edgeLabel !== undefined}
+  />
+{/snippet}
+
 <!--
   Connections are drawn after nodes so arrows and labels are never hidden
   behind an opaque node fill. A route may still cross an unrelated node;
   dodging nodes is a separate routing change.
 -->
-{#each visibleEdges as { conn, a, b, orientation, endOrientation } (conn.id)}
-  {const drawsArrow = $derived(conn.noArrow !== true)}
-  {const color = $derived(
-    conn.selected
-      ? "var(--accent)"
-      : conn.realizing
-        ? "currentColor"
-        : "var(--line-strong)",
-  )}
-  {const tags = $derived({
-    a: portTag(conn.from, conn.fromPort),
-    b: portTag(conn.to, conn.toPort),
-    arrowA:
-      drawsArrow && (conn.reverseArrow === true || conn.doubleArrow === true),
-    arrowB:
-      drawsArrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
-  })}
-  {const knee = $derived(elbowKnee(a, b, orientation, endOrientation, tags))}
-  {const labelPoint = $derived(
-    connectionLabelPoint(a, b, orientation, endOrientation, tags),
-  )}
-  {const path = $derived(
-    elbowPath(a.x, a.y, b.x, b.y, orientation, 10, endOrientation, knee),
-  )}
+{#each drawnEdges as edge (edge.conn.id)}
+  {const { conn } = $derived(edge)}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
@@ -499,22 +623,35 @@
       : undefined}
     {@attach conn.realizing && startPulses}
   >
-    <!-- Marker heads would be painted in their own viewport and ignore the
-         group's opacity, so a fading connection would leave a solid arrow
-         behind. These are drawn in the same group as the line. -->
-    <DiagramConnectionBody
-      label={conn.label}
-      {path}
-      heads={[
-        ...(tags.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
-        ...(tags.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
-      ]}
-      x={labelPoint.x}
-      y={labelPoint.y}
-      {color}
-      selected={conn.selected}
-      interactive={edgeInteractive}
-    />
+    {#if conn.title}<title>{conn.title}</title>{/if}
+    {#if edgeLabel}
+      <g
+        class="diagram-edge-button"
+        role="button"
+        tabindex="0"
+        aria-label={edgeLabel(conn)}
+        aria-pressed={conn.selected}
+        onkeydown={pressEdge}
+      >
+        {@render edgeGraphic(edge)}
+      </g>
+    {:else}
+      {@render edgeGraphic(edge)}
+    {/if}
+  </g>
+{/each}
+
+{#each pinnedEdges as edge (edge.id)}
+  <g opacity={fade(edge.opacity)} style="pointer-events: none">
+    {#each edge.pins ? [edge.pins.a, edge.pins.b] : [] as pin, i (i)}
+      <Pin
+        cx={pin.x}
+        cy={pin.y}
+        fill="var(--bg)"
+        stroke={edgeColor(edge)}
+        strokeWidth={edge.selected ? EMPHASIS : HAIRLINE}
+      />
+    {/each}
   </g>
 {/each}
 
@@ -567,6 +704,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <g
         data-testid="diagram-port"
+        data-node-id={node.id}
         transform="translate({world.x}, {world.y})"
         opacity={fade(portOpacity)}
         style:pointer-events={frozen || fade(portOpacity) !== undefined
@@ -574,10 +712,11 @@
           : undefined}
       >
         {#if labelVisible}
-          <DiagramPortLabel
+          <!-- Outlined like the component it belongs to. -->
+          <DiagramTag
             label={port.label}
             side={port.side}
-            color={node.color}
+            stroke={colorToSvgStroke(node.color) ?? "var(--line-strong)"}
           />
         {/if}
         {#if dotVisible}
@@ -612,7 +751,6 @@
                the tooltip, not a color. -->
           <Pin
             testid="diagram-port-pin"
-            size={7}
             fill={hovered ? "var(--accent)" : "var(--bg)"}
             stroke={hovered ? "var(--accent)" : "var(--line-strong)"}
             style="pointer-events: none; transition: fill 100ms ease-out, stroke 100ms ease-out"
@@ -720,6 +858,14 @@
 {/each}
 
 <style>
+  /* Only the keyboard needs to know where it is. */
+  .diagram-edge-button:focus {
+    outline: none;
+  }
+  .diagram-edge-button:not(:focus-visible) :global(.diagram-focus-frame) {
+    display: none;
+  }
+
   /* While a connection is selected, the ones that realize it pulse in yellow.
      They are drawn as heavy as the selected one and stay dashed. Yellow is
      faint on a light canvas, so the pulse goes halfway to the usual grey
