@@ -378,13 +378,17 @@ tinted name, and the connections above it that it leaves incomplete have a
 dashed circle. The line below a name shows the protocol, unless its hops are
 drawn underneath, and the warnings "Off route" and "Incompatible".
 
-The drawing grows with the page and scrolls once the names no longer fit. Where
-it would be narrower than 600 px, the hops are a list instead, as on a phone.
+The component boxes are centred on the same point of the page for every
+connection and number of layers, halfway across the diagram and near its upper
+edge. The drawing grows with the page and scrolls once the names no longer fit.
+Where it would be narrower than 600 px, the hops are a list instead, as on a
+phone.
 
 Opening another connection and changing **Visible layers** animate the diagram
 like a switch between two views in Modeling, over the transition time from
 Settings. Places, hops and connectors that both drawings have move to their new
-position, and the others fade. With reduced motion the diagram changes at once.
+position, and the others fade. The diagram zooms around the centre of the
+component boxes. With reduced motion it changes at once.
 
 Parallel hops occupy separate rows in the same layer. Shared connections are
 counted once and can be selected in each parent. Their descendants expand at

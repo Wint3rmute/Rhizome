@@ -84,13 +84,18 @@
 
 <div
   bind:this={page}
-  class="breakdown flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
+  class="breakdown @container flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
   data-testid="connection-breakdown"
 >
+  <!-- With room for the diagram this is one line, as tall as the select that a
+       connection with a single layer does not have. The diagram then starts at
+       the same height for all of them. -->
   <header
-    class="flex flex-wrap gap-x-5 gap-y-2 items-center border-b border-line px-5 py-3"
+    class="flex flex-wrap @min-[600px]:flex-nowrap gap-x-5 gap-y-2 items-center border-b border-line px-5 py-3"
   >
-    <div class="flex flex-wrap gap-2 items-center min-w-0">
+    <div
+      class="flex flex-wrap gap-2 items-center min-w-0 @min-[600px]:shrink-0 @min-[600px]:max-w-3/4 @min-[600px]:min-h-7"
+    >
       <Icon icon={builtin("network")} class="size-4 text-muted" />
       <h1 class="font-mono text-sm wrap-anywhere">
         <span class="text-muted">{root.ref.scopePath} /</span>
@@ -108,16 +113,17 @@
         {root.complete ? "Complete" : "Incomplete"}
       </span>
     </div>
-    <div class="flex items-center gap-2 font-mono text-muted wrap-anywhere">
-      {keyWithinRoot(root.from)}/{root.from_port}<Icon
-        icon={builtin("arrow-right")}
-        class="size-3.5 shrink-0"
-      />{keyWithinRoot(root.to)}/{root.to_port}
+    <div
+      class="flex items-center gap-2 min-w-0 font-mono text-muted wrap-anywhere"
+    >
+      {@render end(root.from, root.from_port)}
+      <Icon icon={builtin("arrow-right")} class="size-3.5 shrink-0" />
+      {@render end(root.to, root.to_port)}
     </div>
     {#if graph.depth > 1}
       <select
         aria-label="Visible layers"
-        class="select select-sm w-auto ml-auto"
+        class="select select-sm w-auto shrink-0 ml-auto"
         value={limit}
         onchange={(e) => changeLimit(Number(e.currentTarget.value))}
       >
@@ -244,6 +250,12 @@
     {/if}
   </div>
 </div>
+
+{#snippet end(component: string, port = "")}
+  <span class="@min-[600px]:truncate" title="{keyWithinRoot(component)}/{port}">
+    {keyWithinRoot(component)}/{port}
+  </span>
+{/snippet}
 
 {#snippet excerpt(title: string, line: number | undefined)}
   <div class="min-w-0">
