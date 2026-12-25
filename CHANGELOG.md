@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: find connections with Ctrl-K on the Connections page
 - **media**: showcase diagram comments in the social preview
 - **web**: animate the breakdown when you switch connections or visible layers
 - **web**: draw a connection's breakdown as a diagram with component boxes and ports
