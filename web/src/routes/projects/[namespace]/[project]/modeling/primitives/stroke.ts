@@ -1,5 +1,5 @@
 // Geometry behind the canvas's drawing primitives (Outline, Pin, Crosshair,
-// GridPatterns in this folder). Every primitive keeps one contract, so the
+// Route, GridPatterns in this folder). Every primitive keeps one contract, so the
 // components built from them line up exactly at every zoom level and device
 // pixel ratio without thinking about it:
 //
