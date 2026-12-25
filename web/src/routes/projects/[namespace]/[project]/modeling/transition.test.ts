@@ -129,3 +129,58 @@ it("does not fade a note both views share when zoom to fill interrupts", () => {
     expect(strongest).toBeGreaterThanOrEqual(0.5);
   }
 });
+
+/** The first box of a scene, and the camera, as they are on screen. */
+function onScreen(stage: ReturnType<typeof createDiagramTransition>) {
+  return { x: stage.scene.nodes[0]?.box.x, camera: stage.camera };
+}
+
+function sceneAt(x: number, selected = false): DiagramScene {
+  return {
+    nodes: [
+      {
+        id: "router",
+        index: 0,
+        label: "router",
+        box: { x, y: 0, width: 100, height: 100, textAlign: "center" },
+        selected,
+        dimmed: false,
+        reparentTarget: false,
+        ports: [],
+        handles: "none",
+      },
+    ],
+    edges: [],
+    notes: [],
+    overlays: [],
+  };
+}
+
+it("glides on to where the view ends up when that changes on the way", () => {
+  const stage = openedOn("a", sceneAt(0));
+  stage.show(sceneAt(100), camera, { ...glide, viewKey: "b" });
+  // The page around the diagram gave it another size, for example.
+  const end = sceneAt(200);
+  stage.retarget(end, { ...camera, x: 40 });
+  expect(onScreen(stage)).toEqual({ x: 0, camera });
+  playTo(50);
+  expect(onScreen(stage)).toEqual({ x: 100, camera: { ...camera, x: 20 } });
+  playTo(100);
+  expect(stage.scene).toBe(end);
+  expect(stage.settling).toBe(false);
+});
+
+it("keeps the picture still when its host scrolls as a glide starts", () => {
+  const stage = openedOn("a", sceneAt(0));
+  const end = { x: 10, y: 0, zoom: 1 };
+  stage.show(sceneAt(0), end, { ...glide, viewKey: "b" });
+  stage.hold(60, -20);
+  expect(stage.camera).toEqual({ x: -60, y: 20, zoom: 1 });
+  playTo(50);
+  expect(stage.camera).toEqual({ x: -25, y: 10, zoom: 1 });
+  playTo(100);
+  expect(stage.camera).toEqual(end);
+  // At rest the camera is where the host wants it.
+  stage.hold(60, -20);
+  expect(stage.camera).toEqual(end);
+});

@@ -129,6 +129,31 @@ export function createDiagramTransition() {
     if (result.settling) raf = requestAnimationFrame(tick);
   }
 
+  /** The view on its way in ends up as `next` after all: go on gliding, to
+   * there. Without a glide, `show` it. */
+  function retarget(next: DiagramScene, nextCamera: Camera): void {
+    if (!tween) return;
+    tween = { ...tween, toScene: next, toCamera: nextCamera };
+    redraw(tween);
+  }
+
+  /** The host has scrolled its page by so many pixels. While a glide is
+   * under way, keep what it started from in the same place on screen. */
+  function hold(dx: number, dy: number): void {
+    if (!tween) return;
+    const { x, y, zoom } = tween.fromCamera;
+    tween = {
+      ...tween,
+      fromCamera: { x: x - dx / zoom, y: y - dy / zoom, zoom },
+    };
+    redraw(tween);
+  }
+
+  function redraw(current: Tween): void {
+    const frame = frameAt(current, performance.now());
+    publish(frame.scene, frame.camera, current.moveCamera);
+  }
+
   return {
     get overlay() {
       return overlay;
@@ -146,6 +171,8 @@ export function createDiagramTransition() {
       return shown;
     },
     show,
+    retarget,
+    hold,
     destroy: stop,
   };
 }

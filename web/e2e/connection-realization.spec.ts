@@ -261,6 +261,71 @@ test("a click anywhere on a hop, or Enter, selects it and shows its ports on the
   await expect(ports).toHaveText(["wireguard", "wireguard", "wireguard"]);
 });
 
+// Another connection, or more or fewer layers, is another view of the diagram
+// and gets the transition of a switch between two diagrams in Modeling.
+test("the breakdown glides to another connection and to fewer layers", async ({
+  page,
+}) => {
+  const id = await createFromExample(page, /homelab/i, "E2E breakdown glide");
+  // The suite runs with reduced motion, which makes every transition cut.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  const layers = page.getByLabel("Visible layers");
+  const box = (name: string) =>
+    chart.locator(`[data-node-id="homelab/${name}"]`);
+  const hop = (label: string) =>
+    chart.getByTestId("diagram-edge").filter({ hasText: label }).first();
+  const place = async (name: string) => {
+    const bounds = await box(name).first().boundingBox();
+    if (!bounds) throw new Error(`${name} is not drawn`);
+    return bounds;
+  };
+  await expect(hop("laptop-vpn")).toBeVisible();
+  await page.getByRole("tab", { name: "HCL" }).click();
+  // Time stands still from here until runFor. The target only has to be later
+  // than the page's clock.
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  const start = await place("ovh");
+  await page
+    .getByTestId("connection-card")
+    .filter({ hasText: /^\s*laptop-vpn/ })
+    .click();
+  // A link is followed after the next frame.
+  await page.clock.runFor(50);
+  await expect(
+    page.getByTestId("connection-breakdown").locator("h1"),
+  ).toContainText("laptop-vpn");
+  // Halfway through the default 800 ms only what both have is left.
+  await page.clock.runFor(400);
+  const between = await place("ovh");
+  await expect(hop("laptop-vpn")).toHaveCount(1);
+  await expect(box("thinkcentre").first()).toHaveAttribute("opacity", "0");
+  await page.clock.runFor(800);
+  const end = await place("ovh");
+  expect(between.x).toBeGreaterThan(start.x + 10);
+  expect(end.x).toBeGreaterThan(between.x + 10);
+  await expect(box("thinkcentre")).toHaveCount(0);
+  // What was chosen for the last connection is not carried over.
+  await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(layers).toHaveValue("3");
+
+  await layers.selectOption("1");
+  await page.clock.runFor(400);
+  const wider = await place("ovh");
+  await expect(hop("wifi")).toHaveAttribute("opacity", "0");
+  await page.clock.runFor(800);
+  const widest = await place("ovh");
+  expect(wider.width).toBeGreaterThan(end.width + 1);
+  expect(widest.width).toBeGreaterThan(wider.width + 1);
+  await expect(hop("wifi")).toHaveCount(0);
+});
+
 test("untyped endpoints name the missing protocol", async ({ page }) => {
   const id = await createNewProject(page, "E2E missing protocols");
   await replaceModel(

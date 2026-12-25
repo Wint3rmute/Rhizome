@@ -52,7 +52,12 @@
   );
   const paper = $derived(onPaper(frame, area));
 
-  // Where the selected hop is.
+  // Another connection, or more or fewer of its layers, is another view: the
+  // diagram glides there, as between two diagrams in Modeling.
+  const root = $derived(JSON.stringify(graph.root.entry.ref));
+  const viewKey = $derived(`${root} ${String(limit)}`);
+
+  // Where the selected hop is, or will be once the diagram has settled.
   const target = $derived.by(() => {
     const hop = scene.edges.find((edge) => edge.selected);
     if (!hop) return;
@@ -68,6 +73,26 @@
 
   let region: HTMLElement;
   let anchor = $state<HTMLElement>();
+  let view = $state<DiagramSceneView>();
+  $effect.pre(() => {
+    void root;
+    region?.scrollTo(0, 0);
+  });
+  // Scrolling moves the paper at once, and so does the browser when the paper
+  // gets smaller. What a glide starts from has to stay where it is on screen.
+  let scrolled = { x: 0, y: 0 };
+  function position() {
+    return { x: region.scrollLeft, y: region.scrollTop };
+  }
+  function holdStill() {
+    const now = position();
+    view?.hold(now.x - scrolled.x, now.y - scrolled.y);
+    scrolled = now;
+  }
+  $effect(() => {
+    void paper;
+    holdStill();
+  });
   // Keep the selected hop in view when the selection (including a different
   // occurrence of a shared link), the number of layers or the switch between
   // diagram and list changes. A recompile replaces every hop and must not
@@ -88,6 +113,7 @@
         ? region.querySelector('[aria-pressed="true"]')
         : anchor;
       hop?.scrollIntoView({ block: "nearest", inline: "center" });
+      holdStill();
     });
   });
 </script>
@@ -97,6 +123,7 @@
   bind:this={region}
   bind:clientWidth={available}
   bind:clientHeight={room}
+  onscroll={() => (scrolled = position())}
   class="min-h-44 flex-1 overflow-auto bg-(--bg)"
 >
   {#if compact}
@@ -153,8 +180,9 @@
       style:height={paper.height + "px"}
     >
       <DiagramSceneView
+        bind:this={view}
         {scene}
-        viewKey="breakdown"
+        {viewKey}
         camera={paper.camera}
         gridVisible
         edgeLabel={(edge) => {

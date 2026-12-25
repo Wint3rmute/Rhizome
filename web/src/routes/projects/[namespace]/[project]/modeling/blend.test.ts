@@ -35,12 +35,7 @@ function node(
 }
 
 function scene(partial: Partial<DiagramScene> = {}): DiagramScene {
-  return {
-    nodes: partial.nodes ?? [],
-    edges: partial.edges ?? [],
-    notes: partial.notes ?? [],
-    overlays: partial.overlays ?? [],
-  };
+  return { nodes: [], edges: [], notes: [], overlays: [], ...partial };
 }
 
 function note(
@@ -261,6 +256,33 @@ describe("blendScenes", () => {
     expect(mid.nodes[0]?.ports[0]?.opacity).toBeCloseTo(0.5, 5);
     const end = blendScenes(from, to, 0.5, 0.5);
     expect(end.nodes[0]?.ports[0]?.opacity).toBe(0);
+  });
+
+  it("fades a port out that the new view does not list", () => {
+    // photos → laptop-vpn in Connections: a box lists the ports of the chosen
+    // hop, so laptop goes from `browser` to `wireguard`.
+    const port = (label: string) => ({
+      label,
+      role: "peer" as const,
+      spot: { side: "bottom" as const, offset: 0.5 },
+      visible: true,
+    });
+    const view = (label: string) =>
+      scene({ nodes: [node("laptop", 0, 0, { ports: [port(label)] })] });
+    const shown = (raw: number) =>
+      blendScenes(
+        view("browser"),
+        view("wireguard"),
+        raw,
+        raw,
+      ).nodes[0]?.ports.filter(({ opacity }) => opacity !== 0);
+    expect(shown(0.2)).toEqual([
+      { ...port("browser"), opacity: expect.closeTo(0.5, 5) as number },
+    ]);
+    expect(shown(0.5)).toEqual([]);
+    expect(shown(0.8)).toEqual([
+      { ...port("wireguard"), opacity: expect.closeTo(0.5, 5) as number },
+    ]);
   });
 
   it("slides a port back to its role default on undo", () => {
@@ -528,6 +550,111 @@ describe("blendScenes", () => {
     for (const edge of mid.edges) {
       expect(edge).toMatchObject({ selected: false, realizing: false });
     }
+  });
+
+  describe("between connection breakdowns", () => {
+    const hop = (
+      id: string,
+      y: number,
+      extra: Partial<DiagramScene["edges"][number]> = {},
+    ): DiagramScene["edges"][number] => ({
+      id,
+      label: id,
+      from: 0,
+      to: 1,
+      selected: false,
+      pins: { a: { x: 0, y }, b: { x: 100 + y, y } },
+      ...extra,
+    });
+
+    it("moves a hop with its pins, wherever the boxes are", () => {
+      const mid = blendScenes(
+        scene({ edges: [hop("wan", 0), hop("lan", 0)] }),
+        scene({ edges: [hop("wan", 60), hop("wifi", 60)] }),
+        0.5,
+        0.3,
+      );
+      expect(
+        mid.edges.map(({ id, pins, opacity }) => [id, pins?.b, opacity]),
+      ).toEqual([
+        ["wan", { x: 130, y: 30 }, 1],
+        ["lan", { x: 100, y: 0 }, expect.closeTo(0.25)],
+        ["wifi", { x: 160, y: 60 }, 0],
+      ]);
+    });
+
+    it("keeps the selected hop selected", () => {
+      const mid = blendScenes(
+        scene({ edges: [hop("wan", 0, { selected: true }), hop("lan", 0)] }),
+        scene({ edges: [hop("wan", 60), hop("lan", 60, { selected: true })] }),
+        0.5,
+      );
+      expect(mid.edges.map(({ id, selected }) => [id, selected])).toEqual([
+        ["wan", false],
+        ["lan", true],
+      ]);
+    });
+
+    it("fades one caption out and the next one in", () => {
+      const says = (text: string) => ({
+        caption: { parts: [{ text }], beside: false },
+      });
+      const captions = (raw: number) =>
+        blendScenes(
+          scene({
+            edges: [
+              hop("wan", 0, says("ip")),
+              hop("lan", 0, says("wire")),
+              hop("vpn", 0, says("udp")),
+            ],
+          }),
+          scene({
+            edges: [
+              hop("wan", 60, says("3 hops")),
+              hop("lan", 60, says("wire")),
+              hop("vpn", 60),
+            ],
+          }),
+          0.5,
+          raw,
+        ).edges.map(({ caption }) =>
+          caption ? [caption.parts[0]?.text, caption.opacity ?? 1] : null,
+        );
+      expect(captions(0.1)).toEqual([
+        ["ip", expect.closeTo(0.75)],
+        ["wire", 1],
+        ["udp", expect.closeTo(0.75)],
+      ]);
+      expect(captions(0.9)).toEqual([
+        ["3 hops", expect.closeTo(0.75)],
+        ["wire", 1],
+        null,
+      ]);
+    });
+
+    it("moves the lines both have, under the ones that arrive", () => {
+      const line = (id: string, x: number, bottom: number) => ({
+        id,
+        kind: "guide" as const,
+        points: [
+          { x, y: 0 },
+          { x, y: bottom },
+        ],
+      });
+      const mid = blendScenes(
+        scene({ lines: [line("router", 0, 100), line("switch", 50, 100)] }),
+        scene({ lines: [line("ovh", 80, 100), line("router", 40, 200)] }),
+        0.5,
+        0.9,
+      );
+      expect(
+        mid.lines?.map(({ id, points, opacity }) => [id, points[1], opacity]),
+      ).toEqual([
+        ["switch", { x: 50, y: 100 }, 0],
+        ["ovh", { x: 80, y: 100 }, expect.closeTo(0.75)],
+        ["router", { x: 20, y: 150 }, 1],
+      ]);
+    });
   });
 
   it("fades every note out and in, even when both views use note-0", () => {

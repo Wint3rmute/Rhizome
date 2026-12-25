@@ -381,12 +381,18 @@ drawn underneath, and the warnings "Off route" and "Incompatible".
 The drawing grows with the page and scrolls once the names no longer fit. Where
 it would be narrower than 600 px, the hops are a list instead, as on a phone.
 
+Opening another connection and changing **Visible layers** animate the diagram
+like a switch between two views in Modeling, over the transition time from
+Settings. Places, hops and connectors that both drawings have move to their new
+position, and the others fade. With reduced motion the diagram changes at once.
+
 Parallel hops occupy separate rows in the same layer. Shared connections are
 counted once and can be selected in each parent. Their descendants expand at
 the first occurrence, with a link to it from the other occurrences.
 Recompiling the same connection preserves the open tab, layer limit, scroll
 position and selected path, including which occurrence of a shared hop was selected.
-If a hop disappears, selection moves to its nearest remaining ancestor.
+If a hop disappears, selection moves to its nearest remaining ancestor. Another
+connection starts with **Details**, all of its layers and its own selection.
 
 The page opens on the first blocking connection, with buttons for every
 independent cause. Selecting a hop shows its ancestors, endpoint ports and
