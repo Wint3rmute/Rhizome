@@ -380,6 +380,38 @@ test("context menu rows open the create-component modal", async ({ page }) => {
   await expect(modal).toContainText("e2e-parent");
 });
 
+// The menu's "New component" hints at the double-click, so the two must agree.
+// A right-click keeps the selection and a double-click clears it: neither may
+// nest the new component in the one that was selected.
+test("empty canvas offers the system as parent while a component is selected", async ({
+  page,
+}) => {
+  await openDiagram(page);
+  await createComponent(page, "e2e-selected");
+  const canvas = page.getByTestId("diagram-canvas");
+  const modal = page.getByTestId("create-component-modal");
+  const empty = { x: 30, y: 300 };
+
+  const opensWithSystemAsParent = async (open: () => Promise<void>) => {
+    await clickAt(page, canvas.getByText("e2e-selected").first());
+    await expect(page.getByTestId("node-inspector")).toBeVisible();
+    await open();
+    await modal.getByText("Use Existing Component").click();
+    await expect(modal.locator("#new-comp-parent")).toHaveValue("main");
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+  };
+
+  await opensWithSystemAsParent(async () => {
+    await canvas.click({ button: "right", position: empty });
+    await page
+      .getByTestId("context-menu")
+      .getByRole("menuitem", { name: "New component" })
+      .click();
+  });
+  await opensWithSystemAsParent(() => canvas.dblclick({ position: empty }));
+});
+
 test("empty canvas right-click shows canvas menu with shortcuts", async ({
   page,
 }) => {
