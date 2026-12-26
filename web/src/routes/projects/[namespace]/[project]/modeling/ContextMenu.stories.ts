@@ -8,8 +8,9 @@ const meta = {
   args: {
     x: 120,
     y: 80,
-    // The node menu as ModelingPage builds it, all four rows.
+    // The node menu as ModelingPage builds it.
     items: [
+      { label: "New child component", doubleClick: true, action: fn() },
       { label: "Hide from this view", shortcut: "H", action: fn() },
       { label: "Jump to documentation", shortcut: "O", action: fn() },
       { label: "Jump to detailed view", shortcut: "V", action: fn() },
@@ -32,6 +33,12 @@ export const ComponentMenu: Story = {
       canvas.getByRole("menuitem", { name: /hide from this view/i }),
     ).toBeInTheDocument();
     await expect(canvas.getByText("H")).toBeInTheDocument();
+    // The hint stays out of the row's accessible name.
+    await expect(
+      within(
+        canvas.getByRole("menuitem", { name: "New child component" }),
+      ).getByTestId("double-click-hint"),
+    ).toBeInTheDocument();
     await expect(
       canvas.getByRole("menuitem", { name: /create new view from selection/i }),
     ).toBeInTheDocument();
@@ -42,7 +49,7 @@ export const EmptyCanvasMenu: Story = {
   tags: ["no-vrt"],
   args: {
     items: [
-      { label: "New component", shortcut: "C", action: () => {} },
+      { label: "New component", doubleClick: true, action: () => {} },
       { label: "New annotation", shortcut: "N", action: () => {} },
       { label: "Zoom to fill", shortcut: "F", action: () => {} },
       { label: "Reset view", shortcut: "R", action: () => {} },

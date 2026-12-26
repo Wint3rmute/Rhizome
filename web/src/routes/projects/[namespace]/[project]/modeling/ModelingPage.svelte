@@ -3255,6 +3255,7 @@
           : [
               {
                 label: "New child component",
+                doubleClick: true,
                 action: () =>
                   openCreateComponentModal(
                     nodeTopLeftAt(
@@ -3376,6 +3377,7 @@
           : [
               {
                 label: "New component",
+                doubleClick: true,
                 action: () =>
                   openCreateComponentModal(
                     nodeTopLeftAt(
