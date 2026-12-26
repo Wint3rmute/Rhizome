@@ -101,6 +101,18 @@ export function renderMarkdownInline(md: string): string {
 }
 
 /**
+ * Renders a compiler message for `{@html}`: text in which only `code` is marked
+ * up. A validator's message is whatever its script says, so the rest shows as
+ * it is written.
+ */
+export function renderMessage(text: string): string {
+  return escapeHtml(text).replace(
+    /`([^`]+)`/g,
+    '<code class="inline-code">$1</code>',
+  );
+}
+
+/**
  * The source of `md` cut into its top-level blocks (paragraphs, lists, …),
  * each with the blank lines after it. Joined again they are `md`, with `\n`
  * for every line ending.

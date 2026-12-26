@@ -712,6 +712,21 @@ fn every_problem_of_a_validator_is_a_warning() {
 }
 
 #[test]
+fn a_warning_is_one_line_of_text() {
+    let code = r"report.error('\n first\r\n\n  second\u001b[31m '); throw new Error('\n');";
+    assert_eq!(
+        validated(
+            "",
+            &[("main.hcl", MODEL), ("scripts/validators/a.js", code)]
+        ),
+        [
+            "W028 scripts/validators/a.js first second [31m",
+            "W028 scripts/validators/a.js:1 failed without a message",
+        ]
+    );
+}
+
+#[test]
 fn validators_do_not_run_on_a_model_with_errors() {
     let files = [
         (

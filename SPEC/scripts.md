@@ -49,11 +49,12 @@ with the code [W028](diagnostics/W028.md):
 ```
 
 The warning is on the line of the model element that the problem names, and says
-which validator found it; otherwise it is in the script. It is reported at every
-[warning level](warning-levels.md) and does not make a model invalid; with
-`--strict`, `rhizome check` fails on it like on any other. What a validator
-prints and the files it generates are dropped. To see them, open the validator
-on the Code page and run it.
+which validator found it; otherwise it is in the script. Its message is the
+script's text on one line. Only `` `code` `` is marked up in it, no other
+Markdown. It is reported at every [warning level](warning-levels.md) and does not
+make a model invalid; with `--strict`, `rhizome check` fails on it like on any
+other. What a validator prints and the files it generates are dropped. To see
+them, open the validator on the Code page and run it.
 
 Validators do not run while the model has errors. Those in views and Flows do
 not count.

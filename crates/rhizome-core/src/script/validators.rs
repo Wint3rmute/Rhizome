@@ -56,6 +56,14 @@ pub fn run_validators(root: &Path, sources: &[Source]) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// `text` without line breaks and other control characters. A diagnostic takes
+/// one line, and the CLI prints it to a terminal, which would obey them.
+fn one_line(text: &str) -> String {
+    let parts = text.split(char::is_control).map(str::trim);
+    let parts: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
+    parts.join(" ")
+}
+
 /// The problems of `run`, a run of `validator`, as compiler warnings: one
 /// [`DiagnosticCode::W028`] each. They name project-relative files, and the
 /// validator in the message when they point elsewhere.
@@ -67,7 +75,7 @@ pub fn validator_warnings(validator: &str, run: ScriptRun) -> Vec<Diagnostic> {
     run.problems
         .into_iter()
         .map(|problem| {
-            let mut message = problem.message;
+            let mut message = one_line(&problem.message);
             if message.is_empty() {
                 "failed without a message".clone_into(&mut message);
             }
