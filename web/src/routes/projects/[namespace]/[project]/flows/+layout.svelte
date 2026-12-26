@@ -3,7 +3,7 @@
   // playback and editing share one mounted canvas: picking a step, a Flow or
   // Edit changes the URL, not the component.
   //
-  // - `/flows`: the list.
+  // - `/flows`: opens the first Flow; a project without Flows says so.
   // - `/flows/<flow>/play/<step>`: plays a step. Links name the Flow and the
   //   step by label, so inserting a step before one keeps its link working;
   //   no step opens the first.
@@ -15,6 +15,7 @@
   import type { ResolvedPathname } from "$app/types";
   import { projectParams } from "../../../../../vfs/projectId";
   import FlowWorkspace from "./FlowWorkspace.svelte";
+  import { withStep } from "./flowEditing";
   import type { LayoutProps } from "./$types";
 
   let { data, children }: LayoutProps & { children: Snippet } = $props();
@@ -30,38 +31,28 @@
       : params.step,
   );
 
-  let flowsHref = $derived(
-    `${resolve(
-      "/projects/[namespace]/[project]/flows",
-      projectParams(data.projectId),
-    )}${page.url.search}` as ResolvedPathname,
-  );
-
-  // Exit returns to where the reader opened the Flow: the page they came
-  // from, unless that was the Flows page itself or nothing (a deep link),
-  // which fall back to the Flows list.
-  let returnTo = $state<{ flow: string; href: string } | null>(null);
+  // Exit leaves the Flows page for the page the reader came from, however
+  // many Flows they opened since. A link opened directly has none and falls
+  // back to the project's Overview. (`/flows` is no place to go back to: it
+  // opens the first Flow.)
+  let returnTo = $state<ResolvedPathname | null>(null);
 
   afterNavigate(({ from }) => {
-    const flow = flowLabel;
-    if (flow === undefined) {
-      returnTo = null;
-      return;
-    }
-    if (returnTo?.flow === flow || from === null) return;
-    // From anywhere on the Flows page (the list, another Flow, this one),
-    // Exit goes back to the list.
+    if (from === null) return;
     const base = resolve(
       "/projects/[namespace]/[project]/flows",
       projectParams(data.projectId),
     );
     if (from.url.pathname.startsWith(base)) return;
-    returnTo = { flow, href: `${from.url.pathname}${from.url.search}` };
+    returnTo = `${from.url.pathname}${from.url.search}` as ResolvedPathname;
   });
 
   function exit(): void {
-    const target = returnTo?.flow === flowLabel ? returnTo?.href : undefined;
-    void goto((target ?? flowsHref) as ResolvedPathname);
+    const overview = `${resolve(
+      "/projects/[namespace]/[project]/overview",
+      projectParams(data.projectId),
+    )}${withStep(page.url.search, undefined)}` as ResolvedPathname;
+    void goto(returnTo ?? overview);
   }
 </script>
 

@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import EmptyState from "../../../../../components/EmptyState.svelte";
   import { builtin } from "../../../../../iconHelper";
-  import { breakdown, connectionIndex, matches } from "./breakdown";
+  import {
+    breakdown,
+    connectionIndex,
+    connectionRows,
+    matches,
+  } from "./breakdown";
   import { codeHref, connectionHref } from "./connectionLink";
   import Breakdown from "./Breakdown.svelte";
   import ConnectionWorkspace from "./ConnectionWorkspace.svelte";
@@ -25,13 +31,26 @@
       ? breakdown(model, index, root, project.diagnostics)
       : null,
   );
+  // Entering the page opens the first connection of the list that has a
+  // breakdown, or else the first of any kind. It replaces `/connections` in
+  // the browser's history, so Back leaves the page.
+  const first = $derived.by(() => {
+    if (name !== null) return undefined;
+    const rows = connectionRows(index);
+    return rows.find((row) => !row.entry.isDelegation) ?? rows[0];
+  });
+  $effect(() => {
+    if (!project.ready || !first) return;
+    void goto(connectionHref(projectId, first.entry.ref, first.scoped), {
+      replace: true,
+    });
+  });
 </script>
 
 <ConnectionWorkspace
   {projectId}
   {index}
   selected={root}
-  listOnly={name === null && !!model}
   ready={project.ready}
   failed={project.ready && !model}
 >
@@ -46,7 +65,7 @@
     <div
       class="flex flex-1 items-center justify-center min-h-0 overflow-auto py-6"
     >
-      {#if !project.ready}
+      {#if !project.ready || first}
         <span class="loading loading-spinner" aria-label="Loading project"
         ></span>
       {:else if !model}
@@ -70,10 +89,8 @@
       {:else if name === null}
         <EmptyState
           icon={builtin("network")}
-          title={index.length ? "Select a connection" : "No connections yet"}
-          description={index.length
-            ? "Choose a connection from the list to inspect its hops, protocols and source."
-            : "Connect two ports in Modeling to see their breakdown here."}
+          title="No connections yet"
+          description="Connect two ports in Modeling to see their breakdown here."
         />
       {:else if candidates.length > 1}
         <EmptyState

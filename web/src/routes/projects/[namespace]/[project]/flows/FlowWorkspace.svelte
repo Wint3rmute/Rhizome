@@ -66,7 +66,7 @@
     onExit,
   }: {
     projectId: string;
-    /** The Flow on the right; `undefined` shows only the list. */
+    /** The Flow on the right; `undefined` opens the first one. */
     flowLabel: string | undefined;
     mode: "play" | "edit";
     /** The step to show; `undefined` (or "") is the first. */
@@ -96,6 +96,7 @@
     )}` as ResolvedPathname,
   );
   const brokenIcon = builtin("triangle-exclamation-point");
+  const flowIcon = builtin("route");
   const playback = new FlowPlayback({
     projectModel,
     flowLabel: () => flowLabel,
@@ -138,6 +139,17 @@
       projectParams(projectId),
     )}${keptSearch}` as ResolvedPathname,
   );
+
+  // Entering the page opens the first Flow: the first that plays, or else
+  // the first whose file does not parse, which says how to fix it. It
+  // replaces `/flows` in the browser's history, so Back leaves the page.
+  let firstFlow = $derived(
+    projectModel.flows[0]?.label ?? projectModel.brokenFlows[0]?.id,
+  );
+  $effect(() => {
+    if (!projectModel.ready || flowLabel !== undefined) return;
+    if (firstFlow !== undefined) onNavigate(playHref(firstFlow), true);
+  });
 
   /** Shows step `label` of the open Flow, in the current mode. */
   function select(label: string | undefined): void {
@@ -359,15 +371,16 @@
     bind:clientWidth={stageSize.w}
     bind:clientHeight={stageSize.h}
   >
-    {#if !projectModel.ready}
+    {#if !projectModel.ready || (flowLabel === undefined && firstFlow !== undefined)}
       <EmptyHint centered>Loading…</EmptyHint>
     {:else if flowLabel === undefined}
       <div class="flex h-full items-center justify-center p-4">
-        <EmptyHint>
-          {projectModel.flows.length === 0
-            ? "Create a Flow to walk readers through your views."
-            : "Pick a Flow on the left to play it."}
-        </EmptyHint>
+        <EmptyState
+          icon={flowIcon}
+          title="No Flows yet"
+          description="Create a Flow to walk readers through your views."
+          testid="flows-empty"
+        />
       </div>
     {:else if brokenFlow !== undefined}
       <div class="flex h-full items-center justify-center p-4">

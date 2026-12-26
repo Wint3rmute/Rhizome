@@ -346,6 +346,8 @@ when the view draws it, and remove it from the list.
 ### Connection breakdown
 
 **Connections** in the project navbar opens `/projects/<namespace>/<project>/connections`.
+It goes straight to the first connection of the list. Only a project without
+connections shows an empty page.
 The resizable left pane lists the project's connections. Search by label, full
 name, scope, endpoint path or protocol. Selecting a result keeps the search
 and opens the breakdown on the right. On a phone the list and breakdown take
