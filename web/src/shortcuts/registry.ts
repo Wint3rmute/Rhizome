@@ -20,7 +20,13 @@
  * help-only: keys a focused widget handles itself (see `helpOnly`).
  */
 export type ShortcutScope =
-  "global" | "modeling" | "inventory" | "interfaces" | "gallery" | "dialogs";
+  | "global"
+  | "modeling"
+  | "inventory"
+  | "interfaces"
+  | "gallery"
+  | "code"
+  | "dialogs";
 
 /** The help page's groups, in order. */
 export const SCOPES: readonly { scope: ShortcutScope; label: string }[] = [
@@ -29,6 +35,7 @@ export const SCOPES: readonly { scope: ShortcutScope; label: string }[] = [
   { scope: "inventory", label: "Inventory" },
   { scope: "interfaces", label: "Interfaces" },
   { scope: "gallery", label: "Overview gallery" },
+  { scope: "code", label: "Code" },
   { scope: "dialogs", label: "Dialogs, menus and fields" },
 ];
 
@@ -37,6 +44,8 @@ export interface Chord {
   key: string;
   /** Ctrl, or Cmd on Apple (either is accepted everywhere). */
   mod?: boolean;
+  /** Ctrl on Apple too, for a key that macOS wants with Cmd (Spotlight). */
+  ctrl?: boolean;
   shift?: boolean;
   /** Held rather than pressed (Space to pan); never matched by keydown. */
   hold?: boolean;
@@ -344,6 +353,16 @@ export const SHORTCUTS = [
     label: "Next view",
   },
 
+  // ── Code ──────────────────────────────────────────────────────────────
+  {
+    id: "code.run-script",
+    scope: "code",
+    // Only while a script is open: elsewhere the editor completes with it.
+    chords: [k(" ", { ctrl: true })],
+    label: "Run the open script",
+    whileTyping: true,
+  },
+
   // ── Dialogs, menus and fields (handled by the focused widget) ─────────
   {
     id: "dialogs.close",
@@ -436,7 +455,7 @@ function isSymbol(key: string): boolean {
 export function chordsCollide(a: Chord, b: Chord): boolean {
   if (a.key !== b.key) return false;
   if ((a.hold ?? false) !== (b.hold ?? false)) return false;
-  if ((a.mod ?? false) !== (b.mod ?? false)) return false;
+  if ((a.mod ?? a.ctrl ?? false) !== (b.mod ?? b.ctrl ?? false)) return false;
   if (isSymbol(a.key)) return true;
   return (a.shift ?? false) === (b.shift ?? false);
 }
@@ -447,7 +466,11 @@ function chordMatches(chord: Chord, event: ShortcutKeyEvent): boolean {
   // Chrome's autofill dispatches keydowns without a key.
   if (typeof event.key !== "string") return false;
   if (event.key.toLowerCase() !== chord.key) return false;
-  if ((chord.mod ?? false) !== (event.ctrlKey || event.metaKey)) return false;
+  if (chord.ctrl === true) {
+    if (!event.ctrlKey || event.metaKey) return false;
+  } else if ((chord.mod ?? false) !== (event.ctrlKey || event.metaKey)) {
+    return false;
+  }
   if (isSymbol(chord.key)) return true;
   return (chord.shift ?? false) === event.shiftKey;
 }
@@ -533,14 +556,19 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   " ": "Space",
 };
 
-/** How a chord is written down: `⌘⇧Z` on Apple, `Ctrl+Shift+Z` elsewhere. */
+/**
+ * How a chord is written down: `⌘⇧Z` or `⌃Space` on Apple, `Ctrl+Shift+Z`
+ * elsewhere.
+ */
 export function formatChord(chord: Chord, apple: boolean): string {
   const key = KEY_NAMES[chord.key] ?? chord.key.toUpperCase();
   const shift = chord.shift === true && !isSymbol(chord.key);
   if (apple) {
-    return `${chord.mod === true ? "⌘" : ""}${shift ? "⇧" : ""}${key}`;
+    const modifier = chord.ctrl === true ? "⌃" : chord.mod === true ? "⌘" : "";
+    return `${modifier}${shift ? "⇧" : ""}${key}`;
   }
-  return [chord.mod === true ? "Ctrl" : "", shift ? "Shift" : "", key]
+  const ctrl = chord.mod === true || chord.ctrl === true;
+  return [ctrl ? "Ctrl" : "", shift ? "Shift" : "", key]
     .filter((part) => part !== "")
     .join("+");
 }
@@ -573,6 +601,7 @@ export function ariaKeyShortcuts(id: ShortcutId): string {
     .flatMap((c) => {
       const key = ARIA_KEY_NAMES[c.key] ?? c.key;
       const shift = c.shift === true && !isSymbol(c.key) ? "Shift+" : "";
+      if (c.ctrl === true) return [`Control+${shift}${key}`];
       return c.mod === true
         ? [`Control+${shift}${key}`, `Meta+${shift}${key}`]
         : [`${shift}${key}`];

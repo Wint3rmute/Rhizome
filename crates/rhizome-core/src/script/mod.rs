@@ -1,0 +1,493 @@
+//! Project scripts: `JavaScript` files under `scripts/` that check the model
+//! or generate something from it (`SPEC/scripts.md`).
+//!
+//! [`run_script`] evaluates one with `QuickJS`, which is compiled into this
+//! crate. The web app calls it in the browser, through WebAssembly. No route of
+//! the web server may call it: scripts are its users' code, and the engine is C
+//! code that would run in the server's own process.
+//!
+//! A script sees the model through the objects `api.js` builds and has no way
+//! to reach files, the network or the clock. What it does comes back as a
+//! [`ScriptRun`].
+//!
+//! The result depends on nothing but the sources: what differs between runs
+//! (`Date`, `Math.random()`) is not there, every platform computes with the
+//! same math functions (`math.rs`), and the limit on how much a script may do
+//! counts the engine's steps, not time. Some steps take long (copying a large
+//! string is one), so callers should also have a way to give up on a script.
+
+mod math;
+mod model_data;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use rquickjs::context::{EvalOptions, intrinsic};
+use rquickjs::{
+    CatchResultExt as _, CaughtError, Coerced, Context, Ctx, Exception, Function, Module, Object,
+    Persistent, Runtime, Value,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{Diagnostic, PROJECT_MARKER, Source, compile, is_docs_source, is_script_source};
+use model_data::ModelData;
+
+/// `api.js`, which evaluates to a function of the model and the host.
+const API: &str = include_str!("api.js");
+
+/// `TypeScript` declarations of what a script can use.
+pub const SCRIPT_API_TYPES: &str = include_str!("api.d.ts");
+
+/// The name `api.js` has in stack traces.
+const API_FILE: &str = "rhizome";
+
+/// How often the engine may ask whether to go on before a script is stopped.
+/// It asks every 10,000 loop turns and calls, so this is 200 million of them.
+/// The count is the same wherever the script runs.
+const MAX_INTERRUPTS: u32 = 20_000;
+
+/// Memory a script may allocate.
+const MAX_MEMORY: usize = 64 * 1024 * 1024;
+
+/// Stack a script may use. Running out of it would end the whole program
+/// instead of raising an exception: WebAssembly has 1 MiB in total, and a
+/// native thread 2 MiB. Both limits allow about 1,000 nested calls, since a
+/// call takes less of the stack that WebAssembly programs manage themselves.
+const MAX_STACK: usize = if cfg!(target_arch = "wasm32") {
+    256 * 1024
+} else {
+    1024 * 1024
+};
+
+/// Bytes a script may print, report and write altogether.
+const MAX_OUTPUT: usize = 4 * 1024 * 1024;
+
+/// How serious something a script said is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[serde(rename_all = "lowercase")]
+pub enum ScriptLevel {
+    /// Plain output (`console.log`).
+    Log,
+    /// Worth a look; the script still passes.
+    Warning,
+    /// The script fails.
+    Error,
+}
+
+/// Something wrong: reported by the script (`report.error`, `report.warning`)
+/// or an exception it did not catch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ScriptProblem {
+    /// [`ScriptLevel::Error`] or [`ScriptLevel::Warning`].
+    pub level: ScriptLevel,
+    /// What is wrong.
+    pub message: String,
+    /// Path of the model element it is about, if the script named one.
+    pub element: Option<String>,
+    /// File to look at: where the element is declared, or the script itself
+    /// for an exception.
+    pub file: Option<String>,
+    /// 1-based line in [`Self::file`].
+    pub line: Option<u32>,
+}
+
+impl ScriptProblem {
+    fn error(message: impl Into<String>) -> Self {
+        Self {
+            level: ScriptLevel::Error,
+            message: message.into(),
+            element: None,
+            file: None,
+            line: None,
+        }
+    }
+}
+
+/// One `console` call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ScriptLogEntry {
+    /// How it was printed.
+    pub level: ScriptLevel,
+    /// The printed text.
+    pub text: String,
+}
+
+/// A file the script generated (`output.file`). It is part of the result and
+/// not saved anywhere.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ScriptOutputFile {
+    /// File name, without a directory.
+    pub name: String,
+    /// The text of the file.
+    pub content: String,
+}
+
+/// What running a script came to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ScriptRun {
+    /// Whether the script ended without any error-level problem.
+    pub passed: bool,
+    /// Problems, in the order they were found.
+    pub problems: Vec<ScriptProblem>,
+    /// `console` output, in order.
+    pub log: Vec<ScriptLogEntry>,
+    /// Generated files, in the order they were first written.
+    pub files: Vec<ScriptOutputFile>,
+}
+
+impl ScriptRun {
+    fn failed(problem: ScriptProblem) -> Self {
+        Self {
+            problems: vec![problem],
+            ..Self::default()
+        }
+    }
+}
+
+/// Runs the script `path` (`scripts/<name>.js`, one of `sources`) on the model
+/// that `sources` compile to. Files that are no part of the model (views,
+/// Flows, a README) may be among them and make no difference.
+///
+/// Whatever goes wrong is part of the result: a script that throws, one that
+/// does not end, a model with errors.
+#[must_use]
+#[tracing::instrument(skip(sources), fields(source_count = sources.len()))]
+pub fn run_script(sources: &[Source], path: &str) -> ScriptRun {
+    let Some(script) = sources
+        .iter()
+        .find(|source| source.filename == path && is_script_source(path))
+    else {
+        return ScriptRun::failed(ScriptProblem::error(format!("there is no script `{path}`")));
+    };
+
+    let sources: Vec<Source> = sources
+        .iter()
+        .filter(|source| source.filename == PROJECT_MARKER || is_docs_source(&source.filename))
+        .cloned()
+        .collect();
+    let compiled = compile(&sources);
+    let error = compiled.diagnostics.iter().find(|d| d.is_error());
+    let model = match (compiled.model.as_ref(), error) {
+        (Some(model), None) => model,
+        (_, error) => return ScriptRun::failed(model_has_errors(error)),
+    };
+
+    let recorder = Rc::new(RefCell::new(Recorder::default()));
+    let data = ModelData::new(model, &sources);
+    if let Err(problem) = execute(script, &data, &recorder) {
+        recorder.borrow_mut().run.problems.push(problem);
+    }
+    let mut run = recorder.take().run;
+    run.passed = run.problems.iter().all(|p| p.level != ScriptLevel::Error);
+    run
+}
+
+/// Scripts only see models that compile.
+fn model_has_errors(error: Option<&Diagnostic>) -> ScriptProblem {
+    let mut problem = ScriptProblem::error("the script did not run: the model has errors");
+    if let Some(error) = error {
+        problem.message = format!("{}: {}", problem.message, error.message);
+        problem.file = error
+            .file
+            .as_ref()
+            .map(|f| f.to_string_lossy().into_owned());
+        problem.line = error.line;
+    }
+    problem
+}
+
+/// What a script has said so far. Lives on the Rust side, so that it survives
+/// a script that is stopped or runs out of memory.
+#[derive(Default)]
+struct Recorder {
+    run: ScriptRun,
+    size: usize,
+}
+
+impl Recorder {
+    /// Makes room for `text`, or says why there is none.
+    fn grow(&mut self, text: &str) -> Result<(), String> {
+        self.size = self.size.saturating_add(text.len());
+        if self.size > MAX_OUTPUT {
+            return Err(format!(
+                "the script's output is larger than {} MB",
+                MAX_OUTPUT / (1024 * 1024)
+            ));
+        }
+        Ok(())
+    }
+
+    fn log(&mut self, level: &str, text: String) -> Result<(), String> {
+        self.grow(&text)?;
+        let level = level_named(level);
+        self.run.log.push(ScriptLogEntry { level, text });
+        Ok(())
+    }
+
+    fn problem(&mut self, problem: ScriptProblem) -> Result<(), String> {
+        self.grow(&problem.message)?;
+        self.run.problems.push(problem);
+        Ok(())
+    }
+
+    /// Writing a file again replaces it.
+    fn file(&mut self, name: String, content: String) -> Result<(), String> {
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err(format!(
+                "`{name}` is not a file name: give one without a directory, such as \"parts.csv\""
+            ));
+        }
+        self.grow(&content)?;
+        if let Some(file) = self.run.files.iter_mut().find(|file| file.name == name) {
+            file.content = content;
+        } else {
+            self.run.files.push(ScriptOutputFile { name, content });
+        }
+        Ok(())
+    }
+}
+
+/// The level `api.js` calls `name`.
+fn level_named(name: &str) -> ScriptLevel {
+    match name {
+        "error" => ScriptLevel::Error,
+        "warning" => ScriptLevel::Warning,
+        _ => ScriptLevel::Log,
+    }
+}
+
+/// The parts of the language a script gets: all but `Date`, `performance` and
+/// `WeakRef`, which would let it tell two runs apart.
+type Language = (
+    intrinsic::Eval,
+    intrinsic::RegExpCompiler,
+    intrinsic::RegExp,
+    intrinsic::Json,
+    intrinsic::Proxy,
+    intrinsic::MapSet,
+    intrinsic::TypedArrays,
+    intrinsic::Promise,
+);
+
+/// Runs `script` to its end; the error is the exception that stopped it.
+fn execute(
+    script: &Source,
+    data: &ModelData<'_>,
+    recorder: &Rc<RefCell<Recorder>>,
+) -> Result<(), ScriptProblem> {
+    let runtime = Runtime::new().map_err(|e| ScriptProblem::error(e.to_string()))?;
+    runtime.set_memory_limit(MAX_MEMORY);
+    runtime.set_max_stack_size(MAX_STACK);
+    let context =
+        Context::custom::<Language>(&runtime).map_err(|e| ScriptProblem::error(e.to_string()))?;
+
+    context.with(|ctx| {
+        install_api(&ctx, data, recorder)
+            .catch(&ctx)
+            .map_err(|e| describe(&e, API_FILE))
+    })?;
+
+    // Set from here on: only what the script itself does counts.
+    let stopped = Rc::new(Cell::new(false));
+    let stop = Rc::clone(&stopped);
+    let mut interrupts = 0_u32;
+    runtime.set_interrupt_handler(Some(Box::new(move || {
+        interrupts = interrupts.saturating_add(1);
+        if interrupts > MAX_INTERRUPTS {
+            stop.set(true);
+        }
+        stop.get()
+    })));
+    let rejections = Rejections::default();
+    rejections.track(&runtime, &script.filename);
+
+    let result = context.with(|ctx| evaluate(&ctx, script, &rejections));
+    if stopped.get() {
+        return Err(ScriptProblem {
+            file: Some(script.filename.clone()),
+            ..ScriptProblem::error(
+                "the script was stopped because it did not finish: is there a loop without an end?",
+            )
+        });
+    }
+    result
+}
+
+/// Leaves the globals of `api.js` in `ctx`.
+fn install_api<'js>(
+    ctx: &Ctx<'js>,
+    data: &ModelData<'_>,
+    recorder: &Rc<RefCell<Recorder>>,
+) -> rquickjs::Result<()> {
+    let throw = |ctx: &Ctx<'js>, result: Result<(), String>| {
+        result.map_err(|message| Exception::throw_message(ctx, &message))
+    };
+    let host = Object::new(ctx.clone())?;
+    let to = Rc::clone(recorder);
+    host.set(
+        "log",
+        Function::new(ctx.clone(), move |ctx, level: String, text| {
+            throw(&ctx, to.borrow_mut().log(&level, text))
+        })?,
+    )?;
+    let to = Rc::clone(recorder);
+    host.set(
+        "problem",
+        Function::new(
+            ctx.clone(),
+            move |ctx, level: String, message, element, file, line| {
+                let problem = ScriptProblem {
+                    level: level_named(&level),
+                    message,
+                    element,
+                    file,
+                    line,
+                };
+                throw(&ctx, to.borrow_mut().problem(problem))
+            },
+        )?,
+    )?;
+    let to = Rc::clone(recorder);
+    host.set(
+        "file",
+        Function::new(ctx.clone(), move |ctx, name, content| {
+            throw(&ctx, to.borrow_mut().file(name, content))
+        })?,
+    )?;
+
+    let json = serde_json::to_string(data).map_err(|e| {
+        Exception::throw_message(ctx, &format!("the model could not be handed over: {e}"))
+    })?;
+    let mut options = EvalOptions::default();
+    options.filename = Some(API_FILE.to_owned());
+    let install: Function<'js> = ctx.eval_with_options(API, options)?;
+    install.call((ctx.json_parse(json)?, host))
+}
+
+/// Evaluates `script` as a module, then runs what it left to do later.
+fn evaluate<'js>(
+    ctx: &Ctx<'js>,
+    script: &Source,
+    rejections: &Rejections,
+) -> Result<(), ScriptProblem> {
+    let path = script.filename.as_str();
+    let module = Module::evaluate(ctx.clone(), path, script.content.as_str())
+        .catch(ctx)
+        .map_err(|e| describe(&e, path))?;
+    if let Err(error) = ctx.drain_jobs() {
+        let thrown = error
+            .into_value(ctx)
+            .map_or_else(|e| e, |value| ctx.throw(value));
+        return Err(describe(&CaughtError::from_error(ctx, thrown), path));
+    }
+    // Taken first: they must not outlive the runtime.
+    let rejected = rejections.take(ctx, module.as_value());
+    match module.result::<Value<'js>>() {
+        None => Err(ScriptProblem {
+            file: Some(path.to_owned()),
+            ..ScriptProblem::error("the script waits for a promise that never settles")
+        }),
+        Some(result) => {
+            result.catch(ctx).map_err(|e| describe(&e, path))?;
+            rejected.map_or(Ok(()), Err)
+        }
+    }
+}
+
+/// A rejected promise and what it was rejected with.
+type Rejection = (Persistent<Value<'static>>, ScriptProblem);
+
+/// Promises that were rejected without anyone handling it, such as an `async`
+/// function that is called without `await` and throws. Such a script must not
+/// pass.
+#[derive(Default, Clone)]
+struct Rejections(Rc<RefCell<Vec<Rejection>>>);
+
+impl Rejections {
+    fn track(&self, runtime: &Runtime, path: &str) {
+        let Self(list) = self.clone();
+        let path = path.to_owned();
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(
+            move |ctx, promise, reason, handled| {
+                if handled {
+                    list.borrow_mut().retain(|(rejected, _)| {
+                        rejected.clone().restore(&ctx).is_ok_and(|p| p != promise)
+                    });
+                    return;
+                }
+                let thrown = ctx.throw(reason);
+                let problem = describe(&CaughtError::from_error(&ctx, thrown), &path);
+                list.borrow_mut()
+                    .push((Persistent::save(&ctx, promise), problem));
+            },
+        )));
+    }
+
+    /// The first rejection left over, apart from the one of `module` itself.
+    fn take<'js>(&self, ctx: &Ctx<'js>, module: &Value<'js>) -> Option<ScriptProblem> {
+        self.0
+            .take()
+            .into_iter()
+            .filter(|(rejected, _)| rejected.clone().restore(ctx).is_ok_and(|p| p != *module))
+            .map(|(_, problem)| problem)
+            .next()
+    }
+}
+
+/// An exception that `path` did not catch, as a problem on the line it was
+/// thrown from.
+fn describe(error: &CaughtError<'_>, path: &str) -> ScriptProblem {
+    let (message, stack) = match error {
+        CaughtError::Exception(exception) => {
+            let text = |key: &str| exception.get::<_, Coerced<String>>(key).ok().map(|c| c.0);
+            let message = text("message").unwrap_or_default();
+            // `throw new Error("…")` is how a script fails on purpose, so its
+            // words stand alone.
+            let message = match text("name") {
+                Some(name) if name != "Error" => format!("{name}: {message}"),
+                _ => message,
+            };
+            (message, exception.stack())
+        }
+        // The engine throws `null` when there is no memory left for an error.
+        CaughtError::Value(value) if value.is_null() => {
+            let message = "the script ran out of memory, or threw `null`";
+            (message.to_owned(), None)
+        }
+        CaughtError::Value(value) => {
+            let text = value.get::<Coerced<String>>().map(|c| c.0);
+            (text.unwrap_or_else(|_| "unknown error".to_owned()), None)
+        }
+        CaughtError::Error(error) => (error.to_string(), None),
+    };
+    ScriptProblem {
+        file: Some(path.to_owned()),
+        line: stack.and_then(|stack| line_in(&stack, path)),
+        ..ScriptProblem::error(message)
+    }
+}
+
+/// The innermost line of `path` in a stack trace (`… scripts/a.js:3:7 …`).
+fn line_in(stack: &str, path: &str) -> Option<u32> {
+    let (_, rest) = stack.split_once(&format!("{path}:"))?;
+    rest.split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// The clock `QuickJS` asks for in a browser, where it has no system to ask.
+/// Scripts have no `Date`, so it only seeds the engine's hash tables.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[unsafe(no_mangle)]
+extern "C" fn __rquickjs_host_now_us() -> f64 {
+    0.0
+}
+
+#[cfg(test)]
+mod tests;

@@ -28,13 +28,36 @@
   import Pane from "../../../../../components/modular_ui/Pane.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
   import {
+    BOTTOM_BAR_HEIGHT_FRACTION,
     SIDE_PANEL_WIDTH_FRACTION,
     viewportCap,
   } from "../../../../../components/modular_ui/viewport";
   import FileTree from "./FileTree.svelte";
-  import { codePanes } from "./panes";
+  import {
+    codePanes,
+    OUTPUT_MAX_HEIGHT,
+    OUTPUT_MIN_HEIGHT,
+    outputPanel,
+  } from "./panes";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
-  import { PROJECT_MARKER } from "../../../../../vfs/compile";
+  import {
+    isProjectSource,
+    isScriptSource,
+    PROJECT_MARKER,
+  } from "../../../../../vfs/compile";
+  import Icon from "../../../../../components/Icon.svelte";
+  import { builtin, ICON_STROKE_EMPHASIS } from "../../../../../iconHelper";
+  import { setUpScriptEditing } from "../../../../../scripts/monacoScripts";
+  import { runInWorker } from "../../../../../scripts/runScript";
+  import ScriptOutput from "../../../../../scripts/ScriptOutput.svelte";
+  import { ScriptRunner } from "../../../../../scripts/ScriptRunner.svelte";
+  import {
+    ariaKeyShortcuts,
+    handleShortcut,
+    isDialogOpen,
+    isTypingTarget,
+    shortcutHint,
+  } from "../../../../../shortcuts/registry";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import MonacoDiffEditor from "../../../../../components/MonacoDiffEditor.svelte";
   import {
@@ -430,6 +453,82 @@
     }
   });
 
+  // ── Scripts ───────────────────────────────────────────────────────────────
+
+  let language = $derived(
+    selectedPath?.endsWith(".md")
+      ? "markdown"
+      : selectedPath?.endsWith(".js")
+        ? "javascript"
+        : "hcl",
+  );
+  $effect.pre(() => {
+    if (language === "javascript") setUpScriptEditing();
+  });
+
+  /** What a new script starts with. */
+  const NEW_SCRIPT = `// Checks the model with report.error() and report.warning(), or generates
+// files from it with output.file().
+for (const instance of project.instances) {
+  console.log(\`\${instance.path}: \${instance.fullName}\`);
+}
+`;
+
+  const runner = new ScriptRunner();
+  onDestroy(() => runner.close());
+  $effect(() => {
+    void projectId;
+    untrack(() => runner.close());
+  });
+
+  let output = $state(outputPanel.read());
+  $effect(() => {
+    outputPanel.write(output);
+  });
+
+  /** The files a script works with, the open one as it is in the editor. */
+  async function scriptSources(): Promise<
+    { filename: string; content: string }[]
+  > {
+    const files = await fs.readFiles();
+    return files
+      .filter(({ path }) => isProjectSource(path) || isScriptSource(path))
+      .map(({ path, content: saved }) => ({
+        filename: path,
+        content: path === loadedPath ? content : saved,
+      }));
+  }
+
+  function runScript(path: string): void {
+    void runner.start(path, async (signal) =>
+      runInWorker(await scriptSources(), path, signal),
+    );
+  }
+
+  let openScript = $derived(
+    selectedPath !== null && comparePin === null && isScriptSource(selectedPath)
+      ? selectedPath
+      : null,
+  );
+
+  // On the capture phase, ahead of Monaco, which completes with the same key.
+  function handleRunKey(event: KeyboardEvent): void {
+    const path = openScript;
+    if (path === null) return;
+    const context = {
+      typing: isTypingTarget(event.target),
+      dialogOpen: isDialogOpen(),
+      readonly,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    };
+    const handled = handleShortcut(event, "code", context, {
+      "code.run-script": () => {
+        if (!event.repeat) runScript(path);
+      },
+    });
+    if (handled) event.stopPropagation();
+  }
+
   function reportError(error: unknown): void {
     toastState.show(
       error instanceof Error ? error.message : String(error),
@@ -456,14 +555,14 @@
       (await dialogState.prompt({
         title: "New file",
         label: "File name",
-        initial: "untitled.hcl",
+        initial: parentPath === "scripts" ? "untitled.js" : "untitled.hcl",
         confirmLabel: "Create file",
       })) ?? "",
     );
     if (name === null) return;
     const path = joinPath(parentPath, name);
     try {
-      await fs.writeFile(path, "");
+      await fs.writeFile(path, isScriptSource(path) ? NEW_SCRIPT : "");
       await refreshEntries();
       selectedPath = path;
     } catch (error) {
@@ -561,7 +660,7 @@
   }
 </script>
 
-<svelte:window onpagehide={flushFileWrite} />
+<svelte:window onpagehide={flushFileWrite} onkeydowncapture={handleRunKey} />
 
 <!-- Same modular workspace as Modeling and Inventory: a file sidebar (Pane)
      beside the main area, with the editor filling all the height down to the
@@ -625,6 +724,35 @@
           </span>
         {/if}
       {/snippet}
+      {#snippet actions()}
+        {#if openScript !== null}
+          {const path = $derived(openScript)}
+          {#if runner.running}
+            <button class="btn btn-sm" onclick={() => runner.stop()}>
+              <Icon
+                icon={builtin("square")}
+                class="h-3.5 w-3.5"
+                strokeWidth={ICON_STROKE_EMPHASIS}
+              />
+              Stop
+            </button>
+          {:else}
+            <button
+              class="btn btn-sm btn-primary"
+              title="Run the script ({shortcutHint('code.run-script')})"
+              aria-keyshortcuts={ariaKeyShortcuts("code.run-script")}
+              onclick={() => runScript(path)}
+            >
+              <Icon
+                icon={builtin("play")}
+                class="h-3.5 w-3.5"
+                strokeWidth={ICON_STROKE_EMPHASIS}
+              />
+              Run
+            </button>
+          {/if}
+        {/if}
+      {/snippet}
     </PanelHeader>
     {#if comparePin !== null}
       <div
@@ -683,7 +811,7 @@
         <MonacoDiffEditor
           original={comparedContents.get(selectedPath) ?? ""}
           modified={content}
-          language={selectedPath.endsWith(".md") ? "markdown" : "hcl"}
+          {language}
         />
       </div>
     {:else}
@@ -692,7 +820,7 @@
         <MonacoEditor
           bind:value={content}
           bind:editor
-          language={selectedPath?.endsWith(".md") ? "markdown" : "hcl"}
+          {language}
           surface="base-100"
           readOnly={readonly}
           {markers}
@@ -700,6 +828,39 @@
           options={{ lineNumbers: "on" }}
         />
       </div>
+    {/if}
+    {#if runner.run !== null}
+      <Splitter
+        testid="script-output-splitter"
+        orientation="vertical"
+        panelName="output"
+        value={output.height}
+        min={OUTPUT_MIN_HEIGHT}
+        max={OUTPUT_MAX_HEIGHT}
+        responsive={false}
+        onresize={(dy) =>
+          (output = outputPanel.resize(
+            output,
+            Math.min(
+              output.height - dy,
+              viewportCap(BOTTOM_BAR_HEIGHT_FRACTION, "height"),
+            ),
+          ))}
+      />
+      <section
+        class="flex shrink-0 flex-col max-h-[70%]"
+        style:height="{output.height}px"
+        aria-label="Script output"
+      >
+        <ScriptOutput
+          run={runner.run}
+          codeHref={resolve(
+            "/projects/[namespace]/[project]/code",
+            projectParams(projectId),
+          )}
+          onclose={() => runner.close()}
+        />
+      </section>
     {/if}
   </main>
 </div>

@@ -1255,6 +1255,36 @@ pub fn parse_flow(hcl: &str, label: &str) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(&flow).map_err(|e| JsError::new(&e.to_string()))
 }
 
+// ── Scripts ───────────────────────────────────────────────────────────────────
+
+/// Runs a script of a project and returns its [`rhizome_core::ScriptRun`].
+///
+/// `sources` is a JS array of `{ filename, content }`, `path` the script
+/// (`scripts/<name>.js`). Blocks until the script ends, so call it from a
+/// worker, which can also be terminated when it takes too long.
+///
+/// # Errors
+///
+/// Returns a `JsError` when `sources` does not deserialize. What goes wrong in
+/// the script is part of the result.
+#[wasm_bindgen]
+pub fn run_script(sources: JsValue, path: &str) -> Result<JsValue, JsError> {
+    let sources: Vec<rhizome_core::Source> =
+        serde_wasm_bindgen::from_value(sources).map_err(|e| JsError::new(&e.to_string()))?;
+    let run = rhizome_core::run_script(&sources, path);
+    // As in JSON: null where there is nothing, not undefined.
+    run.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The TypeScript declarations of what a script can use, for an editor to
+/// complete and check scripts with.
+#[wasm_bindgen]
+#[must_use]
+pub fn script_api_types() -> String {
+    rhizome_core::SCRIPT_API_TYPES.to_owned()
+}
+
 // ── Example projects ──────────────────────────────────────────────────────────
 
 /// A source file in an embedded example project.
