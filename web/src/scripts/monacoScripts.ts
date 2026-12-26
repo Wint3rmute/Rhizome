@@ -1,7 +1,8 @@
 // Has Monaco complete and check project scripts: JavaScript with the script
 // API (`crates/rhizome-core/src/script/api.d.ts`) and without the browser's.
-import { typescript } from "monaco-editor";
+import { typescript, Uri } from "monaco-editor";
 import { script_api_types } from "rhizome";
+import type { Source } from "../vfs/compile";
 
 let ready = false;
 
@@ -22,5 +23,17 @@ export function setUpScriptEditing(): void {
   });
   // No hints on every parameter without a type: scripts are plain JavaScript.
   javascriptDefaults.setDiagnosticsOptions({ noSuggestionDiagnostics: true });
-  javascriptDefaults.addExtraLib(script_api_types(), "rhizome-script-api.d.ts");
+  setScriptModules([]);
+}
+
+/** Tells the editor what the project's scripts can import. */
+export function setScriptModules(files: Source[]): void {
+  typescript.javascriptDefaults.setExtraLibs([
+    { filePath: "rhizome-script-api.d.ts", content: script_api_types() },
+    ...files.map(({ filename, content }) => ({
+      // As TypeScript spells it when it follows an import from an open file.
+      filePath: Uri.file(filename).toString(true),
+      content,
+    })),
+  ]);
 }

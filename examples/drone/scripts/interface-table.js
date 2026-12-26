@@ -1,6 +1,8 @@
 // Generates a table of every connection between two parts, for a spreadsheet
 // (interfaces.csv) and for a document (interfaces.md).
 
+import { csv, markdown } from "./lib/table.js";
+
 const rows = project.connections
   .filter((connection) => !connection.delegation)
   .map(({ path, from, to, protocol }) => ({
@@ -14,21 +16,10 @@ const rows = project.connections
 const columns = ["connection", "from", "to", "protocol"];
 const table = [columns, ...rows.map((row) => columns.map((key) => row[key]))];
 
-const csvCell = (text) =>
-  /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-output.file(
-  "interfaces.csv",
-  table.map((cells) => cells.map(csvCell).join(",") + "\n").join(""),
-);
-
-const markdownRow = (cells) => `| ${cells.join(" | ")} |\n`;
-const [header, ...body] = table.map(markdownRow);
+output.file("interfaces.csv", csv(table));
 output.file(
   "interfaces.md",
-  `# Interfaces of ${project.fullName ?? project.name}\n\n` +
-    header +
-    markdownRow(columns.map(() => "---")) +
-    body.join(""),
+  `# Interfaces of ${project.fullName ?? project.name}\n\n` + markdown(table),
 );
 
 console.log(`${rows.length} interfaces`);

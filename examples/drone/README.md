@@ -34,3 +34,4 @@ station.
 | `views.hcl`   | Four view definitions with different filters                            |
 | `views/main.hcl` | The main diagram's canvas layout, including free-standing annotation notes |
 | `scripts/*.js` | A check and a generator, run from the Code page |
+| `scripts/lib/table.js` | Code that scripts import |

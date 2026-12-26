@@ -52,6 +52,7 @@ function compile(files: Map<string, string>): ts.Program {
   return ts.createProgram([...all.keys()], options, {
     ...host,
     fileExists: (name) => all.has(name) || host.fileExists(name),
+    directoryExists: () => true,
     getSourceFile(name, version) {
       const text = all.get(name);
       return text === undefined

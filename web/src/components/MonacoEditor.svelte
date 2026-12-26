@@ -7,6 +7,8 @@
   interface Props {
     value: string;
     language?: string;
+    /** Path of the file in the project, for a language that has imports. */
+    path?: string | undefined;
     /** Makes the editor non-editable (reactive, unlike `options`). */
     readOnly?: boolean;
     /** Monaco options merged over the defaults below. Create-time only. */
@@ -32,6 +34,7 @@
   let {
     value = $bindable(),
     language = "plaintext",
+    path = undefined,
     readOnly = false,
     options = {},
     editor = $bindable(undefined),
@@ -48,7 +51,16 @@
     const { themeName, background } = surfaceTheme(untrack(() => surface));
     monaco.editor.defineTheme(themeName, themeData(background));
 
+    const model =
+      path === undefined
+        ? undefined
+        : monaco.editor.createModel(
+            untrack(() => value),
+            language,
+            monaco.Uri.file(path),
+          );
     const created = monaco.editor.create(editor_div, {
+      ...(model && { model }),
       value: untrack(() => value),
       language,
       lineNumbers: "off",
@@ -69,8 +81,8 @@
       // on every render. Tracking it would tear the editor down and rebuild it
       // on every keystroke (the parent re-renders on each one, since `value` is
       // two-way bound), throwing away the cursor, the scroll position and the
-      // undo stack. So options are create-time only, and `language` remains the
-      // one prop that rebuilds the editor.
+      // undo stack. So options are create-time only, and only `language` and
+      // `path` rebuild the editor.
       ...untrack(() => options),
     });
     editor = created;
@@ -126,6 +138,7 @@
       mouse_listener.dispose();
       hover_provider.dispose();
       created.dispose();
+      model?.dispose();
       editor = undefined;
     };
   });

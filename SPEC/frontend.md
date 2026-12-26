@@ -484,7 +484,8 @@ location opens another file.
   it is still running. In other files the key adds a line, as Monaco has it.
 - The editor completes and checks scripts with Monaco's TypeScript worker, which
   loads with the first script someone opens. The script API's types come from
-  the WASM package (`script_api_types`).
+  the WASM package (`script_api_types`). The project's other files under
+  `scripts/` are handed over too (`setScriptModules`), so it follows imports.
 - A new file in `scripts/` starts as a small script that prints the model's
   parts.
 

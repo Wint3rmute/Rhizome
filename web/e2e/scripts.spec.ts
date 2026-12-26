@@ -97,6 +97,42 @@ test("a new script runs as it is in the editor", async ({ page }) => {
   await expect(output.getByLabel("Log")).toHaveText("drone-system");
 });
 
+test("scripts share code, which the editor knows", async ({ page }) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script import",
+  );
+  await page.goto(`/projects/${id}/code?file=scripts/lib/table.js`);
+  const runButton = page.getByRole("button", { name: "Run", exact: true });
+  const text = page.locator(".monaco-editor .view-lines").first();
+  await expect(text).toContainText("export function csv");
+  await expect(runButton).toBeHidden();
+
+  // An edit of the shared file is there for the script right away.
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("export const answer = 42;\n");
+  await page
+    .getByTestId("code-pane-left")
+    .getByRole("button", { name: /^check-power/ })
+    .click();
+  await expect(text).toContainText("Every electronic part");
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(
+    'import * as table from "./lib/table.js";\nconsole.log(table.answer);\ntable.',
+  );
+  await page.keyboard.press("Control+Space");
+  await expect(
+    page.locator(".suggest-widget").getByRole("option", { name: /^markdown/ }),
+  ).toBeVisible();
+  await page.keyboard.insertText("csv([]);\n");
+  await runButton.click();
+  await expect(outputPanel(page).getByLabel("Log")).toHaveText("42");
+  await expect(page.locator(".squiggly-error")).toHaveCount(0);
+});
+
 test("Ctrl+Enter and Cmd+Enter in the editor run the open script", async ({
   page,
 }) => {

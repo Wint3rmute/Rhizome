@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryProjectStore } from "./vfsStore";
 import { openProjectFs, type ProjectFs } from "./fs";
-import { isFlowSource, isProjectSource, readProjectSources } from "./compile";
+import {
+  isFlowSource,
+  isProjectSource,
+  isScriptModule,
+  isScriptSource,
+  readProjectSources,
+} from "./compile";
 import { populateProjectFiles } from "../ProjectState.svelte";
 
 let store: InMemoryProjectStore;
@@ -205,5 +211,25 @@ describe("isFlowSource", () => {
     expect(isFlowSource("sub/flows/f.hcl")).toBe(false);
     expect(isFlowSource("flows.hcl")).toBe(false);
     expect(isFlowSource("flows/../escape.hcl")).toBe(false);
+  });
+});
+
+// Mirrors the paths in rhizome-core's `only_scripts_are_run`.
+describe("isScriptSource and isScriptModule", () => {
+  it("run what is directly in scripts/ and import the rest from there", () => {
+    expect(isScriptSource("scripts/a.js")).toBe(true);
+    expect(isScriptModule("scripts/a.js")).toBe(true);
+    expect(isScriptSource("scripts/a/b.js")).toBe(false);
+    expect(isScriptModule("scripts/a/b.js")).toBe(true);
+    for (const path of [
+      "a.js",
+      "scripts/.a.js",
+      "scripts/.a/b.js",
+      "scripts/a.ts",
+      "x/scripts/a.js",
+    ]) {
+      expect(isScriptSource(path), path).toBe(false);
+      expect(isScriptModule(path), path).toBe(false);
+    }
   });
 });
