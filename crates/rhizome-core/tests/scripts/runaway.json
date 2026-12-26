@@ -37,22 +37,27 @@
   {
     "name": "an array that grows without an end",
     "code": "const all = [];\nfor (;;) all.push('x'.repeat(1e6) + all.length);",
-    "message": "InternalError: out of memory"
+    "message": "the script was stopped because it used more than 64 MB of memory"
   },
   {
     "name": "a map that grows without an end",
     "code": "const all = new Map();\nfor (;;) all.set(all.size, new Array(1e4).fill(0));",
-    "message": "InternalError: out of memory"
+    "message": "the script was stopped because it used more than 64 MB of memory"
   },
   {
     "name": "one array larger than the memory",
     "code": "new Uint8Array(1e9);",
-    "message": "InternalError: out of memory"
+    "message": "the script was stopped because it used more than 64 MB of memory"
   },
   {
     "name": "promises that create promises",
     "code": "const again = () => Promise.resolve().then(again);\nagain();",
-    "message": "the script ran out of memory, or threw `null`"
+    "message": "the script was stopped because it used more than 64 MB of memory"
+  },
+  {
+    "name": "a script that tries to go on without memory",
+    "code": "try {\n  new Uint8Array(1e9);\n} catch {}",
+    "message": "the script was stopped because it used more than 64 MB of memory"
   },
   {
     "name": "a loop without an end",
@@ -82,6 +87,11 @@
   {
     "name": "a log without an end",
     "code": "for (;;) console.log('x'.repeat(1e6));",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
+    "name": "a script that goes on after its log is full",
+    "code": "for (let i = 0; i < 10; i += 1) {\n  try {\n    console.log('x'.repeat(1e6));\n  } catch {}\n}",
     "message": "the script's output is larger than 4 MB"
   },
   {

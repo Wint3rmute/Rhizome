@@ -244,7 +244,7 @@ test("a script that runs out of stack or memory has failed", async ({
     ],
     [
       'const all = [];\nfor (;;) all.push("x".repeat(1e6) + all.length);\n',
-      "out of memory",
+      "more than 64 MB of memory",
     ],
   ] as const) {
     await page.locator(".monaco-editor .view-lines").first().click();

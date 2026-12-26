@@ -168,12 +168,13 @@ script gives the same result on both, and on every run:
 | ------------ | ------------------------------- |
 | Steps        | 50 million loop turns and calls |
 | Time         | 30 seconds                      |
-| Memory       | 64 MB                           |
+| Memory       | 64 MB, not counting the model   |
 | Nested calls | About 230                       |
 | Output       | 4 MB of messages, log and files |
 
 A script that reaches a limit fails with an error, and keeps what it reported
-until then.
+until then. It can catch the exception for too many nested calls and go on. After
+any other limit it has failed, whatever it does.
 
 - Steps are counted the same way everywhere. Time only matters to a script whose
   steps are slow, such as copying long strings. The native engine looks at the

@@ -387,7 +387,7 @@ fn a_script_with_slow_steps_is_stopped_in_time() {
         "scripts/a.js",
         "console.log('started'); for (;;) 'x'.repeat(1e5).toUpperCase();",
     );
-    let project = Project::new(&[source("main.hcl", MODEL)]);
+    let project = Project::new(&[source("main.hcl", MODEL), script.clone()]);
     let limits = Limits {
         time: Duration::ZERO,
         ..LIMITS
@@ -399,7 +399,36 @@ fn a_script_with_slow_steps_is_stopped_in_time() {
         "the script was stopped because it took longer than 0 seconds"
     );
     assert_eq!(run.problems[0].file.as_deref(), Some("scripts/a.js"));
+    assert_eq!(run.problems[0].line, Some(1));
     assert_eq!(run.log[0].text, "started");
+}
+
+#[test]
+fn a_script_has_its_memory_to_itself() {
+    // Less than the model and the engine's own objects take.
+    let limits = Limits {
+        memory: 50_000,
+        ..LIMITS
+    };
+    let run = |code| {
+        let script = source("scripts/a.js", code);
+        let project = Project::new(&[source("main.hcl", MODEL), script.clone()]);
+        project.model().unwrap().run(&script, limits)
+    };
+    let small = run("console.log(project.instances.length)");
+    assert_eq!(small.problems, []);
+    assert_eq!(small.log[0].text, "3");
+
+    let large = run("\nconst all = new Array(1e4).fill(0);");
+    let [problem] = large.problems.as_slice() else {
+        panic!("one problem: {:?}", large.problems);
+    };
+    assert_eq!(
+        problem.message,
+        "the script was stopped because it used more than 0 MB of memory"
+    );
+    assert_eq!(problem.file.as_deref(), Some("scripts/a.js"));
+    assert_eq!(problem.line, Some(2));
 }
 
 #[test]
