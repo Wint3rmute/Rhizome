@@ -21,9 +21,9 @@ change the score.
 
 ## Running a script
 
-Open a script on the Code page and press **Run**. The output shows below the
-editor: the problems the script reported, the files it generated and what it
-printed. A problem that names a part of the model links to its line.
+Open a script on the Code page and press **Run** or Ctrl/⌘+Enter. The output
+shows below the editor: the problems the script reported, the files it generated
+and what it printed. A problem that names a part of the model links to its line.
 
 Scripts run in the browser, in a Web Worker, on the project as it is in the
 editor, saved or not. The web server has no route that runs them: everyone who

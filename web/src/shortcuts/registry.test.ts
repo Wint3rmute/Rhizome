@@ -150,6 +150,14 @@ describe("matchShortcut", () => {
     );
   });
 
+  it("runs a script with Ctrl or Cmd Enter, from the editor too", () => {
+    const typing = { typing: true };
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      expect(idFor(key("Enter", mod), "code", typing)).toBe("code.run-script");
+    }
+    expect(idFor(key("Enter"), "code", typing)).toBe(null);
+  });
+
   it("opens the help page with ?, which is typed with Shift", () => {
     expect(idFor(key("?", { shiftKey: true }), "global")).toBe("help.open");
     expect(
