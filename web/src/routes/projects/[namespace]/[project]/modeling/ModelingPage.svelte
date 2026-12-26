@@ -2827,11 +2827,18 @@
   function onCanvasDblClick(event: MouseEvent) {
     const target = event.target as HTMLElement | SVGElement;
     if (target === root_svg || target.tagName === "rect") {
-      const coords = svgPoint(root_svg, event.clientX, event.clientY);
-      openCreateComponentModal(
-        nodeTopLeftAt(coords, DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT),
-      );
+      createComponentOnCanvas(svgPoint(root_svg, event.clientX, event.clientY));
     }
+  }
+
+  // Empty canvas, by double-click or from its context menu: the parent is the
+  // system whatever is selected, because the double-click has cleared the
+  // selection by now and the menu has not.
+  function createComponentOnCanvas(world: { x: number; y: number }) {
+    openCreateComponentModal(
+      nodeTopLeftAt(world, DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT),
+      effectiveSystem || "main",
+    );
   }
 
   // Flat read-model of the compiled output: one `ComponentData` per canonical
@@ -3378,14 +3385,7 @@
               {
                 label: "New component",
                 doubleClick: true,
-                action: () =>
-                  openCreateComponentModal(
-                    nodeTopLeftAt(
-                      world,
-                      DEFAULT_NODE_WIDTH,
-                      DEFAULT_NODE_HEIGHT,
-                    ),
-                  ),
+                action: () => createComponentOnCanvas(world),
               },
               {
                 label: "New annotation",
