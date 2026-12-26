@@ -239,7 +239,7 @@ test("a script that runs out of stack or memory has failed", async ({
   const output = outputPanel(page);
   for (const [code, problem] of [
     [
-      "let a = () => {\n  console.log(123);\n  a();\n};\na();\n",
+      "let a = () => { console.log(123); a(); };\na();\n",
       "Maximum call stack size exceeded",
     ],
     [
