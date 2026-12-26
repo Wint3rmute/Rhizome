@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: resize or hide the connection breakdown's details
 - **web**: draw connections as solid lines in every diagram
 - **web**: find connections with Ctrl-K on the Connections page
 - **media**: showcase diagram comments in the social preview
