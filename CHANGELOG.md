@@ -1,3 +1,12 @@
+## Unreleased
+
+### Feat
+
+- turn a project's own checks in scripts/validators into compiler warnings
+- **web**: share code between scripts with import
+- **web**: run the open script with Ctrl/Cmd+Enter
+- **web**: run your own JavaScript checks and generators on a project
+
 ## 0.25.0 (2026-12-27)
 
 ### Feat
