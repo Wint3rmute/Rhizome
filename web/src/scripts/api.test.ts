@@ -7,12 +7,16 @@ import init, {
 } from "rhizome";
 import type { ScriptRun } from "rhizome";
 import ts from "typescript";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 // `api.d.ts` says what scripts can use. The compiler checks the example
 // scripts against it, and its interfaces against the objects scripts get.
 
 const API = "/api.d.ts";
+
+// Each test runs the whole TypeScript compiler. Beside the browser tests on a
+// CI machine that can take longer than Vitest's default of 5 seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 beforeAll(async () => {
   const wasm = path.resolve(
