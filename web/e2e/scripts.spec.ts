@@ -97,6 +97,33 @@ test("a new script runs as it is in the editor", async ({ page }) => {
   await expect(output.getByLabel("Log")).toHaveText("drone-system");
 });
 
+test("Ctrl+Space in the editor runs the open script", async ({ page }) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script shortcut",
+  );
+  await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
+  const text = page.locator(".monaco-editor .view-lines").first();
+  const suggestions = page.locator(".suggest-widget.visible");
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("console.log(6 * 7);\n");
+  await page.keyboard.press("Control+Space");
+  await expect(outputPanel(page).getByLabel("Log")).toHaveText("42");
+  await expect(suggestions).toBeHidden();
+  await expect(text).toHaveText("console.log(6 * 7);");
+
+  // The editor still completes on request, and with the same key in a model.
+  await page.keyboard.press("ControlOrMeta+i");
+  await expect(suggestions).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto(`/projects/${id}/code?file=main.hcl`);
+  await text.click();
+  await page.keyboard.press("Control+Space");
+  await expect(outputPanel(page)).toBeHidden();
+});
+
 test("a script that takes too long can be stopped", async ({ page }) => {
   const id = await createFromExample(
     page,

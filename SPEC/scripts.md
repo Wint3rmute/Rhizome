@@ -21,7 +21,8 @@ change the score.
 
 ## Running a script
 
-Open a script on the Code page and press **Run**. The output shows below the
+Open a script on the Code page and press **Run** or Ctrl+Space (Control-Space on
+a Mac too, where Command-Space opens Spotlight). The output shows below the
 editor: the problems the script reported, the files it generated and what it
 printed. A problem that names a part of the model links to its line.
 

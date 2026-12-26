@@ -51,6 +51,13 @@
   import { runInWorker } from "../../../../../scripts/runScript";
   import ScriptOutput from "../../../../../scripts/ScriptOutput.svelte";
   import { ScriptRunner } from "../../../../../scripts/ScriptRunner.svelte";
+  import {
+    ariaKeyShortcuts,
+    handleShortcut,
+    isDialogOpen,
+    isTypingTarget,
+    shortcutHint,
+  } from "../../../../../shortcuts/registry";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import MonacoDiffEditor from "../../../../../components/MonacoDiffEditor.svelte";
   import {
@@ -498,6 +505,30 @@ for (const instance of project.instances) {
     );
   }
 
+  let openScript = $derived(
+    selectedPath !== null && comparePin === null && isScriptSource(selectedPath)
+      ? selectedPath
+      : null,
+  );
+
+  // On the capture phase, ahead of Monaco, which completes with the same key.
+  function handleRunKey(event: KeyboardEvent): void {
+    const path = openScript;
+    if (path === null) return;
+    const context = {
+      typing: isTypingTarget(event.target),
+      dialogOpen: isDialogOpen(),
+      readonly,
+      selection: { nodes: 0, notes: 0, primaryNode: false },
+    };
+    const handled = handleShortcut(event, "code", context, {
+      "code.run-script": () => {
+        if (!event.repeat) runScript(path);
+      },
+    });
+    if (handled) event.stopPropagation();
+  }
+
   function reportError(error: unknown): void {
     toastState.show(
       error instanceof Error ? error.message : String(error),
@@ -629,7 +660,7 @@ for (const instance of project.instances) {
   }
 </script>
 
-<svelte:window onpagehide={flushFileWrite} />
+<svelte:window onpagehide={flushFileWrite} onkeydowncapture={handleRunKey} />
 
 <!-- Same modular workspace as Modeling and Inventory: a file sidebar (Pane)
      beside the main area, with the editor filling all the height down to the
@@ -694,8 +725,8 @@ for (const instance of project.instances) {
         {/if}
       {/snippet}
       {#snippet actions()}
-        {#if selectedPath !== null && comparePin === null && isScriptSource(selectedPath)}
-          {const path = $derived(selectedPath)}
+        {#if openScript !== null}
+          {const path = $derived(openScript)}
           {#if runner.running}
             <button class="btn btn-sm" onclick={() => runner.stop()}>
               <Icon
@@ -708,6 +739,8 @@ for (const instance of project.instances) {
           {:else}
             <button
               class="btn btn-sm btn-primary"
+              title="Run the script ({shortcutHint('code.run-script')})"
+              aria-keyshortcuts={ariaKeyShortcuts("code.run-script")}
               onclick={() => runScript(path)}
             >
               <Icon

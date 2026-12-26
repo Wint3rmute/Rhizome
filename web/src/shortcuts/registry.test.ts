@@ -150,6 +150,15 @@ describe("matchShortcut", () => {
     );
   });
 
+  it("runs a script with Ctrl Space, but not with Cmd, which is Spotlight", () => {
+    const typing = { typing: true };
+    expect(idFor(key(" ", { ctrlKey: true }), "code", typing)).toBe(
+      "code.run-script",
+    );
+    expect(idFor(key(" ", { metaKey: true }), "code", typing)).toBe(null);
+    expect(idFor(key(" "), "code", typing)).toBe(null);
+  });
+
   it("opens the help page with ?, which is typed with Shift", () => {
     expect(idFor(key("?", { shiftKey: true }), "global")).toBe("help.open");
     expect(
@@ -260,6 +269,9 @@ describe("formatChord", () => {
     const redo = { key: "z", mod: true, shift: true };
     expect(formatChord(redo, true)).toBe("⌘⇧Z");
     expect(formatChord(redo, false)).toBe("Ctrl+Shift+Z");
+    const run = { key: " ", ctrl: true };
+    expect(formatChord(run, true)).toBe("⌃Space");
+    expect(formatChord(run, false)).toBe("Ctrl+Space");
   });
 
   it("names special keys", () => {
@@ -279,6 +291,7 @@ describe("formatChord", () => {
 describe("ariaKeyShortcuts", () => {
   it("lists both modifiers for a Ctrl/Cmd chord", () => {
     expect(ariaKeyShortcuts("palette.open")).toBe("Control+k Meta+k");
+    expect(ariaKeyShortcuts("code.run-script")).toBe("Control+Space");
   });
 
   it("names keys the way aria-keyshortcuts does", () => {

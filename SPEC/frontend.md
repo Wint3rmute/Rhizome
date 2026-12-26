@@ -480,6 +480,9 @@ location opens another file.
 
 - `scripts/scriptWorker.ts` runs one script in a Web Worker with its own
   instance of the WASM package. **Stop** ends the worker.
+- Ctrl+Space runs the open script, from the editor too, and starts it over if it
+  is still running. The editor's own use of that key, completion, is on Ctrl/⌘+I
+  there. Other files keep it.
 - The editor completes and checks scripts with Monaco's TypeScript worker, which
   loads with the first script someone opens. The script API's types come from
   the WASM package (`script_api_types`).
