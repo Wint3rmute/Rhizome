@@ -1,0 +1,123 @@
+# Project Scripts
+
+> **Status:** prototype. The API can still change.
+
+A project can hold JavaScript files that check its model against rules of its
+own, or generate something from it, such as a parts list. They live in
+`scripts/`:
+
+```
+project/
+├── main.hcl
+└── scripts/
+    ├── check-power.js
+    └── interface-table.js
+```
+
+A script is a `.js` file directly under `scripts/`
+(`rhizome_core::is_script_source`). Subfolders and dotfiles do not count. The
+compiler does not read scripts, so they never cause diagnostics and do not
+change the score.
+
+## Running a script
+
+Open a script on the Code page and press **Run**. The output shows below the
+editor: the problems the script reported, the files it generated and what it
+printed. A problem that names a part of the model links to its line.
+
+Scripts run in the browser, in a Web Worker, on the project as it is in the
+editor, saved or not. The web server has no route that runs them: everyone who
+can open a project could use its CPU, and the engine is C code that would run in
+the server's own process.
+
+A script sees a model that compiles. While the model has errors, a run fails
+with the first of them.
+
+## Checking the model
+
+`report.error(message, element?)` reports a problem and makes the script fail.
+`report.warning(message, element?)` reports one that does not. Neither ends the
+script, so one run finds everything. `element` is any part of `project`; the
+problem then points at the line that declares it.
+
+```js
+for (const port of project.instances.flatMap((instance) => instance.ports)) {
+  if (port.required && port.protocol === null) {
+    report.error(`${port} needs a protocol`, port);
+  }
+}
+```
+
+An exception that the script does not catch also makes it fail, at the
+script's own line. `throw new Error("…")` is enough for a check that stops at
+the first problem.
+
+## Generating files
+
+`output.file(name, content)` adds a file to the output, where it can be read,
+copied and downloaded. Text is written as it is, any other value as JSON. The
+file is not saved to the project.
+
+```js
+output.file(
+  "parts.csv",
+  project.instances.map((part) => `${part.path},${part.fullName}\n`).join(""),
+);
+```
+
+`console.log`, `info`, `debug`, `warn` and `error` print to the log.
+
+## The model
+
+`project` holds the compiled model. It is read-only.
+
+| Property | What it holds |
+| -------- | ------------- |
+| `name`, `fullName`, `description`, `version`, `authors` | The `project` block |
+| `systems` | The systems |
+| `components` | The `component` blocks: the definitions |
+| `instances` | Every component placed in a system, at any depth |
+| `connections` | Every connection inside a system, at any depth |
+| `protocols` | The protocols, each with its `messages` and their `fields` |
+
+The parts refer to each other as objects: `connection.from.port.owner` is the
+component at one end, `instance.definition` the block it was made from. Every
+part has a `label`, a `path` (`mission/drone/battery`), a `fullName`, `tags`,
+and the `file` and `line` that declare it. In text and in JSON a part stands
+for its path.
+
+[`api.d.ts`](../crates/rhizome-core/src/script/api.d.ts) lists every property.
+The Code page completes and checks scripts with it.
+
+## The language
+
+Scripts are JavaScript modules, run by
+[QuickJS-NG](https://quickjs-ng.github.io/quickjs/) through
+[rquickjs](https://github.com/DelSkayn/rquickjs). `await` works at the top
+level. There is nothing to `import`, and no access to files, the network,
+timers or the page.
+
+The engine is compiled into `rhizome-core`, natively and as WebAssembly. A
+script gives the same result on both, and on every run:
+
+- `Date` and `Math.random()` throw an exception.
+- `Math` and `**` use the same code on every platform (`script/math.rs`) in
+  place of the platform's C library, since those disagree in the last digit:
+  glibc's `sinh` and the one in WebAssembly do for one number in five.
+- `crates/rhizome-core/tests/scripts/runs.json` records the output of every
+  example script and of one that exercises the language. The Rust tests compare
+  the native engine with it, the web tests the one in the WASM package.
+
+## Limits
+
+| Limit | Value |
+| ----- | ----- |
+| Steps | 200 million loop turns and calls |
+| Memory | 64 MB |
+| Nested calls | About 1,000 |
+| Output | 4 MB of messages, log and files |
+
+A script that reaches a limit fails, and keeps what it reported until then.
+Steps are counted the same way everywhere. A script whose steps are slow, such
+as copying long strings, can take long to reach the limit: **Stop** ends it
+early. How many calls fit on the stack differs a little between platforms.

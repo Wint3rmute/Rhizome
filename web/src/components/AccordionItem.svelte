@@ -14,6 +14,7 @@
     size = "md",
     accordion,
     testid,
+    open = false,
     summary,
     details,
     ...rest
@@ -30,6 +31,8 @@
     size?: "sm" | "md";
     accordion: string;
     testid: string;
+    /** Whether it starts open. */
+    open?: boolean;
     summary: Snippet;
     details?: Snippet | undefined;
   } & HTMLLiAttributes = $props();
@@ -61,6 +64,7 @@
     <details
       class="collapse collapse-arrow open:overflow-visible outline-none!"
       name={accordion}
+      {open}
     >
       <summary
         class="collapse-title flex min-h-0 items-start font-normal after:text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent) {look.head} {look.arrow}"

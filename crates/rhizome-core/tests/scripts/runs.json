@@ -1,0 +1,268 @@
+{
+  "drone/scripts/check-power.js": {
+    "passed": true,
+    "problems": [
+      {
+        "level": "warning",
+        "message": "goggles has no power input",
+        "element": "goggles",
+        "file": "main.hcl",
+        "line": 299
+      },
+      {
+        "level": "warning",
+        "message": "transmitter has no power input",
+        "element": "transmitter",
+        "file": "main.hcl",
+        "line": 411
+      },
+      {
+        "level": "warning",
+        "message": "camera has no power input",
+        "element": "camera",
+        "file": "main.hcl",
+        "line": 134
+      },
+      {
+        "level": "warning",
+        "message": "barometer has no power input",
+        "element": "barometer",
+        "file": "main.hcl",
+        "line": 104
+      },
+      {
+        "level": "warning",
+        "message": "imu has no power input",
+        "element": "imu",
+        "file": "main.hcl",
+        "line": 359
+      },
+      {
+        "level": "warning",
+        "message": "mcu has no power input",
+        "element": "mcu",
+        "file": "main.hcl",
+        "line": 374
+      },
+      {
+        "level": "warning",
+        "message": "gps-rcvr has no power input",
+        "element": "gps-rcvr",
+        "file": "main.hcl",
+        "line": 314
+      },
+      {
+        "level": "warning",
+        "message": "radio-rx has no power input",
+        "element": "radio-rx",
+        "file": "main.hcl",
+        "line": 396
+      },
+      {
+        "level": "warning",
+        "message": "vtx has no power input",
+        "element": "vtx",
+        "file": "main.hcl",
+        "line": 426
+      }
+    ],
+    "log": [
+      {
+        "level": "log",
+        "text": "Checked 28 parts"
+      }
+    ],
+    "files": []
+  },
+  "drone/scripts/interface-table.js": {
+    "passed": true,
+    "problems": [],
+    "log": [
+      {
+        "level": "log",
+        "text": "19 interfaces"
+      }
+    ],
+    "files": [
+      {
+        "name": "interfaces.csv",
+        "content": "connection,from,to,protocol\nground-control/rf-control,ground-control/transmitter/control-out,ground-control/ground-station-pc/control-in,CRSF serial protocol for RC input\nground-control/video-downlink,ground-control/ground-station-pc/video-out,ground-control/goggles/video-in,Analog composite video\nmission/drone-control,mission/ground-station/transmitter/control-out,mission/drone/radio-rx/crsf,CRSF serial protocol for RC input\nmission/drone/flight-controller/i2c-baro,mission/drone/flight-controller/mcu/i2c,mission/drone/flight-controller/barometer/i2c,I2C serial sensor bus\nmission/drone/flight-controller/spi-imu,mission/drone/flight-controller/mcu/spi,mission/drone/flight-controller/imu/spi,Serial peripheral interface\nmission/drone/gps-serial,mission/drone/flight-controller/gps-serial,mission/drone/gps-rcvr/serial,UART serial bus\nmission/drone/motor-control,mission/drone/flight-controller/motor-out,mission/drone/esc/motor-in,DShot600 digital motor control\nmission/drone/power-bec,mission/drone/esc/bec-out,mission/drone/flight-controller/power-in,DC power delivery rail\nmission/drone/power-main,mission/drone/battery/power-out,mission/drone/esc/power-in,DC power delivery rail\nmission/drone/rc-link,mission/drone/radio-rx/crsf,mission/drone/flight-controller/rc-in,CRSF serial protocol for RC input\nmission/drone/video-feed,mission/drone/camera/video-out,mission/drone/vtx/video-in,Analog composite video\nquadcopter/drone/flight-controller/i2c-baro,quadcopter/drone/flight-controller/mcu/i2c,quadcopter/drone/flight-controller/barometer/i2c,I2C serial sensor bus\nquadcopter/drone/flight-controller/spi-imu,quadcopter/drone/flight-controller/mcu/spi,quadcopter/drone/flight-controller/imu/spi,Serial peripheral interface\nquadcopter/drone/gps-serial,quadcopter/drone/flight-controller/gps-serial,quadcopter/drone/gps-rcvr/serial,UART serial bus\nquadcopter/drone/motor-control,quadcopter/drone/flight-controller/motor-out,quadcopter/drone/esc/motor-in,DShot600 digital motor control\nquadcopter/drone/power-bec,quadcopter/drone/esc/bec-out,quadcopter/drone/flight-controller/power-in,DC power delivery rail\nquadcopter/drone/power-main,quadcopter/drone/battery/power-out,quadcopter/drone/esc/power-in,DC power delivery rail\nquadcopter/drone/rc-link,quadcopter/drone/radio-rx/crsf,quadcopter/drone/flight-controller/rc-in,CRSF serial protocol for RC input\nquadcopter/drone/video-feed,quadcopter/drone/camera/video-out,quadcopter/drone/vtx/video-in,Analog composite video\n"
+      },
+      {
+        "name": "interfaces.md",
+        "content": "# Interfaces of Quadcopter Drone\n\n| connection | from | to | protocol |\n| --- | --- | --- | --- |\n| ground-control/rf-control | ground-control/transmitter/control-out | ground-control/ground-station-pc/control-in | CRSF serial protocol for RC input |\n| ground-control/video-downlink | ground-control/ground-station-pc/video-out | ground-control/goggles/video-in | Analog composite video |\n| mission/drone-control | mission/ground-station/transmitter/control-out | mission/drone/radio-rx/crsf | CRSF serial protocol for RC input |\n| mission/drone/flight-controller/i2c-baro | mission/drone/flight-controller/mcu/i2c | mission/drone/flight-controller/barometer/i2c | I2C serial sensor bus |\n| mission/drone/flight-controller/spi-imu | mission/drone/flight-controller/mcu/spi | mission/drone/flight-controller/imu/spi | Serial peripheral interface |\n| mission/drone/gps-serial | mission/drone/flight-controller/gps-serial | mission/drone/gps-rcvr/serial | UART serial bus |\n| mission/drone/motor-control | mission/drone/flight-controller/motor-out | mission/drone/esc/motor-in | DShot600 digital motor control |\n| mission/drone/power-bec | mission/drone/esc/bec-out | mission/drone/flight-controller/power-in | DC power delivery rail |\n| mission/drone/power-main | mission/drone/battery/power-out | mission/drone/esc/power-in | DC power delivery rail |\n| mission/drone/rc-link | mission/drone/radio-rx/crsf | mission/drone/flight-controller/rc-in | CRSF serial protocol for RC input |\n| mission/drone/video-feed | mission/drone/camera/video-out | mission/drone/vtx/video-in | Analog composite video |\n| quadcopter/drone/flight-controller/i2c-baro | quadcopter/drone/flight-controller/mcu/i2c | quadcopter/drone/flight-controller/barometer/i2c | I2C serial sensor bus |\n| quadcopter/drone/flight-controller/spi-imu | quadcopter/drone/flight-controller/mcu/spi | quadcopter/drone/flight-controller/imu/spi | Serial peripheral interface |\n| quadcopter/drone/gps-serial | quadcopter/drone/flight-controller/gps-serial | quadcopter/drone/gps-rcvr/serial | UART serial bus |\n| quadcopter/drone/motor-control | quadcopter/drone/flight-controller/motor-out | quadcopter/drone/esc/motor-in | DShot600 digital motor control |\n| quadcopter/drone/power-bec | quadcopter/drone/esc/bec-out | quadcopter/drone/flight-controller/power-in | DC power delivery rail |\n| quadcopter/drone/power-main | quadcopter/drone/battery/power-out | quadcopter/drone/esc/power-in | DC power delivery rail |\n| quadcopter/drone/rc-link | quadcopter/drone/radio-rx/crsf | quadcopter/drone/flight-controller/rc-in | CRSF serial protocol for RC input |\n| quadcopter/drone/video-feed | quadcopter/drone/camera/video-out | quadcopter/drone/vtx/video-in | Analog composite video |\n"
+      }
+    ]
+  },
+  "drone/scripts/language.js": {
+    "passed": false,
+    "problems": [
+      {
+        "level": "error",
+        "message": "RangeError: the end",
+        "element": null,
+        "file": "scripts/language.js",
+        "line": 52
+      }
+    ],
+    "log": [
+      {
+        "level": "log",
+        "text": "sin 49662e8f 0.29552020666133955"
+      },
+      {
+        "level": "log",
+        "text": "cos 6f69cf7d 0.955336489125606"
+      },
+      {
+        "level": "log",
+        "text": "tan 92760721 0.30933624960962325"
+      },
+      {
+        "level": "log",
+        "text": "asin 525638bc 0.3046926540153975"
+      },
+      {
+        "level": "log",
+        "text": "acos c37d821d 1.2661036727794992"
+      },
+      {
+        "level": "log",
+        "text": "atan 907d5b63 0.2914567944778671"
+      },
+      {
+        "level": "log",
+        "text": "sinh b748744a 0.3045202934471426"
+      },
+      {
+        "level": "log",
+        "text": "cosh b5ca8895 1.0453385141288605"
+      },
+      {
+        "level": "log",
+        "text": "tanh 44a69a54 0.29131261245159085"
+      },
+      {
+        "level": "log",
+        "text": "asinh fc586c92 0.29567304756342244"
+      },
+      {
+        "level": "log",
+        "text": "acosh 1b303825 NaN"
+      },
+      {
+        "level": "log",
+        "text": "atanh be3c296b 0.30951960420311175"
+      },
+      {
+        "level": "log",
+        "text": "exp e3a351e 1.3498588075760032"
+      },
+      {
+        "level": "log",
+        "text": "expm1 b9f0c654 0.3498588075760031"
+      },
+      {
+        "level": "log",
+        "text": "log e8d1b0a0 -1.2039728043259361"
+      },
+      {
+        "level": "log",
+        "text": "log1p d52e4ca8 0.26236426446749106"
+      },
+      {
+        "level": "log",
+        "text": "log10 ce07169d -0.5228787452803376"
+      },
+      {
+        "level": "log",
+        "text": "log2 35ab233e -1.7369655941662063"
+      },
+      {
+        "level": "log",
+        "text": "cbrt 3e4c8c0f 0.6694329500821695"
+      },
+      {
+        "level": "log",
+        "text": "sqrt 395e5236 0.5477225575051661"
+      },
+      {
+        "level": "log",
+        "text": "fround d88563e4 0.30000001192092896"
+      },
+      {
+        "level": "log",
+        "text": "atan2 b3eb082"
+      },
+      {
+        "level": "log",
+        "text": "hypot b6cc2b83"
+      },
+      {
+        "level": "log",
+        "text": "** 520b1f54 0.001 1.2100000000000002"
+      },
+      {
+        "level": "log",
+        "text": "% f38abb67"
+      },
+      {
+        "level": "log",
+        "text": "toFixed b9751b4b"
+      },
+      {
+        "level": "log",
+        "text": "toPrecision ebf6d8a7"
+      },
+      {
+        "level": "log",
+        "text": "toString a9923df3"
+      },
+      {
+        "level": "log",
+        "text": "parseFloat 7bca4d5a"
+      },
+      {
+        "level": "log",
+        "text": "0.30000000000000004 1e+21 1e-7 1606938044258990275541962092341162602522202993782792835301376 2 -4"
+      },
+      {
+        "level": "log",
+        "text": "[\n  1,\n  10,\n  9,\n  \"a\",\n  \"b\",\n  null,\n  null\n]"
+      },
+      {
+        "level": "log",
+        "text": "a,z,Ä,é"
+      },
+      {
+        "level": "log",
+        "text": "STRASSE 1"
+      },
+      {
+        "level": "log",
+        "text": "a<1>b<22> true"
+      },
+      {
+        "level": "log",
+        "text": "Map [\n  [\n    \"k\",\n    {\n      \"deep\": [\n        1,\n        {\n          \"er\": 2\n        }\n      ]\n    }\n  ]\n] Set [\n  1,\n  2\n]"
+      },
+      {
+        "level": "log",
+        "text": "1,2,b,a"
+      },
+      {
+        "level": "log",
+        "text": "0.10000000149011612,Infinity 44"
+      },
+      {
+        "level": "error",
+        "text": "TypeError: cannot read property 'x' of null\n    at <anonymous> (scripts/language.js:46:3)"
+      },
+      {
+        "level": "log",
+        "text": "500"
+      }
+    ],
+    "files": []
+  }
+}

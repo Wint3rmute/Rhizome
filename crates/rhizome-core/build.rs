@@ -236,7 +236,7 @@ fn collect_example_files(dir: &Path, base_dir: &Path, acc: &mut ExampleFileList)
                 && path
                     .extension()
                     .and_then(|e| e.to_str())
-                    .is_some_and(|ext| ext == "hcl" || ext == "md")
+                    .is_some_and(|ext| matches!(ext, "hcl" | "md" | "js"))
                 && let Ok(rel_path) = path.strip_prefix(base_dir)
             {
                 let rel_str = rel_path.to_string_lossy().replace('\\', "/");
