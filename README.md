@@ -100,8 +100,8 @@ examples.
 
 This project is:
 
-- Vibe-coded AI slop
-- Prime example of meticulous application of agentic engineering principles
+a. Vibe-coded AI slop
+b. Prime example of meticulous application of agentic engineering principles
 
 Please select an option which better resonates with your stance on AI.
 
