@@ -24,7 +24,9 @@ station.
 - **Views** — four perspectives: top-level overview, power distribution, FC
   internals, and ground station layout
 - **Scripts** — `check-power.js` reports electronic parts without a connected
-  power input, `interface-table.js` generates a table of all interfaces
+  power input, `interface-table.js` generates a table of all interfaces, and the
+  validator `sensor-links.js` makes it a compiler warning when a sensor is wired
+  to a part that does not compute
 
 ## Files
 
@@ -35,3 +37,4 @@ station.
 | `views/main.hcl` | The main diagram's canvas layout, including free-standing annotation notes |
 | `scripts/*.js` | A check and a generator, run from the Code page |
 | `scripts/lib/table.js` | Code that scripts import |
+| `scripts/validators/*.js` | A check that runs whenever the project compiles |

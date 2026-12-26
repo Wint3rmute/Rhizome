@@ -16,7 +16,11 @@
 // reads) nor diagram layouts/docs (pages read those from `fs` themselves).
 import { createContext, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type { CompileResultJS } from "rhizome";
+import {
+  validator_warnings,
+  type CompileResultJS,
+  type DiagnosticJS,
+} from "rhizome";
 import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectLock, type ProjectLock } from "./collab/projectLock.svelte";
@@ -30,7 +34,9 @@ import {
 import {
   flowIdOfPath,
   isFlowSource,
-  readProjectSources,
+  isValidatorSource,
+  isViewSource,
+  readProject,
   type Source,
 } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
@@ -40,6 +46,10 @@ import type { ProjectStore } from "./vfs/store";
  * `RELOAD_RETRY_MAX_MS`. */
 export const RELOAD_RETRY_MS = 1_000;
 const RELOAD_RETRY_MAX_MS = 15_000;
+/** How long the project must stay as it is before its validators run: starting
+ * the engine takes much longer than compiling. */
+export const VALIDATE_DELAY_MS = 400;
+const NONE: readonly DiagnosticJS[] = [];
 
 /** A `flows/*.hcl` file that does not parse. */
 export interface BrokenFlow {
@@ -76,18 +86,25 @@ export class ProjectModel {
   // editor buffers (the Code page writes on a debounce, but its stats must
   // update per keystroke). `sources` exposes the merged view.
   private persisted = $state<Source[]>([]);
+  private persistedScripts = $state<Source[]>([]);
   private drafts = new SvelteMap<string, string>();
 
   /** The project-wide strictness preset; changing it recompiles. */
   warningLevel = $derived(getWarningLevel());
 
-  sources = $derived.by((): Source[] => {
-    if (this.drafts.size === 0) return this.persisted;
-    return this.persisted.map((source) => {
+  sources = $derived(this.withDrafts(this.persisted));
+
+  /** The project's scripts and the files they can import. Not `sources`: the
+   * compiler does not read them. */
+  scripts = $derived(this.withDrafts(this.persistedScripts));
+
+  private withDrafts(sources: Source[]): Source[] {
+    if (this.drafts.size === 0) return sources;
+    return sources.map((source) => {
       const draft = this.drafts.get(source.filename);
       return draft === undefined ? source : { ...source, content: draft };
     });
-  });
+  }
 
   output = $derived.by((): CompileResultJS | null => {
     try {
@@ -98,8 +115,16 @@ export class ProjectModel {
     }
   });
 
+  /** What the project's validators found (`validate`), a moment later than the
+   * compiler's own diagnostics. */
+  private validatorWarnings = $state.raw(NONE);
+
   model = $derived(this.output?.model());
-  diagnostics = $derived(this.output?.diagnostics() ?? []);
+  private compilerDiagnostics = $derived(this.output?.diagnostics() ?? []);
+  diagnostics = $derived([
+    ...this.compilerDiagnostics,
+    ...this.validatorWarnings,
+  ]);
   errors = $derived(this.diagnostics.filter((d) => d.level === "Error"));
   warnings = $derived(this.diagnostics.filter((d) => d.level !== "Error"));
   components = $derived(this.model?.components() ?? []);
@@ -240,6 +265,60 @@ export class ProjectModel {
     }
   }
 
+  /** Whether the model itself compiles. Errors in views and Flows leave it as
+   * it is, so scripts can still run on it. */
+  private modelCompiles = $derived(
+    this.model !== undefined &&
+      !this.compilerDiagnostics.some(
+        ({ level, file = "" }) =>
+          level === "Error" && !isViewSource(file) && !isFlowSource(file),
+      ),
+  );
+
+  /**
+   * Runs the project's validators once it has not changed for a moment, and
+   * adds what they find to `diagnostics`. Until then, what they found before
+   * stays. Call it from an effect: it reads what it depends on before it does
+   * anything, and returns how to stop it.
+   */
+  validate(): (() => void) | undefined {
+    const paths = this.scripts
+      .map(({ filename }) => filename)
+      .filter(isValidatorSource)
+      .sort();
+    const sources = [...this.sources, ...this.scripts];
+    if (paths.length === 0 || !this.modelCompiles) {
+      this.validatorWarnings = NONE;
+      return undefined;
+    }
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      void this.runValidators($state.snapshot(sources), paths, abort.signal);
+    }, VALIDATE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }
+
+  private async runValidators(
+    sources: Source[],
+    paths: string[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      // Loaded here: most projects have no validators.
+      const { runInWorker } = await import("./scripts/runScript");
+      const runs = await runInWorker(sources, paths, signal);
+      if (signal.aborted) return;
+      this.validatorWarnings = runs.flatMap((run, index) =>
+        validator_warnings(paths[index] ?? "", run),
+      );
+    } catch (error) {
+      if (!signal.aborted) console.warn("The validators did not run", error);
+    }
+  }
+
   /** Binds to `id` and loads its sources; a no-op if already open. */
   async open(id: string | null): Promise<void> {
     if (id === this.openedFor) return;
@@ -249,12 +328,14 @@ export class ProjectModel {
     if (id === null) {
       this.fs = null;
       this.persisted = [];
+      this.persistedScripts = [];
       this.ready = true;
       return;
     }
     this.ready = false;
     this.fs = openProjectFs(this.store, id);
     this.persisted = [];
+    this.persistedScripts = [];
     this.applied = this.lock.remoteChanges;
     this.compared = false;
     await this.reload();
@@ -272,9 +353,9 @@ export class ProjectModel {
     if (id === null || fs === null) return true;
     this.reads += 1;
     const read = this.reads;
-    let loaded: Source[] | null = null;
+    let loaded: Awaited<ReturnType<typeof readProject>> | null = null;
     try {
-      loaded = await readProjectSources(fs);
+      loaded = await readProject(fs);
     } catch (error) {
       console.warn(`ProjectModel: cannot read "${id}"`, error);
     }
@@ -285,7 +366,8 @@ export class ProjectModel {
       return false;
     }
     this.shown = read;
-    this.persisted = loaded;
+    this.persisted = loaded.sources;
+    this.persistedScripts = loaded.scripts;
     // This tab's unsaved edits are shown, but not what changed elsewhere.
     this.stale = this.store.outdated?.(id) ?? false;
     return !this.stale;

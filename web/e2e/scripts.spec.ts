@@ -177,3 +177,81 @@ test("a script that takes too long can be stopped", async ({ page }) => {
     page.getByRole("button", { name: "Run", exact: true }),
   ).toBeVisible();
 });
+
+test("what a validator finds is a compiler warning on every page", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E validators",
+  );
+  await page.goto(
+    `/projects/${id}/code?file=scripts/validators/sensor-links.js`,
+  );
+  const text = page.locator(".monaco-editor .view-lines").first();
+  await expect(text).toContainText("Sensors are only wired");
+  const write = async (code: string): Promise<void> => {
+    await text.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(code);
+  };
+  const warnings = page.getByRole("listitem").filter({ hasText: "W028" });
+  await page.getByRole("button", { name: "Expand diagnostics" }).click();
+  await expect(page.getByRole("listitem").first()).toBeVisible();
+  await expect(warnings).toHaveCount(0);
+
+  await write(
+    'const [motor] = project.components;\nreport.error("too heavy", motor);\nthrow new Error("and unfinished");\n',
+  );
+  await expect(warnings).toHaveCount(2);
+  await expect(warnings.first()).toContainText("too heavy");
+  await expect(warnings.first()).toContainText(
+    "scripts/validators/sensor-links.js",
+  );
+  await expect(
+    warnings.first().getByRole("link", { name: /^main\.hcl:\d+$/ }),
+  ).toBeVisible();
+  await expect(
+    warnings.nth(1).getByRole("link", {
+      name: "scripts/validators/sensor-links.js:3",
+    }),
+  ).toBeVisible();
+
+  // Runaway ones too, and they do not hold up the page.
+  await write("const again = () => again();\nagain();\n");
+  await expect(warnings).toHaveCount(1);
+  await expect(warnings).toContainText("Maximum call stack size exceeded");
+
+  await write("console.log(project.name);\n");
+  await expect(warnings).toHaveCount(0);
+});
+
+test("a script that runs out of stack or memory has failed", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script limits",
+  );
+  await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
+  const output = outputPanel(page);
+  for (const [code, problem] of [
+    [
+      "let a = () => {\n  console.log(123);\n  a();\n};\na();\n",
+      "Maximum call stack size exceeded",
+    ],
+    [
+      'const all = [];\nfor (;;) all.push("x".repeat(1e6) + all.length);\n',
+      "out of memory",
+    ],
+  ] as const) {
+    await page.locator(".monaco-editor .view-lines").first().click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(code);
+    await run(page);
+    await expect(output.getByLabel("Problems")).toContainText(problem);
+    await expect(output.getByText("Failed")).toBeVisible();
+  }
+});

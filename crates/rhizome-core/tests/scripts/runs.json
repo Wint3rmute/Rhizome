@@ -260,9 +260,15 @@
       },
       {
         "level": "log",
-        "text": "500"
+        "text": "150"
       }
     ],
+    "files": []
+  },
+  "drone/scripts/validators/sensor-links.js": {
+    "passed": true,
+    "problems": [],
+    "log": [],
     "files": []
   }
 }

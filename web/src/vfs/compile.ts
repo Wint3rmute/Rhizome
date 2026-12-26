@@ -39,10 +39,22 @@ export interface Source {
 // presence by filename only (W018) — but they must be included so the check
 // sees them.
 export async function readProjectSources(fs: ProjectFs): Promise<Source[]> {
-  const files = await fs.readFiles();
-  return files
-    .filter(({ path }) => isProjectSource(path))
-    .map(({ path, content }) => ({ filename: path, content }));
+  return (await readProject(fs)).sources;
+}
+
+/// The project's files as `readProjectSources` returns them, and next to them
+/// its scripts with the files they can import, which the compiler does not read.
+export async function readProject(
+  fs: ProjectFs,
+): Promise<{ sources: Source[]; scripts: Source[] }> {
+  const files = (await fs.readFiles()).map(({ path, content }) => ({
+    filename: path,
+    content,
+  }));
+  return {
+    sources: files.filter(({ filename }) => isProjectSource(filename)),
+    scripts: files.filter(({ filename }) => isScriptModule(filename)),
+  };
 }
 
 /// Whether `path` (relative to the project root) names a saved view: an
@@ -64,10 +76,24 @@ export function isFlowSource(path: string): boolean {
 }
 
 /// Whether `path` names a project script, which can be run: a `.js` file
-/// directly under `scripts/` at the project root. Mirrors
+/// directly under `scripts/` at the project root, or a validator. Mirrors
 /// `rhizome_core::is_script_source`.
 export function isScriptSource(path: string): boolean {
-  return isScriptModule(path) && path.split("/").length === 2;
+  return (
+    (isScriptModule(path) && path.split("/").length === 2) ||
+    isValidatorSource(path)
+  );
+}
+
+/// Whether `path` names a validator, which runs whenever the project compiles:
+/// a `.js` file directly under `scripts/validators/`. Mirrors
+/// `rhizome_core::is_validator_source`.
+export function isValidatorSource(path: string): boolean {
+  return (
+    isScriptModule(path) &&
+    path.startsWith("scripts/validators/") &&
+    path.split("/").length === 3
+  );
 }
 
 /// Whether `path` names a file that scripts can import: a `.js` file under

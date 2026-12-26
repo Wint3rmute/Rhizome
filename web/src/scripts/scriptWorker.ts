@@ -1,27 +1,54 @@
-// Runs one project script in its own thread, with its own instance of the
+// Runs project scripts in their own thread, with their own instance of the
 // compiler: the page stays responsive, a script that takes too long can be
 // stopped by ending the worker, and nothing it does to the engine outlives it.
 import init, { run_script, type ScriptRun } from "rhizome";
 import type { Source } from "../vfs/compile";
+import { failedRun, problemOfCrash } from "./failedRun";
 
-/** What the page sends: a script and the project it runs on. */
+/** What the page sends: scripts and the project they run on. */
 export interface ScriptJob {
   sources: Source[];
-  path: string;
+  paths: string[];
 }
 
-/** What the worker answers, once. */
-export type ScriptAnswer = { run: ScriptRun } | { failure: string };
+/** What the worker says: that it starts with the scripts, then what each one
+ * came to, in order. */
+export type ScriptAnswer =
+  | { kind: "ready" }
+  | {
+      kind: "run";
+      run: ScriptRun;
+      /** The engine is broken: no more runs come from this worker. */
+      crashed: boolean;
+    }
+  | { kind: "failure"; message: string };
 
-async function answer({ sources, path }: ScriptJob): Promise<ScriptAnswer> {
+async function answer(
+  { sources, paths }: ScriptJob,
+  say: (answer: ScriptAnswer) => void,
+): Promise<void> {
   try {
     await init();
-    return { run: run_script(sources, path) as ScriptRun };
   } catch (error) {
-    return { failure: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    say({ kind: "failure", message });
+    return;
+  }
+  say({ kind: "ready" });
+  for (const path of paths) {
+    try {
+      const run = run_script(sources, path) as ScriptRun;
+      say({ kind: "run", run, crashed: false });
+    } catch (error) {
+      const run = failedRun(path, problemOfCrash(error));
+      say({ kind: "run", run, crashed: true });
+      return;
+    }
   }
 }
 
 self.onmessage = async ({ data }: MessageEvent<ScriptJob>) => {
-  self.postMessage(await answer(data));
+  await answer(data, (said) => {
+    self.postMessage(said);
+  });
 };

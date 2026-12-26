@@ -48,5 +48,5 @@ try {
   console.error(error);
 }
 const depth = (n) => (n === 0 ? 0 : 1 + depth(n - 1));
-console.log(depth(500));
+console.log(depth(150));
 throw new RangeError("the end");

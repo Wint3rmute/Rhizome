@@ -55,7 +55,7 @@ pub use mutation::{
 pub use score::{CategoryScore, ScoreReport, score};
 pub use script::{
     SCRIPT_API_TYPES, ScriptLevel, ScriptLogEntry, ScriptOutputFile, ScriptProblem, ScriptRun,
-    run_script,
+    run_script, run_validators, validator_warnings,
 };
 pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
 
@@ -172,6 +172,43 @@ pub fn flow_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The scripts on disk under `root` and the files they can import
+/// ([`is_script_module`]), sorted.
+///
+/// Like [`flow_files`], these are not part of [`project_files`]: [`compile`]
+/// does not read them, [`run_validators`] does. A missing `scripts/` directory
+/// is an empty list.
+#[must_use]
+pub fn script_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(root.join("scripts"))
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .map(walkdir::DirEntry::into_path)
+        .filter(|path| is_script_file(root, path))
+        .collect();
+    files.sort();
+    files
+}
+
+/// Whether `path` is an [`is_script_module`] of the project in `root`.
+#[must_use]
+pub fn is_script_file(root: &Path, path: &Path) -> bool {
+    relative_name(root, path).is_some_and(|name| is_script_module(&name))
+}
+
+/// `path` as a project-relative name with `/` on every platform, or `None`
+/// when it is not below `root`.
+fn relative_name(root: &Path, path: &Path) -> Option<String> {
+    let names: Vec<_> = path
+        .strip_prefix(root)
+        .ok()?
+        .iter()
+        .map(|name| name.to_string_lossy())
+        .collect();
+    Some(names.join("/"))
+}
+
 /// Returns `true` when `filename` names a view/diagram source file.
 ///
 /// View files live under a `views/` directory. They are validated
@@ -211,13 +248,26 @@ pub fn is_flow_source(filename: &str) -> bool {
     matches!(names.as_slice(), [first, _file] if *first == "flows")
 }
 
-/// Returns `true` for a project script: `scripts/<name>.js` at the root.
+/// Returns `true` for a project script: `scripts/<name>.js` at the root, or a
+/// validator ([`is_validator_source`]).
 ///
 /// Scripts are run by [`run_script`]. They can import every other
 /// [`is_script_module`].
 #[must_use]
 pub fn is_script_source(filename: &str) -> bool {
-    is_script_module(filename) && filename.split('/').count() == 2
+    is_script_module(filename) && filename.split('/').count() == 2 || is_validator_source(filename)
+}
+
+/// Returns `true` for a validator: `scripts/validators/<name>.js`.
+///
+/// Whoever compiles a project for its users also runs its validators, with
+/// [`run_validators`].
+#[must_use]
+pub fn is_validator_source(filename: &str) -> bool {
+    is_script_module(filename)
+        && filename
+            .strip_prefix("scripts/validators/")
+            .is_some_and(|name| !name.contains('/'))
 }
 
 /// Returns `true` for a file that scripts can import: a `.js` file under

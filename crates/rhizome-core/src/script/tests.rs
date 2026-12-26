@@ -1,5 +1,6 @@
 use super::*;
-use crate::is_script_module;
+use crate::{is_script_module, is_validator_source};
+use std::path::Path;
 
 const MODEL: &str = r#"
 project {
@@ -316,27 +317,102 @@ fn nothing_outside_the_model_is_within_reach() {
     assert!(message.contains("fs"), "{message}");
 }
 
+/// A script that would never end, or take the program down with it.
+#[derive(Deserialize)]
+struct Runaway {
+    name: String,
+    code: String,
+    /// The problem it has to end with.
+    message: String,
+}
+
+/// `web/src/scripts/runaway.test.ts` runs the same ones in WebAssembly.
+fn runaways() -> Vec<Runaway> {
+    serde_json::from_str(include_str!("../../tests/scripts/runaway.json")).unwrap()
+}
+
 #[test]
-fn a_script_that_does_not_end_is_stopped() {
-    for code in [
-        "try { for (;;) {} } catch {} for (;;) {}",
-        "/(a+)+$/.test('a'.repeat(100) + 'b')",
-    ] {
-        let message = problem(code).message;
-        assert!(message.contains("did not finish"), "{code}: {message}");
+fn a_runaway_script_fails_with_an_error() {
+    for Runaway {
+        name,
+        code,
+        message,
+    } in runaways()
+    {
+        let run = run(&code);
+        assert!(!run.passed, "{name}");
+        assert_eq!(run.problems.len(), 1, "{name}: {:?}", run.problems);
+        let problem = &run.problems[0];
+        assert_eq!(problem.message, message, "{name}");
+        assert_eq!(problem.level, ScriptLevel::Error, "{name}");
+        assert_eq!(problem.file.as_deref(), Some("scripts/test.js"), "{name}");
     }
 }
 
 #[test]
-fn a_script_that_takes_too_much_is_stopped() {
-    let message = problem("const f = () => f(); f()").message;
-    assert_eq!(message, "RangeError: Maximum call stack size exceeded");
-    let message = problem("const a = []; for (;;) a.push('x'.repeat(1e6) + a.length)").message;
-    assert!(message.contains("out of memory"), "{message}");
-    let message = problem("const f = () => Promise.resolve().then(f); f()").message;
-    assert_eq!(message, "the script ran out of memory, or threw `null`");
-    let message = problem("for (;;) console.log('x'.repeat(1e6))").message;
-    assert_eq!(message, "the script's output is larger than 4 MB");
+fn a_runaway_validator_is_a_compiler_warning() {
+    for Runaway {
+        name,
+        code,
+        message,
+    } in runaways()
+    {
+        // What it found before counts, and so do the validators after it.
+        let first = format!("report.error('first'); {code}");
+        let warnings: Vec<String> = validated(
+            "",
+            &[
+                ("main.hcl", MODEL),
+                ("scripts/validators/a.js", &first),
+                ("scripts/validators/b.js", "report.error('second');"),
+            ],
+        );
+        let [first, runaway, second] = warnings.as_slice() else {
+            panic!("{name}: {warnings:?}");
+        };
+        assert_eq!(first, "W028 scripts/validators/a.js first");
+        assert!(
+            runaway.starts_with("W028 scripts/validators/a.js"),
+            "{runaway}"
+        );
+        let end = format!(" {message}");
+        assert!(runaway.ends_with(&end), "{name}: {runaway}");
+        assert_eq!(second, "W028 scripts/validators/b.js second");
+    }
+}
+
+#[test]
+fn a_script_with_slow_steps_is_stopped_in_time() {
+    let script = source(
+        "scripts/a.js",
+        "console.log('started'); for (;;) 'x'.repeat(1e5).toUpperCase();",
+    );
+    let project = Project::new(&[source("main.hcl", MODEL)]);
+    let limits = Limits {
+        time: Duration::ZERO,
+        ..LIMITS
+    };
+    let run = project.model().unwrap().run(&script, limits);
+    assert!(!run.passed);
+    assert_eq!(
+        run.problems[0].message,
+        "the script was stopped because it took longer than 0 seconds"
+    );
+    assert_eq!(run.problems[0].file.as_deref(), Some("scripts/a.js"));
+    assert_eq!(run.log[0].text, "started");
+}
+
+#[test]
+fn a_script_can_nest_calls_and_recover_from_too_many() {
+    let depth = printed(
+        "let depth = 0;
+         const again = () => { depth += 1; again(); };
+         try { again(); } catch (error) { console.log(error.name); }
+         console.log(depth);",
+    );
+    assert_eq!(depth[0], "RangeError");
+    let depth: u32 = depth[1].parse().unwrap();
+    assert!((200..400).contains(&depth), "{depth}");
 }
 
 #[test]
@@ -541,4 +617,104 @@ fn the_compiler_ignores_scripts() {
     let result = compile(&[source("main.hcl", MODEL), source("scripts/a.js", "not hcl")]);
     assert!(result.model.is_some());
     assert!(!result.diagnostics.iter().any(Diagnostic::is_error));
+}
+
+/// The validators' warnings on `files` in the project directory `root`, as
+/// `code file:line message`.
+fn validated(root: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let sources: Vec<Source> = files
+        .iter()
+        .map(|(name, content)| source(&format!("{root}{name}"), content))
+        .collect();
+    run_validators(Path::new(root), &sources)
+        .into_iter()
+        .map(|d| {
+            let file = d.file.unwrap().to_string_lossy().into_owned();
+            let line = d.line.map(|line| format!(":{line}")).unwrap_or_default();
+            format!("{} {file}{line} {}", d.code, d.message)
+        })
+        .collect()
+}
+
+#[test]
+fn every_problem_of_a_validator_is_a_warning() {
+    let files = [
+        ("main.hcl", MODEL),
+        (
+            "scripts/validators/tags.js",
+            r#"import { untagged } from "./lib/tags.js";
+               for (const part of untagged(project.components)) {
+                 report.error(`${part} has no tags`, part);
+               }
+               report.warning("tags are not final");"#,
+        ),
+        (
+            "scripts/validators/lib/tags.js",
+            "export const untagged = (parts) => parts.filter((part) => part.tags.length === 0);",
+        ),
+        (
+            "scripts/validators/a-version.js",
+            "// Not finished\nthrow new Error('no version');",
+        ),
+        ("scripts/validators/passes.js", "console.log('fine');"),
+        ("scripts/not-a-validator.js", "report.error('not run');"),
+    ];
+    let mcu = line_of("component \"mcu\"");
+    let board = line_of("component \"board\"");
+    for root in ["", "some/dir/"] {
+        assert_eq!(
+            validated(root, &files),
+            [
+                format!(
+                    "W028 {root}scripts/validators/a-version.js:2 \
+                     no version"
+                ),
+                format!("W028 {root}main.hcl:{mcu} mcu has no tags (`scripts/validators/tags.js`)"),
+                format!(
+                    "W028 {root}main.hcl:{board} board has no tags (`scripts/validators/tags.js`)"
+                ),
+                format!(
+                    "W028 {root}scripts/validators/tags.js \
+                     tags are not final"
+                ),
+            ],
+        );
+    }
+}
+
+#[test]
+fn validators_do_not_run_on_a_model_with_errors() {
+    let files = [
+        (
+            "main.hcl",
+            "component \"a\" { instance \"b\" { source = \"c\" } }",
+        ),
+        ("scripts/validators/fails.js", "throw new Error('no');"),
+    ];
+    assert_eq!(validated("", &files), [""; 0]);
+}
+
+#[test]
+fn a_validator_can_be_run_by_itself() {
+    let run = run_script(
+        &[
+            source("main.hcl", MODEL),
+            source("scripts/validators/a.js", "console.log('ran');"),
+        ],
+        "scripts/validators/a.js",
+    );
+    assert!(run.passed);
+    assert_eq!(run.log[0].text, "ran");
+
+    assert!(is_validator_source("scripts/validators/a.js"));
+    for path in [
+        "scripts/a.js",
+        "scripts/validators/lib/a.js",
+        "scripts/validators/a.md",
+        "scripts/lib/validators/a.js",
+        "validators/a.js",
+        "scripts/validators/.a.js",
+    ] {
+        assert!(!is_validator_source(path), "{path}");
+    }
 }

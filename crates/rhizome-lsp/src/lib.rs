@@ -148,8 +148,30 @@ pub(crate) fn sources_with_overlay(
     root: &Path,
     open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
 ) -> Vec<rhizome_core::Source> {
-    let on_disk = rhizome_core::project_files(root);
+    overlay(rhizome_core::project_files(root), open, |path| {
+        is_project_file(root, path)
+    })
+}
 
+/// The project's scripts and the files they can import, with open buffers
+/// overlaid like [`sources_with_overlay`]. Only validators read them.
+#[must_use]
+pub(crate) fn scripts_with_overlay(
+    root: &Path,
+    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
+) -> Vec<rhizome_core::Source> {
+    overlay(rhizome_core::script_files(root), open, |path| {
+        rhizome_core::is_script_file(root, path)
+    })
+}
+
+/// The files `on_disk`, open buffers in place of their content, and after them
+/// the open buffers of files that `belongs` accepts and that are not on disk.
+fn overlay(
+    on_disk: Vec<PathBuf>,
+    open: &HashMap<PathBuf, String, impl std::hash::BuildHasher>,
+    belongs: impl Fn(&Path) -> bool,
+) -> Vec<rhizome_core::Source> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut sources = Vec::new();
     for path in on_disk {
@@ -169,7 +191,7 @@ pub(crate) fn sources_with_overlay(
     // Buffers for project files not on disk yet (new files).
     let mut extra: Vec<(&PathBuf, &String)> = open
         .iter()
-        .filter(|(path, _)| !seen.contains(*path) && is_project_file(root, path))
+        .filter(|(path, _)| !seen.contains(*path) && belongs(path))
         .collect();
     extra.sort_by(|a, b| a.0.cmp(b.0));
     for (path, buffer) in extra {

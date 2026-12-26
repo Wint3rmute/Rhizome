@@ -150,6 +150,7 @@ pub fn serve(
         open: HashMap::new(),
         published: HashSet::new(),
         cached: None,
+        validated: None,
         needs_publish: false,
     };
     server.register_watched_files();
@@ -172,6 +173,10 @@ struct Server {
     published: HashSet<PathBuf>,
     /// Last compile plus the texts it was built from, if any.
     cached: Option<Cached>,
+    /// What the project's validators found, or `None` when they have to run
+    /// again. They run when a file is opened, saved or changed on disk, not for
+    /// every edit: a script may take seconds.
+    validated: Option<Vec<rhizome_core::Diagnostic>>,
     /// Whether buffers or the disk changed since the last publish.
     needs_publish: bool,
 }
@@ -200,7 +205,7 @@ impl Server {
             return;
         }
         let sources = crate::sources_with_overlay(&self.root, &self.open);
-        let result = if sources.is_empty() {
+        let mut result = if sources.is_empty() {
             rhizome_core::CompileResult {
                 model: None,
                 diagnostics: Vec::new(),
@@ -208,11 +213,25 @@ impl Server {
         } else {
             rhizome_core::compile_with_warning_level(&sources, self.warning_level)
         };
+        let warnings = self.validated.get_or_insert_with(|| {
+            let mut sources = sources.clone();
+            sources.extend(crate::scripts_with_overlay(&self.root, &self.open));
+            let mut warnings = rhizome_core::run_validators(&self.root, &sources);
+            warnings.retain(|warning| self.warning_level.reports(warning.code));
+            warnings
+        });
+        result.diagnostics.extend(warnings.iter().cloned());
         let mut texts = HashMap::new();
         for source in &sources {
             texts.insert(PathBuf::from(&source.filename), source.content.clone());
         }
         self.cached = Some(Cached { result, texts });
+    }
+
+    /// [`Self::invalidate`], and have the validators run again as well.
+    fn revalidate(&mut self) {
+        self.validated = None;
+        self.invalidate();
     }
 
     /// Mark the cached compile stale; the next idle moment recompiles once.
@@ -235,6 +254,10 @@ impl Server {
             },
             lsp_types::FileSystemWatcher {
                 glob_pattern: lsp_types::GlobPattern::String("**/*.md".to_owned()),
+                kind: None,
+            },
+            lsp_types::FileSystemWatcher {
+                glob_pattern: lsp_types::GlobPattern::String("**/scripts/**/*.js".to_owned()),
                 kind: None,
             },
         ];
@@ -310,7 +333,7 @@ impl Server {
                 return;
             };
             self.open.insert(path, params.text_document.text);
-            self.invalidate();
+            self.revalidate();
             return;
         }
         if notification.method == <DidChangeTextDocument as NotificationTrait>::METHOD {
@@ -345,13 +368,13 @@ impl Server {
                 return;
             };
             self.open.remove(&path);
-            self.invalidate();
+            self.revalidate();
             return;
         }
         if notification.method == <DidSaveTextDocument as NotificationTrait>::METHOD {
             // Saving changes nothing in the overlay, but files on disk may
             // have changed meanwhile.
-            self.invalidate();
+            self.revalidate();
             return;
         }
         if notification.method == <DidChangeWatchedFiles as NotificationTrait>::METHOD {
@@ -361,7 +384,7 @@ impl Server {
                 tracing::warn!("malformed workspace/didChangeWatchedFiles params; ignoring");
                 return;
             };
-            self.invalidate();
+            self.revalidate();
         }
     }
 
@@ -840,6 +863,82 @@ mod tests {
         assert!(
             view_publishes.iter().any(|count| *count > 0),
             "the watched change republishes the broken view: {view_publishes:?}"
+        );
+    }
+
+    #[test]
+    fn validators_run_when_a_file_is_opened_or_saved_but_not_for_edits() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let main = crate::canonicalize(&dir.path().join("main.hcl"));
+        let text = "system \"s\" {\n  full_name = \"S\"\n}\n";
+        std::fs::write(&main, text).expect("main writes");
+        let validators = dir.path().join("scripts/validators");
+        std::fs::create_dir_all(&validators).expect("validators dir creates");
+        let script = validators.join("names.js");
+        std::fs::write(&script, "report.error('from disk');").expect("script writes");
+        let script = crate::canonicalize(&script);
+
+        let mut server = Server {
+            connection: Connection::memory().0,
+            root: crate::canonicalize(dir.path()),
+            warning_level: rhizome_core::WarningLevel::Business,
+            open: HashMap::new(),
+            published: HashSet::new(),
+            cached: None,
+            validated: None,
+            needs_publish: false,
+        };
+        let warnings = |server: &mut Server| -> Vec<(PathBuf, String)> {
+            server.ensure_cached();
+            let cached = server.cached.as_ref().expect("just compiled");
+            let found = cached.result.diagnostics.iter();
+            found
+                .filter(|d| d.code == rhizome_core::DiagnosticCode::W028)
+                .map(|d| (d.file.clone().unwrap_or_default(), d.message.clone()))
+                .collect()
+        };
+        let notify = |server: &mut Server, method: &str, params: serde_json::Value| {
+            server.handle_notification(Notification::new(method.to_owned(), params));
+        };
+        assert_eq!(
+            warnings(&mut server),
+            [(script.clone(), "from disk".to_owned())]
+        );
+
+        let uri = path_to_uri(&script).expect("script converts");
+        notify(
+            &mut server,
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": uri, "languageId": "javascript", "version": 1,
+                "text": "report.error('from the editor');",
+            }}),
+        );
+        assert_eq!(
+            warnings(&mut server),
+            [(script.clone(), "from the editor".to_owned())]
+        );
+
+        notify(
+            &mut server,
+            "textDocument/didChange",
+            serde_json::json!({
+                "textDocument": {"uri": uri, "version": 2},
+                "contentChanges": [{"text": "report.error('edited', project.systems[0]);"}],
+            }),
+        );
+        assert_eq!(
+            warnings(&mut server),
+            [(script, "from the editor".to_owned())]
+        );
+        notify(
+            &mut server,
+            "textDocument/didSave",
+            serde_json::json!({"textDocument": {"uri": uri}}),
+        );
+        assert_eq!(
+            warnings(&mut server),
+            [(main, "edited (`scripts/validators/names.js`)".to_owned())]
         );
     }
 

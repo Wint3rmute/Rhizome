@@ -265,6 +265,25 @@ fn load_sources(dir: &Path) -> anyhow::Result<Vec<Source>> {
     Ok(sources)
 }
 
+/// What the validators of the project in `dir` (`scripts/validators/`) find
+/// wrong with it, `sources` being its other files. A script that cannot be read
+/// is an error.
+fn validate(dir: &Path, sources: &[Source]) -> anyhow::Result<Vec<Diagnostic>> {
+    if !dir.join("scripts/validators").is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut sources = sources.to_vec();
+    for path in rhizome_core::script_files(dir) {
+        let content = std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        sources.push(Source {
+            filename: path.display().to_string(),
+            content,
+        });
+    }
+    Ok(rhizome_core::run_validators(dir, &sources))
+}
+
 // ── Color helper ─────────────────────────────────────────────────────────────
 
 /// Returns `true` when ANSI colors should be used.
@@ -435,8 +454,12 @@ fn to_json_diagnostic(d: &Diagnostic) -> JsonDiagnostic {
 /// Run the CLI pipeline and return the process exit code.
 fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
     // ── Load sources ──────────────────────────────────────────────────────────
-    let sources = match load_sources(path) {
-        Ok(s) => s,
+    let loaded = load_sources(path).and_then(|sources| {
+        let warnings = validate(path, &sources)?;
+        Ok((sources, warnings))
+    });
+    let (sources, validator_warnings) = match loaded {
+        Ok(loaded) => loaded,
         Err(e) => {
             if cli.json {
                 let out = JsonOutput {
@@ -465,7 +488,12 @@ fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
     // every downstream count (summary line, `--strict`, JSON) sees one set.
     let result = rhizome_core::compile_with_warning_level(&sources, cli.warning_level);
     let model = result.model;
-    let diagnostics = result.diagnostics;
+    let mut diagnostics = result.diagnostics;
+    diagnostics.extend(
+        validator_warnings
+            .into_iter()
+            .filter(|warning| cli.warning_level.reports(warning.code)),
+    );
 
     let errors: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.is_error()).collect();
     let warnings: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.is_warning()).collect();
@@ -967,7 +995,8 @@ async fn print_sign_in_link(
 // ── Watch ─────────────────────────────────────────────────────────────────────
 
 /// Run the build pipeline once, then re-run it every time an `.hcl` file in
-/// `path` is created, modified, or deleted.  Exits cleanly on Ctrl-C.
+/// `path` or a script under its `scripts/` is created, modified, or deleted.
+/// Exits cleanly on Ctrl-C.
 fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> i32 {
     use notify::{RecursiveMode, Watcher};
     // Debounce window: events arriving within this period count as one save.
@@ -999,10 +1028,17 @@ fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> 
         eprintln!("Error: cannot watch {}: {e}", path.display());
         return 1;
     }
+    let scripts = path.join("scripts");
+    if scripts.is_dir()
+        && let Err(e) = watcher.watch(&scripts, RecursiveMode::Recursive)
+    {
+        eprintln!("Error: cannot watch {}: {e}", scripts.display());
+        return 1;
+    }
 
     while running.load(Ordering::SeqCst) {
         match rx.recv_timeout(POLL) {
-            Ok(Ok(event)) if is_hcl_event(&event) => {
+            Ok(Ok(event)) if is_source_event(&event) => {
                 // Consume any additional events that arrive within the debounce window
                 // so a single logical save does not trigger multiple rebuilds.
                 drain_debounce(&rx, DEBOUNCE);
@@ -1027,14 +1063,15 @@ fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> 
     0
 }
 
-/// Return `true` if `event` is a create/modify/remove on an `.hcl` file.
-fn is_hcl_event(event: &notify::Event) -> bool {
+/// Return `true` if `event` is a create/modify/remove on an `.hcl` file or a
+/// script.
+fn is_source_event(event: &notify::Event) -> bool {
     use notify::EventKind::{Create, Modify, Remove};
     matches!(event.kind, Create(_) | Modify(_) | Remove(_))
         && event
             .paths
             .iter()
-            .any(|p| p.extension().is_some_and(|ext| ext == "hcl"))
+            .any(|p| p.extension().is_some_and(|ext| ext == "hcl" || ext == "js"))
 }
 
 /// Drain the watch receiver for `window` to batch rapid successive events.
@@ -1592,6 +1629,50 @@ mod tests {
             &level_arg,
         ]);
         run(&cli)
+    }
+
+    #[test]
+    fn check_reports_what_validators_find() {
+        let dir = project_with_system_hcl("component \"motor\" {\n  leaf = true\n}\n");
+        let scripts = dir.path().join("scripts");
+        std::fs::create_dir_all(scripts.join("validators")).expect("scripts dir creates");
+        let write = |name: &str, code: &str| {
+            std::fs::write(scripts.join(name), code).expect("script writes");
+        };
+        write(
+            "lib.js",
+            "export const tagged = (part) => part.tags.length > 0;",
+        );
+        write("not-a-validator.js", "report.error('not run');");
+        write("validators/tags.js", "");
+        let level = WarningLevel::Business;
+        assert_eq!(check_strict_at(dir.path(), level), 0, "nothing found");
+
+        write(
+            "validators/tags.js",
+            "import { tagged } from '../lib.js';
+             for (const part of project.components) {
+               if (!tagged(part)) report.error(`${part} has no tags`, part);
+             }",
+        );
+        let sources = load_sources(dir.path()).expect("loads");
+        let warnings: Vec<String> = validate(dir.path(), &sources)
+            .expect("scripts are readable")
+            .iter()
+            .map(|warning| format_diagnostic(warning, false))
+            .collect();
+        let main = dir.path().join("main.hcl");
+        assert_eq!(
+            warnings,
+            [format!(
+                "⚠ W028  {}:1  motor has no tags (`scripts/validators/tags.js`)",
+                main.display()
+            )]
+        );
+        // A warning: it only fails the check with `--strict`.
+        assert_eq!(check_strict_at(dir.path(), level), 1);
+        let path = dir.path().to_str().expect("test paths are UTF-8");
+        assert_eq!(run(&parse_args(&["check", path, "--no-color"])), 0);
     }
 
     /// Raises exactly one architectural warning: W003 for the unwired instance.

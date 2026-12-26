@@ -26,6 +26,8 @@
   $effect(() => {
     void model.catchUp();
   });
+
+  $effect(() => model.validate());
 </script>
 
 {@render children()}
