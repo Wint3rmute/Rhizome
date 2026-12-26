@@ -97,6 +97,31 @@ test("a new script runs as it is in the editor", async ({ page }) => {
   await expect(output.getByLabel("Log")).toHaveText("drone-system");
 });
 
+test("Ctrl+Enter and Cmd+Enter in the editor run the open script", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script shortcut",
+  );
+  await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
+  const text = page.locator(".monaco-editor .view-lines").first();
+  const lines = text.locator(".view-line");
+  const log = outputPanel(page).getByLabel("Log");
+  await text.click();
+  for (const [key, code, printed] of [
+    ["Control+Enter", "console.log(6 * 7);", "42"],
+    ["Meta+Enter", "console.log(6 * 8);", "48"],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(code);
+    await page.keyboard.press(key);
+    await expect(log).toHaveText(printed);
+    await expect(lines).toHaveCount(1);
+  }
+});
+
 test("a script that takes too long can be stopped", async ({ page }) => {
   const id = await createFromExample(
     page,

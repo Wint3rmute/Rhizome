@@ -20,7 +20,13 @@
  * help-only: keys a focused widget handles itself (see `helpOnly`).
  */
 export type ShortcutScope =
-  "global" | "modeling" | "inventory" | "interfaces" | "gallery" | "dialogs";
+  | "global"
+  | "modeling"
+  | "inventory"
+  | "interfaces"
+  | "gallery"
+  | "code"
+  | "dialogs";
 
 /** The help page's groups, in order. */
 export const SCOPES: readonly { scope: ShortcutScope; label: string }[] = [
@@ -29,6 +35,7 @@ export const SCOPES: readonly { scope: ShortcutScope; label: string }[] = [
   { scope: "inventory", label: "Inventory" },
   { scope: "interfaces", label: "Interfaces" },
   { scope: "gallery", label: "Overview gallery" },
+  { scope: "code", label: "Code" },
   { scope: "dialogs", label: "Dialogs, menus and fields" },
 ];
 
@@ -342,6 +349,16 @@ export const SHORTCUTS = [
     scope: "gallery",
     chords: [k("arrowright")],
     label: "Next view",
+  },
+
+  // ── Code ──────────────────────────────────────────────────────────────
+  {
+    id: "code.run-script",
+    scope: "code",
+    // Taken on the capture phase, ahead of Monaco, which adds a line with it.
+    chords: [k("enter", { mod: true })],
+    label: "Run the open script",
+    whileTyping: true,
   },
 
   // ── Dialogs, menus and fields (handled by the focused widget) ─────────

@@ -480,6 +480,8 @@ location opens another file.
 
 - `scripts/scriptWorker.ts` runs one script in a Web Worker with its own
   instance of the WASM package. **Stop** ends the worker.
+- Ctrl/⌘+Enter runs the open script, from the editor too, and starts it over if
+  it is still running. In other files the key adds a line, as Monaco has it.
 - The editor completes and checks scripts with Monaco's TypeScript worker, which
   loads with the first script someone opens. The script API's types come from
   the WASM package (`script_api_types`).
