@@ -22,8 +22,12 @@ definitions live under `views/*.hcl` and component documentation under
 project/
 ├── main.hcl        # system model (project marker)
 ├── docs/*.md       # component documentation
+├── scripts/*.js    # checks and generators
 └── views/*.hcl     # system views
 ```
+
+Scripts are not part of the model: the compiler ignores them, and people run
+them from the web app (see `SPEC/scripts.md`).
 
 All system model entities (`project`, `system`, `component`, `protocol`, `port`,
 `connection`, `message`, `field`) live in the single system model file, so the
