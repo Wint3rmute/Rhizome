@@ -749,7 +749,10 @@ for (const instance of project.instances) {
         {#if openScript !== null}
           {const path = $derived(openScript)}
           {#if runner.running}
-            <button class="btn btn-sm" onclick={() => runner.stop()}>
+            <button
+              class="btn btn-sm panel-header-cell"
+              onclick={() => runner.stop()}
+            >
               <Icon
                 icon={builtin("square")}
                 class="h-3.5 w-3.5"
@@ -759,7 +762,7 @@ for (const instance of project.instances) {
             </button>
           {:else}
             <button
-              class="btn btn-sm btn-primary"
+              class="btn btn-sm btn-primary panel-header-cell"
               aria-keyshortcuts={ariaKeyShortcuts("code.run-script")}
               onclick={() => runScript(path)}
             >
