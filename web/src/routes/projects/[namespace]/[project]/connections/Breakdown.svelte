@@ -1,16 +1,22 @@
 <script lang="ts">
   import { declaration_blocks } from "rhizome";
   import Icon from "../../../../../components/Icon.svelte";
+  import IconButton from "../../../../../components/IconButton.svelte";
   import TabBar from "../../../../../components/TabBar.svelte";
+  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
+  import { createBottomPanelLayout } from "../../../../../components/modular_ui/bottomPanelLayout";
   import { builtin } from "../../../../../iconHelper";
   import { keyWithinRoot } from "../../../../../modelKeys";
   import { connectionRefKey } from "../../../../../modelView";
   import {
     ancestry,
     pathOf,
+    warning,
     type Breakdown,
+    type Entry,
     type Occurrence,
   } from "./breakdown";
+  import BreakdownLegend from "./BreakdownLegend.svelte";
   import { codeHref } from "./connectionLink";
   import RealizationDiagram from "./RealizationDiagram.svelte";
   import HopDetails from "./HopDetails.svelte";
@@ -35,12 +41,32 @@
   // hop can occur on either branch and arena indices can change.
   let choice = $derived(perConnection<string[] | null>(null));
   let layers = $derived(perConnection<number | null>(null));
+  const panelId = $props.id();
   let page: HTMLElement;
   let inspector: HTMLElement;
   $effect.pre(() => {
     void connection;
     for (const pane of [page, inspector]) pane?.scrollTo(0, 0);
   });
+  // The details dock below the diagram at a height of the reader's choosing,
+  // or shrink to their header. They never take more than half of the page.
+  const MIN_HEIGHT = 80;
+  const MAX_HEIGHT = 800;
+  const panel = createBottomPanelLayout({
+    key: "rhizome-breakdown-layout:v1",
+    defaults: { height: 176, expanded: true },
+    minHeight: MIN_HEIGHT,
+    maxHeight: MAX_HEIGHT,
+  });
+  let dock = $state(panel.read());
+  $effect(() => {
+    panel.write(dock);
+  });
+  let room = $state(0);
+  const ceiling = $derived(
+    room ? Math.max(MIN_HEIGHT, Math.round(room / 2)) : MAX_HEIGHT,
+  );
+  const height = $derived(Math.min(dock.height, ceiling));
   const limit = $derived(Math.min(layers ?? graph.depth, graph.depth));
   const selected = $derived.by(() => {
     if (!choice) return graph.blockers[0] ?? graph.root;
@@ -72,9 +98,13 @@
       .map((n) => connectionRefKey(n.entry.ref));
   }
   function select(node: Occurrence) {
+    reveal(node);
+    if (tab === "Checks") tab = "Details";
+  }
+  /** Selects a hop and leaves the open tab as it is. */
+  function reveal(node: Occurrence) {
     remember(node);
     if (node.depth > limit) layers = node.depth;
-    if (tab === "Checks") tab = "Details";
   }
   function changeLimit(value: number) {
     layers = value === graph.depth ? null : value;
@@ -84,6 +114,7 @@
 
 <div
   bind:this={page}
+  bind:clientHeight={room}
   class="breakdown @container flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
   data-testid="connection-breakdown"
 >
@@ -101,17 +132,7 @@
         <span class="text-muted">{root.ref.scopePath} /</span>
         <b>{root.ref.label}</b>
       </h1>
-      <span
-        class="flex items-center gap-1 font-medium {root.complete
-          ? 'text-success-ink'
-          : 'text-warning-ink'}"
-      >
-        <Icon
-          icon={builtin(root.complete ? "circle-check" : "circle-dashed")}
-          class="size-3.5"
-        />
-        {root.complete ? "Complete" : "Incomplete"}
-      </span>
+      {@render status(root)}
     </div>
     <div
       class="flex items-center gap-2 min-w-0 font-mono text-muted wrap-anywhere"
@@ -120,136 +141,207 @@
       <Icon icon={builtin("arrow-right")} class="size-3.5 shrink-0" />
       {@render end(root.to, root.to_port)}
     </div>
-    {#if graph.depth > 1}
-      <select
-        aria-label="Visible layers"
-        class="select select-sm w-auto shrink-0 ml-auto"
-        value={limit}
-        onchange={(e) => changeLimit(Number(e.currentTarget.value))}
-      >
-        {#each Array(graph.depth) as _, i (i)}
-          <option value={i + 1}>
-            {i + 1 === graph.depth
-              ? `All ${graph.depth} layers`
-              : i === 0
-                ? "Root only"
-                : `First ${i + 1} layers`}
-          </option>
-        {/each}
-      </select>
-    {/if}
+    <div class="flex items-center gap-2 shrink-0 ml-auto">
+      {#if graph.entries.length > 1}
+        <span class="hidden @min-[900px]:inline mr-1 text-muted tabular-nums">
+          {graph.entries.length} connections{shared
+            ? ` · ${String(shared)} shared`
+            : ""}
+        </span>
+      {/if}
+      <BreakdownLegend />
+      {#if graph.depth > 1}
+        <select
+          aria-label="Visible layers"
+          class="select select-sm w-auto shrink-0"
+          value={limit}
+          onchange={(e) => changeLimit(Number(e.currentTarget.value))}
+        >
+          {#each Array(graph.depth) as _, i (i)}
+            <option value={i + 1}>
+              {i + 1 === graph.depth
+                ? `All ${graph.depth} layers`
+                : i === 0
+                  ? "Root only"
+                  : `First ${i + 1} layers`}
+            </option>
+          {/each}
+        </select>
+      {/if}
+    </div>
   </header>
   <RealizationDiagram {graph} {selected} {limit} {select} />
+  <Splitter
+    testid="breakdown-splitter"
+    orientation="vertical"
+    panelName="details"
+    value={height}
+    min={MIN_HEIGHT}
+    max={Math.min(ceiling, MAX_HEIGHT)}
+    responsive={false}
+    hidden={!dock.expanded}
+    onresize={(dy) =>
+      (dock = panel.resize(dock, Math.min(height - dy, ceiling)))}
+  />
+  <!-- One line for what is selected and what to show of it. A phone has no room
+       for both, so there the tabs come first and the path below them. -->
   <div
-    class="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2 border-y border-line text-muted"
+    class="flex shrink-0 flex-wrap-reverse @min-[600px]:flex-nowrap items-center gap-x-4 border-b border-line px-5 {dock.expanded
+      ? ''
+      : 'border-t'}"
   >
-    <span class="inline-flex items-center gap-1">
-      <Icon icon={builtin("arrow-down")} class="size-3.5" />Realized by
-    </span>
-    <span class="inline-flex items-center gap-1">
-      <Icon icon={builtin("arrow-right")} class="size-3.5" />Declared direction
-    </span>
-    <span class="inline-flex items-center gap-1">
-      <Icon icon={builtin("leaf")} class="size-3.5 text-success-ink" />Leaf
-    </span>
-    {#if shared}
-      <span class="inline-flex items-center gap-1">
-        <Icon icon={builtin("link-2")} class="size-3.5" />{shared} shared
-      </span>
-    {/if}
-    <span class="ml-auto">
-      {graph.entries.length}
-      {graph.entries.length === 1 ? "connection" : "connections"} · {graph.depth}
-      {graph.depth === 1 ? "layer" : "layers"}
-    </span>
-  </div>
-  {#if graph.blockers.length}
-    <section
-      aria-label="Blocking connections"
-      class="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2 bg-(--warning-tint) text-warning-ink border-b border-line"
-    >
-      <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
-      <b>Blocked by</b>
-      {#each graph.blockers as node (node)}
-        <button
-          class="link font-mono wrap-anywhere"
-          type="button"
-          onclick={() => {
-            select(node);
-            tab = "Details";
-          }}
-        >
-          {pathOf(node.entry)}
-        </button>
-      {/each}
-    </section>
-  {/if}
-  <div
-    class="flex flex-wrap-reverse items-center gap-x-4 border-b border-line px-5"
-  >
-    <nav
-      aria-label="Realization path"
-      bind:this={path}
-      class="flex flex-1 items-center gap-2 overflow-auto min-w-32 py-2"
-    >
-      {#each trail as item, i (item)}
-        {#if i}<span class="text-muted">/</span>{/if}
-        <button
-          type="button"
-          class="font-mono whitespace-nowrap hover:underline {item === selected
-            ? 'font-bold'
-            : 'text-muted'}"
-          title={pathOf(item.entry)}
-          onclick={() => select(item)}
-        >
-          {item.entry.ref.label}
-        </button>
-      {/each}
-    </nav>
-    <TabBar
-      {tabs}
-      label="Connection information"
-      class="border-transparent"
-      bind:active={tab}
-      count={(name) => (name === "Checks" ? graph.checks.length : undefined)}
-    />
-  </div>
-  <div bind:this={inspector} class="inspector px-5 py-4 overflow-auto">
-    {#if tab === "Details"}
-      <HopDetails {graph} {selected} {select} {projectId} />
-    {:else if tab === "HCL"}
-      <div class="grid md:grid-cols-2 gap-6">
-        {@render excerpt("Connection", selected.entry.line)}
-        {#if protocol}{@render excerpt("Protocol", protocol.line)}{/if}
-      </div>
-    {:else}
-      <p class="mb-2 text-muted">
-        Compiler warnings for this breakdown at the current warning level. Route
-        and carrier warnings do not affect completeness.
-      </p>
-      {#each graph.checks as check (check)}
-        <div class="flex items-baseline gap-3 border-t border-line py-2">
-          <strong class="font-mono text-warning-ink">{check.code}</strong>
+    <div class="flex flex-1 basis-full items-center gap-3 min-w-0 h-9">
+      <nav
+        aria-label="Realization path"
+        bind:this={path}
+        class="flex items-center gap-2 overflow-x-auto min-w-0"
+      >
+        {#each trail as item, i (item)}
+          {#if i}<span class="text-muted" aria-hidden="true">/</span>{/if}
           <button
-            class="text-left hover:underline wrap-anywhere"
             type="button"
-            onclick={() => select(check.node)}
+            class="font-mono whitespace-nowrap hover:underline {item ===
+            selected
+              ? 'font-bold'
+              : 'text-muted'}"
+            aria-current={item === selected ? "true" : undefined}
+            title={pathOf(item.entry)}
+            onclick={() => select(item)}
           >
-            {check.message}
+            {item.entry.ref.label}
           </button>
-          <a
-            class="link ml-auto font-mono shrink-0"
-            href={codeHref(projectId, check.line)}
+        {/each}
+      </nav>
+      {@render status(selected.entry)}
+      {#if warning(selected)}
+        <span
+          class="flex shrink-0 items-center gap-1 font-medium text-warning-ink"
+        >
+          <Icon icon={builtin("triangle-exclamation-point")} class="size-3.5" />
+          {warning(selected)}
+        </span>
+      {/if}
+    </div>
+    <div class="flex shrink-0 items-center gap-4 w-full @min-[600px]:w-auto">
+      <!-- A tab also opens the details when they are hidden. -->
+      <TabBar
+        {tabs}
+        label="Connection information"
+        class="h-9 border-transparent [&>.tab]:h-full"
+        bind:active={
+          () => tab,
+          (chosen) => {
+            tab = chosen;
+            dock = panel.expand(dock);
+          }
+        }
+        count={(name) =>
+          name === "Checks" ? graph.checks.length || undefined : undefined}
+      />
+      <IconButton
+        icon={builtin(dock.expanded ? "chevron-down" : "chevron-up")}
+        label={dock.expanded ? "Hide details" : "Show details"}
+        size="md"
+        class="ml-auto"
+        aria-expanded={dock.expanded}
+        aria-controls={panelId}
+        onclick={() =>
+          (dock = dock.expanded ? panel.collapse(dock) : panel.expand(dock))}
+      />
+    </div>
+  </div>
+  <div
+    id={panelId}
+    bind:this={inspector}
+    class="shrink-0 overflow-auto"
+    style:height="{height}px"
+    style:display={dock.expanded ? "" : "none"}
+    data-testid="breakdown-details"
+  >
+    {#if graph.blockers.length}
+      <section
+        aria-label="Blocking connections"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 bg-(--warning-tint) text-warning-ink"
+      >
+        <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
+        <b>Blocked by</b>
+        {#each graph.blockers as node (node)}
+          <button
+            class="font-mono wrap-anywhere {node === selected
+              ? 'font-bold'
+              : 'link'}"
+            type="button"
+            aria-current={node === selected ? "true" : undefined}
+            onclick={() => {
+              select(node);
+              tab = "Details";
+            }}
           >
-            main.hcl:{check.line}
-          </a>
+            {pathOf(node.entry)}
+          </button>
+        {/each}
+      </section>
+    {/if}
+    <div class="px-5 py-3">
+      {#if tab === "Details"}
+        <HopDetails {graph} {selected} {select} {projectId} />
+      {:else if tab === "HCL"}
+        <div class="grid @min-[600px]:grid-cols-2 gap-6">
+          {@render excerpt("Connection", selected.entry.line)}
+          {#if protocol}{@render excerpt("Protocol", protocol.line)}{/if}
         </div>
       {:else}
-        <p>No warnings reported for these connections.</p>
-      {/each}
-    {/if}
+        {#if graph.checks.length}
+          <p class="mb-2 text-muted">
+            Compiler warnings for this breakdown at the current warning level.
+            Route and carrier warnings do not affect completeness.
+          </p>
+        {/if}
+        {#each graph.checks as check (check)}
+          {const current = $derived(check.node === selected)}
+          <div
+            class="flex items-baseline gap-3 border-t border-line -mx-5 px-5 py-2 {current
+              ? 'bg-accent-tint'
+              : ''}"
+          >
+            <strong class="font-mono text-warning-ink">{check.code}</strong>
+            <!-- The list stays open, to go from one warning to the next. -->
+            <button
+              class="text-left hover:underline wrap-anywhere"
+              type="button"
+              aria-pressed={current}
+              onclick={() => reveal(check.node)}
+            >
+              {check.message}
+            </button>
+            <a
+              class="link ml-auto font-mono shrink-0"
+              href={codeHref(projectId, check.line)}
+            >
+              main.hcl:{check.line}
+            </a>
+          </div>
+        {:else}
+          <p>No warnings reported for these connections.</p>
+        {/each}
+      {/if}
+    </div>
   </div>
 </div>
+
+{#snippet status({ complete }: Entry)}
+  <span
+    class="flex shrink-0 items-center gap-1 font-medium {complete
+      ? 'text-success-ink'
+      : 'text-warning-ink'}"
+  >
+    <Icon
+      icon={builtin(complete ? "circle-check" : "circle-dashed")}
+      class="size-3.5"
+    />
+    {complete ? "Complete" : "Incomplete"}
+  </span>
+{/snippet}
 
 {#snippet end(component: string, port = "")}
   <span class="@min-[600px]:truncate" title="{keyWithinRoot(component)}/{port}">
@@ -276,24 +368,9 @@
     min-height: 0;
     height: 100%;
   }
-  .inspector {
-    min-height: 10rem;
-    max-height: 34vh;
-    flex-shrink: 0;
-  }
-  @media (max-width: 599px) {
-    .inspector {
-      min-height: 12rem;
-    }
-  }
   @media (min-width: 768px) and (max-height: 820px) {
     header {
       padding-block: 6px;
-    }
-    .inspector {
-      min-height: 7rem;
-      max-height: 17vh;
-      padding-block: 8px;
     }
   }
 </style>

@@ -361,6 +361,78 @@ test("the breakdown glides to another connection and to fewer layers", async ({
   expect(await top()).toBe(before);
 });
 
+test("the details keep their height, can be resized and hidden, and the diagram takes the room", async ({
+  page,
+}) => {
+  const id = await createFromExample(page, /homelab/i, "E2E breakdown details");
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  const details = page.getByTestId("breakdown-details");
+  const heightOf = async (part: typeof chart) =>
+    Math.round((await part.boundingBox())?.height ?? 0);
+  const [diagram, start] = [await heightOf(chart), await heightOf(details)];
+
+  // Hops with more or less to say about them leave the diagram as it is.
+  for (const name of [/laptop-wan/, /wifi/]) {
+    await chart.getByRole("button", { name }).click();
+    expect(await heightOf(chart)).toBe(diagram);
+  }
+
+  const splitter = page.getByRole("slider", { name: "Resize details panel" });
+  await splitter.press("ArrowUp");
+  await splitter.press("ArrowUp");
+  expect(await heightOf(details)).toBe(start + 16);
+  expect(await heightOf(chart)).toBe(diagram - 16);
+  const handle = await splitter.boundingBox();
+  if (!handle) throw new Error("the splitter is not drawn");
+  const [x, y] = [handle.x + 200, handle.y + handle.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 60, { steps: 4 });
+  await page.mouse.up();
+  expect(await heightOf(details)).toBe(start + 76);
+  // However far it is dragged, the diagram keeps half of the page.
+  await page.mouse.move(x, y - 60);
+  await page.mouse.down();
+  await page.mouse.move(x, 0, { steps: 4 });
+  await page.mouse.up();
+  const breakdown = page.getByTestId("connection-breakdown");
+  const tallest = await heightOf(details);
+  expect(tallest).toBeLessThanOrEqual(
+    Math.ceil((await heightOf(breakdown)) / 2),
+  );
+
+  await page.getByRole("button", { name: "Hide details" }).click();
+  await expect(details).toBeHidden();
+  await expect(splitter).toBeHidden();
+  expect(await heightOf(chart)).toBeGreaterThan(diagram);
+  await page.reload();
+  await expect(chart).toBeVisible();
+  await expect(details).toBeHidden();
+  // The header still says what is selected.
+  await chart.getByRole("button", { name: /wifi/ }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Realization path" }),
+  ).toContainText(/laptop-wan.*wifi/);
+  // Any tab brings the details back at the same height, also the current one.
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(details).toBeVisible();
+  expect(await heightOf(details)).toBe(tallest);
+});
+
+test("the legend opens on request and closes with Escape", async ({ page }) => {
+  const id = await createFromExample(page, /homelab/i, "E2E breakdown legend");
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const legend = page.getByLabel("Legend", { exact: true });
+  await expect(legend).toBeHidden();
+  await page.getByRole("button", { name: "Legend" }).click();
+  await expect(legend).toBeVisible();
+  await expect(legend).toBeInViewport({ ratio: 1 });
+  await expect(legend).toContainText("Realized by");
+  await page.keyboard.press("Escape");
+  await expect(legend).toBeHidden();
+});
+
 test("untyped endpoints name the missing protocol", async ({ page }) => {
   const id = await createNewProject(page, "E2E missing protocols");
   await replaceModel(
@@ -548,6 +620,17 @@ test("a direct link finds every blocking hop and separates route warnings", asyn
   await page.getByRole("tab", { name: /Checks/ }).click();
   for (const code of ["W019", "W020", "W021"])
     await expect(page.getByText(code, { exact: true }).first()).toBeVisible();
+  // The list of warnings stays open while going through it.
+  const warnings = page.getByTestId("breakdown-details");
+  const incompatible = warnings
+    .getByRole("button", { name: /speaker/ })
+    .first();
+  await incompatible.click();
+  await expect(incompatible).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("tab", { name: /Checks/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.goto(`/projects/${id}/connections/missing/`);
   await expect(page.getByText("Connection not found")).toBeVisible();
 });
@@ -574,7 +657,7 @@ system "banking" {
   ).toBeVisible();
   const chart = page.getByRole("region", { name: "Realization diagram" });
   await chart.getByRole("button", { name: /http-request/ }).click();
-  await page.getByRole("link", { name: "Open as root" }).click();
+  await page.getByRole("link", { name: "Open its own breakdown" }).click();
   await expect(
     page.getByRole("heading", { name: /banking\/west.*http-request/ }),
   ).toBeVisible();
