@@ -100,10 +100,10 @@ examples.
 
 This project is:
 
-a. Vibe-coded AI slop
-b. Prime example of meticulous application of agentic engineering principles
+- [ ] Vibe-coded AI slop
+- [ ] Prime example of meticulous application of agentic engineering principles
 
-Please select an option which better resonates with your stance on AI.
+..please select an option which better resonates with your stance on AI.
 
 On a serious note though, Rhizome is written almost entirely by various coding
 agents. Documentation, errors, user interface - **everything the user sees will
