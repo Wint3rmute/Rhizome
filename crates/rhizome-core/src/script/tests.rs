@@ -1,4 +1,5 @@
 use super::*;
+use crate::is_script_module;
 
 const MODEL: &str = r#"
 project {
@@ -372,15 +373,167 @@ fn only_scripts_are_run() {
         );
     }
     assert!(is_script_source("scripts/a.js"));
+    assert!(is_script_module("scripts/a.js"));
+    assert!(is_script_module("scripts/a/b.js"));
+    assert!(!is_script_source("scripts/a/b.js"));
     for path in [
         "a.js",
-        "scripts/a/b.js",
         "scripts/.a.js",
+        "scripts/.a/b.js",
         "scripts/a.ts",
         "x/scripts/a.js",
     ] {
         assert!(!is_script_source(path), "{path}");
+        assert!(!is_script_module(path), "{path}");
     }
+}
+
+/// Runs `scripts/a.js`, the first of `files`, all named below `scripts/`.
+fn run_files(files: &[(&str, &str)]) -> ScriptRun {
+    let mut sources = vec![source("main.hcl", MODEL)];
+    for (name, code) in files {
+        sources.push(source(&format!("scripts/{name}"), code));
+    }
+    run_script(&sources, "scripts/a.js")
+}
+
+/// The problem that ended the run, as `file:line message`.
+fn failure(files: &[(&str, &str)]) -> String {
+    let run = run_files(files);
+    assert!(!run.passed);
+    let [problem] = run.problems.as_slice() else {
+        panic!("one problem: {:?}", run.problems);
+    };
+    format!(
+        "{}:{} {}",
+        problem.file.as_deref().unwrap_or("?"),
+        problem
+            .line
+            .map_or_else(|| "?".to_owned(), |l| l.to_string()),
+        problem.message
+    )
+}
+
+#[test]
+fn scripts_share_code() {
+    let run = run_files(&[
+        (
+            "a.js",
+            "import twice, { name } from './lib/b.js';
+             import * as c from './c.js';
+             const { late } = await import('./lib/../lib/late.js');
+             console.log(twice(21), name, c.name === name, late);",
+        ),
+        (
+            "lib/b.js",
+            "import { factor } from '../c.js';
+             console.log('b sees', project.name);
+             export { name } from '../c.js';
+             export default (x) => x * factor;",
+        ),
+        (
+            "c.js",
+            "console.log('c');
+             export const factor = 2;
+             export const name = 'shared';",
+        ),
+        ("lib/late.js", "export const late = await 'later';"),
+    ]);
+    assert_eq!(run.problems, []);
+    let log: Vec<&str> = run.log.iter().map(|entry| entry.text.as_str()).collect();
+    // Every file is evaluated once, in the order of the imports.
+    assert_eq!(log, ["c", "b sees demo", "42 shared true later"]);
+}
+
+#[test]
+fn files_can_import_each_other() {
+    let run = run_files(&[
+        (
+            "a.js",
+            "import { b } from './b.js'; export const a = () => 1; console.log(b());",
+        ),
+        (
+            "b.js",
+            "import { a } from './a.js'; export const b = () => a() + 1;",
+        ),
+    ]);
+    assert_eq!(run.problems, []);
+    assert_eq!(run.log[0].text, "2");
+}
+
+#[test]
+fn an_exception_points_into_the_file_it_comes_from() {
+    let import = "\nimport { f } from './lib/b.js';\nf();";
+    assert_eq!(
+        failure(&[
+            ("a.js", import),
+            (
+                "lib/b.js",
+                "export const f = () => {\n  throw new Error('no');\n};"
+            ),
+        ]),
+        "scripts/lib/b.js:2 no"
+    );
+    assert_eq!(
+        failure(&[
+            ("a.js", import),
+            (
+                "lib/b.js",
+                "\n\nexport const f = 1; throw new Error('top');"
+            )
+        ]),
+        "scripts/lib/b.js:3 top"
+    );
+    let syntax = failure(&[("a.js", import), ("lib/b.js", "\nexport const = 1;")]);
+    assert!(
+        syntax.starts_with("scripts/lib/b.js:2 SyntaxError: "),
+        "{syntax}"
+    );
+}
+
+#[test]
+fn an_import_that_leads_nowhere_says_why() {
+    let b = ("lib/b.js", "export const b = 1;");
+    for (import, expected) in [
+        (
+            "import { b } from './lib/c.js';",
+            "cannot import `./lib/c.js`: there is no script file `scripts/lib/c.js`",
+        ),
+        (
+            "import { b } from \"./lib/b\";",
+            "cannot import `./lib/b`: there is no script file `scripts/lib/b`: \
+             did you mean \"./lib/b.js\"?",
+        ),
+        (
+            "import '../../../main.hcl';",
+            "cannot import `../../../main.hcl`: there is no script file `main.hcl`",
+        ),
+        (
+            "import _ from 'lodash';",
+            "cannot import `lodash`: a script can only import files of the project's \
+             `scripts/` folder, by a relative path such as \"./lib/units.js\"",
+        ),
+        (
+            "await import('./no.js');",
+            "cannot import `./no.js`: there is no script file `scripts/no.js`",
+        ),
+    ] {
+        let code = format!("// First\n{import}");
+        assert_eq!(
+            failure(&[("a.js", &code), b]),
+            format!("scripts/a.js:2 {expected}")
+        );
+    }
+    let missing = failure(&[("a.js", "\nimport { c } from './lib/b.js';"), b]);
+    assert!(
+        missing.contains("Could not find export 'c' in module 'scripts/lib/b.js'"),
+        "{missing}"
+    );
+    let caught = run_files(&[(
+        "a.js",
+        "try { await import('./no.js') } catch (e) { console.log(e.message) }",
+    )]);
+    assert!(caught.passed);
 }
 
 #[test]

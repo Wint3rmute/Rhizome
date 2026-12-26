@@ -63,11 +63,18 @@ export function isFlowSource(path: string): boolean {
   );
 }
 
-/// Whether `path` names a project script: a `.js` file directly under
-/// `scripts/` at the project root. Mirrors `rhizome_core::is_script_source`.
-/// Scripts are not project sources: the compiler does not read them.
+/// Whether `path` names a project script, which can be run: a `.js` file
+/// directly under `scripts/` at the project root. Mirrors
+/// `rhizome_core::is_script_source`.
 export function isScriptSource(path: string): boolean {
-  return /^scripts\/[^/.][^/]*\.js$/.test(path);
+  return isScriptModule(path) && path.split("/").length === 2;
+}
+
+/// Whether `path` names a file that scripts can import: a `.js` file under
+/// `scripts/`, at any depth. Mirrors `rhizome_core::is_script_module`. These
+/// are not project sources: the compiler does not read them.
+export function isScriptModule(path: string): boolean {
+  return /^scripts(\/[^/.][^/]*)+$/.test(path) && path.endsWith(".js");
 }
 
 const FLOWS_DIR = "flows";

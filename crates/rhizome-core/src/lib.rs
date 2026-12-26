@@ -213,14 +213,25 @@ pub fn is_flow_source(filename: &str) -> bool {
 
 /// Returns `true` for a project script: `scripts/<name>.js` at the root.
 ///
-/// Scripts are run by [`run_script`]; [`compile`] leaves them out. Like
-/// [`is_flow_source`], it wants a project-relative path.
+/// Scripts are run by [`run_script`]. They can import every other
+/// [`is_script_module`].
 #[must_use]
 pub fn is_script_source(filename: &str) -> bool {
-    filename.strip_prefix("scripts/").is_some_and(|name| {
-        !name.contains('/')
-            && !name.starts_with('.')
-            && Path::new(name).extension().is_some_and(|ext| ext == "js")
+    is_script_module(filename) && filename.split('/').count() == 2
+}
+
+/// Returns `true` for a file that scripts can import: a `.js` file under
+/// `scripts/`, at any depth.
+///
+/// [`compile`] leaves these files out. Like [`is_flow_source`], it wants a
+/// project-relative path.
+#[must_use]
+pub fn is_script_module(filename: &str) -> bool {
+    filename.strip_prefix("scripts/").is_some_and(|path| {
+        Path::new(path).extension().is_some_and(|ext| ext == "js")
+            && path
+                .split('/')
+                .all(|name| !name.is_empty() && !name.starts_with('.'))
     })
 }
 
@@ -288,7 +299,7 @@ pub fn doc_key_for(filename: &str) -> Option<String> {
 pub fn compile(sources: &[Source]) -> CompileResult {
     let (docs_sources, rest): (Vec<&Source>, Vec<&Source>) = sources
         .iter()
-        .filter(|source| !is_script_source(&source.filename))
+        .filter(|source| !is_script_module(&source.filename))
         .partition(|source| is_docs_source(&source.filename));
     let doc_keys: std::collections::HashSet<String> = docs_sources
         .iter()
@@ -396,7 +407,7 @@ pub fn canonical_model_text(sources: &[Source]) -> Option<String> {
     let model_sources: Vec<Source> = sources
         .iter()
         .filter(|source| !is_view_source(&source.filename) && !is_flow_source(&source.filename))
-        .filter(|source| !is_script_source(&source.filename))
+        .filter(|source| !is_script_module(&source.filename))
         .cloned()
         .collect();
     let result = compile(&model_sources);

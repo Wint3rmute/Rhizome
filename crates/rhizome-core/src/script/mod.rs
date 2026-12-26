@@ -6,9 +6,9 @@
 //! the web server may call it: scripts are its users' code, and the engine is C
 //! code that would run in the server's own process.
 //!
-//! A script sees the model through the objects `api.js` builds and has no way
-//! to reach files, the network or the clock. What it does comes back as a
-//! [`ScriptRun`].
+//! A script sees the model through the objects `api.js` builds, can import the
+//! other files under `scripts/` (`modules.rs`) and has no way to reach files,
+//! the network or the clock. What it does comes back as a [`ScriptRun`].
 //!
 //! The result depends on nothing but the sources: what differs between runs
 //! (`Date`, `Math.random()`) is not there, every platform computes with the
@@ -18,6 +18,7 @@
 
 mod math;
 mod model_data;
+mod modules;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -31,6 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Diagnostic, PROJECT_MARKER, Source, compile, is_docs_source, is_script_source};
 use model_data::ModelData;
+use modules::Modules;
 
 /// `api.js`, which evaluates to a function of the model and the host.
 const API: &str = include_str!("api.js");
@@ -150,8 +152,11 @@ impl ScriptRun {
 }
 
 /// Runs the script `path` (`scripts/<name>.js`, one of `sources`) on the model
-/// that `sources` compile to. Files that are no part of the model (views,
-/// Flows, a README) may be among them and make no difference.
+/// that `sources` compile to.
+///
+/// It can import the other files under `scripts/`. Files that are no part of
+/// the model (views, Flows, a README) may be among the sources and make no
+/// difference.
 ///
 /// Whatever goes wrong is part of the result: a script that throws, one that
 /// does not end, a model with errors.
@@ -165,6 +170,7 @@ pub fn run_script(sources: &[Source], path: &str) -> ScriptRun {
         return ScriptRun::failed(ScriptProblem::error(format!("there is no script `{path}`")));
     };
 
+    let modules = Modules::new(sources);
     let sources: Vec<Source> = sources
         .iter()
         .filter(|source| source.filename == PROJECT_MARKER || is_docs_source(&source.filename))
@@ -179,7 +185,7 @@ pub fn run_script(sources: &[Source], path: &str) -> ScriptRun {
 
     let recorder = Rc::new(RefCell::new(Recorder::default()));
     let data = ModelData::new(model, &sources);
-    if let Err(problem) = execute(script, &data, &recorder) {
+    if let Err(problem) = execute(script, &modules, &data, &recorder) {
         recorder.borrow_mut().run.problems.push(problem);
     }
     let mut run = recorder.take().run;
@@ -277,19 +283,21 @@ type Language = (
 /// Runs `script` to its end; the error is the exception that stopped it.
 fn execute(
     script: &Source,
+    modules: &Modules,
     data: &ModelData<'_>,
     recorder: &Rc<RefCell<Recorder>>,
 ) -> Result<(), ScriptProblem> {
     let runtime = Runtime::new().map_err(|e| ScriptProblem::error(e.to_string()))?;
     runtime.set_memory_limit(MAX_MEMORY);
     runtime.set_max_stack_size(MAX_STACK);
+    runtime.set_loader(modules.clone(), modules.clone());
     let context =
         Context::custom::<Language>(&runtime).map_err(|e| ScriptProblem::error(e.to_string()))?;
 
     context.with(|ctx| {
         install_api(&ctx, data, recorder)
             .catch(&ctx)
-            .map_err(|e| describe(&e, API_FILE))
+            .map_err(|e| describe(&e, API_FILE, modules))
     })?;
 
     // Set from here on: only what the script itself does counts.
@@ -304,9 +312,9 @@ fn execute(
         stop.get()
     })));
     let rejections = Rejections::default();
-    rejections.track(&runtime, &script.filename);
+    rejections.track(&runtime, &script.filename, modules);
 
-    let result = context.with(|ctx| evaluate(&ctx, script, &rejections));
+    let result = context.with(|ctx| evaluate(&ctx, script, modules, &rejections));
     if stopped.get() {
         return Err(ScriptProblem {
             file: Some(script.filename.clone()),
@@ -373,17 +381,22 @@ fn install_api<'js>(
 fn evaluate<'js>(
     ctx: &Ctx<'js>,
     script: &Source,
+    modules: &Modules,
     rejections: &Rejections,
 ) -> Result<(), ScriptProblem> {
     let path = script.filename.as_str();
     let module = Module::evaluate(ctx.clone(), path, script.content.as_str())
         .catch(ctx)
-        .map_err(|e| describe(&e, path))?;
+        .map_err(|e| describe(&e, path, modules))?;
     if let Err(error) = ctx.drain_jobs() {
         let thrown = error
             .into_value(ctx)
             .map_or_else(|e| e, |value| ctx.throw(value));
-        return Err(describe(&CaughtError::from_error(ctx, thrown), path));
+        return Err(describe(
+            &CaughtError::from_error(ctx, thrown),
+            path,
+            modules,
+        ));
     }
     // Taken first: they must not outlive the runtime.
     let rejected = rejections.take(ctx, module.as_value());
@@ -393,7 +406,7 @@ fn evaluate<'js>(
             ..ScriptProblem::error("the script waits for a promise that never settles")
         }),
         Some(result) => {
-            result.catch(ctx).map_err(|e| describe(&e, path))?;
+            result.catch(ctx).map_err(|e| describe(&e, path, modules))?;
             rejected.map_or(Ok(()), Err)
         }
     }
@@ -409,9 +422,10 @@ type Rejection = (Persistent<Value<'static>>, ScriptProblem);
 struct Rejections(Rc<RefCell<Vec<Rejection>>>);
 
 impl Rejections {
-    fn track(&self, runtime: &Runtime, path: &str) {
+    fn track(&self, runtime: &Runtime, path: &str, modules: &Modules) {
         let Self(list) = self.clone();
         let path = path.to_owned();
+        let modules = modules.clone();
         runtime.set_host_promise_rejection_tracker(Some(Box::new(
             move |ctx, promise, reason, handled| {
                 if handled {
@@ -421,7 +435,7 @@ impl Rejections {
                     return;
                 }
                 let thrown = ctx.throw(reason);
-                let problem = describe(&CaughtError::from_error(&ctx, thrown), &path);
+                let problem = describe(&CaughtError::from_error(&ctx, thrown), &path, &modules);
                 list.borrow_mut()
                     .push((Persistent::save(&ctx, promise), problem));
             },
@@ -440,8 +454,8 @@ impl Rejections {
 }
 
 /// An exception that `path` did not catch, as a problem on the line it was
-/// thrown from.
-fn describe(error: &CaughtError<'_>, path: &str) -> ScriptProblem {
+/// thrown from, in `path` or a file it imports.
+fn describe(error: &CaughtError<'_>, path: &str, modules: &Modules) -> ScriptProblem {
     let (message, stack) = match error {
         CaughtError::Exception(exception) => {
             let text = |key: &str| exception.get::<_, Coerced<String>>(key).ok().map(|c| c.0);
@@ -465,20 +479,17 @@ fn describe(error: &CaughtError<'_>, path: &str) -> ScriptProblem {
         }
         CaughtError::Error(error) => (error.to_string(), None),
     };
+    let (file, line) = stack
+        .and_then(|stack| modules.place_in(&stack))
+        .map_or_else(
+            || (path.to_owned(), None),
+            |(file, line)| (file, Some(line)),
+        );
     ScriptProblem {
-        file: Some(path.to_owned()),
-        line: stack.and_then(|stack| line_in(&stack, path)),
+        file: Some(file),
+        line,
         ..ScriptProblem::error(message)
     }
-}
-
-/// The innermost line of `path` in a stack trace (`… scripts/a.js:3:7 …`).
-fn line_in(stack: &str, path: &str) -> Option<u32> {
-    let (_, rest) = stack.split_once(&format!("{path}:"))?;
-    rest.split(|c: char| !c.is_ascii_digit())
-        .next()?
-        .parse()
-        .ok()
 }
 
 /// The clock `QuickJS` asks for in a browser, where it has no system to ask.

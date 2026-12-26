@@ -42,13 +42,17 @@
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import {
     isProjectSource,
+    isScriptModule,
     isScriptSource,
     PROJECT_MARKER,
   } from "../../../../../vfs/compile";
   import Icon from "../../../../../components/Icon.svelte";
   import Kbd from "../../../../../components/Kbd.svelte";
   import { builtin, ICON_STROKE_EMPHASIS } from "../../../../../iconHelper";
-  import { setUpScriptEditing } from "../../../../../scripts/monacoScripts";
+  import {
+    setScriptModules,
+    setUpScriptEditing,
+  } from "../../../../../scripts/monacoScripts";
   import { runInWorker } from "../../../../../scripts/runScript";
   import ScriptOutput from "../../../../../scripts/ScriptOutput.svelte";
   import { ScriptRunner } from "../../../../../scripts/ScriptRunner.svelte";
@@ -465,6 +469,21 @@
   $effect.pre(() => {
     if (language === "javascript") setUpScriptEditing();
   });
+  $effect(() => {
+    // Again when another file opens or files come and go.
+    void [entries, loadedPath];
+    if (language !== "javascript") return;
+    void fs.readFiles("scripts").then((files) => {
+      setScriptModules(
+        files
+          .filter(({ path }) => isScriptModule(path))
+          .map(({ path, content: saved }) => ({
+            filename: path,
+            content: saved,
+          })),
+      );
+    });
+  });
 
   /** What a new script starts with. */
   const NEW_SCRIPT = `// Checks the model with report.error() and report.warning(), or generates
@@ -492,7 +511,7 @@ for (const instance of project.instances) {
   > {
     const files = await fs.readFiles();
     return files
-      .filter(({ path }) => isProjectSource(path) || isScriptSource(path))
+      .filter(({ path }) => isProjectSource(path) || isScriptModule(path))
       .map(({ path, content: saved }) => ({
         filename: path,
         content: path === loadedPath ? content : saved,
@@ -555,7 +574,9 @@ for (const instance of project.instances) {
       (await dialogState.prompt({
         title: "New file",
         label: "File name",
-        initial: parentPath === "scripts" ? "untitled.js" : "untitled.hcl",
+        initial: isScriptModule(`${parentPath}/untitled.js`)
+          ? "untitled.js"
+          : "untitled.hcl",
         confirmLabel: "Create file",
       })) ?? "",
     );
@@ -821,6 +842,9 @@ for (const instance of project.instances) {
           bind:value={content}
           bind:editor
           {language}
+          path={language === "javascript"
+            ? (loadedPath ?? undefined)
+            : undefined}
           surface="base-100"
           readOnly={readonly}
           {markers}

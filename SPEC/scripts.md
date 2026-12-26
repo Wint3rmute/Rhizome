@@ -11,13 +11,15 @@ project/
 ├── main.hcl
 └── scripts/
     ├── check-power.js
-    └── interface-table.js
+    ├── interface-table.js
+    └── lib/
+        └── table.js
 ```
 
 A script is a `.js` file directly under `scripts/`
-(`rhizome_core::is_script_source`). Subfolders and dotfiles do not count. The
-compiler does not read scripts, so they never cause diagnostics and do not
-change the score.
+(`rhizome_core::is_script_source`). Files in its subfolders hold code that
+scripts share. The compiler does not read any of them, so they never cause
+diagnostics and do not change the score.
 
 ## Running a script
 
@@ -67,18 +69,37 @@ output.file(
 
 `console.log`, `info`, `debug`, `warn` and `error` print to the log.
 
+## Sharing code
+
+Scripts are JavaScript modules. They can `import` from every `.js` file under
+`scripts/`, at any depth (`rhizome_core::is_script_module`), also with a dynamic
+`import()`:
+
+```js
+import { csv } from "./lib/table.js";
+
+output.file("parts.csv", csv(project.instances.map((part) => [part.path])));
+```
+
+- The path is relative to the importing file, starts with `./` or `../` and
+  names the whole file, with `.js`. There are no packages.
+- Each file is evaluated once per run, however many files import it. It has the
+  same globals as the script.
+- An exception points at its line in the file it was thrown from.
+- **Run** is there only for the files directly under `scripts/`.
+
 ## The model
 
 `project` holds the compiled model. It is read-only.
 
-| Property | What it holds |
-| -------- | ------------- |
-| `name`, `fullName`, `description`, `version`, `authors` | The `project` block |
-| `systems` | The systems |
-| `components` | The `component` blocks: the definitions |
-| `instances` | Every component placed in a system, at any depth |
-| `connections` | Every connection inside a system, at any depth |
-| `protocols` | The protocols, each with its `messages` and their `fields` |
+| Property                                                | What it holds                                              |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| `name`, `fullName`, `description`, `version`, `authors` | The `project` block                                        |
+| `systems`                                               | The systems                                                |
+| `components`                                            | The `component` blocks: the definitions                    |
+| `instances`                                             | Every component placed in a system, at any depth           |
+| `connections`                                           | Every connection inside a system, at any depth             |
+| `protocols`                                             | The protocols, each with its `messages` and their `fields` |
 
 The parts refer to each other as objects: `connection.from.port.owner` is the
 component at one end, `instance.definition` the block it was made from. Every
@@ -91,11 +112,10 @@ The Code page completes and checks scripts with it.
 
 ## The language
 
-Scripts are JavaScript modules, run by
+Scripts are run by
 [QuickJS-NG](https://quickjs-ng.github.io/quickjs/) through
 [rquickjs](https://github.com/DelSkayn/rquickjs). `await` works at the top
-level. There is nothing to `import`, and no access to files, the network,
-timers or the page.
+level. There is no access to files, the network, timers or the page.
 
 The engine is compiled into `rhizome-core`, natively and as WebAssembly. A
 script gives the same result on both, and on every run:
@@ -110,12 +130,12 @@ script gives the same result on both, and on every run:
 
 ## Limits
 
-| Limit | Value |
-| ----- | ----- |
-| Steps | 200 million loop turns and calls |
-| Memory | 64 MB |
-| Nested calls | About 1,000 |
-| Output | 4 MB of messages, log and files |
+| Limit        | Value                            |
+| ------------ | -------------------------------- |
+| Steps        | 200 million loop turns and calls |
+| Memory       | 64 MB                            |
+| Nested calls | About 1,000                      |
+| Output       | 4 MB of messages, log and files  |
 
 A script that reaches a limit fails, and keeps what it reported until then.
 Steps are counted the same way everywhere. A script whose steps are slow, such

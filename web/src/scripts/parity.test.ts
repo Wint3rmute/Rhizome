@@ -6,6 +6,7 @@ import init, {
   type ScriptRun,
 } from "rhizome";
 import { beforeAll, expect, it } from "vitest";
+import { isScriptSource } from "../vfs/compile";
 
 // Scripts have the same result on every platform: these runs were recorded with
 // the engine in a native binary, which `crates/rhizome-core/tests/scripts.rs`
@@ -39,7 +40,7 @@ it("runs every script with the recorded result", async () => {
     if (example.id === "drone")
       sources.push({ filename: "scripts/language.js", content: language });
     for (const { filename } of sources) {
-      if (!filename.startsWith("scripts/")) continue;
+      if (!isScriptSource(filename)) continue;
       runs[`${example.id}/${filename}`] = run_script(
         sources,
         filename,
