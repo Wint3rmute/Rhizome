@@ -46,6 +46,7 @@
     PROJECT_MARKER,
   } from "../../../../../vfs/compile";
   import Icon from "../../../../../components/Icon.svelte";
+  import Kbd from "../../../../../components/Kbd.svelte";
   import { builtin, ICON_STROKE_EMPHASIS } from "../../../../../iconHelper";
   import { setUpScriptEditing } from "../../../../../scripts/monacoScripts";
   import { runInWorker } from "../../../../../scripts/runScript";
@@ -56,7 +57,6 @@
     handleShortcut,
     isDialogOpen,
     isTypingTarget,
-    shortcutHint,
   } from "../../../../../shortcuts/registry";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import MonacoDiffEditor from "../../../../../components/MonacoDiffEditor.svelte";
@@ -739,7 +739,6 @@ for (const instance of project.instances) {
           {:else}
             <button
               class="btn btn-sm btn-primary"
-              title="Run the script ({shortcutHint('code.run-script')})"
               aria-keyshortcuts={ariaKeyShortcuts("code.run-script")}
               onclick={() => runScript(path)}
             >
@@ -749,6 +748,7 @@ for (const instance of project.instances) {
                 strokeWidth={ICON_STROKE_EMPHASIS}
               />
               Run
+              <Kbd shortcut="code.run-script" />
             </button>
           {/if}
         {/if}
