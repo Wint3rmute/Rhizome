@@ -106,7 +106,7 @@
   const instances = [];
   const placedConnections = [];
   function walk(scope) {
-    placedConnections.push(...scope.connections);
+    for (const connection of scope.connections) placedConnections.push(connection);
     for (const instance of scope.instances) {
       instances.push(instance);
       walk(instance);

@@ -22,6 +22,7 @@
 //! never take the program down or leave the caller without a [`ScriptRun`].
 
 mod math;
+mod memory;
 mod model_data;
 mod modules;
 mod validators;
@@ -40,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     CompileResult, Diagnostic, PROJECT_MARKER, Source, compile, is_docs_source, is_script_source,
 };
+use memory::{Limited, Memory};
 use model_data::ModelData;
 use modules::Modules;
 pub use validators::{run_validators, validator_warnings};
@@ -53,6 +55,8 @@ pub const SCRIPT_API_TYPES: &str = include_str!("api.d.ts");
 /// The name `api.js` has in stack traces.
 const API_FILE: &str = "rhizome";
 
+const MEGABYTE: usize = 1024 * 1024;
+
 /// How much a script may do before it is stopped.
 #[derive(Clone, Copy)]
 struct Limits {
@@ -61,6 +65,8 @@ struct Limits {
     interrupts: u32,
     /// How long it may take. The engine has to ask for this to be noticed.
     time: Duration,
+    /// Bytes it may allocate, on top of what the model takes.
+    memory: usize,
 }
 
 /// 50 million loop turns and calls, which is the same wherever the script runs,
@@ -68,10 +74,8 @@ struct Limits {
 const LIMITS: Limits = Limits {
     interrupts: 5_000,
     time: Duration::from_secs(30),
+    memory: 64 * MEGABYTE,
 };
-
-/// Memory a script may allocate.
-const MAX_MEMORY: usize = 64 * 1024 * 1024;
 
 /// Stack a script may use, for about 230 nested calls.
 ///
@@ -88,7 +92,7 @@ const MAX_STACK: usize = if cfg!(target_arch = "wasm32") {
 };
 
 /// Bytes a script may print, report and write altogether.
-const MAX_OUTPUT: usize = 4 * 1024 * 1024;
+const MAX_OUTPUT: usize = 4 * MEGABYTE;
 
 /// How serious something a script said is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -285,13 +289,14 @@ impl Recorder {
     /// Makes room for `text`, or says why there is none.
     fn grow(&mut self, text: &str) -> Result<(), String> {
         self.size = self.size.saturating_add(text.len());
-        if self.size > MAX_OUTPUT {
-            return Err(format!(
-                "the script's output is larger than {} MB",
-                MAX_OUTPUT / (1024 * 1024)
-            ));
+        if self.is_full() {
+            return Err(Reached::Output.to_string());
         }
         Ok(())
+    }
+
+    const fn is_full(&self) -> bool {
+        self.size > MAX_OUTPUT
     }
 
     fn log(&mut self, level: &str, text: String) -> Result<(), String> {
@@ -354,8 +359,9 @@ fn execute(
     limits: Limits,
     recorder: &Rc<RefCell<Recorder>>,
 ) -> Result<(), ScriptProblem> {
-    let runtime = Runtime::new().map_err(|e| ScriptProblem::error(e.to_string()))?;
-    runtime.set_memory_limit(MAX_MEMORY);
+    let memory = Memory::new();
+    let runtime = Runtime::new_with_alloc(Limited(Rc::clone(&memory)))
+        .map_err(|e| ScriptProblem::error(e.to_string()))?;
     runtime.set_max_stack_size(MAX_STACK);
     runtime.set_loader(modules.clone(), modules.clone());
     let context =
@@ -364,45 +370,60 @@ fn execute(
     context.with(|ctx| {
         install_api(&ctx, data, recorder)
             .catch(&ctx)
-            .map_err(|e| describe(&e, API_FILE, modules))
+            .map_err(|e| describe(&e, &script.filename, modules))
     })?;
 
-    // Set from here on: only what the script itself does counts.
-    let stopped = Rc::new(Cell::new(None));
-    let stop = Rc::clone(&stopped);
+    // Set from here on: only what the script itself takes and does counts, not
+    // the model, which is as large as the project makes it.
+    memory.allow(limits.memory);
+    let reached = Rc::new(Cell::new(None));
+    let limit = Rc::clone(&reached);
     let time_is_up = timer(limits.time);
     let mut interrupts = 0_u32;
     runtime.set_interrupt_handler(Some(Box::new(move || {
         interrupts = interrupts.saturating_add(1);
-        if stop.get().is_none() {
+        if limit.get().is_none() {
             if interrupts > limits.interrupts {
-                stop.set(Some(Stopped::TooManySteps));
+                limit.set(Some(Reached::Steps));
             } else if time_is_up() {
-                stop.set(Some(Stopped::TooLong(limits.time)));
+                limit.set(Some(Reached::Time(limits.time)));
             }
         }
-        stop.get().is_some()
+        limit.get().is_some()
     })));
     let rejections = Rejections::default();
     rejections.track(&runtime, &script.filename, modules);
 
     let result = context.with(|ctx| evaluate(&ctx, script, modules, &rejections));
-    if let Some(stopped) = stopped.get() {
-        return Err(ScriptProblem {
-            file: Some(script.filename.clone()),
-            ..ScriptProblem::error(stopped.to_string())
-        });
-    }
-    result
+    // Asked for here, since no exception may have come out of the script.
+    let memory = memory.exceeded().then_some(Reached::Memory(limits.memory));
+    let output = recorder.borrow().is_full().then_some(Reached::Output);
+    let Some(reached) = reached.get().or(memory).or(output) else {
+        return result;
+    };
+    // The exception that ended the script says where it was.
+    let place = result.err();
+    let line = place.as_ref().and_then(|problem| problem.line);
+    let file = place.and_then(|problem| problem.file);
+    Err(ScriptProblem {
+        file: file.or_else(|| Some(script.filename.clone())),
+        line,
+        ..ScriptProblem::error(reached.to_string())
+    })
 }
 
-/// Why a script was stopped.
+/// The limit a script reached. It has failed then, whatever it does next. Too
+/// many nested calls are an exception like any other, which it can recover from.
 #[derive(Debug, Clone, Copy, thiserror::Error)]
-enum Stopped {
+enum Reached {
     #[error("the script was stopped because it did not finish: is there a loop without an end?")]
-    TooManySteps,
+    Steps,
     #[error("the script was stopped because it took longer than {} seconds", .0.as_secs())]
-    TooLong(Duration),
+    Time(Duration),
+    #[error("the script was stopped because it used more than {} MB of memory", .0 / MEGABYTE)]
+    Memory(usize),
+    #[error("the script's output is larger than {} MB", MAX_OUTPUT / MEGABYTE)]
+    Output,
 }
 
 /// Tells whether `time` has passed since this call.
@@ -560,11 +581,6 @@ fn describe(error: &CaughtError<'_>, path: &str, modules: &Modules) -> ScriptPro
                 _ => message,
             };
             (message, exception.stack())
-        }
-        // The engine throws `null` when there is no memory left for an error.
-        CaughtError::Value(value) if value.is_null() => {
-            let message = "the script ran out of memory, or threw `null`";
-            (message.to_owned(), None)
         }
         CaughtError::Value(value) => {
             let text = value.get::<Coerced<String>>().map(|c| c.0);
