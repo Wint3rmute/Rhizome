@@ -61,10 +61,14 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   const before = views(await storedFiles(page));
   expect(Object.keys(before)).toContain("views/mission-projected.hcl");
 
-  // The Flows page lists each Flow; picking one plays it at once.
+  // The Flows page lists each Flow and plays the first one; picking another
+  // plays it at once.
   await page.goto(`/projects/${id}/flows`);
   const list = page.getByTestId("flow-list");
   await expect(list.getByRole("link")).toHaveCount(2);
+  await expect(page).toHaveURL(/\/flows\/mission-signal-check\/play$/);
+  await list.getByRole("link", { name: /Projected control link/ }).click();
+  await expect(page).toHaveURL(/\/flows\/projected-check\/play$/);
   await list.getByRole("link", { name: /Drone mission signal check/ }).click();
   await expect(page).toHaveURL(/\/flows\/mission-signal-check\/play$/);
 
@@ -160,11 +164,11 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
     edges: [],
   });
 
-  // The player has no Exit button; Escape still returns to where the Flow
-  // was opened.
+  // The player has no Exit button; Escape still leaves Flows, for the
+  // Overview when the reader came from no other page.
   await expect(panel.getByRole("button", { name: "Exit" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
 
   // A step link opens that step directly.
   await page.goto(

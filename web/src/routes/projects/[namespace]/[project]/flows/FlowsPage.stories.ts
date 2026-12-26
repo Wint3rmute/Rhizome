@@ -13,8 +13,8 @@ import { isProjectSource } from "../../../../../vfs/compile";
 import AppContentShell from "../../../../../components/AppContentShell.svelte";
 import FlowWorkspace from "./FlowWorkspace.svelte";
 
-// The Flows page (proposal 0008): the list, a Flow playing, and edit mode
-// with its two panes and dialogs, on the drone example plus a second Flow
+// The Flows page (proposal 0008): a project without Flows, a Flow playing
+// beside the list, and edit mode with its two panes and dialogs, on the drone example plus a second Flow
 // whose step names a connection the view's system does not have.
 
 const PROJECT_NAME = "Flows story";
@@ -52,18 +52,23 @@ async function ensureFlowsProject(): Promise<Project> {
   ]);
 }
 
-// A separate project, so the other stories' lists stay as they are.
+// Separate projects, so the other stories' lists stay as they are.
 const BROKEN_PROJECT_NAME = "Flows broken story";
-const BROKEN_PROJECT_ID = localProjectId(projectSlug(BROKEN_PROJECT_NAME));
+const EMPTY_PROJECT_NAME = "Flows empty story";
 
-async function ensureBrokenFlowProject(): Promise<Project> {
+/** Creates the project `name`, unless an earlier story did. */
+async function ensureSmallProject(
+  name: string,
+  flows: { path: string; content: string }[],
+): Promise<Project> {
   await init();
+  const id = localProjectId(projectSlug(name));
   const existing = await projectStore.listProjects();
-  const found = existing.find((p) => p.id === BROKEN_PROJECT_ID);
+  const found = existing.find((p) => p.id === id);
   if (found) return found;
-  return createProjectWithFiles(BROKEN_PROJECT_NAME, [
+  return createProjectWithFiles(name, [
     { path: "main.hcl", content: 'system "mission" {}\n' },
-    { path: "flows/launch-checklist.hcl", content: 'flow {\n  step "x" {\n' },
+    ...flows,
   ]);
 }
 
@@ -73,7 +78,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     projectId: PROJECT_ID,
-    flowLabel: undefined,
+    flowLabel: "mission-signal-check",
     mode: "play",
     stepLabel: undefined,
     search: "",
@@ -91,8 +96,19 @@ type Story = StoryObj<typeof meta>;
 /** A Flow file that does not parse is listed with an error badge, and
  * opening it explains that it has to be fixed in the Code page. */
 export const BrokenFlow: Story = {
-  args: { projectId: BROKEN_PROJECT_ID, flowLabel: "launch-checklist" },
-  loaders: [ensureBrokenFlowProject],
+  args: {
+    projectId: localProjectId(projectSlug(BROKEN_PROJECT_NAME)),
+    flowLabel: "launch-checklist",
+  },
+  loaders: [
+    () =>
+      ensureSmallProject(BROKEN_PROJECT_NAME, [
+        {
+          path: "flows/launch-checklist.hcl",
+          content: 'flow {\n  step "x" {\n',
+        },
+      ]),
+  ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByTestId("flow-card-broken")).toBeVisible();
@@ -108,16 +124,19 @@ export const BrokenFlow: Story = {
   },
 };
 
-/** Nothing picked yet: the list and a hint. */
-export const List: Story = {
-  play: async ({ canvasElement }) => {
+/** A project without Flows says what they are for, and opens none. */
+export const Empty: Story = {
+  args: {
+    projectId: localProjectId(projectSlug(EMPTY_PROJECT_NAME)),
+    flowLabel: undefined,
+  },
+  loaders: [() => ensureSmallProject(EMPTY_PROJECT_NAME, [])],
+  play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      await canvas.findByRole("link", { name: /Drone mission signal check/ }),
+      await canvas.findByRole("heading", { name: "No Flows yet" }),
     ).toBeVisible();
-    await expect(
-      canvas.getByText("Pick a Flow on the left to play it."),
-    ).toBeVisible();
+    await expect(args.onNavigate).not.toHaveBeenCalled();
   },
 };
 

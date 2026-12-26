@@ -12,7 +12,9 @@ test("Flows takes Explore's place in the navbar", async ({ page }) => {
     nav.getByRole("link", { name: "Explore", exact: true }),
   ).toHaveCount(0);
   await page.locator('[data-tour="nav-flows"]').click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}/flows$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${id}/flows/mission-signal-check/play$`),
+  );
   await expect(
     page
       .getByTestId("flow-list")

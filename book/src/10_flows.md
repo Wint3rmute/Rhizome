@@ -47,7 +47,8 @@ step's targets twice as large.
 ## Playing a Flow
 
 Open **Flows** in the project's navbar. The Flows are listed on the left,
-with a search box; pick one and it plays on the right. **Previous** and
+with a search box; the first one plays on the right, and picking another
+switches to it. **Previous** and
 **Next** (or the arrow keys) move one step at a time and **All steps** jumps
 to any step. The step's instances light up in a pulsing frame and its
 connections pulse along their routes, and the camera keeps them clear of the

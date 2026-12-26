@@ -19,7 +19,6 @@
     projectId,
     index,
     selected,
-    listOnly = false,
     ready = true,
     failed = false,
     children,
@@ -27,7 +26,6 @@
     projectId: string;
     index: Entry[];
     selected: Entry | undefined;
-    listOnly?: boolean;
     ready?: boolean;
     failed?: boolean;
     children: Snippet;
@@ -38,11 +36,15 @@
   $effect(() => {
     panes.write(layout);
   });
-  // A phone opens on the list, but a deep link opens on the diagram.
+  // A phone opens on the diagram; the list takes its place on request, until
+  // another connection opens.
   // Leave the desktop width and hide preference intact when switching.
   const phone = new MediaQuery("width < 48rem");
   const selectedKey = $derived(selected && connectionRefKey(selected.ref));
-  let mobileList = $derived(!selectedKey && listOnly);
+  let mobileList = $derived.by(() => {
+    void selectedKey;
+    return false;
+  });
   const hidden = $derived(phone.current ? !mobileList : layout.leftHidden);
   function toggle(hide: boolean) {
     if (phone.current) mobileList = !hide;

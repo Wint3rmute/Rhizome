@@ -57,7 +57,7 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     hide: `${toolbar}, [data-testid="activity-hint"]`,
   },
   "pages-diagrams-modeling-panes--panes-open-by-default": { themes: LIGHT },
-  "pages-flows--list": { themes: LIGHT },
+  "pages-flows--empty": { themes: LIGHT },
   "pages-flows--list-search": {
     themes: LIGHT,
     target: '[data-testid="flows-pane-left"]',
