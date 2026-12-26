@@ -1,0 +1,92 @@
+[
+  {
+    "name": "a function that calls itself",
+    "code": "const again = () => again();\nagain();",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "a function that prints and calls itself",
+    "code": "let a = () => {\n  console.log(123);\n  a();\n};\na();",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "functions that call each other through a callback",
+    "code": "const visit = () => [1].forEach(next);\nconst next = () => visit();\nvisit();",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "an async function that awaits itself",
+    "code": "const again = async () => await again();\nawait again();",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "a getter that reads itself",
+    "code": "const part = { get parent() { return this.parent; } };\npart.parent;",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "a constructor that creates its own class",
+    "code": "class Part {\n  constructor() { this.child = new Part(); }\n}\nnew Part();",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "text of an object that needs its own text",
+    "code": "const part = { toString: () => `${part}` };\nString(part);",
+    "message": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "name": "an array that grows without an end",
+    "code": "const all = [];\nfor (;;) all.push('x'.repeat(1e6) + all.length);",
+    "message": "InternalError: out of memory"
+  },
+  {
+    "name": "a map that grows without an end",
+    "code": "const all = new Map();\nfor (;;) all.set(all.size, new Array(1e4).fill(0));",
+    "message": "InternalError: out of memory"
+  },
+  {
+    "name": "one array larger than the memory",
+    "code": "new Uint8Array(1e9);",
+    "message": "InternalError: out of memory"
+  },
+  {
+    "name": "promises that create promises",
+    "code": "const again = () => Promise.resolve().then(again);\nagain();",
+    "message": "the script ran out of memory, or threw `null`"
+  },
+  {
+    "name": "a loop without an end",
+    "code": "for (;;) {}",
+    "message": "the script was stopped because it did not finish: is there a loop without an end?"
+  },
+  {
+    "name": "a loop without an end that waits",
+    "code": "for (;;) await null;",
+    "message": "the script was stopped because it did not finish: is there a loop without an end?"
+  },
+  {
+    "name": "a loop that catches what stops it",
+    "code": "for (;;) {\n  try {\n    for (;;) {}\n  } catch {}\n}",
+    "message": "the script was stopped because it did not finish: is there a loop without an end?"
+  },
+  {
+    "name": "a regular expression that tries every way to match",
+    "code": "/(a+)+$/.test('a'.repeat(100) + 'b');",
+    "message": "the script was stopped because it did not finish: is there a loop without an end?"
+  },
+  {
+    "name": "a promise that never settles",
+    "code": "await new Promise(() => {});",
+    "message": "the script waits for a promise that never settles"
+  },
+  {
+    "name": "a log without an end",
+    "code": "for (;;) console.log('x'.repeat(1e6));",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
+    "name": "a file that is too large",
+    "code": "output.file('parts.csv', 'x'.repeat(5e6));",
+    "message": "the script's output is larger than 4 MB"
+  }
+]

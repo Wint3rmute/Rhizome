@@ -1,11 +1,29 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ScriptRun } from "rhizome";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { ProjectLock } from "./collab/projectLock.svelte";
-import { ProjectModel, RELOAD_RETRY_MS } from "./ProjectModel.svelte";
+import {
+  ProjectModel,
+  RELOAD_RETRY_MS,
+  VALIDATE_DELAY_MS,
+} from "./ProjectModel.svelte";
 import { createProjectWithFiles, projectStore } from "./ProjectState.svelte";
 import { initWasmForTests } from "./testing/wasmInit";
 import { makeFakeFolderServer } from "./testing/fakeFolderServer";
 import { openProjectFs } from "./vfs/fs";
 import { ServerProjectStore } from "./vfs/serverStore";
+
+const runInWorker = vi.hoisted(() =>
+  vi.fn<typeof import("./scripts/runScript").runInWorker>(),
+);
+vi.mock("./scripts/runScript", () => ({ runInWorker }));
 
 beforeAll(initWasmForTests);
 
@@ -320,5 +338,128 @@ describe("ProjectModel following changes made elsewhere", () => {
     // And the edit is saved with the next one.
     await fs.writeFile("notes.md", "n2");
     expect(server.projects.get("drone")?.files.get("main.hcl")).toBe(draft);
+  });
+});
+
+describe("ProjectModel validators", () => {
+  const MODEL = 'component "motor" {\n  full_name = "Motor"\n}\n';
+  const failed = (element: string): ScriptRun => ({
+    passed: false,
+    problems: [
+      { level: "error", message: "no", element, file: "main.hcl", line: 1 },
+    ],
+    log: [],
+    files: [],
+  });
+  const found = (model: ProjectModel): string[] =>
+    model.warnings.filter((d) => d.code === "W028").map((d) => d.message);
+
+  async function open(files: Record<string, string>): Promise<ProjectModel> {
+    const project = await createProjectWithFiles(
+      `validators-${String(Math.random())}`,
+      Object.entries(files).map(([path, content]) => ({ path, content })),
+    );
+    const model = new ProjectModel();
+    await model.open(project.id);
+    return model;
+  }
+
+  /** What `ProjectModelProvider`'s effect does, until the runs have ended. */
+  async function validate(model: ProjectModel): Promise<() => void> {
+    const stop = model.validate();
+    await vi.advanceTimersByTimeAsync(VALIDATE_DELAY_MS);
+    await vi.dynamicImportSettled();
+    return () => stop?.();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    runInWorker.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("adds what they find to the compiler's warnings", async () => {
+    const model = await open({
+      "main.hcl": MODEL,
+      "scripts/validators/b.js": "b",
+      "scripts/validators/a.js": "a",
+      "scripts/validators/lib/shared.js": "shared",
+      "scripts/check.js": "check",
+    });
+    const before = model.warnings.length;
+    runInWorker.mockResolvedValue([failed("motor"), failed("motor")]);
+    await validate(model);
+    expect(runInWorker).toHaveBeenCalledOnce();
+    const [sources, paths] = runInWorker.mock.calls[0] ?? [];
+    expect(paths).toEqual([
+      "scripts/validators/a.js",
+      "scripts/validators/b.js",
+    ]);
+    expect(sources?.map(({ filename }) => filename).sort()).toEqual([
+      "main.hcl",
+      "scripts/check.js",
+      "scripts/validators/a.js",
+      "scripts/validators/b.js",
+      "scripts/validators/lib/shared.js",
+    ]);
+    expect(found(model)).toEqual([
+      "no (`scripts/validators/a.js`)",
+      "no (`scripts/validators/b.js`)",
+    ]);
+    expect(model.warnings).toHaveLength(before + 2);
+    expect(model.errors).toEqual([]);
+  });
+
+  it("waits until nothing changes, and drops a run that is out of date", async () => {
+    const model = await open({
+      "main.hcl": MODEL,
+      "scripts/validators/a.js": "a",
+    });
+    const stopEarly = model.validate();
+    await vi.advanceTimersByTimeAsync(VALIDATE_DELAY_MS / 2);
+    stopEarly?.();
+    await vi.advanceTimersByTimeAsync(VALIDATE_DELAY_MS);
+    expect(runInWorker).not.toHaveBeenCalled();
+
+    let finish: (runs: ScriptRun[]) => void = () => undefined;
+    runInWorker.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const stop = await validate(model);
+    model.setDraft("scripts/validators/a.js", "edited");
+    stop();
+    finish([failed("motor")]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(found(model)).toEqual([]);
+    expect(runInWorker.mock.calls[0]?.[2].aborted).toBe(true);
+
+    runInWorker.mockResolvedValue([failed("motor")]);
+    await validate(model);
+    expect(runInWorker.mock.calls[1]?.[0]).toContainEqual({
+      filename: "scripts/validators/a.js",
+      content: "edited",
+    });
+    expect(found(model)).toHaveLength(1);
+  });
+
+  it("runs none on a model with errors, but some next to a broken view", async () => {
+    const model = await open({
+      "main.hcl": MODEL,
+      "views/broken.hcl": 'view "broken" {\n  system = "missing"\n}\n',
+      "scripts/validators/a.js": "a",
+    });
+    expect(model.errors).not.toEqual([]);
+    runInWorker.mockResolvedValue([failed("motor")]);
+    await validate(model);
+    expect(found(model)).toHaveLength(1);
+
+    model.setDraft("main.hcl", 'component "motor" {');
+    await validate(model);
+    expect(runInWorker).toHaveBeenCalledOnce();
+    expect(found(model)).toEqual([]);
   });
 });

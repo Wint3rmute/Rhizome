@@ -1263,6 +1263,10 @@ pub fn parse_flow(hcl: &str, label: &str) -> Result<JsValue, JsError> {
 /// (`scripts/<name>.js`). Blocks until the script ends, so call it from a
 /// worker, which can also be terminated when it takes too long.
 ///
+/// This may throw a `RangeError` when the script uses up the browser's own
+/// stack before it reaches the engine's limit. The module must not be used
+/// after that.
+///
 /// # Errors
 ///
 /// Returns a `JsError` when `sources` does not deserialize. What goes wrong in
@@ -1275,6 +1279,19 @@ pub fn run_script(sources: JsValue, path: &str) -> Result<JsValue, JsError> {
     // As in JSON: null where there is nothing, not undefined.
     run.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The problems of `run`, a [`rhizome_core::ScriptRun`] of the validator
+/// `path` (`scripts/validators/<name>.js`), as compiler warnings.
+///
+/// # Errors
+///
+/// Returns a `JsError` when `run` does not deserialize.
+#[wasm_bindgen]
+pub fn validator_warnings(path: &str, run: JsValue) -> Result<Vec<DiagnosticJS>, JsError> {
+    let run = serde_wasm_bindgen::from_value(run).map_err(|e| JsError::new(&e.to_string()))?;
+    let warnings = rhizome_core::validator_warnings(path, run);
+    Ok(warnings.iter().map(DiagnosticJS::from).collect())
 }
 
 /// The TypeScript declarations of what a script can use, for an editor to

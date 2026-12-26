@@ -10,7 +10,7 @@
 rhizome <command> [options] [path]
 ```
 
-`path` defaults to `.` (current directory). `path` must be a project root, i.e. contain a `main.hcl` (see [Project Discovery](../SPEC.md#11-project-discovery)); there is no recursive or upward search. `main.hcl`, the view definition files (`views/*.hcl`) and component docs (`docs/*.md`) are compiled; other `.hcl` files are ignored. Without a `main.hcl` the command fails with an error.
+`path` defaults to `.` (current directory). `path` must be a project root, i.e. contain a `main.hcl` (see [Project Discovery](../SPEC.md#11-project-discovery)); there is no recursive or upward search. `main.hcl`, the view definition files (`views/*.hcl`) and component docs (`docs/*.md`) are compiled; other `.hcl` files are ignored. The project's validators (`scripts/validators/*.js`) run on the compiled model, and what they find are warnings (see [Project Scripts](scripts.md#validators)). Without a `main.hcl` the command fails with an error.
 
 `rhizome lsp` serves the same project: its root is the workspace folder, and it stays inactive (answering with empty diagnostics) until that folder contains `main.hcl`; buffers of files that are not part of the project are ignored.
 
@@ -24,7 +24,7 @@ rhizome <command> [options] [path]
 | `score` | Run `check`, then print the completion report.                              | `0` if no errors, `1` otherwise |
 | `build` | Run `check` + `score` in sequence. Default when no command given.           | `0` if no errors, `1` otherwise |
 | `fmt`   | Canonically format the model `.hcl` files in place (or verify with `--check`). | `0` on success, `1` if files need formatting (with `--check`) or on error |
-| `watch` | Run `build`, then re-run on `.hcl` file changes.                            | `0` on clean exit (Ctrl-C)      |
+| `watch` | Run `build`, then re-run on changes to `.hcl` files and scripts.            | `0` on clean exit (Ctrl-C)      |
 | `diff`  | Compare the models of two project directories (see [`diff`](#diff--model-changes)). | `0` on success (also when they differ), `1` if either cannot be compared |
 | `web`   | Serve the web editor over HTTP (frontend + VFS persistence API).            | `0` on clean shutdown, `1` on error |
 | `users` | Manage the accounts of a database-mode instance (see [`users`](#users--accounts)). | `0` on success, `1` on error |
@@ -642,7 +642,7 @@ priority order). Use `colored` or `owo-colors` with a global toggle.
 Each command maps to a sequence of pipeline stages:
 
 ```
-check → parse_all → merge → resolve (with validation) → filter by warning level
+check → parse_all → merge → resolve (with validation) → run validators → filter by warning level
 score → check + compute_scores + print_report
 build → check + score
 ```

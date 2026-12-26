@@ -473,13 +473,21 @@ just the path; project-wide diagnostics name no file and show nothing.
 
 ## Project scripts
 
-The Code page runs the open script (`scripts/<name>.js`, see
-[scripts.md](scripts.md)) with **Run** in its header, and shows what it came to
+The Code page runs the open script (see [scripts.md](scripts.md)) with **Run**
+in its header, and shows what it came to
 in a panel below the editor until that is closed. The panel stays when a problem's
 location opens another file.
 
-- `scripts/scriptWorker.ts` runs one script in a Web Worker with its own
-  instance of the WASM package. **Stop** ends the worker.
+- `scripts/scriptWorker.ts` runs scripts in a Web Worker with its own instance of
+  the WASM package. **Stop** ends the worker.
+- Every script has a result, whatever it does to the engine (`runInWorker`). One
+  that takes too long or overflows the browser's stack fails with an error, and
+  the scripts after it run in a new worker. "No result" is only for a run that
+  was stopped, and for an engine that did not load.
+- `ProjectModel.validate` runs the project's validators once nothing has changed
+  for 0.4 seconds, and stops them when something does. What they find joins
+  `ProjectModel.diagnostics`, so it shows wherever compiler warnings do. Until a
+  run ends, the warnings of the one before stay.
 - Ctrl/⌘+Enter runs the open script, from the editor too, and starts it over if
   it is still running. In other files the key adds a line, as Monaco has it.
 - The editor completes and checks scripts with Monaco's TypeScript worker, which
@@ -487,7 +495,7 @@ location opens another file.
   the WASM package (`script_api_types`). The project's other files under
   `scripts/` are handed over too (`setScriptModules`), so it follows imports.
 - A new file in `scripts/` starts as a small script that prints the model's
-  parts.
+  parts, one in `scripts/validators/` as a small check.
 
 ## Tag chips
 

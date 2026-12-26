@@ -2,9 +2,11 @@
 //! or generate something from it (`SPEC/scripts.md`).
 //!
 //! [`run_script`] evaluates one with `QuickJS`, which is compiled into this
-//! crate. The web app calls it in the browser, through WebAssembly. No route of
-//! the web server may call it: scripts are its users' code, and the engine is C
-//! code that would run in the server's own process.
+//! crate, [`run_validators`] all of those that belong to compiling the project.
+//! The web app calls them in the browser, through WebAssembly, the CLI and the
+//! language server natively. No route of the web server may call them: scripts
+//! are its users' code, and the engine is C code that would run in the server's
+//! own process.
 //!
 //! A script sees the model through the objects `api.js` builds, can import the
 //! other files under `scripts/` (`modules.rs`) and has no way to reach files,
@@ -13,15 +15,20 @@
 //! The result depends on nothing but the sources: what differs between runs
 //! (`Date`, `Math.random()`) is not there, every platform computes with the
 //! same math functions (`math.rs`), and the limit on how much a script may do
-//! counts the engine's steps, not time. Some steps take long (copying a large
-//! string is one), so callers should also have a way to give up on a script.
+//! counts the engine's steps. Some steps take long (copying a large string is
+//! one), so there is also a limit on time, which only such scripts reach.
+//!
+//! A script that reaches a limit has failed, like one that throws: it must
+//! never take the program down or leave the caller without a [`ScriptRun`].
 
 mod math;
 mod model_data;
 mod modules;
+mod validators;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use rquickjs::context::{EvalOptions, intrinsic};
 use rquickjs::{
@@ -30,9 +37,12 @@ use rquickjs::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Diagnostic, PROJECT_MARKER, Source, compile, is_docs_source, is_script_source};
+use crate::{
+    CompileResult, Diagnostic, PROJECT_MARKER, Source, compile, is_docs_source, is_script_source,
+};
 use model_data::ModelData;
 use modules::Modules;
+pub use validators::{run_validators, validator_warnings};
 
 /// `api.js`, which evaluates to a function of the model and the host.
 const API: &str = include_str!("api.js");
@@ -43,22 +53,38 @@ pub const SCRIPT_API_TYPES: &str = include_str!("api.d.ts");
 /// The name `api.js` has in stack traces.
 const API_FILE: &str = "rhizome";
 
-/// How often the engine may ask whether to go on before a script is stopped.
-/// It asks every 10,000 loop turns and calls, so this is 200 million of them.
-/// The count is the same wherever the script runs.
-const MAX_INTERRUPTS: u32 = 20_000;
+/// How much a script may do before it is stopped.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// How often the engine may ask whether to go on. It asks every 10,000 loop
+    /// turns and calls.
+    interrupts: u32,
+    /// How long it may take. The engine has to ask for this to be noticed.
+    time: Duration,
+}
+
+/// 50 million loop turns and calls, which is the same wherever the script runs,
+/// and enough time that scripts reach that limit first.
+const LIMITS: Limits = Limits {
+    interrupts: 5_000,
+    time: Duration::from_secs(30),
+};
 
 /// Memory a script may allocate.
 const MAX_MEMORY: usize = 64 * 1024 * 1024;
 
-/// Stack a script may use. Running out of it would end the whole program
-/// instead of raising an exception: WebAssembly has 1 MiB in total, and a
-/// native thread 2 MiB. Both limits allow about 1,000 nested calls, since a
-/// call takes less of the stack that WebAssembly programs manage themselves.
+/// Stack a script may use, for about 230 nested calls.
+///
+/// Running out of the real stack would end the whole program instead of
+/// raising an exception. The smallest one is that of a Web Worker in Safari:
+/// 512 KiB, of which a call takes four times what the engine counts, since it
+/// only sees the stack that WebAssembly programs manage themselves. The native
+/// limit allows as many calls, so that a script that works in one place works
+/// in the other.
 const MAX_STACK: usize = if cfg!(target_arch = "wasm32") {
-    256 * 1024
+    64 * 1024
 } else {
-    1024 * 1024
+    256 * 1024
 };
 
 /// Bytes a script may print, report and write altogether.
@@ -170,27 +196,67 @@ pub fn run_script(sources: &[Source], path: &str) -> ScriptRun {
         return ScriptRun::failed(ScriptProblem::error(format!("there is no script `{path}`")));
     };
 
-    let modules = Modules::new(sources);
-    let sources: Vec<Source> = sources
-        .iter()
-        .filter(|source| source.filename == PROJECT_MARKER || is_docs_source(&source.filename))
-        .cloned()
-        .collect();
-    let compiled = compile(&sources);
-    let error = compiled.diagnostics.iter().find(|d| d.is_error());
-    let model = match (compiled.model.as_ref(), error) {
-        (Some(model), None) => model,
-        (_, error) => return ScriptRun::failed(model_has_errors(error)),
-    };
-
-    let recorder = Rc::new(RefCell::new(Recorder::default()));
-    let data = ModelData::new(model, &sources);
-    if let Err(problem) = execute(script, &modules, &data, &recorder) {
-        recorder.borrow_mut().run.problems.push(problem);
+    let project = Project::new(sources);
+    match project.model() {
+        Ok(model) => model.run(script, LIMITS),
+        Err(problem) => ScriptRun::failed(problem),
     }
-    let mut run = recorder.take().run;
-    run.passed = run.problems.iter().all(|p| p.level != ScriptLevel::Error);
-    run
+}
+
+/// A project as scripts work with it.
+struct Project {
+    modules: Modules,
+    /// What the model is made of and documented with.
+    sources: Vec<Source>,
+    compiled: CompileResult,
+}
+
+/// A [`Project`] whose model compiles.
+struct ScriptModel<'a> {
+    modules: &'a Modules,
+    data: ModelData<'a>,
+}
+
+impl Project {
+    fn new(sources: &[Source]) -> Self {
+        let modules = Modules::new(sources);
+        let sources: Vec<Source> = sources
+            .iter()
+            .filter(|source| source.filename == PROJECT_MARKER || is_docs_source(&source.filename))
+            .cloned()
+            .collect();
+        Self {
+            modules,
+            compiled: compile(&sources),
+            sources,
+        }
+    }
+
+    /// The model, or why scripts cannot run on it.
+    fn model(&self) -> Result<ScriptModel<'_>, ScriptProblem> {
+        let CompileResult { model, diagnostics } = &self.compiled;
+        let error = diagnostics.iter().find(|d| d.is_error());
+        match (model.as_ref(), error) {
+            (Some(model), None) => Ok(ScriptModel {
+                modules: &self.modules,
+                data: ModelData::new(model, &self.sources),
+            }),
+            (_, error) => Err(model_has_errors(error)),
+        }
+    }
+}
+
+impl ScriptModel<'_> {
+    /// Runs `script` to its end.
+    fn run(&self, script: &Source, limits: Limits) -> ScriptRun {
+        let recorder = Rc::new(RefCell::new(Recorder::default()));
+        if let Err(problem) = execute(script, self.modules, &self.data, limits, &recorder) {
+            recorder.borrow_mut().run.problems.push(problem);
+        }
+        let mut run = recorder.take().run;
+        run.passed = run.problems.iter().all(|p| p.level != ScriptLevel::Error);
+        run
+    }
 }
 
 /// Scripts only see models that compile.
@@ -285,6 +351,7 @@ fn execute(
     script: &Source,
     modules: &Modules,
     data: &ModelData<'_>,
+    limits: Limits,
     recorder: &Rc<RefCell<Recorder>>,
 ) -> Result<(), ScriptProblem> {
     let runtime = Runtime::new().map_err(|e| ScriptProblem::error(e.to_string()))?;
@@ -301,29 +368,55 @@ fn execute(
     })?;
 
     // Set from here on: only what the script itself does counts.
-    let stopped = Rc::new(Cell::new(false));
+    let stopped = Rc::new(Cell::new(None));
     let stop = Rc::clone(&stopped);
+    let time_is_up = timer(limits.time);
     let mut interrupts = 0_u32;
     runtime.set_interrupt_handler(Some(Box::new(move || {
         interrupts = interrupts.saturating_add(1);
-        if interrupts > MAX_INTERRUPTS {
-            stop.set(true);
+        if stop.get().is_none() {
+            if interrupts > limits.interrupts {
+                stop.set(Some(Stopped::TooManySteps));
+            } else if time_is_up() {
+                stop.set(Some(Stopped::TooLong(limits.time)));
+            }
         }
-        stop.get()
+        stop.get().is_some()
     })));
     let rejections = Rejections::default();
     rejections.track(&runtime, &script.filename, modules);
 
     let result = context.with(|ctx| evaluate(&ctx, script, modules, &rejections));
-    if stopped.get() {
+    if let Some(stopped) = stopped.get() {
         return Err(ScriptProblem {
             file: Some(script.filename.clone()),
-            ..ScriptProblem::error(
-                "the script was stopped because it did not finish: is there a loop without an end?",
-            )
+            ..ScriptProblem::error(stopped.to_string())
         });
     }
     result
+}
+
+/// Why a script was stopped.
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+enum Stopped {
+    #[error("the script was stopped because it did not finish: is there a loop without an end?")]
+    TooManySteps,
+    #[error("the script was stopped because it took longer than {} seconds", .0.as_secs())]
+    TooLong(Duration),
+}
+
+/// Tells whether `time` has passed since this call.
+#[cfg(not(target_arch = "wasm32"))]
+fn timer(time: Duration) -> impl Fn() -> bool {
+    let start = std::time::Instant::now();
+    move || start.elapsed() > time
+}
+
+/// WebAssembly has no clock to ask. There, the web app ends the worker the
+/// script runs in (`web/src/scripts/runScript.ts`).
+#[cfg(target_arch = "wasm32")]
+const fn timer(_: Duration) -> impl Fn() -> bool {
+    || false
 }
 
 /// Leaves the globals of `api.js` in `ctx`.

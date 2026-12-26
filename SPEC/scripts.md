@@ -12,14 +12,16 @@ project/
 └── scripts/
     ├── check-power.js
     ├── interface-table.js
-    └── lib/
-        └── table.js
+    ├── lib/
+    │   └── table.js
+    └── validators/
+        └── sensor-links.js
 ```
 
-A script is a `.js` file directly under `scripts/`
-(`rhizome_core::is_script_source`). Files in its subfolders hold code that
-scripts share. The compiler does not read any of them, so they never cause
-diagnostics and do not change the score.
+A script is a `.js` file directly under `scripts/`, which people run, or
+directly under `scripts/validators/`, which runs whenever the project compiles
+(`rhizome_core::is_script_source`). Files in other subfolders hold code that
+scripts share. Scripts never change the model or its score.
 
 ## Running a script
 
@@ -34,6 +36,38 @@ the server's own process.
 
 A script sees a model that compiles. While the model has errors, a run fails
 with the first of them.
+
+## Validators
+
+Every script in `scripts/validators/` runs when the project compiles, in the
+order of the file names. Each problem it ends up with, be it a
+`report.error()`, a `report.warning()` or an exception, is a compiler warning
+with the code [W028](diagnostics/W028.md):
+
+```
+⚠ W028  main.hcl:105  mission/drone/gps has no tags (`scripts/validators/tags.js`)
+```
+
+The warning is on the line of the model element that the problem names, and says
+which validator found it; otherwise it is in the script. It is reported at every
+[warning level](warning-levels.md) and does not make a model invalid; with
+`--strict`, `rhizome check` fails on it like on any other. What a validator
+prints and the files it generates are dropped. To see them, open the validator
+on the Code page and run it.
+
+Validators do not run while the model has errors. Those in views and Flows do
+not count.
+
+| Where                          | When validators run                                                  |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `rhizome check`, `score`, `build` | Every time                                                        |
+| `rhizome watch`                | Every time, also after a change under `scripts/`                     |
+| `rhizome lsp`                  | When a file is opened, closed, saved or changed on disk              |
+| Web app                        | In the browser, 0.4 seconds after the last change                    |
+| Web server                     | Never: not for its REST API, and not for the MCP tool `check_project` |
+
+`rhizome_core::compile` leaves them out for the sake of the web server. Callers
+that may run scripts add `rhizome_core::run_validators`.
 
 ## Checking the model
 
@@ -86,7 +120,7 @@ output.file("parts.csv", csv(project.instances.map((part) => [part.path])));
 - Each file is evaluated once per run, however many files import it. It has the
   same globals as the script.
 - An exception points at its line in the file it was thrown from.
-- **Run** is there only for the files directly under `scripts/`.
+- **Run** is there only for scripts, not for the files they share.
 
 ## The model
 
@@ -130,14 +164,27 @@ script gives the same result on both, and on every run:
 
 ## Limits
 
-| Limit        | Value                            |
-| ------------ | -------------------------------- |
-| Steps        | 200 million loop turns and calls |
-| Memory       | 64 MB                            |
-| Nested calls | About 1,000                      |
-| Output       | 4 MB of messages, log and files  |
+| Limit        | Value                           |
+| ------------ | ------------------------------- |
+| Steps        | 50 million loop turns and calls |
+| Time         | 30 seconds                      |
+| Memory       | 64 MB                           |
+| Nested calls | About 230                       |
+| Output       | 4 MB of messages, log and files |
 
-A script that reaches a limit fails, and keeps what it reported until then.
-Steps are counted the same way everywhere. A script whose steps are slow, such
-as copying long strings, can take long to reach the limit: **Stop** ends it
-early. How many calls fit on the stack differs a little between platforms.
+A script that reaches a limit fails with an error, and keeps what it reported
+until then.
+
+- Steps are counted the same way everywhere. Time only matters to a script whose
+  steps are slow, such as copying long strings. The native engine looks at the
+  clock every 10,000 steps. In the browser the page ends the worker, and what
+  the script reported is lost; **Stop** does so earlier.
+- Nested calls are few because of Safari, which gives a Web Worker 512 KB of
+  stack. A call through a built-in function such as `sort()` or `replace()`
+  takes as much as five. The number differs a little between platforms.
+- Deeply nested text, given to `JSON.parse()` for example, can use up the
+  browser's stack before the engine notices. The script then fails with the same
+  error as for nested calls, but without a line and without its log.
+- `crates/rhizome-core/tests/scripts/runaway.json` has a script for every way to
+  reach a limit. The Rust tests run them natively, also as validators, and the
+  web tests with the WASM package.

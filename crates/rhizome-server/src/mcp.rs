@@ -1267,7 +1267,7 @@ impl RhizomeMcp {
         name = "check_project",
         title = "Check project",
         annotations(title = "Check project", read_only_hint = true),
-        description = "Compile one Rhizome project (as `rhizome check` would) and return its `diagnostics` (code, severity, file, line, message) and the completion `score` when the model resolved. Pass the project id from fetch_projects. The result also carries the project `version` and the lock holder (`lockedBy`, if any)."
+        description = "Compile one Rhizome project (like `rhizome check`, but without validators) and return its `diagnostics` (code, severity, file, line, message) and the completion `score` when the model resolved. Pass the project id from fetch_projects. Also returns the `version` and any lock holder (`lockedBy`)."
     )]
     async fn check_project(
         &self,

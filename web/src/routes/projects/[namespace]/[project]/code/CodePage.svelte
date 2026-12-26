@@ -44,6 +44,7 @@
     isProjectSource,
     isScriptModule,
     isScriptSource,
+    isValidatorSource,
     PROJECT_MARKER,
   } from "../../../../../vfs/compile";
   import Icon from "../../../../../components/Icon.svelte";
@@ -493,6 +494,21 @@ for (const instance of project.instances) {
 }
 `;
 
+  /** What a new validator starts with. */
+  const NEW_VALIDATOR = `// Runs whenever the project compiles. What it reports is a warning.
+for (const instance of project.instances) {
+  if (instance.tags.length === 0) {
+    report.error(\`\${instance} has no tags\`, instance);
+  }
+}
+`;
+
+  /** What the new file `path` starts with. */
+  function startOf(path: string): string {
+    if (isValidatorSource(path)) return NEW_VALIDATOR;
+    return isScriptSource(path) ? NEW_SCRIPT : "";
+  }
+
   const runner = new ScriptRunner();
   onDestroy(() => runner.close());
   $effect(() => {
@@ -519,9 +535,11 @@ for (const instance of project.instances) {
   }
 
   function runScript(path: string): void {
-    void runner.start(path, async (signal) =>
-      runInWorker(await scriptSources(), path, signal),
-    );
+    void runner.start(path, async (signal) => {
+      const [run] = await runInWorker(await scriptSources(), [path], signal);
+      if (run === undefined) throw new Error("The script did not run");
+      return run;
+    });
   }
 
   let openScript = $derived(
@@ -583,8 +601,9 @@ for (const instance of project.instances) {
     if (name === null) return;
     const path = joinPath(parentPath, name);
     try {
-      await fs.writeFile(path, isScriptSource(path) ? NEW_SCRIPT : "");
+      await fs.writeFile(path, startOf(path));
       await refreshEntries();
+      await projectModel.reload();
       selectedPath = path;
     } catch (error) {
       if (isLockRefusal(error)) {
