@@ -77,14 +77,14 @@ const LIMITS: Limits = Limits {
     memory: 64 * MEGABYTE,
 };
 
-/// Stack a script may use, for about 230 nested calls.
+/// Stack a script may use, for at least 230 nested calls.
 ///
 /// Running out of the real stack would end the whole program instead of
 /// raising an exception. The smallest one is that of a Web Worker in Safari:
 /// 512 KiB, of which a call takes four times what the engine counts, since it
 /// only sees the stack that WebAssembly programs manage themselves. The native
-/// limit allows as many calls, so that a script that works in one place works
-/// in the other.
+/// limit allows a few more calls, so that a script that works in the browser
+/// works everywhere.
 const MAX_STACK: usize = if cfg!(target_arch = "wasm32") {
     64 * 1024
 } else {

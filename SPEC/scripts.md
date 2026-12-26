@@ -183,7 +183,8 @@ any other limit it has failed, whatever it does.
   the script reported is lost; **Stop** does so earlier.
 - Nested calls are few because of Safari, which gives a Web Worker 512 KB of
   stack. A call through a built-in function such as `sort()` or `replace()`
-  takes as much as five. The number differs a little between platforms.
+  takes as much as five. The native engine allows a few more calls, between 260
+  and 320 depending on the platform.
 - Deeply nested text, given to `JSON.parse()` for example, can use up the
   browser's stack before the engine notices. The script then fails with the same
   error as for nested calls, but without a line and without its log.
