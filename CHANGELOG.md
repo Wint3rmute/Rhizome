@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show an icon for each project visibility
 - **web**: resize or hide the connection breakdown's details
 - **web**: draw connections as solid lines in every diagram
 - **web**: find connections with Ctrl-K on the Connections page
