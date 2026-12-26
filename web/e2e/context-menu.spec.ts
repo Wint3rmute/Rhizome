@@ -357,9 +357,12 @@ test("context menu rows open the create-component modal", async ({ page }) => {
   const modal = page.getByTestId("create-component-modal");
   const menu = page.getByTestId("context-menu");
 
-  // Empty space: "New component".
+  // Empty space: "New component". Both rows hint at the double-click that
+  // does the same (create-component-modal.spec.ts).
   await canvas.click({ button: "right", position: { x: 30, y: 300 } });
-  await menu.getByRole("menuitem", { name: /^new component/i }).click();
+  const newComponent = menu.getByRole("menuitem", { name: "New component" });
+  await expect(newComponent.getByTestId("double-click-hint")).toBeVisible();
+  await newComponent.click();
   await expect(modal).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
@@ -370,7 +373,9 @@ test("context menu rows open the create-component modal", async ({ page }) => {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
     button: "right",
   });
-  await menu.getByRole("menuitem", { name: /new child component/i }).click();
+  const newChild = menu.getByRole("menuitem", { name: "New child component" });
+  await expect(newChild.getByTestId("double-click-hint")).toBeVisible();
+  await newChild.click();
   await expect(modal).toBeVisible();
   await expect(modal).toContainText("e2e-parent");
 });

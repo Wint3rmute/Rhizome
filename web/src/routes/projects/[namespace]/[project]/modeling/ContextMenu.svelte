@@ -1,13 +1,16 @@
 <script lang="ts">
   // Right-click context menu for the Modeling canvas. Presentation-only: every
-  // row is a label (left) plus an optional keyboard shortcut hint (right,
-  // greyed). All behavior lives in ModelingPage.svelte — this component only reports
+  // row is a label (left) plus an optional keyboard shortcut or double-click
+  // hint (right, greyed). All behavior lives in ModelingPage.svelte — this component only reports
   // which item was picked (or that the menu should close).
+  import DoubleClickHint from "../../../../../components/DoubleClickHint.svelte";
   import Kbd from "../../../../../components/Kbd.svelte";
   export interface ContextMenuItem {
     label: string;
     /** Hint shown right-aligned, e.g. "H" or "Del". Not wired here. */
     shortcut?: string | undefined;
+    /** Hints that a double-click where the menu opened does the same. */
+    doubleClick?: boolean | undefined;
     /** Red tint for destructive rows (annotation/connection delete). */
     dangerous?: boolean | undefined;
     action: () => void;
@@ -80,6 +83,9 @@
       <span class="truncate">{item.label}</span>
       {#if item.shortcut}
         <Kbd keys={item.shortcut} />
+      {/if}
+      {#if item.doubleClick}
+        <DoubleClickHint />
       {/if}
     </button>
   {/each}
