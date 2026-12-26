@@ -170,6 +170,23 @@ mod tests {
     }
 
     #[test]
+    fn hover_markdown_shows_what_a_validator_says_as_it_is() {
+        for (message, markdown) in [
+            ("no tags (`scripts/a.js`)", r"no tags \(`scripts/a.js`\)"),
+            ("2*a*b", r"2\*a\*b"),
+            ("![x](https://a.b)", r"\!\[x\]\(https\:\/\/a\.b\)"),
+            ("<img src=x>", r"\<img src\=x\>"),
+            ("a ` b", r"a \` b"),
+            ("``![x](y)`", r"\``![x](y)`"),
+            ("`a\n\n![x](y)`", "\\`a\n\n\\!\\[x\\]\\(y\\)\\`"),
+        ] {
+            let hover = Diagnostic::warning(DiagnosticCode::W028, message).hover_markdown();
+            let (first, _) = hover.split_once("\n\n---\n\n").unwrap();
+            assert_eq!(first, format!("**[W028]** {markdown}"), "{message}");
+        }
+    }
+
+    #[test]
     fn warning_levels_order_from_least_to_most_detailed() {
         assert!(WarningLevel::Business < WarningLevel::Architectural);
         assert!(WarningLevel::Architectural < WarningLevel::Component);
@@ -338,11 +355,49 @@ impl Diagnostic {
     /// prints) below a separator.
     #[must_use]
     pub fn hover_markdown(&self) -> String {
+        let message = if self.code == DiagnosticCode::W028 {
+            code_only_markdown(&self.message)
+        } else {
+            self.message.clone()
+        };
         format!(
-            "**[{}]** {}\n\n---\n\n{}",
+            "**[{}]** {message}\n\n---\n\n{}",
             self.code,
-            self.message,
             self.code.doc()
         )
     }
+}
+
+/// `text` as Markdown that shows it as it is, apart from `code`. What a script
+/// says must not become an image, which an editor would load from the network.
+fn code_only_markdown(text: &str) -> String {
+    let escape = |text: &str| -> String {
+        text.chars()
+            .flat_map(|c| {
+                c.is_ascii_punctuation()
+                    .then_some('\\')
+                    .into_iter()
+                    .chain([c])
+            })
+            .collect()
+    };
+    let mut markdown = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('`') {
+        markdown.push_str(&escape(before));
+        match after.split_once('`') {
+            Some((code, after)) if !code.is_empty() && !code.contains('\n') => {
+                markdown.push('`');
+                markdown.push_str(code);
+                markdown.push('`');
+                rest = after;
+            }
+            _ => {
+                markdown.push_str("\\`");
+                rest = after;
+            }
+        }
+    }
+    markdown.push_str(&escape(rest));
+    markdown
 }

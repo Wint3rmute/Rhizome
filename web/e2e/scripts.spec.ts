@@ -202,10 +202,10 @@ test("what a validator finds is a compiler warning on every page", async ({
   await expect(warnings).toHaveCount(0);
 
   await write(
-    'const [motor] = project.components;\nreport.error("too heavy", motor);\nthrow new Error("and unfinished");\n',
+    'const [motor] = project.components;\nreport.error("**too** heavy", motor);\nthrow new Error("and unfinished");\n',
   );
   await expect(warnings).toHaveCount(2);
-  await expect(warnings.first()).toContainText("too heavy");
+  await expect(warnings.first()).toContainText("**too** heavy");
   await expect(warnings.first()).toContainText(
     "scripts/validators/sensor-links.js",
   );

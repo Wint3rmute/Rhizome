@@ -3,6 +3,7 @@ import {
   renderMarkdown,
   renderMarkdownInline,
   renderExcerpt,
+  renderMessage,
 } from "./markdownRenderer";
 
 describe("renderExcerpt", () => {
@@ -144,6 +145,29 @@ describe("diagnostic messages", () => {
     const html = renderMarkdownInline("port `tx` is not referenced");
     expect(html).toBe(
       'port <code class="inline-code">tx</code> is not referenced',
+    );
+  });
+});
+
+describe("renderMessage", () => {
+  it("marks up code", () => {
+    expect(renderMessage("port `tx` of `esc` is not referenced")).toBe(
+      'port <code class="inline-code">tx</code> of <code class="inline-code">esc</code> is not referenced',
+    );
+  });
+
+  // A validator's warning says what its script says.
+  it("shows everything else as it is written", () => {
+    for (const text of [
+      "2*a*b",
+      "[open](javascript:alert(1))",
+      "![x](https://tracker.example/pixel.png)",
+      "https://example.com",
+      "a ` b",
+    ])
+      expect(renderMessage(text)).toBe(text);
+    expect(renderMessage("<img src=x> `<b>`")).toBe(
+      '&lt;img src=x&gt; <code class="inline-code">&lt;b&gt;</code>',
     );
   });
 });

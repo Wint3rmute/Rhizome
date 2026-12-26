@@ -6,14 +6,14 @@
   const warningIcon = builtin("triangle-exclamation-point");
   // One diagnostic row, in the app's canonical status-bar format: a severity
   // glyph, where it points (`main.hcl:14`, when the caller passes a
-  // location), the code as a monospace link to its SPEC page, and the Markdown
-  // message (truncated, with the full text in the tooltip). Extracted from the
+  // location), the code as a monospace link to its SPEC page, and the message
+  // (truncated, with the full text in the tooltip). Extracted from the
   // bottom DiagnosticsStatusBar's expanded panel and shared with the book
   // embed's VerdictPanel so both surfaces render identical rows.
   //
   // A problem a project script reports has no code: `level` gives the severity
   // then, and the message is the script's own text, shown as it is and in full.
-  import { renderMarkdownInline } from "./markdownRenderer";
+  import { renderMessage } from "./markdownRenderer";
   import { REPO_URL } from "../links";
   import type { ResolvedPathname } from "$app/types";
 
@@ -101,8 +101,8 @@
     </span>
   {:else}
     <span class="truncate min-w-0 flex-1" title={diagnostic.message}>
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMarkdownInline (see markdownRenderer.ts) -->
-      {@html renderMarkdownInline(diagnostic.message)}
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
+      {@html renderMessage(diagnostic.message)}
     </span>
   {/if}
 </li>
