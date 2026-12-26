@@ -2,7 +2,15 @@
   // Who may see a project, as one radio per visibility with what it means.
   // Shared by the New project dialog and the project's settings.
   import { VISIBILITIES } from "../account/sharing";
+  import { builtin, type ResolvedIcon } from "../iconHelper";
   import type { Visibility } from "../vfs/types";
+  import Icon from "./Icon.svelte";
+
+  const ICONS: Record<Visibility, ResolvedIcon> = {
+    private: builtin("lock"),
+    internal: builtin("shield"),
+    public: builtin("user"),
+  };
 
   let {
     value,
@@ -32,7 +40,10 @@
         onchange={() => onchange(option.visibility)}
       />
       <span>
-        <span class="font-semibold">{option.label}</span>
+        <span class="flex items-center gap-1.5 font-semibold">
+          <Icon icon={ICONS[option.visibility]} class="size-4 shrink-0" />
+          {option.label}
+        </span>
         <span class="block text-sm text-muted">
           {option.description}
         </span>
