@@ -45,6 +45,11 @@ panic = "deny"
 exit = "deny"
 as_conversions = "deny"
 
+# The script engine: unoptimized C uses several times the stack and the time,
+# so scripts would hit their limits earlier than in a release build.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

@@ -5,6 +5,7 @@
   wasm-bindgen-cli,
   binaryen,
   lld,
+  llvmPackages,
   src,
   dummy,
   vendorDir,
@@ -21,6 +22,13 @@ let
     # Mirrors the cargo invocation wasm-pack makes, so cached artifacts are reused.
     cargoExtraArgs = "--locked --lib -p rhizome-wasm";
     CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+
+    # QuickJS (rhizome-core's script engine) is C. nixpkgs' wrapped clang adds
+    # flags for the host, so the wasm32 build uses the bare one and is told
+    # where the compiler's own headers are.
+    CC_wasm32_unknown_unknown = "${llvmPackages.clang-unwrapped}/bin/clang";
+    AR_wasm32_unknown_unknown = "${llvmPackages.llvm}/bin/llvm-ar";
+    CFLAGS_wasm32_unknown_unknown = "-resource-dir ${llvmPackages.clang}/resource-root";
 
     nativeBuildInputs = [ lld ];
     doCheck = false;

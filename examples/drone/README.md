@@ -23,6 +23,8 @@ station.
   components) lives in one `main.hcl`, kept separate from view definitions
 - **Views** — four perspectives: top-level overview, power distribution, FC
   internals, and ground station layout
+- **Scripts** — `check-power.js` reports electronic parts without a connected
+  power input, `interface-table.js` generates a table of all interfaces
 
 ## Files
 
@@ -31,3 +33,4 @@ station.
 | `main.hcl`  | Complete system model: project metadata, protocols, and both systems (`quadcopter`, `ground-control`) |
 | `views.hcl`   | Four view definitions with different filters                            |
 | `views/main.hcl` | The main diagram's canvas layout, including free-standing annotation notes |
+| `scripts/*.js` | A check and a generator, run from the Code page |

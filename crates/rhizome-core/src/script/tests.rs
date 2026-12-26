@@ -1,0 +1,391 @@
+use super::*;
+
+const MODEL: &str = r#"
+project {
+  name    = "demo"
+  authors = ["Ada"]
+}
+
+protocol "i2c" {
+  full_name = "I2C bus"
+  roles     = ["provider", "consumer"]
+  leaf      = true
+
+  message "reading" {
+    field "celsius" {
+      type = "float32"
+      unit = "C"
+    }
+  }
+}
+
+component "sensor" {
+  full_name = "Temperature sensor"
+  tags      = ["electronics"]
+  leaf      = true
+
+  port "bus" {
+    protocol = "i2c"
+    role     = "provider"
+  }
+}
+
+component "mcu" {
+  leaf = true
+
+  port "bus" {
+    protocol = "i2c"
+    role     = "consumer"
+  }
+}
+
+component "board" {
+  instance "sensor" { source = "sensor" }
+  instance "mcu" { source = "mcu" }
+
+  connection "readings" {
+    from = "sensor/bus"
+    to   = "mcu/bus"
+  }
+}
+
+system "station" {
+  instance "main-board" { source = "board" }
+}
+"#;
+
+fn source(filename: &str, content: &str) -> Source {
+    Source {
+        filename: filename.to_owned(),
+        content: content.to_owned(),
+    }
+}
+
+/// The line of [`MODEL`] that holds `text`.
+fn line_of(text: &str) -> u32 {
+    let line = MODEL.lines().zip(1..).find(|(line, _)| line.contains(text));
+    line.expect("in the model").1
+}
+
+/// Runs `code` as `scripts/test.js` on [`MODEL`].
+fn run(code: &str) -> ScriptRun {
+    run_script(
+        &[
+            source("main.hcl", MODEL),
+            source("docs/sensor.md", "# Sensor\n"),
+            source("scripts/test.js", code),
+        ],
+        "scripts/test.js",
+    )
+}
+
+/// What `code` prints, one string per `console` call.
+fn printed(code: &str) -> Vec<String> {
+    let run = run(code);
+    assert_eq!(run.problems, [], "{code}");
+    assert!(run.passed);
+    run.log.into_iter().map(|entry| entry.text).collect()
+}
+
+/// The only problem `code` ends with.
+fn problem(code: &str) -> ScriptProblem {
+    let run = run(code);
+    assert!(!run.passed, "{code}");
+    let [problem] = run.problems.as_slice() else {
+        panic!("expected one problem: {:?}", run.problems);
+    };
+    problem.clone()
+}
+
+#[test]
+fn a_script_reads_the_model() {
+    assert_eq!(
+        printed(
+            r"
+            console.log(project.name, project.authors);
+            console.log(project.systems.join(), project.components.join());
+            console.log(project.instances.join(' '));
+            const [readings] = project.connections;
+            console.log(`${readings}: ${readings.from} to ${readings.to} over ${readings.protocol}`);
+            const sensor = readings.from.instance;
+            console.log(sensor.parent, sensor.definition.fullName, sensor.docs);
+            console.log(sensor.ports[0].owner === sensor, readings.parent === sensor.parent);
+            const [field] = readings.protocol.messages[0].fields;
+            console.log(field.label, field.type, field.unit);
+            "
+        ),
+        [
+            "demo [\n  \"Ada\"\n]",
+            "station sensor,mcu,board",
+            "station/main-board station/main-board/sensor station/main-board/mcu",
+            "station/main-board/readings: station/main-board/sensor/bus to station/main-board/mcu/bus over i2c",
+            "station/main-board Temperature sensor # Sensor\n",
+            "true true",
+            "celsius float32 C",
+        ]
+    );
+}
+
+#[test]
+fn elements_print_and_serialize_with_references_as_paths() {
+    let printed_json = printed("console.log(JSON.stringify(project.components[0]))");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&printed_json[0]).unwrap(),
+        serde_json::json!({
+            "kind": "component",
+            "label": "sensor",
+            "path": "sensor",
+            "fullName": "Temperature sensor",
+            "tags": ["electronics"],
+            "file": "main.hcl",
+            "line": line_of("component \"sensor\""),
+            "icon": null,
+            "level": 1,
+            "leaf": true,
+            "docs": "# Sensor\n",
+            "parent": null,
+            "definition": null,
+            "instances": [],
+            "ports": ["sensor/bus"],
+            "connections": [],
+        })
+    );
+    assert_eq!(
+        printed("console.log({ all: project.systems, one: project.systems[0] }, undefined, 1n)"),
+        ["{\n  \"all\": [\n    \"station\"\n  ],\n  \"one\": \"station\"\n} undefined 1"]
+    );
+}
+
+#[test]
+fn the_model_is_read_only() {
+    for code in [
+        "project.name = 'x'",
+        "project.systems.push(1)",
+        "project.components[0].label = 'x'",
+        "project.components[0].tags.push('x')",
+        "project.protocols[0].messages[0].fields[0].unit = 'K'",
+    ] {
+        let message = problem(code).message;
+        assert!(message.starts_with("TypeError: "), "{code}: {message}");
+    }
+}
+
+#[test]
+fn reported_problems_point_at_the_element() {
+    let run = run(r"
+        report.warning('no level');
+        report.error('needs a shield', project.instances[1]);
+    ");
+    assert!(!run.passed);
+    assert_eq!(
+        run.problems,
+        [
+            ScriptProblem {
+                level: ScriptLevel::Warning,
+                ..ScriptProblem::error("no level")
+            },
+            ScriptProblem {
+                element: Some("station/main-board/sensor".to_owned()),
+                file: Some("main.hcl".to_owned()),
+                line: Some(line_of("instance \"sensor\"")),
+                ..ScriptProblem::error("needs a shield")
+            },
+        ]
+    );
+}
+
+#[test]
+fn warnings_alone_pass() {
+    let run = run("report.warning('hm')");
+    assert!(run.passed);
+    assert_eq!(run.problems.len(), 1);
+}
+
+#[test]
+fn reporting_on_something_else_is_an_error() {
+    assert_eq!(
+        problem("\nreport.error('x', 'station')"),
+        ScriptProblem {
+            file: Some("scripts/test.js".to_owned()),
+            line: Some(2),
+            ..ScriptProblem::error(
+                "TypeError: report.error(message, element): the element must be part of `project`"
+            )
+        }
+    );
+}
+
+#[test]
+fn an_exception_fails_the_script_on_its_line() {
+    let at = |line, message: &str| ScriptProblem {
+        file: Some("scripts/test.js".to_owned()),
+        line,
+        ..ScriptProblem::error(message)
+    };
+    assert_eq!(
+        problem("const a = 1;\nthrow new Error('mass budget exceeded');"),
+        at(Some(2), "mass budget exceeded")
+    );
+    assert_eq!(
+        problem("\n\nnope()"),
+        at(Some(3), "ReferenceError: nope is not defined")
+    );
+    assert_eq!(problem("throw 'plain'"), at(None, "plain"));
+    let syntax = problem("const ok = 1;\nconst = 2;");
+    assert!(syntax.message.starts_with("SyntaxError: "), "{syntax:?}");
+    assert_eq!(syntax.line, Some(2));
+}
+
+#[test]
+fn what_a_script_said_before_it_failed_is_kept() {
+    let run = run("console.log('one'); report.warning('two'); throw new Error('three')");
+    assert_eq!(run.log.len(), 1);
+    let messages: Vec<_> = run.problems.iter().map(|p| p.message.as_str()).collect();
+    assert_eq!(messages, ["two", "three"]);
+}
+
+#[test]
+fn async_code_runs_to_its_end() {
+    assert_eq!(
+        printed(
+            "const later = async () => { await null; console.log('later') };
+             later();
+             await Promise.resolve();
+             console.log('now');"
+        ),
+        ["later", "now"]
+    );
+    assert_eq!(
+        problem("(async () => { await null; throw new Error('lost') })()").message,
+        "lost"
+    );
+    assert_eq!(problem("await null; throw new Error('top')").message, "top");
+    assert_eq!(
+        printed("const p = Promise.reject(new Error('x')); await p.catch(() => {})"),
+        [""; 0]
+    );
+    assert_eq!(
+        problem("await new Promise(() => {})").message,
+        "the script waits for a promise that never settles"
+    );
+}
+
+#[test]
+fn files_are_returned() {
+    let run = run(r"
+        output.file('parts.csv', 'a,b');
+        output.file('model.json', { systems: project.systems });
+        output.file('parts.csv', 'a,b,c');
+    ");
+    assert_eq!(
+        run.files,
+        [
+            ScriptOutputFile {
+                name: "parts.csv".to_owned(),
+                content: "a,b,c".to_owned()
+            },
+            ScriptOutputFile {
+                name: "model.json".to_owned(),
+                content: "{\n  \"systems\": [\n    {".to_owned()
+                    + run.files[1].content.split_once("[\n    {").unwrap().1
+            },
+        ]
+    );
+    for name in ["", "../x", "a\\\\b"] {
+        let message = problem(&format!("output.file('{name}', '')")).message;
+        assert!(message.contains("is not a file name"), "{message}");
+    }
+}
+
+#[test]
+fn nothing_outside_the_model_is_within_reach() {
+    assert_eq!(
+        printed(
+            "console.log(Object.getOwnPropertyNames(globalThis).filter((name) =>
+               /^(fetch|require|process|std|os|performance|XMLHttpRequest|WeakRef|setTimeout|host)$/
+                 .test(name)).length)"
+        ),
+        ["0"]
+    );
+    for code in ["Date.now()", "new Date()", "Math.random()"] {
+        let message = problem(code).message;
+        assert!(message.contains("the same result on every run"), "{code}");
+    }
+    let message = problem("import 'fs'").message;
+    assert!(message.contains("fs"), "{message}");
+}
+
+#[test]
+fn a_script_that_does_not_end_is_stopped() {
+    for code in [
+        "try { for (;;) {} } catch {} for (;;) {}",
+        "/(a+)+$/.test('a'.repeat(100) + 'b')",
+    ] {
+        let message = problem(code).message;
+        assert!(message.contains("did not finish"), "{code}: {message}");
+    }
+}
+
+#[test]
+fn a_script_that_takes_too_much_is_stopped() {
+    let message = problem("const f = () => f(); f()").message;
+    assert_eq!(message, "RangeError: Maximum call stack size exceeded");
+    let message = problem("const a = []; for (;;) a.push('x'.repeat(1e6) + a.length)").message;
+    assert!(message.contains("out of memory"), "{message}");
+    let message = problem("const f = () => Promise.resolve().then(f); f()").message;
+    assert_eq!(message, "the script ran out of memory, or threw `null`");
+    let message = problem("for (;;) console.log('x'.repeat(1e6))").message;
+    assert_eq!(message, "the script's output is larger than 4 MB");
+}
+
+#[test]
+fn text_that_is_not_unicode_is_repaired() {
+    assert_eq!(printed(r"console.log('a\ud800b')"), ["a\u{fffd}b"]);
+}
+
+#[test]
+fn a_model_with_errors_is_not_run() {
+    let run = run_script(
+        &[
+            source("main.hcl", "system \"s\" {\n  nope\n}"),
+            source("scripts/a.js", "console.log(1)"),
+        ],
+        "scripts/a.js",
+    );
+    assert!(!run.passed);
+    assert_eq!(run.log, []);
+    assert!(
+        run.problems[0]
+            .message
+            .starts_with("the script did not run")
+    );
+    assert_eq!(run.problems[0].file.as_deref(), Some("main.hcl"));
+}
+
+#[test]
+fn only_scripts_are_run() {
+    for path in ["scripts/missing.js", "main.hcl"] {
+        let run = run_script(&[source("main.hcl", MODEL)], path);
+        assert_eq!(
+            run.problems[0].message,
+            format!("there is no script `{path}`")
+        );
+    }
+    assert!(is_script_source("scripts/a.js"));
+    for path in [
+        "a.js",
+        "scripts/a/b.js",
+        "scripts/.a.js",
+        "scripts/a.ts",
+        "x/scripts/a.js",
+    ] {
+        assert!(!is_script_source(path), "{path}");
+    }
+}
+
+#[test]
+fn the_compiler_ignores_scripts() {
+    let result = compile(&[source("main.hcl", MODEL), source("scripts/a.js", "not hcl")]);
+    assert!(result.model.is_some());
+    assert!(!result.diagnostics.iter().any(Diagnostic::is_error));
+}

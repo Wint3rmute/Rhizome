@@ -471,6 +471,21 @@ just the path; project-wide diagnostics name no file and show nothing.
 - `DiagnosticJS` carries the location as `file` and `line` (both optional).
   The book embed's verdict panel shares the row but shows no location.
 
+## Project scripts
+
+The Code page runs the open script (`scripts/<name>.js`, see
+[scripts.md](scripts.md)) with **Run** in its header, and shows what it came to
+in a panel below the editor until that is closed. The panel stays when a problem's
+location opens another file.
+
+- `scripts/scriptWorker.ts` runs one script in a Web Worker with its own
+  instance of the WASM package. **Stop** ends the worker.
+- The editor completes and checks scripts with Monaco's TypeScript worker, which
+  loads with the first script someone opens. The script API's types come from
+  the WASM package (`script_api_types`).
+- A new file in `scripts/` starts as a small script that prints the model's
+  parts.
+
 ## Tag chips
 
 Every tag list in the web app (the view filter's include tags, the Node and
