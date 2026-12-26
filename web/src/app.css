@@ -925,6 +925,27 @@ body.pane-dragging * {
     .panel-header-card {
       padding-inline: 16px;
     }
+    /* A text button in the header is a cell, as in the toolbars: as tall as
+       the strip and flush with its end. */
+    .panel-header > :has(> .panel-header-cell) {
+      align-self: stretch;
+    }
+    .panel-header-pane > :has(> .panel-header-cell:last-child) {
+      margin-right: -6px;
+    }
+    .panel-header-cell {
+      align-self: stretch;
+      height: auto;
+      border-width: 0 0 0 var(--hairline);
+      border-left-color: var(--line);
+    }
+    .panel-header-cell.btn-primary {
+      border-left: 0;
+    }
+    .panel-header-cell:focus-visible {
+      outline-color: currentColor;
+      outline-offset: -4px;
+    }
     .panel-header-title {
       min-width: 0;
       overflow: hidden;
