@@ -462,4 +462,75 @@ describe("ProjectModel validators", () => {
     expect(runInWorker).toHaveBeenCalledOnce();
     expect(found(model)).toEqual([]);
   });
+
+  it("runs none in a project without a main.hcl", async () => {
+    const model = await open({ "scripts/validators/a.js": "a" });
+    await validate(model);
+    expect(runInWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProjectModel drafts", () => {
+  const texts = (model: ProjectModel): Record<string, string> =>
+    Object.fromEntries(
+      [...model.sources, ...model.scripts].map((s) => [s.filename, s.content]),
+    );
+
+  async function open(files: Record<string, string>): Promise<ProjectModel> {
+    const project = await createProjectWithFiles(
+      `drafts-${String(Math.random())}`,
+      Object.entries(files).map(([path, content]) => ({ path, content })),
+    );
+    const model = new ProjectModel();
+    await model.open(project.id);
+    return model;
+  }
+
+  it("stand in for the file until they are saved and read back", async () => {
+    const model = await open({ "main.hcl": "stored" });
+    model.setDraft("main.hcl", "typed");
+    await model.reload();
+    expect(texts(model)).toEqual({ "main.hcl": "typed" });
+
+    await model.fs?.writeFile("main.hcl", "typed");
+    model.draftSaved("main.hcl", "typed");
+    expect(texts(model)).toEqual({ "main.hcl": "typed" });
+    // Another page changes the file.
+    await model.fs?.writeFile("main.hcl", "changed in Modeling");
+    await model.reload();
+    expect(texts(model)).toEqual({ "main.hcl": "changed in Modeling" });
+  });
+
+  it("stay when they were edited again since they were saved", async () => {
+    const model = await open({ "main.hcl": "stored" });
+    model.setDraft("main.hcl", "typed");
+    model.setDraft("main.hcl", "typed more");
+    model.draftSaved("main.hcl", "typed");
+    await model.reload();
+    expect(texts(model)).toEqual({ "main.hcl": "typed more" });
+
+    model.draftSaved("main.hcl", "typed more");
+    const reading = model.reload();
+    model.setDraft("main.hcl", "typed even more");
+    await reading;
+    expect(texts(model)).toEqual({ "main.hcl": "typed even more" });
+  });
+
+  it("go with their file, or the folder it is in", async () => {
+    const files = {
+      "main.hcl": "stored",
+      "scripts/validators/a.js": "stored",
+      "scripts/validators.js": "stored",
+    };
+    const model = await open(files);
+    for (const path of Object.keys(files)) model.setDraft(path, "typed");
+    model.clearDraft("scripts/validators");
+    expect(texts(model)).toEqual({
+      "main.hcl": "typed",
+      "scripts/validators/a.js": "stored",
+      "scripts/validators.js": "typed",
+    });
+    model.clearDraft("main.hcl");
+    expect(texts(model)["main.hcl"]).toBe("stored");
+  });
 });

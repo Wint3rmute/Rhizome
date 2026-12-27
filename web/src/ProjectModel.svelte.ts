@@ -74,6 +74,13 @@ export interface ProjectFollower {
   after?(): Promise<void> | void;
 }
 
+/** What the editor holds in place of a file that is being edited. */
+interface Draft {
+  content: string;
+  /** Whether it is stored by now, so that what is read next has it. */
+  saved: boolean;
+}
+
 export class ProjectModel {
   /** The project this model is bound to; null before `open`. */
   projectId = $state<string | null>(null);
@@ -87,7 +94,7 @@ export class ProjectModel {
   // update per keystroke). `sources` exposes the merged view.
   private persisted = $state<Source[]>([]);
   private persistedScripts = $state<Source[]>([]);
-  private drafts = new SvelteMap<string, string>();
+  private drafts = new SvelteMap<string, Draft>();
 
   /** The project-wide strictness preset; changing it recompiles. */
   warningLevel = $derived(getWarningLevel());
@@ -102,7 +109,9 @@ export class ProjectModel {
     if (this.drafts.size === 0) return sources;
     return sources.map((source) => {
       const draft = this.drafts.get(source.filename);
-      return draft === undefined ? source : { ...source, content: draft };
+      return draft === undefined
+        ? source
+        : { ...source, content: draft.content };
     });
   }
 
@@ -343,9 +352,10 @@ export class ProjectModel {
   }
 
   /**
-   * Re-reads the persisted sources (after a mutation); drafts are kept.
-   * Answers whether it could: when not, the sources stay as they are, or as
-   * this tab's unsaved edits made them, and are read again later (`catchUp`).
+   * Re-reads the persisted sources (after a mutation); drafts that are not
+   * saved yet are kept. Answers whether it could: when not, the sources stay as
+   * they are, or as this tab's unsaved edits made them, and are read again
+   * later (`catchUp`).
    */
   async reload(): Promise<boolean> {
     const id = this.projectId;
@@ -353,6 +363,7 @@ export class ProjectModel {
     if (id === null || fs === null) return true;
     this.reads += 1;
     const read = this.reads;
+    const saved = [...this.drafts].filter(([, draft]) => draft.saved);
     let loaded: Awaited<ReturnType<typeof readProject>> | null = null;
     try {
       loaded = await readProject(fs);
@@ -368,22 +379,34 @@ export class ProjectModel {
     this.shown = read;
     this.persisted = loaded.sources;
     this.persistedScripts = loaded.scripts;
+    // Someone may have changed or replaced these files since. A draft that was
+    // edited again meanwhile is another one.
+    for (const [filename, draft] of saved) {
+      if (this.drafts.get(filename) === draft) this.drafts.delete(filename);
+    }
     // This tab's unsaved edits are shown, but not what changed elsewhere.
     this.stale = this.store.outdated?.(id) ?? false;
     return !this.stale;
   }
 
-  /** Overlays an in-editor buffer over the persisted source with that name. */
+  /** Overlays an in-editor buffer over the persisted source with that name,
+   * until it is saved and the project read again. */
   setDraft(filename: string, content: string): void {
-    this.drafts.set(filename, content);
+    this.drafts.set(filename, { content, saved: false });
   }
 
-  clearDraft(filename: string): void {
-    this.drafts.delete(filename);
+  /** Tells that `content` was stored as `filename`. */
+  draftSaved(filename: string, content: string): void {
+    const draft = this.drafts.get(filename);
+    if (draft?.content === content) draft.saved = true;
   }
 
-  clearDrafts(): void {
-    this.drafts.clear();
+  /** Drops the draft of the file `path`, or of every file in the folder. */
+  clearDraft(path: string): void {
+    for (const filename of [...this.drafts.keys()]) {
+      if (filename === path || filename.startsWith(`${path}/`))
+        this.drafts.delete(filename);
+    }
   }
 }
 
