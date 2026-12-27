@@ -205,8 +205,8 @@ test("the score badge and strictness control live in the bar, not the navbar", a
   // row, so it spans the bar's whole width (gutters included — a button
   // inside the capped row left them dead), while the badge still starts the
   // content row and the network status still ends it, over the toggle rather
-  // than beside it. The select keeps its own zone: its wrapper is the one
-  // pointer-events-auto hole, so a click on it must not reach the toggle.
+  // than beside it. Interactive controls keep their own hit areas, while the
+  // gaps around them fall through to the toggle.
   const [barBox, badgeBox, selectBox, pillBox, toggleBox] = await Promise.all([
     bar.boundingBox(),
     score.boundingBox(),
@@ -235,8 +235,8 @@ test("the score badge and strictness control live in the bar, not the navbar", a
   expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(
     pillBox.x + pillBox.width,
   );
-  // The select is the toggle's one exclusion: DOM-wise it stays outside the
-  // button, so it remains its own control rather than part of the toggle.
+  // DOM-wise the select stays outside the button, so it remains its own
+  // control rather than part of the toggle.
   const selectInsideToggle = await bar
     .getByRole("button")
     .locator("select#warning-level")

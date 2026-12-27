@@ -43,10 +43,10 @@
   // inside a `<button>` is neither valid markup nor a usable control). So the
   // button is an `absolute inset-0` layer under everything: it spans the bar's
   // full width; the content row above it is `pointer-events-none` so
-  // clicks and hover fall through to it; and the select's wrapper is the one
-  // `pointer-events-auto` hole. The row needs `relative` for that — a static
-  // box paints below a positioned one, and the button must end up under the
-  // row, not over it.
+  // clicks and hover fall through to it. Only the actual controls opt back
+  // into pointer events, leaving the gaps around them clickable too. The row
+  // needs `relative` for that — a static box paints below a positioned one,
+  // and the button must end up under the row, not over it.
   //
   // The button is empty (its content lives above it, outside it), so its
   // accessible name is carried by `aria-label`/`title` instead of its children.
@@ -255,10 +255,10 @@
     </div>
   {/if}
 
-  <!-- The sandwich: a full-bleed toggle button *under* the content row, the
-       content row `pointer-events-none` on top of it, and the strictness
-       control's wrapper the one `pointer-events-auto` hole (the header comment
-       says why the button cannot simply contain the row).
+  <!-- The sandwich: a full-bleed toggle button *under* the content row.
+       The row is `pointer-events-none` and only the actual controls opt back
+       in, so even the gaps around them toggle the panel. The header comment
+       says why the button cannot simply contain the row.
 
        The row spans the full width with the same gutters as the panel above,
        so the score, the counts and the strictness control line up with the
@@ -317,7 +317,7 @@
         <ScoreBadge {score} />
       </div>
       <div
-        class="flex items-center gap-2 py-1 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-auto"
+        class="flex items-center gap-2 py-1 pl-2 sm:pl-3 pr-4 sm:pr-6 lg:pr-8 pointer-events-none [&>select]:pointer-events-auto [&>.dropdown]:pointer-events-auto"
       >
         <WarningLevelSelect />
         <!-- The project lock, right before the saved indicator. Only on a
