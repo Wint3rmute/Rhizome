@@ -65,6 +65,34 @@ fn check_drone_strict_exits_1() {
     assert_eq!(code, 1, "drone check --strict should exit 1 (has warnings)");
 }
 
+/// The folder's name stands in for a missing one, also when it is not in the
+/// path that Rhizome is given, and validators see the same one.
+#[test]
+fn a_project_without_a_name_is_called_after_its_folder() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = dir.path().join("airframe");
+    let validators = project.join("scripts/validators");
+    std::fs::create_dir_all(&validators).expect("mkdir");
+    std::fs::write(project.join("main.hcl"), "system \"s\" {}\n").expect("write main.hcl");
+    std::fs::write(
+        validators.join("name.js"),
+        "report.warning(`called ${project.name}`);",
+    )
+    .expect("write validator");
+
+    for path in [".", project.to_str().unwrap()] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rhizome"))
+            .args(["score", "--json", path])
+            .current_dir(&project)
+            .output()
+            .expect("rhizome runs");
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+        assert_eq!(json["score"]["system"], "airframe", "{path}");
+        let warnings = json["warnings"].to_string();
+        assert!(warnings.contains("called airframe"), "{path}: {warnings}");
+    }
+}
+
 #[test]
 fn check_invalid_path_exits_1() {
     let cli = parse_args(&[
