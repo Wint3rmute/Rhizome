@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show in the diagram's right-click menu that a double-click adds a component
 - turn a project's own checks in scripts/validators into compiler warnings
 - **web**: share code between scripts with import
 - **web**: run the open script with Ctrl/Cmd+Enter
@@ -9,6 +10,7 @@
 
 ### Fix
 
+- **web**: add a new component from the empty canvas menu to the system, not to the selected component
 - **cli**: name a project after its folder also when you run Rhizome inside it
 - **web**: stay in the revision or baseline you look at when you follow a warning to its line
 - **web**: show what you change in Modeling after you edited the same file in Code
