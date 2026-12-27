@@ -491,7 +491,13 @@ fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
     // Warnings below the requested level are dropped here, not at print time, so
     // every downstream count (summary line, `--strict`, JSON) sees one set.
     let result = rhizome_core::compile_with_warning_level(&sources, cli.warning_level);
-    let model = result.model;
+    let mut model = result.model;
+    if let Some(model) = &mut model
+        && model.project.name.is_empty()
+    {
+        // The compiler does not know the folder when its path is `.`.
+        model.project.name = rhizome_core::directory_name(path);
+    }
     let mut diagnostics = result.diagnostics;
     diagnostics.extend(
         validator_warnings
