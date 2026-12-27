@@ -46,6 +46,7 @@ use crate::history::{At, PastSnapshot};
 use crate::locks::Holder;
 use crate::storage;
 use crate::store::{ManageError, ProjectAddress, Store};
+use crate::usage::Usage;
 
 /// The name an MCP holder without an access token is shown under, in
 /// folder mode.
@@ -87,9 +88,10 @@ impl RhizomeMcp {
 /// request for the tools (see [`TokenUse`]), and any other `Authorization`
 /// header is refused with 401. A request without one goes through
 /// anonymously, so it can only read. Folder mode has no accounts and lets
-/// every request through.
+/// every request through. Each request is recorded in `usage`, for the
+/// token's owner or as anonymous.
 pub async fn authenticate(
-    axum::extract::State(accounts): axum::extract::State<Option<Accounts>>,
+    axum::extract::State((accounts, usage)): axum::extract::State<(Option<Accounts>, Usage)>,
     mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -97,9 +99,11 @@ pub async fn authenticate(
     use axum::response::IntoResponse as _;
 
     let Some(accounts) = accounts else {
+        usage.record(None);
         return next.run(request).await;
     };
     let Some(value) = request.headers().get(header::AUTHORIZATION) else {
+        usage.record(None);
         return next.run(request).await;
     };
     let secret = value
@@ -116,7 +120,10 @@ pub async fn authenticate(
         )
             .into_response()
     };
-    match accounts.token(secret).await {
+    let token = accounts.token(secret).await;
+    let owner = token.as_ref().ok().and_then(Option::as_ref);
+    usage.record(owner.map(|token| token.user.handle.as_str()));
+    match token {
         Ok(Some(token)) => {
             request.extensions_mut().insert(token);
             next.run(request).await

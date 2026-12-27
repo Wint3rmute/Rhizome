@@ -5,6 +5,9 @@
 //! status. A separate internal listener serves the Prometheus text exposition
 //! at `/metrics`; it is not exposed through the main app router.
 //!
+//! The scrape also carries how many API requests each user, and everyone not
+//! signed in, has made lately (see [`crate::usage`]).
+//!
 //! The database mode also publishes `rhizome_sqlite_database_size_bytes`,
 //! computed on scrape from `PRAGMA page_count` × `PRAGMA page_size` plus the
 //! size of the write-ahead log (`<database>-wal`), because SQLite in WAL mode
@@ -29,6 +32,7 @@ use metrics_exporter_prometheus::{
 use sqlx::SqlitePool;
 
 use crate::store::Store;
+use crate::usage::Usage;
 
 /// Counter of HTTP requests handled, labelled by method, route and status.
 const HTTP_REQUESTS_TOTAL: &str = "http_requests_total";
@@ -154,15 +158,18 @@ struct MetricsState {
     store: Arc<dyn Store>,
     /// The recorder handle that renders the scrape payload.
     handle: PrometheusHandle,
+    /// The request counts per caller.
+    usage: Usage,
 }
 
 /// Builds the internal metrics router, serving `GET /metrics`.
-pub(crate) fn router(store: Arc<dyn Store>) -> Router {
+pub(crate) fn router(store: Arc<dyn Store>, usage: Usage) -> Router {
     Router::new()
         .route("/metrics", get(scrape))
         .with_state(MetricsState {
             store,
             handle: handle(),
+            usage,
         })
 }
 
@@ -201,8 +208,9 @@ async fn scrape(State(state): State<MetricsState>) -> Response {
         metrics::gauge!(TABLE_SIZE_METRIC, &labels).set(bytes_to_f64(bytes));
     }
     state.handle.run_upkeep();
-    let body = state.handle.render();
+    let mut body = state.handle.render();
     drop(guard);
+    body.push_str(&state.usage.render());
 
     prometheus_response(body)
 }
@@ -323,7 +331,7 @@ mod tests {
             .store()
             .await
             .unwrap();
-        let folder_metrics = router(Arc::clone(&folder_store));
+        let folder_metrics = router(Arc::clone(&folder_store), Usage::default());
         let response = send(&folder_metrics, "/metrics").await;
         assert_eq!(response.status(), StatusCode::OK);
         let content_type = response
@@ -374,7 +382,7 @@ mod tests {
             .await
             .unwrap();
         let store: Arc<dyn Store> = Arc::new(DatabaseStore::new(pool));
-        let response = send(&router(Arc::clone(&store)), "/metrics").await;
+        let response = send(&router(Arc::clone(&store), Usage::default()), "/metrics").await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_text(response).await;
         let size = gauge_value(&body, DATABASE_SIZE_METRIC).unwrap();
@@ -400,7 +408,7 @@ mod tests {
         let _ = send(&app, "/healthz").await;
         pool.close().await;
 
-        let response = send(&router(store), "/metrics").await;
+        let response = send(&router(store, Usage::default()), "/metrics").await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_text(response).await;
         assert!(body.contains("http_requests_total"), "{body}");
