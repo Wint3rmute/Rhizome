@@ -59,6 +59,15 @@ describe("buildReadOnlyScene", () => {
     expect(scene.overlays).toEqual([]);
   });
 
+  it("keeps the lines and the selected hop of a breakdown", () => {
+    const edges = shown.edges.map((edge) => ({ ...edge, selected: true }));
+    const lines = [{ id: "guide", kind: "guide" as const, points: [] }];
+    expect(buildReadOnlyScene({ ...shown, edges, lines })).toMatchObject({
+      edges,
+      lines,
+    });
+  });
+
   it("dims the nodes that its host asks for", () => {
     const scene = buildReadOnlyScene(shown, (node) => node.label === "b");
     expect(scene.nodes.map((node) => node.dimmed)).toEqual([false, true]);
@@ -78,7 +87,11 @@ describe("buildEditorScene", () => {
       rubberBand: { from: { x: 0, y: 0 }, to: { x: 8, y: 9 } },
     });
 
-    expect(scene).toMatchObject(shown);
+    const [bus, ...others] = shown.edges;
+    expect(scene).toMatchObject({
+      ...shown,
+      edges: [{ ...bus, selected: true }, ...others],
+    });
     expect(scene.nodes[0]).toMatchObject({
       handles: "both",
       selected: false,

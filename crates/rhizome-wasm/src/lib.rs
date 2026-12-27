@@ -2,7 +2,8 @@
 
 #![deny(clippy::all)]
 
-use rhizome_core::{ViewDefinition, ViewScope};
+use rhizome_core::{ConnectionId, ViewDefinition, ViewScope};
+use rhizome_render::breakdown::{Area, Breakdown, Sheet};
 use rhizome_render::{Drawing, Scene};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -983,18 +984,6 @@ impl ModelJS {
         .collect()
     }
 
-    /// Places, route membership and carrier compatibility for one realization.
-    ///
-    /// # Errors
-    /// Returns an error if serialization fails.
-    pub fn realization_route(&self, index: usize) -> Result<JsValue, JsError> {
-        let route = rhizome_core::validate::realization_route(
-            &self.inner,
-            rhizome_core::ConnectionId(index),
-        );
-        serde_wasm_bindgen::to_value(&route).map_err(|e| JsError::new(&e.to_string()))
-    }
-
     /// What `view`, one of those from [`parse_views`], shows of the model.
     ///
     /// # Errors
@@ -1021,6 +1010,70 @@ impl ModelJS {
     pub fn view_drawing(&self, view: JsValue) -> Result<JsValue, JsError> {
         let scene = Scene::of_view(&self.inner, &view_from(view)?);
         to_js(&Drawing::of(&scene))
+    }
+
+    /// What realizes the connection at `index` in [`ModelJS::connections`],
+    /// layer by layer.
+    ///
+    /// # Errors
+    /// Returns an error if the model has no such connection.
+    #[wasm_bindgen(unchecked_return_type = "Breakdown")]
+    pub fn breakdown(&self, index: usize) -> Result<JsValue, JsError> {
+        to_js(&self.breakdown_of(index)?)
+    }
+
+    /// The first `layers` layers of a breakdown, as a page with room for
+    /// `width` by `height` pixels shows them. `selected` is the index of one of
+    /// the hops of [`ModelJS::breakdown`].
+    ///
+    /// # Errors
+    /// Returns an error if the model has no such connection, or the breakdown no
+    /// such hop.
+    #[wasm_bindgen(unchecked_return_type = "BreakdownSheet")]
+    pub fn breakdown_sheet(
+        &self,
+        index: usize,
+        selected: usize,
+        layers: usize,
+        width: f64,
+        height: f64,
+    ) -> Result<JsValue, JsError> {
+        to_js(&self.sheet_of(index, selected, layers, Area { width, height })?)
+    }
+
+    /// Where everything goes that [`ModelJS::breakdown_sheet`] shows, like
+    /// [`ModelJS::view_drawing`] for a view.
+    ///
+    /// # Errors
+    /// Returns an error if the model has no such connection, or the breakdown no
+    /// such hop.
+    pub fn breakdown_drawing(
+        &self,
+        index: usize,
+        selected: usize,
+        layers: usize,
+        width: f64,
+        height: f64,
+    ) -> Result<JsValue, JsError> {
+        let sheet = self.sheet_of(index, selected, layers, Area { width, height })?;
+        to_js(&Drawing::of(&sheet.scene))
+    }
+
+    fn breakdown_of(&self, connection: usize) -> Result<Breakdown<'_>, JsError> {
+        Breakdown::new(&self.inner, ConnectionId(connection))
+            .ok_or_else(|| JsError::new("no such connection"))
+    }
+
+    fn sheet_of(
+        &self,
+        connection: usize,
+        selected: usize,
+        layers: usize,
+        area: Area,
+    ) -> Result<Sheet, JsError> {
+        self.breakdown_of(connection)?
+            .sheet(selected, layers, area)
+            .ok_or_else(|| JsError::new("no such hop"))
     }
 
     /// Returns all top-level protocols as typed wrappers.

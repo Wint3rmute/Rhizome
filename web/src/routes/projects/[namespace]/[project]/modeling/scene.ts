@@ -1,11 +1,14 @@
-// A diagram scene is the only input the shared canvas draws. What a view shows
-// comes from Rust (`view_scene`), and hosts add how it looks right now, such as
-// what is selected. The canvas never loads a view, owns the camera, or decides
-// what a pointer event means. Node and edge ids are strings so a later tween
-// can keep the same DOM node across frames; paint order is the array order.
+// A diagram scene is the only input the shared canvas draws. What a view or the
+// breakdown of a connection shows comes from Rust, and hosts add how it looks
+// right now, such as what is selected. The canvas never loads a view, owns the
+// camera, or decides what a pointer event means. Node and edge ids are strings
+// so a later tween can keep the same DOM node across frames; paint order is the
+// array order.
 import type {
   Scene,
+  SceneCaption,
   SceneEdge,
+  SceneLine,
   SceneNode,
   SceneNote,
   ScenePort,
@@ -19,7 +22,6 @@ import {
   type ConnectionOrientation,
   elbowKnee,
   elbowPath,
-  type PinnedEnds,
   type Point,
   type PortAnchor,
   type PortGeometry,
@@ -27,7 +29,7 @@ import {
   type FontSize,
   type TextAlign,
 } from "./geometry";
-import { type CaptionPart, tagWidth } from "./tag";
+import { tagWidth } from "./tag";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
 
@@ -61,47 +63,21 @@ export interface DiagramNode extends SceneNode {
    * alignment and size the label is leaving and the tween's progress, so the
    * renderer can slide and grow/shrink it. */
   labelTween?: LabelTween | undefined;
-  /** Tooltip, for a label that is shortened to fit. */
-  title?: string | undefined;
 }
 
-/** A colour with a meaning of its own, apart from the selection. */
-export type DiagramTone = "accent" | "warning";
-
-/** Icons and words under a connection's name. */
-export interface EdgeCaption {
-  parts: CaptionPart[];
-  /** Beside the middle of the name, where lines leave it. */
-  beside: boolean;
+export interface EdgeCaption extends SceneCaption {
   /** Fade of a caption that changes mid-transition (absent: fully shown). */
   opacity?: number | undefined;
 }
 
-export interface DiagramEdge extends Omit<SceneEdge, "connection"> {
-  selected: boolean;
+export interface DiagramEdge extends Omit<SceneEdge, "connection" | "caption"> {
   /** The selected connection is realized by this one: the canvas pulses it. */
   realizing?: boolean | undefined;
   opacity?: number | undefined;
-  /** Runs between two pins in open space, not between the outlines of `from`
-   * and `to`. A connection's breakdown draws its hops like this, each below
-   * the boxes it joins. */
-  pins?: PinnedEnds | undefined;
-  tone?: DiagramTone | undefined;
-  /** Not realized down to a leaf protocol, or the reason that others are
-   * not. Marked in front of the name. */
-  status?: "incomplete" | "blocker" | undefined;
   caption?: EdgeCaption | undefined;
-  title?: string | undefined;
 }
 
-/** A line that is no connection: a guide leads from a component to the hops
- * below it, a realization from a connection to one that realizes it. */
-export interface DiagramLine {
-  id: string;
-  kind: "guide" | "realization";
-  /** Turns at right angles only. */
-  points: Point[];
-  tone?: DiagramTone | undefined;
+export interface DiagramLine extends SceneLine {
   opacity?: number | undefined;
 }
 
@@ -122,7 +98,6 @@ export type DiagramOverlay =
 
 export interface DiagramScene {
   nodes: DiagramNode[];
-  /** Drawn over the nodes and under the edges. */
   lines?: DiagramLine[] | undefined;
   edges: DiagramEdge[];
   notes: DiagramNote[];
@@ -383,7 +358,8 @@ export function buildReadOnlyScene(
       reparentTarget: false,
       handles: "none",
     })),
-    edges: shown.edges.map((edge) => ({ ...edge, selected: false })),
+    lines: shown.lines,
+    edges: shown.edges,
     notes: shown.notes.map((note, index) => ({
       ...note,
       index,

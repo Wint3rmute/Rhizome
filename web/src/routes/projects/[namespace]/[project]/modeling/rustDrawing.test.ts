@@ -1,9 +1,9 @@
-// `rhizome render` draws views in Rust (`crates/rhizome-render`). That crate
-// also tells the web app what a view shows. Until it draws for the web app too,
-// this keeps both in step: every line and text must go to the same place in
-// Rust and in the TypeScript in this folder.
+// `rhizome render` draws views and breakdowns in Rust (`crates/rhizome-render`).
+// That crate also tells the web app what each of them shows. Until it draws for
+// the web app too, this keeps both in step: every line and text must go to the
+// same place in Rust and in the TypeScript in this folder.
 import fc from "fast-check";
-import init, { type ModelJS } from "rhizome";
+import init, { type ModelJS, type Scene } from "rhizome";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -15,6 +15,7 @@ import {
   type ViewDefinition,
 } from "../../../../../rhizome_wasm_wrapper";
 import { isProjectSource, isViewSource } from "../../../../../vfs/compile";
+import { connectionIndex } from "../connections/breakdown";
 import {
   annotationSvgLines,
   type AnnotationSpan,
@@ -25,12 +26,14 @@ import {
   labelHangingY,
   nodeFontSizePx,
   nodeLabelLayout,
+  roundedPath,
 } from "./geometry";
 import { layoutToView, viewsToLayout } from "./persistence";
 import {
   boxesByIndex,
   buildReadOnlyScene,
   type DiagramNode,
+  type DiagramScene,
   layoutSceneEdges,
   layoutScenePorts,
   portEdgeSummary,
@@ -40,6 +43,7 @@ import { monoWidth } from "./tag";
 /** What Rust and TypeScript are compared by. */
 interface Drawing {
   nodes: { label: unknown; ports: { label: string }[] }[];
+  lines: { path: string }[];
   edges: { path: string; heads: string[]; name: unknown }[];
   notes: { lines: unknown[]; bounds: unknown }[];
 }
@@ -52,12 +56,13 @@ function parts(text: string): (string | number)[] {
 }
 
 /** `drawing` with lists for paths and with ports in the order of their names. */
-function comparable({ nodes, edges, notes }: Drawing): unknown {
+function comparable({ nodes, lines, edges, notes }: Drawing): unknown {
   return {
     nodes: nodes.map(({ label, ports }) => ({
       label,
       ports: ports.toSorted((a, b) => (a.label < b.label ? -1 : 1)),
     })),
+    lines: lines.map(({ path }) => parts(path)),
     edges: edges.map(({ path, heads, name }) => ({
       path: parts(path),
       heads: heads.map(parts),
@@ -118,10 +123,8 @@ function lineOf(line: AnnotationSvgLine) {
   return { runs, size, indent, codeBlock };
 }
 
-/** What the web app draws, from the view as it reads it from a file. */
-function drawnHere(view: ViewDefinition, model: ModelJS): Drawing {
-  const read = layoutToView(viewsToLayout([view]));
-  const scene = buildReadOnlyScene(view_scene(model, read));
+/** What the TypeScript in this folder draws. */
+function drawnHere(scene: DiagramScene): Drawing {
   const { perNode, anchors } = layoutScenePorts(scene.nodes);
   const edges = layoutSceneEdges(
     scene.edges,
@@ -143,6 +146,9 @@ function drawnHere(view: ViewDefinition, model: ModelJS): Drawing {
           side,
         })),
     })),
+    lines: (scene.lines ?? []).map(({ points }) => ({
+      path: roundedPath(points, 10),
+    })),
     edges: edges.map(({ path, heads, name }) => ({ path, heads, name })),
     notes: scene.notes.map((note) => ({
       lines: annotationSvgLines(note.text).map(lineOf),
@@ -151,9 +157,27 @@ function drawnHere(view: ViewDefinition, model: ModelJS): Drawing {
   };
 }
 
-function expectSame(view: ViewDefinition, model: ModelJS): void {
-  const rust = comparable(model.view_drawing(view) as Drawing);
-  expect(rust).toEqual(near(comparable(drawnHere(view, model))));
+function expectSame(drawing: Drawing, scene: Scene): void {
+  const here = drawnHere(buildReadOnlyScene(scene));
+  expect(comparable(drawing)).toEqual(near(comparable(here)));
+}
+
+/** The web app draws `view` as it reads it from a file. */
+function expectSameView(view: ViewDefinition, model: ModelJS): void {
+  const read = layoutToView(viewsToLayout([view]));
+  expectSame(model.view_drawing(view) as Drawing, view_scene(model, read));
+}
+
+/** The compiled examples, each with its files. */
+function examples() {
+  return get_example_projects().map(({ files }) => ({
+    files,
+    model: modelOf(
+      files
+        .filter(({ path }) => isProjectSource(path))
+        .map(({ path, content }) => ({ filename: path, content })),
+    ),
+  }));
 }
 
 function modelOf(sources: { filename: string; content: string }[]): ModelJS {
@@ -342,15 +366,10 @@ beforeAll(async () => {
 describe("Drawing in Rust and in TypeScript", () => {
   it("is the same for every view of the examples", () => {
     let count = 0;
-    for (const { files } of get_example_projects()) {
-      const model = modelOf(
-        files
-          .filter(({ path }) => isProjectSource(path))
-          .map(({ path, content }) => ({ filename: path, content })),
-      );
+    for (const { files, model } of examples()) {
       for (const { content } of files.filter((f) => isViewSource(f.path))) {
         for (const view of parse_views(content)) {
-          expectSame(view, model);
+          expectSameView(view, model);
           count += 1;
         }
       }
@@ -358,11 +377,34 @@ describe("Drawing in Rust and in TypeScript", () => {
     expect(count).toBeGreaterThan(20);
   });
 
+  it.each([
+    [700, 300],
+    [1600, 900],
+  ])(
+    "is the same for every breakdown of the examples in %d by %d pixels",
+    (...area) => {
+      let count = 0;
+      for (const { model } of examples()) {
+        const connections = connectionIndex(model);
+        for (const { id } of connections.filter((c) => !c.isDelegation)) {
+          const { hops } = model.breakdown(id);
+          const sheet = [id, hops.length - 1, hops.length, ...area] as const;
+          expectSame(
+            model.breakdown_drawing(...sheet) as Drawing,
+            model.breakdown_sheet(...sheet).scene,
+          );
+          count += hops.length;
+        }
+      }
+      expect(count).toBeGreaterThan(100);
+    },
+  );
+
   it("is the same for views that place and size things at random", () => {
     const model = modelOf([{ filename: "main.hcl", content: BOARD }]);
     fc.assert(
       fc.property(views, (view) => {
-        expectSame(view, model);
+        expectSameView(view, model);
       }),
       { numRuns: 300, seed: 1 },
     );

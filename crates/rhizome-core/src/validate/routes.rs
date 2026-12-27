@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 /// One parent's endpoints after applying the containment rule for its list.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug)]
 pub struct RealizationRoute {
     /// Place of the parent's declared source.
     pub from: ComponentId,
@@ -21,7 +21,7 @@ pub struct RealizationRoute {
 }
 
 /// A hop's endpoints and checks are relative to the parent using it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug)]
 pub struct RealizationHop {
     /// Index in the connection arena.
     pub connection: ConnectionId,

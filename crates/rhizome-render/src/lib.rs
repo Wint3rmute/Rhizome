@@ -4,10 +4,12 @@
 //! goes. The web app is to use both. With the feature `pictures`, the crate
 //! also writes a drawing as an SVG or PNG file.
 
+pub mod breakdown;
 pub mod drawing;
 pub mod geometry;
 pub mod notes;
 pub mod scene;
+mod tag;
 
 #[cfg(feature = "pictures")]
 mod icons;
@@ -20,6 +22,7 @@ mod text;
 #[cfg(feature = "pictures")]
 mod theme;
 
+pub use breakdown::Breakdown;
 pub use drawing::Drawing;
 pub use scene::Scene;
 #[cfg(feature = "pictures")]

@@ -2,6 +2,7 @@
 // ModelingPage.svelte). Deliberately has zero Svelte/DOM dependency, so it can be
 // unit tested directly (see geometry.test.ts) without mounting a component.
 // Markdown measuring comes from the equally DOM-free `annotationMarkdown`.
+import type { ScenePins } from "rhizome";
 import {
   ANNOTATION_MD_INDENT_PX,
   annotationSvgLines,
@@ -289,13 +290,6 @@ export function surroundingBox(
   return expandBox(unionBox(boxes), margin, topMargin);
 }
 
-/** The ends of a connection that runs in open space instead of between two
- * nodes. Each is marked with a pin. */
-export interface PinnedEnds {
-  a: Point;
-  b: Point;
-}
-
 export interface VisibleConnection<T> {
   conn: T;
   a: { x: number; y: number };
@@ -343,7 +337,7 @@ export function computeVisibleConnections<
     to: number;
     fromPort?: string | undefined;
     toPort?: string | undefined;
-    pins?: PinnedEnds | undefined;
+    pins?: ScenePins | undefined;
   },
 >(
   connections: T[],

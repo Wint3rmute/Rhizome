@@ -2,6 +2,7 @@
 // border, font) to concrete SVG presentation values. Kept dependency-free so
 // the interactive canvas and the static/embed renderer share one source of
 // truth, and so each mapping is unit-testable in isolation.
+import type { SceneTone } from "rhizome";
 
 export type BorderStyle = "solid" | "dashed" | "dotted";
 export type FontStyle = "bold" | "italic" | "underline";
@@ -144,3 +145,10 @@ export function borderStyleToSvg(visuals: ComponentVisuals): SvgBorder {
     stroke: colorToSvgStroke(visuals.color),
   };
 }
+
+/** The colour that each tone of a connection, a line or a caption has. */
+export const TONE_COLORS: Record<SceneTone, string> = {
+  accent: "var(--accent)",
+  success: "var(--success)",
+  warning: "var(--warning)",
+};

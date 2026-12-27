@@ -3,21 +3,13 @@
 //! Lengths are in canvas units: one unit is one pixel of the web app at 100%
 //! zoom. `y` points down.
 
+use crate::tag::{TAG_HEIGHT, mono_width};
 use rhizome_core::{ConnectionSide, FontSize};
 use serde::Serialize;
 use std::fmt;
 
-/// Size of the text in a name tag.
-pub(crate) const TAG_FONT: f64 = 9.0;
-/// Space on either side of the text in a name tag.
-pub(crate) const TAG_PADDING: f64 = 4.0;
-/// Height of a name tag.
-pub(crate) const TAG_HEIGHT: f64 = 13.0;
-/// Width of a letter in the monospace font, as a share of the font size.
-const MONO_GLYPH_EM: f64 = 0.6;
-
 /// Size of a component's label at the default [`FontSize`].
-const LABEL_FONT: f64 = 13.0;
+pub(crate) const LABEL_FONT: f64 = 13.0;
 /// Space between a label or an icon and the edges of the box around it.
 const LABEL_INSET: f64 = 8.0;
 /// Size of the icon in a row with the label, at the top of the box.
@@ -33,17 +25,24 @@ const LABEL_DROP: f64 = 10.0;
 const MIDDLE_TO_TOP_EM: f64 = -0.5252;
 
 /// Length of an arrowhead along the line, and half of its width.
-const ARROW_LENGTH: f64 = 8.0;
-const ARROW_HALF_WIDTH: f64 = 3.0;
+pub(crate) const ARROW_LENGTH: f64 = 8.0;
+pub(crate) const ARROW_HALF_WIDTH: f64 = 3.0;
 /// Radius of the corners of a line.
 const CORNER_RADIUS: f64 = 10.0;
+/// Height of an open tip, and half of its width.
+const TIP_HEIGHT: f64 = 5.0;
+const TIP_HALF_WIDTH: f64 = 4.0;
 /// Two ends no further apart than this are joined by a straight line.
 const STRAIGHT: f64 = 0.5;
 /// Least distance of a port from a corner, as a share of the side it is on.
-const PORT_INSET: f64 = 0.08;
+pub(crate) const PORT_INSET: f64 = 0.08;
+/// Side of the square at the end of a connection in open space.
+const PIN_SIZE: f64 = 7.0;
 
 /// A point on the canvas.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Point {
     /// Distance from the origin to the right.
     pub x: f64,
@@ -53,6 +52,8 @@ pub struct Point {
 
 /// An upright rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Rect {
     /// Left edge.
     pub x: f64,
@@ -175,23 +176,6 @@ pub(crate) fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-/// Length of `text` in letters. An emoji counts as two, which is about how
-/// wide it is.
-pub(crate) fn letters(text: &str) -> f64 {
-    count(text.encode_utf16().count())
-}
-
-/// Width of `text` in the monospace font.
-fn mono_width(text: &str, font: f64) -> f64 {
-    letters(text) * font * MONO_GLYPH_EM
-}
-
-/// Width of the name tag that says `label`.
-pub(crate) fn tag_width(label: &str) -> f64 {
-    let padding = 2.0 * TAG_PADDING;
-    mono_width(label, TAG_FONT) + padding
-}
-
 /// Where the tag at `at` is drawn. It hangs into the box from the `side` that
 /// a port is on; without one, it is centred.
 pub(crate) fn tag_rect(at: Point, side: Option<ConnectionSide>, width: f64) -> Rect {
@@ -210,6 +194,17 @@ pub(crate) fn tag_rect(at: Point, side: Option<ConnectionSide>, width: f64) -> R
         y,
         width,
         height: TAG_HEIGHT,
+    }
+}
+
+/// The square that marks the end of a connection in open space.
+pub(crate) const fn pin_rect(at: Point) -> Rect {
+    let half = PIN_SIZE / 2.0;
+    Rect {
+        x: at.x - half,
+        y: at.y - half,
+        width: PIN_SIZE,
+        height: PIN_SIZE,
     }
 }
 
@@ -661,6 +656,21 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
+/// A line through `points`, which turns at right angles, as an SVG path.
+pub(crate) fn line_path(points: &[Point]) -> String {
+    rounded_path(points, CORNER_RADIUS)
+}
+
+/// An open tip that points down to `end`, as an SVG path.
+pub(crate) fn tip(end: &Point) -> String {
+    let side = |x: f64| Point {
+        x: end.x + x,
+        y: end.y - TIP_HEIGHT,
+    };
+    let (left, right) = (side(-TIP_HALF_WIDTH), side(TIP_HALF_WIDTH));
+    format!("M {left} L {end} L {right}")
+}
+
 /// An SVG path through `points` that turns at right angles, with corners
 /// rounded by up to `radius`. Points on top of each other, or on the way to
 /// the next one, leave no trace.
@@ -995,10 +1005,5 @@ mod tests {
         assert_eq!(spell(1.0), "1");
         assert_eq!(spell(1.0 / 3.0), "0.333");
         assert_eq!(spell(-0.0001), "0");
-    }
-
-    #[test]
-    fn an_emoji_is_as_wide_as_two_letters() {
-        assert!((tag_width("ab") - tag_width("🚀")).abs() < 1e-9);
     }
 }
