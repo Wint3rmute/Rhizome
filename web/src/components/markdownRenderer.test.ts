@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  escapeMarkdown,
   renderMarkdown,
   renderMarkdownInline,
   renderExcerpt,
@@ -208,5 +209,24 @@ describe("renderMarkdown and remote images", () => {
         remoteImages: true,
       }),
     ).toContain("<img");
+  });
+});
+
+describe("escapeMarkdown", () => {
+  it.each([
+    "Ada via claude-code",
+    "_ada_ *b* `c` \\ ~~d~~",
+    "[click](https://example.com)",
+    "https://example.com",
+    "mail@example.com",
+    "1. a",
+  ])("shows %s as written", (name) => {
+    expect(renderMarkdownInline(escapeMarkdown(name))).toBe(name);
+  });
+
+  it("leaves HTML as text", () => {
+    expect(renderMarkdownInline(escapeMarkdown("<b>&amp;"))).toBe(
+      "&lt;b&gt;&amp;amp;",
+    );
   });
 });

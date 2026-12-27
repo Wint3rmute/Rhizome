@@ -9,6 +9,7 @@ import {
   LIVE_RECONNECT_MAX_MS,
   LIVE_RECONNECT_MS,
   LIVE_SIGNED_OUT,
+  LOCK_NOTICE_QUIET_MS,
   type LiveSocket,
   ProjectLock,
 } from "./projectLock.svelte";
@@ -358,6 +359,67 @@ describe("ProjectLock", () => {
     expect(lock.lockedBy).toBeNull();
     // Only the socket carried all that.
     expect(server.calls).toEqual([]);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("announces a lock taken by someone else, but not its own", async () => {
+    const server = makeFakeServer();
+    const lock = follow(server);
+    const announced: string[] = [];
+    lock.onLockedElsewhere = (holder) => announced.push(holder);
+    await settle();
+
+    server.hold(MY_TAB, "alice");
+    await settle();
+    expect(announced).toEqual([]);
+    server.hold(null, null);
+    server.hold("tab-b", "bob");
+    await settle();
+    expect(announced).toEqual(["bob"]);
+
+    // It passes straight on to an AI, and a fresh state repeats who has it.
+    server.hold("mcp#1", "Ada via claude-code");
+    await settle();
+    void lock.refresh();
+    await settle();
+    expect(announced).toEqual(["bob", "Ada via claude-code"]);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("does not announce a lock that was held when the project opened", async () => {
+    const server = makeFakeServer();
+    server.hold("tab-b", "bob");
+    const lock = follow(server);
+    const announced: string[] = [];
+    lock.onLockedElsewhere = (holder) => announced.push(holder);
+    await settle();
+    expect(lock.lockedBy).toBe("bob");
+    expect(announced).toEqual([]);
+    lock.stop();
+    lock.shutDown();
+  });
+
+  it("announces a holder who comes and goes only once in a while", async () => {
+    // An AI's lock lapses between its edits.
+    const server = makeFakeServer();
+    const lock = follow(server);
+    const announced: string[] = [];
+    lock.onLockedElsewhere = (holder) => announced.push(holder);
+    await settle();
+    for (let edit = 0; edit < 3; edit += 1) {
+      server.hold("mcp", "AI");
+      await settle();
+      server.hold(null, null);
+      await vi.advanceTimersByTimeAsync(LOCK_NOTICE_QUIET_MS - 1);
+    }
+    expect(announced).toEqual(["AI"]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    server.hold("mcp", "AI");
+    await settle();
+    expect(announced).toEqual(["AI", "AI"]);
     lock.stop();
     lock.shutDown();
   });

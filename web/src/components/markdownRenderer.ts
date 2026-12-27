@@ -101,6 +101,14 @@ export function renderMarkdownInline(md: string): string {
 }
 
 /**
+ * Text that inline Markdown shows exactly as written, such as a name someone
+ * chose: a backslash goes before every punctuation character.
+ */
+export function escapeMarkdown(text: string): string {
+  return text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+}
+
+/**
  * Renders a compiler message for `{@html}`: text in which only `code` is marked
  * up. A validator's message is whatever its script says, so the rest shows as
  * it is written.
