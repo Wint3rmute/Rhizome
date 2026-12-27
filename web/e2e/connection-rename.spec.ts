@@ -106,7 +106,7 @@ test("renaming a connection keeps its realizations, views and undo", async ({
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["a", "b"]) {
     await tree
@@ -223,7 +223,7 @@ test("the inspector shows and renames the open view's own connection", async ({
   await page.goto(`/projects/${id}/modeling/beta.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   for (const name of ["b1", "b2"]) {
     await tree
       .locator("li")

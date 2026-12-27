@@ -89,12 +89,9 @@
   } from "./deleteConnection";
   import NewViewModal from "./NewViewModal.svelte";
   import EmbedDiagramButton from "./EmbedDiagramButton.svelte";
-  import Pane from "../../../../../components/modular_ui/Pane.svelte";
-  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
-  import {
-    SIDE_PANEL_WIDTH_FRACTION,
-    viewportCap,
-  } from "../../../../../components/modular_ui/viewport";
+  import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
+
+  import TabBar from "../../../../../components/TabBar.svelte";
   import { modelingPanes } from "./panes";
   import {
     type ComponentData,
@@ -192,7 +189,6 @@
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { viewLabelOf } from "../../../../../threads/threads";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
-  import ViewerPanel from "./ViewerPanel.svelte";
   import { cinematicCoverRect, type CinematicOptions } from "./cinematic";
   import { createCinematicOptions } from "./cinematicOptions.svelte";
   import { fitCamera, sceneBounds } from "./blend";
@@ -324,16 +320,7 @@
   }
 
   // ── Modular side panels ─────────────────────────────────────────────────────
-  // Inspector (+ diagram picker) on the left, component tree on the right:
-  // widths + hidden flags in one serializable store, persisted across
-  // reloads. Hiding keeps panels mounted (`display: none`), so canvas size
-  // only changes on explicit user action — never on selection change.
-  let paneLayout = $state(modelingPanes.read());
-
-  $effect(() => {
-    modelingPanes.write(paneLayout);
-  });
-
+  let workspace: PaneWorkspace;
   let sources = $derived(projectModel.sources);
 
   let output = $derived(projectModel.output);
@@ -2229,6 +2216,8 @@
   };
 
   function onDiagramKeyDown(event: KeyboardEvent) {
+    if (event.defaultPrevented || document.querySelector(":popover-open"))
+      return;
     handleShortcut(
       event,
       "modeling",
@@ -4198,6 +4187,23 @@
       !selectedConnectionInspector,
   );
 
+  // A new selection returns the inspector to Selection. Switching to View
+  // leaves the selection and any in-progress inspector input intact.
+  let inspectorTab = $derived.by<"View" | "Selection">(() => {
+    void selectedKey;
+    void selectedConnection;
+    void selectedAnnotationIndex;
+    void selected.size;
+    return nothingSelected ? "View" : "Selection";
+  });
+
+  function inspectConnection(label: string) {
+    clearSelection();
+    selectedConnection = label;
+    inspectorTab = "Selection";
+    workspace.inspect();
+  }
+
   // Applies a patch to the inspected connection's model declaration. One
   // undo step per edit; a refused edit shows the "Change refused" toast.
   async function handleUpdateSelectedConnection(
@@ -4898,26 +4904,208 @@
 
 <svelte:window onkeydown={onDiagramKeyDown} onpagehide={flushLayoutWrite} />
 
-<div class="flex flex-row flex-1 w-full overflow-hidden">
-  <!--
-    Left panel: inspector (top) + diagram picker (bottom) in one column to
-    leave more horizontal room for the canvas. A `Pane`, so it hides behind
-    a rail and drag-resizes — while staying mounted (`display: none`), so
-    the canvas column only resizes on explicit user action, never on
-    selection change (which would jump the whole viewBox).
-  -->
-  <Pane
-    scope="modeling"
-    title="Inspector"
-    side="left"
-    width={paneLayout.leftWidth}
-    hidden={paneLayout.leftHidden}
-    responsive={false}
-    tourTarget={TOUR_TARGETS.diagramSidebar}
-    onhide={() => (paneLayout = modelingPanes.hide(paneLayout, "left"))}
-    onshow={() => (paneLayout = modelingPanes.show(paneLayout, "left"))}
-  >
-    <div class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
+<PaneWorkspace
+  scope="modeling"
+  bind:this={workspace}
+  store={modelingPanes}
+  leftTitle="Browser"
+  rightTitle="Inspector"
+  leftTour={TOUR_TARGETS.diagramSidebar}
+  rightTour={TOUR_TARGETS.diagramInspector}
+>
+  {#snippet left()}
+    <div class="max-h-[38%] shrink-0 overflow-y-auto p-3 border-b border-line">
+      <h3 class="panel-section-title mb-1.5">Diagrams</h3>
+      <FileTree
+        entries={diagramEntries}
+        bind:selectedPath={
+          () => selectedDiagramPath,
+          (path) => {
+            // Picking a view is a navigation (see the URL section above), not just
+            // a local selection — hence the function binding rather than a plain
+            // `bind:selectedPath`.
+            if (path) {
+              selectView(path);
+              workspace.closeDrawer();
+            }
+          }
+        }
+        oncreatefile={readonly ? undefined : handleCreateDiagram}
+        oncreatedirectory={readonly ? undefined : handleCreateDiagramFolder}
+        onrename={readonly ? undefined : handleRenameDiagram}
+        ondelete={readonly ? undefined : handleDeleteDiagram}
+      />
+    </div>
+    <div
+      data-testid="model-browser"
+      class="flex flex-col flex-1 min-h-0 overflow-y-auto"
+    >
+      <details open class="min-h-10 overflow-y-auto px-3 pb-2">
+        <summary
+          class="panel-section-title cursor-pointer sticky top-0 z-10 bg-base-100 pt-3 pb-2"
+        >
+          Components
+        </summary>
+        {#if selectedDiagramPath !== null}
+          <div
+            class="font-semibold text-sm mb-1 text-base-content"
+            data-testid="diagram-system-label"
+            title="This tree shows components of this system only. The view is bound to it (immutable after creation) — delete and recreate, or hand-edit in Code, to re-bind."
+          >
+            {#if isSystemDangling}
+              <span class="text-warning-ink">
+                System: {selectedSystem} (missing)
+              </span>
+            {:else if effectiveSystem !== ""}
+              System: {effectiveSystem}
+            {/if}
+          </div>
+        {/if}
+
+        {#if selectedDiagramPath === null}
+          <p class="text-muted text-sm">
+            No diagram selected.<br />Create one from the Diagrams sidebar.
+          </p>
+        {:else if components.length === 0}
+          <p class="text-muted text-sm">
+            No components found.<br />Open the editor and define some systems.
+          </p>
+        {:else if isSystemDangling}
+          <p
+            class="text-warning-ink text-sm"
+            data-testid="dangling-system-hint"
+          >
+            Bound system "{selectedSystem}" not found.<br />Fix
+            <span class="font-mono">system =</span> in Code, or delete and recreate
+            this diagram.
+          </p>
+        {:else}
+          <ComponentHierarchyTree
+            {systems}
+            {components}
+            {selected}
+            onSelectComponent={(index) => {
+              selectedConnection = null;
+              selectOnly(index);
+              inspectorTab = "Selection";
+              workspace.inspect();
+            }}
+            filterSystemLabel={effectiveSystem}
+            isChecked={(index) => checkedIndices.has(index)}
+            onToggleChecked={readonly
+              ? undefined
+              : (index) => toggleComponentChecked(index)}
+            portsOf={(index) =>
+              componentData.get(getComponentKey(index))?.ports ?? []}
+            portState={treePortState}
+            onTogglePort={readonly
+              ? undefined
+              : (index, label) => togglePortShown(index, label)}
+            onDeleteComponent={readonly
+              ? undefined
+              : (index) =>
+                  void deleteComponentFromModel(index).catch(
+                    reportDiagramError,
+                  )}
+          />
+          {#if hiddenForeignCount > 0}
+            <p class="text-xs text-warning-ink mt-2">
+              +{hiddenForeignCount} placed node{hiddenForeignCount === 1
+                ? ""
+                : "s"} from other systems hidden.
+            </p>
+          {/if}
+        {/if}
+      </details>
+      <details
+        open
+        class="min-h-10 overflow-y-auto px-3 pb-2 border-t border-line"
+      >
+        <summary
+          class="panel-section-title cursor-pointer sticky top-0 z-10 bg-base-100 pt-3 pb-2"
+        >
+          Connections
+        </summary>
+        {#if systemConnections.length === 0}
+          <EmptyHint>No connections defined in this system yet.</EmptyHint>
+        {:else}
+          <ul class="space-y-1">
+            {#each systemConnections as connection (connection.label)}
+              <li
+                class="group flex items-center gap-2 text-sm truncate {connection.omitted
+                  ? 'opacity-60'
+                  : ''}"
+                title={connection.omitted
+                  ? "This connection cannot be shown — none of its components (or their parents) are placed in this view. Place one to enable it."
+                  : connection.label}
+                data-testid={`connection-row-${connection.label}`}
+              >
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs shrink-0"
+                  checked={connection.shown}
+                  disabled={readonly || connection.omitted}
+                  onchange={(event) =>
+                    toggleConnectionShown(
+                      connection.label,
+                      event.currentTarget.checked,
+                    )}
+                  aria-label={`Show connection ${connection.label}`}
+                />
+                <button
+                  type="button"
+                  class="min-w-0 flex-1 truncate text-left hover:underline aria-current:font-semibold aria-current:text-primary"
+                  aria-current={selectedConnection === connection.label
+                    ? "true"
+                    : undefined}
+                  aria-label={`Inspect connection ${connection.label}`}
+                  onclick={() => inspectConnection(connection.label)}
+                >
+                  {connection.label}
+                </button>
+                {#if connection.projected}
+                  <Tag
+                    size="xs"
+                    tone="quiet"
+                    class="shrink-0"
+                    data-testid={`projected-badge-${connection.label}`}
+                    title="Projected connection — its real endpoints are hidden inside the shown components. Place them to see the actual connection."
+                  >
+                    Projected
+                  </Tag>
+                {/if}
+                {#if !readonly}
+                  <IconButton
+                    icon={builtin("trash")}
+                    label={`Delete connection ${connection.label}`}
+                    title="Delete connection from the model"
+                    tone="danger"
+                    reveal="row"
+                    class="ml-auto"
+                    onclick={() =>
+                      void deleteConnectionFromModel(connection.label).catch(
+                        reportDiagramError,
+                      )}
+                  />
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </details>
+    </div>
+  {/snippet}
+  {#snippet right()}
+    <TabBar
+      tabs={["Selection", "View"] as const}
+      bind:active={inspectorTab}
+      label="Inspect"
+      class="shrink-0 px-2"
+    />
+    <div
+      class="min-h-0 flex-1 overflow-y-auto p-4"
+      hidden={inspectorTab !== "Selection"}
+    >
       {#if selected.size > 1}
         <p class="text-sm text-muted">
           {selected.size} components selected.
@@ -5012,31 +5200,12 @@
           Select a component or connection on the canvas to edit its properties.
         </p>
       {/if}
-
-      <div class="divider"></div>
-
-      <h3 class="panel-section-title mb-1.5">Diagrams</h3>
-      <FileTree
-        entries={diagramEntries}
-        bind:selectedPath={
-          () => selectedDiagramPath,
-          (path) => {
-            // Picking a view is a navigation (see the URL section above), not just
-            // a local selection — hence the function binding rather than a plain
-            // `bind:selectedPath`.
-            if (path) selectView(path);
-          }
-        }
-        oncreatefile={readonly ? undefined : handleCreateDiagram}
-        oncreatedirectory={readonly ? undefined : handleCreateDiagramFolder}
-        onrename={readonly ? undefined : handleRenameDiagram}
-        ondelete={readonly ? undefined : handleDeleteDiagram}
-      />
-
-      <!-- Only with nothing selected: the view itself is then what the
-           sidebar inspects. -->
-      {#if nothingSelected && fullDiagramPath !== null && diagramLayoutLoaded}
-        <div class="divider"></div>
+    </div>
+    <div
+      class="min-h-0 flex-1 overflow-y-auto p-4"
+      hidden={inspectorTab !== "View"}
+    >
+      {#if fullDiagramPath !== null && diagramLayoutLoaded}
         <ViewFilterPanel
           includeTags={viewIncludeTags}
           {knownTags}
@@ -5045,39 +5214,34 @@
           onchange={setViewIncludeTags}
         />
         <div class="divider"></div>
-        <ViewerPanel
-          bind:enabled={cinematic.enabled}
-          bind:rotateX={cinematic.rotateX}
-          bind:rotateZ={cinematic.rotateZ}
-          bind:scale={cinematic.scale}
-          bind:depth={cinematic.depth}
-          bind:slabOpacity={cinematic.slabOpacity}
-        />
+        <h3 class="panel-section-title mb-2">Sharing</h3>
+        <EmbedDiagramButton {projectId} diagramPath={selectedDiagramPath} />
+      {:else}
+        <EmptyHint>
+          Choose a diagram in the Browser to edit its settings.
+        </EmptyHint>
       {/if}
+      <details class="mt-4 pt-3 border-t border-line">
+        <summary class="panel-section-title cursor-pointer mb-2">
+          Help and diagnostics
+        </summary>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm w-full flex items-center justify-center gap-1.5 {copiedDebug
+            ? 'btn-success'
+            : ''}"
+          onclick={() => void handleCopyDebug().catch(reportDiagramError)}
+          title="Copy the session's model mutations as a replayable TypeScript test"
+        >
+          <span>{copiedDebug ? "✓ Copied" : "Copy Debug Info"}</span>
+        </button>
+      </details>
     </div>
-  </Pane>
-
-  <Splitter
-    testid="modeling-splitter-left"
-    panelName="inspector"
-    value={paneLayout.leftWidth}
-    hidden={paneLayout.leftHidden}
-    responsive={false}
-    onresize={(dx) =>
-      (paneLayout = modelingPanes.resize(
-        paneLayout,
-        "left",
-        Math.min(
-          paneLayout.leftWidth + dx,
-          viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-        ),
-      ))}
-  />
-
+  {/snippet}
   <!-- Main canvas -->
   <div class="flex flex-col flex-1 min-w-0">
     <div
-      class="relative overflow-hidden flex-1 w-full h-full bg-base-200"
+      class="@container relative overflow-hidden flex-1 w-full h-full bg-base-200"
       bind:clientWidth={canvas_width}
       bind:clientHeight={canvas_height}
     >
@@ -5221,6 +5385,7 @@
         snapActive={snapEnabled}
         bind:snapGridSize={snapGridSize.value}
         snapGridSizeOptions={SNAP_GRID_SIZE_OPTIONS}
+        {cinematic}
         bind:gridVisible
         {autoLayoutRunning}
         onautolayout={readonly ? undefined : runAutoLayout}
@@ -5265,185 +5430,7 @@
       </div>
     </div>
   </div>
-
-  <!--
-    Right panel: component tree (+ connections) and the embed
-    action, pinned at the bottom. A `Pane`, so it hides behind a rail and
-    drag-resizes — while staying mounted (`display: none`).
-  -->
-  <Splitter
-    testid="modeling-splitter-right"
-    panelName="components"
-    value={paneLayout.rightWidth}
-    hidden={paneLayout.rightHidden}
-    responsive={false}
-    onresize={(dx) =>
-      (paneLayout = modelingPanes.resize(
-        paneLayout,
-        "right",
-        Math.min(
-          paneLayout.rightWidth - dx,
-          viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-        ),
-      ))}
-  />
-
-  <Pane
-    scope="modeling"
-    title="Components"
-    side="right"
-    width={paneLayout.rightWidth}
-    hidden={paneLayout.rightHidden}
-    responsive={false}
-    onhide={() => (paneLayout = modelingPanes.hide(paneLayout, "right"))}
-    onshow={() => (paneLayout = modelingPanes.show(paneLayout, "right"))}
-  >
-    <div class="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden p-4">
-      <div class="flex flex-col flex-1 min-h-0 overflow-y-auto">
-        {#if selectedDiagramPath !== null}
-          <div
-            class="font-semibold text-sm mb-1 text-base-content"
-            data-testid="diagram-system-label"
-            title="This tree shows components of this system only. The view is bound to it (immutable after creation) — delete and recreate, or hand-edit in Code, to re-bind."
-          >
-            {#if isSystemDangling}
-              <span class="text-warning-ink">
-                System: {selectedSystem} (missing)
-              </span>
-            {:else if effectiveSystem !== ""}
-              System: {effectiveSystem}
-            {/if}
-          </div>
-        {/if}
-
-        {#if selectedDiagramPath === null}
-          <p class="text-muted text-sm">
-            No diagram selected.<br />Create one from the Diagrams sidebar.
-          </p>
-        {:else if components.length === 0}
-          <p class="text-muted text-sm">
-            No components found.<br />Open the editor and define some systems.
-          </p>
-        {:else if isSystemDangling}
-          <p
-            class="text-warning-ink text-sm"
-            data-testid="dangling-system-hint"
-          >
-            Bound system "{selectedSystem}" not found.<br />Fix
-            <span class="font-mono">system =</span> in Code, or delete and recreate
-            this diagram.
-          </p>
-        {:else}
-          <ComponentHierarchyTree
-            {systems}
-            {components}
-            {selected}
-            onSelectComponent={(index) => selectOnly(index)}
-            filterSystemLabel={effectiveSystem}
-            isChecked={(index) => checkedIndices.has(index)}
-            onToggleChecked={readonly
-              ? undefined
-              : (index) => toggleComponentChecked(index)}
-            portsOf={(index) =>
-              componentData.get(getComponentKey(index))?.ports ?? []}
-            portState={treePortState}
-            onTogglePort={readonly
-              ? undefined
-              : (index, label) => togglePortShown(index, label)}
-            onDeleteComponent={readonly
-              ? undefined
-              : (index) =>
-                  void deleteComponentFromModel(index).catch(
-                    reportDiagramError,
-                  )}
-          />
-          {#if hiddenForeignCount > 0}
-            <p class="text-xs text-warning-ink mt-2">
-              +{hiddenForeignCount} placed node{hiddenForeignCount === 1
-                ? ""
-                : "s"} from other systems hidden.
-            </p>
-          {/if}
-        {/if}
-
-        <div class="divider"></div>
-
-        <h3 class="panel-section-title mb-1.5">Connections</h3>
-
-        {#if systemConnections.length === 0}
-          <EmptyHint>No connections defined in this system yet.</EmptyHint>
-        {:else}
-          <ul class="space-y-1">
-            {#each systemConnections as connection (connection.label)}
-              <li
-                class="group flex items-center gap-2 text-sm truncate {connection.omitted
-                  ? 'opacity-60'
-                  : ''}"
-                title={connection.omitted
-                  ? "This connection cannot be shown — none of its components (or their parents) are placed in this view. Place one to enable it."
-                  : connection.label}
-                data-testid={`connection-row-${connection.label}`}
-              >
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-xs shrink-0"
-                  checked={connection.shown}
-                  disabled={connection.omitted}
-                  onchange={(event) =>
-                    toggleConnectionShown(
-                      connection.label,
-                      event.currentTarget.checked,
-                    )}
-                  aria-label={`Show connection ${connection.label}`}
-                />
-                <span class="truncate">{connection.label}</span>
-                {#if connection.projected}
-                  <Tag
-                    size="xs"
-                    tone="quiet"
-                    class="shrink-0"
-                    data-testid={`projected-badge-${connection.label}`}
-                    title="Projected connection — its real endpoints are hidden inside the shown components. Place them to see the actual connection."
-                  >
-                    Projected
-                  </Tag>
-                {/if}
-                <IconButton
-                  icon={builtin("trash")}
-                  label={`Delete connection ${connection.label}`}
-                  title="Delete connection from the model"
-                  tone="danger"
-                  reveal="row"
-                  class="ml-auto"
-                  onclick={() =>
-                    void deleteConnectionFromModel(connection.label).catch(
-                      reportDiagramError,
-                    )}
-                />
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-
-      <!-- Embed Diagram + Copy Debug Info buttons -->
-      <div class="pt-3 border-t border-base-300 shrink-0 space-y-2">
-        <button
-          type="button"
-          class="btn btn-outline btn-sm w-full flex items-center justify-center gap-1.5 {copiedDebug
-            ? 'btn-success'
-            : ''}"
-          onclick={() => void handleCopyDebug().catch(reportDiagramError)}
-          title="Copy the session's model mutations as a replayable TypeScript test"
-        >
-          <span aria-hidden="true">🚧</span>
-          <span>{copiedDebug ? "✓ Copied" : "Copy Debug Info"}</span>
-        </button>
-        <EmbedDiagramButton {projectId} diagramPath={selectedDiagramPath} />
-      </div>
-    </div>
-  </Pane>
-</div>
+</PaneWorkspace>
 
 <NewViewModal
   isOpen={newViewModal.open}

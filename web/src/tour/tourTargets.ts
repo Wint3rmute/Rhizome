@@ -31,8 +31,9 @@ export const TOUR_TARGETS = {
       in view, unlike the viewport-filling canvas (no outside placement
       fits that, so the canvas itself is never a spotlight target). */
   diagramToolbar: "diagrams-toolbar",
-  /** Diagrams sidebar (component selection + node inspector). */
+  /** Modeling browser and inspector. */
   diagramSidebar: "diagrams-sidebar",
+  diagramInspector: "diagrams-inspector",
   /** Inventory filter tabs (above the list). */
   inventory: "inventory-list",
   /** Editor pane header (shows the open file). */

@@ -42,7 +42,7 @@ test("port labels hide when their connection is not drawn", async ({
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
   // Place both instances; select nothing.
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   for (const name of ["alpha", "beta"]) {
     await tree
       .locator("li", { hasText: name })

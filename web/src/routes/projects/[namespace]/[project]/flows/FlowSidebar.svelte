@@ -3,9 +3,9 @@
   // search box, inside the page's left Pane. Picking a Flow plays it at
   // once on the right. New Flow asks for a name and the first view and opens
   // it in edit mode. Each Flow's ⋯ menu copies its link or deletes it (with
-  // a confirmation, and undo brings it back). Three toggles sit in a sticky
+  // a confirmation, and undo brings it back). Two toggles sit in a sticky
   // footer at the bottom of the pane: comment-thread pins on the played
-  // views, the components' documentation popups, and Cinematic mode.
+  // views and the components' documentation popups.
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
@@ -35,8 +35,8 @@
     search,
     threads,
     docPopups = $bindable(true),
-    cinematic = $bindable(false),
     playHref,
+    onPick,
     onCreated,
     onDeleted,
   }: {
@@ -52,9 +52,8 @@
     threads: ThreadsUi;
     /** Whether hovering a component shows its documentation. */
     docPopups?: boolean;
-    /** Whether the played views are drawn in the cinematic tilt. */
-    cinematic?: boolean;
     playHref: (flow: string) => ResolvedPathname;
+    onPick: () => void;
     /** A new Flow was written: open it for editing. */
     onCreated: (flow: string) => void;
     onDeleted: (flow: string) => void;
@@ -182,6 +181,7 @@
             <ListCard
               title={broken.id}
               subtitle="Syntax errors: fix the file in the Code page."
+              onclick={onPick}
               href={playHref(broken.id)}
               selected={broken.id === selected}
               testid="flow-card-broken"
@@ -198,6 +198,7 @@
             <ListCard
               title={displayName(flow)}
               subtitle={summary(flow.description)}
+              onclick={onPick}
               href={playHref(flow.label)}
               selected={flow.label === selected}
               testid="flow-card"
@@ -278,15 +279,6 @@
         bind:checked={docPopups}
       />
       Show documentation popups
-    </label>
-    <label class="label text-sm gap-2 cursor-pointer">
-      <input
-        type="checkbox"
-        class="toggle toggle-sm"
-        data-testid="flow-cinematic-toggle"
-        bind:checked={cinematic}
-      />
-      Cinematic mode
     </label>
   </div>
 </div>

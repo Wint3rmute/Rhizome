@@ -456,31 +456,20 @@ export const DeepLinkedEntity: Story = {
   },
 };
 
-// The workspace is a row of panels beside the diagram preview — but that is
-// an `md:` arrangement, so the side-by-side geometry cannot be measured at the
-// narrow viewport this story pins. It is pinned by this file's VRT baselines
-// (1280 wide) and by the e2e spec. What is measurable is the narrow fallback:
-// below `md` the workspace stacks vertically and the pane goes back under the
-// diagram. Asserted as the workspace's computed flex-direction *and* the two
-// rects not overlapping, so neither can drift on its own.
-export const DetailPaneStacksBelowTheDiagram: Story = {
-  // VRT duplicate of Desktop (byte-identical baselines: VRT ignores the
-  // custom narrowPane viewport and captures at 1280 wide). The narrow
-  // stacking is asserted by play. Play still runs in vitest.
+export const NarrowDrawers: Story = {
   tags: ["no-vrt"],
   parameters: { viewport: NARROW_VIEWPORT },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const diagram = await canvas.findByTestId("inventory-diagram");
-    const pane = canvas.getByTestId("inventory-detail-pane");
-    const workspace = canvas.getByTestId("inventory-workspace");
-
-    await expect(getComputedStyle(workspace).flexDirection).toBe("column");
-    // The 1px slack absorbs sub-pixel rounding of the stacked heights.
-    await expect(pane.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      diagram.getBoundingClientRect().bottom - 1,
-    );
+    const show = await canvas.findByRole("button", { name: "Show Details" });
+    const before = diagram.getBoundingClientRect().width;
+    await userEvent.click(show);
+    await expect(canvas.getByTestId("inventory-detail-pane")).toBeVisible();
+    await expect(diagram.getBoundingClientRect().width).toBe(before);
+    await userEvent.keyboard("{Escape}");
+    await expect(show).toBeVisible();
   },
 };
 
@@ -785,16 +774,8 @@ export const DeleteTabBlockedForSystemWithViews: Story = {
 // rail — the default workspace. The rails are asserted hidden (not absent)
 // because hiding must never unmount content.
 //
-// Splitters are `hidden md:flex` by design (a horizontal drag is meaningless
-// once the panes stack full-width), and this story pins a narrow viewport, so no
-// slider can be found here — asserted absent, not present. Splitter dragging
-// and keyboard nudges live at desktop width and are covered by
-// e2e/inventory-layout.spec.ts instead.
 export const PanesOpenByDefault: Story = {
-  // VRT duplicate of Desktop (byte-identical baselines: VRT captures at 1280
-  // wide, ignoring narrowPane). Play still runs in vitest.
   tags: ["no-vrt"],
-  parameters: { viewport: NARROW_VIEWPORT },
   loaders: [ensureInventoryProject],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -810,11 +791,11 @@ export const PanesOpenByDefault: Story = {
       canvas.getByRole("button", { name: "Hide Details" }),
     ).toBeVisible();
     await expect(
-      canvas.queryByRole("slider", { name: "Resize browser panel" }),
-    ).not.toBeInTheDocument();
+      canvas.getByRole("slider", { name: "Resize inventory browser panel" }),
+    ).toBeVisible();
     await expect(
-      canvas.queryByRole("slider", { name: "Resize details panel" }),
-    ).not.toBeInTheDocument();
+      canvas.getByRole("slider", { name: "Resize details panel" }),
+    ).toBeVisible();
 
     // Rails exist but stay out of the way until a panel is hidden.
     await expect(

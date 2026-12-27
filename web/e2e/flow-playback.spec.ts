@@ -240,7 +240,7 @@ test("docks the player at the bottom of a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const id = await createFromExample(page, /Quadcopter Drone/, "E2E phone");
   await page.goto(`/projects/${id}/flows/mission-signal-check/play`);
-  await page.getByRole("button", { name: "Hide Flows" }).click();
+  await expect(page.getByRole("button", { name: "Show Flows" })).toBeVisible();
 
   const panel = page.getByTestId("flow-step-panel");
   const next = panel.getByRole("button", { name: "Next" });

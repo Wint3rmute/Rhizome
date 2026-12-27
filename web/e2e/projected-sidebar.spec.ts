@@ -45,7 +45,7 @@ test("projected connections are listed with a badge until owners are placed", as
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const row = page.getByTestId("connection-row-low-link");
   const badge = page.getByTestId("projected-badge-low-link");
 
@@ -155,7 +155,7 @@ test("parallel projected connections draw separately; projected self-edges omit"
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {
@@ -226,7 +226,7 @@ test("no inward projected edges between an ancestor and its descendant", async (
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   const row = page.getByTestId("connection-row-test-connection");
 

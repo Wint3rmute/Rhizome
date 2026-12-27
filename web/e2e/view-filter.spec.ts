@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { createFromExample, skipTourIfPresent, storedFiles } from "./helpers";
 
-// The left sidebar's "Filters" section edits the open view's
+// The right inspector's "Filters" section edits the open view's
 // `filter.include_tags` — a coverage contract: every component tagged with one
 // of them must be placed (W023). It only shows while nothing is selected.
 

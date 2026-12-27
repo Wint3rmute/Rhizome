@@ -26,6 +26,8 @@
     width,
     hidden = false,
     responsive = true,
+    drawer = false,
+    blocked = false,
     tourTarget = undefined,
     onhide,
     onshow,
@@ -45,12 +47,13 @@
     /** When true the panel is hidden and the restore rail shows instead. */
     hidden?: boolean;
     /**
-     * When false the panel keeps its pixel width below `md:` too, instead of
-     * stacking full-width. For pages whose row never stacks (Modeling keeps
-     * its fixed sidebars on small screens) so mobile renders exactly as
-     * before.
+     * Set false when the workspace handles compact screens with drawers.
      */
     responsive?: boolean;
+    /** Overlay the workspace without moving the canvas. */
+    drawer?: boolean;
+    /** The opposite drawer covers this rail. */
+    blocked?: boolean;
     /**
      * Tour anchor (`data-tour`) for the panel, when a guided-tour stop
      * spotlights it.
@@ -76,28 +79,41 @@
 <button
   type="button"
   data-testid="{scope}-pane-rail-{side}"
-  style:display={hidden ? "" : "none"}
+  style:display={hidden || drawer ? "" : "none"}
+  data-tour={hidden ? tourTarget : undefined}
+  inert={blocked}
   onclick={onshow}
   aria-label={showLabel}
   title={showLabel}
   aria-expanded="false"
   aria-controls={panelId}
-  class="shrink-0 flex md:flex-col items-center justify-center gap-1 bg-base-100 text-muted md:w-7 px-1.5 py-3 cursor-pointer hover:bg-sunken hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
+  class="{drawer && !hidden
+    ? 'invisible'
+    : ''} shrink-0 flex flex-col items-center justify-center gap-2 bg-base-100 text-muted w-7 px-1.5 py-3 cursor-pointer hover:bg-sunken hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
 >
   <Icon
     icon={side === "left" ? panelLeftOpen : panelRightOpen}
     class="h-4 w-4"
   />
+  <span
+    class="text-xs font-medium [writing-mode:vertical-rl] {side === 'left'
+      ? 'rotate-180'
+      : ''}"
+  >
+    {title}
+  </span>
 </button>
 
 <section
   id={panelId}
   aria-label={title}
   data-testid="{scope}-pane-{side}"
-  data-tour={tourTarget}
+  data-tour={hidden ? undefined : tourTarget}
   style:display={hidden ? "none" : ""}
   style:--pane-width="{width}px"
-  class="shrink-0 {responsive
+  class="shrink-0 {drawer
+    ? 'absolute inset-y-0 z-[21] shadow-lg'
+    : ''} {drawer && side === 'right' ? 'right-0' : 'left-0'} {responsive
     ? 'w-full md:w-[var(--pane-width)]'
     : 'w-[var(--pane-width)]'} bg-base-100 text-base-content flex flex-col min-h-0 overflow-hidden"
 >

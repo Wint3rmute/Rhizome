@@ -62,7 +62,7 @@ test("revealing and hiding owners jumps the edge without moving spots", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   const row = page.getByTestId("connection-row-low-link");
   const badge = page.getByTestId("projected-badge-low-link");
@@ -127,7 +127,7 @@ test("a renamed descendant orphans its spot without breaking the view", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   const placeA = async () => {

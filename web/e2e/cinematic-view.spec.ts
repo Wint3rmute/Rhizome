@@ -10,6 +10,7 @@ async function openCinematicView(page: Page, projectName: string) {
   await skipTourIfPresent(page);
   await page.locator("button", { hasText: "power-paths.hcl" }).first().click();
   await expect(page).toHaveURL(/power-paths\.hcl$/);
+  await page.getByRole("button", { name: "Cinematic settings" }).click();
   await expect(page.getByTestId("viewer-panel")).toBeVisible();
 }
 
@@ -83,6 +84,8 @@ test("panning follows the pointer under the cinematic tilt and scale", async ({
   await enableCinematic(page);
   await pressRange(page, "viewer-scale", "End");
 
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("viewer-panel")).toBeHidden();
   const canvas = page.getByTestId("diagram-canvas");
   await expect
     .poll(() => canvas.evaluate((el) => getComputedStyle(el).transform))

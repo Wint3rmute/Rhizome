@@ -5,6 +5,8 @@
   // (bindable where the toolbar itself can change it) and every action is
   // a callback prop, so it can be rendered standalone (e.g. in a Storybook
   // story) without any of ModelingPage.svelte's canvas/persistence machinery.
+  import CinematicControl from "./CinematicControl.svelte";
+  import type { CinematicOptions } from "./cinematic";
   import Kbd from "../../../../../components/Kbd.svelte";
   import ToolbarToggle from "../../../../../components/ToolbarToggle.svelte";
   import Toolbar from "../../../../../components/Toolbar.svelte";
@@ -41,7 +43,7 @@
      * toggle (folder mode has no threads). */
     threadsVisible?: boolean | undefined;
     /** The app-wide cinematic mode. Omit to hide the toggle. */
-    cinematic?: boolean | undefined;
+    cinematic?: CinematicOptions | undefined;
   }
 
   let {
@@ -56,7 +58,7 @@
     onaddcomponent,
     onaddannotation,
     threadsVisible = $bindable(undefined),
-    cinematic = $bindable(undefined),
+    cinematic,
   }: Props = $props();
 
   // Snap controls show only when the caller opts into snapping by passing
@@ -73,7 +75,7 @@
   label="Diagram tools"
   data-testid="diagram-toolbar"
   data-tour={TOUR_TARGETS.diagramToolbar}
-  class="absolute top-2 left-1/2 w-max -translate-x-1/2 z-10"
+  class="absolute top-2 left-1/2 w-max max-w-[calc(100%-1rem)] whitespace-nowrap flex-wrap justify-center h-auto [&>:not([popover])]:h-[38px] @max-[840px]:[&_.btn]:px-1.5 @max-[720px]:[&_kbd]:hidden -translate-x-1/2 z-10"
 >
   {#if showSnap}
     <div class="join">
@@ -144,13 +146,7 @@
     />
   {/if}
   {#if cinematic !== undefined}
-    <ToolbarToggle
-      label="Cinematic"
-      pressed={cinematic}
-      title="Toggle cinematic mode - tilts every diagram"
-      ontoggle={() => (cinematic = !cinematic)}
-      data-testid="toolbar-cinematic-toggle"
-    />
+    <CinematicControl {cinematic} />
   {/if}
   <button
     onclick={onzoomtofill}

@@ -73,7 +73,7 @@ test("renaming a placed component keeps its nodes in every view, with undo", asy
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["p", "l"]) {
     await tree

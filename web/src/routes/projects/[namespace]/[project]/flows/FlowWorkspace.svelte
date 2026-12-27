@@ -39,13 +39,10 @@
   import { ComponentDocs } from "../modeling/componentDocs.svelte";
   import { screenZoom } from "../../../../../components/hoverRest";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
-  import Pane from "../../../../../components/modular_ui/Pane.svelte";
-  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
-  import {
-    SIDE_PANEL_WIDTH_FRACTION,
-    viewportCap,
-  } from "../../../../../components/modular_ui/viewport";
-  import { flowPanes } from "./panes";
+  import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
+
+  import CinematicControl from "../modeling/CinematicControl.svelte";
+  import { flowPanes, flowEditorPanes } from "./panes";
   import { safeGetItem, safeSetItem } from "../../../../../safeStorage";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
   import FlowHighlightPane from "./FlowHighlightPane.svelte";
@@ -248,19 +245,7 @@
   const HIGHLIGHT_REVEAL_DELAY_MS = 500;
   const CARD_MARGIN = 16;
 
-  // The side panes' widths and hidden flags, shared shape with Modeling,
-  // Inventory and Code, persisted across reloads.
-  let layout = $state(flowPanes.read());
-
-  $effect(() => {
-    flowPanes.write(layout);
-  });
-
-  /** A pane's width after a splitter drag, capped to the viewport share. */
-  function resized(width: number): number {
-    return Math.min(width, viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"));
-  }
-
+  let workspace: PaneWorkspace;
   // ── The Flow itself ──────────────────────────────────────────────────────
 
   let deletingFlow = $state(false);
@@ -273,6 +258,9 @@
   // ── Keys ─────────────────────────────────────────────────────────────────
 
   function onkeydown(event: KeyboardEvent): void {
+    // Let Escape dismiss the settings popover without exiting playback.
+    if (event.defaultPrevented || document.querySelector(":popover-open"))
+      return;
     if (allStepsOpen && event.key === "Escape") {
       event.preventDefault();
       closeAllSteps(true);
@@ -305,26 +293,26 @@
 
 <svelte:window {onkeydown} {onpointerdown} />
 
-<div
-  data-testid={editing ? "flow-editor" : "flow-player"}
-  class="flex flex-1 min-w-0 min-h-0 w-full h-full overflow-hidden"
+<PaneWorkspace
+  scope="flows"
+  bind:this={workspace}
+  store={editing ? flowEditorPanes : flowPanes}
+  testid={editing ? "flow-editor" : "flow-player"}
+  leftTitle={editing && playback.flow ? "Steps" : "Flows"}
+  rightTitle={editing && playback.flow && playback.step
+    ? "Step settings"
+    : undefined}
 >
-  <Pane
-    scope="flows"
-    title={editing && playback.flow ? "Steps" : "Flows"}
-    side="left"
-    width={layout.leftWidth}
-    hidden={layout.leftHidden}
-    responsive={false}
-    onhide={() => (layout = flowPanes.hide(layout, "left"))}
-    onshow={() => (layout = flowPanes.show(layout, "left"))}
-  >
+  {#snippet left()}
     {#if editing && playback.flow}
       <FlowStepsPane
         flow={playback.flow}
         index={playback.index}
         {readonly}
-        onSelect={select}
+        onSelect={(label) => {
+          select(label);
+          workspace.closeDrawer();
+        }}
         onMove={(label, to) => void edit.move(label, to)}
         onAdd={edit.addStep}
         onDuplicate={edit.duplicate}
@@ -341,7 +329,7 @@
         search={keptSearch}
         {threads}
         bind:docPopups
-        bind:cinematic={cinematic.enabled}
+        onPick={() => workspace.closeDrawer()}
         playHref={(label) => playHref(label)}
         onCreated={(label) => onNavigate(editHref(label, undefined), false)}
         onDeleted={(label) => {
@@ -349,24 +337,10 @@
         }}
       />
     {/if}
-  </Pane>
-
-  <Splitter
-    testid="flows-splitter-left"
-    panelName={editing && playback.flow ? "steps" : "flows"}
-    value={layout.leftWidth}
-    hidden={layout.leftHidden}
-    responsive={false}
-    onresize={(dx) =>
-      (layout = flowPanes.resize(
-        layout,
-        "left",
-        resized(layout.leftWidth + dx),
-      ))}
-  />
-
+  {/snippet}
   <div
     class="relative flex-1 min-w-0 min-h-0 overflow-hidden bg-base-200"
+    data-testid="flow-stage"
     bind:this={stageEl}
     bind:clientWidth={stageSize.w}
     bind:clientHeight={stageSize.h}
@@ -518,7 +492,7 @@
                 The view “{playback.step.view}” does not exist.
               {/if}
               {#if edit.canEdit}
-                Use Change view on the right.
+                Choose Change view in Step settings.
               {/if}
             </EmptyHint>
           </div>
@@ -538,7 +512,7 @@
         <!-- Controls on the card's anchored edge (top, or bottom when
              docked): they stay put however long the step text is. -->
         <div
-          class="border-base-300 p-3 flex flex-wrap items-center gap-2 {docked
+          class="border-base-300 p-3 flex flex-wrap items-center gap-2 max-md:gap-1 max-md:[&_.btn]:px-1.5 {docked
             ? 'border-t'
             : 'border-b'}"
         >
@@ -625,6 +599,7 @@
               {/if}
             </div>
           {/if}
+          <CinematicControl {cinematic} compact={phone.current} />
           <span class="flex-1"></span>
           {#if editing}
             <a
@@ -740,30 +715,8 @@
     {/if}
   </div>
 
-  {#if editing && playback.flow && playback.step}
-    <Splitter
-      testid="flows-splitter-right"
-      panelName="highlights"
-      value={layout.rightWidth}
-      hidden={layout.rightHidden}
-      responsive={false}
-      onresize={(dx) =>
-        (layout = flowPanes.resize(
-          layout,
-          "right",
-          resized(layout.rightWidth - dx),
-        ))}
-    />
-    <Pane
-      scope="flows"
-      title="Highlights"
-      side="right"
-      width={layout.rightWidth}
-      hidden={layout.rightHidden}
-      responsive={false}
-      onhide={() => (layout = flowPanes.hide(layout, "right"))}
-      onshow={() => (layout = flowPanes.show(layout, "right"))}
-    >
+  {#snippet right()}
+    {#if editing && playback.flow && playback.step}
       <FlowHighlightPane
         targets={playback.targets}
         candidates={playback.candidates}
@@ -776,9 +729,9 @@
         zoom={playback.zoom}
         onZoom={edit.setZoom}
       />
-    </Pane>
-  {/if}
-</div>
+    {/if}
+  {/snippet}
+</PaneWorkspace>
 
 <DeleteFlowModal
   open={deletingFlow}

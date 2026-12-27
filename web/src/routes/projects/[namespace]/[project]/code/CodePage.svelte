@@ -25,11 +25,10 @@
     type ProjectFs,
   } from "../../../../../vfs/fs";
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
-  import Pane from "../../../../../components/modular_ui/Pane.svelte";
+  import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
   import {
     BOTTOM_BAR_HEIGHT_FRACTION,
-    SIDE_PANEL_WIDTH_FRACTION,
     viewportCap,
   } from "../../../../../components/modular_ui/viewport";
   import FileTree from "./FileTree.svelte";
@@ -77,14 +76,6 @@
     projectId: string;
   } = $props();
 
-  // Modular workspace layout: the file sidebar's width and hidden flag in one
-  // serializable store, persisted across reloads.
-  let layout = $state(codePanes.read());
-
-  $effect(() => {
-    codePanes.write(layout);
-  });
-
   let fs = $derived(openProjectFs(projectStore, projectId));
 
   // Compiled model is shared with the status bar and the other pages; this
@@ -99,6 +90,7 @@
   const readonly = $derived(projectLock.readonly);
 
   let entries = $state<Dirent[]>([]);
+  let workspace: PaneWorkspace;
   let selectedPath = $state<string | null>(null);
   let loadedProjectId: string | null = null;
 
@@ -708,51 +700,31 @@ for (const instance of project.instances) {
 
 <svelte:window onpagehide={flushFileWrite} onkeydowncapture={handleRunKey} />
 
-<!-- Same modular workspace as Modeling and Inventory: a file sidebar (Pane)
-     beside the main area, with the editor filling all the height down to the
-     diagnostics status bar that the project layout renders below this page. -->
-<div
-  class="flex flex-row flex-1 w-full min-h-0 overflow-hidden bg-base-100"
-  data-testid="code-workspace"
+<PaneWorkspace
+  bind:this={workspace}
+  scope="code"
+  store={codePanes}
+  leftTitle="Files"
+  testid="code-workspace"
 >
-  <Pane
-    scope="code"
-    title="Files"
-    side="left"
-    width={layout.leftWidth}
-    hidden={layout.leftHidden}
-    responsive={false}
-    onhide={() => (layout = codePanes.hide(layout, "left"))}
-    onshow={() => (layout = codePanes.show(layout, "left"))}
-  >
+  {#snippet left()}
     <div class="flex-1 min-h-0 overflow-auto p-3">
       <FileTree
         {entries}
-        bind:selectedPath
+        bind:selectedPath={
+          () => selectedPath,
+          (path) => {
+            selectedPath = path;
+            if (path) workspace.closeDrawer();
+          }
+        }
         oncreatefile={readonly ? undefined : handleCreateFile}
         oncreatedirectory={readonly ? undefined : handleCreateDirectory}
         onrename={readonly ? undefined : handleRename}
         ondelete={readonly ? undefined : handleDelete}
       />
     </div>
-  </Pane>
-
-  <Splitter
-    testid="code-splitter-left"
-    panelName="files"
-    value={layout.leftWidth}
-    hidden={layout.leftHidden}
-    onresize={(dx) =>
-      (layout = codePanes.resize(
-        layout,
-        "left",
-        Math.min(
-          layout.leftWidth + dx,
-          viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-        ),
-      ))}
-  />
-
+  {/snippet}
   <main class="flex flex-col flex-1 min-w-0 min-h-0 bg-base-100">
     <PanelHeader
       title="Editor"
@@ -915,4 +887,4 @@ for (const instance of project.instances) {
       </section>
     {/if}
   </main>
-</div>
+</PaneWorkspace>

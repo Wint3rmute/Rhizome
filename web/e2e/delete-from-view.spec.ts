@@ -65,7 +65,7 @@ test("delete removes the node from the view but keeps it in the model", async ({
 
   // The model keeps the component: its tree row survives, unchecked — only
   // the view placement is gone.
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const row = tree.locator("li", { hasText: "e2e-vanish" }).first();
   await expect(row).toBeVisible();
   await expect(row.getByRole("checkbox").first()).not.toBeChecked();

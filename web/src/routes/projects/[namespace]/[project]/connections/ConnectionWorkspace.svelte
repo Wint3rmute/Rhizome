@@ -7,10 +7,7 @@
   import Pane from "../../../../../components/modular_ui/Pane.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
   import { createPaneLayout } from "../../../../../components/modular_ui/paneLayout";
-  import {
-    SIDE_PANEL_WIDTH_FRACTION,
-    viewportCap,
-  } from "../../../../../components/modular_ui/viewport";
+  import { fitPanes } from "../../../../../components/modular_ui/fitPanes";
   import { connectionRefKey } from "../../../../../modelView";
   import { connectionRows, type Entry } from "./breakdown";
   import { connectionHref } from "./connectionLink";
@@ -33,6 +30,8 @@
 
   const panes = createPaneLayout({ key: "rhizome-connections-layout:v1" });
   let layout = $state(panes.read());
+  let width = $state(0);
+  const fit = $derived(fitPanes(width, layout, false));
   $effect(() => {
     panes.write(layout);
   });
@@ -55,10 +54,7 @@
     layout = panes.resize(
       layout,
       "left",
-      Math.min(
-        layout.leftWidth + dx,
-        viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-      ),
+      Math.min(fit.leftWidth + dx, fit.maxLeft),
     );
   }
 
@@ -90,12 +86,15 @@
   });
 </script>
 
-<div class="flex flex-1 min-w-0 min-h-0 w-full h-full overflow-hidden">
+<div
+  bind:clientWidth={width}
+  class="flex flex-1 min-w-0 min-h-0 w-full h-full overflow-hidden"
+>
   <Pane
     scope="connections"
     title="Connections"
     side="left"
-    width={layout.leftWidth}
+    width={fit.leftWidth}
     {hidden}
     onhide={() => toggle(true)}
     onshow={() => toggle(false)}
@@ -170,7 +169,8 @@
   <Splitter
     testid="connections-splitter-left"
     panelName="connections"
-    value={layout.leftWidth}
+    value={fit.leftWidth}
+    max={fit.maxLeft}
     {hidden}
     onresize={resize}
   />

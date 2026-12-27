@@ -51,7 +51,7 @@ test("delegation draws arrowed only when owner and child are placed", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   const delegationRow = page.getByTestId("connection-row-api-delegation");
   const delegationBadge = page.getByTestId("projected-badge-api-delegation");
@@ -104,7 +104,7 @@ test("a proxy boundary dot drags and persists like a real port", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {
@@ -179,7 +179,7 @@ test("the new-connection dialog offers a delegation variant for the scope itself
   await replaceModel(page, DIALOG_MODEL);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {
@@ -268,7 +268,7 @@ test("a parent side-handle drop onto its nested child delegates inward", async (
   await replaceModel(page, DIALOG_MODEL);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {
@@ -365,7 +365,7 @@ test("converting a typed outer into a proxy moves its type inward", async ({
   await replaceModel(page, CONVERSION_MODEL);
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {

@@ -522,8 +522,11 @@ the same chip input (`TagInput.svelte`):
 
 ## View filters
 
-With nothing selected, the Modeling page's left sidebar shows a **Filters**
-section below the Diagrams tree. It edits the open view's
+Modeling keeps Diagrams, Components and Connections in the left Browser.
+Choose a name to inspect it on the right. Checkboxes change visibility in
+the diagram independently of selection. The Inspector opens **View** by
+default and switches to **Selection** when an object is selected. Switching
+back to **View** keeps the selection. Its **Filters** section edits the open view's
 `filter.include_tags` (SPEC.md §2.10) as chips (see [Tag chips](#tag-chips)).
 
 - Each change is one undo step and is saved with the view, like a drag.
