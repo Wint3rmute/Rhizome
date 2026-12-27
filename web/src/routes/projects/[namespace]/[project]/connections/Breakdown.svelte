@@ -1,7 +1,10 @@
 <script lang="ts">
   import { declaration_blocks } from "rhizome";
+  import DiagnosticRow from "../../../../../components/DiagnosticRow.svelte";
+  import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import Icon from "../../../../../components/Icon.svelte";
   import IconButton from "../../../../../components/IconButton.svelte";
+  import Markdown from "../../../../../components/Markdown.svelte";
   import TabBar from "../../../../../components/TabBar.svelte";
   import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
   import { createBottomPanelLayout } from "../../../../../components/modular_ui/bottomPanelLayout";
@@ -54,7 +57,7 @@
   const MAX_HEIGHT = 800;
   const panel = createBottomPanelLayout({
     key: "rhizome-breakdown-layout:v1",
-    defaults: { height: 176, expanded: true },
+    defaults: { height: 200, expanded: true },
     minHeight: MIN_HEIGHT,
     maxHeight: MAX_HEIGHT,
   });
@@ -261,15 +264,13 @@
     {#if graph.blockers.length}
       <section
         aria-label="Blocking connections"
-        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 bg-(--warning-tint) text-warning-ink"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 text-sm bg-(--warning-tint) text-warning-ink"
       >
         <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
         <b>Blocked by</b>
         {#each graph.blockers as node (node)}
           <button
-            class="font-mono wrap-anywhere {node === selected
-              ? 'font-bold'
-              : 'link'}"
+            class="wrap-anywhere {node === selected ? 'font-bold' : 'link'}"
             type="button"
             aria-current={node === selected ? "true" : undefined}
             onclick={() => {
@@ -277,12 +278,12 @@
               tab = "Details";
             }}
           >
-            {pathOf(node.entry)}
+            <code class="inline-code">{pathOf(node.entry)}</code>
           </button>
         {/each}
       </section>
     {/if}
-    <div class="px-5 py-3">
+    <div class="px-5 py-3 text-sm">
       {#if tab === "Details"}
         <HopDetails {graph} {selected} {select} {projectId} />
       {:else if tab === "HCL"}
@@ -291,39 +292,28 @@
           {#if protocol}{@render excerpt("Protocol", protocol.line)}{/if}
         </div>
       {:else}
-        {#if graph.checks.length}
+        {#if !graph.checks.length}
+          <EmptyHint>No warnings reported for these connections.</EmptyHint>
+        {:else}
           <p class="mb-2 text-muted">
             Compiler warnings for this breakdown at the current warning level.
             Route and carrier warnings do not affect completeness.
           </p>
         {/if}
-        {#each graph.checks as check (check)}
-          {const current = $derived(check.node === selected)}
-          <div
-            class="flex items-baseline gap-3 border-t border-line -mx-5 px-5 py-2 {current
-              ? 'bg-accent-tint'
-              : ''}"
-          >
-            <strong class="font-mono text-warning-ink">{check.code}</strong>
-            <!-- The list stays open, to go from one warning to the next. -->
-            <button
-              class="text-left hover:underline wrap-anywhere"
-              type="button"
-              aria-pressed={current}
-              onclick={() => reveal(check.node)}
-            >
-              {check.message}
-            </button>
-            <a
-              class="link ml-auto font-mono shrink-0"
-              href={codeHref(projectId, check.line)}
-            >
-              main.hcl:{check.line}
-            </a>
-          </div>
-        {:else}
-          <p>No warnings reported for these connections.</p>
-        {/each}
+        <!-- The list stays open, to go from one warning to the next. -->
+        <ul class="-mx-3">
+          {#each graph.checks as check (check)}
+            <DiagnosticRow
+              diagnostic={check}
+              location={{
+                label: `main.hcl:${String(check.line)}`,
+                href: codeHref(projectId, check.line),
+              }}
+              selected={check.node === selected}
+              onselect={() => reveal(check.node)}
+            />
+          {/each}
+        </ul>
       {/if}
     </div>
   </div>
@@ -353,13 +343,16 @@
   <div class="min-w-0">
     <div class="flex gap-2 items-center mb-2">
       <span class="panel-section-title">{title}</span>
-      <a class="link font-mono text-muted" href={codeHref(projectId, line)}>
+      <a
+        class="link link-hover font-mono text-xs text-muted"
+        href={codeHref(projectId, line)}
+      >
         main.hcl{line ? `:${line}` : ""}
       </a>
     </div>
-    <pre class="font-mono p-3 bg-(--sunken) overflow-x-auto">{(line &&
-        excerpts.get(line)) ||
-        "Declaration unavailable"}</pre>
+    <Markdown
+      content={`~~~~hcl\n${(line && excerpts.get(line)) || "Declaration unavailable"}\n~~~~`}
+    />
   </div>
 {/snippet}
 

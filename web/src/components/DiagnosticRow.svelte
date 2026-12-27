@@ -21,6 +21,8 @@
     diagnostic,
     location = null,
     specLink = true,
+    selected = false,
+    onselect,
   }: {
     diagnostic:
       | { code: string; message: string }
@@ -36,6 +38,10 @@
      * (a page's own notice), which is then plain text.
      */
     specLink?: boolean;
+    /** Marks the row as the one chosen with `onselect`. */
+    selected?: boolean;
+    /** Makes the message a button, which shows it in full. */
+    onselect?: () => void;
   } = $props();
 
   let isError = $derived(
@@ -50,8 +56,9 @@
 </script>
 
 <li
-  class="flex gap-2 min-w-0 px-3 py-1.5 hover:bg-sunken {diagnostic.code ===
-  undefined
+  class="flex gap-2 min-w-0 px-3 py-1.5 {selected
+    ? 'bg-accent-tint'
+    : 'hover:bg-sunken'} {diagnostic.code === undefined || onselect
     ? 'items-baseline'
     : 'items-center'}"
 >
@@ -99,6 +106,16 @@
     <span class="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">
       {diagnostic.message}
     </span>
+  {:else if onselect}
+    <button
+      type="button"
+      class="min-w-0 flex-1 text-left wrap-anywhere"
+      aria-pressed={selected}
+      onclick={onselect}
+    >
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
+      {@html renderMessage(diagnostic.message)}
+    </button>
   {:else}
     <!-- A code span is taller than the line. The padding keeps its frame from
          being cut off without making the row taller. -->
