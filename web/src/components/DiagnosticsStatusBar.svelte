@@ -196,7 +196,7 @@
          edge, or nudge it with Up/Down once focused) instead of hugging
          its content, like a docked tool panel. -->
     <div
-      class="absolute inset-x-0 bottom-full overflow-y-auto bg-chrome border-t border-b border-line"
+      class="absolute inset-x-0 bottom-full flex flex-col overflow-hidden bg-chrome border-b border-line"
       style:height="{barLayout.height}px"
       id="diagnostics-panel"
       data-testid="diagnostics-panel"
@@ -218,36 +218,40 @@
             ),
           ))}
       />
-      <!-- Panel header in the shared Pane chrome: 36px, Inter 13px semibold
-           title, icon-only ghost hide control. The
-           chevron points down — the direction this panel collapses —
-           mirroring how side-pane chevrons point at their rail. The strip
-           toggle below stays the primary control. -->
-      <PanelHeader title="Diagnostics" inset="pane" bordered={false}>
-        {#snippet actions()}
-          <button
-            type="button"
-            class="btn btn-ghost btn-xs btn-square"
-            onclick={() => (barLayout = collapseDiagnosticsPanel(barLayout))}
-            aria-label="Hide Diagnostics"
-            title="Hide Diagnostics"
-            aria-expanded="true"
-            aria-controls="diagnostics-panel"
-          >
-            <Icon icon={hideIcon} class="h-4 w-4" />
-          </button>
-        {/snippet}
-      </PanelHeader>
-      <ul class="text-sm">
-        {#if diagnostics.length === 0}
-          <li class="px-3 py-1.5 text-muted">
-            No problems detected in this project — Well Done!
-          </li>
-        {/if}
-        {#each rows as diagnostic, i (i)}
-          <DiagnosticRow {diagnostic} location={rowLocation(diagnostic)} />
-        {/each}
-      </ul>
+      <!-- Only the content below the splitter scrolls, keeping the resize
+           handle pinned to the panel's top edge. -->
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <!-- Panel header in the shared Pane chrome: 36px, Inter 13px semibold
+             title, icon-only ghost hide control. The
+             chevron points down — the direction this panel collapses —
+             mirroring how side-pane chevrons point at their rail. The strip
+             toggle below stays the primary control. -->
+        <PanelHeader title="Diagnostics" inset="pane" bordered={false}>
+          {#snippet actions()}
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square"
+              onclick={() => (barLayout = collapseDiagnosticsPanel(barLayout))}
+              aria-label="Hide Diagnostics"
+              title="Hide Diagnostics"
+              aria-expanded="true"
+              aria-controls="diagnostics-panel"
+            >
+              <Icon icon={hideIcon} class="h-4 w-4" />
+            </button>
+          {/snippet}
+        </PanelHeader>
+        <ul class="text-sm">
+          {#if diagnostics.length === 0}
+            <li class="px-3 py-1.5 text-muted">
+              No problems detected in this project — Well Done!
+            </li>
+          {/if}
+          {#each rows as diagnostic, i (i)}
+            <DiagnosticRow {diagnostic} location={rowLocation(diagnostic)} />
+          {/each}
+        </ul>
+      </div>
     </div>
   {/if}
 
