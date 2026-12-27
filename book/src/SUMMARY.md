@@ -26,3 +26,4 @@
 - [0007 Database, Accounts, Collaboration](proposals/0007-database-backend.md)
 - [0008 Flow Modeling](proposals/0008-flows.md)
 - [0009 Realization Hops](proposals/0009-realization-hops.md)
+- [0010 Project Scripts](proposals/0010-project-scripts.md)
