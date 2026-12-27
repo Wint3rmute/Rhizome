@@ -197,11 +197,11 @@ export const FullStrip: Story = {
     // gutters dead — on a screen wider than the cap they were exactly that.
     // The guards: the button spans the bar's full width (gutters included),
     // the pointer falls through the `pointer-events-none` row onto it —
-    // checked at the count badge, the row's leftmost always-visible thing,
-    // and at the bar's far-left edge — and the strictness select stays outside
-    // it: a `<select>` inside a `<button>` is neither valid markup nor a
-    // usable control, so its zone remains its own. The button carries the
-    // pointer cursor explicitly — the browser gives a bare `<button>` none.
+    // checked at the count badge, both bar edges, and the far-right gap around
+    // the controls — and the strictness select stays outside it: a `<select>`
+    // inside a `<button>` is neither valid markup nor a usable control, so the
+    // control itself remains its own. The button carries the pointer cursor
+    // explicitly — the browser gives a bare `<button>` none.
     const toggle = bar.getByRole("button");
     await expect(getComputedStyle(toggle).cursor).toBe("pointer");
     const barBox = canvas
@@ -222,6 +222,9 @@ export const FullStrip: Story = {
     await expect(hitAt(barBox.x + 2, barBox.y + barBox.height / 2)).toBe(
       toggle,
     );
+    await expect(
+      hitAt(barBox.x + barBox.width - 2, barBox.y + barBox.height / 2),
+    ).toBe(toggle);
     await expect(toggle.contains(bar.getByLabelText("Strictness"))).toBe(false);
   },
 };
