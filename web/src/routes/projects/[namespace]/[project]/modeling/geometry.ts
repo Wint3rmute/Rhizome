@@ -974,17 +974,6 @@ export function depthOf(
   return depth;
 }
 
-// Orders placed component indices shallowest-first so parents are painted
-// before their children.
-export function computeRenderOrder(
-  placedIndices: number[],
-  parentOf: (index: number) => number | undefined,
-): number[] {
-  return [...placedIndices].sort(
-    (a, b) => depthOf(a, parentOf) - depthOf(b, parentOf),
-  );
-}
-
 // Determines which candidate container box (if any) the dragged node should be reparented into.
 // Returns the candidate index with the highest depth that contains the dragged box's center,
 // or null if none match.

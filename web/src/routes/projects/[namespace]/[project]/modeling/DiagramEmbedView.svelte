@@ -2,42 +2,20 @@
   import { projectParams } from "../../../../../vfs/projectId";
   import { resolve } from "$app/paths";
   import DiagramViewport from "./DiagramViewport.svelte";
-  import DiagramElements from "./DiagramElements.svelte";
-  import { annotationBounds, unionBox } from "./geometry";
-  import type {
-    DiagramStaticAnnotation,
-    DiagramStaticBox,
-    DiagramStaticComponent,
-    DiagramStaticConnection,
-    DiagramStaticPort,
-  } from "./types";
+  import DiagramCanvas from "./DiagramCanvas.svelte";
+  import { sceneBounds } from "./blend";
+  import type { DiagramScene } from "./scene";
 
   let {
-    components = [],
-    connections = [],
-    boxes = {},
-    annotations = [],
-    portsByIndex,
+    scene,
     projectId = null,
     diagramPath = null,
-    selected = new Set<number>(),
-    linked = new Set<number>(),
     onnodeclick,
     onnodehover,
   }: {
-    components: DiagramStaticComponent[];
-    connections: DiagramStaticConnection[];
-    boxes: Record<number, DiagramStaticBox>;
-    annotations?: DiagramStaticAnnotation[];
-    /** Port data by component index, for labels and edge anchoring (no dots).
-     * Required so every diagram renders ports the same way. */
-    portsByIndex: Record<number, DiagramStaticPort[]>;
+    scene: DiagramScene;
     projectId?: string | null;
     diagramPath?: string | null;
-    /** Component indices to show as selected (drawn with a transparent dotted outline on top). */
-    selected?: Set<number>;
-    /** Component indices with a linked detail view (dimmed otherwise, click navigates). */
-    linked?: Set<number>;
     /** Optional node interaction — wired to drill-down navigation by the embed page. */
     onnodeclick?: ((index: number) => void) | undefined;
     /** Optional hover callback — fired with the component index + mouse event on enter, then with `null` on leave. */
@@ -45,12 +23,7 @@
       ((index: number | null, event?: MouseEvent) => void) | undefined;
   } = $props();
 
-  let bounds = $derived.by(() => {
-    const placed = Object.values(boxes);
-    const all = [...placed, ...annotations.map(annotationBounds)];
-    if (all.length === 0) return null;
-    return unionBox(all);
-  });
+  let bounds = $derived(sceneBounds(scene));
 
   // The interactive editor, opened on this very diagram. `diagramPath` is the
   // path relative to `views/`, which is exactly what the modeling route's rest
@@ -66,17 +39,12 @@
 
 <DiagramViewport stateKey={undefined} {bounds} viewportIdentity={diagramPath}>
   {#snippet content()}
-    <DiagramElements
-      {components}
-      {connections}
-      {boxes}
-      {annotations}
-      {portsByIndex}
+    <DiagramCanvas
+      {scene}
       markerId="embed-arrow"
-      {selected}
-      {linked}
-      {onnodeclick}
-      {onnodehover}
+      linkNodes
+      onNodeClick={onnodeclick}
+      onNodeHover={onnodehover}
     />
   {/snippet}
 

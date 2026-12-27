@@ -4,33 +4,44 @@
 use crate::geometry::{Rect, TextAlign};
 use rhizome_core::model::BorderStyle;
 use rhizome_core::{
-    ComponentParent, Connection, ConnectionEndpoint, ConnectionSide, FontSize, Model, NodeLayout,
-    Port as ModelPort, ViewDefinition,
+    ComponentId, ConnectionSide, FontSize, Model, NodeLayout, Port as ModelPort, ViewDefinition,
+    ViewEnd, ViewScope,
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 /// Width and height of a box that the view gives no size.
 const DEFAULT_SIZE: f64 = 100.0;
 
 /// Everything there is to draw for a view.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Scene {
-    /// The boxes, each after the one it stands in.
+    /// The boxes, each after the one it stands in, and else in the order of
+    /// the view. The last one is on top.
+    #[cfg_attr(feature = "typescript", tsify(type = "SceneNode[]"))]
     pub nodes: Vec<Node>,
     /// The connections between them.
+    #[cfg_attr(feature = "typescript", tsify(type = "SceneEdge[]"))]
     pub edges: Vec<Edge>,
     /// The texts on the canvas.
+    #[cfg_attr(feature = "typescript", tsify(type = "SceneNote[]"))]
     pub notes: Vec<Note>,
 }
 
 /// A component's box.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+#[serde(rename_all = "camelCase")]
 pub struct Node {
     /// The component's key, such as `quadcopter/flight-controller/imu`.
     pub id: String,
     /// The component's index in the model.
     pub index: usize,
+    /// The index of the component around it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_index: Option<usize>,
     /// The component's name.
     pub label: String,
     /// Position and size, and how the label is placed inside.
@@ -44,6 +55,7 @@ pub struct Node {
     pub color: Option<String>,
     /// Style of the outline.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "BorderStyle"))]
     pub border: Option<BorderStyle>,
     /// How the label is set: `bold`, `italic` or `underline`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,6 +67,8 @@ pub struct Node {
 
 /// Position and size of a box, and how the label is placed inside.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
 pub struct Frame {
     /// Left edge.
@@ -66,20 +80,27 @@ pub struct Frame {
     /// Distance from the top to the bottom edge.
     pub height: f64,
     /// Where the label goes.
+    #[cfg_attr(feature = "typescript", tsify(type = "TextAlign"))]
     pub text_align: TextAlign,
     /// Size of the label.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "FontSize"))]
     pub font_size: Option<FontSize>,
 }
 
 /// A port of a box.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Port {
     /// The port's name. For a port of a component that is not in the view, the
     /// path to it comes first: `flight-controller/uart`.
     pub label: String,
     /// What the port does in a connection.
     pub role: Role,
+    /// The protocol that it speaks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
     /// Where the view puts the port. Without one, the role decides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spot: Option<Spot>,
@@ -89,6 +110,8 @@ pub struct Port {
 
 /// What a port does in a connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     /// Offers something. On the right of its box, unless the view says else.
@@ -101,8 +124,11 @@ pub enum Role {
 
 /// A place on the outline of a box.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Spot {
     /// The side of the box.
+    #[cfg_attr(feature = "typescript", tsify(type = "ConnectionSide"))]
     pub side: ConnectionSide,
     /// 0 at the top or left end of the side, 1 at the other.
     pub offset: f64,
@@ -110,10 +136,14 @@ pub struct Spot {
 
 /// A connection between two boxes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
 pub struct Edge {
     /// Unique in the scene.
     pub id: String,
+    /// The connection's index in the model.
+    pub connection: usize,
     /// The connection's name.
     pub label: String,
     /// [`Node::index`] of the box it starts at.
@@ -132,6 +162,8 @@ pub struct Edge {
 
 /// Which ends of a connection have an arrowhead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
 pub enum Arrow {
     /// The end it runs to.
@@ -146,6 +178,8 @@ pub enum Arrow {
 
 /// A text on the canvas.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Note {
     /// Unique in the scene.
     pub id: String,
@@ -200,55 +234,71 @@ fn raw_role(port: &ModelPort) -> Option<String> {
     port.role.as_deref().map(str::to_lowercase)
 }
 
+/// A text that says something.
+fn given(text: Option<&String>) -> Option<String> {
+    text.filter(|text| !text.is_empty()).cloned()
+}
+
 impl Scene {
     /// What `view` shows of `model`: the components it places, and every
     /// connection whose two ends it shows. A component that is not placed is
     /// represented by the closest one around it that is.
     #[must_use]
     pub fn of_view(model: &Model, view: &ViewDefinition) -> Self {
-        let keys = model.component_keys();
-        let placed = Placed::new(model, view, &keys);
-        let hidden: HashSet<&str> = view
-            .connections
-            .iter()
-            .filter(|layout| layout.hidden)
-            .map(|layout| layout.connection.as_str())
-            .collect();
-
+        let scope = ViewScope::new(model, view);
         let mut edges = Vec::new();
-        // Ports of components that are not placed, by the box that shows them.
-        let mut borrowed: BTreeMap<(usize, String), Role> = BTreeMap::new();
-        for connection in &model.connections {
-            let Some((from, to)) = placed.ends(connection) else {
+        // The ports that stand for one of a component that is not placed, by
+        // the box that has them.
+        let mut borrowed: BTreeMap<(usize, String), &ModelPort> = BTreeMap::new();
+        for (index, connection) in model.connections.iter().enumerate() {
+            let Some((from, to)) = scope.ends(connection) else {
                 continue;
             };
-            for end in [&from, &to] {
-                if let (false, Some(port)) = (end.path.is_empty(), end.port) {
-                    borrowed.insert((end.node, end.port_label(port)), Role::of(port));
+            for end in [&from, &to].into_iter().filter(|end| !end.path.is_empty()) {
+                if let (Some(port), Some(label)) = (end.port, end.port_label()) {
+                    borrowed.insert((end.component.0, label), port);
                 }
             }
-            // What goes on between a component and its parts always shows.
-            if !connection.is_delegation && hidden.contains(connection.label.as_str()) {
+            if scope.hides(connection) {
                 continue;
             }
-            let key = |end: &End<'_>| keys.get(end.node).cloned().unwrap_or_default();
             edges.push(Edge {
-                id: format!("{}:{}:{}", connection.label, key(&from), key(&to)),
+                id: format!(
+                    "{}:{}:{}",
+                    connection.label,
+                    scope.key(from.component),
+                    scope.key(to.component)
+                ),
+                connection: index,
                 label: connection.label.clone(),
                 arrow: if connection.is_delegation {
-                    placed.delegation_arrow(&from, &to)
+                    delegation_arrow(&scope, &from, &to)
                 } else {
                     arrow(&from, &to)
                 },
-                from: from.node,
-                to: to.node,
-                from_port: from.port.map(|port| from.port_label(port)),
-                to_port: to.port.map(|port| to.port_label(port)),
+                from: from.component.0,
+                to: to.component.0,
+                from_port: from.port_label(),
+                to_port: to.port_label(),
             });
         }
 
+        let mut nodes: Vec<(usize, Node)> = scope
+            .placed()
+            .iter()
+            .filter_map(|&(id, layout)| {
+                let ports = borrowed
+                    .range((id.0, String::new())..)
+                    .take_while(|((node, _), _)| *node == id.0)
+                    .map(|((_, label), port)| (label.as_str(), *port));
+                let depth = scope.ancestors(id).count();
+                Some((depth, node(model, &scope, id, layout, ports)?))
+            })
+            .collect();
+        nodes.sort_by_key(|(depth, _)| *depth);
+
         Self {
-            nodes: placed.nodes(&keys, &borrowed),
+            nodes: nodes.into_iter().map(|(_, node)| node).collect(),
             edges,
             notes: view
                 .annotations
@@ -266,184 +316,54 @@ impl Scene {
     }
 }
 
-/// The components that a view places, by their index in the model.
-struct Placed<'a> {
-    model: &'a Model,
-    layouts: BTreeMap<usize, &'a NodeLayout>,
-}
-
-/// One end of a connection, as a view shows it.
-struct End<'a> {
-    /// The box it is drawn at.
-    node: usize,
-    /// The labels from inside that box down to the component that the
-    /// connection names. Empty when that is the box itself.
-    path: Vec<&'a str>,
-    port: Option<&'a ModelPort>,
-}
-
-impl End<'_> {
-    fn port_label(&self, port: &ModelPort) -> String {
-        self.path
-            .iter()
-            .copied()
-            .chain([port.label.as_str()])
-            .collect::<Vec<_>>()
-            .join("/")
-    }
-}
-
-impl<'a> Placed<'a> {
-    fn new(model: &'a Model, view: &'a ViewDefinition, keys: &[String]) -> Self {
-        let index: HashMap<&str, usize> = keys
-            .iter()
-            .enumerate()
-            .map(|(i, key)| (key.as_str(), i))
-            .collect();
-        let mut placed = Self {
-            model,
-            layouts: BTreeMap::new(),
-        };
-        for layout in &view.nodes {
-            if let Some(&node) = index.get(layout.component.as_str())
-                && placed.system_of(node) == Some(view.system.as_str())
-            {
-                placed.layouts.insert(node, layout);
-            }
-        }
-        placed
-    }
-
-    fn parent(&self, node: usize) -> Option<usize> {
-        match self.model.components.get(node)?.parent {
-            Some(ComponentParent::Component(parent)) => Some(parent.0),
-            _ => None,
-        }
-    }
-
-    /// The components around `node`, from the inside out.
-    fn ancestors(&self, node: usize) -> impl Iterator<Item = usize> {
-        std::iter::successors(self.parent(node), |&parent| self.parent(parent))
-    }
-
-    fn system_of(&self, node: usize) -> Option<&str> {
-        let root = self.ancestors(node).last().unwrap_or(node);
-        match self.model.components.get(root)?.parent {
-            Some(ComponentParent::System(system)) => {
-                Some(self.model.systems.get(system.0)?.label.as_str())
-            }
-            _ => None,
-        }
-    }
-
-    /// The end of a connection at the closest placed component around it.
-    fn end(&self, endpoint: &ConnectionEndpoint) -> Option<End<'a>> {
-        let owner = endpoint.component.0;
-        let mut path = Vec::new();
-        for node in std::iter::once(owner).chain(self.ancestors(owner)) {
-            if self.layouts.contains_key(&node) {
-                path.reverse();
-                return Some(End {
-                    node,
-                    path,
-                    port: endpoint.port.and_then(|port| self.model.ports.get(port.0)),
-                });
-            }
-            path.push(self.model.components.get(node)?.label.as_str());
-        }
-        None
-    }
-
-    /// Where `connection` starts and ends, or `None` when it does not show:
-    /// an end is nowhere in the view, or the connection runs inside a box.
-    fn ends(&self, connection: &Connection) -> Option<(End<'a>, End<'a>)> {
-        let from = self.end(&connection.from)?;
-        let to = self.end(&connection.to)?;
-        let both_placed = from.path.is_empty() && to.path.is_empty();
-        let shows = both_placed
-            || !(connection.is_delegation
-                || from.node == to.node
-                || self.is_inside(from.node, to.node)
-                || self.is_inside(to.node, from.node));
-        shows.then_some((from, to))
-    }
-
-    fn is_inside(&self, inner: usize, outer: usize) -> bool {
-        self.ancestors(inner).any(|node| node == outer)
-    }
-
-    /// A delegation connects a port of a component to a port of a part inside
-    /// it. Both have the same role, so the arrow follows the inner port: out
-    /// of a provider, into a consumer.
-    fn delegation_arrow(&self, from: &End<'_>, to: &End<'_>) -> Arrow {
-        let (inner, outwards, inwards) = if self.is_inside(to.node, from.node) {
-            (to, Arrow::Backward, Arrow::Forward)
-        } else if self.is_inside(from.node, to.node) {
-            (from, Arrow::Forward, Arrow::Backward)
-        } else {
-            return Arrow::None;
-        };
-        match inner.port.and_then(raw_role).as_deref() {
-            Some("provider") => outwards,
-            Some("consumer") => inwards,
-            Some("peer") => Arrow::Both,
-            _ => Arrow::None,
-        }
-    }
-
-    fn nodes(&self, keys: &[String], borrowed: &BTreeMap<(usize, String), Role>) -> Vec<Node> {
-        let mut nodes: Vec<(usize, Node)> = self
-            .layouts
-            .iter()
-            .filter_map(|(&index, layout)| {
-                let component = self.model.components.get(index)?;
-                let own = component
-                    .ports
-                    .iter()
-                    .filter_map(|port| self.model.ports.get(port.0))
-                    .map(|port| placed_port(layout, port.label.clone(), Role::of(port)));
-                let borrowed = borrowed
-                    .range((index, String::new())..)
-                    .take_while(|((node, _), _)| *node == index)
-                    .map(|((_, label), role)| Port {
-                        visible: false,
-                        ..placed_port(layout, label.clone(), *role)
-                    });
-                let node = Node {
-                    id: keys.get(index)?.clone(),
-                    index,
-                    label: component.label.clone(),
-                    frame: Frame {
-                        x: layout.x,
-                        y: layout.y,
-                        width: layout.width.unwrap_or(DEFAULT_SIZE),
-                        height: layout.height.unwrap_or(DEFAULT_SIZE),
-                        text_align: match layout.text_align.as_deref() {
-                            Some("top-center") => TextAlign::TopCenter,
-                            Some("top-left") => TextAlign::TopLeft,
-                            _ => TextAlign::Center,
-                        },
-                        font_size: layout.font_size,
-                    },
-                    icon: component.icon.clone().filter(|icon| !icon.is_empty()),
-                    color: component.color.clone().filter(|color| !color.is_empty()),
-                    border: component.border,
-                    font: component.font.clone().filter(|font| !font.is_empty()),
-                    ports: own.chain(borrowed).collect(),
-                };
-                Some((self.ancestors(index).count(), node))
-            })
-            .collect();
-        nodes.sort_by_key(|(depth, _)| *depth);
-        nodes.into_iter().map(|(_, node)| node).collect()
-    }
+/// The box of a component, with its own ports and those that it borrows.
+fn node<'a>(
+    model: &Model,
+    scope: &ViewScope<'_>,
+    id: ComponentId,
+    layout: &NodeLayout,
+    borrowed: impl Iterator<Item = (&'a str, &'a ModelPort)>,
+) -> Option<Node> {
+    let component = model.component(id)?;
+    let own = component
+        .ports
+        .iter()
+        .filter_map(|port| model.port(*port))
+        .map(|port| placed_port(layout, &port.label, port));
+    let borrowed = borrowed.map(|(label, port)| Port {
+        visible: false,
+        ..placed_port(layout, label, port)
+    });
+    Some(Node {
+        id: scope.key(id).to_owned(),
+        index: id.0,
+        parent_index: scope.ancestors(id).next().map(|parent| parent.0),
+        label: component.label.clone(),
+        frame: Frame {
+            x: layout.x,
+            y: layout.y,
+            width: layout.width.unwrap_or(DEFAULT_SIZE),
+            height: layout.height.unwrap_or(DEFAULT_SIZE),
+            text_align: match layout.text_align.as_deref() {
+                Some("top-center") => TextAlign::TopCenter,
+                Some("top-left") => TextAlign::TopLeft,
+                _ => TextAlign::Center,
+            },
+            font_size: layout.font_size,
+        },
+        icon: given(component.icon.as_ref()),
+        color: given(component.color.as_ref()),
+        border: component.border,
+        font: given(component.font.as_ref()),
+        ports: own.chain(borrowed).collect(),
+    })
 }
 
 /// Out of a provider, into a consumer, and both ways between peers. The ports
 /// that the connection names decide, also where a box stands for their
 /// component. If their roles give no direction, the arrow points at `to`.
-fn arrow(from: &End<'_>, to: &End<'_>) -> Arrow {
-    let role = |end: &End<'_>| end.port.and_then(raw_role);
+fn arrow(from: &ViewEnd<'_>, to: &ViewEnd<'_>) -> Arrow {
+    let role = |end: &ViewEnd<'_>| end.port.and_then(raw_role);
     match (role(from).as_deref(), role(to).as_deref()) {
         (Some("consumer"), Some("provider")) => Arrow::Backward,
         (Some("peer"), Some("peer")) => Arrow::Both,
@@ -452,10 +372,12 @@ fn arrow(from: &End<'_>, to: &End<'_>) -> Arrow {
 }
 
 /// A port with what the view says about it.
-fn placed_port(layout: &NodeLayout, label: String, role: Role) -> Port {
+fn placed_port(layout: &NodeLayout, label: &str, port: &ModelPort) -> Port {
     let entries = || layout.ports.iter().filter(|entry| entry.port == label);
     Port {
-        role,
+        label: label.to_owned(),
+        role: Role::of(port),
+        protocol: given(Some(&port.protocol)),
         spot: entries().rev().find_map(|entry| {
             Some(Spot {
                 side: entry.side?,
@@ -463,7 +385,25 @@ fn placed_port(layout: &NodeLayout, label: String, role: Role) -> Port {
             })
         }),
         visible: entries().any(|entry| entry.visible),
-        label,
+    }
+}
+
+/// A delegation connects a port of a component to a port of a part inside it.
+/// Both have the same role, so the arrow follows the inner port: out of a
+/// provider, into a consumer.
+fn delegation_arrow(scope: &ViewScope<'_>, from: &ViewEnd<'_>, to: &ViewEnd<'_>) -> Arrow {
+    let (inner, outwards, inwards) = if scope.is_inside(to.component, from.component) {
+        (to, Arrow::Backward, Arrow::Forward)
+    } else if scope.is_inside(from.component, to.component) {
+        (from, Arrow::Forward, Arrow::Backward)
+    } else {
+        return Arrow::None;
+    };
+    match inner.port.and_then(raw_role).as_deref() {
+        Some("provider") => outwards,
+        Some("consumer") => inwards,
+        Some("peer") => Arrow::Both,
+        _ => Arrow::None,
     }
 }
 
@@ -481,6 +421,7 @@ mod tests {
           port "out" { role = "provider" }
           port "debug" { role = "peer" }
         }
+        protocol "i2c" { full_name = "I2C" }
         component "cache" {
           full_name = "Cache"
           port "load" { role = "consumer" }
@@ -511,7 +452,10 @@ mod tests {
         }
         component "chip" {
           full_name = "Chip"
-          port "data" { role = "provider" }
+          port "data" {
+            role     = "provider"
+            protocol = "i2c"
+          }
         }
         component "sensor" {
           full_name = "Sensor"
@@ -536,24 +480,25 @@ mod tests {
         }
     "#;
 
-    /// The scene of a view of the `board` system with this in it.
-    fn scene(content: &str) -> Scene {
-        scene_of(BOARD, content)
-    }
-
-    /// The same, for the `board` system in `model`.
-    fn scene_of(model: &str, content: &str) -> Scene {
-        let view = format!("view \"v\" {{\n system = \"board\"\n {content}\n}}");
-        let source = |filename: &str, content: &str| Source {
-            filename: filename.to_owned(),
+    fn model(content: &str) -> Model {
+        let result = compile(&[Source {
+            filename: "main.hcl".to_owned(),
             content: content.to_owned(),
-        };
-        let result = compile(&[source("main.hcl", model), source("views/v.hcl", &view)]);
-        let model = result.model.unwrap_or_else(|| {
+        }]);
+        result.model.unwrap_or_else(|| {
             let messages = result.diagnostics.into_iter().filter(Diagnostic::is_error);
             panic!("{:#?}", messages.map(|d| d.message).collect::<Vec<_>>())
-        });
-        Scene::of_view(&model, &parse_views(&view).unwrap()[0])
+        })
+    }
+
+    /// A view of the `board` system with this in it.
+    fn view_of(content: &str) -> ViewDefinition {
+        let view = format!("view \"v\" {{\n system = \"board\"\n {content}\n}}");
+        parse_views(&view).unwrap().remove(0)
+    }
+
+    fn scene(view: &str) -> Scene {
+        Scene::of_view(&model(BOARD), &view_of(view))
     }
 
     /// A placed component, with more about it if needed.
@@ -625,18 +570,13 @@ mod tests {
     #[test]
     fn a_box_comes_after_the_one_around_it() {
         let parts = [node("cpu/core", ""), node("sensor", ""), node("cpu", "")];
-        assert_eq!(
-            ids(&scene(&parts.concat())),
-            ["board/cpu", "board/sensor", "board/cpu/core"]
-        );
-    }
-
-    #[test]
-    fn a_view_shows_only_its_own_system() {
-        let elsewhere = "node \"lab/cpu\" {\n x = 0\n y = 0\n}\n";
-        let unknown = "node \"board/fan\" {\n x = 0\n y = 0\n}\n";
-        let scene = scene(&[elsewhere, unknown, &node("sensor", "")].concat());
-        assert_eq!(ids(&scene), ["board/sensor"]);
+        let scene = scene(&parts.concat());
+        assert_eq!(ids(&scene), ["board/sensor", "board/cpu", "board/cpu/core"]);
+        let [sensor, cpu, core] = &scene.nodes[..] else {
+            panic!("{scene:?}");
+        };
+        assert_eq!((cpu.parent_index, sensor.parent_index), (None, None));
+        assert_eq!(core.parent_index, Some(cpu.index));
     }
 
     #[test]
@@ -650,6 +590,7 @@ mod tests {
         let port = |label: &str, role, spot, visible| Port {
             label: label.to_owned(),
             role,
+            protocol: None,
             spot,
             visible,
         };
@@ -681,28 +622,23 @@ mod tests {
                 "sync: sensor.chip/data Forward cpu.cache/load"
             ]
         );
-        assert_eq!(scene.edges[0].id, "readings:board/sensor:board/cpu");
-        let borrowed = &scene.nodes[1].ports[..];
-        assert_eq!(borrowed.len(), 1);
-        assert_eq!(borrowed[0].label, "chip/data");
-        assert_eq!(borrowed[0].role, Role::Provider);
+        let [readings, sync] = &scene.edges[..] else {
+            panic!("{scene:?}");
+        };
+        assert_eq!(readings.id, "readings:board/sensor:board/cpu");
+        assert_eq!(sync.connection, readings.connection + 1);
         assert_eq!(
-            borrowed[0].spot.map(|spot| spot.side),
-            Some(ConnectionSide::Bottom)
-        );
-    }
-
-    #[test]
-    fn a_connection_inside_a_box_does_not_show() {
-        assert_eq!(wires(&scene(&node("cpu", ""))), [""; 0]);
-        // `cache` is not placed, so its end would be at the box around `core`.
-        let parts = [node("cpu", ""), node("cpu/core", "")];
-        assert_eq!(
-            wires(&scene(&parts.concat())),
-            [
-                "feed: cpu.bus Forward core.in",
-                "probe: core.debug Both cpu.debug"
-            ]
+            scene.nodes[1].ports,
+            [Port {
+                label: "chip/data".to_owned(),
+                role: Role::Provider,
+                protocol: Some("i2c".to_owned()),
+                spot: Some(Spot {
+                    side: ConnectionSide::Bottom,
+                    offset: 0.5,
+                }),
+                visible: false,
+            }]
         );
     }
 
@@ -737,7 +673,7 @@ mod tests {
             ("peer", "provider", Arrow::Forward),
         ] {
             let (from_port, to_port) = (port(from), port(to));
-            let model = format!(
+            let model = model(&format!(
                 r#"
                 component "from-chip" {{
                   {from_port}
@@ -760,13 +696,49 @@ mod tests {
                   }}
                 }}
                 "#
-            );
+            ));
             // Between the chips, and between boxes that stand for them.
             for [a, b] in [["a/chip", "b/chip"], ["a", "b/chip"], ["a", "b"]] {
-                let scene = scene_of(&model, &[node(a, ""), node(b, "")].concat());
+                let view = view_of(&[node(a, ""), node(b, "")].concat());
+                let scene = Scene::of_view(&model, &view);
                 let arrows: Vec<Arrow> = scene.edges.iter().map(|edge| edge.arrow).collect();
                 assert_eq!(arrows, [arrow], "{from:?} to {to:?} at {a} and {b}");
             }
+        }
+    }
+
+    #[test]
+    fn an_arrow_to_a_part_points_out_of_a_provider_and_into_a_consumer() {
+        let arrow = |role: &str, from: &str, to: &str| {
+            let model = model(&format!(
+                r#"
+                component "part" {{
+                  port "p" {{ {role} }}
+                }}
+                component "whole" {{
+                  port "p" {{ external = true }}
+                  instance "part" {{ source = "part" }}
+                  connection "inside" {{
+                    from = "{from}"
+                    to   = "{to}"
+                  }}
+                }}
+                system "board" {{
+                  instance "cpu" {{ source = "whole" }}
+                }}
+                "#
+            ));
+            let view = [node("cpu", ""), node("cpu/part", "")].concat();
+            Scene::of_view(&model, &view_of(&view)).edges[0].arrow
+        };
+        for (role, to_part, from_part) in [
+            ("role = \"provider\"", Arrow::Backward, Arrow::Forward),
+            ("role = \"consumer\"", Arrow::Forward, Arrow::Backward),
+            ("role = \"peer\"", Arrow::Both, Arrow::Both),
+            ("", Arrow::None, Arrow::None),
+        ] {
+            assert_eq!(arrow(role, "./p", "part/p"), to_part, "{role}");
+            assert_eq!(arrow(role, "part/p", "./p"), from_part, "{role}");
         }
     }
 

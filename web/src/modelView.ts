@@ -12,8 +12,6 @@
 import type { ModelJS } from "rhizome";
 import type { ConnectionRef } from "./actionLog";
 import { componentKeyAt } from "./modelKeys";
-import type { PortSpot } from "./routes/projects/[namespace]/[project]/modeling/geometry";
-import type { DiagramStaticPort } from "./routes/projects/[namespace]/[project]/modeling/types";
 import type { BorderStyle } from "./routes/projects/[namespace]/[project]/modeling/visuals";
 import {
   type ComponentColor,
@@ -69,44 +67,6 @@ export interface ComponentData {
   tags?: string[];
   leaf: boolean;
   ports: PortData[];
-}
-
-/**
- * Ports for read-only scenes, keyed by arena index: the model's port data
- * with per-view outline spots and shown-port flags (`visiblePorts`) applied.
- * Drives labels and edge anchoring in Inventory, embeds, and the
- * book example — the same placement and visibility the editor shows, minus
- * the dots (no interactivity there).
- */
-export function staticPortsByIndex(
-  model: ModelJS | undefined,
-  componentKeys: readonly string[],
-  layoutPorts: Record<string, Record<string, PortSpot>> | undefined,
-  visiblePorts?: Record<string, readonly string[]>,
-): Map<number, DiagramStaticPort[]> {
-  const out = new Map<number, DiagramStaticPort[]>();
-  if (model === undefined) return out;
-  const byKey = componentDataByKey(model);
-  componentKeys.forEach((key, index) => {
-    const data = byKey.get(key);
-    if (data === undefined || data.ports.length === 0) return;
-    const spots = layoutPorts?.[key];
-    const shown = visiblePorts?.[key] ?? [];
-    out.set(
-      index,
-      data.ports.map((port) => ({
-        label: port.label,
-        role: port.role,
-        roleRaw: port.roleRaw,
-        ...(port.protocol ? { protocol: port.protocol } : {}),
-        ...(spots?.[port.label] !== undefined
-          ? { spot: spots[port.label] }
-          : {}),
-        ...(shown.includes(port.label) ? { visible: true } : {}),
-      })),
-    );
-  });
-  return out;
 }
 
 /** A top-level reusable definition offered by "Use Existing Component". */

@@ -507,6 +507,7 @@ mod tests {
         Node {
             id: label.to_owned(),
             index,
+            parent_index: None,
             label: label.to_owned(),
             frame: Frame {
                 x,
@@ -578,6 +579,7 @@ mod tests {
         let port = |label: &str, role| Port {
             label: label.to_owned(),
             role,
+            protocol: None,
             spot: None,
             visible: true,
         };
@@ -590,6 +592,7 @@ mod tests {
             nodes: vec![a, b],
             edges: vec![Edge {
                 id: "readings".to_owned(),
+                connection: 0,
                 label: "readings".to_owned(),
                 from: 0,
                 to: 1,

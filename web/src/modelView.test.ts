@@ -14,7 +14,6 @@ import {
   protocolUsageCount,
   realizationCandidates,
   realizationChain,
-  staticPortsByIndex,
 } from "./modelView";
 import { compile_system } from "./rhizome_wasm_wrapper";
 import type { Source } from "./vfs/compile";
@@ -729,80 +728,6 @@ describe("protocolMessages", () => {
     const model = modelOf([{ filename: "main.hcl", content: FRAMED }]);
     expect(protocolMessages(model, "nope")).toEqual([]);
     expect(protocolMessages(undefined, "frame")).toEqual([]);
-  });
-});
-
-describe("staticPortsByIndex", () => {
-  const HCL = `component "fc" {
-  leaf = true
-  port "in" {
-    protocol = "spi"
-    role     = "consumer"
-  }
-  port "out" {
-    protocol = "spi"
-    role     = "provider"
-  }
-}
-system "demo" {
-  instance "fc" {
-    source = "fc"
-  }
-}
-`;
-
-  it("is empty for an undefined model", () => {
-    expect(staticPortsByIndex(undefined, ["demo/fc"], undefined).size).toBe(0);
-  });
-
-  it("marks ports the view shows as visible", () => {
-    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
-    const keys = model?.component_keys() ?? [];
-    const index = keys.indexOf("demo/fc");
-    const byIndex = staticPortsByIndex(model, keys, undefined, {
-      "demo/fc": ["in"],
-    });
-    expect(byIndex.get(index)).toEqual([
-      {
-        label: "in",
-        role: "consumer",
-        roleRaw: "consumer",
-        protocol: "spi",
-        visible: true,
-      },
-      { label: "out", role: "provider", roleRaw: "provider", protocol: "spi" },
-    ]);
-  });
-
-  it("projects model ports keyed by arena index, spots applied", () => {
-    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
-    const keys = model?.component_keys() ?? [];
-    const index = keys.indexOf("demo/fc");
-    expect(index).toBeGreaterThanOrEqual(0);
-    const byIndex = staticPortsByIndex(model, keys, {
-      "demo/fc": { out: { side: "top", offset: 0.25 } },
-    });
-    expect(byIndex.get(index)).toEqual([
-      { label: "in", role: "consumer", roleRaw: "consumer", protocol: "spi" },
-      {
-        label: "out",
-        role: "provider",
-        roleRaw: "provider",
-        protocol: "spi",
-        spot: { side: "top", offset: 0.25 },
-      },
-    ]);
-  });
-
-  it("omits components without ports", () => {
-    const model = modelOf([{ filename: "main.hcl", content: HCL }]);
-    const keys = model?.component_keys() ?? [];
-    const byIndex = staticPortsByIndex(model, keys, undefined);
-    // The definition "fc" carries the ports; instances share them by key.
-    expect(byIndex.size).toBeGreaterThan(0);
-    for (const ports of byIndex.values()) {
-      expect(ports.length).toBeGreaterThan(0);
-    }
   });
 });
 

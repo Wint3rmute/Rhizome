@@ -67,7 +67,7 @@ function droneFlow() {
 
 describe("Flow playback", () => {
   it("addresses connections by owner path and label", () => {
-    const refs = flowModelOf(model).connections.map((c) => c.address);
+    const refs = flowModelOf(model).addresses;
     expect(refs).toContain("mission/drone-control");
     expect(refs).toContain("quadcopter/drone/flight-controller/spi-imu");
   });

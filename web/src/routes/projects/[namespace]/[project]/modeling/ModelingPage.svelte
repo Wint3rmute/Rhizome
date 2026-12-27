@@ -116,6 +116,7 @@
     emptyDiagramLayout,
     layoutFromSelection,
     layoutToHcl,
+    layoutToView,
     readDiagramLayoutFile,
     relabelView,
     type StoredBox,
@@ -138,7 +139,11 @@
     applyModelMutation,
     checkModelMutation,
   } from "../../../../../history/applyMutation";
-  import { removed_flow_targets } from "../../../../../rhizome_wasm_wrapper";
+  import {
+    removed_flow_targets,
+    view_connections,
+    view_scene,
+  } from "../../../../../rhizome_wasm_wrapper";
   import type { ModelMutationOp } from "../../../../../history/applyMutation";
   import {
     fileTransaction,
@@ -158,7 +163,6 @@
     clampWithin,
     computeLcaScope,
     computePortPositions,
-    computeRenderOrder,
     computeResizedBox,
     depthOf,
     findConnectTarget,
@@ -194,20 +198,8 @@
   import { cinematicCoverRect, type CinematicOptions } from "./cinematic";
   import { createCinematicOptions } from "./cinematicOptions.svelte";
   import { fitCamera, sceneBounds } from "./blend";
-  import {
-    buildEditorScene,
-    type EditorSceneEdgeInput,
-    portsUsedByEdges,
-  } from "./scene";
-  import { findViewConnection } from "./connectionVisibility";
-  import {
-    connectionArrow,
-    isProjectionDrawn,
-    normalizeEndpointRef,
-    projectedPortDots,
-    resolveConnectionProjections,
-    sidebarProjectionRows,
-  } from "./connectionProjection";
+  import { buildEditorScene, portsUsedByEdges } from "./scene";
+  import { connectionRows, findViewConnection } from "./connectionVisibility";
   import { createDiagramTransition } from "./transition.svelte";
   import {
     type BorderStyle,
@@ -683,12 +675,6 @@
     return n;
   });
 
-  // Whether a connection name is hidden in this view (per-view setting,
-  // keyed by name so all copies of one declaration hide together).
-  function isConnectionHidden(label: string): boolean {
-    return savedConnections[label]?.hidden === true;
-  }
-
   // Whether a component belongs to this view's system. With no system bound
   // (`-1`, legacy/unlinked views) everything counts as in-system.
   function isInViewSystem(index: number): boolean {
@@ -696,32 +682,32 @@
     return systemComponentIndices.has(index);
   }
 
-  // Shared projection context for the sidebar rows and the canvas edges
-  // below, so the two cannot disagree: visibility, hierarchy, and per-view
-  // hidden state flow through the 0005.0 resolver.
-  let projectionContext = $derived.by(() => ({
-    placed: checkedIndices,
-    inSystem: isInViewSystem,
-    parentOf: (index: number) => components[index]?.parent_component_index,
-    labelOf: (index: number) => components[index]?.label ?? `#${String(index)}`,
-    isHidden: isConnectionHidden,
-  }));
+  /** The open view, as the page has it now. */
+  let openLayout = $derived<DiagramLayout>({
+    system: effectiveSystem,
+    checked,
+    connections: savedConnections,
+    ports: portPositions,
+    visiblePorts,
+    annotations,
+    // Carried, not owned: read back from the file this view was loaded from.
+    fullName: carriedMeta.fullName,
+    tags: carriedMeta.tags,
+    filter: carriedMeta.filter,
+  });
+
+  let openView = $derived(layoutToView(openLayout));
+
+  /** What the open view shows: its boxes in paint order, the connections
+   * between them, and its notes. */
+  let viewScene = $derived(view_scene(model, openView));
 
   // Connections sidebar: every in-system connection is listed (placed or
   // not), grouped by name. A name is checked when drawn on the canvas and
   // badged `Projected` when it resolves through visible ancestors instead of
   // directly placed endpoints. Hidden connections stay listed but unchecked.
-  // Normalized like the canvas edges below so wasm snake_case getters
-  // (`from_port`, `is_delegation`) survive and both agree on delegation.
-  let systemConnections = $derived.by(() =>
-    sidebarProjectionRows(
-      connections.map((conn) =>
-        normalizeEndpointRef(
-          conn as unknown as Parameters<typeof normalizeEndpointRef>[0],
-        ),
-      ),
-      projectionContext,
-    ),
+  let systemConnections = $derived(
+    connectionRows(view_connections(model, openView)),
   );
 
   // The connections on the canvas, for the inspector's "Show on canvas".
@@ -1153,18 +1139,7 @@
 
   // The open view as the file holds it: detached from the reactive state.
   function currentLayout(): DiagramLayout {
-    return {
-      system: effectiveSystem,
-      checked: $state.snapshot(checked),
-      connections: $state.snapshot(savedConnections),
-      ports: $state.snapshot(portPositions),
-      visiblePorts: $state.snapshot(visiblePorts),
-      annotations: $state.snapshot(annotations),
-      // Carried, not owned: read back from the file this view was loaded from.
-      fullName: carriedMeta.fullName,
-      tags: carriedMeta.tags,
-      filter: carriedMeta.filter,
-    };
+    return $state.snapshot(openLayout);
   }
 
   // Shows `layout`, read from the open view's file, on the canvas.
@@ -4443,21 +4418,8 @@
   }
 
   // Indices of currently-placed nodes, ordered shallowest-first so parents
-  // are always painted before their children — otherwise a child could end
-  // up visually hidden behind its parent's fill, depending on arbitrary
-  // arena order.
-  let renderOrder = $derived(
-    computeRenderOrder(
-      Object.keys(checked)
-        .map((key) => keyToIndex.get(key))
-        .filter((index): index is number => index !== undefined)
-        .filter(
-          (index) =>
-            selectedSystemIndex === -1 || systemComponentIndices.has(index),
-        ),
-      parentOf,
-    ),
-  );
+  // are always painted before their children.
+  let renderOrder = $derived(viewScene.nodes.map((node) => node.index));
 
   // Nodes that would be selected if the marquee were released right now —
   // i.e. nodes whose full bounding box is enclosed by the marquee rectangle.
@@ -4510,128 +4472,7 @@
   // recomputes them from these boxes.
   let editorScene = $derived.by(() => {
     const current = interaction;
-    // Normalized once for dots and edges below: wasm exposes port getters as
-    // `from_port`/`to_port`, and the spread inside the resolver would drop
-    // them — normalize first so anchoring never loses a named port.
-    const endpointRefs = connections.map((conn) =>
-      normalizeEndpointRef(
-        conn as unknown as Parameters<typeof normalizeEndpointRef>[0],
-      ),
-    );
-    // Draggable dots for projected endpoints (§6.5), grouped by the visible
-    // ancestor that renders them. Roles/protocols inherit from the original
-    // descendant ports; unresolvable ones fall back to peer/untyped.
-    // Plain, non-reactive local (consumed synchronously below, never
-    // rendered/read outside this derived), so it doesn't need SvelteMap's
-    // reactivity.
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const projectedDotsByAncestor = new Map<
-      number,
-      {
-        label: string;
-        role: "provider" | "consumer" | "peer";
-        roleRaw: string | undefined;
-        protocol?: string | undefined;
-      }[]
-    >();
-    for (const dot of projectedPortDots(
-      endpointRefs,
-      projectionContext,
-      getComponentKey,
-      (key) => componentData.get(key)?.ports,
-    )) {
-      const list = projectedDotsByAncestor.get(dot.ancestor) ?? [];
-      list.push(dot);
-      projectedDotsByAncestor.set(dot.ancestor, list);
-    }
-    const nodes = renderOrder.flatMap((index) => {
-      const box = nodeBox(index);
-      const component = components[index];
-      if (!box || !component) return [];
-      const compKey = getComponentKey(index);
-      const compData = componentData.get(compKey);
-      const spots = portPositions[compKey];
-      const shown = visiblePorts[compKey] ?? [];
-      const withSpot = <T extends { label: string }>(port: T) => ({
-        ...port,
-        ...(spots?.[port.label] !== undefined
-          ? { spot: spots[port.label] }
-          : {}),
-        ...(shown.includes(port.label) ? { visible: true } : {}),
-      });
-      return [
-        {
-          id: compKey,
-          index,
-          label: component.label,
-          box,
-          parentIndex: component.parent_component_index,
-          icon: compData?.icon ?? component.icon,
-          color: compData?.color || component.color,
-          border: compData?.border ?? component.border,
-          font: compData?.font ?? component.font,
-          ports: [
-            ...(compData && compData.ports.length > 0
-              ? compData.ports.map(withSpot)
-              : []),
-            ...(projectedDotsByAncestor.get(index) ?? []).map((d) => ({
-              label: d.label,
-              role: d.role,
-              ...(d.protocol !== undefined ? { protocol: d.protocol } : {}),
-              ...(spots?.[d.label] !== undefined
-                ? { spot: spots[d.label] }
-                : {}),
-            })),
-          ],
-        },
-      ];
-    });
-    // Canvas edges share the projection resolver with the sidebar above:
-    // every resolved (non-omitted), non-hidden copy draws between its visible
-    // ancestors — directly placed or projected — under the original connection
-    // name. Hidden applies by name, so all copies of a hidden connection are
-    // skipped together; projected self-edges resolve to omitted and never draw.
-    const edges: EditorSceneEdgeInput[] = resolveConnectionProjections(
-      endpointRefs,
-      projectionContext,
-    )
-      .filter(isProjectionDrawn)
-      .map((conn) => {
-        const edge: EditorSceneEdgeInput = {
-          from: conn.from,
-          to: conn.to,
-          label: conn.label,
-          fromKey: getComponentKey(conn.from),
-          toKey: getComponentKey(conn.to),
-        };
-        // Follow-the-dot: anchor to the port dots when the model names ports
-        // (original or projected `<rel-path>/<port>` dots from above).
-        if (conn.fromPort !== undefined) edge.fromPort = conn.fromPort;
-        if (conn.toPort !== undefined) edge.toPort = conn.toPort;
-        const arrow = connectionArrow({
-          from: conn.from,
-          to: conn.to,
-          fromPort: conn.fromPort,
-          toPort: conn.toPort,
-          isDelegation: conn.isDelegation === true,
-          parentOf,
-          // The raw role: an omitted one gives no direction, while an explicit
-          // `peer` draws both heads.
-          roleOf: (index: number, label: string | undefined) =>
-            [
-              ...(componentData.get(getComponentKey(index))?.ports ?? []),
-              ...(projectedDotsByAncestor.get(index) ?? []),
-            ].find((port) => port.label === label)?.roleRaw,
-        });
-        if (arrow === "none") edge.noArrow = true;
-        else if (arrow === "backward") edge.reverseArrow = true;
-        else if (arrow === "both") edge.doubleArrow = true;
-        return edge;
-      });
-    return buildEditorScene({
-      nodes,
-      edges,
-      notes: annotations,
+    return buildEditorScene(viewScene, {
       selectedNodeIndexes:
         current.type === "marquee" ? marqueeCandidates : selected,
       connectHandles: current.type === "connecting" ? "all" : selected,
@@ -4645,11 +4486,7 @@
       marquee: marqueeBox,
       rubberBand:
         current.type === "connecting"
-          ? {
-              from: current.sourcePoint,
-              to: current.currentPoint,
-              orientation: "horizontal",
-            }
+          ? { from: current.sourcePoint, to: current.currentPoint }
           : null,
     });
   });

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor } from "storybook/test";
+import { sceneOf } from "../../../../../testing/sceneOf";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
 import {
   computeDirectionalHandles,
@@ -36,7 +37,7 @@ const editorScene: DiagramScene = {
       selected: false,
       dimmed: false,
       reparentTarget: false,
-      ports: [{ label: "out", role: "provider" }],
+      ports: [{ label: "out", role: "provider", visible: false }],
       handles: "both",
     },
     {
@@ -58,6 +59,7 @@ const editorScene: DiagramScene = {
       from: 0,
       to: 1,
       fromPort: "out",
+      arrow: "forward",
       selected: true,
     },
   ],
@@ -187,6 +189,7 @@ const kneeScene = (toSpot: {
         {
           label: "out",
           role: "provider",
+          visible: false,
           spot: { side: "right", offset: 0.5 },
         },
       ],
@@ -200,7 +203,7 @@ const kneeScene = (toSpot: {
       selected: false,
       dimmed: false,
       reparentTarget: false,
-      ports: [{ label: "in", role: "consumer", spot: toSpot }],
+      ports: [{ label: "in", role: "consumer", visible: false, spot: toSpot }],
       handles: "none",
     },
   ],
@@ -212,6 +215,7 @@ const kneeScene = (toSpot: {
       to: 1,
       fromPort: "out",
       toPort: "in",
+      arrow: "forward",
       selected: false,
     },
   ],
@@ -252,21 +256,19 @@ export const DoubleKnee: Story = {
   },
 };
 
-const readOnlyScene = buildReadOnlyScene({
-  components: [
-    { label: "goggles" },
-    { label: "radio", parent_component_index: 0 },
-    { label: "unplaced" },
-  ],
-  connections: [],
-  boxes: {
-    0: { x: 0, y: 0, width: 80, height: 40 },
-    1: { x: 120, y: 10, width: 80, height: 40 },
-  },
-  portsByIndex: {},
-  linked: new Set([1]),
-  dimUnlinked: true,
-});
+const readOnlyScene = buildReadOnlyScene(
+  sceneOf({
+    nodes: [
+      { label: "goggles", box: { x: 0, y: 0, width: 80, height: 40 } },
+      {
+        label: "radio",
+        parentIndex: 0,
+        box: { x: 120, y: 10, width: 80, height: 40 },
+      },
+    ],
+  }),
+  (node) => node.label !== "radio",
+);
 
 export const ReadOnlyLinks: Story = {
   args: {
@@ -308,7 +310,7 @@ const dotScene = (opts: {
       selected: opts.selectNode,
       dimmed: false,
       reparentTarget: false,
-      ports: [{ label: "out", role: "provider" }],
+      ports: [{ label: "out", role: "provider", visible: false }],
       handles: "none",
     },
     {
@@ -319,7 +321,7 @@ const dotScene = (opts: {
       selected: false,
       dimmed: false,
       reparentTarget: false,
-      ports: [{ label: "in", role: "consumer" }],
+      ports: [{ label: "in", role: "consumer", visible: false }],
       handles: "none",
     },
   ],
@@ -331,6 +333,7 @@ const dotScene = (opts: {
       to: 1,
       fromPort: "out",
       toPort: "in",
+      arrow: "forward",
       selected: opts.selectEdge,
     },
   ],
@@ -424,8 +427,8 @@ const portFadeScene: DiagramScene = {
       dimmed: false,
       reparentTarget: false,
       ports: [
-        { label: "leaving", role: "provider" },
-        { label: "staying", role: "provider" },
+        { label: "leaving", role: "provider", visible: false },
+        { label: "staying", role: "provider", visible: false },
       ],
       handles: "none",
     },
@@ -437,7 +440,7 @@ const portFadeScene: DiagramScene = {
       selected: false,
       dimmed: false,
       reparentTarget: false,
-      ports: [{ label: "arriving", role: "consumer" }],
+      ports: [{ label: "arriving", role: "consumer", visible: false }],
       handles: "none",
     },
   ],
@@ -448,6 +451,7 @@ const portFadeScene: DiagramScene = {
       from: 0,
       to: 1,
       fromPort: "leaving",
+      arrow: "forward",
       selected: false,
       opacity: 0.25,
     },
@@ -457,6 +461,7 @@ const portFadeScene: DiagramScene = {
       from: 0,
       to: 1,
       fromPort: "staying",
+      arrow: "forward",
       selected: false,
     },
     {
@@ -465,6 +470,7 @@ const portFadeScene: DiagramScene = {
       from: 0,
       to: 1,
       toPort: "arriving",
+      arrow: "forward",
       selected: false,
       opacity: 0.75,
     },

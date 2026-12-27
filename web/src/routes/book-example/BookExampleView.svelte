@@ -1,8 +1,6 @@
 <script lang="ts">
   import Icon from "../../components/Icon.svelte";
   import { resolveIcon } from "../../iconHelper";
-  import { componentKeyIndex } from "../../modelKeys";
-  import { staticPortsByIndex } from "../../modelView";
   import { getTheme, cycleTheme } from "../../ThemeState.svelte";
   import { isDarkTheme } from "../../theme";
   import { getWarningLevel } from "../../WarningLevelState.svelte";
@@ -10,19 +8,16 @@
     compile_system,
     parse_views,
     type ViewDefinition,
+    view_scene,
     type WarningLevel,
   } from "../../rhizome_wasm_wrapper";
   import { isProjectSource } from "../../vfs/compile";
   import {
-    mapLayoutToBoxes,
+    layoutToView,
     viewsToLayout,
   } from "../projects/[namespace]/[project]/modeling/persistence";
   import { buildReadOnlyScene } from "../projects/[namespace]/[project]/modeling/scene";
   import DiagramSceneView from "../projects/[namespace]/[project]/modeling/DiagramSceneView.svelte";
-  import type {
-    DiagramStaticAnnotation,
-    DiagramStaticPort,
-  } from "../projects/[namespace]/[project]/modeling/types";
   import { postExampleHeight } from "./autosize";
   import { copyToClipboard } from "../../clipboard";
   import { highlightHcl } from "./hclHighlight";
@@ -90,8 +85,6 @@
   let compileCrashed = $derived(sources.length > 0 && output === null);
 
   let model = $derived(output?.model());
-  let components = $derived(model?.components() ?? []);
-  let allConnections = $derived(model?.connections() ?? []);
   let diagnostics = $derived.by(() => output?.diagnostics() ?? []);
   let score = $derived(model?.score());
   let errorDiags = $derived(diagnostics.filter((d) => d.level === "Error"));
@@ -221,70 +214,13 @@
     !singleFile && diagramView && isDiagram(selectedFile),
   );
 
-  // Connections hidden in the selected view are not drawn. Hiding is keyed
-  // by name, so all copies of one declaration are skipped together.
-  let connections = $derived.by(() => {
-    const hidden = new Set(
-      selectedViews.flatMap((view) =>
-        (view.connections ?? [])
-          .filter((conn) => conn.hidden === true)
-          .map((conn) => conn.connection),
-      ),
-    );
-    if (hidden.size === 0) return allConnections;
-    return allConnections.filter((conn) => !hidden.has(conn.label));
-  });
-
-  let keyToIndex = $derived(componentKeyIndex(model));
-  // Stable keys, index-aligned with `components` — view transitions match on
-  // these rather than arena indexes, so nodes keep their identity across a
-  // tween even if the compile renumbers them.
-  let componentKeys = $derived(model?.component_keys() ?? []);
-  let boxes = $derived(
-    mapLayoutToBoxes(viewsToLayout(selectedViews).checked, keyToIndex),
-  );
-  // Same ports (labels, placement, edge anchoring — no dots) as the editor:
-  // model port data with this view's outline spots applied.
-  let portsByIndex = $derived.by(() => {
-    const out: Record<number, DiagramStaticPort[]> = {};
-    for (const [index, ports] of staticPortsByIndex(
-      model,
-      componentKeys,
-      viewsToLayout(selectedViews).ports,
-      viewsToLayout(selectedViews).visiblePorts,
-    )) {
-      out[index] = ports;
-    }
-    return out;
-  });
-  let annotations = $derived.by((): DiagramStaticAnnotation[] => {
-    const out: DiagramStaticAnnotation[] = [];
-    for (const view of selectedViews) {
-      for (const annotation of view.annotations ?? []) {
-        const entry: DiagramStaticAnnotation = {
-          text: annotation.text,
-          x: annotation.x,
-          y: annotation.y,
-        };
-        if (annotation.scale !== undefined) entry.scale = annotation.scale;
-        out.push(entry);
-      }
-    }
-    return out;
-  });
-
   // The scene the current view asks for. The transition stage tweens from
   // whatever scene is currently on screen to this one when the file/views
   // change (see the `show` effect below).
   let desiredScene = $derived(
-    buildReadOnlyScene({
-      components,
-      connections,
-      boxes,
-      annotations,
-      ids: componentKeys,
-      portsByIndex,
-    }),
+    buildReadOnlyScene(
+      view_scene(model, layoutToView(viewsToLayout(selectedViews))),
+    ),
   );
 
   // The present loop (stage, viewport, tween) lives in the shared
@@ -407,7 +343,7 @@
         <div role="alert" class="alert alert-error">
           The project failed to compile in the browser — details below.
         </div>
-      {:else if Object.keys(boxes).length === 0}
+      {:else if desiredScene.nodes.length === 0}
         <div class="py-6 text-center text-sm text-muted">
           No placed components in this diagram.
         </div>

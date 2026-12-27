@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor } from "storybook/test";
 import { blendScenes } from "./blend";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
+import { type NodeDraft, sceneOf } from "../../../../../testing/sceneOf";
 import { buildReadOnlyScene } from "./scene";
-import type { DiagramStaticBox, DiagramStaticComponent } from "./types";
 
 // Screenshots of diagram transitions frozen mid-tween. The frame is produced
 // by the real blend engine (blendScenes) from two resting scenes, so the
@@ -21,40 +21,41 @@ type Story = StoryObj<typeof meta>;
 // Modelled on the drone example: the flight controller is a small centered
 // block in one view and an open container with a top-center title in the
 // other, and the GPS label moves from the middle to the top-left corner.
-const components: DiagramStaticComponent[] = [
-  { label: "flight-controller", icon: "microchip" },
-  { label: "mcu", parent_component_index: 0 },
-  { label: "imu", parent_component_index: 0 },
-  { label: "gps" },
+const fc = { id: "drone/fc", label: "flight-controller", icon: "microchip" };
+const gps = { id: "drone/gps", label: "gps" };
+
+const overview: NodeDraft[] = [
+  { ...fc, box: { x: 40, y: 120, width: 200, height: 100 } },
+  { ...gps, box: { x: 320, y: 120, width: 120, height: 80 } },
 ];
-const ids = ["drone/fc", "drone/fc/mcu", "drone/fc/imu", "drone/gps"];
-
-const overviewBoxes: Record<number, DiagramStaticBox> = {
-  0: { x: 40, y: 120, width: 200, height: 100, textAlign: "center" },
-  3: { x: 320, y: 120, width: 120, height: 80, textAlign: "center" },
-};
-const mainBoxes: Record<number, DiagramStaticBox> = {
-  0: { x: 0, y: 0, width: 500, height: 360, textAlign: "top-center" },
-  1: { x: 60, y: 180, width: 130, height: 90, textAlign: "center" },
-  2: { x: 220, y: 180, width: 130, height: 90, textAlign: "center" },
-  3: { x: 560, y: 0, width: 120, height: 80, textAlign: "top-left" },
-};
-
-function viewScene(boxes: Record<number, DiagramStaticBox>) {
-  return buildReadOnlyScene({
-    components,
-    connections: [],
-    boxes,
-    ids,
-    portsByIndex: {},
-  });
-}
+const main: NodeDraft[] = [
+  {
+    ...fc,
+    box: { x: 0, y: 0, width: 500, height: 360, textAlign: "top-center" },
+  },
+  {
+    ...gps,
+    box: { x: 560, y: 0, width: 120, height: 80, textAlign: "top-left" },
+  },
+  {
+    id: "drone/fc/mcu",
+    label: "mcu",
+    parentIndex: 0,
+    box: { x: 60, y: 180, width: 130, height: 90 },
+  },
+  {
+    id: "drone/fc/imu",
+    label: "imu",
+    parentIndex: 0,
+    box: { x: 220, y: 180, width: 130, height: 90 },
+  },
+];
 
 export const LabelsHalfwayThroughViewSwitch: Story = {
   args: {
     scene: blendScenes(
-      viewScene(overviewBoxes),
-      viewScene(mainBoxes),
+      buildReadOnlyScene(sceneOf({ nodes: overview })),
+      buildReadOnlyScene(sceneOf({ nodes: main })),
       0.5,
       // Linear time 80%: the arriving children are half faded in.
       0.8,

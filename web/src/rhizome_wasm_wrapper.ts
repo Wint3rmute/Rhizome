@@ -6,7 +6,7 @@ import {
   CompileResultJS,
   get_empty_project as wasm_get_empty_project,
   get_example_projects as wasm_get_example_projects,
-  type ModelJS,
+  ModelJS,
   parse_flow as wasm_parse_flow,
   parse_views as wasm_parse_views,
   removed_flow_targets as wasm_removed_flow_targets,
@@ -14,7 +14,7 @@ import {
   serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
-import type { FlowDefinition } from "rhizome";
+import type { FlowDefinition, Scene, ViewConnection } from "rhizome";
 export type { FlowDefinition, FlowHighlight, FlowStep } from "rhizome";
 import type { Source } from "./vfs/compile";
 import type { ModelAction } from "./actionLog";
@@ -165,6 +165,23 @@ export function serialize_views(views: ViewDefinition[]): string {
 
 export function parse_views(hcl: string): ViewDefinition[] {
   return wasm_parse_views(hcl) as ViewDefinition[];
+}
+
+/** What `view` shows of `model`: its boxes in the order to draw them, the
+ * connections between them, and its notes. Without a model, only the notes. */
+export function view_scene(
+  model: ModelJS | undefined,
+  view: ViewDefinition,
+): Scene {
+  return (model ?? ModelJS.empty()).view_scene(view);
+}
+
+/** Every connection in the system of `view`, with how the view shows it. */
+export function view_connections(
+  model: ModelJS | undefined,
+  view: ViewDefinition,
+): ViewConnection[] {
+  return model?.view_connections(view) ?? [];
 }
 
 /** Canonical text of one Flow file (`flows/<id>.hcl`): one unlabeled `flow`

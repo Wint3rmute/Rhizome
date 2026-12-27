@@ -2,6 +2,8 @@
 
 #![deny(clippy::all)]
 
+use rhizome_core::{ViewDefinition, ViewScope};
+use rhizome_render::{Drawing, Scene};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -904,6 +906,15 @@ pub struct ModelJS {
 
 #[wasm_bindgen]
 impl ModelJS {
+    /// A model with nothing in it, to draw the notes of a view when the
+    /// project does not compile.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            inner: rhizome_core::Model::default(),
+        }
+    }
+
     /// Returns the project metadata.
     #[must_use]
     pub fn project(&self) -> ProjectJS {
@@ -984,22 +995,32 @@ impl ModelJS {
         serde_wasm_bindgen::to_value(&route).map_err(|e| JsError::new(&e.to_string()))
     }
 
-    /// What `view`, one of those from [`parse_views`], shows of the model and
-    /// where everything goes on the canvas: `{ scene, drawing }`.
+    /// What `view`, one of those from [`parse_views`], shows of the model.
     ///
     /// # Errors
     /// Returns an error if `view` is not a view definition.
-    pub fn draw_view(&self, view: JsValue) -> Result<JsValue, JsError> {
-        let view: rhizome_core::ViewDefinition =
-            serde_wasm_bindgen::from_value(view).map_err(|e| JsError::new(&e.to_string()))?;
-        let scene = rhizome_render::Scene::of_view(&self.inner, &view);
-        let drawing = rhizome_render::Drawing::of(&scene);
-        DrawnViewJS {
-            scene: &scene,
-            drawing,
-        }
-        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|e| JsError::new(&e.to_string()))
+    #[wasm_bindgen(unchecked_return_type = "Scene")]
+    pub fn view_scene(&self, view: JsValue) -> Result<JsValue, JsError> {
+        to_js(&Scene::of_view(&self.inner, &view_from(view)?))
+    }
+
+    /// Every connection in the system of `view`, with how the view shows it.
+    ///
+    /// # Errors
+    /// Returns an error if `view` is not a view definition.
+    #[wasm_bindgen(unchecked_return_type = "ViewConnection[]")]
+    pub fn view_connections(&self, view: JsValue) -> Result<JsValue, JsError> {
+        to_js(&ViewScope::new(&self.inner, &view_from(view)?).connections())
+    }
+
+    /// Where everything that `view` shows goes on the canvas. The web app
+    /// still works this out by itself; its tests compare the two.
+    ///
+    /// # Errors
+    /// Returns an error if `view` is not a view definition.
+    pub fn view_drawing(&self, view: JsValue) -> Result<JsValue, JsError> {
+        let scene = Scene::of_view(&self.inner, &view_from(view)?);
+        to_js(&Drawing::of(&scene))
     }
 
     /// Returns all top-level protocols as typed wrappers.
@@ -1084,11 +1105,15 @@ impl ModelJS {
     }
 }
 
-/// Result of [`ModelJS::draw_view`].
-#[derive(Serialize)]
-struct DrawnViewJS<'a> {
-    scene: &'a rhizome_render::Scene,
-    drawing: rhizome_render::Drawing<'a>,
+fn view_from(view: JsValue) -> Result<ViewDefinition, JsError> {
+    serde_wasm_bindgen::from_value(view).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// `value` for JavaScript, by way of JSON: for lists of many small objects that
+/// is faster than setting every field from here.
+fn to_js(value: &impl Serialize) -> Result<JsValue, JsError> {
+    js_sys::JSON::parse(&serde_json::to_string(value)?)
+        .map_err(|_| JsError::new("a value has no JSON"))
 }
 
 // ── Serialization functions ───────────────────────────────────────────────────

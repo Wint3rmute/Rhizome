@@ -8,7 +8,7 @@ import {
   emptyDiagramLayout,
   layoutFromSelection,
   layoutToHcl,
-  mapLayoutToBoxes,
+  layoutToView,
   parse_views,
   readDiagramLayoutFile,
   relabelView,
@@ -59,6 +59,51 @@ describe("HCL View conversion and persistence", () => {
     expect(hcl).toContain('node "home/sensor"');
     expect(hcl).toContain("x          = 40");
     expect(hcl).toContain('text_align = "top-left"');
+  });
+
+  it("lists boxes in the order they were placed, so the last one is on top", () => {
+    const placed = ["home/sensor", "home/controller", "home/battery"];
+    const checked = Object.fromEntries(
+      placed.map((key) => [key, { x: 0, y: 0 }]),
+    );
+    const { nodes } = layoutToView({ checked });
+    expect(nodes?.map(({ component }) => component)).toEqual(placed);
+  });
+
+  it("replaces a repeated node with the last one, ports and order included", () => {
+    const layout = viewsToLayout(
+      parse_views(`view "overview" {
+  system = "home"
+
+  node "home/sensor" {
+    x         = 1
+    y         = 1
+    font_size = "large"
+
+    port "data" {
+      side    = "top"
+      visible = true
+    }
+  }
+
+  node "home/cpu" {
+    x = 2
+    y = 2
+  }
+
+  node "home/sensor" {
+    x = 3
+    y = 3
+  }
+}
+`),
+    );
+    expect(Object.entries(layout.checked)).toEqual([
+      ["home/cpu", { x: 2, y: 2 }],
+      ["home/sensor", { x: 3, y: 3 }],
+    ]);
+    expect(layout.ports).toEqual({});
+    expect(layout.visiblePorts).toEqual({});
   });
 
   it("round-trips the view system through layoutToHcl and viewsToLayout", () => {
@@ -155,21 +200,6 @@ describe("HCL View conversion and persistence", () => {
       "home",
     );
     expect(hcl).not.toContain("font_size");
-  });
-
-  it("carries the font size into the rendered boxes", () => {
-    const boxes = mapLayoutToBoxes(
-      {
-        "home/sensor": { x: 0, y: 0, fontSize: "large" },
-        "home/controller": { x: 0, y: 0 },
-      },
-      new Map([
-        ["home/sensor", 0],
-        ["home/controller", 1],
-      ]),
-    );
-    expect(boxes[0]?.fontSize).toBe("large");
-    expect(boxes[1]?.fontSize).toBeUndefined();
   });
 
   it("round-trips annotations through layoutToHcl and viewsToLayout", () => {
@@ -558,44 +588,6 @@ describe("view-level attributes survive a Modeling round trip", () => {
     expect(reread.filter?.max_level).toBe(3);
     expect(reread.filter?.components).toEqual(["engineering"]);
     expect(Object.keys(reread.checked)).toEqual(["acme-software/engineering"]);
-  });
-});
-
-describe("mapLayoutToBoxes", () => {
-  const keyToIndex = new Map<string, number>([
-    ["drone/fc", 0],
-    ["drone/fc/mcu", 1],
-  ]);
-
-  it("maps layout checked records to placed node boxes", () => {
-    const checked = {
-      "drone/fc": {
-        x: 50,
-        y: 60,
-        width: 200,
-        height: 150,
-        textAlign: "top-left" as const,
-      },
-      "drone/fc/mcu": { x: 80, y: 100 },
-      "drone/unknown": { x: 10, y: 10 },
-    };
-
-    const boxes = mapLayoutToBoxes(checked, keyToIndex);
-    expect(boxes[0]).toEqual({
-      x: 50,
-      y: 60,
-      width: 200,
-      height: 150,
-      textAlign: "top-left",
-    });
-    expect(boxes[1]).toEqual({
-      x: 80,
-      y: 100,
-      width: 100,
-      height: 100,
-      textAlign: "center",
-    });
-    expect(boxes[2]).toBeUndefined();
   });
 });
 

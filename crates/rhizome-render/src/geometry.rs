@@ -66,6 +66,7 @@ pub struct Rect {
 
 /// How a component's label is placed in its box.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "kebab-case")]
 pub enum TextAlign {
     /// In the middle of the box.

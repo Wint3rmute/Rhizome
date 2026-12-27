@@ -4,6 +4,16 @@ Completed tasks are listed here, most recent first.
 
 ---
 
+## Task — Draw projected connections in embeds and previews
+
+When a component isn't placed in a view, the editor draws its connections to the closest box around it. Embeds, the Overview gallery, Inventory's preview and the book's examples left them out.
+
+- **One answer:** Rust now says what a view shows (`ViewScope` in `rhizome-core`, `Scene::of_view` in `rhizome-render`). The editor, all of these, the Flow player, the compiler's check of Flow highlights and `rhizome render` use it, and the TypeScript that did the same is gone.
+- **Also like the editor now:** embeds and previews show the connections between a component and its parts even when the view hides one of that name, and no components of other systems.
+- **Tests:** the rules in Rust; an e2e test that opens the drone's `mission-projected` view in the editor, in its embed and in the gallery.
+
+---
+
 ## Task — Lift the Svelte pin once the tour teardown overflow is fixed upstream
 
 `svelte` was pinned to exactly `5.58.0`, because from 5.58.1 on the app overflowed the call stack while tearing down the tour and the tour never opened. It is now `^5.63.0`, and the tour opens and walks through all its stops. The likely upstream fix is in 5.61.0 ("prevent an effect teardown from running twice when it destroys its own root", sveltejs/svelte#19577).

@@ -3,27 +3,24 @@
   // Shared read-only diagram session for embed, Inventory and the Overview gallery.
   // Loads the project, compiles it, reads one layout, and draws the doc card.
   // Callers own chrome and, when a node click should navigate, onOpenDiagram.
-  import type { ComponentJS, ConnectionJS } from "rhizome";
   import { type Snippet } from "svelte";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import { projectStore } from "../../../../../ProjectState.svelte";
   import { toastState } from "../../../../../ToastState.svelte";
   import { type Dirent, openProjectFs } from "../../../../../vfs/fs";
-  import { componentKeyAt, componentKeyIndex } from "../../../../../modelKeys";
+  import { componentKeyAt } from "../../../../../modelKeys";
+  import { view_scene } from "../../../../../rhizome_wasm_wrapper";
   import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
   import { ComponentDocs } from "./componentDocs.svelte";
   import { screenZoom } from "../../../../../components/hoverRest";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import {
-    type Annotation,
     type DiagramLayout,
     emptyDiagramLayout,
-    mapLayoutToBoxes,
+    layoutToView,
     readDiagramLayoutFile,
     VIEW_LAYOUT_DIR,
   } from "./persistence";
-  import type { DiagramStaticBox, DiagramStaticPort } from "./types";
-  import { staticPortsByIndex } from "../../../../../modelView";
   import {
     buildReadOnlyScene,
     type DiagramNode,
@@ -33,13 +30,7 @@
   import DiagramSceneView from "./DiagramSceneView.svelte";
 
   export interface DiagramView {
-    components: ComponentJS[];
-    connections: ConnectionJS[];
-    boxes: Record<number, DiagramStaticBox>;
-    annotations: Annotation[];
-    /** Port data by component index, for labels and edge anchoring (no dots). */
-    portsByIndex: Record<number, DiagramStaticPort[]>;
-    linked: Set<number>;
+    scene: DiagramScene;
     onnodeclick: (index: number) => void;
     onnodehover: (index: number | null, event?: MouseEvent) => void;
   }
@@ -190,22 +181,9 @@
   });
 
   let components = $derived(projectModel.components);
-  // Read-only viewers skip connections hidden in this view (`connection
-  // "name" { hidden = true }`). Hiding is keyed by name, so all copies of
-  // one declaration are skipped together. Placement filtering stays in
-  // DiagramCanvas (edges without both endpoints placed are not drawn).
-  let connections = $derived.by(() => {
-    const all = projectModel.connections;
-    const hidden = layout.connections;
-    if (!hidden) return all;
-    return all.filter((conn) => hidden[conn.label]?.hidden !== true);
-  });
   let componentKeys = $derived(
     projectModel.model ? projectModel.model.component_keys() : [],
   );
-  let keyToIndex = $derived(componentKeyIndex(projectModel.model));
-  let boxes = $derived(mapLayoutToBoxes(layout.checked, keyToIndex));
-  let annotations = $derived(layout.annotations ?? []);
   let linked = $derived(
     linkedComponentIndexes(components, componentKeys, diagramEntries),
   );
@@ -285,36 +263,17 @@
     onOpenDiagram !== undefined || onSelectComponent !== undefined,
   );
 
-  let vacant = $derived(
-    layoutLoaded && Object.keys(boxes).length === 0 && annotations.length === 0,
+  let desiredScene = $derived(
+    buildReadOnlyScene(
+      view_scene(projectModel.model, layoutToView(layout)),
+      (node) => onOpenDiagram !== undefined && !linked.has(node.index),
+    ),
   );
 
-  // Same ports (labels, placement, edge anchoring — no dots) as the editor:
-  // model port data with this view's outline spots applied.
-  let portsByIndex = $derived.by(() => {
-    const out: Record<number, DiagramStaticPort[]> = {};
-    for (const [index, ports] of staticPortsByIndex(
-      projectModel.model,
-      componentKeys,
-      layout.ports,
-      layout.visiblePorts,
-    )) {
-      out[index] = ports;
-    }
-    return out;
-  });
-
-  let desiredScene = $derived(
-    buildReadOnlyScene({
-      components,
-      connections,
-      boxes,
-      annotations,
-      linked,
-      ids: componentKeys,
-      dimUnlinked: onOpenDiagram !== undefined,
-      portsByIndex,
-    }),
+  let vacant = $derived(
+    layoutLoaded &&
+      desiredScene.nodes.length === 0 &&
+      desiredScene.notes.length === 0,
   );
 </script>
 
@@ -335,16 +294,7 @@
   {:else if vacant && whenEmpty}
     {@render whenEmpty()}
   {:else if children}
-    {@render children({
-      components,
-      connections,
-      boxes,
-      annotations,
-      portsByIndex,
-      linked,
-      onnodeclick,
-      onnodehover,
-    })}
+    {@render children({ scene: desiredScene, onnodeclick, onnodehover })}
   {:else}
     <DiagramSceneView
       bind:this={sceneView}

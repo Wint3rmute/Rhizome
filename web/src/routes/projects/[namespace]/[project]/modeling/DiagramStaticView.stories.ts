@@ -1,5 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
+import type { ScenePort } from "rhizome";
 import { expect, waitFor, within } from "storybook/test";
+import {
+  type NodeDraft,
+  type SceneDraft,
+  sceneOf,
+} from "../../../../../testing/sceneOf";
 import DiagramStaticView from "./DiagramStaticView.svelte";
 import {
   elbowPath,
@@ -7,11 +13,7 @@ import {
   nodeFontSizePx,
   nodeLabelLayout,
 } from "./geometry";
-import type {
-  DiagramStaticBox,
-  DiagramStaticComponent,
-  DiagramStaticConnection,
-} from "./types";
+import { buildReadOnlyScene, type DiagramScene } from "./scene";
 
 // Renders "fullscreen" so the auto-fit viewBox has real room to work
 // with, matching how the real canvas fills its own flex-1 column.
@@ -21,79 +23,71 @@ const meta = {
   parameters: {
     layout: "fullscreen",
   },
-  args: {
-    portsByIndex: {},
-  },
 } satisfies Meta<typeof DiagramStaticView>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+function drawn(draft: SceneDraft, selected: number[] = []): DiagramScene {
+  const scene = buildReadOnlyScene(sceneOf(draft));
+  for (const node of scene.nodes) node.selected = selected.includes(node.index);
+  return scene;
+}
+
 // A small, flat pipeline: three top-level components, two connections.
-// No WASM/compile_system involved — this is exactly the plain-object
-// shape ComponentJS/ConnectionJS instances already satisfy, hand-written
-// here instead.
-const pipelineComponents: DiagramStaticComponent[] = [
-  { label: "Ingest API" },
-  { label: "Message Queue" },
-  { label: "Worker" },
-];
-const pipelineConnections: DiagramStaticConnection[] = [
-  { from: 0, to: 1, label: "publish" },
-  { from: 1, to: 2, label: "consume" },
-];
-const pipelineBoxes: Record<number, DiagramStaticBox> = {
-  0: { x: 0, y: 40, width: 140, height: 80 },
-  1: { x: 220, y: 40, width: 140, height: 80 },
-  2: { x: 440, y: 40, width: 140, height: 80 },
+const pipeline: SceneDraft = {
+  nodes: [
+    { label: "Ingest API", box: { x: 0, y: 40, width: 140, height: 80 } },
+    { label: "Message Queue", box: { x: 220, y: 40, width: 140, height: 80 } },
+    { label: "Worker", box: { x: 440, y: 40, width: 140, height: 80 } },
+  ],
+  edges: [
+    { from: 0, to: 1, label: "publish" },
+    { from: 1, to: 2, label: "consume" },
+  ],
 };
 
 export const Pipeline: Story = {
-  args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: pipelineBoxes,
-  },
+  args: { scene: drawn(pipeline) },
 };
 
 // Same pipeline as `Pipeline`, but with a single node selected — exercising
 // the selection outline drawn on top of the node's own border.
 export const SingleSelected: Story = {
-  args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: pipelineBoxes,
-    selected: new Set([1]),
-  },
+  args: { scene: drawn(pipeline, [1]) },
 };
 
 // A nested composite: "Drone" contains "Flight Controller" and "Motor",
-// which are drawn on top of (rendered after) their parent thanks to
-// DiagramStaticView's depth-based render order — exercising
-// `parent_component_index` without any WASM-resolved model behind it.
-const nestedComponents: DiagramStaticComponent[] = [
-  { label: "Drone" },
-  { label: "Flight Controller", parent_component_index: 0 },
-  { label: "Motor", parent_component_index: 0 },
-  { label: "Ground Station" },
-];
-const nestedConnections: DiagramStaticConnection[] = [
-  { from: 1, to: 2, label: "PWM" },
-  { from: 3, to: 1, label: "telemetry" },
-];
-const nestedBoxes: Record<number, DiagramStaticBox> = {
-  0: { x: 0, y: 0, width: 320, height: 220, textAlign: "top-left" },
-  1: { x: 30, y: 50, width: 120, height: 70 },
-  2: { x: 180, y: 50, width: 100, height: 70 },
-  3: { x: 420, y: 90, width: 140, height: 80 },
-};
-
+// which are drawn on top of (rendered after) their parent.
 export const NestedComponents: Story = {
   args: {
-    components: nestedComponents,
-    connections: nestedConnections,
-    boxes: nestedBoxes,
+    scene: drawn({
+      nodes: [
+        {
+          label: "Drone",
+          box: { x: 0, y: 0, width: 320, height: 220, textAlign: "top-left" },
+        },
+        {
+          label: "Ground Station",
+          box: { x: 420, y: 90, width: 140, height: 80 },
+        },
+        {
+          label: "Flight Controller",
+          parentIndex: 0,
+          box: { x: 30, y: 50, width: 120, height: 70 },
+        },
+        {
+          label: "Motor",
+          parentIndex: 0,
+          box: { x: 180, y: 50, width: 100, height: 70 },
+        },
+      ],
+      edges: [
+        { from: 2, to: 3, label: "PWM" },
+        { from: 1, to: 2, label: "telemetry" },
+      ],
+    }),
   },
 };
 
@@ -101,11 +95,7 @@ export const NestedComponents: Story = {
 // fixed default instead of collapsing/erroring on an empty bounding box.
 export const Empty: Story = {
   tags: ["no-vrt"],
-  args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: {},
-  },
+  args: { scene: drawn({}) },
 };
 
 // The pipeline with free-standing view annotations rendered at absolute
@@ -115,14 +105,14 @@ export const Empty: Story = {
 // lines share a grandparent <text>.
 export const WithAnnotations: Story = {
   args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: pipelineBoxes,
-    annotations: [
-      { text: "Ingest path", x: 10, y: 10 },
-      { text: "Processed here\n(2 workers)", x: 230, y: 140 },
-      { text: "**Note** on `queue`", x: 200, y: 190 },
-    ],
+    scene: drawn({
+      ...pipeline,
+      notes: [
+        { text: "Ingest path", x: 10, y: 10 },
+        { text: "Processed here\n(2 workers)", x: 230, y: 140 },
+        { text: "**Note** on `queue`", x: 200, y: 190 },
+      ],
+    }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -163,25 +153,20 @@ export const WithAnnotations: Story = {
 // include them, else the note would be clipped out of the Explore viewport.
 export const AnnotationsExtendTheFittedViewport: Story = {
   args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: pipelineBoxes,
-    annotations: [
-      { text: "Distant note", x: 1200, y: -300, scale: 1.5 },
-      { text: "Below the cluster", x: 100, y: 900 },
-    ],
+    scene: drawn({
+      ...pipeline,
+      notes: [
+        { text: "Distant note", x: 1200, y: -300, scale: 1.5 },
+        { text: "Below the cluster", x: 100, y: 900 },
+      ],
+    }),
   },
 };
 
 // Only annotations, no placed components — the viewBox must still fit them
 // (previously fell back to the fixed "0 0 100 100" default).
 export const AnnotationsOnly: Story = {
-  args: {
-    components: pipelineComponents,
-    connections: pipelineConnections,
-    boxes: {},
-    annotations: [{ text: "Just a note", x: 0, y: 0 }],
-  },
+  args: { scene: drawn({ notes: [{ text: "Just a note", x: 0, y: 0 }] }) },
 };
 
 // ---------------------------------------------------------------------------
@@ -192,23 +177,35 @@ export const AnnotationsOnly: Story = {
 // renderers can never drift apart again.
 // ---------------------------------------------------------------------------
 
-const iconComponents: DiagramStaticComponent[] = [
-  { label: "top-left", icon: "microchip" },
-  { label: "top-center", icon: "server" },
-  { label: "center", icon: "wifi" },
-  { label: "plain top-left" },
-  { label: "plain top-center" },
-  { label: "plain center" },
+const iconNodes: NodeDraft[] = [
+  {
+    label: "top-left",
+    icon: "microchip",
+    box: { x: 0, y: 0, width: 200, height: 120, textAlign: "top-left" },
+  },
+  {
+    label: "top-center",
+    icon: "server",
+    box: { x: 240, y: 0, width: 200, height: 120, textAlign: "top-center" },
+  },
+  {
+    label: "center",
+    icon: "wifi",
+    box: { x: 480, y: 0, width: 200, height: 120, textAlign: "center" },
+  },
+  {
+    label: "plain top-left",
+    box: { x: 0, y: 160, width: 200, height: 120, textAlign: "top-left" },
+  },
+  {
+    label: "plain top-center",
+    box: { x: 240, y: 160, width: 200, height: 120, textAlign: "top-center" },
+  },
+  {
+    label: "plain center",
+    box: { x: 480, y: 160, width: 200, height: 120, textAlign: "center" },
+  },
 ];
-// `textAlign` lives on the *box*, not the component — see DiagramStaticBox.
-const iconBoxes: Record<number, DiagramStaticBox> = {
-  0: { x: 0, y: 0, width: 200, height: 120, textAlign: "top-left" },
-  1: { x: 240, y: 0, width: 200, height: 120, textAlign: "top-center" },
-  2: { x: 480, y: 0, width: 200, height: 120, textAlign: "center" },
-  3: { x: 0, y: 160, width: 200, height: 120, textAlign: "top-left" },
-  4: { x: 240, y: 160, width: 200, height: 120, textAlign: "top-center" },
-  5: { x: 480, y: 160, width: 200, height: 120, textAlign: "center" },
-};
 
 // The three icon-bearing nodes, in render order, with the placement
 // nodeLabelLayout says they must get. Spelled out (rather than recomputed
@@ -221,13 +218,9 @@ const expectedIconNodes = [
 ] as const;
 
 export const IconsAndTextAlignments: Story = {
-  args: {
-    components: iconComponents,
-    connections: [],
-    boxes: iconBoxes,
-  },
+  args: { scene: drawn({ nodes: iconNodes }) },
   play: async ({ canvasElement }) => {
-    // DiagramStaticView -> DiagramElements -> DiagramCanvas -> DiagramNodeBody,
+    // DiagramStaticView -> DiagramCanvas -> DiagramNodeBody,
     // whose root is the <g> holding the body rect, the icon glyph and the label.
     const bodies = canvasElement.querySelectorAll("a > g > g");
     await expect(bodies.length).toBe(6);
@@ -308,10 +301,8 @@ const FONT_GRID_WIDTH = 220;
 const FONT_GRID_HEIGHT = 140;
 const fontGrid = fontSizeRows.flatMap((size, row) =>
   fontSizeColumns.map((column, col) => ({
-    component: {
-      label: size,
-      ...(column.icon === undefined ? {} : { icon: column.icon }),
-    },
+    label: size,
+    ...(column.icon === undefined ? {} : { icon: column.icon }),
     box: {
       x: col * (FONT_GRID_WIDTH + 40),
       y: row * (FONT_GRID_HEIGHT + 40),
@@ -320,16 +311,11 @@ const fontGrid = fontSizeRows.flatMap((size, row) =>
       textAlign: column.align,
       fontSize: size,
     },
-    hasIcon: column.icon !== undefined,
   })),
 );
 
 export const NodeFontSizes: Story = {
-  args: {
-    components: fontGrid.map((cell) => cell.component),
-    connections: [],
-    boxes: Object.fromEntries(fontGrid.map((cell, i) => [i, cell.box])),
-  },
+  args: { scene: drawn({ nodes: fontGrid }) },
   play: async ({ canvasElement }) => {
     const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
     await expect(bodies.length).toBe(fontGrid.length);
@@ -340,13 +326,13 @@ export const NodeFontSizes: Story = {
       );
       // The icon grows with its label (NODE_ICON_SCALE).
       const glyph = bodies[i]?.querySelector("svg");
-      if (!cell.hasIcon) {
+      if (cell.icon === undefined) {
         await expect(glyph).toBeNull();
         continue;
       }
       const expected = nodeLabelLayout(
         cell.box.textAlign,
-        cell.component.label,
+        cell.label,
         cell.box.width,
         cell.box.height,
         true,
@@ -364,18 +350,28 @@ export const NodeFontSizes: Story = {
 // node body: a dashed red outline and a bold italic label.
 export const NodeVisualStyles: Story = {
   args: {
-    components: [
-      { label: "styled", color: "red", border: "dashed", font: "bold" },
-      { label: "dotted", color: "violet", border: "dotted", font: "italic" },
-      { label: "plain" },
-    ],
-    connections: [],
-    boxes: {
-      0: { x: 0, y: 0, width: 160, height: 90 },
-      1: { x: 200, y: 0, width: 160, height: 90 },
-      2: { x: 400, y: 0, width: 160, height: 90 },
-    },
-    selected: new Set([1]),
+    scene: drawn(
+      {
+        nodes: [
+          {
+            label: "styled",
+            color: "red",
+            border: "dashed",
+            font: "bold",
+            box: { x: 0, y: 0, width: 160, height: 90 },
+          },
+          {
+            label: "dotted",
+            color: "violet",
+            border: "dotted",
+            font: "italic",
+            box: { x: 200, y: 0, width: 160, height: 90 },
+          },
+          { label: "plain", box: { x: 400, y: 0, width: 160, height: 90 } },
+        ],
+      },
+      [1],
+    ),
   },
   play: async ({ canvasElement }) => {
     const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
@@ -406,24 +402,22 @@ export const NodeVisualStyles: Story = {
   },
 };
 
-// Port unification: read-only diagrams show the same labels, outline spots,
-// and anchored edges as the editor — but never dots (no interactivity).
-// Selection never reveals extra ports; the dot layer needs port handlers
-// the static renderer never passes.
-export const WithPorts: Story = {
-  tags: ["no-vrt"],
-  args: {
-    components: [
-      {
-        label: "sensor",
-        ports: [{ label: "i2c", role: "provider" }],
-      },
+/** A sensor with these ports, read by a controller. */
+function sensorBus(
+  ports: NonNullable<NodeDraft["ports"]>,
+  spot?: ScenePort["spot"],
+): SceneDraft {
+  const input = { label: "i2c-in", role: "consumer" as const };
+  return {
+    nodes: [
+      { label: "sensor", ports, box: { x: 0, y: 40, width: 140, height: 80 } },
       {
         label: "controller",
-        ports: [{ label: "i2c-in", role: "consumer" }],
+        ports: [spot ? { ...input, spot } : input],
+        box: { x: 220, y: 40, width: 140, height: 80 },
       },
     ],
-    connections: [
+    edges: [
       {
         from: 0,
         to: 1,
@@ -432,20 +426,28 @@ export const WithPorts: Story = {
         toPort: "i2c-in",
       },
     ],
-    boxes: {
-      0: { x: 0, y: 40, width: 140, height: 80 },
-      1: { x: 220, y: 40, width: 140, height: 80 },
-    },
-    portsByIndex: {
-      1: [
-        {
-          label: "i2c-in",
-          role: "consumer",
-          spot: { side: "left", offset: 0.25 },
-        },
-      ],
-    },
-    selected: new Set([0]),
+  };
+}
+
+const withIdlePort: NonNullable<NodeDraft["ports"]> = [
+  { label: "i2c", role: "provider" },
+  { label: "idle", role: "peer" },
+];
+
+// Port unification: read-only diagrams show the same labels, outline spots,
+// and anchored edges as the editor — but never dots (no interactivity).
+// Selection never reveals extra ports; the dot layer needs port handlers
+// the static renderer never passes.
+export const WithPorts: Story = {
+  tags: ["no-vrt"],
+  args: {
+    scene: drawn(
+      sensorBus([{ label: "i2c", role: "provider" }], {
+        side: "left",
+        offset: 0.25,
+      }),
+      [0],
+    ),
   },
   play: async ({ canvasElement }) => {
     const ports = canvasElement.querySelectorAll(
@@ -473,34 +475,7 @@ export const WithPorts: Story = {
 // No VRT: the play assertions pin the rule; screenshots add nothing.
 export const HidesPortsUnusedByDrawnEdges: Story = {
   tags: ["no-vrt"],
-  args: {
-    components: [
-      {
-        label: "sensor",
-        ports: [
-          { label: "i2c", role: "provider" },
-          { label: "idle", role: "peer" },
-        ],
-      },
-      {
-        label: "controller",
-        ports: [{ label: "i2c-in", role: "consumer" }],
-      },
-    ],
-    connections: [
-      {
-        from: 0,
-        to: 1,
-        label: "read-sensor",
-        fromPort: "i2c",
-        toPort: "i2c-in",
-      },
-    ],
-    boxes: {
-      0: { x: 0, y: 40, width: 140, height: 80 },
-      1: { x: 220, y: 40, width: 140, height: 80 },
-    },
-  },
+  args: { scene: drawn(sensorBus(withIdlePort)) },
   play: async ({ canvasElement }) => {
     const ports = canvasElement.querySelectorAll(
       "[data-testid='diagram-port']",
@@ -518,35 +493,7 @@ export const HidesPortsUnusedByDrawnEdges: Story = {
 // render. Locks in the unified "shown connection only" rule.
 export const HidesUnusedPortsWhenSelected: Story = {
   tags: ["no-vrt"],
-  args: {
-    components: [
-      {
-        label: "sensor",
-        ports: [
-          { label: "i2c", role: "provider" },
-          { label: "idle", role: "peer" },
-        ],
-      },
-      {
-        label: "controller",
-        ports: [{ label: "i2c-in", role: "consumer" }],
-      },
-    ],
-    connections: [
-      {
-        from: 0,
-        to: 1,
-        label: "read-sensor",
-        fromPort: "i2c",
-        toPort: "i2c-in",
-      },
-    ],
-    boxes: {
-      0: { x: 0, y: 40, width: 140, height: 80 },
-      1: { x: 220, y: 40, width: 140, height: 80 },
-    },
-    selected: new Set([0]),
-  },
+  args: { scene: drawn(sensorBus(withIdlePort), [0]) },
   play: async ({ canvasElement }) => {
     const ports = canvasElement.querySelectorAll(
       "[data-testid='diagram-port']",
@@ -559,41 +506,38 @@ export const HidesUnusedPortsWhenSelected: Story = {
   },
 };
 
+/** Two boxes, the second 200 to the right and `y` further down, with a
+ * connection from the middle of a right edge to `spot`. */
+function wire(y: number, spot: NonNullable<ScenePort["spot"]>): SceneDraft {
+  const size = { width: 100, height: 60 };
+  return {
+    nodes: [
+      {
+        label: "a",
+        ports: [
+          {
+            label: "out",
+            role: "provider",
+            spot: { side: "right", offset: 0.5 },
+          },
+        ],
+        box: { x: 0, y: 0, ...size },
+      },
+      {
+        label: "b",
+        ports: [{ label: "in", role: "consumer", spot }],
+        box: { x: 200, y, ...size },
+      },
+    ],
+    edges: [{ from: 0, to: 1, label: "wire", fromPort: "out", toPort: "in" }],
+  };
+}
+
 // Single-knee routing: a right-edge port into a top-edge port draws one
 // corner and arrives vertically. Pixel-covered here (static view); the
 // interaction-level assertions live in DiagramCanvas.stories.ts.
 export const SingleKnee: Story = {
-  args: {
-    components: [
-      {
-        label: "a",
-        ports: [{ label: "out", role: "provider" }],
-      },
-      {
-        label: "b",
-        ports: [{ label: "in", role: "consumer" }],
-      },
-    ],
-    connections: [
-      { from: 0, to: 1, label: "wire", fromPort: "out", toPort: "in" },
-    ],
-    boxes: {
-      0: { x: 0, y: 0, width: 100, height: 60 },
-      1: { x: 200, y: 200, width: 100, height: 60 },
-    },
-    portsByIndex: {
-      0: [
-        {
-          label: "out",
-          role: "provider",
-          spot: { side: "right", offset: 0.5 },
-        },
-      ],
-      1: [
-        { label: "in", role: "consumer", spot: { side: "top", offset: 0.5 } },
-      ],
-    },
-  },
+  args: { scene: drawn(wire(200, { side: "top", offset: 0.5 })) },
   play: async ({ canvasElement }) => {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
@@ -608,37 +552,7 @@ export const SingleKnee: Story = {
 
 // Double-knee routing: same-axis ports keep the H-V-H jog.
 export const DoubleKnee: Story = {
-  args: {
-    components: [
-      {
-        label: "a",
-        ports: [{ label: "out", role: "provider" }],
-      },
-      {
-        label: "b",
-        ports: [{ label: "in", role: "consumer" }],
-      },
-    ],
-    connections: [
-      { from: 0, to: 1, label: "wire", fromPort: "out", toPort: "in" },
-    ],
-    boxes: {
-      0: { x: 0, y: 0, width: 100, height: 60 },
-      1: { x: 200, y: 0, width: 100, height: 60 },
-    },
-    portsByIndex: {
-      0: [
-        {
-          label: "out",
-          role: "provider",
-          spot: { side: "right", offset: 0.5 },
-        },
-      ],
-      1: [
-        { label: "in", role: "consumer", spot: { side: "left", offset: 0.75 } },
-      ],
-    },
-  },
+  args: { scene: drawn(wire(0, { side: "left", offset: 0.75 })) },
   play: async ({ canvasElement }) => {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
@@ -657,63 +571,53 @@ export const DoubleKnee: Story = {
 // canvas next to the child dot; an outward head would sit under the boundary
 // port's own label. Closed box shows only the assembly edge; the open box
 // adds the internal segment.
-const delegationComponents = [
+const forecast = {
+  from: 0,
+  to: 1,
+  label: "forecast",
+  fromPort: "out",
+  toPort: "api",
+};
+const closedBox: NodeDraft[] = [
   {
     label: "user",
-    ports: [{ label: "out", role: "consumer" as const }],
+    ports: [{ label: "out", role: "consumer" }],
+    box: { x: 0, y: 30, width: 100, height: 60 },
   },
   {
     label: "weather-service",
-    ports: [{ label: "api", role: "consumer" as const }],
-  },
-  {
-    label: "proxy",
-    parent_component_index: 1,
-    ports: [{ label: "http", role: "consumer" as const }],
-  },
-];
-const delegationConnections = [
-  {
-    from: 0,
-    to: 1,
-    label: "forecast",
-    fromPort: "out",
-    toPort: "api",
-  },
-  {
-    // Declared owner → child; the consumer inner sinks inward, so the head
-    // renders at the child end pointing into it.
-    from: 1,
-    to: 2,
-    label: "api-delegation",
-    fromPort: "api",
-    toPort: "http",
-    isDelegation: true,
+    ports: [{ label: "api", role: "consumer" }],
+    box: { x: 200, y: 0, width: 200, height: 140 },
   },
 ];
 
 export const DelegationClosedBox: Story = {
-  args: {
-    components: delegationComponents,
-    connections: delegationConnections,
-    boxes: {
-      0: { x: 0, y: 30, width: 100, height: 60 },
-      1: { x: 200, y: 0, width: 200, height: 140 },
-    },
-    portsByIndex: {},
-  },
+  args: { scene: drawn({ nodes: closedBox, edges: [forecast] }) },
 };
 
 export const DelegationOpenBox: Story = {
   args: {
-    components: delegationComponents,
-    connections: delegationConnections,
-    boxes: {
-      0: { x: 0, y: 30, width: 100, height: 60 },
-      1: { x: 200, y: 0, width: 200, height: 140 },
-      2: { x: 220, y: 80, width: 110, height: 50 },
-    },
-    portsByIndex: {},
+    scene: drawn({
+      nodes: [
+        ...closedBox,
+        {
+          label: "proxy",
+          parentIndex: 1,
+          ports: [{ label: "http", role: "consumer" }],
+          box: { x: 220, y: 80, width: 110, height: 50 },
+        },
+      ],
+      edges: [
+        forecast,
+        {
+          from: 1,
+          to: 2,
+          label: "api-delegation",
+          fromPort: "api",
+          toPort: "http",
+        },
+      ],
+    }),
   },
   play: async ({ canvasElement }) => {
     const edges = canvasElement.querySelectorAll(

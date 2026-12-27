@@ -64,14 +64,9 @@
     {/snippet}
     {#snippet children(view)}
       <DiagramEmbedView
-        components={view.components}
-        connections={view.connections}
-        boxes={view.boxes}
-        annotations={view.annotations}
-        portsByIndex={view.portsByIndex}
+        scene={view.scene}
         {projectId}
         diagramPath={normalizedDiagramPath}
-        linked={view.linked}
         onnodeclick={view.onnodeclick}
         onnodehover={view.onnodehover}
       />

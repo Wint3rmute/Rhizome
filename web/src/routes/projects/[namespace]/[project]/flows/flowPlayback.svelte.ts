@@ -142,8 +142,7 @@ export class FlowPlayback {
       ...this.model.keys
         .filter((key) => key.startsWith(prefix))
         .map((ref): HighlightCandidate => ({ kind: "instance", ref })),
-      ...this.model.connections
-        .map((conn) => conn.address)
+      ...this.model.addresses
         .filter((ref) => ref.startsWith(prefix))
         .map((ref): HighlightCandidate => ({ kind: "connection", ref })),
     ];

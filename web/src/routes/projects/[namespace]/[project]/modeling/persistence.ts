@@ -17,7 +17,6 @@ import {
   type ViewFilterDefinition,
 } from "../../../../../rhizome_wasm_wrapper";
 import {
-  type Box,
   type ConnectionSide,
   DEFAULT_FONT_SIZE,
   type FontSize,
@@ -144,7 +143,7 @@ export function layoutFromSelection(
   for (const key of selectedKeys) {
     const box = checked[key];
     // A selected key with no box is not on the canvas, so it is not in the
-    // picture either — same rule `mapLayoutToBoxes` applies to stale keys.
+    // picture either.
     if (box) layout.checked[key] = { ...box };
     // Port spots ride along with their component; a dragged port keeps its
     // outline position in the cut-out view.
@@ -159,34 +158,6 @@ export function layoutFromSelection(
   }
   layout.annotations = selectedNotes.map((note) => ({ ...note }));
   return layout;
-}
-
-/**
- * Maps layout checked records to placed node bounding boxes keyed by arena index.
- */
-export function mapLayoutToBoxes(
-  checked: Record<string, StoredBox>,
-  keyToIndex: Map<string, number>,
-  defaultWidth = 100,
-  defaultHeight = 100,
-): Record<number, Box & { textAlign: TextAlign; fontSize?: FontSize }> {
-  const result: Record<
-    number,
-    Box & { textAlign: TextAlign; fontSize?: FontSize }
-  > = {};
-  for (const [key, box] of Object.entries(checked)) {
-    const index = keyToIndex.get(key);
-    if (index === undefined) continue;
-    result[index] = {
-      x: box.x,
-      y: box.y,
-      width: box.width ?? defaultWidth,
-      height: box.height ?? defaultHeight,
-      textAlign: box.textAlign ?? "center",
-      ...(box.fontSize !== undefined ? { fontSize: box.fontSize } : {}),
-    };
-  }
-  return result;
 }
 
 /**
@@ -262,13 +233,13 @@ export function viewWithName(
 }
 
 /**
- * Converts a DiagramLayout into a canonical HCL view block using rhizome-core's `serialize_views`.
+ * Converts a DiagramLayout into a view as rhizome-core knows it.
  */
-export function layoutToHcl(
+export function layoutToView(
   layout: DiagramLayout,
   viewName = "diagram",
   systemName = "",
-): string {
+): ViewDefinition {
   const nodes = Object.entries(layout.checked).map(([component, box]) => {
     const node: NodeLayout = {
       component,
@@ -319,7 +290,7 @@ export function layoutToHcl(
   // i.e. when the file being rewritten already had them. New views carry
   // none, and the explicit empties below are what `serialize_views` then omits,
   // so a freshly created view is written without them, as before.
-  const viewDef: ViewDefinition = {
+  return {
     label: viewName,
     full_name: layout.fullName ?? "",
     tags: layout.tags ?? [],
@@ -333,8 +304,17 @@ export function layoutToHcl(
     connections,
     annotations: (layout.annotations ?? []).map((a) => ({ ...a })),
   };
+}
 
-  return serialize_views([viewDef]);
+/**
+ * Converts a DiagramLayout into a canonical HCL view block using rhizome-core's `serialize_views`.
+ */
+export function layoutToHcl(
+  layout: DiagramLayout,
+  viewName?: string,
+  systemName?: string,
+): string {
+  return serialize_views([layoutToView(layout, viewName, systemName)]);
 }
 
 /**
@@ -361,31 +341,39 @@ export function viewsToLayout(views: ViewDefinition[]): DiagramLayout {
   if (views[0]?.tags !== undefined) layout.tags = views[0].tags;
   if (views[0]?.filter !== undefined) layout.filter = views[0].filter;
 
+  // Of several nodes for one component, the last counts, at its own place in
+  // the order, as in Rust (`ViewScope`).
+  const nodes = new Map<string, NodeLayout>();
+  for (const node of views.flatMap((view) => view.nodes ?? [])) {
+    nodes.delete(node.component);
+    nodes.set(node.component, node);
+  }
+
   // The collections above are filled in place, so `layout` sees them grow.
-  for (const view of views) {
-    for (const node of view.nodes ?? []) {
-      // `parse_views` returns typed values, so no re-validation is needed.
-      const box: StoredBox = { x: node.x, y: node.y };
-      if (node.width !== undefined) box.width = node.width;
-      if (node.height !== undefined) box.height = node.height;
-      const textAlign = asTextAlign(node.text_align);
-      if (textAlign !== undefined) box.textAlign = textAlign;
-      const fontSize = asFontSize(node.font_size);
-      if (fontSize !== undefined) box.fontSize = fontSize;
-      checked[node.component] = box;
-      for (const port of node.ports ?? []) {
-        if (port.visible === true) {
-          (visiblePorts[node.component] ??= []).push(port.port);
-        }
-        const side = asConnectionSide(port.side ?? undefined);
-        if (side === undefined) continue;
-        const offset =
-          typeof port.offset === "number" && !Number.isNaN(port.offset)
-            ? Math.min(1, Math.max(0, port.offset))
-            : 0.5;
-        (ports[node.component] ??= {})[port.port] = { side, offset };
+  for (const node of nodes.values()) {
+    // `parse_views` returns typed values, so no re-validation is needed.
+    const box: StoredBox = { x: node.x, y: node.y };
+    if (node.width !== undefined) box.width = node.width;
+    if (node.height !== undefined) box.height = node.height;
+    const textAlign = asTextAlign(node.text_align);
+    if (textAlign !== undefined) box.textAlign = textAlign;
+    const fontSize = asFontSize(node.font_size);
+    if (fontSize !== undefined) box.fontSize = fontSize;
+    checked[node.component] = box;
+    for (const port of node.ports ?? []) {
+      if (port.visible === true) {
+        (visiblePorts[node.component] ??= []).push(port.port);
       }
+      const side = asConnectionSide(port.side ?? undefined);
+      if (side === undefined) continue;
+      const offset =
+        typeof port.offset === "number" && !Number.isNaN(port.offset)
+          ? Math.min(1, Math.max(0, port.offset))
+          : 0.5;
+      (ports[node.component] ??= {})[port.port] = { side, offset };
     }
+  }
+  for (const view of views) {
     for (const conn of view.connections ?? []) {
       const entry: StoredConnection = {};
       if (conn.hidden === true) entry.hidden = true;

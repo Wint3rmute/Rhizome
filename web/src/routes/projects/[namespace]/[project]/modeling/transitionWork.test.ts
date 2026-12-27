@@ -20,13 +20,12 @@ import { render } from "svelte/server";
 import { expect, test } from "vitest";
 import { advance, frameAt } from "./blend";
 import DiagramCanvas from "./DiagramCanvas.svelte";
-import { buildReadOnlyScene, type DiagramScene } from "./scene";
-import type {
-  DiagramStaticBox,
-  DiagramStaticComponent,
-  DiagramStaticConnection,
-  DiagramStaticPort,
-} from "./types";
+import { buildReadOnlyScene } from "./scene";
+import {
+  type NodeDraft,
+  type SceneDraft,
+  sceneOf,
+} from "../../../../../testing/sceneOf";
 
 // The server renderer runs a template's `{const x = $derived(…)}` as a function
 // call, which counts here. In a browser it compiles to the same code as the
@@ -41,97 +40,68 @@ const DURATION_MS = 400;
 const CONTAINERS = 6;
 const CHILDREN = 5;
 
-interface Fixture {
-  components: DiagramStaticComponent[];
-  connections: DiagramStaticConnection[];
-  ids: string[];
+type Draft<List extends keyof SceneDraft> = NonNullable<
+  SceneDraft[List]
+>[number];
+
+const subsystem = (c: number, box: NodeDraft["box"]): NodeDraft => ({
+  id: `sys/${String(c)}`,
+  label: `subsystem-${String(c)}`,
+  icon: "microchip",
+  box,
+});
+
+const between = (c: number): Draft<"edges"> => ({
+  from: c - 1,
+  to: c,
+  label: `top-${String(c)}`,
+});
+
+// Subsystems only, in a row.
+function overview(): SceneDraft {
+  const each = Array.from({ length: CONTAINERS }, (_, c) => c);
+  return {
+    nodes: each.map((c) =>
+      subsystem(c, { x: c * 260, y: 0, width: 200, height: 100 }),
+    ),
+    edges: each.slice(1).map(between),
+  };
 }
 
-function fixture(): Fixture {
-  const components: DiagramStaticComponent[] = [];
-  const ids: string[] = [];
-  const connections: DiagramStaticConnection[] = [];
-  const child = (c: number, k: number) => CONTAINERS + c * CHILDREN + k;
-  for (let c = 0; c < CONTAINERS; c += 1) {
-    components.push({ label: `subsystem-${String(c)}`, icon: "microchip" });
-    ids.push(`sys/${String(c)}`);
-  }
-  for (let c = 0; c < CONTAINERS; c += 1) {
-    for (let k = 0; k < CHILDREN; k += 1) {
-      const ports: DiagramStaticPort[] = [
-        { label: "out", role: "provider" },
-        { label: "in", role: "consumer" },
-      ];
-      components.push({
-        label: `part-${String(c)}-${String(k)}`,
-        parent_component_index: c,
-        ports,
-      });
-      ids.push(`sys/${String(c)}/${String(k)}`);
-      if (k > 0) {
-        connections.push({
-          from: child(c, k - 1),
-          to: child(c, k),
-          label: `bus-${String(c)}-${String(k)}`,
-          fromPort: "out",
-          toPort: "in",
-        });
-      }
-    }
-    if (c > 0) {
-      connections.push({
-        from: child(c - 1, CHILDREN - 1),
-        to: child(c, 0),
-        label: `link-${String(c)}`,
-        fromPort: "out",
-        toPort: "in",
-      });
-      connections.push({ from: c - 1, to: c, label: `top-${String(c)}` });
-    }
-  }
-  return { components, connections, ids };
-}
-
-// Overview: subsystems only, in a row.
-function overviewBoxes(): Record<number, DiagramStaticBox> {
-  const boxes: Record<number, DiagramStaticBox> = {};
-  for (let c = 0; c < CONTAINERS; c += 1) {
-    boxes[c] = {
-      x: c * 260,
-      y: 0,
-      width: 200,
-      height: 100,
-      textAlign: "center",
-    };
-  }
-  return boxes;
-}
-
-// Detail: subsystems open as containers in a grid, parts inside them.
-function detailBoxes(): Record<number, DiagramStaticBox> {
-  const boxes: Record<number, DiagramStaticBox> = {};
+// Subsystems open as containers in a grid, parts inside them.
+function detail(): SceneDraft {
+  const nodes: NodeDraft[] = [];
+  const parts: NodeDraft[] = [];
+  const edges: Draft<"edges">[] = [];
+  const part = (c: number, k: number) => CONTAINERS + c * CHILDREN + k;
+  const wire = (from: number, to: number, label: string) =>
+    edges.push({ from, to, label, fromPort: "out", toPort: "in" });
   for (let c = 0; c < CONTAINERS; c += 1) {
     const x = (c % 3) * 900;
     const y = Math.floor(c / 3) * 400;
-    boxes[c] = { x, y, width: 820, height: 320, textAlign: "top-center" };
+    const box = { x, y, width: 820, height: 320 };
+    nodes.push(subsystem(c, { ...box, textAlign: "top-center" }));
     for (let k = 0; k < CHILDREN; k += 1) {
-      boxes[CONTAINERS + c * CHILDREN + k] = {
-        x: x + 30 + k * 155,
-        y: y + 120,
-        width: 120,
-        height: 80,
-        textAlign: "center",
-      };
+      parts.push({
+        id: `sys/${String(c)}/${String(k)}`,
+        label: `part-${String(c)}-${String(k)}`,
+        parentIndex: c,
+        ports: [
+          { label: "out", role: "provider" },
+          { label: "in", role: "consumer" },
+        ],
+        box: { x: x + 30 + k * 155, y: y + 120, width: 120, height: 80 },
+      });
+      if (k > 0) {
+        wire(part(c, k - 1), part(c, k), `bus-${String(c)}-${String(k)}`);
+      }
+    }
+    if (c > 0) {
+      wire(part(c - 1, CHILDREN - 1), part(c, 0), `link-${String(c)}`);
+      edges.push(between(c));
     }
   }
-  return boxes;
-}
-
-function scene(
-  f: Fixture,
-  boxes: Record<number, DiagramStaticBox>,
-): DiagramScene {
-  return buildReadOnlyScene({ ...f, boxes, portsByIndex: {} });
+  return { nodes: [...nodes, ...parts], edges };
 }
 
 interface ScriptCoverage {
@@ -156,9 +126,8 @@ function blocksByFile(scripts: ScriptCoverage[]): Map<string, number> {
 }
 
 test("a view switch stays within its work budget", async () => {
-  const f = fixture();
-  const overview = scene(f, overviewBoxes());
-  const detail = scene(f, detailBoxes());
+  const from = buildReadOnlyScene(sceneOf(overview()));
+  const to = buildReadOnlyScene(sceneOf(detail()));
 
   const session = new inspector.Session();
   session.connect();
@@ -173,8 +142,8 @@ test("a view switch stays within its work budget", async () => {
   await session.post("Profiler.takePreciseCoverage");
 
   const start = advance(
-    { scene: overview, camera: { x: 0, y: 0, zoom: 1 } },
-    { scene: detail, camera: { x: 100, y: 50, zoom: 0.5 } },
+    { scene: from, camera: { x: 0, y: 0, zoom: 1 } },
+    { scene: to, camera: { x: 100, y: 50, zoom: 0.5 } },
     {
       transition: true,
       moveCamera: true,
