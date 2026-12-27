@@ -1002,7 +1002,7 @@ async fn print_sign_in_link(
 /// `path` or a script under its `scripts/` is created, modified, or deleted.
 /// Exits cleanly on Ctrl-C.
 fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> i32 {
-    use notify::{RecursiveMode, Watcher};
+    use notify::{RecursiveMode, Watcher as _};
     // Debounce window: events arriving within this period count as one save.
     const DEBOUNCE: Duration = Duration::from_millis(200);
     // Poll interval used when no events arrive.
@@ -1015,10 +1015,10 @@ fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> 
         eprintln!("Watching {} for changes…", path.display());
     }
 
-    // Initial build.
-    run_pipeline(cli, CommandKind::Build, path, color);
-
-    // Set up the file-system watcher.
+    // Set up the file-system watcher, before the initial build so that no later
+    // change is missed. Some platforms name files by their canonical paths.
+    let root = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let scripts = root.join("scripts");
     let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
 
     let mut watcher = match notify::recommended_watcher(tx) {
@@ -1028,30 +1028,39 @@ fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> 
             return 1;
         }
     };
-    if let Err(e) = watcher.watch(path, RecursiveMode::NonRecursive) {
+    if let Err(e) = watcher
+        .watch(&root, RecursiveMode::NonRecursive)
+        .and_then(|()| watch_scripts(&mut watcher, &scripts))
+    {
         eprintln!("Error: cannot watch {}: {e}", path.display());
         return 1;
     }
-    let scripts = path.join("scripts");
-    if scripts.is_dir()
-        && let Err(e) = watcher.watch(&scripts, RecursiveMode::Recursive)
-    {
-        eprintln!("Error: cannot watch {}: {e}", scripts.display());
-        return 1;
-    }
+
+    // Initial build.
+    run_pipeline(cli, CommandKind::Build, path, color);
 
     while running.load(Ordering::SeqCst) {
         match rx.recv_timeout(POLL) {
-            Ok(Ok(event)) if is_source_event(&event) => {
+            Ok(Ok(event)) if is_source_event(&event, &scripts) => {
                 // Consume any additional events that arrive within the debounce window
                 // so a single logical save does not trigger multiple rebuilds.
-                drain_debounce(&rx, DEBOUNCE);
+                let mut events = drain_debounce(&rx, DEBOUNCE);
+                events.push(event);
+                // The folder may be new, or another one than before.
+                let rewatched = if events.iter().any(|event| event.paths.contains(&scripts)) {
+                    watch_scripts(&mut watcher, &scripts)
+                } else {
+                    Ok(())
+                };
                 // Clear the terminal before each rebuild for a clean view.
                 // Flush stdout immediately so the clear fires before any stderr
                 // diagnostic output (stderr is unbuffered; stdout is not).
                 print!("\x1B[2J\x1B[1;1H");
                 let _ = std::io::stdout().flush();
                 run_pipeline(cli, CommandKind::Build, path, color);
+                if let Err(e) = rewatched {
+                    eprintln!("Error: cannot watch {}: {e}", scripts.display());
+                }
             }
             Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -1067,35 +1076,50 @@ fn run_watch(cli: &Cli, path: &Path, color: bool, running: &Arc<AtomicBool>) -> 
     0
 }
 
-/// Return `true` if `event` is a create/modify/remove on an `.hcl` file or a
-/// script.
-fn is_source_event(event: &notify::Event) -> bool {
+/// Watch the folder `scripts` as it is now, if there is one.
+fn watch_scripts(watcher: &mut impl notify::Watcher, scripts: &Path) -> notify::Result<()> {
+    // Fails when there was none before.
+    let _ = watcher.unwatch(scripts);
+    if scripts.is_dir() {
+        watcher.watch(scripts, notify::RecursiveMode::Recursive)?;
+    }
+    Ok(())
+}
+
+/// Return `true` if `event` is a create/modify/remove on an `.hcl` file, a
+/// script or a folder of scripts, which comes and goes with all that is in it.
+fn is_source_event(event: &notify::Event, scripts: &Path) -> bool {
     use notify::EventKind::{Create, Modify, Remove};
     matches!(event.kind, Create(_) | Modify(_) | Remove(_))
-        && event
-            .paths
-            .iter()
-            .any(|p| p.extension().is_some_and(|ext| ext == "hcl" || ext == "js"))
+        && event.paths.iter().any(|path| {
+            path.extension().map_or_else(
+                || path.starts_with(scripts),
+                |ext| ext == "hcl" || ext == "js",
+            )
+        })
 }
 
 /// Drain the watch receiver for `window` to batch rapid successive events.
-/// Returns the count of additional events consumed.
-fn drain_debounce(rx: &mpsc::Receiver<notify::Result<notify::Event>>, window: Duration) -> usize {
+/// Returns the additional events consumed.
+fn drain_debounce(
+    rx: &mpsc::Receiver<notify::Result<notify::Event>>,
+    window: Duration,
+) -> Vec<notify::Event> {
     let Some(deadline) = Instant::now().checked_add(window) else {
-        return 0;
+        return Vec::new();
     };
-    let mut count: usize = 0;
+    let mut events = Vec::new();
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             break;
         }
         match rx.recv_timeout(remaining) {
-            Ok(_) => count = count.saturating_add(1),
+            Ok(event) => events.extend(event),
             Err(_) => break,
         }
     }
-    count
+    events
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -1917,7 +1941,7 @@ system "s" {
         drop(tx); // close sender so recv_timeout returns Disconnected when empty
 
         let drained = drain_debounce(&rx, Duration::from_millis(50));
-        assert_eq!(drained, 5, "all 5 rapid events should be consumed");
+        assert_eq!(drained.len(), 5, "all 5 rapid events should be consumed");
         assert!(
             rx.try_recv().is_err(),
             "channel should be empty after drain"
@@ -1935,7 +1959,7 @@ system "s" {
         let drained = drain_debounce(&rx, Duration::from_millis(50));
         let elapsed = start.elapsed();
 
-        assert_eq!(drained, 0, "nothing to drain");
+        assert!(drained.is_empty(), "nothing to drain");
         // Should exit in roughly the window duration (allow generous slack).
         assert!(
             elapsed < Duration::from_millis(500),
