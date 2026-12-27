@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { renderMessage } from "../../../../../components/markdownRenderer";
   import { keyWithinRoot } from "../../../../../modelKeys";
   import {
     blocker,
@@ -29,7 +30,7 @@
 
 <!-- What is missing and where to fix it comes first: on a narrow screen the
      rest is out of sight. -->
-<div class="grid gap-5 @min-[600px]:grid-cols-3 wrap-anywhere">
+<div class="grid gap-5 @min-[600px]:grid-cols-3 text-sm wrap-anywhere">
   <section class="space-y-1">
     <h2 class="panel-section-title mb-2">
       {blocker(entry)
@@ -39,17 +40,23 @@
           : "Realization"}
     </h2>
     {#if blocker(entry)}
-      <p class="text-warning-ink">{reason(graph, entry)}</p>
+      <p class="text-warning-ink">
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
+        {@html renderMessage(reason(graph, entry))}
+      </p>
       <p>
         {entry.protocol
           ? "Add a realizing connection, or mark the protocol as a leaf if this is the final layer."
           : "Give both ports the same defined protocol."}
       </p>
     {:else if protocol?.leaf}
-      <p>{protocol.label} is a leaf. No further hops are required.</p>
+      <p>
+        <code class="inline-code">{protocol.label}</code> is a leaf. No further hops
+        are required.
+      </p>
     {:else if entry.blocking}
       <p class="text-warning-ink">
-        First blocked by <span class="font-mono">{entry.blocking.label}</span>
+        First blocked by <code class="inline-code">{entry.blocking.label}</code>
       </p>
     {/if}
     {#if expanded && expanded !== selected && expanded.children.length}
@@ -58,12 +65,10 @@
       </button>
     {:else}
       {#each selected.children as child (child)}
-        <button
-          class="block text-left hover:underline"
-          type="button"
-          onclick={() => select(child)}
-        >
-          <span class="font-mono">{pathOf(child.entry)}</span>
+        <p>
+          <button class="link" type="button" onclick={() => select(child)}>
+            <code class="inline-code">{pathOf(child.entry)}</code>
+          </button>
           <span
             class={child.entry.complete ? "text-muted" : "text-warning-ink"}
           >
@@ -75,24 +80,20 @@
           {#if child.hop?.compatible === false}<span class="text-warning-ink">
               · Incompatible
             </span>{/if}
-        </button>
+        </p>
       {/each}
     {/if}
     {#if selected.copies.length > 1}
       <p class="text-muted mt-2">Shared by</p>
       {#each selected.copies as copy (copy)}
         {#if copy.parent}
-          <button
-            class="link mr-3 font-mono"
-            type="button"
-            onclick={() => select(copy)}
-          >
-            {pathOf(copy.parent.entry)}
+          <button class="link mr-3" type="button" onclick={() => select(copy)}>
+            <code class="inline-code">{pathOf(copy.parent.entry)}</code>
           </button>
         {/if}
       {/each}
     {/if}
-    <p class="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-(--accent)">
+    <p class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
       <a class="link" href={codeHref(projectId, entry.line)}>Open in Code</a>
       {#if selected.parent}
         <a class="link" href={connectionHref(projectId, entry.ref)}>
@@ -108,25 +109,28 @@
       <div class="flex gap-2 mb-1.5">
         <span class="w-9 shrink-0 text-muted capitalize">{side}</span>
         <div>
-          <span class="font-mono">
-            {keyWithinRoot(entry[side])}/<b>{port?.label}</b>
-          </span>
+          <code class="inline-code">
+            {keyWithinRoot(entry[side])}/{port?.label}
+          </code>
           <span class="text-muted">
-            · {port?.protocol || "No protocol"}{port?.roleRaw
+            · {#if port?.protocol}<code class="inline-code">
+                {port.protocol}
+              </code>{:else}No protocol{/if}{port?.roleRaw
               ? " · " + port.role
               : ""}
           </span>
           {#if port?.inferredFrom}
             <p class="text-muted">
-              Inherited from <span class="font-mono">
+              Inherited from <code class="inline-code">
                 {port.inferredFrom.owner}/{port.inferredFrom.port}
-              </span>
+              </code>
             </p>
           {/if}
           {#if selected.hop && graph.keys[selected.hop[side]] !== entry[side]}
             <p class="text-muted">
-              Meets at {keyWithinRoot(graph.keys[selected.hop[side]] ?? "")} in this
-              route
+              Meets at <code class="inline-code">
+                {keyWithinRoot(graph.keys[selected.hop[side]] ?? "")}
+              </code> in this route
             </p>
           {/if}
         </div>
@@ -142,16 +146,16 @@
     <h2 class="panel-section-title mb-2">Protocol &amp; route</h2>
     {#if protocol}
       <p>
-        <b class="font-mono">{protocol.label}</b> · {protocol.leaf
+        <code class="inline-code">{protocol.label}</code> · {protocol.leaf
           ? "Leaf protocol"
           : "Requires realization"}
       </p>
       <!-- With a single one, "can carry" below says the same. -->
       {#if protocol.encapsulates.some((name) => name !== payload)}
         <p class="text-muted">
-          Encapsulates <span class="font-mono">
-            {protocol.encapsulates.join(", ")}
-          </span>
+          Encapsulates {#each protocol.encapsulates as name, i (name)}{i
+              ? ", "
+              : ""}<code class="inline-code">{name}</code>{/each}
         </p>
       {/if}
     {:else}
@@ -162,26 +166,32 @@
         <p>Carrier check skipped because a protocol is unresolved.</p>
       {:else if !selected.hop.compatible}
         <p class="text-warning-ink">
-          {entry.protocol} cannot carry {payload}. Check the carrier’s
-          encapsulates list.
+          <code class="inline-code">{entry.protocol}</code> cannot carry
+          <code class="inline-code">{payload}</code>. Check the carrier’s
+          <code class="inline-code">encapsulates</code> list.
         </p>
       {:else if entry.protocol === payload}
-        <p>Both connections use {payload}.</p>
+        <p>Both connections use <code class="inline-code">{payload}</code>.</p>
       {:else}
-        <p>{entry.protocol} can carry {payload}.</p>
+        <p>
+          <code class="inline-code">{entry.protocol}</code> can carry
+          <code class="inline-code">{payload}</code>.
+        </p>
       {/if}
       {#if !selected.hop.on_route}
         <p class="text-warning-ink">
-          No route between the ends of {selected.parent?.entry.ref.label} uses this
-          hop.
+          No route between the ends of <code class="inline-code">
+            {selected.parent?.entry.ref.label}
+          </code> uses this hop.
         </p>
       {/if}
     {/if}
     {#if offRoute.length === selected.route.hops.length && offRoute.length}
       <p class="text-warning-ink">
-        The listed hops leave a gap between {keyWithinRoot(entry.from)} and {keyWithinRoot(
-          entry.to,
-        )}.
+        The listed hops leave a gap between <code class="inline-code">
+          {keyWithinRoot(entry.from)}
+        </code>
+        and <code class="inline-code">{keyWithinRoot(entry.to)}</code>.
       </p>
     {:else if offRoute.length}
       <p class="text-warning-ink">

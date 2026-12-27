@@ -171,7 +171,7 @@ export function breakdown(
         lines.push(port.line);
         portDeclarations.set(
           port.line,
-          `Port ${port.label} references undefined protocol ${port.protocol}.`,
+          `Port \`${port.label}\` references undefined protocol \`${port.protocol}\`.`,
         );
       }
     }
@@ -213,11 +213,11 @@ export function breakdown(
       return affected.flatMap((item) => {
         const missing = item.children.filter((c) => !c.hop?.on_route);
         if (!missing.length) return [];
-        const ends = `${item.entry.from} and ${item.entry.to}`;
+        const ends = `\`${item.entry.from}\` and \`${item.entry.to}\``;
         const message =
           missing.length === item.children.length
-            ? `The hops of ${pathOf(item.entry)} leave a gap between ${ends}.`
-            : `No route between ${ends} uses ${missing.map((c) => pathOf(c.entry)).join(", ")}.`;
+            ? `The hops of \`${pathOf(item.entry)}\` leave a gap between ${ends}.`
+            : `No route between ${ends} uses ${missing.map((c) => `\`${pathOf(c.entry)}\``).join(", ")}.`;
         return [{ node: item, code, line, message }];
       });
     }
@@ -252,10 +252,11 @@ export function reason(graph: Breakdown, entry: Entry): string {
   const a = graph.endpoint(entry, "from")?.protocol;
   const b = graph.endpoint(entry, "to")?.protocol;
   if (entry.protocol)
-    return `${entry.protocol} is not a leaf and this connection has no realizing hops.`;
+    return `\`${entry.protocol}\` is not a leaf and this connection has no realizing hops.`;
   if (!a && !b) return "Neither port has a protocol.";
   if (!a || !b)
     return `The ${a ? "destination" : "source"} port has no protocol.`;
-  if (a !== b) return `The ports use different protocols (${a} and ${b}).`;
-  return `Both ports name ${a}, but the protocol is undefined.`;
+  if (a !== b)
+    return `The ports use different protocols (\`${a}\` and \`${b}\`).`;
+  return `Both ports name \`${a}\`, but the protocol is undefined.`;
 }

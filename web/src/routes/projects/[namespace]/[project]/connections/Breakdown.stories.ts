@@ -131,7 +131,9 @@ export const Incomplete: Story = {
     await expect(
       diagramOf(canvasElement).getByRole("button", { pressed: true }),
     ).toHaveTextContent("wifi");
-    await expect(canvas.getByText(/wifi is not a leaf/)).toBeInTheDocument();
+    await expect(canvas.getByTestId("breakdown-details")).toHaveTextContent(
+      /wifi is not a leaf/,
+    );
     const list = within(canvas.getByTestId("connections-pane-left"));
     await userEvent.type(list.getByRole("searchbox"), "thinkcentre");
     await expect(list.getAllByTestId("connection-card")).toHaveLength(7);
