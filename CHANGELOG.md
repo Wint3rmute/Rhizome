@@ -6,6 +6,8 @@
 
 ### Fix
 
+- **web**: keep the box that was placed last on top after a reload
+- **web**: show projected connections in embeds, the overview gallery and inventory
 - **web**: draw arrows from the provider to the consumer, and both ways between peers
 - **web**: put ports in Flows on the same side as in the editor
 
