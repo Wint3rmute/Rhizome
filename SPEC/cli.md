@@ -145,7 +145,26 @@ The server exposes the routes below. The project routes that take a body
 
 **Metrics.** A dedicated internal listener (`--metrics-addr`, default
 `0.0.0.0:9091`, not the public app listener) serves Prometheus text format at
-`GET /metrics`.
+`GET /metrics`. Besides HTTP traffic per route and database sizes, it counts
+who uses the API:
+
+- `rhizome_authenticated_requests_total{username="…"}` — requests from each
+  signed-in account, guests included, through a browser session or an MCP
+  access token.
+- `rhizome_unauthenticated_requests_total` — requests without a valid session
+  or token, all together. This includes the request that makes a visitor's
+  guest account, requests refused for a missing `x-rhizome-csrf` header, and
+  every request in folder mode, which has no accounts.
+
+These counts cover the routes that check who is calling: `/mcp` and the
+account, group, project and live-update routes under `/api`. Pages, assets,
+`/healthz`, `/api/version`, `/api/instance`, `/api/welcome-banner`,
+`/api/embed` and `/api/sentry` are only in `http_requests_total`. The counts
+live in memory and start again from zero with the server. Each one also starts
+again when more than 60 minutes pass between two requests of that user (or of
+all unauthenticated callers together). Nothing is limited based on them. The
+listener has no authentication and shows usernames, so keep it off the public
+internet.
 
 - `GET /healthz` — liveness probe, returns `ok`
 - `GET /api/welcome-banner` — public in both server modes. Set

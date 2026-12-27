@@ -37,6 +37,7 @@ use axum::response::Response;
 use crate::accounts::{AccountError, Accounts, Actor, SignInMethod, User};
 use crate::events::Origin;
 use crate::locks::Holder;
+use crate::usage::Usage;
 
 /// The cookie holding the session token.
 pub const SESSION_COOKIE: &str = "rhizome_session";
@@ -145,6 +146,17 @@ impl Caller {
     #[must_use]
     pub fn user(&self) -> Option<&User> {
         self.account.as_ref().map(|account| &account.user)
+    }
+
+    /// The username the request with `headers` came signed in as. `None` in
+    /// folder mode, and when the request had no valid session and this one
+    /// was created for it.
+    fn username(&self, headers: &HeaderMap) -> Option<&str> {
+        // A renewed session keeps the token the request came with.
+        let created = self.new_token.is_some() && self.new_token != session_token(headers);
+        self.user()
+            .filter(|_| !created)
+            .map(|user| user.handle.as_str())
     }
 }
 
@@ -455,10 +467,16 @@ fn plain(status: StatusCode, body: &'static str) -> Response {
 /// Reads (`GET`, `HEAD`) only look a session up; everything else gets one,
 /// created on first use (except letting go of a lock and the sign-in and
 /// admin routes), and the cookie of a new or renewed session is set on the
-/// response.
-pub async fn layer(State(sessions): State<Sessions>, mut request: Request, next: Next) -> Response {
+/// response. Each request is recorded in `usage`, for the account it came
+/// signed in as or as anonymous.
+pub async fn layer(
+    State((sessions, usage)): State<(Sessions, Usage)>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let mutating = !is_read(request.method());
     if mutating && !has_csrf(request.headers()) {
+        usage.record(None);
         return plain(
             StatusCode::FORBIDDEN,
             "missing the x-rhizome-csrf header: changes must come from the Rhizome app",
@@ -468,6 +486,7 @@ pub async fn layer(State(sessions): State<Sessions>, mut request: Request, next:
     let caller = match sessions.resolve(request.headers(), create).await {
         Ok(caller) => caller,
         Err(err) => {
+            usage.record(None);
             tracing::error!(%err, "cannot look up or create a session");
             return plain(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -475,6 +494,11 @@ pub async fn layer(State(sessions): State<Sessions>, mut request: Request, next:
             );
         }
     };
+    usage.record(
+        caller
+            .as_ref()
+            .and_then(|caller| caller.username(request.headers())),
+    );
     let cookie = caller.as_ref().and_then(|caller| {
         caller
             .new_token

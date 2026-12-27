@@ -46,6 +46,7 @@ use crate::store::{
     FolderStore, LockOutcome, ManageError, ProjectAddress, ProjectMember, ProjectSnapshot,
     ProjectSummary, ReleaseOutcome, Store,
 };
+use crate::usage::Usage;
 use crate::{
     account_api, activity_api, ard, events, group_api, history_api, llms, origin, sentry, storage,
 };
@@ -121,17 +122,19 @@ pub fn app_with_sentry(data_dir: PathBuf, sentry: Option<sentry::Endpoint>) -> R
 /// it, so an edit through MCP and an edit through the web contend on the
 /// same per-project locks (proposal 0004).
 pub fn app_with_store(store: Arc<dyn Store>, sentry: Option<sentry::Endpoint>) -> Router {
-    live_app(store, sentry, None).0
+    live_app(store, sentry, None, Usage::default()).0
 }
 
 /// [`app_with_store`], with the hub its live sockets listen to, so the
 /// server can close them when it shuts down. The store is wrapped in a
 /// [`LiveStore`] here, before the HTTP handlers and the MCP tools get it,
-/// so every change made through either is announced.
+/// so every change made through either is announced. The authentication
+/// middlewares record who sent each request in `usage`.
 pub(crate) fn live_app(
     store: Arc<dyn Store>,
     sentry: Option<sentry::Endpoint>,
     public_origin: Option<origin::PublicOrigin>,
+    usage: Usage,
 ) -> (Router, Hub) {
     crate::metrics::handle();
     let live = LiveStore::new(store);
@@ -192,12 +195,15 @@ pub(crate) fn live_app(
             "/api/trash/{namespace}/{slug}/restore",
             post(restore_project),
         )
-        .route_layer(middleware::from_fn_with_state(sessions, sessions::layer))
+        .route_layer(middleware::from_fn_with_state(
+            (sessions, usage.clone()),
+            sessions::layer,
+        ))
         // Responses depend on who is asking and what changed since: a browser
         // must never cache them (a cached 410 kept an address blocked after
         // its project was deleted for good).
         .layer(middleware::map_response(no_store));
-    let mcp = mcp_routes(&store);
+    let mcp = mcp_routes(&store, usage);
     let router = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/version", get(version))
@@ -231,7 +237,7 @@ pub(crate) fn live_app(
 
 /// The MCP endpoint over `store`. MCP clients sign in with an access token
 /// in database mode.
-fn mcp_routes(store: &Arc<dyn Store>) -> Router<AppState> {
+fn mcp_routes(store: &Arc<dyn Store>, usage: Usage) -> Router<AppState> {
     let mcp_store = Arc::clone(store);
     let mcp = StreamableHttpService::new(
         move || Ok(RhizomeMcp::new(Arc::clone(&mcp_store))),
@@ -246,7 +252,7 @@ fn mcp_routes(store: &Arc<dyn Store>) -> Router<AppState> {
     Router::new()
         .nest_service("/mcp", mcp)
         .layer(middleware::from_fn_with_state(
-            store.accounts(),
+            (store.accounts(), usage),
             crate::mcp::authenticate,
         ))
 }
@@ -1625,7 +1631,8 @@ pub async fn run(
     }
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let metrics_listener = tokio::net::TcpListener::bind(metrics_addr).await?;
-    let metrics = crate::metrics::router(Arc::clone(&store));
+    let usage = Usage::default();
+    let metrics = crate::metrics::router(Arc::clone(&store), usage.clone());
     match &mode {
         Mode::Folder(folder) => {
             tracing::info!(%addr, folder = %folder.display(), mode = "folder", "rhizome web listening");
@@ -1652,7 +1659,7 @@ pub async fn run(
     // kernel does NOT apply default dispositions to us, so SIGINT/SIGTERM
     // would otherwise be silently dropped — that's why running the image
     // locally with `docker run` didn't react to Ctrl-C.
-    let (app, hub) = live_app(store, sentry, public_origin);
+    let (app, hub) = live_app(store, sentry, public_origin, usage);
     // A graceful shutdown waits for every open connection, and a live
     // socket stays open for as long as its tab: close them first.
     let shutdown = async move {

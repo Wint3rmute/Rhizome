@@ -997,6 +997,7 @@ mod tests {
 
     use crate::server::{Mode, live_app};
     use crate::sessions::{CSRF_HEADER, NAME_HEADER, TAB_HEADER};
+    use crate::usage::Usage;
 
     /// The app served on a free local port, with its hub.
     struct Server {
@@ -1014,7 +1015,7 @@ mod tests {
         /// A server told that people open it at `public_url`.
         async fn start_at(store: Arc<dyn crate::store::Store>, public_url: Option<&str>) -> Self {
             let public = public_url.map(|url| crate::origin::PublicOrigin::parse(url).unwrap());
-            let (app, hub) = live_app(Arc::clone(&store), None, public);
+            let (app, hub) = live_app(Arc::clone(&store), None, public, Usage::default());
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(axum::serve(listener, app.clone()).into_future());

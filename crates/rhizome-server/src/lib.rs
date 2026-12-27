@@ -17,6 +17,9 @@ pub mod server;
 /// Prometheus metrics: HTTP request instrumentation and the scrape endpoint.
 mod metrics;
 
+/// How many API requests each caller has made lately, in memory.
+pub mod usage;
+
 /// Signal handling for graceful shutdown.
 pub mod signal;
 
