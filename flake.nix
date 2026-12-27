@@ -24,7 +24,7 @@
 
           rhizome-wasm = pkgs.callPackage ./nix/wasm.nix {
             inherit craneLib;
-            src = rustSrc.narrow [ "rhizome-core" "rhizome-wasm" ];
+            src = rustSrc.narrow [ "rhizome-core" "rhizome-render" "rhizome-wasm" ];
             inherit (rustSrc) dummy vendorDir;
           };
 

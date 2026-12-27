@@ -984,6 +984,24 @@ impl ModelJS {
         serde_wasm_bindgen::to_value(&route).map_err(|e| JsError::new(&e.to_string()))
     }
 
+    /// What `view`, one of those from [`parse_views`], shows of the model and
+    /// where everything goes on the canvas: `{ scene, drawing }`.
+    ///
+    /// # Errors
+    /// Returns an error if `view` is not a view definition.
+    pub fn draw_view(&self, view: JsValue) -> Result<JsValue, JsError> {
+        let view: rhizome_core::ViewDefinition =
+            serde_wasm_bindgen::from_value(view).map_err(|e| JsError::new(&e.to_string()))?;
+        let scene = rhizome_render::Scene::of_view(&self.inner, &view);
+        let drawing = rhizome_render::Drawing::of(&scene);
+        DrawnViewJS {
+            scene: &scene,
+            drawing,
+        }
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| JsError::new(&e.to_string()))
+    }
+
     /// Returns all top-level protocols as typed wrappers.
     #[must_use]
     pub fn protocols(&self) -> Vec<ProtocolJS> {
@@ -1064,6 +1082,13 @@ impl ModelJS {
     pub fn to_js(&self) -> Result<JsValue, JsError> {
         serde_wasm_bindgen::to_value(&self.inner).map_err(|e| JsError::new(&e.to_string()))
     }
+}
+
+/// Result of [`ModelJS::draw_view`].
+#[derive(Serialize)]
+struct DrawnViewJS<'a> {
+    scene: &'a rhizome_render::Scene,
+    drawing: rhizome_render::Drawing<'a>,
 }
 
 // ── Serialization functions ───────────────────────────────────────────────────
