@@ -82,7 +82,7 @@
   title={showLabel}
   aria-expanded="false"
   aria-controls={panelId}
-  class="shrink-0 flex md:flex-col items-center justify-center gap-1 bg-base-100 text-muted md:w-9 px-2 py-3 cursor-pointer hover:bg-sunken hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
+  class="shrink-0 flex md:flex-col items-center justify-center gap-1 bg-base-100 text-muted md:w-7 px-1.5 py-3 cursor-pointer hover:bg-sunken hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
 >
   <Icon
     icon={side === "left" ? panelLeftOpen : panelRightOpen}
