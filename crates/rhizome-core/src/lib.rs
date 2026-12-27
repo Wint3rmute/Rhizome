@@ -21,6 +21,7 @@ pub mod score;
 pub mod script;
 pub mod serialize;
 pub mod validate;
+pub mod view;
 
 /// Hostname of the public deployment. The single Rust source for it: the
 /// server allow-lists it and the book embeds examples from it.
@@ -58,6 +59,7 @@ pub use script::{
     run_script, run_validator, run_validators, skipped_validators, validator_warnings,
 };
 pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
+pub use view::{Projection, ViewConnection, ViewEnd, ViewScope};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
