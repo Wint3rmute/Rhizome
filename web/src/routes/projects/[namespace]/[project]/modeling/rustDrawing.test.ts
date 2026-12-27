@@ -1,7 +1,7 @@
-// `rhizome render` draws views in Rust (`crates/rhizome-render`). Until that
-// crate draws for the web app too, this keeps both in step: what a view shows,
-// and where every box, line and text goes, must come out the same from Rust
-// and from the TypeScript in this folder.
+// `rhizome render` draws views in Rust (`crates/rhizome-render`). That crate
+// also tells the web app what a view shows. Until it draws for the web app too,
+// this keeps both in step: every line and text must go to the same place in
+// Rust and in the TypeScript in this folder.
 import fc from "fast-check";
 import init, { type ModelJS } from "rhizome";
 import * as fs from "node:fs/promises";
@@ -11,15 +11,10 @@ import {
   compile_system,
   get_example_projects,
   parse_views,
+  view_scene,
   type ViewDefinition,
 } from "../../../../../rhizome_wasm_wrapper";
 import { isProjectSource, isViewSource } from "../../../../../vfs/compile";
-import {
-  buildFlowScene,
-  flowModelOf,
-  flowViewOf,
-  resolveStep,
-} from "../flows/playback";
 import {
   annotationSvgLines,
   type AnnotationSpan,
@@ -31,12 +26,11 @@ import {
   nodeFontSizePx,
   nodeLabelLayout,
 } from "./geometry";
-import { viewsToLayout } from "./persistence";
+import { layoutToView, viewsToLayout } from "./persistence";
 import {
   boxesByIndex,
-  type DiagramEdge,
+  buildReadOnlyScene,
   type DiagramNode,
-  type DiagramNote,
   layoutSceneEdges,
   layoutScenePorts,
   portEdgeSummary,
@@ -44,13 +38,10 @@ import {
 import { monoWidth } from "./tag";
 
 /** What Rust and TypeScript are compared by. */
-interface Drawn {
-  scene: { nodes: unknown[]; edges: unknown[]; notes: unknown[] };
-  drawing: {
-    nodes: { label: unknown; ports: { label: string }[] }[];
-    edges: { path: string; heads: string[]; name: unknown }[];
-    notes: { lines: unknown[]; bounds: unknown }[];
-  };
+interface Drawing {
+  nodes: { label: unknown; ports: { label: string }[] }[];
+  edges: { path: string; heads: string[]; name: unknown }[];
+  notes: { lines: unknown[]; bounds: unknown }[];
 }
 
 /** The numbers and letters of an SVG path or point list. */
@@ -60,22 +51,19 @@ function parts(text: string): (string | number)[] {
     .map((part) => (/\d/.test(part) ? Number(part) : part));
 }
 
-/** `drawn` with lists for paths and with ports in the order of their names. */
-function comparable({ scene, drawing }: Drawn): unknown {
+/** `drawing` with lists for paths and with ports in the order of their names. */
+function comparable({ nodes, edges, notes }: Drawing): unknown {
   return {
-    scene,
-    drawing: {
-      nodes: drawing.nodes.map(({ label, ports }) => ({
-        label,
-        ports: ports.toSorted((a, b) => (a.label < b.label ? -1 : 1)),
-      })),
-      edges: drawing.edges.map(({ path, heads, name }) => ({
-        path: parts(path),
-        heads: heads.map(parts),
-        name,
-      })),
-      notes: drawing.notes,
-    },
+    nodes: nodes.map(({ label, ports }) => ({
+      label,
+      ports: ports.toSorted((a, b) => (a.label < b.label ? -1 : 1)),
+    })),
+    edges: edges.map(({ path, heads, name }) => ({
+      path: parts(path),
+      heads: heads.map(parts),
+      name,
+    })),
+    notes,
   };
 }
 
@@ -89,12 +77,6 @@ function near(value: unknown): unknown {
     );
   }
   return value;
-}
-
-function arrowOf(edge: DiagramEdge) {
-  if (edge.noArrow === true) return "none";
-  if (edge.doubleArrow === true) return "both";
-  return edge.reverseArrow === true ? "backward" : "forward";
 }
 
 function labelOf({ label, icon, box }: DiagramNode) {
@@ -136,20 +118,10 @@ function lineOf(line: AnnotationSvgLine) {
   return { runs, size, indent, codeBlock };
 }
 
-function noteOf({ id, text, x, y, scale }: DiagramNote) {
-  return { id, text, x, y, scale };
-}
-
-/** What the TypeScript in this folder draws. */
-function drawnHere(view: ViewDefinition, model: ModelJS): Drawn {
-  const flowModel = flowModelOf(model);
-  const flowView = flowViewOf(viewsToLayout([view]), model);
-  const step = { label: "", full_name: "", description: "" };
-  const { scene } = buildFlowScene(
-    resolveStep(step, flowModel, flowView),
-    flowModel,
-    flowView,
-  );
+/** What the web app draws, from the view as it reads it from a file. */
+function drawnHere(view: ViewDefinition, model: ModelJS): Drawing {
+  const read = layoutToView(viewsToLayout([view]));
+  const scene = buildReadOnlyScene(view_scene(model, read));
   const { perNode, anchors } = layoutScenePorts(scene.nodes);
   const edges = layoutSceneEdges(
     scene.edges,
@@ -158,46 +130,29 @@ function drawnHere(view: ViewDefinition, model: ModelJS): Drawn {
   );
   const inUse = portEdgeSummary(edges.map(({ conn }) => conn));
   return {
-    scene: {
-      nodes: scene.nodes.map(
-        ({ id, index, label, box, icon, color, border, font, ports }) => ({
-          ...{ id, index, label, box, icon, color, border, font },
-          ports: ports.map(({ label, role, spot, visible = false }) => ({
-            ...{ label, role, spot, visible },
-          })),
-        }),
-      ),
-      edges: scene.edges.map((edge) => {
-        const { id, label, from, to, fromPort, toPort } = edge;
-        return { id, label, from, to, fromPort, toPort, arrow: arrowOf(edge) };
-      }),
-      notes: scene.notes.map(noteOf),
-    },
-    drawing: {
-      nodes: perNode.map(({ node, ports, shown }) => ({
-        label: labelOf(node),
-        ports: ports
-          .filter(
-            ({ label }) =>
-              shown.has(label) || inUse.get(node.index)?.used.has(label),
-          )
-          .map(({ label, x, y, side }) => ({
-            label,
-            at: { x: node.box.x + x, y: node.box.y + y },
-            side,
-          })),
-      })),
-      edges: edges.map(({ path, heads, name }) => ({ path, heads, name })),
-      notes: scene.notes.map((note) => ({
-        lines: annotationSvgLines(note.text).map(lineOf),
-        bounds: annotationBounds(note),
-      })),
-    },
+    nodes: perNode.map(({ node, ports, shown }) => ({
+      label: labelOf(node),
+      ports: ports
+        .filter(
+          ({ label }) =>
+            shown.has(label) || inUse.get(node.index)?.used.has(label),
+        )
+        .map(({ label, x, y, side }) => ({
+          label,
+          at: { x: node.box.x + x, y: node.box.y + y },
+          side,
+        })),
+    })),
+    edges: edges.map(({ path, heads, name }) => ({ path, heads, name })),
+    notes: scene.notes.map((note) => ({
+      lines: annotationSvgLines(note.text).map(lineOf),
+      bounds: annotationBounds(note),
+    })),
   };
 }
 
 function expectSame(view: ViewDefinition, model: ModelJS): void {
-  const rust = comparable(model.draw_view(view) as Drawn);
+  const rust = comparable(model.view_drawing(view) as Drawing);
   expect(rust).toEqual(near(comparable(drawnHere(view, model))));
 }
 
@@ -331,41 +286,35 @@ const MARKDOWN = [
 const oneOf = <T>(...values: T[]) => fc.constantFrom(...values);
 const between = (min: number, max: number) =>
   fc.integer({ min: min * 4, max: max * 4 }).map((n) => n / 4);
-const nodes = COMPONENTS.map((name) =>
-  fc.option(
-    fc.record(
-      {
-        component: fc.constant(`board/${name}`),
-        x: between(-300, 300),
-        y: between(-300, 300),
-        width: between(40, 300),
-        height: between(40, 300),
-        text_align: oneOf("center", "top-center", "top-left"),
-        font_size: oneOf("small", "medium", "large", "xl"),
-        ports: fc.uniqueArray(
-          fc.record(
-            {
-              port: oneOf(...PORTS),
-              side: oneOf("top", "bottom", "left", "right"),
-              offset: fc.integer({ min: 0, max: 20 }).map((n) => n / 20),
-              visible: fc.boolean(),
-            },
-            { requiredKeys: ["port"] },
-          ),
-          { selector: ({ port }) => port },
-        ),
-      },
-      { requiredKeys: ["component", "x", "y"] },
+const node = fc.record(
+  {
+    component: oneOf(...COMPONENTS).map((name) => `board/${name}`),
+    x: between(-300, 300),
+    y: between(-300, 300),
+    width: between(40, 300),
+    height: between(40, 300),
+    text_align: oneOf("center", "top-center", "top-left"),
+    font_size: oneOf("small", "medium", "large", "xl"),
+    ports: fc.uniqueArray(
+      fc.record(
+        {
+          port: oneOf(...PORTS),
+          side: oneOf("top", "bottom", "left", "right"),
+          offset: fc.integer({ min: 0, max: 20 }).map((n) => n / 20),
+          visible: fc.boolean(),
+        },
+        { requiredKeys: ["port"] },
+      ),
+      { selector: ({ port }) => port },
     ),
-    { freq: 3 },
-  ),
+  },
+  { requiredKeys: ["component", "x", "y"] },
 );
 const views: fc.Arbitrary<ViewDefinition> = fc.record({
   label: fc.constant("random"),
   system: fc.constant("board"),
-  nodes: fc
-    .tuple(...nodes)
-    .map((placed) => placed.filter((node) => node !== null)),
+  // In any order, some of them more than once.
+  nodes: fc.array(node, { maxLength: 16 }),
   connections: fc
     .subarray(CONNECTIONS)
     .map((names) => names.map((name) => ({ connection: name, hidden: true }))),

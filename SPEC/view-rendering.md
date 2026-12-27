@@ -2,8 +2,9 @@
 
 How a view's `node` blocks and the system's connections turn into the edges
 and ports a diagram draws. The compiler only parses and validates views (see
-[SPEC.md §2.10](../SPEC.md#210-view-block)); the web application and
-[`rhizome-render`](architecture.md#rhizome-render) draw them.
+[SPEC.md §2.10](../SPEC.md#210-view-block)).
+[`rhizome-render`](architecture.md#rhizome-render) applies these rules, for
+`rhizome render` and for the web application.
 Section numbers keep their historical `6.x` numbering so references stay stable.
 
 > **Impl:** the `ViewDefinition`, `ViewFilterDefinition`, and `NodeLayout`

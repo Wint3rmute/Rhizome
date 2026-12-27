@@ -4,86 +4,49 @@
 // stores, no file access, so the rules stay unit-testable and the player
 // cannot write anything back to the view.
 //
-// Connections go through the same projection resolver as the Modeling canvas
-// (`connectionProjection.ts`), so a highlight lands on exactly the route the
-// editor draws: the connection itself when both ends are placed, its projected
-// route between visible ancestors otherwise.
-import type { ConnectionJS, ModelJS } from "rhizome";
-import { componentKeyIndex } from "../../../../../modelKeys";
-import { staticPortsByIndex } from "../../../../../modelView";
+// What the view shows comes from Rust, as everywhere else, so a highlight
+// lands on exactly the route the editor draws: the connection itself when both
+// ends are placed, its projected route between visible ancestors otherwise.
+import type { ModelJS, Scene, ViewConnection } from "rhizome";
 import {
   parse_views,
   type FlowDefinition,
   type FlowStep,
+  view_connections,
+  view_scene,
 } from "../../../../../rhizome_wasm_wrapper";
 import { isViewSource, type Source } from "../../../../../vfs/compile";
-import {
-  isProjectionDrawn,
-  normalizeEndpointRef,
-  projectedPortDots,
-  resolveConnectionProjection,
-  type ProjectionContext,
-  type ProjectionEndpointRef,
-} from "../modeling/connectionProjection";
 import { type Box, unionBox } from "../modeling/geometry";
 import {
   type DiagramLayout,
-  mapLayoutToBoxes,
+  layoutToView,
   viewsToLayout,
 } from "../modeling/persistence";
 import { buildReadOnlyScene, type DiagramScene } from "../modeling/scene";
-import type {
-  DiagramStaticAnnotation,
-  DiagramStaticBox,
-  DiagramStaticComponent,
-  DiagramStaticPort,
-} from "../modeling/types";
-
-/** A model connection as playback needs it: its address and endpoints. */
-export interface FlowConnection extends ProjectionEndpointRef {
-  /** As Flow highlights write it: `<scope>/<label>`. */
-  address: string;
-}
 
 /** The compiled model, flattened to what references resolve against. */
 export interface FlowModel {
-  components: readonly DiagramStaticComponent[];
-  /** Stable component keys (`system/a/b`), index-aligned with `components`. */
+  /** Stable component keys (`system/a/b`), by the component's index. */
   keys: readonly string[];
-  /** Arena index by component key. */
-  indexByKey: ReadonlyMap<string, number>;
-  connections: readonly FlowConnection[];
+  /** Connections as Flow highlights write them (`<scope>/<label>`), by the
+   * connection's index. */
+  addresses: readonly string[];
 }
 
 /** One saved view, as read from `views/<label>.hcl`. Never written. */
 export interface FlowView {
   system: string;
-  /** Placed components by arena index. */
-  boxes: Record<number, DiagramStaticBox>;
-  annotations: readonly DiagramStaticAnnotation[];
-  /** Connection names the view hides (`connection "x" { hidden = true }`). */
-  hidden: ReadonlySet<string>;
-  /** Port data by arena index (labels, outline spots). */
-  portsByIndex: Record<number, DiagramStaticPort[]>;
-  /** Saved outline spots by component key, for projected ports. */
-  portSpots?: Record<string, Record<string, DiagramStaticPort["spot"]>>;
+  /** What it draws. */
+  scene: Scene;
+  /** Every connection of its system, with how it shows. */
+  connections: readonly ViewConnection[];
 }
 
 /** The compiled model as playback reads it. */
 export function flowModelOf(model: ModelJS | undefined): FlowModel {
-  const indexByKey = componentKeyIndex(model);
-  if (model === undefined) {
-    return { components: [], keys: [], indexByKey, connections: [] };
-  }
-  const addresses = model.connection_addresses();
   return {
-    components: model.components(),
-    keys: model.component_keys(),
-    indexByKey,
-    connections: model.connections().map((conn: ConnectionJS, i) => ({
-      ...normalizeEndpointRef(conn),
-      address: addresses[i] ?? "",
-    })),
+    keys: model?.component_keys() ?? [],
+    addresses: model?.connection_addresses() ?? [],
   };
 }
 
@@ -127,27 +90,11 @@ export function flowViewOf(
   layout: DiagramLayout,
   model: ModelJS | undefined,
 ): FlowView {
-  const keys = model?.component_keys() ?? [];
-  const portsByIndex: FlowView["portsByIndex"] = {};
-  for (const [i, ports] of staticPortsByIndex(
-    model,
-    keys,
-    layout.ports,
-    layout.visiblePorts,
-  )) {
-    portsByIndex[i] = ports;
-  }
+  const view = layoutToView(layout);
   return {
-    system: layout.system ?? "",
-    boxes: mapLayoutToBoxes(layout.checked, componentKeyIndex(model)),
-    annotations: layout.annotations ?? [],
-    hidden: new Set(
-      Object.entries(layout.connections ?? {})
-        .filter(([, conn]) => conn.hidden === true)
-        .map(([label]) => label),
-    ),
-    portsByIndex,
-    portSpots: layout.ports ?? {},
+    system: view.system,
+    scene: view_scene(model, view),
+    connections: view_connections(model, view),
   };
 }
 
@@ -159,7 +106,8 @@ export function flowViewOf(
 export type InstanceStatus = "visible" | "hidden" | "missing";
 
 /**
- * - `direct` / `projected`: drawn, as in `connectionProjection.ts`.
+ * - `direct` / `projected`: drawn, between the ends it names or visible
+ *   ancestors of them.
  * - `hidden`: the view hides the connection by name.
  * - `omitted`: no route can be drawn (unplaced ends, projected self-edge).
  * - `missing`: names no connection in the view's system.
@@ -171,7 +119,6 @@ export interface ResolvedInstance {
   kind: "instance";
   ref: string;
   status: InstanceStatus;
-  index?: number | undefined;
 }
 
 export interface ResolvedConnection {
@@ -183,8 +130,6 @@ export interface ResolvedConnection {
 export interface ResolvedStep {
   instances: ResolvedInstance[];
   connections: ResolvedConnection[];
-  /** What the targets were resolved against; the scene draws with it too. */
-  context: ProjectionContext;
 }
 
 /** Whether a resolved target is drawn somewhere on the canvas. */
@@ -232,62 +177,46 @@ function inSystem(ref: string, system: string): boolean {
   return ref.startsWith(`${system}/`);
 }
 
-function projectionContext(
-  model: FlowModel,
-  view: FlowView,
-): ProjectionContext {
-  const placed = new Set(
-    Object.keys(view.boxes)
-      .map(Number)
-      .filter((index) => model.components[index] !== undefined),
-  );
-  return {
-    placed,
-    inSystem: (index) => inSystem(model.keys[index] ?? "", view.system),
-    parentOf: (index) => model.components[index]?.parent_component_index,
-    labelOf: (index) => model.components[index]?.label ?? `#${String(index)}`,
-    isHidden: (label) => view.hidden.has(label),
-  };
-}
-
 /** Resolves a step's highlight references against the model and view. */
 export function resolveStep(
   step: FlowStep,
   model: FlowModel,
   view: FlowView,
 ): ResolvedStep {
-  const context = projectionContext(model, view);
+  const placed = new Set(view.scene.nodes.map((node) => node.id));
   const instances = (step.highlight?.instances ?? []).map(
-    (ref): ResolvedInstance => {
-      const index = model.indexByKey.get(ref);
-      if (index === undefined || !inSystem(ref, view.system)) {
-        return { kind: "instance", ref, status: "missing" };
-      }
-      return {
-        kind: "instance",
-        ref,
-        index,
-        status: context.placed.has(index) ? "visible" : "hidden",
-      };
-    },
+    (ref): ResolvedInstance => ({
+      kind: "instance",
+      ref,
+      status: !inSystem(ref, view.system)
+        ? "missing"
+        : placed.has(ref)
+          ? "visible"
+          : model.keys.includes(ref)
+            ? "hidden"
+            : "missing",
+    }),
   );
 
   const connections = (step.highlight?.connections ?? []).map(
     (ref): ResolvedConnection => {
-      const conn = inSystem(ref, view.system)
-        ? model.connections.find((c) => c.address === ref)
-        : undefined;
+      const found = view.connections.find(
+        ({ connection }) => model.addresses[connection] === ref,
+      );
       const kind = "connection";
-      if (conn === undefined) return { kind, ref, status: "missing" };
-      const projection = resolveConnectionProjection(conn, context);
-      if (projection.kind === "omitted")
-        return { kind, ref, status: "omitted" };
-      if (projection.hidden) return { kind, ref, status: "hidden" };
-      return { kind, ref, status: projection.kind };
+      if (found === undefined || !inSystem(ref, view.system)) {
+        return { kind, ref, status: "missing" };
+      }
+      const { projection, hidden } = found;
+      return {
+        kind,
+        ref,
+        status: hidden && projection !== "omitted" ? "hidden" : projection,
+      };
     },
   );
 
-  return { instances, connections, context };
+  return { instances, connections };
 }
 
 export interface FlowScene {
@@ -311,102 +240,33 @@ export function buildFlowScene(
   model: FlowModel,
   view: FlowView,
 ): FlowScene {
-  const { context } = resolved;
-  const highlighted = new Set(
-    resolved.connections
-      .filter((target) => isTargetShown(target))
-      .map((target) => target.ref),
-  );
+  const shownRefs = (targets: (ResolvedInstance | ResolvedConnection)[]) =>
+    new Set(targets.filter(isTargetShown).map((target) => target.ref));
+  const lit = shownRefs(resolved.instances);
+  const highlighted = shownRefs(resolved.connections);
 
-  const refs = model.connections.filter(
-    (conn) => context.inSystem(conn.from) && context.inSystem(conn.to),
-  );
-  const drawn = refs
-    .map((conn) => ({
-      conn,
-      projection: resolveConnectionProjection(conn, context),
-    }))
-    .filter(({ projection }) => isProjectionDrawn(projection));
-
-  // Projected ends draw on the visible ancestor under `<rel-path>/<port>`:
-  // add those ports so their labels and saved spots apply, like Modeling.
-  const portsByIndex: Record<number, DiagramStaticPort[]> = {
-    ...view.portsByIndex,
-  };
-  const portsOf = (key: string) => {
-    const index = model.indexByKey.get(key);
-    return index === undefined ? undefined : view.portsByIndex[index];
-  };
-  for (const dot of projectedPortDots(
-    refs.map(normalizeEndpointRef),
-    context,
-    (index) => model.keys[index] ?? `#${String(index)}`,
-    portsOf,
-  )) {
-    const spot = view.portSpots?.[model.keys[dot.ancestor] ?? ""]?.[dot.label];
-    const list = [...(portsByIndex[dot.ancestor] ?? [])];
-    if (!list.some((port) => port.label === dot.label)) {
-      list.push({
-        label: dot.label,
-        role: dot.role,
-        roleRaw: dot.roleRaw,
-        ...(dot.protocol !== undefined ? { protocol: dot.protocol } : {}),
-        ...(spot !== undefined ? { spot } : {}),
-      });
-    }
-    portsByIndex[dot.ancestor] = list;
-  }
-
-  const scene = buildReadOnlyScene({
-    components: [...model.components],
-    connections: drawn.map(({ conn, projection }) => ({
-      label: conn.label,
-      from: projection.from,
-      to: projection.to,
-      fromPort: projection.fromPort,
-      toPort: projection.toPort,
-      isDelegation: conn.isDelegation,
-    })),
-    boxes: view.boxes,
-    annotations: [...view.annotations],
-    ids: model.keys,
-    portsByIndex,
-  });
-
-  const selectedNodes = new Set(
-    resolved.instances
-      .filter((target) => target.status === "visible")
-      .map((target) => target.index)
-      .filter((index): index is number => index !== undefined),
-  );
+  const scene = buildReadOnlyScene(view.scene);
   // Ends of highlighted routes: kept readable, framed, never outlined.
   const ends = new Set<number>();
   const edgeRefs = new Map<string, string>();
-  scene.edges.forEach((edge, i) => {
-    const entry = drawn[i];
-    if (entry) edgeRefs.set(edge.id, entry.conn.address);
-    if (entry && highlighted.has(entry.conn.address)) {
-      edge.selected = true;
-      ends.add(edge.from);
-      ends.add(edge.to);
-    }
+  view.scene.edges.forEach(({ connection }, i) => {
+    const edge = scene.edges[i];
+    const ref = model.addresses[connection];
+    if (edge === undefined || ref === undefined) return;
+    edgeRefs.set(edge.id, ref);
+    if (!highlighted.has(ref)) return;
+    edge.selected = true;
+    ends.add(edge.from);
+    ends.add(edge.to);
   });
 
-  const targets = new Set([...selectedNodes, ...ends]);
-  if (targets.size === 0) return { scene, focus: null, edgeRefs };
-
-  for (const node of scene.nodes) {
-    node.spotlight = selectedNodes.has(node.index);
-  }
-
   const framed = scene.nodes
-    .filter((node) => targets.has(node.index))
+    .filter((node) => lit.has(node.id) || ends.has(node.index))
     .map((node) => node.box);
-  return {
-    scene,
-    focus: framed.length > 0 ? withContext(unionBox(framed)) : null,
-    edgeRefs,
-  };
+  if (framed.length === 0) return { scene, focus: null, edgeRefs };
+
+  for (const node of scene.nodes) node.spotlight = lit.has(node.id);
+  return { scene, focus: withContext(unionBox(framed)), edgeRefs };
 }
 
 /**

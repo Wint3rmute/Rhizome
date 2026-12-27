@@ -27,6 +27,7 @@ import type {
   DiagramEdge,
   DiagramLine,
   DiagramNode,
+  DiagramPort,
   DiagramScene,
 } from "../modeling/scene";
 import {
@@ -39,7 +40,6 @@ import {
   tagWidth,
   type CaptionPart,
 } from "../modeling/tag";
-import type { DiagramStaticPort } from "../modeling/types";
 import {
   ancestry,
   blocker,
@@ -388,6 +388,7 @@ function hopEdge(
     label: shorten(ref.label, length - 2 * WIRE_END - nameWidth("", complete)),
     from,
     to,
+    arrow: "forward",
     pins: { a: pin(from), b: pin(to) },
     selected: node === selected,
     tone:
@@ -503,12 +504,12 @@ function portsOf(
   { nodes, columns }: Drawing,
   selected: Occurrence,
   box: Frame["box"],
-): DiagramStaticPort[][] {
+): DiagramPort[][] {
   const shown = (
     label: string,
     side: "left" | "right" | "bottom",
     offset = 0.5,
-  ): DiagramStaticPort => ({
+  ): DiagramPort => ({
     label,
     role: "peer",
     spot: { side, offset },
@@ -582,10 +583,12 @@ export function breakdownScene(
         y: frame.line.y,
         textAlign: "center",
       },
-      icon: component?.icon,
-      color: component?.color,
-      border: component?.border,
-      font: component?.font,
+      ...(component && {
+        icon: component.icon ?? "",
+        color: component.color,
+        border: component.border,
+        font: component.font,
+      }),
       ports: ports[index] ?? [],
       selected: false,
       dimmed: false,

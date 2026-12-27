@@ -2623,6 +2623,8 @@ dependencies = [
  "rhizome-core",
  "serde",
  "thiserror",
+ "tsify",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2663,6 +2665,7 @@ dependencies = [
 name = "rhizome-wasm"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "rhizome-core",
  "rhizome-render",
  "serde",

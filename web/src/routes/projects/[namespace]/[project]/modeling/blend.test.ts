@@ -109,6 +109,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "provider",
+              visible: false,
               spot: { side: "right", offset: 0.2 },
             },
           ],
@@ -122,6 +123,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "provider",
+              visible: false,
               spot: { side: "right", offset: 0.8 },
             },
           ],
@@ -130,7 +132,12 @@ describe("blendScenes", () => {
     });
     const mid = blendScenes(from, to, 0.5);
     expect(mid.nodes[0]?.ports).toEqual([
-      { label: "p", role: "provider", spot: { side: "right", offset: 0.5 } },
+      {
+        label: "p",
+        role: "provider",
+        visible: false,
+        spot: { side: "right", offset: 0.5 },
+      },
     ]);
   });
 
@@ -141,7 +148,6 @@ describe("blendScenes", () => {
     const port = (offset: number) => ({
       label: "wifi",
       role: "peer" as const,
-      roleRaw: "peer",
       protocol: "data",
       spot: { side: "right" as const, offset },
       visible: true,
@@ -159,7 +165,11 @@ describe("blendScenes", () => {
     // in thinkcentre (default peer spot on the bottom edge) and shown at
     // left/0.2 in homelab. It must not slide from the hidden spot.
     const from = scene({
-      nodes: [node("ovh", 0, 0, { ports: [{ label: "eth", role: "peer" }] })],
+      nodes: [
+        node("ovh", 0, 0, {
+          ports: [{ label: "eth", role: "peer", visible: false }],
+        }),
+      ],
     });
     const shown = {
       label: "eth",
@@ -179,7 +189,11 @@ describe("blendScenes", () => {
     // No explicit spot: the target's role default is pinned, so the dot
     // does not drift as sibling ports get blended spots.
     const from = scene({
-      nodes: [node("a", 0, 0, { ports: [{ label: "p", role: "provider" }] })],
+      nodes: [
+        node("a", 0, 0, {
+          ports: [{ label: "p", role: "provider", visible: false }],
+        }),
+      ],
     });
     const to = scene({
       nodes: [
@@ -203,6 +217,7 @@ describe("blendScenes", () => {
       from: 0,
       to: 1,
       fromPort: "p",
+      arrow: "forward" as const,
       selected: false,
     };
     const b = node("b", 200, 0, { index: 1 });
@@ -210,7 +225,12 @@ describe("blendScenes", () => {
       nodes: [
         node("a", 0, 0, {
           ports: [
-            { label: "p", role: "peer", spot: { side: "right", offset: 0.2 } },
+            {
+              label: "p",
+              role: "peer",
+              visible: false,
+              spot: { side: "right", offset: 0.2 },
+            },
           ],
         }),
         b,
@@ -247,7 +267,7 @@ describe("blendScenes", () => {
       spot: { side: "top" as const, offset: 0.3 },
       visible: true,
     };
-    const hidden = { label: "p", role: "peer" as const };
+    const hidden = { label: "p", role: "peer" as const, visible: false };
     const from = scene({ nodes: [node("a", 0, 0, { ports: [shown] })] });
     const to = scene({ nodes: [node("a", 0, 0, { ports: [hidden] })] });
     const mid = blendScenes(from, to, 0.2, 0.2);
@@ -295,6 +315,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "provider",
+              visible: false,
               spot: { side: "right", offset: 0.8 },
             },
           ],
@@ -302,7 +323,11 @@ describe("blendScenes", () => {
       ],
     });
     const to = scene({
-      nodes: [node("a", 0, 0, { ports: [{ label: "p", role: "provider" }] })],
+      nodes: [
+        node("a", 0, 0, {
+          ports: [{ label: "p", role: "provider", visible: false }],
+        }),
+      ],
     });
     const mid = blendScenes(from, to, 0.5);
     const spot = mid.nodes[0]?.ports[0]?.spot;
@@ -319,6 +344,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "peer",
+              visible: false,
               spot: { side: "left", offset: 0.5 },
             },
           ],
@@ -332,6 +358,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "peer",
+              visible: false,
               spot: { side: "right", offset: 0.5 },
             },
           ],
@@ -353,6 +380,7 @@ describe("blendScenes", () => {
       to: 1,
       fromPort: "p",
       toPort: "q",
+      arrow: "forward" as const,
       selected: false,
     };
     const nodes = [node("a", 0, 0), node("b", 200, 0, { index: 1 })];
@@ -362,48 +390,6 @@ describe("blendScenes", () => {
       0.5,
     );
     expect(mid.edges[0]).toMatchObject({ fromPort: "p", toPort: "q" });
-  });
-
-  it("fades edges with their arriving or leaving endpoints even when both scenes list them", () => {
-    // Read-only scenes (explore, inventory, book embeds) list every logical
-    // edge and leave dropping unplaced endpoints to the canvas. Matching
-    // those lists by id kept a leaving edge solid while its node faded, then
-    // cut it at t = 1; an arriving edge was solid from the first frame.
-    const edge = (id: string, from: number, to: number) => ({
-      id,
-      label: id,
-      from,
-      to,
-      selected: false,
-    });
-    const edges = [
-      edge("stay", 0, 1),
-      edge("leave", 0, 2),
-      edge("arrive", 0, 3),
-    ];
-    const a = node("a", 0, 0, { index: 0 });
-    const b = node("b", 200, 0, { index: 1 });
-    const gone = node("gone", 0, 200, { index: 2 });
-    const fresh = node("fresh", 200, 200, { index: 3 });
-    const from = scene({ nodes: [a, b, gone], edges });
-    const to = scene({ nodes: [a, b, fresh], edges });
-    const mid = blendScenes(from, to, 0.25, 0.2);
-    expect(mid.edges.map((e) => [e.id, e.opacity])).toEqual([
-      ["stay", 1],
-      ["leave", 0.5],
-      ["arrive", 0],
-    ]);
-  });
-
-  it("drops edges neither scene can draw", () => {
-    const orphan = { id: "x", label: "x", from: 7, to: 8, selected: false };
-    const nodes = [node("a", 0, 0)];
-    const mid = blendScenes(
-      scene({ nodes, edges: [orphan] }),
-      scene({ nodes, edges: [orphan] }),
-      0.5,
-    );
-    expect(mid.edges).toEqual([]);
   });
 
   it("paints an arriving container behind the children it already holds", () => {
@@ -529,6 +515,7 @@ describe("blendScenes", () => {
       label: id,
       from: 0,
       to,
+      arrow: "forward" as const,
       selected: true,
       realizing: true,
     });
@@ -562,6 +549,7 @@ describe("blendScenes", () => {
       label: id,
       from: 0,
       to: 1,
+      arrow: "forward" as const,
       selected: false,
       pins: { a: { x: 0, y }, b: { x: 100 + y, y } },
       ...extra,

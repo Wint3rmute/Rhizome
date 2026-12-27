@@ -1,6 +1,6 @@
-// "Does this view show that highlight?" is answered twice: by the compiler
+// "Does this view show that highlight?" is asked twice: by the compiler
 // (`flow/validate.rs`, W027) and by the player (`playback.ts`). Every view is
-// asked about everything in its system, and both must give the same answer.
+// asked about everything in its system, and both must get the same answer.
 import init from "rhizome";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -50,7 +50,7 @@ function notShown(sources: Source[]): {
       description: "Everything.",
       highlight: {
         instances: flowModel.keys.filter(within),
-        connections: flowModel.connections.map((c) => c.address).filter(within),
+        connections: flowModel.addresses.filter(within),
       },
     };
   });

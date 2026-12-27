@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import {
+  createFromExample,
   createNewProject,
   replaceModel,
   storedFiles,
@@ -110,4 +111,35 @@ test("a projected port dot drags, persists, and cannot start a connection", asyn
   await expect
     .poll(() => viewText(page), { timeout: 10_000 })
     .toContain('port "sen-a/out"');
+});
+
+test("embeds and the gallery draw projected connections too", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E projected connections",
+  );
+  // The view places the drone, but not the radio inside it that this
+  // connection ends at.
+  const view = "mission-projected";
+  const edges = page.getByTestId("diagram-edge");
+
+  for (const place of ["modeling", "embed"]) {
+    await page.goto(`/projects/${id}/${place}/${view}.hcl`);
+    await expect(edges).toHaveCount(1);
+    await expect(edges).toContainText("drone-control");
+  }
+
+  await page.goto(`/projects/${id}/overview`);
+  const gallery = page.getByTestId("overview-gallery");
+  const next = gallery.getByRole("button", { name: "Next view" });
+  const name = gallery.getByTestId("gallery-view-name");
+  await expect(async () => {
+    if ((await name.textContent()) !== view) await next.click();
+    await expect(name).toHaveText(view, { timeout: 100 });
+  }).toPass();
+  await expect(edges).toHaveCount(1);
+  await expect(edges).toContainText("drone-control");
 });

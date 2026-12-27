@@ -259,18 +259,6 @@ function restingNode(
   };
 }
 
-// Edges a resting scene actually puts on screen: both endpoints placed, or
-// on pins. Read-only scenes list every logical edge and leave this filter to
-// the canvas, so matching their raw lists by id treated an edge whose node
-// leaves (or arrives) as staying: solid while the node faded, then cut at
-// t = 1.
-function drawnEdges(scene: DiagramScene): DiagramEdge[] {
-  const placed = new Set(scene.nodes.map((node) => node.index));
-  return scene.edges.filter(
-    (edge) => edge.pins ?? (placed.has(edge.from) && placed.has(edge.to)),
-  );
-}
-
 // The selection is chrome like any other. Not on pins: one hop of a
 // breakdown is always selected, and what is around it is coloured to match.
 function movingEdge(edge: DiagramEdge): DiagramEdge {
@@ -353,13 +341,10 @@ interface BlendPlan {
   notes: ItemPlan<DiagramNote>[];
 }
 
-// Port labels each node index draws in a scene: marked shown, or named by a
-// drawn edge. A node lists every port of its component, drawn or not, so
+// Port labels each node index draws in a scene: marked shown, or named by an
+// edge. A node lists every port of its component, drawn or not, so
 // being listed says nothing about being on screen.
-function drawnPortLabels(
-  scene: DiagramScene,
-  edges: readonly DiagramEdge[],
-): Map<number, Set<string>> {
+function drawnPortLabels(scene: DiagramScene): Map<number, Set<string>> {
   const out = new Map<number, Set<string>>();
   const add = (index: number, label: string | undefined) => {
     if (label === undefined) return;
@@ -369,10 +354,10 @@ function drawnPortLabels(
   };
   for (const node of scene.nodes) {
     for (const port of node.ports) {
-      if (port.visible === true) add(node.index, port.label);
+      if (port.visible) add(node.index, port.label);
     }
   }
-  for (const edge of edges) {
+  for (const edge of scene.edges) {
     add(edge.from, edge.fromPort);
     add(edge.to, edge.toPort);
   }
@@ -422,7 +407,7 @@ function planPorts(
         ...port,
         spot:
           before.spot ?? nearestPortSpot(fromBox.width, fromBox.height, x, y),
-        ...(before.visible === true ? { visible: true } : {}),
+        visible: before.visible,
       },
       fromOpacity: before.opacity ?? 1,
     });
@@ -477,11 +462,11 @@ function blendPorts(
   return plans.map((plan) => {
     switch (plan.kind) {
       case "arrive":
-        return plan.port.visible === true
+        return plan.port.visible
           ? { ...plan.port, opacity: fadeInAt(raw) }
           : plan.port;
       case "leave":
-        return plan.port.visible === true
+        return plan.port.visible
           ? { ...plan.port, opacity: plan.fromOpacity * fadeOutAt(raw) }
           : plan.port;
       case "slide": {
@@ -637,10 +622,8 @@ function buildPlan(
   to: DiagramScene,
   sameView: boolean,
 ): BlendPlan {
-  const drawnFrom = drawnEdges(from);
-  const drawnTo = drawnEdges(to);
-  const fromPorts = drawnPortLabels(from, drawnFrom);
-  const toPorts = drawnPortLabels(to, drawnTo);
+  const fromPorts = drawnPortLabels(from);
+  const toPorts = drawnPortLabels(to);
   const incoming = poolById(to.nodes);
   const matched = new Set<DiagramNode>();
   // Each plan with the node whose index/parentIndex it paints with.
@@ -694,10 +677,10 @@ function buildPlan(
     });
   }
 
-  const incomingEdges = poolById(drawnTo);
+  const incomingEdges = poolById(to.edges);
   const matchedEdges = new Set<DiagramEdge>();
   const edges: ItemPlan<DiagramEdge>[] = [];
-  for (const edge of drawnFrom) {
+  for (const edge of from.edges) {
     const match = incomingEdges.get(edge.id)?.shift();
     if (match) {
       matchedEdges.add(match);
@@ -715,7 +698,7 @@ function buildPlan(
       });
     }
   }
-  for (const edge of drawnTo) {
+  for (const edge of to.edges) {
     if (matchedEdges.has(edge)) continue;
     edges.push({ kind: "arrive", base: movingEdge(edge) });
   }
@@ -772,11 +755,7 @@ export function blendScenes(
     switch (entry.kind) {
       case "match": {
         const { from: node, to: match } = entry;
-        const box = {
-          ...lerpBox(node.box, match.box, t),
-          textAlign: match.box.textAlign,
-          fontSize: match.box.fontSize,
-        };
+        const box = { ...match.box, ...lerpBox(node.box, match.box, t) };
         // A retargeted tween starts from a blended frame: carry its opacity.
         const blended = restingNode(
           match,
@@ -847,7 +826,7 @@ export function blendScenes(
 // Nodes paint in array order and their bodies are opaque, so a container
 // that only exists in the target scene (appended last above) would cover
 // its own children while it fades in, then snap behind them at t = 1.
-// Re-sort parents-first like `computeRenderOrder`; the sort is stable, so
+// Re-sort parents-first, as in a scene at rest; the sort is stable, so
 // siblings keep their order. Depth only follows parents present in the
 // blend, and the hop limit guards against a cycle when outgoing nodes
 // carry indexes from the previous model.

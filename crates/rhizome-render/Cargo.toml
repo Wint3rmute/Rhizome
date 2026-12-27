@@ -8,9 +8,15 @@ license.workspace = true
 [lints]
 workspace = true
 
+# `wasm-bindgen` is only named by the code the `tsify` derive generates.
+[package.metadata.cargo-machete]
+ignored = ["wasm-bindgen"]
+
 [features]
 # Writes SVG and PNG. Brings fonts and icons, which the web app has of its own.
 pictures = ["dep:harfrust", "dep:resvg", "dep:thiserror"]
+# TypeScript types for the values the WASM bindings hand to the web app.
+typescript = ["dep:tsify", "dep:wasm-bindgen", "rhizome-core/typescript"]
 
 [dependencies]
 rhizome-core = { path = "../rhizome-core" }
@@ -19,3 +25,5 @@ pulldown-cmark = { version = "0.13", default-features = false }
 resvg = { version = "0.51", default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
 thiserror = { version = "2", optional = true }
+tsify = { version = "0.5", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }

@@ -53,6 +53,11 @@ pub fn compile(sources: &[Source]) -> CompileResult;
 pub fn score(model: &Model) -> ScoreReport;
 ```
 
+`ViewScope::new(&model, &view)` answers what a view shows of a model: the
+components it places, and where each connection starts and ends (see
+[view-rendering.md](view-rendering.md)). Every drawing and the checks of Flow
+highlights ([W027](diagnostics/W027.md)) use it.
+
 ### Invariants
 
 - **No I/O** — must not perform any filesystem or network access.
@@ -81,9 +86,10 @@ Pure library crate that draws views (see [view-rendering.md](view-rendering.md))
 `Picture` needs fonts, icons and a rasterizer, so it is behind the feature
 `pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--views-as-pictures).
 
-The web app is to draw with this crate too. Until then it has the first two
-steps in TypeScript, and a change to one side needs the same change on the
-other. `web/src/routes/projects/[namespace]/[project]/modeling/rustDrawing.test.ts`
+The web app gets its scenes from this crate (`view_scene` in `rhizome-wasm`),
+and is to draw with it too. Until then it has the second step in TypeScript, and
+a change to one side needs the same change on the other.
+`web/src/routes/projects/[namespace]/[project]/modeling/rustDrawing.test.ts`
 compares both on every example view and on random ones. Icons and theme colours
 come from the web app: `web/src/rustAssets.test.ts` writes them to the crate's
 [`assets/`](../crates/rhizome-render/assets/README.md).

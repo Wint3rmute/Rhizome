@@ -263,6 +263,7 @@ mod tests {
         Node {
             id: format!("s/{index}"),
             index,
+            parent_index: None,
             label: index.to_string(),
             frame: Frame {
                 x,
@@ -281,6 +282,7 @@ mod tests {
                 .map(|(label, role, visible)| Port {
                     label: (*label).to_owned(),
                     role: *role,
+                    protocol: None,
                     spot: None,
                     visible: *visible,
                 })
@@ -291,6 +293,7 @@ mod tests {
     fn edge(from: (usize, &str), to: (usize, &str), arrow: Arrow) -> Edge {
         Edge {
             id: String::new(),
+            connection: 0,
             label: "wire".to_owned(),
             from: from.0,
             to: to.0,

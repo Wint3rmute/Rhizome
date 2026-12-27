@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildEditorScene,
   buildReadOnlyScene,
-  diagramEdgeId,
   type DiagramNode,
   layoutScenePorts,
   portEdgeSummary,
@@ -10,6 +9,7 @@ import {
   portsUsedByEdges,
 } from "./scene";
 import { computePortPositions } from "./geometry";
+import { sceneOf } from "../../../../../testing/sceneOf";
 
 const box = (x: number, y: number) => ({
   x,
@@ -18,161 +18,56 @@ const box = (x: number, y: number) => ({
   height: 60,
 });
 
+const shown = sceneOf({
+  nodes: [
+    { label: "a", index: 3, box: box(0, 0) },
+    { label: "b", index: 4, parentIndex: 3, box: box(200, 0) },
+  ],
+  edges: [
+    { label: "bus", from: 3, to: 4 },
+    { label: "wire", from: 3, to: 4, arrow: "both" },
+    { label: "spare", from: 3, to: 4 },
+  ],
+  notes: [
+    { text: "hi", x: 4, y: 8 },
+    { text: "scaled", x: 1, y: 2, scale: 2 },
+  ],
+});
+
 describe("buildReadOnlyScene", () => {
-  const components = [
-    { label: "root", icon: "microchip", color: "red" },
-    { label: "mid", parent_component_index: 0 },
-    { label: "leaf", parent_component_index: 1, border: "dashed" },
-    { label: "unplaced" },
-  ];
-
-  it("omits components that are not placed, and boxes with no component", () => {
-    const scene = buildReadOnlyScene({
-      components,
-      connections: [],
-      boxes: {
-        0: box(0, 0),
-        2: { ...box(40, 40), textAlign: "top-left" },
-        9: box(80, 80),
-      },
-      portsByIndex: {},
-    });
-
-    expect(scene.nodes.map((node) => node.label)).toEqual(["root", "leaf"]);
-    expect(scene.nodes.map((node) => node.id)).toEqual(["0", "2"]);
-    expect(scene.nodes[0]).toMatchObject({
-      index: 0,
-      icon: "microchip",
-      color: "red",
-      selected: false,
-      dimmed: false,
-      reparentTarget: false,
-      handles: "none",
-      ports: [],
-      box: { textAlign: "center" },
-    });
-    expect(scene.nodes[1]?.box.textAlign).toBe("top-left");
-    expect(scene.nodes[1]?.border).toBe("dashed");
-    expect(scene.nodes[1]?.parentIndex).toBe(1);
-  });
-
-  it("paints children after ancestors even when an intermediate parent is not placed", () => {
-    const scene = buildReadOnlyScene({
-      components,
-      connections: [],
-      boxes: {
-        2: box(40, 40),
-        0: box(0, 0),
-      },
-      portsByIndex: {},
-    });
-
-    expect(scene.nodes.map((node) => node.label)).toEqual(["root", "leaf"]);
-  });
-
-  it("dims unlinked nodes only when the host asked for interactive dimming", () => {
-    const input = {
-      components: [{ label: "linked" }, { label: "plain" }],
-      connections: [],
-      boxes: { 0: box(0, 0), 1: box(20, 0) },
-      selected: new Set([1]),
-      linked: new Set([0]),
-      portsByIndex: {},
-    };
-
-    expect(buildReadOnlyScene(input).nodes.map((node) => node.dimmed)).toEqual([
-      false,
-      false,
-    ]);
+  it("keeps what the view shows, with nothing selected", () => {
+    const scene = buildReadOnlyScene(shown);
+    expect(scene).toMatchObject(shown);
+    for (const { selected } of [
+      ...scene.nodes,
+      ...scene.edges,
+      ...scene.notes,
+    ]) {
+      expect(selected).toBe(false);
+    }
     expect(
-      buildReadOnlyScene({ ...input, dimUnlinked: true }).nodes.map((node) => ({
-        label: node.label,
-        selected: node.selected,
-        dimmed: node.dimmed,
-      })),
+      scene.nodes.map(({ dimmed, reparentTarget, handles }) => [
+        dimmed,
+        reparentTarget,
+        handles,
+      ]),
     ).toEqual([
-      { label: "linked", selected: false, dimmed: false },
-      { label: "plain", selected: true, dimmed: true },
+      [false, false, "none"],
+      [false, false, "none"],
     ]);
+    expect(scene.notes.map((note) => note.index)).toEqual([0, 1]);
+    expect(scene.overlays).toEqual([]);
   });
 
-  it("keeps logical edges and notes without treating them as selected", () => {
-    const scene = buildReadOnlyScene({
-      components: [{ label: "a" }, { label: "b" }],
-      connections: [{ from: 0, to: 1, label: "bus" }],
-      boxes: { 0: box(0, 0) },
-      portsByIndex: {},
-      annotations: [
-        { text: "hi", x: 4, y: 8 },
-        {
-          text: "scaled",
-          x: 1,
-          y: 2,
-          scale: 2,
-        },
-      ],
-    });
-
-    expect(scene.edges).toEqual([
-      {
-        id: diagramEdgeId("bus", 0, 1),
-        label: "bus",
-        from: 0,
-        to: 1,
-        selected: false,
-      },
-    ]);
-    expect(scene.notes).toEqual([
-      {
-        id: "note-0",
-        index: 0,
-        text: "hi",
-        x: 4,
-        y: 8,
-        scale: 1,
-        selected: false,
-      },
-      {
-        id: "note-1",
-        index: 1,
-        text: "scaled",
-        x: 1,
-        y: 2,
-        scale: 2,
-        selected: false,
-      },
-    ]);
-    expect(scene.overlays).toEqual([]);
+  it("dims the nodes that its host asks for", () => {
+    const scene = buildReadOnlyScene(shown, (node) => node.label === "b");
+    expect(scene.nodes.map((node) => node.dimmed)).toEqual([false, true]);
   });
 });
 
 describe("buildEditorScene", () => {
-  const nodes = [
-    {
-      id: "sys/a",
-      index: 3,
-      label: "a",
-      box: box(0, 0),
-      ports: [{ label: "out", role: "provider" as const, protocol: "spi" }],
-    },
-    {
-      id: "sys/b",
-      index: 4,
-      label: "b",
-      box: { ...box(200, 0), textAlign: "top-center" as const },
-      parentIndex: 3,
-    },
-  ];
-
-  it("preserves paint order and applies editor chrome from the host's sets", () => {
-    const scene = buildEditorScene({
-      nodes,
-      edges: [
-        { label: "bus", from: 3, to: 4 },
-        { label: "wire", from: 3, to: 4 },
-        { label: "spare", from: 3, to: 4 },
-      ],
-      notes: [{ text: "keep", x: 1, y: 2 }],
+  it("adds what the user is doing to what the view shows", () => {
+    const scene = buildEditorScene(shown, {
       selectedNodeIndexes: new Set([4]),
       connectHandles: new Set([3]),
       selectedNoteIndexes: new Set([0]),
@@ -183,24 +78,16 @@ describe("buildEditorScene", () => {
       rubberBand: { from: { x: 0, y: 0 }, to: { x: 8, y: 9 } },
     });
 
-    expect(scene.nodes.map((node) => node.id)).toEqual(["sys/a", "sys/b"]);
+    expect(scene).toMatchObject(shown);
     expect(scene.nodes[0]).toMatchObject({
       handles: "both",
       selected: false,
       reparentTarget: false,
-      ports: [{ label: "out", role: "provider", protocol: "spi" }],
-      box: { textAlign: "center" },
     });
     expect(scene.nodes[1]).toMatchObject({
       handles: "resize",
       selected: true,
       reparentTarget: true,
-      parentIndex: 3,
-      box: { textAlign: "top-center" },
-    });
-    expect(scene.edges[0]).toMatchObject({
-      id: diagramEdgeId("bus", 3, 4),
-      selected: true,
     });
     expect(
       scene.edges.map((edge) => [edge.label, edge.selected, edge.realizing]),
@@ -209,12 +96,10 @@ describe("buildEditorScene", () => {
       ["wire", false, true],
       ["spare", false, false],
     ]);
-    expect(scene.notes[0]).toMatchObject({
-      id: "note-0",
-      index: 0,
-      selected: true,
-      scale: 1,
-    });
+    expect(scene.notes.map((note) => [note.index, note.selected])).toEqual([
+      [0, true],
+      [1, false],
+    ]);
     expect(scene.overlays).toEqual([
       { type: "marquee", box: { x: 1, y: 2, width: 3, height: 4 } },
       {
@@ -227,10 +112,7 @@ describe("buildEditorScene", () => {
   });
 
   it("shows connect handles on every node while a connection drag is active", () => {
-    const scene = buildEditorScene({
-      nodes,
-      edges: [],
-      notes: [],
+    const scene = buildEditorScene(shown, {
       selectedNodeIndexes: new Set(),
       connectHandles: "all",
       selectedNoteIndexes: new Set(),
@@ -241,100 +123,6 @@ describe("buildEditorScene", () => {
 
     expect(scene.nodes.map((node) => node.handles)).toEqual(["both", "both"]);
     expect(scene.overlays).toEqual([]);
-  });
-});
-
-describe("buildReadOnlyScene ports", () => {
-  it("passes component ports, indexed ports, and endpoint ports through", () => {
-    const scene = buildReadOnlyScene({
-      components: [
-        {
-          label: "a",
-          ports: [
-            {
-              label: "out",
-              role: "provider",
-              spot: { side: "top", offset: 0.25 },
-            },
-          ],
-        },
-        { label: "b" },
-      ],
-      connections: [
-        {
-          from: 0,
-          to: 1,
-          label: "bus",
-          // ConnectionJS shape: wasm getters surface as plain properties.
-          from_port: "out",
-        } as unknown as { from: number; to: number; label: string },
-      ],
-      boxes: { 0: box(0, 0), 1: box(200, 0) },
-      portsByIndex: {
-        1: [{ label: "in", role: "consumer" }],
-      },
-    });
-
-    expect(scene.nodes[0]?.ports).toEqual([
-      {
-        label: "out",
-        role: "provider",
-        spot: { side: "top", offset: 0.25 },
-      },
-    ]);
-    expect(scene.nodes[1]?.ports).toEqual([{ label: "in", role: "consumer" }]);
-    expect(scene.edges[0]).toMatchObject({ fromPort: "out" });
-    expect(scene.edges[0]).not.toHaveProperty("toPort");
-  });
-
-  it("overlays indexed visibility onto component ports by label", () => {
-    const scene = buildReadOnlyScene({
-      components: [
-        {
-          label: "a",
-          ports: [
-            { label: "p", role: "provider" },
-            { label: "q", role: "consumer" },
-          ],
-        },
-      ],
-      connections: [],
-      boxes: { 0: box(0, 0) },
-      portsByIndex: { 0: [{ label: "q", role: "consumer", visible: true }] },
-    });
-    expect(scene.nodes[0]?.ports).toEqual([
-      { label: "p", role: "provider" },
-      { label: "q", role: "consumer", visible: true },
-    ]);
-  });
-
-  it("overlays indexed spots onto component ports by label", () => {
-    const scene = buildReadOnlyScene({
-      components: [
-        {
-          label: "a",
-          ports: [
-            { label: "p", role: "provider" },
-            { label: "q", role: "consumer" },
-          ],
-        },
-      ],
-      connections: [],
-      boxes: { 0: box(0, 0) },
-      portsByIndex: {
-        0: [
-          { label: "p", role: "provider", spot: { side: "top", offset: 0.5 } },
-        ],
-      },
-    });
-    expect(scene.nodes[0]?.ports).toEqual([
-      {
-        label: "p",
-        role: "provider",
-        spot: { side: "top", offset: 0.5 },
-      },
-      { label: "q", role: "consumer" },
-    ]);
   });
 });
 
@@ -448,8 +236,8 @@ describe("layoutScenePorts", () => {
 
   it("places each node's ports locally and anchors them in world space", () => {
     const ports: DiagramNode["ports"] = [
-      { label: "in", role: "consumer" },
-      { label: "out", role: "provider" },
+      { label: "in", role: "consumer", visible: false },
+      { label: "out", role: "provider", visible: false },
     ];
     const { perNode, anchors } = layoutScenePorts([node("a", 0, 40, ports)]);
     const local = computePortPositions(100, 60, ports);
@@ -463,7 +251,7 @@ describe("layoutScenePorts", () => {
 
   it("does not let a portless node hide another node's anchors on its index", () => {
     const { perNode, anchors } = layoutScenePorts([
-      node("leaving", 0, 0, [{ label: "p", role: "peer" }]),
+      node("leaving", 0, 0, [{ label: "p", role: "peer", visible: false }]),
       node("arriving", 0, 200, []),
     ]);
     expect(perNode[1]?.ports).toEqual([]);

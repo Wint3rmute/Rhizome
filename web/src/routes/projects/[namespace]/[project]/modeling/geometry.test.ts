@@ -12,7 +12,6 @@ import {
   computeDirectionalHandles,
   computeLcaScope,
   computePortPositions,
-  computeRenderOrder,
   computeResizedBox,
   computeResizeHandles,
   computeVisibleConnections,
@@ -1011,20 +1010,6 @@ describe("findReparentTarget", () => {
   it("returns null when center is outside all containers", () => {
     const dragged: Box = { x: 400, y: 400, width: 50, height: 50 };
     expect(findReparentTarget(dragged, candidates)).toBeNull();
-  });
-});
-
-describe("computeRenderOrder", () => {
-  const parents: Record<number, number | undefined> = {
-    0: undefined,
-    1: 0,
-    2: 1,
-    3: undefined,
-  };
-  const parentOf = (index: number) => parents[index];
-
-  it("sorts indices shallowest first", () => {
-    expect(computeRenderOrder([2, 1, 0, 3], parentOf)).toEqual([0, 3, 1, 2]);
   });
 });
 

@@ -1,115 +1,59 @@
+import type { Projection } from "rhizome";
 import { describe, expect, it } from "vitest";
-import {
-  drawnConnections,
-  findViewConnection,
-  isConnectionDrawn,
-  sidebarConnectionRows,
-} from "./connectionVisibility";
+import { connectionRows, findViewConnection } from "./connectionVisibility";
 
 const inSystem = (members: readonly number[]) => (index: number) =>
   members.includes(index);
-const hidden = (labels: readonly string[]) => (label: string) =>
-  labels.includes(label);
 
-describe("isConnectionDrawn", () => {
-  it("draws when both endpoints are placed, in-system, and not hidden", () => {
-    expect(
-      isConnectionDrawn(
-        { label: "a", from: 0, to: 1 },
-        new Set([0, 1]),
-        inSystem([0, 1]),
-        hidden([]),
-      ),
-    ).toBe(true);
+describe("connectionRows", () => {
+  const connection = (
+    label: string,
+    projection: Projection,
+    hidden = false,
+  ) => ({
+    connection: 0,
+    label,
+    projection,
+    hidden,
   });
 
-  const skips: [
-    string,
-    Set<number>,
-    (index: number) => boolean,
-    (label: string) => boolean,
-  ][] = [
-    ["unplaced endpoint", new Set([0]), inSystem([0, 1]), hidden([])],
-    ["outside the view's system", new Set([0, 1]), inSystem([0]), hidden([])],
-    ["hidden label", new Set([0, 1]), inSystem([0, 1]), hidden(["a"])],
-  ];
-  it.each(skips)("skips when %s", (_reason, placed, inSys, isHidden) => {
-    expect(
-      isConnectionDrawn(
-        { label: "a", from: 0, to: 1 },
-        placed,
-        inSys,
-        isHidden,
-      ),
-    ).toBe(false);
-  });
-});
-
-describe("sidebarConnectionRows", () => {
-  it("lists only connections with both endpoints placed in-system", () => {
-    const rows = sidebarConnectionRows(
-      [
-        { label: "shown", from: 0, to: 1 },
-        { label: "unplaced", from: 0, to: 2 },
-        { label: "foreign", from: 0, to: 3 },
-      ],
-      new Set([0, 1, 2, 3]),
-      inSystem([0, 1, 2]),
-      hidden([]),
-    );
+  it("checks what is on the canvas and disables what cannot be", () => {
+    const rows = connectionRows([
+      connection("direct", "direct"),
+      connection("nowhere", "omitted"),
+      connection("projected", "projected"),
+    ]);
     expect(rows).toEqual([
-      { label: "shown", shown: true },
-      { label: "unplaced", shown: true },
+      { label: "direct", shown: true, projected: false, omitted: false },
+      { label: "nowhere", shown: false, projected: false, omitted: true },
+      { label: "projected", shown: true, projected: true, omitted: false },
     ]);
   });
 
-  it("keeps hidden connections listed but unchecked", () => {
-    const rows = sidebarConnectionRows(
-      [{ label: "a", from: 0, to: 1 }],
-      new Set([0, 1]),
-      inSystem([0, 1]),
-      hidden(["a"]),
-    );
-    expect(rows).toEqual([{ label: "a", shown: false }]);
+  it("lets a hidden connection be shown again, unless it cannot be", () => {
+    const rows = connectionRows([
+      connection("direct", "direct", true),
+      connection("nowhere", "omitted", true),
+      connection("projected", "projected", true),
+    ]);
+    expect(rows).toEqual([
+      { label: "direct", shown: false, projected: false, omitted: false },
+      { label: "nowhere", shown: false, projected: false, omitted: true },
+      { label: "projected", shown: false, projected: true, omitted: false },
+    ]);
   });
 
-  it("groups copies by name: listed and checked if any copy is drawn", () => {
-    const rows = sidebarConnectionRows(
-      [
-        { label: "data", from: 0, to: 1 },
-        { label: "data", from: 2, to: 3 },
-      ],
-      new Set([0, 1]),
-      inSystem([0, 1, 2, 3]),
-      hidden([]),
-    );
-    expect(rows).toEqual([{ label: "data", shown: true }]);
-  });
-
-  it("hiding applies to all copies", () => {
-    const rows = sidebarConnectionRows(
-      [
-        { label: "data", from: 0, to: 1 },
-        { label: "data", from: 2, to: 3 },
-      ],
-      new Set([0, 1, 2, 3]),
-      inSystem([0, 1, 2, 3]),
-      hidden(["data"]),
-    );
-    expect(rows).toEqual([{ label: "data", shown: false }]);
-  });
-});
-
-describe("drawnConnections", () => {
-  it("keeps only drawn copies", () => {
-    const conns = [
-      { label: "a", from: 0, to: 1 },
-      { label: "b", from: 0, to: 2 },
-      { label: "c", from: 0, to: 1 },
-    ];
-    expect(
-      drawnConnections(conns, new Set([0, 1]), inSystem([0, 1]), hidden(["c"])),
-    ).toEqual([{ label: "a", from: 0, to: 1 }]);
+  it("has one row for all connections of a name, sorted by name", () => {
+    const rows = connectionRows([
+      connection("zeta", "omitted"),
+      connection("alpha", "omitted"),
+      connection("zeta", "projected"),
+      connection("zeta", "omitted"),
+    ]);
+    expect(rows).toEqual([
+      { label: "alpha", shown: false, projected: false, omitted: true },
+      { label: "zeta", shown: true, projected: true, omitted: false },
+    ]);
   });
 });
 
