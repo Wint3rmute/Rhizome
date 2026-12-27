@@ -20,8 +20,8 @@ jobs:
         with:
           cache: backend-check
       # Crane derivations (nix/checks.nix) with the same dev-profile settings as
-      # `just lint`. doc and clippy share one dependency build with the `test`
-      # job, so a change rebuilds only workspace crates.
+      # `just lint`. doc and clippy share one dependency build, so a change
+      # rebuilds only workspace crates.
       - run: >
           nix build -L --out-link result-checks
           .#checks.x86_64-linux.fmt
@@ -48,18 +48,12 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           cache: backend-test
-      # The tests as `just test` runs them.
-      - run: >
-          nix build -L --out-link result-tests
-          .#checks.x86_64-linux.nextest
-          .#checks.x86_64-linux.doctest
 
-      # Single instrumented pass (nix/checks.nix `coverage`): runs all tests
-      # (incl. doctests), enforces the 80% line-coverage gate and produces the
-      # lcov report. rhizome-wasm is excluded (wasm cdylib, no host tests) and
-      # crates/*/tests are not counted as source. --doctests is unstable, hence
-      # RUSTC_BOOTSTRAP=1. Instrumented builds cannot reuse the shared
-      # dependency build, but the whole derivation is cached by source hash.
+      # The only run of the Rust tests in CI (nix/checks.nix `coverage`): runs
+      # them all (incl. doctests), so a failing test fails this step, enforces
+      # the 80% line-coverage gate and produces the lcov report. rhizome-wasm is
+      # excluded (tested in `wasm-test`) and crates/*/tests are not counted as
+      # source. --doctests is unstable, hence RUSTC_BOOTSTRAP=1.
       - run: |
           nix build -L --out-link coverage-result .#checks.x86_64-linux.coverage
           mkdir -p target/coverage
@@ -69,13 +63,25 @@ jobs:
         continue-on-error: true
         with:
           cache: backend-test
-          results: result-tests* coverage-result
+          results: coverage-result
 
       # Raw lcov report kept for humans who want the data outside the log.
       - uses: actions/upload-artifact@v7
         with:
           name: rust-coverage
           path: target/coverage/lcov.info
+
+  # rhizome-wasm's tests, compiled to wasm and run in Node. Restores the cache of
+  # the wasm package's own job (wasm.yml), which needs the same dependencies and
+  # is the one that saves it.
+  wasm-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-nix
+        with:
+          cache: wasm
+      - run: nix build -L --no-link .#checks.x86_64-linux.wasm-test
 
   # The server's query cache (crates/rhizome-server/.sqlx/) must match its
   # queries and migrations: the `sqlx-prepare` task rebuilds it against a
