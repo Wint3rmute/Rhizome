@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: show names and warnings in a connection breakdown as in the rest of the app
 - **web**: rename inventory description tab to docs
 - **web**: open the first Flow or connection when you enter Flows or Connections
 - **web**: show in the diagram's right-click menu that a double-click adds a component
@@ -12,6 +13,7 @@
 
 ### Fix
 
+- **web**: stop cutting off the frame of names in the diagnostics list
 - **web**: make the diagnostics status bar fully clickable
 - **web**: keep diagnostics resize handle visible when scrolling
 - **web**: add a new component from the empty canvas menu to the system, not to the selected component
