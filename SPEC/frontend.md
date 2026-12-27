@@ -655,6 +655,10 @@ lock, and a minute without edits frees the project anyway. A page whose project 
 read-only — editors refuse input, creation buttons hide or disable, and a
 refused write reloads and names the holder in a toast. A lock badge (🔒 +
 holder, with a display-name rename) sits in the navbar and in the status bar.
+When someone else (a person, another tab or an MCP client) takes the lock of
+the open project, a toast names them. A holder who takes it again within five
+minutes of letting go is not announced again, since an MCP client's lock lapses
+between its edits.
 A closing tab's socket closes with it, and its lease lapses within 15 s; the
 Unlock button frees the project at once with `POST .../release`. On the Modeling canvas the freeze is total while
 held elsewhere: node/annotation drags, resizes, port and connection

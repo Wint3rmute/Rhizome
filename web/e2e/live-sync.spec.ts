@@ -41,6 +41,7 @@ test("another tab sees edits, the lock and a deletion at once", async ({
   });
   await expect(badge).toHaveAttribute("aria-label", /^Locked by /, AT_ONCE);
   await expect(code).toContainText("Hexacopter", AT_ONCE);
+  await expect(watcher.getByText(/^Project locked by /)).toBeVisible();
 
   // The editor lets go.
   const identity = await page.evaluate(() => ({
@@ -90,6 +91,8 @@ test("an edit made outside the app reaches an open tab at once", async ({
   await expect(
     page.getByTestId("lock-badge").getByRole("button").first(),
   ).not.toHaveAttribute("aria-label", "Not locked");
+  // Its own lock is no news to it.
+  await expect(page.getByText(/^Project locked by /)).toHaveCount(0);
   await page.keyboard.type(" too");
   await expect.poll(() => readFile(main, "utf8")).toContain("# mine too");
   await writeFile(main, 'system "quad" {\n  full_name = "Hexacopter"\n}\n');

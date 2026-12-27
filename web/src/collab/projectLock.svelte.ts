@@ -42,6 +42,7 @@ import { toastState } from "../ToastState.svelte";
 import { projectPin } from "../history/pin.svelte";
 import { liveUrl } from "./liveUrl";
 import { liveStatus, type LiveStatusTracker } from "../liveStatus";
+import { escapeMarkdown } from "../components/markdownRenderer";
 
 /** The first reconnect waits about this long; each failure doubles it. */
 export const LIVE_RECONNECT_MS = 1_000;
@@ -69,6 +70,13 @@ export const LIVE_CONNECT_TIMEOUT_MS = 10_000;
  * account deactivated): reconnecting at once tells who this tab is now.
  */
 export const LIVE_SIGNED_OUT = 4401;
+
+/**
+ * Someone who takes the lock again within this long of letting go is not
+ * announced again: an AI's lock lapses between its edits, and one
+ * notification per edit would be noise.
+ */
+export const LOCK_NOTICE_QUIET_MS = 5 * 60_000;
 
 /** How long `refresh()` waits for the state it asked for. */
 export const LIVE_REFRESH_TIMEOUT_MS = 3_000;
@@ -317,6 +325,16 @@ export class ProjectLock {
    */
   onRemoteSave: ((projectId: string, save: RemoteSaveNotice) => void) | null =
     null;
+  /**
+   * Told when someone else (a person, another tab or an MCP client) takes the
+   * open project's lock. Not told of a lock already held when the project
+   * opens, nor of one taken again within `LOCK_NOTICE_QUIET_MS`.
+   */
+  onLockedElsewhere: ((holder: string) => void) | null = null;
+  /** Whether the server has said who holds the open project. */
+  private lockKnown = false;
+  /** When each other holder was last known to hold the open project. */
+  private seenHolding: Record<string, number> = {};
   /** A project this tab is renaming or deleting itself, if any. */
   private ownMove: string | null = null;
   /**
@@ -451,6 +469,8 @@ export class ProjectLock {
     this.lockedBy = null;
     this.lockedByYou = false;
     this.lockExpiresAt = null;
+    this.lockKnown = false;
+    this.seenHolding = {};
     this.role = null;
     this.threadsCursor = null;
     this.activityCursor = null;
@@ -820,6 +840,8 @@ export class ProjectLock {
   }
 
   private applyLock(lock: LiveMessage): void {
+    const before = this.heldElsewhereBy();
+    if (before !== null) this.seenHolding[before] = Date.now();
     this.lockedBy = typeof lock.lockedBy === "string" ? lock.lockedBy : null;
     // A socket without a session cannot recognise this tab's lock, but a
     // save of ours in flight means we are the ones taking it.
@@ -829,6 +851,19 @@ export class ProjectLock {
     this.lockedByYou = this.lockedBy !== null && ours;
     this.lockExpiresAt =
       typeof lock.lockExpiresAt === "string" ? lock.lockExpiresAt : null;
+    const known = this.lockKnown;
+    this.lockKnown = true;
+    const holder = this.heldElsewhereBy();
+    if (holder === null || holder === before) return;
+    const seen = this.seenHolding[holder];
+    const quiet =
+      seen !== undefined && Date.now() - seen < LOCK_NOTICE_QUIET_MS;
+    if (known && !quiet) this.onLockedElsewhere?.(holder);
+  }
+
+  /** Who holds the open project, unless that is nobody or this tab. */
+  private heldElsewhereBy(): string | null {
+    return this.lockedByYou ? null : this.lockedBy;
   }
 
   /** Lets every `refresh()` waiting go on. */
@@ -946,6 +981,20 @@ export class ProjectLock {
  */
 export const projectLock = new ProjectLock();
 
+/** The notification that someone took the lock, until the next one. */
+let lockNotice: number | null = null;
+
+/** Takes that notification down, when a newer one says more. */
+function dismissLockNotice(): void {
+  if (lockNotice !== null) toastState.dismiss(lockNotice);
+  lockNotice = null;
+}
+
+projectLock.onLockedElsewhere = (holder) => {
+  dismissLockNotice();
+  lockNotice = toastState.show(`Project locked by ${escapeMarkdown(holder)}`);
+};
+
 /** Refused writes being handled (see `handleLockLost`). */
 let lost = 0;
 
@@ -976,9 +1025,10 @@ export async function handleLockLost(
   // One message for writes refused together.
   if (lost > 0) return;
   const holder = projectLock.lockedByYou ? null : projectLock.lockedBy;
+  if (holder !== null) dismissLockNotice();
   toastState.show(
     holder !== null
-      ? `This project is locked by ${holder} — your change was not saved`
+      ? `This project is locked by ${escapeMarkdown(holder)} — your change was not saved`
       : "The project changed elsewhere, so it was reloaded — your last change was not saved",
     "warning",
     8000,
