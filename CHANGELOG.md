@@ -13,6 +13,7 @@
 
 ### Fix
 
+- **web**: make collapsed side panels narrower
 - **web**: stop cutting off the frame of names in the diagnostics list
 - **web**: make the diagnostics status bar fully clickable
 - **web**: keep diagnostics resize handle visible when scrolling
