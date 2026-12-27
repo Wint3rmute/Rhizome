@@ -1,5 +1,5 @@
 //! Wasm smoke tests – run with:
-//!   wasm-pack test --node crates/rhizome-wasm
+//!   just test-wasm
 
 // `#[wasm_bindgen_test]` is not recognised by clippy's test detection, so the
 // `allow-*-in-tests` settings in clippy.toml do not apply to this file.
@@ -28,20 +28,21 @@ fn valid_sources() -> Vec<rhizome_core::Source> {
         rhizome_core::Source {
             filename: "main.hcl".to_string(),
             content: r#"
+                component "server" {
+                    full_name = "HTTP server"
+                    icon        = "server"
+                    color       = "green"
+                    border      = "dashed"
+                    font        = "bold"
+                    tags        = []
+                    leaf        = true
+                }
+
                 system "web" {
                     full_name = "Simple web system"
                     tags        = []
-                    level       = 0
 
-                    component "server" {
-                        full_name = "HTTP server"
-                        icon        = "server"
-                        color       = "green"
-                        border      = "dashed"
-                        font        = "bold"
-                        tags        = []
-                        leaf        = true
-                    }
+                    instance "server" { source = "server" }
                 }
             "#
             .to_string(),
@@ -94,10 +95,12 @@ fn components_returns_typed_wrappers() {
 fn component_visual_attributes_default_to_none() {
     let result = rhizome_wasm::CompileResultJS::compile(sources_to_js(&[rhizome_core::Source {
         filename: "main.hcl".to_string(),
-        content: r#"system "bare" {
-    component "plain" {
-        leaf = true
-    }
+        content: r#"component "plain" {
+    leaf = true
+}
+
+system "bare" {
+    instance "plain" { source = "plain" }
 }
 "#
         .to_string(),
@@ -212,15 +215,13 @@ fn protocols_and_ports_return_typed_wrappers() {
                     }
                 }
 
-                system "web" {
-                    component "server" {
-                        leaf = true
-                        port "api" {
-                            protocol = "http"
-                            role     = "provider"
-                            external = true
-                            required = false
-                        }
+                component "server" {
+                    leaf = true
+                    port "api" {
+                        protocol = "http"
+                        role     = "provider"
+                        external = true
+                        required = false
                     }
                 }
             "#
