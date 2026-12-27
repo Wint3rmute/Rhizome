@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: open the first Flow or connection when you enter Flows or Connections
 - **web**: show in the diagram's right-click menu that a double-click adds a component
 - turn a project's own checks in scripts/validators into compiler warnings
 - **web**: share code between scripts with import
