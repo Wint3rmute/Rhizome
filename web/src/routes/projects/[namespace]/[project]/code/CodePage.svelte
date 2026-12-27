@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { projectParams } from "../../../../../vfs/projectId";
+  import { projectParams, projectSlugOf } from "../../../../../vfs/projectId";
   import { dialogState } from "../../../../../DialogState.svelte";
   import { toastState } from "../../../../../ToastState.svelte";
   import PanelHeader from "../../../../../components/PanelHeader.svelte";
@@ -537,7 +537,10 @@ for (const instance of project.instances) {
 
   function runScript(path: string): void {
     void runner.start(path, async (signal) => {
-      const [run] = await runInWorker(await scriptSources(), [path], signal);
+      const name = projectSlugOf(projectId);
+      const sources = await scriptSources();
+      const job = { name, sources, paths: [path], validators: false };
+      const [run] = await runInWorker(job, signal);
       if (run === undefined) throw new Error("The script did not run");
       return run;
     });

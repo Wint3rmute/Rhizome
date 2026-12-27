@@ -1259,7 +1259,8 @@ pub fn parse_flow(hcl: &str, label: &str) -> Result<JsValue, JsError> {
 
 /// Runs a script of a project and returns its [`rhizome_core::ScriptRun`].
 ///
-/// `sources` is a JS array of `{ filename, content }`, `path` the script
+/// `name` is what the project is called unless its `project` block gives it one,
+/// `sources` a JS array of `{ filename, content }`, `path` the script
 /// (`scripts/<name>.js`). Blocks until the script ends, so call it from a
 /// worker, which can also be terminated when it takes too long.
 ///
@@ -1272,10 +1273,29 @@ pub fn parse_flow(hcl: &str, label: &str) -> Result<JsValue, JsError> {
 /// Returns a `JsError` when `sources` does not deserialize. What goes wrong in
 /// the script is part of the result.
 #[wasm_bindgen]
-pub fn run_script(sources: JsValue, path: &str) -> Result<JsValue, JsError> {
-    let sources: Vec<rhizome_core::Source> =
-        serde_wasm_bindgen::from_value(sources).map_err(|e| JsError::new(&e.to_string()))?;
-    let run = rhizome_core::run_script(&sources, path);
+pub fn run_script(name: &str, sources: JsValue, path: &str) -> Result<JsValue, JsError> {
+    let sources = script_sources(sources)?;
+    script_run(&rhizome_core::run_script(name, &sources, path))
+}
+
+/// Runs the validator `path` (`scripts/validators/<name>.js`) like [`run_script`].
+/// Its run only has what [`validator_warnings`] needs, which is far less than a
+/// validator can report.
+///
+/// # Errors
+///
+/// As for [`run_script`].
+#[wasm_bindgen]
+pub fn run_validator(name: &str, sources: JsValue, path: &str) -> Result<JsValue, JsError> {
+    let sources = script_sources(sources)?;
+    script_run(&rhizome_core::run_validator(name, &sources, path))
+}
+
+fn script_sources(sources: JsValue) -> Result<Vec<rhizome_core::Source>, JsError> {
+    serde_wasm_bindgen::from_value(sources).map_err(|e| JsError::new(&e.to_string()))
+}
+
+fn script_run(run: &rhizome_core::ScriptRun) -> Result<JsValue, JsError> {
     // As in JSON: null where there is nothing, not undefined.
     run.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsError::new(&e.to_string()))
@@ -1290,8 +1310,17 @@ pub fn run_script(sources: JsValue, path: &str) -> Result<JsValue, JsError> {
 #[wasm_bindgen]
 pub fn validator_warnings(path: &str, run: JsValue) -> Result<Vec<DiagnosticJS>, JsError> {
     let run = serde_wasm_bindgen::from_value(run).map_err(|e| JsError::new(&e.to_string()))?;
-    let warnings = rhizome_core::validator_warnings(path, run);
+    let warnings = rhizome_core::validator_warnings(path, &run);
     Ok(warnings.iter().map(DiagnosticJS::from).collect())
+}
+
+/// The compiler warning for the validators `paths` that did not run: one, or
+/// none without any.
+#[wasm_bindgen]
+#[must_use]
+pub fn skipped_validators(paths: Vec<String>) -> Vec<DiagnosticJS> {
+    let warning = rhizome_core::skipped_validators(paths.into_iter());
+    warning.iter().map(DiagnosticJS::from).collect()
 }
 
 /// The TypeScript declarations of what a script can use, for an editor to

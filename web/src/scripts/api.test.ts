@@ -94,6 +94,7 @@ it("declares what the objects of a script hold", () => {
       samples[name] = Object.keys(samples[name]).sort();
     output.file("keys.json", samples);`;
   const run = run_script(
+    "",
     [...drone(), { filename: "scripts/keys.js", content: script }],
     "scripts/keys.js",
   ) as ScriptRun;

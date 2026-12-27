@@ -28,6 +28,8 @@ scripts share. Scripts never change the model or its score.
 Open a script on the Code page and press **Run** or Ctrl/⌘+Enter. The output
 shows below the editor: the problems the script reported, the files it generated
 and what it printed. A problem that names a part of the model links to its line.
+Of more than 1,000 problems, files or lines, the first 1,000 and the last are
+shown.
 
 Scripts run in the browser, in a Web Worker, on the project as it is in the
 editor, saved or not. The web server has no route that runs them: everyone who
@@ -35,7 +37,7 @@ can open a project could use its CPU, and the engine is C code that would run in
 the server's own process.
 
 A script sees a model that compiles. While the model has errors, a run fails
-with the first of them.
+with the first of them. It also fails without a `main.hcl`.
 
 ## Validators
 
@@ -56,16 +58,25 @@ make a model invalid; with `--strict`, `rhizome check` fails on it like on any
 other. What a validator prints and the files it generates are dropped. To see
 them, open the validator on the Code page and run it.
 
-Validators do not run while the model has errors. Those in views and Flows do
-not count.
+Validators do not run while the model has errors, or without a `main.hcl`.
+Errors in views and Flows do not count.
 
-| Where                          | When validators run                                                  |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `rhizome check`, `score`, `build` | Every time                                                        |
-| `rhizome watch`                | Every time, also after a change under `scripts/`                     |
-| `rhizome lsp`                  | When a file is opened, closed, saved or changed on disk              |
-| Web app                        | In the browser, 0.4 seconds after the last change                    |
-| Web server                     | Never: not for its REST API, and not for the MCP tool `check_project` |
+There is an end to what they can take, as they start by themselves for everyone
+who opens the project:
+
+- They share the 30 seconds that a script has ([Limits](#limits)), and a project
+  can have 100 of them. One warning names the first that did not run, and says
+  how many more there are.
+- Of each, the first 100 problems are warnings, and the last one. One more
+  warning says how many are left out. A message ends after 1,000 characters.
+
+| Where                             | When validators run                                                   |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `rhizome check`, `score`, `build` | Every time                                                            |
+| `rhizome watch`                   | Every time, also after a change in `scripts/`                         |
+| `rhizome lsp`                     | When a file is opened, closed, saved or changed on disk               |
+| Web app                           | In the browser, 0.4 seconds after the last change                     |
+| Web server                        | Never: not for its REST API, and not for the MCP tool `check_project` |
 
 `rhizome_core::compile` leaves them out for the sake of the web server. Callers
 that may run scripts add `rhizome_core::run_validators`.
@@ -136,11 +147,16 @@ output.file("parts.csv", csv(project.instances.map((part) => [part.path])));
 | `connections`                                           | Every connection inside a system, at any depth             |
 | `protocols`                                             | The protocols, each with its `messages` and their `fields` |
 
+Without a `name` in the `project` block, `project.name` is the name of the
+project's folder. In the web app, that is the last part of the project's address.
+
 The parts refer to each other as objects: `connection.from.port.owner` is the
 component at one end, `instance.definition` the block it was made from. Every
 part has a `label`, a `path` (`mission/drone/battery`), a `fullName`, `tags`,
 and the `file` and `line` that declare it. In text and in JSON a part stands
-for its path.
+for its path. The `docs` of a system or component are the text of the
+documentation file with its name: one directly in `docs/`, or else the first in
+the order of the paths.
 
 [`api.d.ts`](../crates/rhizome-core/src/script/api.d.ts) lists every property.
 The Code page completes and checks scripts with it.
@@ -178,9 +194,15 @@ until then. It can catch the exception for too many nested calls and go on. Afte
 any other limit it has failed, whatever it does.
 
 - Steps are counted the same way everywhere. Time only matters to a script whose
-  steps are slow, such as copying long strings. The native engine looks at the
-  clock every 10,000 steps. In the browser the page ends the worker, and what
-  the script reported is lost; **Stop** does so earlier.
+  steps are slow, such as copying long strings.
+- In the browser, the page ends the worker when the time is up, and what the
+  script reported is lost. **Stop** does so earlier.
+- The native engine looks at the clock every 10,000 steps, and not at all inside
+  a built-in function. If a validator is still running a second after the limit,
+  Rhizome goes on without it, and what it reported is lost. The validator keeps
+  its thread, so `rhizome watch` and `rhizome lsp` run no other one until it ends
+  or you restart them.
+- Each message, line and file counts 64 bytes on top of its text and name.
 - Nested calls are few because of Safari, which gives a Web Worker 512 KB of
   stack. A call through a built-in function such as `sort()` or `replace()`
   takes as much as five. The native engine allows a few more calls, between 260

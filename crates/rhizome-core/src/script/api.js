@@ -43,8 +43,15 @@
     return isReference(value) ? value.toString() : value;
   }
 
+  // Each element's number, by which Rust knows it (`ModelData::places`). What
+  // has none is not part of the model, whatever a script makes it look like.
+  const numbers = new Map();
   const elements = (list) =>
-    list.map(({ own }) => Object.assign(new Element(), own));
+    list.map(({ own }) => {
+      const element = Object.assign(new Element(), own);
+      numbers.set(element, numbers.size);
+      return element;
+    });
 
   const systems = elements(data.systems);
   const components = elements(data.components);
@@ -76,13 +83,17 @@
     instances: pick(components, refs.instances),
     connections: pick(connections, refs.connections),
   }));
-  link(components, data.components, (refs) => ({
-    parent: one(systems, refs.system) ?? one(components, refs.component),
-    definition: one(components, refs.definition),
-    instances: pick(components, refs.instances),
-    ports: pick(ports, refs.ports),
-    connections: pick(connections, refs.connections),
-  }));
+  link(components, data.components, (refs) => {
+    const definition = one(components, refs.definition);
+    return {
+      parent: one(systems, refs.system) ?? one(components, refs.component),
+      definition,
+      instances: pick(components, refs.instances),
+      ports: pick(ports, refs.ports),
+      connections: pick(connections, refs.connections),
+      ...(definition && { docs: definition.docs }),
+    };
+  });
   link(ports, data.ports, (refs) => ({
     owner: components[refs.owner],
     protocol: one(protocols, refs.protocol),
@@ -129,18 +140,12 @@
   // ── What a script says ─────────────────────────────────────────────────────
 
   const problem = (level) => (message, element) => {
-    if (element !== undefined && !(element instanceof Element)) {
+    if (element !== undefined && !numbers.has(element)) {
       throw new TypeError(
         `report.${level}(message, element): the element must be part of \`project\``,
       );
     }
-    host.problem(
-      level,
-      text(message),
-      element?.path ?? null,
-      element?.file ?? null,
-      element?.line ?? null,
-    );
+    host.problem(level, text(message), numbers.get(element));
   };
 
   globalThis.report = Object.freeze({

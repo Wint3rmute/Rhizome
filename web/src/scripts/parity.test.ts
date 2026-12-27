@@ -42,6 +42,7 @@ it("runs every script with the recorded result", async () => {
     for (const { filename } of sources) {
       if (!isScriptSource(filename)) continue;
       runs[`${example.id}/${filename}`] = run_script(
+        example.id,
         sources,
         filename,
       ) as ScriptRun;

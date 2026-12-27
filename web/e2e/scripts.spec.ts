@@ -301,3 +301,31 @@ test("a script that runs out of stack or memory has failed", async ({
     await expect(output.getByText("Failed")).toBeVisible();
   }
 });
+
+test("a script that reports without an end does not hold up the page", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script output limit",
+  );
+  await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
+  await page.locator(".monaco-editor .view-lines").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(
+    'for (;;) console.log("line"), report.warning("problem");\n',
+  );
+  await run(page);
+  const output = outputPanel(page);
+  await expect(output.getByText("Failed")).toBeVisible();
+  const problems = output.getByLabel("Problems").getByRole("listitem");
+  await expect(problems).toHaveCount(1001);
+  await expect(problems.last()).toContainText("output is larger than 4 MB");
+  await expect(
+    output.getByText(/first 1000 and the last of \d+\s+problems are shown/),
+  ).toBeVisible();
+  await expect(output.getByLabel("Log").getByRole("listitem")).toHaveCount(
+    1001,
+  );
+});

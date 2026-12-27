@@ -38,6 +38,17 @@
       0,
   );
 
+  /** How many problems, files and lines are shown. A loop makes more in no time
+   * than a page can take. */
+  const MAX_ROWS = 1000;
+
+  /** The first of `rows`, and the last one: it may say why the script ended. */
+  function shown<T>(rows: T[]): T[] {
+    return rows.length <= MAX_ROWS
+      ? rows
+      : [...rows.slice(0, MAX_ROWS), ...rows.slice(-1)];
+  }
+
   function locationOf(problem: Locatable) {
     const location = diagnosticLocation(problem);
     if (location === null) return null;
@@ -71,6 +82,15 @@
 
 {#snippet heading(title: string)}
   <h3 class="panel-section-title px-4 pt-3 pb-1">{title}</h3>
+{/snippet}
+
+{#snippet leftOut(rows: unknown[], what: string)}
+  {#if shown(rows).length < rows.length}
+    <EmptyHint class="px-4 py-2">
+      The first {MAX_ROWS} and the last of {rows.length}
+      {what} are shown.
+    </EmptyHint>
+  {/if}
 {/snippet}
 
 <PanelHeader title="Output" inset="pane">
@@ -113,19 +133,21 @@
     <EmptyHint class="px-4 py-3">{run.failure}</EmptyHint>
   {:else if result !== null}
     {#if result.problems.length > 0}
+      {@render leftOut(result.problems, "problems")}
       <ul aria-label="Problems">
-        {#each result.problems as problem, i (i)}
+        {#each shown(result.problems) as problem, i (i)}
           <DiagnosticRow diagnostic={problem} location={locationOf(problem)} />
         {/each}
       </ul>
     {/if}
     {#if result.files.length > 0}
       {@render heading("Files")}
+      {@render leftOut(result.files, "files")}
       <ul
         class="divide-y divide-line border-y border-line"
         aria-label="Generated files"
       >
-        {#each result.files as file (file.name)}
+        {#each shown(result.files) as file (file.name)}
           <AccordionItem
             icon="file-text"
             size="sm"
@@ -163,8 +185,9 @@
     {/if}
     {#if result.log.length > 0}
       {@render heading("Log")}
+      {@render leftOut(result.log, "lines")}
       <ol class="pb-3 font-mono text-[13px]/5" aria-label="Log">
-        {#each result.log as entry, i (i)}
+        {#each shown(result.log) as entry, i (i)}
           <li
             class="flex gap-2 px-4 whitespace-pre-wrap wrap-anywhere {LEVELS[
               entry.level

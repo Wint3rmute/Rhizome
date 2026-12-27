@@ -29,7 +29,7 @@ vi.mock("./scriptWorker?worker", () => ({
 
 const passed: ScriptRun = { passed: true, problems: [], log: [], files: [] };
 const run = (paths: string[], signal = new AbortController().signal) =>
-  runInWorker([], paths, signal);
+  runInWorker({ name: "test", sources: [], paths, validators: false }, signal);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -63,21 +63,30 @@ describe("runInWorker", () => {
     expect(workers).toMatchObject({ started: 2, ended: 2 });
   });
 
-  it("fails a script that takes too long, and runs the next one", async () => {
+  it("fails the script that runs when the time of all is up, and runs no other", async () => {
+    // Each takes 12 seconds, and the first one breaks the engine after that.
     workers.behave = ({ paths }, say) => {
       say({ kind: "ready" });
-      if (paths[0] !== "a.js")
-        say({ kind: "run", run: passed, crashed: false });
+      paths.forEach((path, index) => {
+        setTimeout(
+          () => {
+            say({ kind: "run", run: passed, crashed: path === "a.js" });
+          },
+          12_000 * (index + 1),
+        );
+      });
     };
-    const runs = run(["a.js", "b.js"]);
+    const runs = run(["a.js", "b.js", "c.js", "d.js"]);
     await vi.advanceTimersByTimeAsync(MAX_SCRIPT_MS);
     expect(await runs).toEqual([
-      failedRun(
-        "a.js",
-        "the script was stopped because it took longer than 30 seconds",
-      ),
       passed,
+      passed,
+      failedRun(
+        "c.js",
+        "the script was stopped because the time limit of 30 seconds was reached",
+      ),
     ]);
+    expect(workers).toMatchObject({ started: 2, ended: 2 });
   });
 
   it("does not count the time the engine takes to load", async () => {

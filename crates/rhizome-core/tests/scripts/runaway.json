@@ -55,6 +55,11 @@
     "message": "the script was stopped because it used more than 64 MB of memory"
   },
   {
+    "name": "promises that fail with a long text",
+    "code": "const reason = 'x'.repeat(1e6);\nfor (;;) Promise.reject(reason);",
+    "message": "the script was stopped because it used more than 64 MB of memory"
+  },
+  {
     "name": "a script that tries to go on without memory",
     "code": "try {\n  new Uint8Array(1e9);\n} catch {}",
     "message": "the script was stopped because it used more than 64 MB of memory"
@@ -90,13 +95,33 @@
     "message": "the script's output is larger than 4 MB"
   },
   {
+    "name": "a log of empty lines without an end",
+    "code": "for (;;) console.log();",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
     "name": "a script that goes on after its log is full",
     "code": "for (let i = 0; i < 10; i += 1) {\n  try {\n    console.log('x'.repeat(1e6));\n  } catch {}\n}",
     "message": "the script's output is larger than 4 MB"
   },
   {
+    "name": "a script that never stops writing to its full log",
+    "code": "for (;;) {\n  try {\n    console.log('x'.repeat(1e4));\n  } catch {}\n}",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
     "name": "a file that is too large",
     "code": "output.file('parts.csv', 'x'.repeat(5e6));",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
+    "name": "empty files with long names",
+    "code": "const name = 'x'.repeat(1e6);\nfor (let i = 0; ; i += 1) output.file(name + i, '');",
+    "message": "the script's output is larger than 4 MB"
+  },
+  {
+    "name": "an exception that is too long",
+    "code": "throw new Error('x'.repeat(5e6));",
     "message": "the script's output is larger than 4 MB"
   }
 ]

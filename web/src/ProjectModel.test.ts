@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { ProjectLock } from "./collab/projectLock.svelte";
 import {
+  MAX_VALIDATORS,
   ProjectModel,
   RELOAD_RETRY_MS,
   VALIDATE_DELAY_MS,
@@ -392,12 +393,13 @@ describe("ProjectModel validators", () => {
     runInWorker.mockResolvedValue([failed("motor"), failed("motor")]);
     await validate(model);
     expect(runInWorker).toHaveBeenCalledOnce();
-    const [sources, paths] = runInWorker.mock.calls[0] ?? [];
-    expect(paths).toEqual([
+    const job = runInWorker.mock.calls[0]?.[0];
+    expect(`local/${job?.name ?? ""}`).toBe(model.projectId);
+    expect(job?.paths).toEqual([
       "scripts/validators/a.js",
       "scripts/validators/b.js",
     ]);
-    expect(sources?.map(({ filename }) => filename).sort()).toEqual([
+    expect(job?.sources.map(({ filename }) => filename).sort()).toEqual([
       "main.hcl",
       "scripts/check.js",
       "scripts/validators/a.js",
@@ -410,6 +412,26 @@ describe("ProjectModel validators", () => {
     ]);
     expect(model.warnings).toHaveLength(before + 2);
     expect(model.errors).toEqual([]);
+  });
+
+  it("says which ones did not run", async () => {
+    const paths = Array.from(
+      { length: MAX_VALIDATORS + 1 },
+      (_, index) => `scripts/validators/${String(1000 + index)}.js`,
+    );
+    const model = await open({
+      "main.hcl": MODEL,
+      ...Object.fromEntries(paths.map((path) => [path, "code"])),
+    });
+    // The time is up after the first two.
+    runInWorker.mockResolvedValue([failed("motor"), failed("motor")]);
+    await validate(model);
+    expect(runInWorker.mock.calls[0]?.[0].paths).toEqual(paths.slice(0, -1));
+    expect(found(model)).toEqual([
+      "no (`scripts/validators/1000.js`)",
+      "no (`scripts/validators/1001.js`)",
+      "this validator and 98 more did not run: a project can have 100 validators, which share 30 seconds",
+    ]);
   });
 
   it("waits until nothing changes, and drops a run that is out of date", async () => {
@@ -435,11 +457,11 @@ describe("ProjectModel validators", () => {
     finish([failed("motor")]);
     await vi.advanceTimersByTimeAsync(0);
     expect(found(model)).toEqual([]);
-    expect(runInWorker.mock.calls[0]?.[2].aborted).toBe(true);
+    expect(runInWorker.mock.calls[0]?.[1].aborted).toBe(true);
 
     runInWorker.mockResolvedValue([failed("motor")]);
     await validate(model);
-    expect(runInWorker.mock.calls[1]?.[0]).toContainEqual({
+    expect(runInWorker.mock.calls[1]?.[0].sources).toContainEqual({
       filename: "scripts/validators/a.js",
       content: "edited",
     });
