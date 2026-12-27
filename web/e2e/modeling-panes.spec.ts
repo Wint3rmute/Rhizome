@@ -1,4 +1,4 @@
-import { onAppDialog, projectIdFromUrl } from "./helpers";
+import { createFromExample, onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
 // Modeling's left panel (Component tree + diagram picker) is a modular Pane:
@@ -120,10 +120,20 @@ test("modeling remembers a hidden browser across reloads", async ({ page }) => {
 });
 
 test("modeling hides and restores the inspector panel", async ({ page }) => {
-  await openModeling(page, "E2E modeling components hide");
-
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E modeling inspector hide",
+  );
+  await page.goto(`/projects/${id}/modeling/drone.hcl`);
   const panel = page.getByTestId("modeling-pane-right");
-  await expect(panel).toBeVisible();
+  await page
+    .getByTestId("model-browser")
+    .getByText("battery", { exact: true })
+    .click();
+  await expect(panel.getByTestId("node-inspector")).toBeVisible();
+  await panel.getByRole("tab", { name: "View", exact: true }).click();
+  await expect(panel.getByTestId("view-filters")).toBeVisible();
 
   await page.getByRole("button", { name: "Hide Inspector" }).click();
   await expect(panel).toBeHidden();
@@ -135,7 +145,8 @@ test("modeling hides and restores the inspector panel", async ({ page }) => {
   await rail.click({ position: { x: 2, y: 2 } });
   await expect(panel).toBeVisible();
   // The inspector is back with the view settings still open.
-  await expect(page.getByTestId("view-filters")).toBeVisible();
+  await expect(panel.getByTestId("view-filters")).toBeVisible();
+  await expect(panel.getByTestId("node-inspector")).toBeHidden();
 });
 
 test("modeling resizes the inspector panel by dragging its splitter", async ({
