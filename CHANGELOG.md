@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: rename inventory description tab to docs
 - **web**: open the first Flow or connection when you enter Flows or Connections
 - **web**: show in the diagram's right-click menu that a double-click adds a component
 - turn a project's own checks in scripts/validators into compiler warnings
@@ -11,6 +12,8 @@
 
 ### Fix
 
+- **web**: make the diagnostics status bar fully clickable
+- **web**: keep diagnostics resize handle visible when scrolling
 - **web**: add a new component from the empty canvas menu to the system, not to the selected component
 - **cli**: name a project after its folder also when you run Rhizome inside it
 - **web**: stay in the revision or baseline you look at when you follow a warning to its line
