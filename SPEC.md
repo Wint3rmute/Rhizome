@@ -567,8 +567,8 @@ written out by the editor, so a view only gains `font_size` once a label is
 resized. Any other value is a parse error.
 
 A part is always drawn above the component around it. At the same depth, the box
-whose `node` block comes later is on top. If a component has several `node`
-blocks, only the last one counts.
+whose `node` block comes later is on top, and canonical output keeps the blocks
+in this order. If a component has several `node` blocks, only the last one counts.
 
 A `node` may carry nested `port` blocks (zero or more) customizing how a port
 looks in this view: pinning its dot to an exact outline spot, and/or showing
