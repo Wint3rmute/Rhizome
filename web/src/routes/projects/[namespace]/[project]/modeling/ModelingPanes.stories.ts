@@ -123,16 +123,16 @@ export const PanesOpenByDefault: Story = {
     await expect(right).toBeVisible();
 
     await expect(
-      canvas.getByRole("button", { name: "Hide Inspector" }),
+      canvas.getByRole("button", { name: "Hide Browser" }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("button", { name: "Hide Components" }),
+      canvas.getByRole("button", { name: "Hide Inspector" }),
     ).toBeVisible();
     await expect(
       canvas.getByRole("slider", { name: "Resize inspector panel" }),
     ).toBeTruthy();
     await expect(
-      canvas.getByRole("slider", { name: "Resize components panel" }),
+      canvas.getByRole("slider", { name: "Resize browser panel" }),
     ).toBeTruthy();
 
     // Rails exist but stay out of the way until a panel is hidden.
@@ -172,20 +172,18 @@ export const PanesHideAndRestore: Story = {
     const canvas = within(canvasElement);
     await canvas.findByTestId("modeling-pane-left");
 
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Hide Inspector" }),
-    );
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Browser" }));
     await expect(canvas.getByTestId("modeling-pane-left")).not.toBeVisible();
     const rail = canvas.getByTestId("modeling-pane-rail-left");
     await expect(rail).toBeVisible();
-    await expect(rail.getAttribute("aria-label")).toBe("Show Inspector");
+    await expect(rail.getAttribute("aria-label")).toBe("Show Browser");
     await expect(
       canvas.getByTestId("modeling-splitter-left"),
     ).not.toBeVisible();
 
     await userEvent.click(rail);
     await expect(canvas.getByTestId("modeling-pane-left")).toBeVisible();
-    // The inspector content is back, not reset: the Diagrams picker still
+    // The browser content is back, not reset: the Diagrams picker still
     // lists the open view.
     await expect(
       canvas.getByRole("button", { name: /^main\.hcl$/ }),
@@ -193,10 +191,8 @@ export const PanesHideAndRestore: Story = {
   },
 };
 
-// Same contract on the components side: hiding swaps the tree panel for
-// its rail, restoring brings the same tree back (still bound to the open
-// view's system).
-export const ComponentsPaneHideAndRestore: Story = {
+// Restoring the inspector shows view settings again.
+export const InspectorPaneHideAndRestore: Story = {
   // VRT duplicate of PanesOpenByDefault (byte-identical baselines: ends open).
   // Play still runs in vitest.
   tags: ["no-vrt"],
@@ -206,20 +202,18 @@ export const ComponentsPaneHideAndRestore: Story = {
     await canvas.findByTestId("modeling-pane-right");
 
     await userEvent.click(
-      canvas.getByRole("button", { name: "Hide Components" }),
+      canvas.getByRole("button", { name: "Hide Inspector" }),
     );
     await expect(canvas.getByTestId("modeling-pane-right")).not.toBeVisible();
     const rail = canvas.getByTestId("modeling-pane-rail-right");
     await expect(rail).toBeVisible();
-    await expect(rail.getAttribute("aria-label")).toBe("Show Components");
+    await expect(rail.getAttribute("aria-label")).toBe("Show Inspector");
     await expect(
       canvas.getByTestId("modeling-splitter-right"),
     ).not.toBeVisible();
 
     await userEvent.click(rail);
     await expect(canvas.getByTestId("modeling-pane-right")).toBeVisible();
-    await expect(canvas.getByTestId("diagram-system-label")).toHaveTextContent(
-      "System: demo",
-    );
+    await expect(canvas.getByTestId("view-filters")).toBeVisible();
   },
 };

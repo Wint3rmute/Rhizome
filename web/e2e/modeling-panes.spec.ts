@@ -1,7 +1,7 @@
 import { onAppDialog, projectIdFromUrl } from "./helpers";
 import { expect, type Page, test } from "./fixtures";
 
-// Modeling's left panel (Inspector + diagram picker) is a modular Pane:
+// Modeling's left panel (Component tree + diagram picker) is a modular Pane:
 // it hides behind its header button (leaving a full-bar restore rail),
 // drag-resizes via its splitter, and the arrangement persists across
 // reloads. Each test gets a fresh browser context (fresh localStorage),
@@ -28,9 +28,7 @@ async function paneWidth(page: Page, testId: string): Promise<number> {
   return box.width;
 }
 
-test("modeling puts the inspector panel beside the canvas", async ({
-  page,
-}) => {
+test("modeling puts the browser panel beside the canvas", async ({ page }) => {
   await openModeling(page, "E2E modeling panes");
 
   const panel = page.getByTestId("modeling-pane-left");
@@ -54,12 +52,12 @@ test("modeling puts the inspector panel beside the canvas", async ({
   expect(panelBox.width).toBeLessThanOrEqual(257);
 });
 
-test("modeling hides and restores the inspector without unmounting it", async ({
+test("modeling hides and restores the browser without unmounting it", async ({
   page,
 }) => {
   await openModeling(page, "E2E modeling hide");
 
-  await page.getByRole("button", { name: "Hide Inspector" }).click();
+  await page.getByRole("button", { name: "Hide Browser" }).click();
   await expect(page.getByTestId("modeling-pane-left")).toBeHidden();
   const rail = page.getByTestId("modeling-pane-rail-left");
   await expect(rail).toBeVisible();
@@ -71,7 +69,7 @@ test("modeling hides and restores the inspector without unmounting it", async ({
   await expect(page.getByTestId("modeling-pane-left")).toBeVisible();
 });
 
-test("modeling resizes the inspector by dragging its splitter", async ({
+test("modeling resizes the browser by dragging its splitter", async ({
   page,
 }) => {
   await openModeling(page, "E2E modeling resize");
@@ -107,29 +105,27 @@ test("modeling resizes the inspector by dragging its splitter", async ({
   expect(clamped).toBeLessThanOrEqual(201);
 });
 
-test("modeling remembers a hidden inspector across reloads", async ({
-  page,
-}) => {
+test("modeling remembers a hidden browser across reloads", async ({ page }) => {
   await openModeling(page, "E2E modeling persist");
 
-  await page.getByRole("button", { name: "Hide Inspector" }).click();
+  await page.getByRole("button", { name: "Hide Browser" }).click();
   await expect(page.getByTestId("modeling-pane-left")).toBeHidden();
 
   await page.reload();
   await expect(page.getByTestId("diagram-canvas")).toBeVisible();
   await expect(page.getByTestId("modeling-pane-left")).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Show Inspector" }),
+    page.getByRole("button", { name: "Show Browser" }),
   ).toBeVisible();
 });
 
-test("modeling hides and restores the components panel", async ({ page }) => {
+test("modeling hides and restores the inspector panel", async ({ page }) => {
   await openModeling(page, "E2E modeling components hide");
 
   const panel = page.getByTestId("modeling-pane-right");
   await expect(panel).toBeVisible();
 
-  await page.getByRole("button", { name: "Hide Components" }).click();
+  await page.getByRole("button", { name: "Hide Inspector" }).click();
   await expect(panel).toBeHidden();
   const rail = page.getByTestId("modeling-pane-rail-right");
   await expect(rail).toBeVisible();
@@ -138,13 +134,11 @@ test("modeling hides and restores the components panel", async ({ page }) => {
 
   await rail.click({ position: { x: 2, y: 2 } });
   await expect(panel).toBeVisible();
-  // The tree is back, still bound to the open view's system.
-  await expect(page.getByTestId("diagram-system-label")).toContainText(
-    "System: main",
-  );
+  // The inspector is back with the view settings still open.
+  await expect(page.getByTestId("view-filters")).toBeVisible();
 });
 
-test("modeling resizes the components panel by dragging its splitter", async ({
+test("modeling resizes the inspector panel by dragging its splitter", async ({
   page,
 }) => {
   await openModeling(page, "E2E modeling components resize");

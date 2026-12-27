@@ -32,7 +32,7 @@ test("placing a parent surrounds already-placed descendants", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
 
   async function place(name: string): Promise<void> {

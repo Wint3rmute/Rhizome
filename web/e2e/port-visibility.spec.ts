@@ -43,7 +43,7 @@ test("shows an unconnected port in the view from the Components tree", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["alpha", "beta"]) {
     await tree
@@ -90,7 +90,7 @@ test("a port added in the Inspector is shown in the open view", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   await tree
     .locator("li", { hasText: "alpha" })

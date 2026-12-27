@@ -81,12 +81,8 @@
   import ProtocolCard from "./ProtocolCard.svelte";
   import ProtocolDetailPane from "./ProtocolDetailPane.svelte";
   import { inventoryProtocolHref } from "./protocolLink";
-  import Pane from "../../../../../components/modular_ui/Pane.svelte";
-  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
-  import {
-    SIDE_PANEL_WIDTH_FRACTION,
-    viewportCap,
-  } from "../../../../../components/modular_ui/viewport";
+  import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
+
   import { inventoryPanes } from "./panes";
   import {
     defaultViewPath,
@@ -272,22 +268,13 @@
   // query string, see the protocol section below.
   let selectedProtocol = $state<string | null>(null);
 
-  // ── Modular workspace layout ────────────────────────────────────────────────
-  // Panel widths + hidden flags in one serializable store, persisted across
-  // reloads. Resizes clamp via the store; hide/restore preserve widths so a
-  // restored panel comes back exactly as it was.
-  let layout = $state(inventoryPanes.read());
-
+  let workspace = $state<PaneWorkspace>();
   // Minimal toolbar state for the diagram preview (same subset as explore:
   // only "Zoom to Fill" and the "Grid" on/off swap). Grid defaults on,
   // matching modeling.
   const cinematic = createCinematicOptions();
   let previewGridVisible = $state(true);
   let previewViewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
-
-  $effect(() => {
-    inventoryPanes.write(layout);
-  });
 
   // Systems come straight from the compiled payload (`raw.systems`), in model
   // order — the same source `model.systems()` reads, but with full_name/icon/
@@ -1193,7 +1180,7 @@
 
 <div
   data-testid="inventory-workspace"
-  class="flex flex-col md:flex-row flex-1 w-full h-screen overflow-y-auto md:overflow-hidden bg-base-200"
+  class="flex flex-1 min-h-0 min-w-0 w-full overflow-hidden bg-base-200"
 >
   {#if !projectId}
     <div class="flex-1 flex items-center justify-center p-4">
@@ -1210,262 +1197,140 @@
       </EmptyState>
     </div>
   {:else}
-    <!-- Left panel: Inventory Browser. The Pane owns the header, width and
-         hide/restore rail; the browser content below is unchanged. -->
-    <Pane
+    <PaneWorkspace
+      bind:this={workspace}
       scope="inventory"
-      title="Inventory Browser"
-      side="left"
-      width={layout.leftWidth}
-      hidden={layout.leftHidden}
-      onhide={() => (layout = inventoryPanes.hide(layout, "left"))}
-      onshow={() => (layout = inventoryPanes.show(layout, "left"))}
+      store={inventoryPanes}
+      leftTitle="Inventory Browser"
+      leftTour={TOUR_TARGETS.inventory}
+      rightTitle={activeTab === InventoryTab.Protocols ? undefined : "Details"}
     >
-      <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden p-3">
-        <!-- Filter tabs -->
-        <div
-          class="tabs tabs-border tabs-sm flex-nowrap"
-          role="tablist"
-          aria-label="Inventory filters"
-          data-tour={TOUR_TARGETS.inventory}
-        >
-          {#each INVENTORY_TABS as tab (tab)}
+      {#snippet left()}
+        <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden p-3">
+          <!-- Filter tabs -->
+          <div
+            class="tabs tabs-border tabs-sm flex-nowrap overflow-x-auto"
+            role="tablist"
+            aria-label="Inventory filters"
+          >
+            {#each INVENTORY_TABS as tab (tab)}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                class="tab {activeTab === tab ? 'tab-active' : ''}"
+                onclick={() => selectTab(tab)}
+              >
+                {tab === InventoryTab.Components
+                  ? "Components"
+                  : tab === InventoryTab.Systems
+                    ? "Systems"
+                    : "Protocols"}
+              </button>
+            {/each}
+          </div>
+
+          <!-- Free-text search + add -->
+          <div class="flex items-center gap-2">
+            <input
+              type="search"
+              class="input input-sm flex-1 min-w-0"
+              placeholder="Search inventory…"
+              aria-label="Search inventory"
+              bind:value={query}
+            />
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
-              class="tab {activeTab === tab ? 'tab-active' : ''}"
-              onclick={() => selectTab(tab)}
+              class="btn btn-primary btn-xs shrink-0"
+              disabled={creatingEntity || readonly}
+              onclick={() => void handleAddEntity()}
+              data-testid="inventory-add-entity"
             >
-              {tab === InventoryTab.Components
-                ? "Components"
-                : tab === InventoryTab.Systems
-                  ? "Systems"
-                  : "Protocols"}
+              {creatingEntity ? "Creating…" : "+ New"}
             </button>
-          {/each}
-        </div>
+          </div>
 
-        <!-- Free-text search + add -->
-        <div class="flex items-center gap-2">
-          <input
-            type="search"
-            class="input input-sm flex-1 min-w-0"
-            placeholder="Search inventory…"
-            aria-label="Search inventory"
-            bind:value={query}
-          />
-          <button
-            type="button"
-            class="btn btn-primary btn-xs shrink-0"
-            disabled={creatingEntity || readonly}
-            onclick={() => void handleAddEntity()}
-            data-testid="inventory-add-entity"
-          >
-            {creatingEntity ? "Creating…" : "+ New"}
-          </button>
-        </div>
+          {#if activeTab !== InventoryTab.Protocols}
+            <CheckboxField
+              label="Only with defined views"
+              bind:checked={onlyWithViews}
+            />
+          {/if}
 
-        {#if activeTab !== InventoryTab.Protocols}
-          <CheckboxField
-            label="Only with defined views"
-            bind:checked={onlyWithViews}
-          />
-        {/if}
-
-        <!-- Entity list -->
-        <div class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1 min-h-0">
-          {#if activeTab === InventoryTab.Protocols}
-            {#if filteredProtocols.length === 0}
+          <!-- Entity list -->
+          <div class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1 min-h-0">
+            {#if activeTab === InventoryTab.Protocols}
+              {#if filteredProtocols.length === 0}
+                <EmptyHint centered>
+                  {#if protocols.length === 0}
+                    No protocols in this model yet.
+                  {:else}
+                    Nothing matches "{query}".
+                  {/if}
+                </EmptyHint>
+              {:else}
+                {#each filteredProtocols as protocol (protocol.label)}
+                  <ProtocolCard
+                    {protocol}
+                    portCount={protocolPortCounts.get(protocol.label) ?? 0}
+                    selected={protocol.label === selectedProtocol}
+                    onselect={(label) => {
+                      selectProtocol(label);
+                      workspace?.closeDrawer();
+                    }}
+                  />
+                {/each}
+              {/if}
+            {:else if activeTab === InventoryTab.Systems}
+              {#if filteredSystems.length === 0}
+                <EmptyHint centered>
+                  {#if systems.length === 0}
+                    No systems in this model yet.
+                  {:else if onlyWithViews && query.trim() === ""}
+                    No systems with defined views.
+                  {:else}
+                    Nothing matches "{query}".
+                  {/if}
+                </EmptyHint>
+              {:else}
+                {#each filteredSystems.map(systemAsDefinition) as definition (definition.label)}
+                  <DefinitionCard
+                    {definition}
+                    selected={definition.label === selectedLabel}
+                    showLevel={false}
+                    onselect={(label) => {
+                      selectLabel(label);
+                      workspace?.closeDrawer();
+                    }}
+                  />
+                {/each}
+              {/if}
+            {:else if filtered.length === 0}
               <EmptyHint centered>
-                {#if protocols.length === 0}
-                  No protocols in this model yet.
-                {:else}
-                  Nothing matches "{query}".
-                {/if}
-              </EmptyHint>
-            {:else}
-              {#each filteredProtocols as protocol (protocol.label)}
-                <ProtocolCard
-                  {protocol}
-                  portCount={protocolPortCounts.get(protocol.label) ?? 0}
-                  selected={protocol.label === selectedProtocol}
-                  onselect={(label) => selectProtocol(label)}
-                />
-              {/each}
-            {/if}
-          {:else if activeTab === InventoryTab.Systems}
-            {#if filteredSystems.length === 0}
-              <EmptyHint centered>
-                {#if systems.length === 0}
-                  No systems in this model yet.
+                {#if definitions.length === 0}
+                  No component definitions in this model yet.
                 {:else if onlyWithViews && query.trim() === ""}
-                  No systems with defined views.
+                  No components with defined views.
                 {:else}
                   Nothing matches "{query}".
                 {/if}
               </EmptyHint>
             {:else}
-              {#each filteredSystems.map(systemAsDefinition) as definition (definition.label)}
+              {#each filtered as definition (definition.label)}
                 <DefinitionCard
                   {definition}
                   selected={definition.label === selectedLabel}
-                  showLevel={false}
-                  onselect={(label) => selectLabel(label)}
+                  onselect={(label) => {
+                    selectLabel(label);
+                    workspace?.closeDrawer();
+                  }}
                 />
               {/each}
             {/if}
-          {:else if filtered.length === 0}
-            <EmptyHint centered>
-              {#if definitions.length === 0}
-                No component definitions in this model yet.
-              {:else if onlyWithViews && query.trim() === ""}
-                No components with defined views.
-              {:else}
-                Nothing matches "{query}".
-              {/if}
-            </EmptyHint>
-          {:else}
-            {#each filtered as definition (definition.label)}
-              <DefinitionCard
-                {definition}
-                selected={definition.label === selectedLabel}
-                onselect={(label) => selectLabel(label)}
-              />
-            {/each}
-          {/if}
+          </div>
         </div>
-      </div>
-    </Pane>
-
-    <Splitter
-      testid="inventory-splitter-left"
-      panelName="browser"
-      value={layout.leftWidth}
-      hidden={layout.leftHidden}
-      onresize={(dx) =>
-        (layout = inventoryPanes.resize(
-          layout,
-          "left",
-          Math.min(
-            layout.leftWidth + dx,
-            viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-          ),
-        ))}
-    />
-
-    <!-- Centre: the diagram preview fills whatever the panels leave over.
-         Below `md` the workspace stacks and scrolls, so this wrapper is
-         natural-height there (`flex-none`) and only stretches on desktop. -->
-    <div class="flex flex-none md:flex-1 min-w-0 min-h-0">
-      <div
-        data-testid="inventory-diagram"
-        class="relative flex-1 min-w-0 min-h-[320px] md:min-h-0 bg-base-200 flex items-center justify-center overflow-hidden"
-      >
-        {#if activeTab === InventoryTab.Protocols}
-          <EmptyHint centered data-testid="inventory-protocol-centre">
-            Protocols have no diagram. Their details are in the panel on the
-            right.
-          </EmptyHint>
-        {:else if selectedDefinition}
-          <DiagramViewer
-            bind:this={previewViewer}
-            {projectId}
-            diagramPath={`${selectedDefinition.label}.hcl`}
-            gridVisible={previewGridVisible}
-            {cinematic}
-            onSelectComponent={handleSelectNode}
-            linkLabel={(node) => `${node.label}, open in inventory`}
-          >
-            {#snippet whenMissing()}
-              <div
-                class="flex h-full w-full items-center justify-center p-6 text-center"
-                data-testid="inventory-empty-diagram"
-              >
-                <div class="card bg-base-200/80 border border-base-content/10">
-                  <div class="card-body items-center max-w-md">
-                    <p class="text-sm text-muted">
-                      Please create a default view diagram under
-                      <code class="inline-code">
-                        {emptyStatePath}
-                      </code>
-                    </p>
-                    <button
-                      type="button"
-                      class="btn btn-primary btn-sm mt-3"
-                      disabled={creatingView || readonly}
-                      onclick={() => void handleCreateView()}
-                      data-testid="inventory-create-view"
-                    >
-                      {creatingView
-                        ? "Creating…"
-                        : selectedIsSystem
-                          ? "Create a view for this system"
-                          : "Create a view for this component"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            {/snippet}
-          </DiagramViewer>
-          <DiagramToolbar
-            bind:gridVisible={previewGridVisible}
-            bind:cinematic={cinematic.enabled}
-            onzoomtofill={() => previewViewer?.zoomToFill()}
-          />
-        {:else}
-          <EmptyHint centered>
-            Select an entity to preview its default diagram.
-          </EmptyHint>
-        {/if}
-      </div>
-    </div>
-
-    <Splitter
-      testid="inventory-splitter-right"
-      panelName="details"
-      value={layout.rightWidth}
-      hidden={layout.rightHidden}
-      onresize={(dx) =>
-        (layout = inventoryPanes.resize(
-          layout,
-          "right",
-          Math.min(
-            layout.rightWidth - dx,
-            viewportCap(SIDE_PANEL_WIDTH_FRACTION, "width"),
-          ),
-        ))}
-    />
-
-    <!-- Right panel: entity details. The DetailPane content is unchanged. -->
-    <Pane
-      scope="inventory"
-      title="Details"
-      side="right"
-      width={layout.rightWidth}
-      hidden={layout.rightHidden}
-      onhide={() => (layout = inventoryPanes.hide(layout, "right"))}
-      onshow={() => (layout = inventoryPanes.show(layout, "right"))}
-    >
-      {#if activeTab === InventoryTab.Protocols}
-        {#if openProtocol !== null && openProtocolUsage !== null}
-          <ProtocolDetailPane
-            {projectId}
-            protocol={openProtocol}
-            allProtocols={protocols}
-            messages={openProtocolMessages}
-            usage={openProtocolUsage}
-            onupdate={handleProtocolUpdate}
-            ondelete={handleDeleteProtocol}
-            onrename={handleRenameProtocol}
-            {readonly}
-          />
-        {:else}
-          <EmptyHint centered>
-            Select a protocol in the Inventory Browser to inspect it.
-          </EmptyHint>
-        {/if}
-      {:else}
+      {/snippet}
+      {#snippet right()}
         <DetailPane
           definition={selectedDefinition}
           {docContent}
@@ -1485,8 +1350,88 @@
             : definitions.map((d) => d.label)}
           {readonly}
         />
+      {/snippet}
+      {#if activeTab === InventoryTab.Protocols}
+        <div class="flex flex-col flex-1 min-w-0 min-h-0 bg-base-100">
+          {#if openProtocol !== null && openProtocolUsage !== null}
+            <ProtocolDetailPane
+              {projectId}
+              protocol={openProtocol}
+              allProtocols={protocols}
+              messages={openProtocolMessages}
+              usage={openProtocolUsage}
+              onupdate={handleProtocolUpdate}
+              ondelete={handleDeleteProtocol}
+              onrename={handleRenameProtocol}
+              {readonly}
+            />
+          {:else}
+            <EmptyHint centered>
+              Select a protocol in the Inventory Browser to inspect it.
+            </EmptyHint>
+          {/if}
+        </div>
+      {:else}
+        <div
+          data-testid="inventory-diagram"
+          class="@container relative flex-1 min-w-0 min-h-0 bg-base-200 flex items-center justify-center overflow-hidden"
+        >
+          {#if selectedDefinition}
+            <DiagramViewer
+              bind:this={previewViewer}
+              {projectId}
+              diagramPath={`${selectedDefinition.label}.hcl`}
+              gridVisible={previewGridVisible}
+              {cinematic}
+              onSelectComponent={handleSelectNode}
+              linkLabel={(node) => `${node.label}, open in inventory`}
+            >
+              {#snippet whenMissing()}
+                <div
+                  class="flex h-full w-full items-center justify-center p-6 text-center"
+                  data-testid="inventory-empty-diagram"
+                >
+                  <div
+                    class="card bg-base-200/80 border border-base-content/10"
+                  >
+                    <div class="card-body items-center max-w-md">
+                      <p class="text-sm text-muted">
+                        Please create a default view diagram under
+                        <code class="inline-code">
+                          {emptyStatePath}
+                        </code>
+                      </p>
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-sm mt-3"
+                        disabled={creatingView || readonly}
+                        onclick={() => void handleCreateView()}
+                        data-testid="inventory-create-view"
+                      >
+                        {creatingView
+                          ? "Creating…"
+                          : selectedIsSystem
+                            ? "Create a view for this system"
+                            : "Create a view for this component"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              {/snippet}
+            </DiagramViewer>
+            <DiagramToolbar
+              bind:gridVisible={previewGridVisible}
+              {cinematic}
+              onzoomtofill={() => previewViewer?.zoomToFill()}
+            />
+          {:else}
+            <EmptyHint centered>
+              Select an entity to preview its default diagram.
+            </EmptyHint>
+          {/if}
+        </div>
       {/if}
-    </Pane>
+    </PaneWorkspace>
 
     <CreateComponentModal
       isOpen={openCreator === "entity"}

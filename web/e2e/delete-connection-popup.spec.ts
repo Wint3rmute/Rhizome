@@ -55,7 +55,7 @@ async function openModeling(
   // rows places them, which makes the connection appear in the sidebar (a
   // connection is only listed when both endpoints are placed).
   const boxes = page
-    .getByTestId("modeling-pane-right")
+    .getByTestId("model-browser")
     .locator('li input[type="checkbox"]');
   // The components tree renders after the connections list; its first box
   // must exist before counting, or only the (disabled) connection is seen.
@@ -341,7 +341,7 @@ test("deleting a same-named connection removes the open view's own", async ({
   await page.goto(`/projects/${id}/modeling/beta.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   const boxes = page
-    .getByTestId("modeling-pane-right")
+    .getByTestId("model-browser")
     .locator('li input[type="checkbox"]');
   // The components tree renders after the connections list; its first box
   // must exist before counting, or only the (disabled) connection is seen.

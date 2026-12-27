@@ -53,7 +53,7 @@ test("a duplicate connection name is refused in the dialog", async ({
   // topmost of the stacked nodes, so it cannot address each one).
   const treeRow = (name: string) =>
     page
-      .getByTestId("modeling-pane-right")
+      .getByTestId("model-browser")
       .getByRole("button", { name, exact: true });
 
   async function nodeCenter(name: string): Promise<{ x: number; y: number }> {

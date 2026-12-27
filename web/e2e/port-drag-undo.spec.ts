@@ -52,7 +52,7 @@ test("dragging a port persists its spot; undo removes it", async ({ page }) => {
   // Place both instances so the connection is drawn and its ports render;
   // select the instance (the tree row button selects; the SVG label itself
   // is pointer-events:none).
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   for (const name of ["sensor", "hub"]) {
     await tree
       .locator("li", { hasText: name })

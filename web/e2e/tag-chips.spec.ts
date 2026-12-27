@@ -33,7 +33,7 @@ test("component tags are edited as chips in the Node Inspector", async ({
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   await tree
     .locator("li", { hasText: "probe" })
     .first()

@@ -77,7 +77,7 @@ test("component right-click shows menu; Hide removes from view, keeps model", as
 
   // View-only removal: the component's tree row survives, unchecked — the
   // model keeps the component, only the view placement is gone.
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const row = tree.locator("li", { hasText: "e2e-ctx" }).first();
   await expect(row).toBeVisible();
   await expect(row.getByRole("checkbox").first()).not.toBeChecked();

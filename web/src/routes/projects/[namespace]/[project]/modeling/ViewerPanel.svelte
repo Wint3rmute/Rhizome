@@ -1,8 +1,5 @@
 <script lang="ts">
-  // Viewer section under Filters in the modeling inspector. Toggle +
-  // sliders write straight into ModelingPage state (transient, not
-  // persisted). These are view-only controls, so they stay available in
-  // read-only projects.
+  // Transient presentation controls, available in read-only projects.
   import PanelSection from "../../../../../components/PanelSection.svelte";
   let {
     enabled = $bindable(false),

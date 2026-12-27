@@ -8,3 +8,9 @@ export const flowPanes = createPaneLayout({
   key: "rhizome-flows-layout:v1",
   defaultRightWidth: 320,
 });
+
+// Hiding navigation for a presentation must not hide the editor's step list.
+export const flowEditorPanes = createPaneLayout({
+  key: "rhizome-flow-editor-layout:v1",
+  defaultRightWidth: 320,
+});

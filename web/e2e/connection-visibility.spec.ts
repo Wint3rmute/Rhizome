@@ -48,7 +48,7 @@ test("hiding a connection removes it from the canvas and survives reload", async
   const canvas = page.getByTestId("diagram-canvas");
   const treeRow = (name: string) =>
     page
-      .getByTestId("modeling-pane-right")
+      .getByTestId("model-browser")
       .getByRole("button", { name, exact: true });
 
   async function nodeCenter(name: string): Promise<{ x: number; y: number }> {
@@ -164,7 +164,7 @@ test("hiding a connection removes it from the canvas and survives reload", async
 
   // Unchecking and re-checking an endpoint component keeps the connection
   // hidden: the flag survives the component leaving the view.
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   // vis-b's own row: other components' port rows (named after the
   // component they connect to) also contain the text "vis-b".
   const visBPlacement = tree
@@ -247,7 +247,7 @@ test("Delete on a selected connection hides it instead of removing it", async ({
   const canvas = page.getByTestId("diagram-canvas");
   const treeRow = (name: string) =>
     page
-      .getByTestId("modeling-pane-right")
+      .getByTestId("model-browser")
       .getByRole("button", { name, exact: true });
 
   async function nodeCenter(name: string): Promise<{ x: number; y: number }> {

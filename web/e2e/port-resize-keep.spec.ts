@@ -78,7 +78,7 @@ test("resizing a node keeps its placed ports in place", async ({ page }) => {
 
   // Select the sensor: its port dot only renders on a selected node.
   await page
-    .getByTestId("modeling-pane-right")
+    .getByTestId("model-browser")
     .getByRole("button", { name: "sensor", exact: true })
     .click();
   const canvas = page.getByTestId("diagram-canvas");

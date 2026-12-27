@@ -224,8 +224,12 @@ export const ModelingCanvas: Story = {
 export const ModelingSidebar: Story = stepStory(
   "modeling",
   "tour-diagrams-sidebar",
-  "Modeling: selection & inspector",
+  "Modeling: browser",
 );
+export const ModelingInspector: Story = {
+  ...stepStory("modeling", "tour-diagrams-inspector", "Modeling: inspector"),
+  tags: ["no-vrt"],
+};
 export const InventoryPreview: Story = {
   ...stepStory("overview", "tour-inventory-preview", "Up next: Inventory"),
   tags: ["no-vrt"],
@@ -260,6 +264,7 @@ export const AllStepsCovered: Story = {
       "tour-modeling-preview",
       "tour-diagrams-canvas",
       "tour-diagrams-sidebar",
+      "tour-diagrams-inspector",
       "tour-inventory-preview",
       "tour-inventory",
       "tour-editor-preview",

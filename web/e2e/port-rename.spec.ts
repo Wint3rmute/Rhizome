@@ -80,7 +80,7 @@ test("renaming a connected port keeps its connection, views and undo", async ({
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["router", "thinkcentre"]) {
     // By exact button name: router's row also contains "link-thinkcentre".

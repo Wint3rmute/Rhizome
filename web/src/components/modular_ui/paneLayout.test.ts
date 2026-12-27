@@ -257,3 +257,22 @@ describe("layout storage", () => {
     }).not.toThrow();
   });
 });
+
+it("migrates the browser and inspector preferences with their contents", () => {
+  const data = stubStore();
+  data.set(
+    "old",
+    JSON.stringify(
+      layout({ leftHidden: true, leftWidth: 300, rightWidth: 420 }),
+    ),
+  );
+  const moved = createPaneLayout({ key: "new", swappedKey: "old" });
+  expect(moved.read()).toEqual({
+    leftWidth: 420,
+    rightWidth: 300,
+    leftHidden: false,
+    rightHidden: true,
+  });
+  moved.write(moved.defaults);
+  expect(moved.read()).toEqual(moved.defaults);
+});

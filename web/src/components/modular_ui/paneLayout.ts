@@ -28,6 +28,8 @@ export const DEFAULT_PANE_MAX_WIDTH = 800;
 export interface PaneLayoutOptions {
   /** localStorage key holding the JSON-encoded layout. */
   key: string;
+  /** Previous layout if the left and right panels traded places. */
+  swappedKey?: string;
   /** Default left panel width in pixels. */
   defaultLeftWidth?: number;
   /** Default right panel width in pixels. */
@@ -110,6 +112,18 @@ export function createPaneLayout(options: PaneLayoutOptions) {
   function read(): PaneLayout {
     try {
       const raw = layoutStore()?.getItem(key) ?? null;
+      if (raw === null && options.swappedKey) {
+        const previous = layoutStore()?.getItem(options.swappedKey);
+        if (previous) {
+          const old = coerce(JSON.parse(previous) as unknown);
+          return {
+            leftWidth: old.rightWidth,
+            rightWidth: old.leftWidth,
+            leftHidden: old.rightHidden,
+            rightHidden: old.leftHidden,
+          };
+        }
+      }
       if (raw === null) return { ...defaults };
       return coerce(JSON.parse(raw) as unknown);
     } catch {
@@ -133,6 +147,7 @@ export function createPaneLayout(options: PaneLayoutOptions) {
   function forget(): void {
     try {
       layoutStore()?.removeItem(key);
+      if (options.swappedKey) layoutStore()?.removeItem(options.swappedKey);
     } catch {
       // Storage unwritable: nothing to forget.
     }

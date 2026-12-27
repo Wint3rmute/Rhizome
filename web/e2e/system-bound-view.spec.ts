@@ -22,7 +22,7 @@ test("view stays bound to its system when the model holds several", async ({
 
   // The tree panel shows the bound system's own instances, and the other
   // system's root never shows up (the bound system's root row is hidden).
-  const sidebar = page.getByTestId("modeling-pane-right");
+  const sidebar = page.getByTestId("model-browser");
   await expect(sidebar.getByText("flight-controller").first()).toBeVisible();
   await expect(sidebar.getByText("ground-control")).toHaveCount(0);
 

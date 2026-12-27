@@ -49,7 +49,7 @@ test("trash on a component row removes the instance from the model after confirm
   await openModeling(page, "E2E sidebar delete component");
   await createComponent(page, "trash-a");
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const row = tree.locator("li", { hasText: "trash-a" }).first();
   await expect(row).toBeVisible();
   await expect
@@ -98,7 +98,7 @@ async function linkTwoComponents(
     await createComponent(page, name);
   }
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const treeRow = (name: string) =>
     tree.getByRole("button", { name, exact: true });
 
@@ -191,7 +191,7 @@ test("deleting a component that has a connection removes both, without a refusal
   await openModeling(page, "E2E sidebar delete linked component");
   await linkTwoComponents(page, ["trash-d", "trash-e"], "link-de");
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   // The component's own row (not its whole <li>, which also holds its
   // "Ports (n)" group): hover reveals the trash button per row.
   const row = tree
@@ -257,7 +257,7 @@ test("a component that cannot be deleted is refused without a confirm prompt", a
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   // The component's own row (not its whole <li>, which also holds its
   // "Ports (n)" group): hover reveals the trash button per row.
   const row = tree

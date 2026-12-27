@@ -56,7 +56,7 @@ async function viewsText(page: Page): Promise<string> {
 // The seeded instances are listed but not placed; ticking their tree rows
 // places them in the open view, which draws the connections between them.
 async function placeInstances(page: Page): Promise<void> {
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   for (const name of ["bank-a", "bank-b"]) {
     await tree
       .locator("li", { hasText: name })

@@ -110,10 +110,9 @@ test("an edit still persists, and keeps the view's own attributes", async ({
   expect(before[path]).toContain("filter {");
 
   // Place a component: the smallest edit that must reach disk. Scope to
-  // the Components pane: the left inspector also has a Cinematic mode
-  // checkbox now, and it is the first one in DOM order.
+  // the model tree so only diagram visibility controls are considered.
   const checkbox = page
-    .getByTestId("modeling-pane-right")
+    .getByTestId("model-browser")
     .getByRole("checkbox")
     .first();
   await expect(checkbox).toBeVisible();

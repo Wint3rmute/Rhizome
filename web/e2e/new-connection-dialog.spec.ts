@@ -43,7 +43,7 @@ async function openDiagram(
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   for (const label of ["alpha", "beta"]) {
     await tree
       .locator("li", { hasText: label })
@@ -59,7 +59,7 @@ async function openDiagram(
 async function drawAlphaToBeta(page: Page): Promise<void> {
   const canvas = page.getByTestId("diagram-canvas");
   await page
-    .getByTestId("modeling-pane-right")
+    .getByTestId("model-browser")
     .getByRole("button", { name: "alpha", exact: true })
     .click();
   const handle = canvas.getByTestId("diagram-side-handle").first();

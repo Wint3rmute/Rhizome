@@ -44,7 +44,7 @@ test("reversing a connection swaps from and to, with undo", async ({
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["a", "b"]) {
     await tree
@@ -111,7 +111,7 @@ test("the connection inspector edits the ports at both ends", async ({
   await page.goto(`/projects/${id}/modeling/main.hcl`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
 
-  const tree = page.getByTestId("modeling-pane-right");
+  const tree = page.getByTestId("model-browser");
   const canvas = page.getByTestId("diagram-canvas");
   for (const name of ["a", "b"]) {
     await tree

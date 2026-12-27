@@ -33,7 +33,7 @@ function page(projectId: string, page: string): ResolvedPathname {
 /**
  * The workspace guided tour: welcome dialog, a navbar intro, then per page
  * a preview stop (spotlighting the page's navbar button while staying put)
- * followed by the page itself — modeling gets two (toolbar + sidebar) —
+ * followed by the page itself — modeling covers the toolbar and both panels —
  * closing in code. It talks about elements of every Rhizome project
  * (systems, components, views, diagnostics), never about one example.
  */
@@ -95,18 +95,26 @@ export function tourSteps(projectId: string): OnboardingStep[] {
       title: "Modeling: the core tool",
       description: `Each view lays the same system out differently — switch
         views in the sidebar, then drag nodes, route connections and add notes
-        here, driven from this toolbar.`,
+        here. Open Cinematic settings in this toolbar to adjust the camera.`,
       target: "diagramToolbar",
       placement: "top",
       href: page(projectId, "modeling"),
     },
     {
       id: "tour-diagrams-sidebar",
-      title: "Modeling: selection & inspector",
-      description: `Pick which components land on the canvas here, and tune
-        the selected node — visuals, text, ports — in the inspector above.`,
+      title: "Modeling: browser",
+      description: `Choose a diagram here. Check components and connections to show them on the canvas. Select a name to inspect it.`,
       target: "diagramSidebar",
       placement: "right",
+      href: page(projectId, "modeling"),
+    },
+    {
+      id: "tour-diagrams-inspector",
+      title: "Modeling: inspector",
+      description:
+        "Use Selection to edit properties and ports. Open View for filters and sharing without clearing your selection.",
+      target: "diagramInspector",
+      placement: "left",
       href: page(projectId, "modeling"),
     },
     {

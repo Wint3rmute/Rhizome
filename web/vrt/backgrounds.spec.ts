@@ -165,9 +165,9 @@ test("backgrounds background_1 light", async ({ page }, testInfo) => {
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   // Open the inspector via the Components tree (unified selection updates the
   // inspector; a canvas-SVG text click is click-position sensitive).
-  const right = page.getByTestId("modeling-pane-right");
-  await expect(right).toBeVisible();
-  await right.getByRole("button", { name: "lm-descent" }).first().click();
+  const tree = page.getByTestId("model-browser");
+  await expect(tree).toBeVisible();
+  await tree.getByRole("button", { name: "lm-descent" }).first().click();
   await expect(page.getByTestId("node-inspector")).toBeVisible();
   await stabilise(page);
   await expect(page).toHaveScreenshot(snapshotFile, { fullPage: true });
@@ -213,10 +213,7 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   await page.goto(`${APP_URL}/projects/${id}/modeling/quadcopter.hcl`);
   // Cinematic tilt makes the capture read as 3D extruded slabs, not a
   // fourth flat diagram.
-  const toggle = page.getByTestId("viewer-cinematic-toggle");
-  await expect(toggle).toBeEnabled();
-  await toggle.check();
-  await expect(toggle).toBeChecked();
+  await page.getByTestId("toolbar-cinematic-toggle").click();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toHaveClass(/diagram-cinematic/);
   await expect(canvas.getByTestId("diagram-node-slab").first()).toBeVisible();
