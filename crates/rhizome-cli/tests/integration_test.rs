@@ -140,6 +140,92 @@ fn watch_reruns_build_on_hcl_change() {
     );
 }
 
+/// `rhizome watch` on a project, killed when the test is over.
+struct Watch {
+    child: std::process::Child,
+    /// What it prints to stderr.
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+impl Watch {
+    fn start(project: &std::path::Path) -> Self {
+        use std::io::BufRead as _;
+
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_rhizome"))
+            .args(["watch", project.to_str().unwrap(), "--no-color"])
+            .stderr(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("failed to spawn rhizome watch");
+        let stderr = child.stderr.take().expect("piped stderr");
+        let (sender, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(stderr).lines() {
+                let _ = sender.send(line.expect("stderr is UTF-8"));
+            }
+        });
+        Self { child, lines }
+    }
+
+    /// Waits for the build that prints `text`.
+    fn wait_for(&self, text: &str) {
+        let mut seen = String::new();
+        while !seen.contains(text) {
+            let line = self.lines.recv_timeout(std::time::Duration::from_secs(20));
+            assert!(line.is_ok(), "no `{text}` in:\n{seen}");
+            seen.extend(line);
+            seen.push('\n');
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Scripts count from the moment there are any, also in a folder that takes the
+/// place of another.
+#[test]
+fn watch_follows_the_scripts_folder() {
+    let project = tempfile::tempdir().expect("tempdir project");
+    let root = project.path();
+    std::fs::write(root.join("main.hcl"), "system \"s\" {}\n").expect("write main.hcl");
+    let write_validator = |folder: &str, says: &str| {
+        let validators = root.join(folder).join("validators");
+        std::fs::create_dir_all(&validators).expect("mkdir");
+        std::fs::write(
+            validators.join("a.js"),
+            format!("report.error(\"{says}\");\n"),
+        )
+        .expect("write validator");
+    };
+
+    let watch = Watch::start(root);
+    watch.wait_for("0 errors");
+    write_validator("scripts", "from a new folder");
+    watch.wait_for("from a new folder");
+    write_validator("scripts", "edited");
+    watch.wait_for("edited");
+
+    write_validator("other", "from another folder");
+    std::fs::rename(root.join("scripts"), root.join("old")).expect("rename");
+    std::fs::rename(root.join("other"), root.join("scripts")).expect("rename");
+    watch.wait_for("from another folder");
+    write_validator("scripts", "edited again");
+    watch.wait_for("edited again");
+
+    // A folder of scripts moves as a whole.
+    let validators = root.join("scripts/validators");
+    std::fs::rename(&validators, root.join("scripts/off")).expect("rename");
+    write_validator("old", "not watched");
+    watch.wait_for("0 errors, 2 warnings");
+    std::fs::rename(root.join("scripts/off"), &validators).expect("rename");
+    watch.wait_for("edited again");
+}
+
 /// Write one LSP message (`Content-Length` framing) to `stdin`.
 fn send_lsp(stdin: &mut impl std::io::Write, message: &serde_json::Value) {
     let body = message.to_string();
