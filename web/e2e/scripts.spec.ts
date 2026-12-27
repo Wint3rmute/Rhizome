@@ -43,6 +43,32 @@ test("a script checks the model, and its findings lead to their lines", async ({
   await expect(output).toBeHidden();
 });
 
+test("a finding in a past revision leads to its line there", async ({
+  page,
+}) => {
+  const id = await createFromExample(
+    page,
+    /Quadcopter Drone/,
+    "E2E script revision",
+  );
+  await page.goto(
+    `/projects/${id}/code?file=scripts/check-power.js&revision=1`,
+  );
+  const banner = page.getByTestId("past-state-banner");
+  await expect(banner).toContainText(/\bRevision 1\b/);
+  await run(page);
+
+  const output = outputPanel(page);
+  await output
+    .getByRole("link", { name: /^main\.hcl:\d+$/ })
+    .first()
+    .click();
+  await expect(page.getByTestId("editor-path")).toHaveText("main.hcl");
+  await expect(page).toHaveURL(/[?&]revision=1(&|$)/);
+  await expect(banner).toBeVisible();
+  await expect(output.getByText("9 warnings")).toBeVisible();
+});
+
 test("a script generates files to look at and download", async ({ page }) => {
   const id = await createFromExample(
     page,

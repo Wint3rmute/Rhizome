@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { projectPin } from "../history/pin.svelte";
 import {
   codeLocationQuery,
   diagnosticLocation,
@@ -34,6 +35,19 @@ describe("codeLocationQuery", () => {
     expect(codeLocationQuery({ file: "main.hcl", line: 14 })).toBe(
       "?file=main.hcl&line=14",
     );
+  });
+
+  it("stays in the past state that is shown", () => {
+    const location = { file: "main.hcl", line: 14 };
+    projectPin.pin = { kind: "revision", revision: 3 };
+    expect(codeLocationQuery(location)).toBe(
+      "?file=main.hcl&line=14&revision=3",
+    );
+    projectPin.pin = { kind: "baseline", slug: "pdr" };
+    expect(codeLocationQuery(location)).toBe(
+      "?file=main.hcl&line=14&baseline=pdr",
+    );
+    projectPin.pin = null;
   });
 
   it("encodes nested paths and omits a missing line", () => {

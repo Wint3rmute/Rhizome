@@ -29,11 +29,6 @@ export function codeHref(
     "/projects/[namespace]/[project]/code",
     projectParams(projectId),
   );
-  const query = new URLSearchParams(
-    codeLocationQuery({ file, line: line ?? null }),
-  );
-  for (const [key, value] of new URLSearchParams(pinQuery(projectPin.pin))) {
-    query.set(key, value);
-  }
-  return `${path}?${query.toString()}` as ResolvedPathname;
+  const query = codeLocationQuery({ file, line: line ?? null });
+  return `${path}${query}` as ResolvedPathname;
 }
