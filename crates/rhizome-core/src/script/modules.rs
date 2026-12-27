@@ -2,7 +2,7 @@
 //! relative path, as in a browser.
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::module::Declared;
@@ -13,14 +13,14 @@ use crate::{Source, is_script_module};
 /// The files under `scripts/`, by path. A module has its path as its name, so
 /// one that is imported twice is evaluated once.
 #[derive(Clone)]
-pub(super) struct Modules(Rc<BTreeMap<String, String>>);
+pub(super) struct Modules(Arc<BTreeMap<String, String>>);
 
 impl Modules {
     pub(super) fn new(sources: &[Source]) -> Self {
         let files = sources
             .iter()
             .filter(|source| is_script_module(&source.filename));
-        Self(Rc::new(
+        Self(Arc::new(
             files
                 .map(|source| (source.filename.clone(), source.content.clone()))
                 .collect(),
@@ -49,21 +49,34 @@ impl Modules {
         ))
     }
 
-    /// The innermost place in a stack trace that is in one of the files
-    /// (`at total (scripts/lib/units.js:3:7)`): its file and line.
+    /// The innermost place in a stack trace that is in one of the files: its
+    /// file and line.
     pub(super) fn place_in(&self, stack: &str) -> Option<(String, u32)> {
-        stack.lines().find_map(|frame| {
-            let place = frame.trim_end().trim_end_matches(')');
-            let start = place.rfind('(').map_or_else(
-                || place.trim_start().strip_prefix("at "),
-                |open| place.get(open.saturating_add(1)..),
-            )?;
-            let mut parts = start.rsplitn(3, ':');
-            let (last, middle, first) = (parts.next()?, parts.next()?, parts.next());
-            // The column is missing where the engine does not know it.
-            let (file, line) = first.map_or((middle, last), |file| (file, middle));
-            Some((self.0.get_key_value(file)?.0.clone(), line.parse().ok()?))
-        })
+        stack.lines().find_map(|frame| self.place_of(frame))
+    }
+
+    /// The file and line that `frame` names: `at total (scripts/a.js:3:7)`, or
+    /// `at scripts/a.js:3:7` outside of a function. The column is missing where
+    /// the engine does not know it.
+    fn place_of(&self, frame: &str) -> Option<(String, u32)> {
+        let place = frame.trim_end();
+        let place = place.strip_suffix(')').unwrap_or(place);
+        let (rest, last) = place.rsplit_once(':')?;
+        // Names of files and functions can hold any of these signs, too.
+        let named = |text: &str| {
+            let files = self.0.keys().filter(|file| {
+                let before = text.strip_suffix(file.as_str());
+                before.is_some_and(|before| before.ends_with('(') || before.trim() == "at")
+            });
+            files.max_by_key(|file| file.len()).cloned()
+        };
+        let (file, line) = if let Some(file) = named(rest) {
+            (file, last)
+        } else {
+            let (rest, line) = rest.rsplit_once(':')?;
+            (named(rest)?, line)
+        };
+        Some((file, line.parse().ok()?))
     }
 
     /// The line of `base` that names the module `name`. The engine does not say

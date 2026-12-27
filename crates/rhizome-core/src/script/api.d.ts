@@ -42,6 +42,7 @@ declare const console: {
 };
 
 interface Project {
+  /** Without a name in the `project` block, that of the project's folder. */
   readonly name: string;
   readonly fullName: string | null;
   readonly description: string | null;

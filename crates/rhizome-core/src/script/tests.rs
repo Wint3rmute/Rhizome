@@ -1,5 +1,7 @@
+use super::validators::Runner;
 use super::*;
 use crate::{is_script_module, is_validator_source};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 const MODEL: &str = r#"
@@ -72,6 +74,7 @@ fn line_of(text: &str) -> u32 {
 /// Runs `code` as `scripts/test.js` on [`MODEL`].
 fn run(code: &str) -> ScriptRun {
     run_script(
+        "",
         &[
             source("main.hcl", MODEL),
             source("docs/sensor.md", "# Sensor\n"),
@@ -126,6 +129,50 @@ fn a_script_reads_the_model() {
             "celsius float32 C",
         ]
     );
+}
+
+#[test]
+fn a_project_without_a_name_has_the_one_it_is_called_by() {
+    let name_in = |hcl| {
+        let sources = [
+            source("main.hcl", hcl),
+            source("scripts/a.js", "console.log(project.name)"),
+        ];
+        run_script("airframe", &sources, "scripts/a.js").log[0]
+            .text
+            .clone()
+    };
+    assert_eq!(name_in("system \"s\" {}"), "airframe");
+    assert_eq!(name_in(MODEL), "demo");
+}
+
+#[test]
+fn documentation_does_not_depend_on_the_order_of_the_files() {
+    let docs_of = |names: &[&str]| {
+        let mut sources = vec![
+            source("main.hcl", MODEL),
+            source("scripts/a.js", "console.log(project.components[0].docs)"),
+        ];
+        sources.extend(names.iter().map(|name| source(name, name)));
+        run_script("", &sources, "scripts/a.js").log[0].text.clone()
+    };
+    let [z, a, direct] = ["docs/z/sensor.md", "docs/a/sensor.md", "docs/sensor.md"];
+    assert_eq!(docs_of(&[z, a]), a);
+    assert_eq!(docs_of(&[a, z]), a);
+    assert_eq!(docs_of(&[a, direct, z]), direct);
+}
+
+#[test]
+fn documentation_is_handed_over_once_however_many_instances_there_are() {
+    let project = Project::new(
+        "",
+        &[
+            source("main.hcl", MODEL),
+            source("docs/sensor.md", "# Sensor"),
+        ],
+    );
+    let data = serde_json::to_string(&project.model().unwrap().data).unwrap();
+    assert_eq!(data.matches("# Sensor").count(), 1);
 }
 
 #[test]
@@ -204,17 +251,89 @@ fn warnings_alone_pass() {
 }
 
 #[test]
-fn reporting_on_something_else_is_an_error() {
-    assert_eq!(
-        problem("\nreport.error('x', 'station')"),
-        ScriptProblem {
-            file: Some("scripts/test.js".to_owned()),
-            line: Some(2),
-            ..ScriptProblem::error(
-                "TypeError: report.error(message, element): the element must be part of `project`"
-            )
+fn every_kind_of_element_has_its_place() {
+    let run = run(r"
+        const { systems, components, instances, connections, protocols } = project;
+        const parts = [...systems, ...components, ...instances];
+        const ports = parts.flatMap((part) => part.ports ?? []);
+        const messages = protocols.flatMap((protocol) => protocol.messages);
+        for (const element of [...parts, ...ports, ...connections, ...protocols, ...messages]) {
+          const { kind, path, file, line } = element;
+          report.warning(`${kind} ${path} ${file}:${line}`, element);
         }
+    ");
+    let mut kinds = BTreeSet::new();
+    for problem in run.problems {
+        let (kind, place) = problem.message.split_once(' ').unwrap();
+        kinds.insert(kind.to_owned());
+        let ScriptProblem {
+            element: Some(element),
+            file: Some(file),
+            line: Some(line),
+            ..
+        } = &problem
+        else {
+            panic!("{problem:?}");
+        };
+        assert_eq!(place, format!("{element} {file}:{line}"));
+    }
+    assert_eq!(
+        Vec::from_iter(kinds),
+        [
+            "component",
+            "connection",
+            "instance",
+            "message",
+            "port",
+            "protocol",
+            "system"
+        ]
     );
+}
+
+#[test]
+fn reporting_on_something_else_is_an_error() {
+    for code in [
+        "\nreport.error('x', 'station')",
+        // Not even on what looks like an element: other parts of Rhizome read
+        // the file that a problem names.
+        "const fake = { file: { value: '/dev/zero' }, line: { value: 1 } };
+         report.error('x', Object.create(project.systems[0], fake))",
+        "const fake = { path: 'station', file: '/dev/zero', line: 1 };
+         report.error('x', Object.setPrototypeOf(fake, Object.getPrototypeOf(project.systems[0])))",
+        "const fake = new project.systems[0].constructor();
+         report.error('x', Object.assign(fake, { file: '/dev/zero', line: 1 }))",
+        "const fake = { get: (_, key) => (key === 'file' ? '/dev/zero' : 1) };
+         report.error('x', new Proxy(project.systems[0], fake))",
+    ] {
+        assert_eq!(
+            problem(code),
+            ScriptProblem {
+                file: Some("scripts/test.js".to_owned()),
+                line: Some(2),
+                ..ScriptProblem::error(
+                    "TypeError: report.error(message, element): the element must be part of \
+                     `project`"
+                )
+            },
+            "{code}"
+        );
+    }
+}
+
+#[test]
+fn a_script_cannot_send_a_problem_elsewhere() {
+    // The worst it can do to the API is to name another element, or none.
+    let run = run(r"
+        Map.prototype.has = () => true;
+        for (const number of [0, 1e9, undefined, '/dev/zero']) {
+          Map.prototype.get = () => number;
+          report.warning('x', { path: 'x', file: '/dev/zero', line: 1 });
+        }
+    ");
+    let places: Vec<_> = run.problems.iter().map(|p| p.file.as_deref()).collect();
+    let [main, script] = ["main.hcl", "scripts/test.js"].map(Some);
+    assert_eq!(places, [main, None, None, script]);
 }
 
 #[test]
@@ -264,6 +383,14 @@ fn async_code_runs_to_its_end() {
     assert_eq!(problem("await null; throw new Error('top')").message, "top");
     assert_eq!(
         printed("const p = Promise.reject(new Error('x')); await p.catch(() => {})"),
+        [""; 0]
+    );
+    // A reason that is dealt with is the script's own business.
+    assert_eq!(
+        printed(
+            "const reason = { toString() { report.error('asked for'); return 'x'; } };
+             try { await Promise.reject(reason) } catch {}"
+        ),
         [""; 0]
     );
     assert_eq!(
@@ -387,7 +514,7 @@ fn a_script_with_slow_steps_is_stopped_in_time() {
         "scripts/a.js",
         "console.log('started'); for (;;) 'x'.repeat(1e5).toUpperCase();",
     );
-    let project = Project::new(&[source("main.hcl", MODEL), script.clone()]);
+    let project = Project::new("", &[source("main.hcl", MODEL), script.clone()]);
     let limits = Limits {
         time: Duration::ZERO,
         ..LIMITS
@@ -396,11 +523,19 @@ fn a_script_with_slow_steps_is_stopped_in_time() {
     assert!(!run.passed);
     assert_eq!(
         run.problems[0].message,
-        "the script was stopped because it took longer than 0 seconds"
+        "the script was stopped because the time limit of 30 seconds was reached"
     );
     assert_eq!(run.problems[0].file.as_deref(), Some("scripts/a.js"));
     assert_eq!(run.problems[0].line, Some(1));
     assert_eq!(run.log[0].text, "started");
+}
+
+#[test]
+fn problems_without_an_end_are_too_much_output() {
+    let mut problems = run("for (;;) report.warning('', project.systems[0]);").problems;
+    let last = problems.pop().unwrap();
+    assert_eq!(last.message, "the script's output is larger than 4 MB");
+    assert!((40_000..65_000).contains(&problems.len()));
 }
 
 #[test]
@@ -412,7 +547,7 @@ fn a_script_has_its_memory_to_itself() {
     };
     let run = |code| {
         let script = source("scripts/a.js", code);
-        let project = Project::new(&[source("main.hcl", MODEL), script.clone()]);
+        let project = Project::new("", &[source("main.hcl", MODEL), script.clone()]);
         project.model().unwrap().run(&script, limits)
     };
     let small = run("console.log(project.instances.length)");
@@ -452,6 +587,7 @@ fn text_that_is_not_unicode_is_repaired() {
 #[test]
 fn a_model_with_errors_is_not_run() {
     let run = run_script(
+        "",
         &[
             source("main.hcl", "system \"s\" {\n  nope\n}"),
             source("scripts/a.js", "console.log(1)"),
@@ -469,9 +605,20 @@ fn a_model_with_errors_is_not_run() {
 }
 
 #[test]
+fn a_project_without_a_model_is_not_run() {
+    let sources = [source("scripts/validators/a.js", "report.error('ran')")];
+    let run = run_script("", &sources, "scripts/validators/a.js");
+    assert_eq!(
+        run.problems[0].message,
+        "the script did not run: the project has no `main.hcl`"
+    );
+    assert!(run_validators(Path::new(""), &sources).is_empty());
+}
+
+#[test]
 fn only_scripts_are_run() {
     for path in ["scripts/missing.js", "main.hcl"] {
-        let run = run_script(&[source("main.hcl", MODEL)], path);
+        let run = run_script("", &[source("main.hcl", MODEL)], path);
         assert_eq!(
             run.problems[0].message,
             format!("there is no script `{path}`")
@@ -499,7 +646,7 @@ fn run_files(files: &[(&str, &str)]) -> ScriptRun {
     for (name, code) in files {
         sources.push(source(&format!("scripts/{name}"), code));
     }
-    run_script(&sources, "scripts/a.js")
+    run_script("", &sources, "scripts/a.js")
 }
 
 /// The problem that ended the run, as `file:line message`.
@@ -567,6 +714,26 @@ fn files_can_import_each_other() {
 }
 
 #[test]
+fn a_script_can_speak_while_an_exception_is_made() {
+    let run = run(
+        "Object.defineProperty(Error.prototype, 'message', { set() { console.log('hi'); } });
+         output.file('not/a/name', '');",
+    );
+    assert!(!run.passed);
+    assert_eq!(run.log[0].text, "hi");
+}
+
+#[test]
+fn an_exception_with_half_a_character_keeps_its_text() {
+    let half = "'\u{1f680} drone'.slice(1)";
+    for thrown in [format!("new Error({half})"), half.to_owned()] {
+        let run = run(&format!("throw {thrown};"));
+        let message = &run.problems[0].message;
+        assert!(message.ends_with("\u{fffd} drone"), "{message}");
+    }
+}
+
+#[test]
 fn an_exception_points_into_the_file_it_comes_from() {
     let import = "\nimport { f } from './lib/b.js';\nf();";
     assert_eq!(
@@ -594,6 +761,22 @@ fn an_exception_points_into_the_file_it_comes_from() {
         syntax.starts_with("scripts/lib/b.js:2 SyntaxError: "),
         "{syntax}"
     );
+    // Whatever signs of a stack trace the names of files and functions hold.
+    for name in ["lib/function (copy).js", "at (1:2:3).js", "f (scripts/a.js"] {
+        let import = format!("import {{ f }} from './{name}';\nf['a (b:1:2)']();");
+        let code = "export const f = {\n  'a (b:1:2)'() {\n    throw new Error('no');\n  },\n};";
+        assert_eq!(
+            failure(&[("a.js", &import), (name, code)]),
+            format!("scripts/{name}:3 no")
+        );
+        assert_eq!(
+            failure(&[
+                ("a.js", &import),
+                (name, "\nthrow new Error('top'); export const f = 1;")
+            ]),
+            format!("scripts/{name}:2 top")
+        );
+    }
 }
 
 #[test]
@@ -648,14 +831,9 @@ fn the_compiler_ignores_scripts() {
     assert!(!result.diagnostics.iter().any(Diagnostic::is_error));
 }
 
-/// The validators' warnings on `files` in the project directory `root`, as
-/// `code file:line message`.
-fn validated(root: &str, files: &[(&str, &str)]) -> Vec<String> {
-    let sources: Vec<Source> = files
-        .iter()
-        .map(|(name, content)| source(&format!("{root}{name}"), content))
-        .collect();
-    run_validators(Path::new(root), &sources)
+/// `warnings` as `code file:line message`.
+fn lines(warnings: Vec<Diagnostic>) -> Vec<String> {
+    warnings
         .into_iter()
         .map(|d| {
             let file = d.file.unwrap().to_string_lossy().into_owned();
@@ -663,6 +841,15 @@ fn validated(root: &str, files: &[(&str, &str)]) -> Vec<String> {
             format!("{} {file}{line} {}", d.code, d.message)
         })
         .collect()
+}
+
+/// The validators' warnings on `files` in the project directory `root`.
+fn validated(root: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let sources: Vec<Source> = files
+        .iter()
+        .map(|(name, content)| source(&format!("{root}{name}"), content))
+        .collect();
+    lines(run_validators(Path::new(root), &sources))
 }
 
 #[test]
@@ -727,6 +914,136 @@ fn a_warning_is_one_line_of_text() {
 }
 
 #[test]
+fn a_validator_cannot_flood_the_other_warnings() {
+    let code = "for (let i = 1; i <= 150; i += 1) report.warning(`${i}`); console.log('');
+                throw new Error('é'.repeat(2000));";
+    let files = [("main.hcl", MODEL), ("scripts/validators/a.js", code)];
+    let warnings = validated("", &files);
+    let [listed @ .., last, more] = warnings.as_slice() else {
+        panic!("no warnings");
+    };
+    assert_eq!(listed.len(), 100);
+    assert_eq!(listed[99], "W028 scripts/validators/a.js 100");
+    let cut = "é".repeat(1000);
+    assert_eq!(*last, format!("W028 scripts/validators/a.js:2 {cut}…"));
+    assert_eq!(
+        more,
+        "W028 scripts/validators/a.js this validator found more problems: 50 are not listed"
+    );
+
+    // The web app runs one at a time and gets no more than it lists.
+    let path = "scripts/validators/a.js";
+    let run = run_validator("", &files.map(|(name, text)| source(name, text)), path);
+    assert_eq!((run.problems.len(), run.log.len()), (102, 0));
+    assert_eq!(lines(validator_warnings(path, &run)), warnings);
+}
+
+#[test]
+fn a_validator_sees_the_name_of_the_directory() {
+    let files = [
+        ("main.hcl", "system \"s\" {}"),
+        ("scripts/validators/a.js", "report.warning(project.name);"),
+    ];
+    // The tests run in the folder of this crate.
+    for (root, name) in [("some/airframe/", "airframe"), ("./", "rhizome-core")] {
+        assert_eq!(
+            validated(root, &files),
+            [format!("W028 {root}scripts/validators/a.js {name}")]
+        );
+    }
+}
+
+#[test]
+fn validators_share_the_time_of_one_script() {
+    let slow = "for (;;) 'x'.repeat(2e3).toUpperCase();";
+    let sources = [
+        source("main.hcl", MODEL),
+        source("scripts/validators/a.js", "report.warning('fine');"),
+        source("scripts/validators/b.js", slow),
+        source("scripts/validators/c.js", "report.warning('not run');"),
+        source("scripts/validators/d.js", "report.warning('not run');"),
+    ];
+    let project = Project::new("", &sources);
+    let limits = Limits {
+        time: Duration::from_millis(500),
+        ..LIMITS
+    };
+    let [_, validators @ ..] = sources;
+    let warnings = Runner::new().run(project, validators.to_vec(), limits);
+    assert_eq!(
+        lines(warnings),
+        [
+            "W028 scripts/validators/a.js fine",
+            "W028 scripts/validators/b.js:1 the script was stopped because the time limit of \
+             30 seconds was reached",
+            "W028 scripts/validators/c.js this validator and 1 more did not run: a project can \
+             have 100 validators, which share 30 seconds",
+        ]
+    );
+}
+
+#[test]
+fn a_validator_that_cannot_be_stopped_is_left_behind() {
+    // The engine does not look at the clock before this is done, which takes
+    // some seconds.
+    let endless = "const all = []; all.length = 3e8; all.reverse();";
+    let runner = Runner::new();
+    let run = || {
+        let validators = [
+            source("scripts/validators/a.js", "report.warning('fine');"),
+            source("scripts/validators/b.js", endless),
+            source("scripts/validators/c.js", ""),
+        ];
+        let limits = Limits {
+            time: Duration::from_millis(100),
+            ..LIMITS
+        };
+        let project = Project::new("", &[source("main.hcl", MODEL)]);
+        lines(runner.run(project, validators.to_vec(), limits))
+    };
+    assert_eq!(
+        run(),
+        [
+            "W028 scripts/validators/a.js fine",
+            "W028 scripts/validators/b.js the script was stopped because the time limit of \
+             30 seconds was reached",
+            "W028 scripts/validators/c.js this validator did not run: a project can have \
+             100 validators, which share 30 seconds",
+        ]
+    );
+    assert_eq!(
+        run(),
+        [
+            "W028 scripts/validators/b.js no validator ran: this one is still running from \
+             before and cannot be stopped. Restart Rhizome to end it"
+        ]
+    );
+}
+
+#[test]
+fn a_project_has_a_limited_number_of_validators() {
+    let names: Vec<_> = (1..=101)
+        .map(|number| format!("scripts/validators/{number:03}.js"))
+        .collect();
+    let mut files: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), "report.warning('ran');"))
+        .collect();
+    files.push(("main.hcl", MODEL));
+    let warnings = validated("", &files);
+    let [ran @ .., skipped] = warnings.as_slice() else {
+        panic!("no warnings");
+    };
+    assert_eq!(ran.len(), 100);
+    assert!(ran.iter().all(|warning| warning.ends_with(".js ran")));
+    assert_eq!(
+        skipped,
+        "W028 scripts/validators/101.js this validator did not run: a project can have \
+         100 validators, which share 30 seconds"
+    );
+}
+
+#[test]
 fn validators_do_not_run_on_a_model_with_errors() {
     let files = [
         (
@@ -741,6 +1058,7 @@ fn validators_do_not_run_on_a_model_with_errors() {
 #[test]
 fn a_validator_can_be_run_by_itself() {
     let run = run_script(
+        "",
         &[
             source("main.hcl", MODEL),
             source("scripts/validators/a.js", "console.log('ran');"),

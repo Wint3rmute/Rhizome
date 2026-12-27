@@ -31,7 +31,7 @@ fn runs() -> BTreeMap<String, ScriptRun> {
         for source in &sources {
             let path = &source.filename;
             if is_script_source(path) {
-                let run = run_script(&sources, path);
+                let run = run_script(example.id, &sources, path);
                 runs.insert(format!("{}/{path}", example.id), run);
             }
         }

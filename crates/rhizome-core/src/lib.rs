@@ -55,7 +55,7 @@ pub use mutation::{
 pub use score::{CategoryScore, ScoreReport, score};
 pub use script::{
     SCRIPT_API_TYPES, ScriptLevel, ScriptLogEntry, ScriptOutputFile, ScriptProblem, ScriptRun,
-    run_script, run_validators, validator_warnings,
+    run_script, run_validator, run_validators, skipped_validators, validator_warnings,
 };
 pub use serialize::{ViewParseError, parse_views, serialize_model, serialize_views};
 
@@ -195,6 +195,15 @@ pub fn script_files(root: &Path) -> Vec<PathBuf> {
 #[must_use]
 pub fn is_script_file(root: &Path, path: &Path) -> bool {
     relative_name(root, path).is_some_and(|name| is_script_module(&name))
+}
+
+/// The name of the directory `path`, also when its path does not say it (`.`),
+/// or an empty string if it has none.
+#[must_use]
+pub fn directory_name(path: &Path) -> String {
+    path_basename(path)
+        .or_else(|| path_basename(&path.canonicalize().ok()?))
+        .unwrap_or_default()
 }
 
 /// `path` as a project-relative name with `/` on every platform, or `None`

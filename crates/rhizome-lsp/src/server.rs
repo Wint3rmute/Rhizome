@@ -943,6 +943,33 @@ mod tests {
     }
 
     #[test]
+    fn validators_wait_for_a_main_hcl() {
+        let dir = tempfile::tempdir().expect("tempdir creates");
+        let validators = dir.path().join("scripts/validators");
+        std::fs::create_dir_all(&validators).expect("validators dir creates");
+        std::fs::write(validators.join("a.js"), "report.error('ran');").expect("script writes");
+        let client = Client::start(dir.path());
+        // Not saved yet.
+        let main = crate::canonicalize(dir.path()).join("main.hcl");
+        client.notify(
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": path_to_uri(&main).expect("main converts"),
+                "languageId": "hcl",
+                "version": 1,
+                "text": "system \"s\" {\n  full_name = \"S\"\n}\n",
+            }}),
+        );
+        let counts: Vec<usize> = client
+            .shutdown()
+            .into_iter()
+            .filter(|(path, _)| path.ends_with("scripts/validators/a.js"))
+            .map(|(_, count)| count)
+            .collect();
+        assert_eq!(counts, [1]);
+    }
+
+    #[test]
     fn malformed_request_answers_invalid_params() {
         let dir = tempfile::tempdir().expect("tempdir creates");
         let main = dir.path().join("main.hcl");

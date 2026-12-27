@@ -22,6 +22,7 @@ describe("a runaway script fails", () => {
   // The limit on steps takes the longest to reach: seconds on a slow machine.
   it.each(RUNAWAY)("$name", { timeout: 60_000 }, ({ code, message }) => {
     const run = run_script(
+      "",
       [
         { filename: "main.hcl", content: 'project { name = "test" }' },
         { filename: "scripts/a.js", content: `console.log("ran");\n${code}` },

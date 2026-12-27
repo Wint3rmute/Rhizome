@@ -13,6 +13,14 @@ use crate::model::{
 };
 use crate::{ConnectionId, Source, doc_key_for};
 
+/// Where an element is, in the model and in the project's files.
+#[derive(Clone, Default)]
+pub(super) struct Place {
+    pub(super) path: Option<String>,
+    pub(super) file: Option<String>,
+    pub(super) line: Option<u32>,
+}
+
 /// An element's own properties next to its references to others.
 #[derive(Serialize)]
 struct Entry<Own, Refs> {
@@ -97,6 +105,8 @@ struct ComponentData<'a> {
     icon: Option<&'a str>,
     level: i32,
     leaf: bool,
+    /// Those of an instance are its definition's, which `api.js` links: they
+    /// can be long, and a component can have many instances.
     docs: Option<&'a str>,
 }
 
@@ -228,26 +238,44 @@ impl<'a> ModelData<'a> {
             messages: messages(model),
         }
     }
+
+    /// The place of every element, in the order in which `api.js` numbers
+    /// them: list by list.
+    pub(super) fn places(&self) -> Vec<Place> {
+        let systems = self.systems.iter().map(|e| &e.own.common);
+        let components = self.components.iter().map(|e| &e.own.common);
+        let ports = self.ports.iter().map(|e| &e.own.common);
+        let connections = self.connections.iter().map(|e| &e.own.common);
+        let protocols = self.protocols.iter().map(|e| &e.own.common);
+        let messages = self.messages.iter().map(|e| &e.own.common);
+        systems
+            .chain(components)
+            .chain(ports)
+            .chain(connections)
+            .chain(protocols)
+            .chain(messages)
+            .map(|common| Place {
+                path: Some(common.path.clone()),
+                file: common.file.clone(),
+                line: common.line,
+            })
+            .collect()
+    }
 }
 
 /// The text of each documentation file by the label it documents: the file's
-/// name, in any subfolder (as W018 matches them). A file directly in `docs/`
-/// wins.
+/// name, in any subfolder (as W018 matches them). Of several with one name, a
+/// file directly in `docs/` wins, then the first in the order of their paths.
 fn docs_by_label(sources: &[Source]) -> HashMap<String, &str> {
+    let mut files: Vec<(String, &str)> = sources
+        .iter()
+        .filter_map(|source| Some((doc_key_for(&source.filename)?, source.content.as_str())))
+        .collect();
+    files.sort_by_cached_key(|(key, _)| (key.contains('/'), key.clone()));
     let mut docs = HashMap::new();
-    for source in sources {
-        let Some(key) = doc_key_for(&source.filename) else {
-            continue;
-        };
-        match key.rsplit_once('/') {
-            None => {
-                docs.insert(key, source.content.as_str());
-            }
-            Some((_, label)) => {
-                docs.entry(label.to_owned())
-                    .or_insert(source.content.as_str());
-            }
-        }
+    for (key, text) in files {
+        let label = key.rsplit('/').next().unwrap_or(&key);
+        docs.entry(label.to_owned()).or_insert(text);
     }
     docs
 }
@@ -325,7 +353,10 @@ fn component<'a>(
             icon: c.icon.as_deref(),
             level: c.level,
             leaf: c.leaf,
-            docs: docs.get(c.source.as_ref().unwrap_or(&c.label)).copied(),
+            docs: match definition {
+                None => docs.get(&c.label).copied(),
+                Some(_) => None,
+            },
         },
         refs: ComponentRefs {
             system,

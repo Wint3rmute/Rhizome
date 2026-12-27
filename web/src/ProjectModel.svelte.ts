@@ -17,6 +17,7 @@
 import { createContext, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import {
+  skipped_validators,
   validator_warnings,
   type CompileResultJS,
   type DiagnosticJS,
@@ -36,11 +37,14 @@ import {
   isFlowSource,
   isValidatorSource,
   isViewSource,
+  PROJECT_MARKER,
   readProject,
   type Source,
 } from "./vfs/compile";
 import { openProjectFs, type ProjectFs } from "./vfs/fs";
+import { projectSlugOf } from "./vfs/projectId";
 import type { ProjectStore } from "./vfs/store";
+import type { ScriptJob } from "./scripts/scriptWorker";
 
 /** First delay before a reload that failed is tried again; doubles up to
  * `RELOAD_RETRY_MAX_MS`. */
@@ -49,6 +53,9 @@ const RELOAD_RETRY_MAX_MS = 15_000;
 /** How long the project must stay as it is before its validators run: starting
  * the engine takes much longer than compiling. */
 export const VALIDATE_DELAY_MS = 400;
+/** How many of its validators run. The same number as in
+ * `crates/rhizome-core/src/script/validators.rs`. */
+export const MAX_VALIDATORS = 100;
 const NONE: readonly DiagnosticJS[] = [];
 
 /** A `flows/*.hcl` file that does not parse. */
@@ -274,10 +281,11 @@ export class ProjectModel {
     }
   }
 
-  /** Whether the model itself compiles. Errors in views and Flows leave it as
-   * it is, so scripts can still run on it. */
+  /** Whether there is a model and it compiles. Errors in views and Flows leave
+   * it as it is, so scripts can still run on it. */
   private modelCompiles = $derived(
     this.model !== undefined &&
+      this.sources.some(({ filename }) => filename === PROJECT_MARKER) &&
       !this.compilerDiagnostics.some(
         ({ level, file = "" }) =>
           level === "Error" && !isViewSource(file) && !isFlowSource(file),
@@ -295,6 +303,7 @@ export class ProjectModel {
       .map(({ filename }) => filename)
       .filter(isValidatorSource)
       .sort();
+    const name = projectSlugOf(this.projectId ?? "");
     const sources = [...this.sources, ...this.scripts];
     if (paths.length === 0 || !this.modelCompiles) {
       this.validatorWarnings = NONE;
@@ -302,7 +311,9 @@ export class ProjectModel {
     }
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      void this.runValidators($state.snapshot(sources), paths, abort.signal);
+      const copy = $state.snapshot(sources);
+      const job = { name, sources: copy, paths, validators: true };
+      void this.runValidators(job, abort.signal);
     }, VALIDATE_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -311,18 +322,22 @@ export class ProjectModel {
   }
 
   private async runValidators(
-    sources: Source[],
-    paths: string[],
+    job: ScriptJob,
     signal: AbortSignal,
   ): Promise<void> {
+    const { paths } = job;
     try {
       // Loaded here: most projects have no validators.
       const { runInWorker } = await import("./scripts/runScript");
-      const runs = await runInWorker(sources, paths, signal);
+      const first = { ...job, paths: paths.slice(0, MAX_VALIDATORS) };
+      const runs = await runInWorker(first, signal);
       if (signal.aborted) return;
-      this.validatorWarnings = runs.flatMap((run, index) =>
-        validator_warnings(paths[index] ?? "", run),
-      );
+      this.validatorWarnings = [
+        ...runs.flatMap((run, index) =>
+          validator_warnings(paths[index] ?? "", run),
+        ),
+        ...skipped_validators(paths.slice(runs.length)),
+      ];
     } catch (error) {
       if (!signal.aborted) console.warn("The validators did not run", error);
     }
