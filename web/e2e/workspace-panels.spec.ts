@@ -16,6 +16,13 @@ test("the browser stays put while the inspector switches between selection and v
     name: "drone.hcl",
     exact: true,
   });
+  const diagrams = browser.getByText("Diagrams", { exact: true });
+  await diagrams.click();
+  await expect(diagram).toBeHidden();
+  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
+  await expect(browser.getByText("Components", { exact: true })).toBeVisible();
+  await diagrams.press("Enter");
+  await expect(diagram).toBeInViewport();
   await browser.getByText("battery", { exact: true }).click();
   await expect(inspector.getByTestId("node-inspector")).toBeVisible();
   await expect(diagram).toBeInViewport();

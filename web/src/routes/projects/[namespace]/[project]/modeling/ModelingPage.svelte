@@ -4914,8 +4914,15 @@
   rightTour={TOUR_TARGETS.diagramInspector}
 >
   {#snippet left()}
-    <div class="max-h-[38%] shrink-0 overflow-y-auto p-3 border-b border-line">
-      <h3 class="panel-section-title mb-1.5">Diagrams</h3>
+    <details
+      open
+      class="max-h-[38%] shrink-0 overflow-y-auto px-3 pb-2 border-b border-line"
+    >
+      <summary
+        class="panel-section-title cursor-pointer sticky top-0 z-10 bg-base-100 pt-3 pb-2"
+      >
+        Diagrams
+      </summary>
       <FileTree
         entries={diagramEntries}
         bind:selectedPath={
@@ -4935,7 +4942,7 @@
         onrename={readonly ? undefined : handleRenameDiagram}
         ondelete={readonly ? undefined : handleDeleteDiagram}
       />
-    </div>
+    </details>
     <div
       data-testid="model-browser"
       class="flex flex-col flex-1 min-h-0 overflow-y-auto"
