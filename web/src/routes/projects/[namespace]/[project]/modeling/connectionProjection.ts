@@ -7,6 +7,8 @@
 // separate caller-side filter — as in `isConnectionDrawn` — so the sidebar can
 // keep hidden connections listed but unchecked (0005.1).
 
+import { connectionDirection } from "./newConnection";
+
 export type ProjectionKind = "direct" | "projected" | "omitted";
 
 export interface ProjectionEndpointRef {
@@ -253,7 +255,7 @@ export function normalizeEndpointRef(
  * `both`/`none` are order-independent. Callers map `backward` to a
  * start-arrow and `both` to two arrowheads.
  */
-export type DelegationArrow = "forward" | "backward" | "both" | "none";
+export type ConnectionArrow = "forward" | "backward" | "both" | "none";
 
 export function delegationArrowDirection(opts: {
   from: number;
@@ -265,7 +267,7 @@ export function delegationArrowDirection(opts: {
     componentIndex: number,
     portLabel: string | undefined,
   ) => string | undefined;
-}): DelegationArrow {
+}): ConnectionArrow {
   const { from, to, fromPort, toPort, parentOf, roleOf } = opts;
   const fromIsAncestor = isAncestorOf(from, to, parentOf);
   const toIsAncestor = isAncestorOf(to, from, parentOf);
@@ -284,6 +286,29 @@ export function delegationArrowDirection(opts: {
   }
   if (role === "peer") return "both";
   return "none";
+}
+
+/**
+ * Where a drawn connection has arrowheads (SPEC/view-rendering.md §6.1). A
+ * delegation follows its inner port. Any other connection points from the
+ * provider to the consumer, whichever of them it names first, and both ways
+ * between peers; when the roles give no direction, it points at `to`. A
+ * projected connection has the roles of its original ports, so `roleOf` has to
+ * know the ports that stand for them, too.
+ */
+export function connectionArrow(
+  opts: Parameters<typeof delegationArrowDirection>[0] & {
+    isDelegation: boolean;
+  },
+): ConnectionArrow {
+  if (opts.isDelegation) return delegationArrowDirection(opts);
+  const role = (component: number, port: string | undefined) =>
+    opts.roleOf(component, port)?.toLowerCase() ?? "";
+  const direction = connectionDirection(
+    role(opts.from, opts.fromPort),
+    role(opts.to, opts.toPort),
+  );
+  return direction === "none" ? "forward" : direction;
 }
 
 /** Drawn means resolved (not omitted) and not hidden — mirrors `isConnectionDrawn`. */
@@ -369,6 +394,8 @@ export interface ProjectedPortDot {
   /** View-local name (`<rel-path>/<port>`); never collides — see §3. */
   label: string;
   role: "provider" | "consumer" | "peer";
+  /** The role as the model has it, `undefined` when it has none. */
+  roleRaw: string | undefined;
   protocol?: string | undefined;
 }
 
@@ -396,9 +423,14 @@ export function projectedPortDots(
   conns: readonly ProjectionEndpointRef[],
   context: ProjectionContext,
   ancestorKeyOf: (index: number) => string,
-  portsOf: (
-    componentKey: string,
-  ) => { label: string; role?: string; protocol?: string }[] | undefined,
+  portsOf: (componentKey: string) =>
+    | {
+        label: string;
+        role?: string;
+        roleRaw?: string | undefined;
+        protocol?: string;
+      }[]
+    | undefined,
 ): ProjectedPortDot[] {
   const seen = new Set<string>();
   const dots: ProjectedPortDot[] = [];
@@ -415,6 +447,7 @@ export function projectedPortDots(
       ancestor: visible.ancestor,
       label,
       role: toDotRole(original?.role),
+      roleRaw: original?.roleRaw,
       ...(original?.protocol ? { protocol: original.protocol } : {}),
     });
   };

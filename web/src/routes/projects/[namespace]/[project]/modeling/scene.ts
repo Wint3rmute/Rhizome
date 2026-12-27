@@ -24,7 +24,7 @@ import type {
   DiagramStaticConnection,
   DiagramStaticPort,
 } from "./types";
-import { delegationArrowDirection } from "./connectionProjection";
+import { connectionArrow } from "./connectionProjection";
 import type { CaptionPart } from "./tag";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
@@ -92,14 +92,12 @@ export interface DiagramEdge {
   /** The selected connection is realized by this one: the canvas pulses it. */
   realizing?: boolean | undefined;
   opacity?: number | undefined;
-  /** Delegation segments (SPEC/view-rendering.md §6.9) carry an arrowhead showing flow
-   * direction (inner provider = outward, inner consumer = inward). `none`
-   * stays arrowless for untyped roles. */
+  /** No arrowhead. Without one of these three, it is at the end (`b`). They
+   * follow from the roles of the ports (SPEC/view-rendering.md §6.1). */
   noArrow?: boolean | undefined;
-  /** Arrowhead at the start (`a`) instead of the end (`b`): delegation flow
-   * runs opposite the declared `from`/`to` order. */
+  /** Arrowhead at the start (`a`) instead of the end. */
   reverseArrow?: boolean | undefined;
-  /** Two arrowheads (one at each end): delegation of a `peer` port. */
+  /** Two arrowheads, one at each end. */
   doubleArrow?: boolean | undefined;
   /** Runs between two pins in open space, not between the outlines of `from`
    * and `to`. A connection's breakdown draws its hops like this, each below
@@ -465,31 +463,29 @@ export function buildReadOnlyScene(input: {
         conn.isDelegation ??
         (conn as unknown as { is_delegation?: boolean }).is_delegation ??
         false;
-      if (delegation) {
-        const arrow = delegationArrowDirection({
-          from: conn.from,
-          to: conn.to,
-          fromPort,
-          toPort,
-          parentOf: (index: number) =>
-            input.components[index]?.parent_component_index,
-          roleOf: (componentIndex: number, portLabel: string | undefined) => {
-            const ports =
-              input.components[componentIndex]?.ports ??
-              input.portsByIndex[componentIndex];
-            const port = ports?.find((p) => p.label === portLabel);
-            // Prefer the raw role: omitted roles stay arrowless, while an
-            // explicit `peer` draws both heads. Hand-written stories predate
-            // `roleRaw` and carry only the normalized `role`.
-            return port !== undefined && "roleRaw" in port
-              ? (port.roleRaw ?? undefined)
-              : port?.role;
-          },
-        });
-        if (arrow === "none") edge.noArrow = true;
-        else if (arrow === "backward") edge.reverseArrow = true;
-        else if (arrow === "both") edge.doubleArrow = true;
-      }
+      const arrow = connectionArrow({
+        from: conn.from,
+        to: conn.to,
+        fromPort,
+        toPort,
+        isDelegation: delegation,
+        parentOf,
+        roleOf: (index: number, label: string | undefined) => {
+          const port = [
+            ...(input.components[index]?.ports ?? []),
+            ...(input.portsByIndex[index] ?? []),
+          ].find((p) => p.label === label);
+          // Prefer the raw role: an omitted one gives no direction, while an
+          // explicit `peer` draws both heads. Hand-written stories predate
+          // `roleRaw` and carry only the normalized `role`.
+          return port !== undefined && "roleRaw" in port
+            ? (port.roleRaw ?? undefined)
+            : port?.role;
+        },
+      });
+      if (arrow === "none") edge.noArrow = true;
+      else if (arrow === "backward") edge.reverseArrow = true;
+      else if (arrow === "both") edge.doubleArrow = true;
       return edge;
     }),
     notes: (input.annotations ?? []).map((ann, index) =>

@@ -450,7 +450,7 @@
       <button
         class="btn btn-xs btn-outline w-full"
         disabled={readonly}
-        title="Swap From and To, flipping the direction of the data flow"
+        title="Swap From and To"
         data-testid="reverse-connection"
         onclick={() => onreverse()}
       >

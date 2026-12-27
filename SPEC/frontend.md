@@ -327,6 +327,8 @@ connection stays selected. It is disabled while the project is read-only.
 
 - A connection declared in a definition is reversed there, so every copy of
   it follows.
+- Where the port roles give a direction, the arrow on the canvas follows them
+  (view-rendering.md §6.1) and stays as it is.
 - The new direction is checked like any other edit: a blocking error
   refuses the reversal and writes nothing, and warnings (e.g. port roles)
   show as usual.

@@ -349,6 +349,7 @@ export function buildFlowScene(
       list.push({
         label: dot.label,
         role: dot.role,
+        roleRaw: dot.roleRaw,
         ...(dot.protocol !== undefined ? { protocol: dot.protocol } : {}),
         ...(spot !== undefined ? { spot } : {}),
       });
