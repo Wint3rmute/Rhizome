@@ -8,7 +8,6 @@ import {
   emptyDiagramLayout,
   layoutFromSelection,
   layoutToHcl,
-  layoutToView,
   parse_views,
   readDiagramLayoutFile,
   relabelView,
@@ -61,13 +60,13 @@ describe("HCL View conversion and persistence", () => {
     expect(hcl).toContain('text_align = "top-left"');
   });
 
-  it("lists boxes in the order they were placed, so the last one is on top", () => {
+  it("saves boxes in the order they were placed, so the last one stays on top", () => {
     const placed = ["home/sensor", "home/controller", "home/battery"];
     const checked = Object.fromEntries(
       placed.map((key) => [key, { x: 0, y: 0 }]),
     );
-    const { nodes } = layoutToView({ checked });
-    expect(nodes?.map(({ component }) => component)).toEqual(placed);
+    const saved = parse_views(layoutToHcl({ checked }, "overview", "home"));
+    expect(Object.keys(viewsToLayout(saved).checked)).toEqual(placed);
   });
 
   it("replaces a repeated node with the last one, ports and order included", () => {

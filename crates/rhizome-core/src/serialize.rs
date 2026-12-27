@@ -5,8 +5,9 @@
 //! # Guarantees
 //!
 //! 1. **Determinism**: Sibling entities (systems, components, ports, connections,
-//!    messages, fields, views, nodes) are serialized in sorted order by label,
-//!    ensuring identical output across runs.
+//!    messages, fields, views) are serialized in sorted order by label,
+//!    ensuring identical output across runs. The nodes of a view keep their
+//!    order, because it decides which of two boxes that overlap is on top.
 //! 2. **Round-trip stability (Idempotency)**:
 //!    - `serialize_model(compile(serialize_model(model))) == serialize_model(model)`
 //!    - `serialize_views(parse_views(serialize_views(views))) == serialize_views(views)`
@@ -660,10 +661,8 @@ fn serialize_single_view(out: &mut String, view: &ViewDefinition) {
         serialize_view_filter(out, &view.filter);
     }
 
-    let mut sorted_nodes: Vec<&NodeLayout> = view.nodes.iter().collect();
-    sorted_nodes.sort_by(|a, b| a.component.cmp(&b.component));
-
-    for node in sorted_nodes {
+    // In their own order: of boxes that overlap, the last one is on top.
+    for node in &view.nodes {
         out.push('\n');
         serialize_node_layout(out, node);
     }
@@ -1880,6 +1879,22 @@ system "apollo" {
 
         let parsed2 = parse_views(&serialized1).expect("should parse serialized views");
         assert_eq!(parsed1, parsed2);
+    }
+
+    #[test]
+    fn nodes_keep_their_order() {
+        let node = |key: &str| format!("  node \"{key}\" {{\n    x = 0\n    y = 0\n  }}\n");
+        // The last one is drawn on top, so sorting them would change the picture.
+        let keys = ["s/sensor", "s/battery", "s/controller"];
+        let hcl = format!("view \"v\" {{\n{}}}\n", keys.map(node).concat());
+        let saved = serialize_views(&parse_views(&hcl).expect("should parse"));
+        let parsed = parse_views(&saved).expect("should parse again");
+        let saved_keys: Vec<&str> = parsed[0]
+            .nodes
+            .iter()
+            .map(|node| node.component.as_str())
+            .collect();
+        assert_eq!(saved_keys, keys);
     }
 
     #[test]
