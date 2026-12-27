@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  connectionArrow,
   delegationArrowDirection,
   isProjectionDrawn,
   normalizeEndpointRef,
@@ -341,10 +342,17 @@ describe("projectedPortDots", () => {
   // descendant definitions the projection resolves through.
   const portTable: Record<
     string,
-    { label: string; role?: string; protocol?: string }[]
+    { label: string; role?: string; roleRaw?: string; protocol?: string }[]
   > = {
-    "sys/A/B": [{ label: "input", role: "consumer", protocol: "sig" }],
-    "sys/C/E": [{ label: "output", role: "provider", protocol: "sig" }],
+    "sys/A/B": [
+      {
+        label: "input",
+        role: "consumer",
+        roleRaw: "Consumer",
+        protocol: "sig",
+      },
+    ],
+    "sys/C/E": [{ label: "output", role: "peer", protocol: "sig" }],
   };
   const portsOf = (key: string) => portTable[key];
   const keysOf = (index: number) =>
@@ -354,8 +362,14 @@ describe("projectedPortDots", () => {
 
   it("emits dots with inherited role and protocol", () => {
     expect(projectedPortDots(conns, ctx([0, 4]), keysOf, portsOf)).toEqual([
-      { ancestor: 0, label: "B/input", role: "consumer", protocol: "sig" },
-      { ancestor: 4, label: "E/output", role: "provider", protocol: "sig" },
+      {
+        ancestor: 0,
+        label: "B/input",
+        role: "consumer",
+        roleRaw: "Consumer",
+        protocol: "sig",
+      },
+      { ancestor: 4, label: "E/output", role: "peer", protocol: "sig" },
     ]);
   });
 
@@ -666,5 +680,44 @@ describe("delegationArrowDirection", () => {
         roleOf: () => "provider",
       }),
     ).toBe("none");
+  });
+});
+
+describe("connectionArrow", () => {
+  const arrow = (
+    from: string | undefined,
+    to: string | undefined,
+    isDelegation = false,
+  ) =>
+    connectionArrow({
+      from: 1,
+      to: 3,
+      fromPort: "a",
+      toPort: "b",
+      isDelegation,
+      parentOf: (index) => parents[index],
+      roleOf: (component) => (component === 1 ? from : to),
+    });
+
+  it("points from the provider to the consumer, whichever is named first", () => {
+    expect(arrow("provider", "consumer")).toBe("forward");
+    expect(arrow("consumer", "provider")).toBe("backward");
+    expect(arrow("Consumer", "PROVIDER")).toBe("backward");
+  });
+
+  it("points both ways between peers", () => {
+    expect(arrow("peer", "peer")).toBe("both");
+  });
+
+  it("points at `to` when the roles give no direction", () => {
+    expect(arrow(undefined, undefined)).toBe("forward");
+    expect(arrow("consumer", undefined)).toBe("forward");
+    expect(arrow("consumer", "consumer")).toBe("forward");
+    expect(arrow("peer", "provider")).toBe("forward");
+  });
+
+  it("follows the inner port of a delegation", () => {
+    expect(arrow("provider", "provider", true)).toBe("backward");
+    expect(arrow(undefined, undefined, true)).toBe("none");
   });
 });

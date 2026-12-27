@@ -35,6 +35,9 @@ inferred arrow, so an open box shows a continuous flow.
 | `consumer`          | `consumer`               | ambiguous → W009               |
 | `peer`              | `provider` or `consumer` | ambiguous → W009               |
 
+Where the roles give no direction, because one is missing or they are
+ambiguous, the arrow points from `from` to `to`.
+
 ### 6.2 Projected connections
 
 Showing a low-level connection in a high-level view must not require

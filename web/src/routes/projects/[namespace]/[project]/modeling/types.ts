@@ -3,7 +3,7 @@ import type { Box, FontSize, PortSpot, TextAlign } from "./geometry";
 export interface DiagramStaticPort {
   label: string;
   role: "provider" | "consumer" | "peer";
-  /** Raw role before normalization (`undefined` when omitted). Drives delegation arrows; placement falls back to `peer`. */
+  /** Raw role before normalization (`undefined` when omitted). Drives the arrows; placement falls back to `peer`. */
   roleRaw?: string | undefined;
   protocol?: string;
   /** Per-view outline spot. Absent means the role default applies. */
