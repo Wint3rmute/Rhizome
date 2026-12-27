@@ -144,8 +144,13 @@ test("arrow keys move a selected note", async ({ page }) => {
     .click();
   await page.keyboard.press("n");
 
-  // `N` focuses the note's editor; click the note so the canvas (not a text
-  // field) has focus, the way a mouse user would before nudging.
+  // `N` focuses the note's editor: a plain box until the rich text one has
+  // loaded and takes the focus over. Wait for that, or it takes the focus
+  // back after the click below. The click then gives it to the canvas, the
+  // way a mouse user would before nudging.
+  await expect(
+    page.locator('[contenteditable="true"][aria-label="Note text"]'),
+  ).toBeFocused();
   const note = canvas.getByText("New note").first();
   const start = await boxOf(note);
   await clickBox(page, start);
