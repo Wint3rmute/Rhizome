@@ -61,3 +61,24 @@ works".
 **Done when:** an admin can switch from the open default to password, OIDC,
 GitHub or proxy logins without a redeploy, and `just test`, `just lint` and
 `just build` pass.
+
+---
+
+## Task — Draw projected connections in embeds and previews
+
+When a component isn't placed in a view, the editor draws its connections to the
+nearest box that contains it. Embeds, the Overview gallery, Inventory's preview
+and the book's examples leave them out. The drone example's `mission-projected`
+view shows it: one connection in the editor, none in its embed.
+
+1. `buildFlowScene` (`flows/playback.ts`) already draws these connections and
+   their ports. Move that part next to `buildReadOnlyScene`
+   (`modeling/scene.ts`) and use it in `DiagramViewer.svelte` and
+   `BookExampleView.svelte` too.
+2. Add a unit test for `mission-projected` and an e2e test that opens its embed.
+
+If the web app gets its scenes from the planned Rust renderer by then, only the
+tests are left to add.
+
+**Done when:** all of them show the same connections as the editor, and
+`just test`, `just lint` and `just build` pass.
