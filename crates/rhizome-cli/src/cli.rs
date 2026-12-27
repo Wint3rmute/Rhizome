@@ -130,7 +130,7 @@ pub enum Command {
         /// The project directory to compare to (must contain main.hcl).
         after: PathBuf,
     },
-    /// Draw the views of a project as SVG or PNG files.
+    /// Draw views and connection breakdowns as SVG or PNG files.
     Render(RenderArgs),
     /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
     Lsp,
