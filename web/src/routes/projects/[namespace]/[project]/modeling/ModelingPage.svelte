@@ -75,6 +75,7 @@
   } from "../flows/flowRefs";
   import { type DetailViewTarget, detailViewTarget } from "./navigation";
   import DiagramToolbar from "./DiagramToolbar.svelte";
+  import ViewerPanel from "./ViewerPanel.svelte";
   import ContextMenu, { type ContextMenuItem } from "./ContextMenu.svelte";
   import AnnotationInspector from "./AnnotationInspector.svelte";
   import NodeInspector from "./NodeInspector.svelte";
@@ -393,8 +394,7 @@
   // empty canvas (see the <rect> using this below).
   let gridVisible = $state(true);
 
-  // Cinematic view state (Viewer section under Filters). One composite
-  // object, transient, not persisted.
+  // The left sidebar controls the shared switch and this view’s camera.
   let cinematic: CinematicOptions = createCinematicOptions();
 
   // Under the cinematic tilt the grid must cover the inverse-projected
@@ -5094,6 +5094,7 @@
         {/if}
       </details>
     </div>
+    <ViewerPanel {cinematic} />
   {/snippet}
   {#snippet right()}
     <TabBar
@@ -5385,7 +5386,6 @@
         snapActive={snapEnabled}
         bind:snapGridSize={snapGridSize.value}
         snapGridSizeOptions={SNAP_GRID_SIZE_OPTIONS}
-        {cinematic}
         bind:gridVisible
         {autoLayoutRunning}
         onautolayout={readonly ? undefined : runAutoLayout}

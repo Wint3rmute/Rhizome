@@ -56,6 +56,7 @@
   import { TOUR_TARGETS } from "../../../../../tour/tourTargets";
   import DiagramViewer from "../modeling/DiagramViewer.svelte";
   import DiagramToolbar from "../modeling/DiagramToolbar.svelte";
+  import ViewerPanel from "../modeling/ViewerPanel.svelte";
   import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import CreateComponentModal from "../modeling/CreateComponentModal.svelte";
   import type { CreateComponentRequest } from "../modeling/createComponent";
@@ -1329,6 +1330,9 @@
             {/if}
           </div>
         </div>
+        {#if activeTab !== InventoryTab.Protocols && selectedDefinition}
+          <ViewerPanel {cinematic} />
+        {/if}
       {/snippet}
       {#snippet right()}
         <DetailPane
@@ -1421,7 +1425,6 @@
             </DiagramViewer>
             <DiagramToolbar
               bind:gridVisible={previewGridVisible}
-              {cinematic}
               onzoomtofill={() => previewViewer?.zoomToFill()}
             />
           {:else}
