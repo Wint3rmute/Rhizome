@@ -1,3 +1,14 @@
+## Unreleased
+
+### Feat
+
+- **cli**: draw views as SVG or PNG files with `rhizome render`
+
+### Fix
+
+- **web**: draw arrows from the provider to the consumer, and both ways between peers
+- **web**: put ports in Flows on the same side as in the editor
+
 ## 0.26.0 (2026-12-27)
 
 ### Feat
