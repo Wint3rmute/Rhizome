@@ -1,7 +1,7 @@
 view "flight-controller" {
-  system      = "quadcopter"
+  system      = "mission"
 
-  node "quadcopter/drone/flight-controller" {
+  node "mission/drone/flight-controller" {
     x          = 300
     y          = 900
     width      = 300
@@ -29,9 +29,9 @@ view "flight-controller" {
     }
   }
 
-  node "quadcopter/drone/flight-controller/barometer" {
+  node "mission/drone/flight-controller/barometer" {
     x          = 490
-    y          = 928
+    y          = 930
     width      = 100
     height     = 62
     text_align = "center"
@@ -42,7 +42,7 @@ view "flight-controller" {
     }
   }
 
-  node "quadcopter/drone/flight-controller/imu" {
+  node "mission/drone/flight-controller/imu" {
     x          = 490
     y          = 1028
     width      = 100
@@ -50,7 +50,7 @@ view "flight-controller" {
     text_align = "center"
   }
 
-  node "quadcopter/drone/flight-controller/mcu" {
+  node "mission/drone/flight-controller/mcu" {
     x          = 310
     y          = 980
     width      = 100

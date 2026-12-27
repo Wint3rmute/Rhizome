@@ -8,7 +8,7 @@ test("view stays bound to its system when the model holds several", async ({
   page,
 }) => {
   // The drone example ships several systems ("quadcopter", "ground-control"
-  // and "mission") with views/quadcopter.hcl bound to "quadcopter", so the
+  // and "mission") with views/quadcopter.hcl bound to "mission", so the
   // multi-system case comes from a fixture rather than from a UI action.
   const id = await createFromExample(
     page,
@@ -18,7 +18,7 @@ test("view stays bound to its system when the model holds several", async ({
   await page.goto(`/projects/${id}/modeling/quadcopter.hcl`);
 
   const header = page.getByTestId("diagram-system-label");
-  await expect(header).toContainText("System: quadcopter");
+  await expect(header).toContainText("System: mission");
 
   // The tree panel shows the bound system's own instances, and the other
   // system's root never shows up (the bound system's root row is hidden).

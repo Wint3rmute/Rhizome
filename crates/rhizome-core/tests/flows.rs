@@ -46,16 +46,16 @@ fn drone_flow_round_trip_preserves_step_order_markdown_and_references() {
     assert_eq!(
         highlight.instances,
         [
-            "quadcopter/drone/flight-controller/mcu",
-            "quadcopter/drone/flight-controller/imu",
-            "quadcopter/drone/flight-controller/barometer",
+            "mission/drone/flight-controller/mcu",
+            "mission/drone/flight-controller/imu",
+            "mission/drone/flight-controller/barometer",
         ]
     );
     assert_eq!(
         highlight.connections,
         [
-            "quadcopter/drone/flight-controller/spi-imu",
-            "quadcopter/drone/flight-controller/i2c-baro",
+            "mission/drone/flight-controller/spi-imu",
+            "mission/drone/flight-controller/i2c-baro",
         ]
     );
 

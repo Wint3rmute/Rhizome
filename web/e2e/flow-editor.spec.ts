@@ -259,13 +259,20 @@ test("lists broken references so they can be removed", async ({ page }) => {
   const id = await createFromExample(page, /Quadcopter Drone/, "E2E broken");
   await page.goto(`/projects/${id}/flows/mission-signal-check/edit`);
   await steps(page).nth(1).click();
-  // Point the step at another view: the connection no longer fits.
+  // Point the step at another view: nothing it highlights fits any more.
   await changeView(page, "ground-control");
   const broken = page
     .getByTestId("flow-editor-highlights")
     .locator('li[data-status="missing"]');
-  await expect(broken).toContainText("mission/drone-control");
-  await broken.getByRole("checkbox").uncheck();
+  const targets = [
+    "mission/drone/radio-rx",
+    "mission/ground-station/transmitter",
+    "mission/drone-control",
+  ];
+  await expect(broken).toHaveCount(targets.length);
+  for (const target of targets) {
+    await broken.filter({ hasText: target }).getByRole("checkbox").uncheck();
+  }
   await expect(page.getByTestId("flow-editor-highlights")).toHaveCount(0);
 });
 
