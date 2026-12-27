@@ -1,5 +1,6 @@
 {
   cacert,
+  cargo-llvm-cov,
   cargo-machete,
   craneLib,
   llvmPackages_23,
@@ -25,6 +26,29 @@ let
     // {
       cargoCheckExtraArgs = "--all-targets";
       cargoBuildExtraArgs = "--all-targets";
+    }
+  );
+
+  # rustc links LLVM 23 since 1.99: keep the pairing in step with `coverage` in
+  # tasks.nix.
+  coverageArgs = commonArgs // {
+    # --doctests is unstable.
+    RUSTC_BOOTSTRAP = "1";
+    LLVM_COV = "${llvmPackages_23.llvm}/bin/llvm-cov";
+    LLVM_PROFDATA = "${llvmPackages_23.llvm}/bin/llvm-profdata";
+  };
+  coverageTestArgs = "--workspace --exclude rhizome-wasm --doctests";
+
+  # Coverage builds use their own flags and target dir, so they need their own
+  # dependency build. It runs the command of `coverage` on crane's dummy sources,
+  # which have no tests, and so compiles only the dependencies.
+  coverageArtifacts = craneLib.buildDepsOnly (
+    coverageArgs
+    // {
+      pname = "rhizome-coverage";
+      nativeBuildInputs = [ cargo-llvm-cov ];
+      buildPhaseCargoCommand = "cargo llvm-cov test --profile dev --no-report ${commonArgs.cargoExtraArgs} ${coverageTestArgs}";
+      doCheck = false;
     }
   );
 
@@ -62,22 +86,16 @@ in
     }
   );
 
-  # CI's only run of the host tests: a single instrumented pass (incl. doctests,
-  # which are unstable and need RUSTC_BOOTSTRAP) with the 80% line-coverage gate;
-  # $out is the lcov report. rhizome-wasm is left out: its tests run in Node
-  # (`node-tests` in wasm.nix). Instrumented builds cannot reuse the shared
-  # `cargoArtifacts`, hence null. rustc 1.99 links LLVM 23: keep the pairing in
-  # step with `coverage` in tasks.nix.
+  # CI's only run of the host tests: a single instrumented pass (incl. doctests)
+  # with the 80% line-coverage gate; $out is the lcov report. rhizome-wasm is left
+  # out: its tests run in Node (`node-tests` in wasm.nix).
   coverage = craneLib.cargoLlvmCov (
-    commonArgs
+    coverageArgs
     // {
-      cargoArtifacts = null;
+      cargoArtifacts = coverageArtifacts;
       # The sandbox has no CA store, which the server's HTTP client loads.
       SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
-      RUSTC_BOOTSTRAP = "1";
-      LLVM_COV = "${llvmPackages_23.llvm}/bin/llvm-cov";
-      LLVM_PROFDATA = "${llvmPackages_23.llvm}/bin/llvm-profdata";
-      cargoLlvmCovExtraArgs = "--workspace --exclude rhizome-wasm --ignore-filename-regex \"crates/.*/tests/\" --doctests --fail-under-lines 80 --lcov --output-path $out";
+      cargoLlvmCovExtraArgs = "${coverageTestArgs} --ignore-filename-regex \"crates/.*/tests/\" --fail-under-lines 80 --lcov --output-path $out";
     }
   );
 }
