@@ -124,7 +124,7 @@ test("inventory detail pane keeps the active tab when switching entities", async
   );
 
   // Switching the focused entity keeps the tab — the pane now shows the
-  // newly focused component's metadata, not the Description tab.
+  // newly focused component's metadata, not the Docs tab.
   await page.getByText("tab-comp-a").first().click();
   await expect(pane.getByRole("tab", { name: "Metadata" })).toHaveAttribute(
     "aria-selected",

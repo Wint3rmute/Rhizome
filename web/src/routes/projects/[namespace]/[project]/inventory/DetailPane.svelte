@@ -9,7 +9,7 @@
   //
   // Fills the right `Pane` of the Inventory workspace, which owns the panel
   // header, width and hide/restore rail — this component only owns the tabs and
-  // their content. The Description tab edits `docs/<label>.md` in the app's
+  // their content. The Docs tab edits `docs/<label>.md` in the app's
   // `MarkdownEditor`, whose Markdown mode here is the `MonacoEditor` the Code
   // page uses for these very files.
   import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
@@ -95,10 +95,10 @@
   } = $props();
 
   type Tab =
-    "Description" | "Style" | "Ports" | "Requirements" | "Metadata" | "Delete";
+    "Docs" | "Style" | "Ports" | "Requirements" | "Metadata" | "Delete";
 
   const TABS: readonly Tab[] = [
-    "Description",
+    "Docs",
     "Ports",
     "Requirements",
     "Metadata",
@@ -108,7 +108,7 @@
   let tabs = $derived<readonly Tab[]>(
     onstylechange === undefined && onsystemstylechange === undefined
       ? TABS
-      : ["Description", "Style", ...TABS.slice(1)],
+      : ["Docs", "Style", ...TABS.slice(1)],
   );
 
   // Whether the open entity is a system rather than a component definition.
@@ -146,7 +146,7 @@
     occurrencesHighlight: "off",
   } as const satisfies monaco.editor.IStandaloneEditorConstructionOptions;
 
-  let activeTab = $state<Tab>("Description");
+  let activeTab = $state<Tab>("Docs");
 
   // The live Monaco instance while the doc editor is mounted. Only used to put
   // the cursor in the document when it opens — see the effect below.
@@ -331,7 +331,7 @@
     />
 
     <div class="flex-1 min-h-0 overflow-auto p-4 text-sm flex flex-col">
-      {#if activeTab === "Description"}
+      {#if activeTab === "Docs"}
         {#if docMode === "edit"}
           <div class="flex-1 min-h-0 flex flex-col gap-2">
             <div

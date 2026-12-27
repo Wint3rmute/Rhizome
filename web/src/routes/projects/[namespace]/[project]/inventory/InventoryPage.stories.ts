@@ -510,7 +510,7 @@ export const EveryTabFitsInThePane: Story = {
     const list = within(pane).getByRole("tablist", { name: "Entity details" });
 
     const names = [
-      "Description",
+      "Docs",
       "Style",
       "Ports",
       "Requirements",
@@ -829,7 +829,7 @@ export const PanesOpenByDefault: Story = {
 // Hiding a panel swaps it for its restore rail without unmounting it: the
 // search text typed before hiding is still there after restoring, on both
 // sides (the details side is pinned through its open tab instead — the
-// Description viewer stays mounted under the rail the same way).
+// Docs viewer stays mounted under the rail the same way).
 export const PanesHideAndRestore: Story = {
   tags: ["no-vrt"],
   loaders: [ensureInventoryProject],
