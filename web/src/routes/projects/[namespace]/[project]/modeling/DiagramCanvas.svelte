@@ -26,13 +26,7 @@
     annotationBounds,
     computeDirectionalHandles,
     computeResizeHandles,
-    computeVisibleConnections,
-    arrowheadPoints,
-    connectionLabelPoint,
-    elbowKnee,
-    type PortTag,
     elbowPath,
-    type Point,
     type ResizeHandle,
   } from "./geometry";
   import { resolveModelIcon } from "../../../../../iconHelper";
@@ -41,9 +35,14 @@
     DiagramNode,
     DiagramScene,
     DiagramTone,
+    DrawnEdge,
   } from "./scene";
-  import { boxesByIndex, layoutScenePorts, portEdgeSummary } from "./scene";
-  import { tagWidth } from "./tag";
+  import {
+    boxesByIndex,
+    layoutSceneEdges,
+    layoutScenePorts,
+    portEdgeSummary,
+  } from "./scene";
   import { colorToSvgStroke } from "./visuals";
 
   // Same hit-area sizes the modeling page used before this canvas existed.
@@ -203,37 +202,21 @@
   // and the world-space anchors edges follow (node index → port label →
   // { x, y, side }).
   let portLayout = $derived(layoutScenePorts(scene.nodes));
-  let portWorldByNode = $derived(portLayout.anchors);
 
-  let visibleEdges = $derived.by(() =>
-    computeVisibleConnections(
-      scene.edges,
-      (index) => boxes.get(index),
-      (index, portLabel) => portWorldByNode.get(index)?.get(portLabel),
-    ),
+  let drawnEdges = $derived(
+    layoutSceneEdges(scene.edges, boxes, portLayout.anchors),
   );
 
   // Which ports drawn edges name, how faded, and which selected edges name,
   // for every node in one pass over the edges.
   let portEdges = $derived(
-    portEdgeSummary(visibleEdges.map((visible) => visible.conn)),
+    portEdgeSummary(drawnEdges.map((drawn) => drawn.conn)),
   );
   const NO_PORT_EDGES = {
     used: new Set<string>(),
     fades: new Map<string, number>(),
     selected: new Set<string>(),
   };
-
-  // The label tag a connection end's port draws, so the connection label can
-  // keep clear of it (see connectionLabelPoint).
-  function portTag(
-    index: number,
-    portLabel: string | undefined,
-  ): PortTag | undefined {
-    if (portLabel === undefined) return undefined;
-    const port = portWorldByNode.get(index)?.get(portLabel);
-    return port && { side: port.side, width: tagWidth(portLabel) };
-  }
 
   const TONES: Record<DiagramTone, string> = {
     accent: "var(--accent)",
@@ -268,59 +251,6 @@
       new MouseEvent("click", { bubbles: true }),
     );
   }
-
-  // What each edge is drawn from. Its name keeps clear of the port tags and
-  // arrowheads at the ends. Between pins it stays in the very middle, where
-  // the lines from and to other connections meet it.
-  interface DrawnEdge {
-    conn: DiagramEdge;
-    path: string;
-    heads: string[];
-    /** Middle of the name. */
-    name: Point;
-  }
-  let drawnEdges = $derived(
-    visibleEdges.map(
-      ({ conn, a, b, orientation, endOrientation }): DrawnEdge => {
-        const arrow = conn.noArrow !== true;
-        const ends = {
-          a: portTag(conn.from, conn.fromPort),
-          b: portTag(conn.to, conn.toPort),
-          arrowA:
-            arrow && (conn.reverseArrow === true || conn.doubleArrow === true),
-          arrowB:
-            arrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
-        };
-        return {
-          conn,
-          path: elbowPath(
-            a.x,
-            a.y,
-            b.x,
-            b.y,
-            orientation,
-            10,
-            endOrientation,
-            elbowKnee(a, b, orientation, endOrientation, ends),
-          ),
-          // Marker heads would be painted in their own viewport and ignore the
-          // group's opacity, so a fading connection would leave a solid arrow
-          // behind. These are drawn in the same group as the line.
-          heads: [
-            ...(ends.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
-            ...(ends.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
-          ],
-          name: connectionLabelPoint(
-            a,
-            b,
-            orientation,
-            endOrientation,
-            conn.pins ? undefined : ends,
-          ),
-        };
-      },
-    ),
-  );
 
   function worldPoint(
     node: DiagramNode,

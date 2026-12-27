@@ -6,14 +6,20 @@
 // read-only builder fills from the full parent chain (an unplaced intermediate
 // parent still counts toward depth).
 import {
+  arrowheadPoints,
   type Box,
   computePortPositions,
   computeRenderOrder,
+  computeVisibleConnections,
+  connectionLabelPoint,
   type ConnectionOrientation,
+  elbowKnee,
+  elbowPath,
   type PinnedEnds,
   type Point,
   type PortAnchor,
   type PortGeometry,
+  type PortTag,
   type FontSize,
   type TextAlign,
 } from "./geometry";
@@ -25,7 +31,7 @@ import type {
   DiagramStaticPort,
 } from "./types";
 import { connectionArrow } from "./connectionProjection";
-import type { CaptionPart } from "./tag";
+import { type CaptionPart, tagWidth } from "./tag";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
 
@@ -328,6 +334,81 @@ export function layoutScenePorts(nodes: readonly DiagramNode[]): {
     return { node, ports, shown, fades };
   });
   return { perNode, anchors };
+}
+
+/** What an edge is drawn from. */
+export interface DrawnEdge {
+  conn: DiagramEdge;
+  path: string;
+  heads: string[];
+  /** Middle of the name. */
+  name: Point;
+}
+
+/**
+ * Routes every edge whose two boxes are in the scene. Its name keeps clear of
+ * the port tags and arrowheads at the ends. Between pins it stays in the very
+ * middle, where the lines from and to other connections meet it.
+ */
+export function layoutSceneEdges(
+  edges: DiagramEdge[],
+  boxes: ReadonlyMap<number, Box>,
+  anchors: ReadonlyMap<number, ReadonlyMap<string, PortAnchor>>,
+): DrawnEdge[] {
+  const portAt = (index: number, label: string) =>
+    anchors.get(index)?.get(label);
+  // The label tag a connection end's port draws, so the connection label can
+  // keep clear of it (see connectionLabelPoint).
+  const portTag = (
+    index: number,
+    label: string | undefined,
+  ): PortTag | undefined => {
+    if (label === undefined) return undefined;
+    const port = portAt(index, label);
+    return port && { side: port.side, width: tagWidth(label) };
+  };
+  return computeVisibleConnections(
+    edges,
+    (index) => boxes.get(index),
+    portAt,
+  ).map(({ conn, a, b, orientation, endOrientation }): DrawnEdge => {
+    const arrow = conn.noArrow !== true;
+    const ends = {
+      a: portTag(conn.from, conn.fromPort),
+      b: portTag(conn.to, conn.toPort),
+      arrowA:
+        arrow && (conn.reverseArrow === true || conn.doubleArrow === true),
+      arrowB:
+        arrow && (conn.doubleArrow === true || conn.reverseArrow !== true),
+    };
+    return {
+      conn,
+      path: elbowPath(
+        a.x,
+        a.y,
+        b.x,
+        b.y,
+        orientation,
+        10,
+        endOrientation,
+        elbowKnee(a, b, orientation, endOrientation, ends),
+      ),
+      // Marker heads would be painted in their own viewport and ignore the
+      // group's opacity, so a fading connection would leave a solid arrow
+      // behind. These are drawn in the same group as the line.
+      heads: [
+        ...(ends.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
+        ...(ends.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
+      ],
+      name: connectionLabelPoint(
+        a,
+        b,
+        orientation,
+        endOrientation,
+        conn.pins ? undefined : ends,
+      ),
+    };
+  });
 }
 
 function textAlignOf(align: TextAlign | undefined): TextAlign {
