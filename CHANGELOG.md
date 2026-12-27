@@ -7,6 +7,13 @@
 - **web**: run the open script with Ctrl/Cmd+Enter
 - **web**: run your own JavaScript checks and generators on a project
 
+### Fix
+
+- **cli**: name a project after its folder also when you run Rhizome inside it
+- **web**: stay in the revision or baseline you look at when you follow a warning to its line
+- **web**: show what you change in Modeling after you edited the same file in Code
+- **cli**: keep control characters in a project's names from reaching the terminal
+
 ## 0.25.0 (2026-12-27)
 
 ### Feat
