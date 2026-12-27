@@ -9,7 +9,8 @@ rhizome/
   Cargo.toml          # workspace root
   crates/
     rhizome-core/       # model compiler — pure library, no I/O
-    rhizome-cli/        # CLI frontend (the `rhizome` binary: check/score/build/fmt/watch/web)
+    rhizome-render/     # draws views, as SVG and PNG too — pure library, no I/O
+    rhizome-cli/        # CLI frontend (the `rhizome` binary: check/score/build/fmt/watch/render/web)
     rhizome-wasm/       # WebAssembly bindings (browser / Node.js frontend)
     rhizome-server/     # HTTP server library (used by `rhizome web`)
     rhizome-book/       # mdBook preprocessor
@@ -63,6 +64,29 @@ pub fn score(model: &Model) -> ScoreReport;
 - **Stable error codes** — `Diagnostic.code` strings (every code documented
   under [`SPEC/diagnostics/`](diagnostics/)) are part of the public API. Changing or renumbering them is a
   breaking change.
+
+---
+
+## `rhizome-render`
+
+Pure library crate that draws views (see [view-rendering.md](view-rendering.md)):
+
+- `Scene::of_view(&model, &view)` is what a view shows: boxes, ports,
+  connections and notes.
+- `Drawing::of(&scene)` is where all of it goes: lines, arrowheads, name tags
+  and labels.
+- `Picture::new(title, &drawing, look)` is an SVG document, and
+  `Picture::png(scale)` the same as a PNG file.
+
+`Picture` needs fonts, icons and a rasterizer, so it is behind the feature
+`pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--views-as-pictures).
+
+The web app is to draw with this crate too. Until then it has the first two
+steps in TypeScript, and a change to one side needs the same change on the
+other. `web/src/routes/projects/[namespace]/[project]/modeling/rustDrawing.test.ts`
+compares both on every example view and on random ones. Icons and theme colours
+come from the web app: `web/src/rustAssets.test.ts` writes them to the crate's
+[`assets/`](../crates/rhizome-render/assets/README.md).
 
 ---
 

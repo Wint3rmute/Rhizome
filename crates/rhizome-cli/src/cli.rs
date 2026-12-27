@@ -13,8 +13,11 @@ use clap::{Parser, Subcommand};
 use rhizome_server::events::Origin;
 
 use rhizome_core::{
-    Diagnostic, DiagnosticCode, Source, WarningLevel, is_view_source, serialize_model,
+    CategoryScore, Diagnostic, DiagnosticCode, Model, ScoreReport, Source, WarningLevel,
+    is_view_source, serialize_model,
 };
+
+use crate::render::{RenderArgs, run_render};
 
 // ── CLI argument types ───────────────────────────────────────────────────────
 
@@ -127,6 +130,8 @@ pub enum Command {
         /// The project directory to compare to (must contain main.hcl).
         after: PathBuf,
     },
+    /// Draw the views of a project as SVG or PNG files.
+    Render(RenderArgs),
     /// Serve diagnostics over stdio as a Language Server (whole-line, v0).
     Lsp,
     /// Manage the accounts of a database-mode instance (`rhizome web`
@@ -212,7 +217,11 @@ impl Cli {
             Some(Command::Fmt { path, .. }) => (CommandKind::Fmt, path),
             Some(Command::Watch { path }) => (CommandKind::Watch, path),
             Some(
-                Command::Web { .. } | Command::Lsp | Command::Users { .. } | Command::Diff { .. },
+                Command::Web { .. }
+                | Command::Lsp
+                | Command::Users { .. }
+                | Command::Diff { .. }
+                | Command::Render(_),
             )
             | None => (CommandKind::Build, &self.path),
         }
@@ -437,6 +446,36 @@ struct JsonOutput {
     /// Score report (present only if check passed).
     #[serde(skip_serializing_if = "Option::is_none")]
     score: Option<JsonScore>,
+    /// The files that `render` wrote (present only for that command).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<Vec<String>>,
+}
+
+impl From<&CategoryScore> for JsonCategoryScore {
+    fn from(score: &CategoryScore) -> Self {
+        Self {
+            complete: score.complete,
+            total: score.total(),
+        }
+    }
+}
+
+impl From<&ScoreReport> for JsonScore {
+    fn from(report: &ScoreReport) -> Self {
+        Self {
+            system: report.project_name.clone(),
+            components: (&report.components).into(),
+            ports: (&report.ports).into(),
+            connections: (&report.connections).into(),
+            messages: (&report.messages).into(),
+            overall: JsonOverallScore {
+                complete: report.overall_complete(),
+                total: report.overall_total(),
+                // Round to one decimal place for clean JSON output.
+                percent: (report.overall_percentage() * 10.0).round() / 10.0,
+            },
+        }
+    }
 }
 
 /// Convert a [`Diagnostic`] to its JSON representation.
@@ -455,125 +494,123 @@ fn to_json_diagnostic(d: &Diagnostic) -> JsonDiagnostic {
 
 // ── Pipeline ─────────────────────────────────────────────────────────────────
 
-/// Run the CLI pipeline and return the process exit code.
-fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
-    // ── Load sources ──────────────────────────────────────────────────────────
-    let loaded = load_sources(path).and_then(|sources| {
-        let warnings = validate(path, &sources)?;
+/// A project as `check` finds it.
+pub(crate) struct Checked {
+    /// Its files, without the scripts.
+    pub(crate) sources: Vec<Source>,
+    /// There can be one next to errors in the view files.
+    pub(crate) model: Option<Model>,
+    /// Without the warnings below the requested level.
+    pub(crate) diagnostics: Vec<Diagnostic>,
+}
+
+impl Checked {
+    /// Whether the project has no errors.
+    pub(crate) fn passed(&self) -> bool {
+        !self.diagnostics.iter().any(Diagnostic::is_error)
+    }
+}
+
+/// What a command makes out of a project that it has checked.
+#[derive(Default)]
+pub(crate) struct Results {
+    /// The completion report.
+    pub(crate) score: Option<ScoreReport>,
+    /// The files it wrote.
+    pub(crate) files: Option<Vec<PathBuf>>,
+}
+
+/// Compiles the project in `dir` and runs its validators. A project that cannot
+/// be read has one error.
+///
+/// Warnings below `level` are dropped here, not at print time, so every
+/// downstream count (summary line, `--strict`, JSON) sees one set.
+pub(crate) fn check(dir: &Path, level: WarningLevel) -> Checked {
+    let loaded = load_sources(dir).and_then(|sources| {
+        let warnings = validate(dir, &sources)?;
         Ok((sources, warnings))
     });
     let (sources, validator_warnings) = match loaded {
         Ok(loaded) => loaded,
         Err(e) => {
-            if cli.json {
-                let out = JsonOutput {
-                    errors: vec![JsonDiagnostic {
-                        code: "E000".to_owned(),
-                        file: String::new(),
-                        line: None,
-                        message: format!("{e:#}"),
-                    }],
-                    warnings: vec![],
-                    warning_level: cli.warning_level.to_string(),
-                    score: None,
-                };
-                print_json(&out, cli.warning_level);
-            } else {
-                let d = Diagnostic::error(DiagnosticCode::E000, format!("{e:#}"));
-                eprintln!("{}", format_diagnostic(&d, color));
-                eprintln!("{}", format_summary(1, 0, true));
-            }
-            return 1;
+            return Checked {
+                sources: Vec::new(),
+                model: None,
+                diagnostics: vec![Diagnostic::error(DiagnosticCode::E000, format!("{e:#}"))],
+            };
         }
     };
 
-    // ── Compile (parse + resolve + validate) ──────────────────────────────────
-    // Warnings below the requested level are dropped here, not at print time, so
-    // every downstream count (summary line, `--strict`, JSON) sees one set.
-    let result = rhizome_core::compile_with_warning_level(&sources, cli.warning_level);
+    let result = rhizome_core::compile_with_warning_level(&sources, level);
     let mut model = result.model;
     if let Some(model) = &mut model
         && model.project.name.is_empty()
     {
         // The compiler does not know the folder when its path is `.`.
-        model.project.name = rhizome_core::directory_name(path);
+        model.project.name = rhizome_core::directory_name(dir);
     }
     let mut diagnostics = result.diagnostics;
     diagnostics.extend(
         validator_warnings
             .into_iter()
-            .filter(|warning| cli.warning_level.reports(warning.code)),
+            .filter(|warning| level.reports(warning.code)),
     );
+    Checked {
+        sources,
+        model,
+        diagnostics,
+    }
+}
 
-    let errors: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.is_error()).collect();
-    let warnings: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.is_warning()).collect();
-    let has_errors = !errors.is_empty();
-    let has_warnings = !warnings.is_empty();
+/// Prints what a command found and made, and returns its exit code.
+pub(crate) fn report(cli: &Cli, diagnostics: &[Diagnostic], results: &Results, color: bool) -> i32 {
+    let (errors, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+        diagnostics.iter().partition(|d| d.is_error());
 
-    // Under --strict, warnings count as errors for exit code purposes.
-    let effective_failure = has_errors || (cli.strict && has_warnings);
-
-    // ── Score (if check passed and command requires it) ────────────────────────
-    let score_report = if !has_errors && matches!(cmd, CommandKind::Score | CommandKind::Build) {
-        model.as_ref().map(rhizome_core::score)
-    } else {
-        None
-    };
-
-    // ── Output ────────────────────────────────────────────────────────────────
     if cli.json {
-        let json_out = JsonOutput {
-            errors: errors.iter().map(|d| to_json_diagnostic(d)).collect(),
-            warnings: warnings.iter().map(|d| to_json_diagnostic(d)).collect(),
+        let json = |found: &[&Diagnostic]| found.iter().map(|d| to_json_diagnostic(d)).collect();
+        let files = results.files.as_ref().map(|files| {
+            let paths = files.iter().map(|file| file.display().to_string());
+            paths.collect()
+        });
+        let output = JsonOutput {
+            errors: json(&errors),
+            warnings: json(&warnings),
             warning_level: cli.warning_level.to_string(),
-            score: score_report.as_ref().map(|r| JsonScore {
-                system: r.project_name.clone(),
-                components: JsonCategoryScore {
-                    complete: r.components.complete,
-                    total: r.components.total(),
-                },
-                ports: JsonCategoryScore {
-                    complete: r.ports.complete,
-                    total: r.ports.total(),
-                },
-                connections: JsonCategoryScore {
-                    complete: r.connections.complete,
-                    total: r.connections.total(),
-                },
-                messages: JsonCategoryScore {
-                    complete: r.messages.complete,
-                    total: r.messages.total(),
-                },
-                overall: JsonOverallScore {
-                    complete: r.overall_complete(),
-                    total: r.overall_total(),
-                    // Round to one decimal place for clean JSON output.
-                    percent: (r.overall_percentage() * 10.0).round() / 10.0,
-                },
-            }),
+            score: results.score.as_ref().map(JsonScore::from),
+            files,
         };
-        print_json(&json_out, cli.warning_level);
+        print_json(&output, cli.warning_level);
     } else {
-        // Print diagnostics.
-        for d in &diagnostics {
+        for d in diagnostics {
             eprintln!("{}", format_diagnostic(d, color));
         }
-
-        // Summary line.
-        if has_errors || has_warnings {
-            eprintln!(
-                "{}",
-                format_summary(errors.len(), warnings.len(), has_errors)
-            );
+        if !diagnostics.is_empty() {
+            let summary = format_summary(errors.len(), warnings.len(), !errors.is_empty());
+            eprintln!("{summary}");
         }
-
-        // Score report.
-        if let Some(ref report) = score_report {
-            println!("{report}");
+        if let Some(score) = &results.score {
+            println!("{score}");
+        }
+        for file in results.files.iter().flatten() {
+            println!("{}", printable(&file.display().to_string()));
         }
     }
 
-    i32::from(effective_failure)
+    // Under --strict, warnings count as errors for exit code purposes.
+    i32::from(!errors.is_empty() || (cli.strict && !warnings.is_empty()))
+}
+
+/// Run the CLI pipeline and return the process exit code.
+fn run_pipeline(cli: &Cli, cmd: CommandKind, path: &Path, color: bool) -> i32 {
+    let checked = check(path, cli.warning_level);
+    let score = if checked.passed() && matches!(cmd, CommandKind::Score | CommandKind::Build) {
+        checked.model.as_ref().map(rhizome_core::score)
+    } else {
+        None
+    };
+    let results = Results { score, files: None };
+    report(cli, &checked.diagnostics, &results, color)
 }
 
 // ── fmt ───────────────────────────────────────────────────────────────────────
@@ -702,6 +739,9 @@ pub fn run(cli: &Cli) -> i32 {
     }
     if let Some(Command::Diff { before, after }) = &cli.command {
         return run_diff(cli, before, after, use_color(cli));
+    }
+    if let Some(Command::Render(args)) = &cli.command {
+        return run_render(cli, args, use_color(cli));
     }
     if let Some(Command::Users { data_dir, action }) = &cli.command {
         return run_users(data_dir, action);

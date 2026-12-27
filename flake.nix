@@ -48,7 +48,7 @@
 
           rhizome = serverPkgs.callPackage ./nix/backend.nix {
             craneLib = serverCraneLib;
-            src = rustSrc.narrow [ "rhizome-core" "rhizome-lsp" "rhizome-server" "rhizome-cli" ];
+            src = rustSrc.narrow [ "rhizome-core" "rhizome-lsp" "rhizome-render" "rhizome-server" "rhizome-cli" ];
             inherit (rustSrc) dummy vendorDir;
             inherit rhizome-frontend;
             gitSha = self.shortRev or self.dirtyShortRev or "unknown";

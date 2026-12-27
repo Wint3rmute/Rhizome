@@ -154,6 +154,11 @@ to the next. A new kind of diagram is a function that builds a scene, like
 the scene and the canvas. Never draw component boxes, ports, connections or
 their names anywhere else, so that they look and move the same in the whole app.
 
+`crates/rhizome-render` draws the same views in Rust, for `rhizome render`, and
+is to take over from the TypeScript step by step (see `SPEC/architecture.md`).
+Until then, a change to what a view shows or to where it goes needs to be made in
+both. `modeling/rustDrawing.test.ts` fails when they differ.
+
 Draw strokes with the primitives in
 `web/src/routes/projects/[namespace]/[project]/modeling/primitives/`
 (`Outline`, `Pin`, `Crosshair`, `Route`, `Grid`, weights in `stroke.ts`), not

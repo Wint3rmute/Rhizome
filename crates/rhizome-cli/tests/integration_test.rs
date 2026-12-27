@@ -43,6 +43,103 @@ fn build_examples_exit_0() {
 }
 
 #[test]
+fn render_draws_every_view_of_the_examples() {
+    let out = tempfile::tempdir().expect("tempdir");
+    for example in rhizome_core::example_projects() {
+        let pictures = out.path().join(example.id);
+        let cli = parse_args(&[
+            "render",
+            example_dir(example.id).to_str().unwrap(),
+            "--out",
+            pictures.to_str().unwrap(),
+        ]);
+        assert_eq!(run(&cli), 0, "{} render should exit 0", example.id);
+
+        let is_view = |path: &&str| path.starts_with("views/");
+        let views = example.files.iter().map(|file| file.path).filter(is_view);
+        let drawn = std::fs::read_dir(&pictures).expect("pictures").count();
+        assert_eq!(drawn, views.count(), "pictures of {}", example.id);
+    }
+}
+
+/// Runs `rhizome render` on a project and answers the exit code, the standard
+/// output and the standard error.
+fn render(project: &std::path::Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_rhizome"))
+        .arg("render")
+        .arg(project)
+        .args(args)
+        .output()
+        .expect("rhizome runs");
+    let text = |bytes| String::from_utf8(bytes).expect("UTF-8");
+    (
+        output.status.code(),
+        text(output.stdout),
+        text(output.stderr),
+    )
+}
+
+#[test]
+fn render_reports_warnings_and_fails_on_them_with_strict() {
+    let drone = example_dir("drone");
+    let out = tempfile::tempdir().expect("tempdir");
+    let file = out.path().join("quadcopter.svg");
+    let args = [
+        "--view",
+        "quadcopter",
+        "--out",
+        out.path().to_str().unwrap(),
+    ];
+    let paths = format!("{}\n", file.display());
+
+    let (code, stdout, stderr) = render(&drone, &args);
+    assert_eq!((code, &stdout), (Some(0), &paths));
+    assert!(stderr.contains("⚠ W"), "{stderr}");
+    assert!(stderr.contains("\n0 errors, "), "{stderr}");
+
+    let (code, stdout, strict) = render(&drone, &[&args[..], &["--strict"]].concat());
+    assert_eq!((code, &stdout, &strict), (Some(1), &paths, &stderr));
+}
+
+#[test]
+fn render_answers_in_json() {
+    let drone = example_dir("drone");
+    let out = tempfile::tempdir().expect("tempdir");
+    let json = |args: &[&str]| {
+        let args = [&["--json", "--out", out.path().to_str().unwrap()], args].concat();
+        let (code, stdout, stderr) = render(&drone, &args);
+        assert_eq!(stderr, "");
+        let json: serde_json::Value = serde_json::from_str(&stdout).expect("JSON");
+        (code, json)
+    };
+    let count = |json: &serde_json::Value, key: &str| json[key].as_array().unwrap().len();
+
+    let (code, all) = json(&["--view", "quadcopter"]);
+    assert_eq!(code, Some(0));
+    let file = out.path().join("quadcopter.svg");
+    assert_eq!(all["files"], serde_json::json!([file]));
+    assert_eq!(count(&all, "errors"), 0);
+    assert!(count(&all, "warnings") > 0);
+    assert_eq!(all["warning_level"], "component");
+    assert_eq!(all.get("score"), None);
+
+    let level = ["--view", "quadcopter", "--warning-level", "business"];
+    let (_, fewer) = json(&level);
+    assert!(count(&fewer, "warnings") < count(&all, "warnings"));
+
+    let (code, failed) = json(&["--view", "nowhere"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(failed["files"], serde_json::json!([]));
+    assert_eq!(count(&failed, "errors"), 1);
+    assert_eq!(failed["errors"][0]["code"], "E000");
+    let message = failed["errors"][0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("no view is called `nowhere`"),
+        "{message}"
+    );
+}
+
+#[test]
 fn check_drone_exits_0() {
     let cli = parse_args(&[
         "check",

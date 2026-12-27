@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 rhizome-core          = { path = "../rhizome-core" }
 rhizome-lsp           = { path = "../rhizome-lsp" }
+rhizome-render        = { path = "../rhizome-render", features = ["pictures"] }
 rhizome-server        = { path = "../rhizome-server" }
 anyhow              = "1"
 serde               = { version = "1", features = ["derive"] }

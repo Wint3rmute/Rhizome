@@ -1,14 +1,15 @@
 # View Rendering
 
 How a view's `node` blocks and the system's connections turn into the edges
-and ports a diagram draws. This is presentation semantics owned by the web
-application; the compiler only parses and validates views (see [SPEC.md §2.10](../SPEC.md#210-view-block)).
+and ports a diagram draws. The compiler only parses and validates views (see
+[SPEC.md §2.10](../SPEC.md#210-view-block)); the web application and
+[`rhizome-render`](architecture.md#rhizome-render) draw them.
 Section numbers keep their historical `6.x` numbering so references stay stable.
 
 > **Impl:** the `ViewDefinition`, `ViewFilterDefinition`, and `NodeLayout`
 > structs are defined in [view models](models.md#view-models). Views are
 > parsed from `views/*.hcl` and validated against the resolved `Model`
-> (E016/E006/W016); all visual rendering is owned by the web application.
+> (E016/E006/W016).
 
 Views operate on the resolved system graph. They never modify the system
 model: a view selects which components are visible (via `node` blocks) and
