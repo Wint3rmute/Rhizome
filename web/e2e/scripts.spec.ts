@@ -225,6 +225,26 @@ test("what a validator finds is a compiler warning on every page", async ({
 
   await write("console.log(project.name);\n");
   await expect(warnings).toHaveCount(0);
+
+  // A new file of the same name has nothing to do with a deleted one.
+  await write('report.error("from the deleted file");\n');
+  await expect(warnings).toHaveText(/from the deleted file/);
+  const files = page.getByTestId("code-pane-left");
+  const file = files
+    .getByRole("button", { name: /^sensor-links/ })
+    .locator("xpath=..");
+  await file.hover();
+  await file.getByTitle("Delete").click();
+  await answerAppDialog(page);
+  await expect(warnings).toHaveCount(0);
+  const folder = files
+    .getByRole("button", { name: "validators", exact: true })
+    .locator("xpath=..");
+  await folder.hover();
+  await folder.getByTitle("New file").click();
+  await answerAppDialog(page, "sensor-links.js");
+  await expect(warnings.first()).toContainText("has no tags");
+  await expect(warnings.filter({ hasText: "deleted" })).toHaveCount(0);
 });
 
 test("a script that runs out of stack or memory has failed", async ({

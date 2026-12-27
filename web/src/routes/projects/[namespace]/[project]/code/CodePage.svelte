@@ -274,6 +274,7 @@
       void file
         .writeFile(path, text)
         .then(() => {
+          projectModel.draftSaved(path, text);
           // The lock badge only refreshes on poll: re-read now so holding
           // the project shows promptly instead of up to one poll late.
           // Skipped while already holding (the live socket renews the lease).
@@ -656,6 +657,7 @@ for (const instance of project.instances) {
     scheduleFileWrite.flush();
     try {
       await fs.rename(path, newPath);
+      projectModel.clearDraft(path);
       if (selectedPath === path) selectedPath = newPath;
       await refreshEntries();
       await projectModel.reload();
@@ -684,6 +686,7 @@ for (const instance of project.instances) {
     scheduleFileWrite.flush();
     try {
       await fs.rm(path, { recursive: true });
+      projectModel.clearDraft(path);
       if (selectedPath === path || selectedPath?.startsWith(`${path}/`)) {
         selectedPath = null;
       }

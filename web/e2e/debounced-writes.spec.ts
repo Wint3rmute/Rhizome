@@ -147,6 +147,21 @@ test("a burst of typing persists as a single file write", async ({ page }) => {
   expect((await persistedVersions(page, MAIN)).length - before.length).toBe(2);
 });
 
+test("a change on the canvas shows after an edit of the same file", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E edit then model");
+  await page.goto(`/projects/${id}/code`);
+  await page.locator(".monaco-editor").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\n# typed", { delay: 0 });
+
+  // In the same tab: the editor's text must not hide what is saved after it.
+  await page.getByRole("link", { name: "Modeling" }).first().click();
+  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
+  await createComponent(page, "after-typing");
+});
+
 test("switching files mid-burst persists the edit instead of losing it", async ({
   page,
 }) => {
