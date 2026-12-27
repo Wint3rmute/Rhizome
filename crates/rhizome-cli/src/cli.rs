@@ -301,45 +301,49 @@ fn use_color(cli: &Cli) -> bool {
 
 use owo_colors::OwoColorize;
 
+/// `text` without the characters that a terminal obeys: files and labels of a
+/// project can have them in their names.
+fn printable(text: &str) -> String {
+    text.replace(
+        |c: char| c.is_control() && !matches!(c, '\n' | '\t'),
+        "\u{fffd}",
+    )
+}
+
 /// Format a single [`Diagnostic`] as a human-readable line.
 fn format_diagnostic(d: &Diagnostic, color: bool) -> String {
     let location = match (&d.file, d.line) {
-        (Some(f), Some(l)) => format!("{}:{}", f.display(), l),
-        (Some(f), None) => format!("{}", f.display()),
+        (Some(f), Some(l)) => printable(&format!("{}:{l}", f.display())),
+        (Some(f), None) => printable(&f.display().to_string()),
         _ => String::new(),
     };
+    let message = printable(&d.message);
 
     if !color {
         let icon = if d.is_error() { "✗" } else { "⚠" };
         return if location.is_empty() {
-            format!("{} {}  {}", icon, d.code, d.message)
+            format!("{} {}  {}", icon, d.code, message)
         } else {
-            format!("{} {}  {}  {}", icon, d.code, location, d.message)
+            format!("{} {}  {}  {}", icon, d.code, location, message)
         };
     }
 
     // Colourise: red for errors, yellow for warnings.
     if d.is_error() {
         if location.is_empty() {
-            format!("{} {}  {}", "✗".red(), d.code.red(), d.message)
+            format!("{} {}  {}", "✗".red(), d.code.red(), message)
         } else {
-            format!(
-                "{} {}  {}  {}",
-                "✗".red(),
-                d.code.red(),
-                location,
-                d.message
-            )
+            format!("{} {}  {}  {}", "✗".red(), d.code.red(), location, message)
         }
     } else if location.is_empty() {
-        format!("{} {}  {}", "⚠".yellow(), d.code.yellow(), d.message)
+        format!("{} {}  {}", "⚠".yellow(), d.code.yellow(), message)
     } else {
         format!(
             "{} {}  {}  {}",
             "⚠".yellow(),
             d.code.yellow(),
             location,
-            d.message
+            message
         )
     }
 }
@@ -1146,6 +1150,20 @@ mod tests {
         };
         let out = format_diagnostic(&d, false);
         assert!(out.contains("connections.hcl:14"));
+    }
+
+    #[test]
+    fn a_terminal_gets_no_control_characters_from_a_project() {
+        let d = Diagnostic {
+            code: DiagnosticCode::W028,
+            file: Some(PathBuf::from("scripts/\u{1b}[31mred.js")),
+            line: Some(1),
+            message: "a \u{1b}]0;title\u{7} on\n\ttwo lines".to_owned(),
+        };
+        assert_eq!(
+            format_diagnostic(&d, false),
+            "⚠ W028  scripts/\u{fffd}[31mred.js:1  a \u{fffd}]0;title\u{fffd} on\n\ttwo lines"
+        );
     }
 
     #[test]
