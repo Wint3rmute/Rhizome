@@ -213,7 +213,7 @@ test("backgrounds background_4 light", async ({ page }, testInfo) => {
   await page.goto(`${APP_URL}/projects/${id}/modeling/quadcopter.hcl`);
   // Cinematic tilt makes the capture read as 3D extruded slabs, not a
   // fourth flat diagram.
-  await page.getByTestId("toolbar-cinematic-toggle").click();
+  await page.getByTestId("viewer-cinematic-toggle").check();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toHaveClass(/diagram-cinematic/);
   await expect(canvas.getByTestId("diagram-node-slab").first()).toBeVisible();

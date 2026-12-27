@@ -207,7 +207,7 @@ export const DocumentationPopup: Story = {
   },
 };
 
-/** Documentation stays in the browser. Cinematic mode is a playback control. */
+/** Documentation and cinematic mode stay in the sidebar. */
 export const SidebarToggles: Story = {
   args: {
     flowLabel: "mission-signal-check",
@@ -218,10 +218,12 @@ export const SidebarToggles: Story = {
     await canvas.findByTestId("flow-step-title");
     const toggles = canvas.getByTestId("flow-toggles");
     await expect(within(toggles).getByTestId("flow-docs-toggle")).toBeChecked();
-    const cinematic = canvas.getByTestId("toolbar-cinematic-toggle");
-    await expect(cinematic).toHaveAttribute("aria-pressed", "false");
+    const cinematic = within(canvas.getByTestId("flows-pane-left")).getByTestId(
+      "viewer-cinematic-toggle",
+    );
+    await expect(cinematic).not.toBeChecked();
     await userEvent.click(cinematic);
-    await expect(cinematic).toHaveAttribute("aria-pressed", "true");
+    await expect(cinematic).toBeChecked();
     await waitFor(() => {
       if (!canvasElement.querySelector(".diagram-cinematic")) {
         throw new Error("view not tilted yet");
@@ -232,7 +234,7 @@ export const SidebarToggles: Story = {
     await expect(tilted?.closest(".overflow-hidden")).not.toBeNull();
     // The switch is app-wide and remembered: leave it off for other stories.
     await userEvent.click(cinematic);
-    await expect(cinematic).toHaveAttribute("aria-pressed", "false");
+    await expect(cinematic).not.toBeChecked();
   },
 };
 

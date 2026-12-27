@@ -1,35 +1,66 @@
 <script lang="ts">
-  // Transient presentation controls, available in read-only projects.
-  import PanelSection from "../../../../../components/PanelSection.svelte";
-  let {
-    enabled = $bindable(false),
-    rotateX = $bindable(45),
-    rotateZ = $bindable(45),
-    scale = $bindable(1),
-    depth = $bindable(5),
-    slabOpacity = $bindable(0.15),
-  }: {
-    enabled: boolean;
-    rotateX: number;
-    rotateZ: number;
-    scale: number;
-    depth: number;
-    slabOpacity: number;
-  } = $props();
+  import { on } from "svelte/events";
+  import Icon from "../../../../../components/Icon.svelte";
+  import { builtin } from "../../../../../iconHelper";
+  import type { CinematicOptions } from "./cinematic";
+
+  let { cinematic }: { cinematic: CinematicOptions } = $props();
+  const id = $props.id();
+  let expanded = $state(false);
+  let footer: HTMLDivElement;
+  let trigger: HTMLButtonElement;
+
+  // Escape closes the controls before the drawer or the flow itself.
+  $effect(() => {
+    if (!expanded) return;
+    return on(footer, "keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      expanded = false;
+      trigger.focus();
+    });
+  });
 </script>
 
-<PanelSection title="Viewer" data-testid="viewer-panel" aria-label="Viewer">
-  <fieldset class="fieldset p-0 flex flex-col gap-3">
-    <label class="flex items-center justify-between gap-2 text-xs">
-      <span class="fieldset-label">Cinematic mode</span>
+<div
+  bind:this={footer}
+  class="shrink-0 flex flex-col max-h-[45%] border-t border-line bg-base-100 px-3 py-1.5"
+>
+  <div class="flex shrink-0 items-center gap-1">
+    <label class="label text-sm flex-1 gap-2 cursor-pointer">
       <input
         type="checkbox"
         class="toggle toggle-sm"
         data-testid="viewer-cinematic-toggle"
-        bind:checked={enabled}
+        bind:checked={cinematic.enabled}
       />
+      Cinematic mode
     </label>
-
+    <button
+      bind:this={trigger}
+      type="button"
+      class="btn btn-ghost btn-sm btn-square"
+      title="Cinematic settings"
+      aria-label="Cinematic settings"
+      aria-controls={id}
+      aria-expanded={expanded}
+      onclick={() => (expanded = !expanded)}
+    >
+      <Icon
+        icon={builtin("chevron-up")}
+        class="h-4 w-4 {expanded ? 'rotate-180' : ''}"
+      />
+    </button>
+  </div>
+  <fieldset
+    {id}
+    data-testid="viewer-panel"
+    aria-label="Cinematic settings"
+    hidden={!expanded}
+    disabled={!cinematic.enabled}
+    class="min-h-0 min-w-0 overflow-y-auto py-2"
+  >
     <!-- One grid for all sliders: the label and value columns share a fixed
          width, so every track starts and ends at the same x position. -->
     <div
@@ -42,9 +73,8 @@
         min="0"
         max="90"
         step="1"
-        value={rotateX}
-        oninput={(e) => (rotateX = Number(e.currentTarget.value))}
-        disabled={!enabled}
+        value={cinematic.rotateX}
+        oninput={(e) => (cinematic.rotateX = Number(e.currentTarget.value))}
         class="range range-xs range-primary w-full"
         data-testid="viewer-rotate-x"
       />
@@ -52,7 +82,7 @@
         class="label tabular-nums text-xs justify-end"
         data-testid="viewer-rotate-x-value"
       >
-        {rotateX}°
+        {cinematic.rotateX}°
       </span>
 
       <label class="label text-xs" for="viewer-rotate-z">Spin Z</label>
@@ -62,9 +92,8 @@
         min="-90"
         max="90"
         step="1"
-        value={rotateZ}
-        oninput={(e) => (rotateZ = Number(e.currentTarget.value))}
-        disabled={!enabled}
+        value={cinematic.rotateZ}
+        oninput={(e) => (cinematic.rotateZ = Number(e.currentTarget.value))}
         class="range range-xs range-primary w-full"
         data-testid="viewer-rotate-z"
       />
@@ -72,7 +101,7 @@
         class="label tabular-nums text-xs justify-end"
         data-testid="viewer-rotate-z-value"
       >
-        {rotateZ}°
+        {cinematic.rotateZ}°
       </span>
 
       <label class="label text-xs" for="viewer-scale">Scale</label>
@@ -82,9 +111,8 @@
         min="0.5"
         max="1.5"
         step="0.05"
-        value={scale}
-        oninput={(e) => (scale = Number(e.currentTarget.value))}
-        disabled={!enabled}
+        value={cinematic.scale}
+        oninput={(e) => (cinematic.scale = Number(e.currentTarget.value))}
         class="range range-xs range-primary w-full"
         data-testid="viewer-scale"
       />
@@ -92,7 +120,7 @@
         class="label tabular-nums text-xs justify-end"
         data-testid="viewer-scale-value"
       >
-        {scale.toFixed(2)}
+        {cinematic.scale.toFixed(2)}
       </span>
 
       <label class="label text-xs" for="viewer-depth">Depth</label>
@@ -102,9 +130,8 @@
         min="0"
         max="10"
         step="1"
-        value={depth}
-        oninput={(e) => (depth = Number(e.currentTarget.value))}
-        disabled={!enabled}
+        value={cinematic.depth}
+        oninput={(e) => (cinematic.depth = Number(e.currentTarget.value))}
         class="range range-xs range-primary w-full"
         data-testid="viewer-depth"
       />
@@ -112,7 +139,7 @@
         class="label tabular-nums text-xs justify-end"
         data-testid="viewer-depth-value"
       >
-        {depth}px
+        {cinematic.depth}px
       </span>
       <label class="label text-xs" for="viewer-opacity">Opacity</label>
       <input
@@ -121,9 +148,8 @@
         min="0"
         max="1"
         step="0.05"
-        value={slabOpacity}
-        oninput={(e) => (slabOpacity = Number(e.currentTarget.value))}
-        disabled={!enabled}
+        value={cinematic.slabOpacity}
+        oninput={(e) => (cinematic.slabOpacity = Number(e.currentTarget.value))}
         class="range range-xs range-primary w-full"
         data-testid="viewer-opacity"
       />
@@ -131,8 +157,8 @@
         class="label tabular-nums text-xs justify-end"
         data-testid="viewer-opacity-value"
       >
-        {slabOpacity.toFixed(2)}
+        {cinematic.slabOpacity.toFixed(2)}
       </span>
     </div>
   </fieldset>
-</PanelSection>
+</div>

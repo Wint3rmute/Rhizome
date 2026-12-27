@@ -95,7 +95,7 @@ export function tourSteps(projectId: string): OnboardingStep[] {
       title: "Modeling: the core tool",
       description: `Each view lays the same system out differently — switch
         views in the sidebar, then drag nodes, route connections and add notes
-        here. Open Cinematic settings in this toolbar to adjust the camera.`,
+        here, driven from this toolbar.`,
       target: "diagramToolbar",
       placement: "top",
       href: page(projectId, "modeling"),

@@ -10,7 +10,14 @@ async function openCinematicView(page: Page, projectName: string) {
   await skipTourIfPresent(page);
   await page.locator("button", { hasText: "power-paths.hcl" }).first().click();
   await expect(page).toHaveURL(/power-paths\.hcl$/);
-  await page.getByRole("button", { name: "Cinematic settings" }).click();
+  const browser = page.getByTestId("modeling-pane-left");
+  await expect(
+    page
+      .getByTestId("diagram-toolbar")
+      .getByRole("button", { name: /Cinematic/ }),
+  ).toHaveCount(0);
+  await expect(browser.getByTestId("viewer-cinematic-toggle")).toBeInViewport();
+  await browser.getByRole("button", { name: "Cinematic settings" }).click();
   await expect(page.getByTestId("viewer-panel")).toBeVisible();
 }
 

@@ -38,8 +38,16 @@ test("narrow inventory keeps the diagram usable and protocols do not depend on D
     "Inventory panels",
   );
   await page.goto(`/projects/${id}/inventory`);
+  const browser = page.getByTestId("inventory-pane-left");
+  await expect(browser.getByTestId("viewer-cinematic-toggle")).toBeInViewport();
+  await expect(
+    page
+      .getByTestId("diagram-toolbar")
+      .getByRole("button", { name: /Cinematic/ }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Hide Details" }).click();
   await page.getByRole("tab", { name: "Protocols" }).click();
+  await expect(browser.getByTestId("viewer-cinematic-toggle")).toHaveCount(0);
   await page.getByText("analog-video", { exact: true }).first().click();
   await expect(page.getByTestId("protocol-detail-pane")).toBeVisible();
   await page.getByRole("tab", { name: "Systems" }).click();
@@ -67,7 +75,13 @@ test("Flows playback and editing keep separate panels and mobile drawers", async
 }) => {
   const id = await createFromExample(page, /Quadcopter Drone/, "Flow panels");
   await page.goto(`/projects/${id}/flows/mission-signal-check/play`);
-  await page.getByRole("button", { name: "Cinematic settings" }).click();
+  const sidebar = page.getByTestId("flows-pane-left");
+  await expect(
+    page
+      .getByTestId("flow-step-panel")
+      .getByRole("button", { name: /Cinematic/ }),
+  ).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "Cinematic settings" }).click();
   await expect(page.getByTestId("viewer-panel")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("viewer-panel")).toBeHidden();
@@ -77,6 +91,7 @@ test("Flows playback and editing keep separate panels and mobile drawers", async
     .getByRole("link", { name: "Edit" })
     .click();
   await expect(page.getByRole("button", { name: "Hide Steps" })).toBeVisible();
+  await expect(sidebar.getByTestId("viewer-cinematic-toggle")).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   const settings = page.getByRole("button", { name: "Show Step settings" });
   await expect(settings).toBeInViewport();

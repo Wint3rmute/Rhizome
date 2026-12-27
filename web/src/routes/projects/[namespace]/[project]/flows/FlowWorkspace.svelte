@@ -41,7 +41,7 @@
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
   import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
 
-  import CinematicControl from "../modeling/CinematicControl.svelte";
+  import ViewerPanel from "../modeling/ViewerPanel.svelte";
   import { flowPanes, flowEditorPanes } from "./panes";
   import { safeGetItem, safeSetItem } from "../../../../../safeStorage";
   import DeleteFlowModal from "./DeleteFlowModal.svelte";
@@ -258,7 +258,6 @@
   // ── Keys ─────────────────────────────────────────────────────────────────
 
   function onkeydown(event: KeyboardEvent): void {
-    // Let Escape dismiss the settings popover without exiting playback.
     if (event.defaultPrevented || document.querySelector(":popover-open"))
       return;
     if (allStepsOpen && event.key === "Escape") {
@@ -337,6 +336,7 @@
         }}
       />
     {/if}
+    <ViewerPanel {cinematic} />
   {/snippet}
   <div
     class="relative flex-1 min-w-0 min-h-0 overflow-hidden bg-base-200"
@@ -599,7 +599,6 @@
               {/if}
             </div>
           {/if}
-          <CinematicControl {cinematic} compact={phone.current} />
           <span class="flex-1"></span>
           {#if editing}
             <a
