@@ -43,6 +43,7 @@ export function sceneOf({
       id: `${edge.label}:${idOf(edge.from)}:${idOf(edge.to)}`,
       connection,
       arrow: "forward",
+      selected: false,
       ...edge,
     })),
     notes: notes.map((note, i) => ({

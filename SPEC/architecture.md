@@ -9,7 +9,7 @@ rhizome/
   Cargo.toml          # workspace root
   crates/
     rhizome-core/       # model compiler — pure library, no I/O
-    rhizome-render/     # draws views, as SVG and PNG too — pure library, no I/O
+    rhizome-render/     # draws views and breakdowns, as SVG and PNG too — pure library, no I/O
     rhizome-cli/        # CLI frontend (the `rhizome` binary: check/score/build/fmt/watch/render/web)
     rhizome-wasm/       # WebAssembly bindings (browser / Node.js frontend)
     rhizome-server/     # HTTP server library (used by `rhizome web`)
@@ -74,25 +74,30 @@ highlights ([W027](diagnostics/W027.md)) use it.
 
 ## `rhizome-render`
 
-Pure library crate that draws views (see [view-rendering.md](view-rendering.md)):
+Pure library crate that draws views (see [view-rendering.md](view-rendering.md))
+and [connection breakdowns](frontend.md#connection-breakdown):
 
 - `Scene::of_view(&model, &view)` is what a view shows: boxes, ports,
   connections and notes.
+- `Breakdown::new(&model, connection)` is what realizes a connection, layer by
+  layer. `Breakdown::sheet(selected, layers, area)` is the scene for a page of
+  that size, and `Breakdown::scene(selected, layers)` the one without a page.
 - `Drawing::of(&scene)` is where all of it goes: lines, arrowheads, name tags
   and labels.
 - `Picture::new(title, &drawing, look)` is an SVG document, and
   `Picture::png(scale)` the same as a PNG file.
 
 `Picture` needs fonts, icons and a rasterizer, so it is behind the feature
-`pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--views-as-pictures).
+`pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--diagrams-as-pictures).
 
-The web app gets its scenes from this crate (`view_scene` in `rhizome-wasm`),
-and is to draw with it too. Until then it has the second step in TypeScript, and
-a change to one side needs the same change on the other.
+The web app gets its scenes from this crate (`view_scene` and `breakdown_sheet`
+in `rhizome-wasm`), and is to draw with it too. Until then it has its own
+`Drawing::of` in TypeScript, and a change to one side needs the same change on
+the other.
 `web/src/routes/projects/[namespace]/[project]/modeling/rustDrawing.test.ts`
-compares both on every example view and on random ones. Icons and theme colours
-come from the web app: `web/src/rustAssets.test.ts` writes them to the crate's
-[`assets/`](../crates/rhizome-render/assets/README.md).
+compares both on every view and breakdown of the examples and on random views.
+Icons and theme colours come from the web app: `web/src/rustAssets.test.ts`
+writes them to the crate's [`assets/`](../crates/rhizome-render/assets/README.md).
 
 ---
 

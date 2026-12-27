@@ -130,7 +130,7 @@ impl CompileResultJS {
 6. Hover hit-testing shows component details (full_name, tags, ports) in an
    overlay panel.
 
-SVG and PNG files come from [`rhizome render`](cli.md#render--views-as-pictures).
+SVG and PNG files come from [`rhizome render`](cli.md#render--diagrams-as-pictures).
 
 ## Touch input
 
@@ -369,7 +369,9 @@ can address a specific copy or definition with `?scope=<scopePath>` and retain
 the project's revision or baseline.
 
 The breakdown is a read-only Rhizome diagram with the grid, component boxes,
-port labels and connections of Modeling. A column represents a place under the
+port labels and connections of Modeling. [`rhizome-render`](architecture.md#rhizome-render)
+lays it out, and [`rhizome render --connection`](cli.md#render--diagrams-as-pictures)
+draws the same as a file. A column represents a place under the
 compiler's containment rule, with the component's box at the top. A route can
 revisit a place, which then gets another box, and can use a connection in
 either direction. Each hop is a solid connection between two columns, with its

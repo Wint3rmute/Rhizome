@@ -3,7 +3,8 @@
 //! Headings, lists, quotes, code, links and emphasis are drawn; tables, images
 //! and raw HTML become plain text. A line of the source is a line of the note.
 
-use crate::geometry::{Rect, count, letters};
+use crate::geometry::{Rect, count};
+use crate::tag::letters;
 use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 use std::collections::BTreeMap;

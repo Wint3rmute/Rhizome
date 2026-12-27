@@ -5,7 +5,12 @@ sunken #efefef #181818 #1c1c1c
 line-strong #8f8f8f #5c5c5c #5c5c5c
 grid-line #d4d4d4 #2a2a2a #2a2a2a
 ink #0d0d0d #ededed #f0f2ea
+muted #5c5c5c #a3a3a3 #a3a69c
+accent #0a5cff #6aa1ff #c6ff00
 accent-fill #0a5cff #2563eb #c6ff00
+warning #8a5300 #f5b544 #ffb000
+warning-tint #fbefd5 #2c2210 #2c2210
+success #0f7a3d #3ddc84 #00e070
 blue #2769c6 #77b2ff #7c86ff
 teal #007b87 #00cbd4 #00e0e0
 green #007b2a #68ca80 #2ef07a

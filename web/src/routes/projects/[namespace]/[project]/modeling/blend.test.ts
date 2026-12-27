@@ -585,7 +585,7 @@ describe("blendScenes", () => {
 
     it("fades one caption out and the next one in", () => {
       const says = (text: string) => ({
-        caption: { parts: [{ text }], beside: false },
+        caption: { parts: [{ text, mono: false }], beside: false },
       });
       const captions = (raw: number) =>
         blendScenes(

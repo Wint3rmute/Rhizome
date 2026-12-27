@@ -28,10 +28,18 @@ pub(crate) struct Palette {
     /// Outlines and connections.
     pub(crate) line: &'static str,
     pub(crate) text: &'static str,
+    /// Text that says less.
+    pub(crate) muted: &'static str,
+    /// What the reader has picked.
+    pub(crate) accent: &'static str,
+    pub(crate) warning: &'static str,
+    pub(crate) success: &'static str,
     /// Links in notes.
     pub(crate) link: &'static str,
     /// Behind a name tag.
     pub(crate) tag: &'static str,
+    /// Behind the name of what others wait for.
+    pub(crate) blocker: &'static str,
     /// Behind code in a note.
     pub(crate) code: &'static str,
 }
@@ -64,8 +72,13 @@ impl Palette {
             grid: color("grid-line"),
             line: color("line-strong"),
             text: color("ink"),
+            muted: color("muted"),
+            accent: color("accent"),
+            warning: color("warning"),
+            success: color("success"),
             link: color("accent-fill"),
             tag: color("surface"),
+            blocker: color("warning-tint"),
             code: color("sunken"),
         }
     }
@@ -92,8 +105,13 @@ mod tests {
                 palette.grid,
                 palette.line,
                 palette.text,
+                palette.muted,
+                palette.accent,
+                palette.warning,
+                palette.success,
                 palette.link,
                 palette.tag,
+                palette.blocker,
                 palette.code,
             ];
             let model = MODEL_COLORS.map(|name| palette.model(Some(name)).unwrap());

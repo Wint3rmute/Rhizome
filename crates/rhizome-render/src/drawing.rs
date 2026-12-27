@@ -1,21 +1,25 @@
 //! Where everything in a scene goes on the canvas.
 
 use crate::geometry::{
-    Anchor, End, LabelLayout, Point, Rect, Route, label_layout, port_anchor, spread_anchor,
-    tag_rect, tag_width,
+    Anchor, End, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect, port_anchor,
+    spread_anchor, tag_rect, tip,
 };
 use crate::notes::{self, NoteLine};
-use crate::scene::{Edge, Node, Note, Port, Role, Scene};
+use crate::scene::{Edge, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
+use crate::tag::tag_width;
 use rhizome_core::ConnectionSide;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-/// A scene with every part of it placed. Boxes come first, then connections,
-/// the name tags of ports and notes, each drawn over what comes before it.
+/// A scene with every part of it placed. Boxes come first, then lines,
+/// connections, the name tags of ports and notes, each drawn over what comes
+/// before it.
 #[derive(Debug, Serialize)]
 pub struct Drawing<'a> {
     /// The boxes.
     pub nodes: Vec<DrawnNode<'a>>,
+    /// The lines that are no connections.
+    pub lines: Vec<DrawnLine<'a>>,
     /// The connections whose two boxes are in the scene.
     pub edges: Vec<DrawnEdge<'a>>,
     /// The notes.
@@ -46,6 +50,18 @@ pub struct PortTag<'a> {
     pub at: Point,
     /// The side of the box it is on.
     pub side: ConnectionSide,
+}
+
+/// A line that is no connection.
+#[derive(Debug, Serialize)]
+pub struct DrawnLine<'a> {
+    /// What is drawn.
+    #[serde(skip)]
+    pub line: &'a Line,
+    /// The line, as an SVG path.
+    pub path: String,
+    /// The open tip at its end, as an SVG path.
+    pub tip: Option<String>,
 }
 
 /// A connection.
@@ -86,7 +102,20 @@ impl DrawnEdge<'_> {
     /// The box of the name tag.
     #[must_use]
     pub fn tag_rect(&self) -> Rect {
-        tag_rect(self.name, None, tag_width(&self.edge.label))
+        self.edge.tag_rect(self.name)
+    }
+
+    /// The area of the caption under the name.
+    #[must_use]
+    pub fn caption_rect(&self) -> Option<Rect> {
+        self.edge.caption_rect(self.name)
+    }
+
+    /// The squares at the ends of a connection in open space.
+    #[must_use]
+    pub fn pins(&self) -> Option<[Rect; 2]> {
+        let Pins { a, b } = self.edge.pins?;
+        Some([pin_rect(a), pin_rect(b)])
     }
 }
 
@@ -153,6 +182,7 @@ impl<'a> Drawing<'a> {
                     .collect(),
             })
             .collect();
+        let lines: Vec<_> = scene.lines.iter().map(draw_line).collect();
         let texts: Vec<_> = scene.notes.iter().map(draw_note).collect();
 
         let bounds = nodes
@@ -163,15 +193,39 @@ impl<'a> Drawing<'a> {
                     .iter()
                     .flat_map(|node| node.ports.iter().map(PortTag::rect)),
             )
-            .chain(edges.iter().map(DrawnEdge::tag_rect))
+            .chain(scene.lines.iter().flat_map(|line| &line.points).map(point))
+            .chain(edges.iter().flat_map(|edge| {
+                let pins = edge.pins().into_iter().flatten();
+                pins.chain(edge.caption_rect()).chain([edge.tag_rect()])
+            }))
             .chain(texts.iter().map(|note| note.bounds))
             .reduce(Rect::union);
         Self {
             nodes,
+            lines,
             edges,
             notes: texts,
             bounds,
         }
+    }
+}
+
+/// The area of a point.
+const fn point(&Point { x, y }: &Point) -> Rect {
+    Rect {
+        x,
+        y,
+        width: 0.0,
+        height: 0.0,
+    }
+}
+
+fn draw_line(line: &Line) -> DrawnLine<'_> {
+    let end = line.points.last();
+    DrawnLine {
+        line,
+        path: line_path(&line.points),
+        tip: end.filter(|_| line.kind == LineKind::Realization).map(tip),
     }
 }
 
@@ -224,10 +278,14 @@ fn draw_edge<'a>(
     };
     let from = anchor(edge.from, &edge.from_port);
     let to = anchor(edge.to, &edge.to_port);
+    let [box_a, box_b] = match edge.pins {
+        Some(Pins { a, b }) => [pin_rect(a), pin_rect(b)],
+        None => [*boxes.get(&edge.from)?, *boxes.get(&edge.to)?],
+    };
     let route = Route::between(
-        *boxes.get(&edge.from)?,
+        box_a,
         from.map(|(_, anchor)| anchor),
-        *boxes.get(&edge.to)?,
+        box_b,
         to.map(|(_, anchor)| anchor),
     );
     let end = |port: Option<(&str, Anchor)>, arrow| End {
@@ -249,7 +307,9 @@ fn draw_edge<'a>(
         edge,
         path: route.path(ends),
         heads,
-        name: route.name(ends),
+        // Between pins it is in the very middle, where the lines from and to
+        // other connections meet it.
+        name: route.name(edge.pins.map_or(ends, |_| [End::default(); 2])),
     })
 }
 
@@ -257,13 +317,12 @@ fn draw_edge<'a>(
 mod tests {
     use super::*;
     use crate::geometry::TextAlign;
-    use crate::scene::{Arrow, Frame, Spot};
+    use crate::scene::{Arrow, Caption, Frame, Spot};
 
     fn node(index: usize, x: f64, ports: &[(&str, Role, bool)]) -> Node {
         Node {
             id: format!("s/{index}"),
             index,
-            parent_index: None,
             label: index.to_string(),
             frame: Frame {
                 x,
@@ -273,10 +332,6 @@ mod tests {
                 text_align: TextAlign::Center,
                 font_size: None,
             },
-            icon: None,
-            color: None,
-            border: None,
-            font: None,
             ports: ports
                 .iter()
                 .map(|(label, role, visible)| Port {
@@ -287,19 +342,19 @@ mod tests {
                     visible: *visible,
                 })
                 .collect(),
+            ..Node::default()
         }
     }
 
     fn edge(from: (usize, &str), to: (usize, &str), arrow: Arrow) -> Edge {
         Edge {
-            id: String::new(),
-            connection: 0,
             label: "wire".to_owned(),
             from: from.0,
             to: to.0,
             from_port: Some(from.1.to_owned()),
             to_port: Some(to.1.to_owned()),
             arrow,
+            ..Edge::default()
         }
     }
 
@@ -321,7 +376,7 @@ mod tests {
                 node(2, 300.0, &[("in", Role::Consumer, false)]),
             ],
             edges: vec![edge((1, "out"), (2, "in"), Arrow::Forward)],
-            notes: vec![],
+            ..Scene::default()
         };
         let drawing = Drawing::of(&scene);
         let [wire] = &drawing.edges[..] else {
@@ -342,12 +397,72 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_in_open_space_runs_from_pin_to_pin() {
+        let at = |x, y| Point { x, y };
+        let pins = |a, b| Edge {
+            label: "wire".to_owned(),
+            pins: Some(Pins { a, b }),
+            caption: Some(Caption {
+                parts: Vec::new(),
+                beside: false,
+            }),
+            ..Edge::default()
+        };
+        let scene = Scene {
+            edges: vec![
+                pins(at(0.0, 50.0), at(130.0, 50.0)),
+                pins(at(130.0, 90.0), at(0.0, 90.0)),
+            ],
+            ..Scene::default()
+        };
+        let drawing = Drawing::of(&scene);
+        let [there, back] = &drawing.edges[..] else {
+            panic!("{drawing:?}");
+        };
+        // The line ends at the outline of each pin.
+        assert_eq!(there.path, "M 3.5,50 L 126.5,50");
+        assert_eq!(there.heads, ["126.5,50 118.5,53 118.5,47"]);
+        assert_eq!(back.path, "M 126.5,90 L 3.5,90");
+        // The name is halfway, whatever the arrowhead takes up.
+        assert_eq!([there.name, back.name], [at(65.0, 50.0), at(65.0, 90.0)]);
+        let area = drawing.bounds.unwrap();
+        assert!((area.x + 3.5).abs() < 1e-9 && (area.right() - 133.5).abs() < 1e-9);
+        // The caption is the lowest part.
+        assert!((area.bottom() - 108.5).abs() < 1e-9, "{area:?}");
+    }
+
+    #[test]
+    fn a_line_has_round_corners_and_can_have_a_tip() {
+        let line = |kind| Line {
+            id: String::new(),
+            kind,
+            points: [(50.0, 0.0), (50.0, 30.0), (150.0, 30.0), (150.0, 60.0)]
+                .map(|(x, y)| Point { x, y })
+                .to_vec(),
+            tone: None,
+        };
+        let scene = Scene {
+            lines: vec![line(LineKind::Realization), line(LineKind::Guide)],
+            ..Scene::default()
+        };
+        let drawing = Drawing::of(&scene);
+        let path = "M 50,0 L 50,20 A 10,10 0 0,0 60,30 L 140,30 A 10,10 0 0,1 150,40 L 150,60";
+        let paths = drawing.lines.iter().map(|line| line.path.as_str());
+        assert_eq!(paths.collect::<Vec<_>>(), [path, path]);
+        let tips = drawing.lines.iter().map(|line| line.tip.as_deref());
+        let tip = "M 146,55 L 150,60 L 154,55";
+        assert_eq!(tips.collect::<Vec<_>>(), [Some(tip), None]);
+        let area = drawing.bounds.unwrap();
+        assert!((area.x - 50.0).abs() < 1e-9 && (area.right() - 150.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn arrowheads_are_where_the_arrow_says() {
         let heads = |arrow| {
             let scene = Scene {
                 nodes: vec![node(1, 0.0, &[]), node(2, 300.0, &[])],
                 edges: vec![edge((1, "a"), (2, "b"), arrow)],
-                notes: vec![],
+                ..Scene::default()
             };
             Drawing::of(&scene).edges[0].heads.clone()
         };
@@ -381,7 +496,7 @@ mod tests {
                 edge((1, "c"), (2, "x"), Arrow::Forward),
                 edge((1, "a"), (3, "x"), Arrow::Forward),
             ],
-            notes: vec![],
+            ..Scene::default()
         };
         let drawing = Drawing::of(&scene);
         assert_eq!(drawing.edges.len(), 1);

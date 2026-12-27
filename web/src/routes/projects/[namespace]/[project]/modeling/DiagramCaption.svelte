@@ -6,28 +6,25 @@
   import Icon from "../../../../../components/Icon.svelte";
   import { builtin } from "../../../../../iconHelper";
   import Outline from "./primitives/Outline.svelte";
-  import { CAPTION, captionWidth, TAG, type CaptionPart } from "./tag";
+  import type { EdgeCaption } from "./scene";
+  import { CAPTION, captionWidth, TAG } from "./tag";
+  import { TONE_COLORS } from "./visuals";
 
   let {
     parts,
     x,
     y,
-    beside = false,
+    beside,
     opacity,
-  }: {
-    parts: readonly CaptionPart[];
+  }: EdgeCaption & {
     /** Middle of the name. */
     x: number;
     y: number;
-    /** Stand to the right of the middle, where a line leaves the name. */
-    beside?: boolean;
-    opacity?: number | undefined;
   } = $props();
 
   const PAD = 2;
   // 9px glyphs look centred in the strip with their baseline 8 below its top.
   const BASELINE = 8;
-  const COLORS = { success: "var(--success)", warning: "var(--warning)" };
 
   let width = $derived(captionWidth(parts));
   let left = $derived(beside ? x + CAPTION.aside : x - width / 2);
@@ -40,7 +37,7 @@
         ...part,
         from,
         words: from + words,
-        color: part.tone ? COLORS[part.tone] : "var(--muted)",
+        color: part.tone ? TONE_COLORS[part.tone] : "var(--muted)",
       };
     }),
   );

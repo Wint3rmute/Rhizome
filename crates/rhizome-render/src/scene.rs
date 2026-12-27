@@ -1,11 +1,11 @@
-//! What a view shows: its boxes with their ports, the connections between them
+//! What a diagram shows: boxes with their ports, the connections between them
 //! and the notes.
 
-use crate::geometry::{Rect, TextAlign};
+use crate::geometry::{Point, Rect, TextAlign};
 use rhizome_core::model::BorderStyle;
 use rhizome_core::{
-    ComponentId, ConnectionSide, FontSize, Model, NodeLayout, Port as ModelPort, ViewDefinition,
-    ViewEnd, ViewScope,
+    Component, ComponentId, ConnectionSide, FontSize, Model, NodeLayout, Port as ModelPort,
+    ViewDefinition, ViewEnd, ViewScope,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 /// Width and height of a box that the view gives no size.
 const DEFAULT_SIZE: f64 = 100.0;
 
-/// Everything there is to draw for a view.
+/// Everything there is to draw for a view, or for the breakdown of a
+/// connection.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Scene {
@@ -21,7 +22,12 @@ pub struct Scene {
     /// the view. The last one is on top.
     #[cfg_attr(feature = "typescript", tsify(type = "SceneNode[]"))]
     pub nodes: Vec<Node>,
-    /// The connections between them.
+    /// The lines that are no connections, over the boxes and under the
+    /// connections. The last one is on top.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "SceneLine[]"))]
+    pub lines: Vec<Line>,
+    /// The connections between the boxes.
     #[cfg_attr(feature = "typescript", tsify(type = "SceneEdge[]"))]
     pub edges: Vec<Edge>,
     /// The texts on the canvas.
@@ -30,20 +36,26 @@ pub struct Scene {
 }
 
 /// A component's box.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
-    /// The component's key, such as `quadcopter/flight-controller/imu`.
+    /// Unique in the scene: the component's key, such as
+    /// `quadcopter/flight-controller/imu`.
     pub id: String,
-    /// The component's index in the model.
+    /// What connections call it: the component's index in the model. In a
+    /// breakdown, which can have several boxes for a component, the number of
+    /// the column.
     pub index: usize,
     /// The index of the component around it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_index: Option<usize>,
     /// The component's name.
     pub label: String,
+    /// The full name, where `label` can be a shortened one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// Position and size, and how the label is placed inside.
     #[serde(rename = "box")]
     pub frame: Frame,
@@ -66,7 +78,7 @@ pub struct Node {
 }
 
 /// Position and size of a box, and how the label is placed inside.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
@@ -135,7 +147,7 @@ pub struct Spot {
 }
 
 /// A connection between two boxes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
@@ -158,15 +170,131 @@ pub struct Edge {
     pub to_port: Option<String>,
     /// Where the arrowheads are.
     pub arrow: Arrow,
+    /// It runs between two points below its boxes, and not from outline to
+    /// outline. This and what follows is for the breakdown of a connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pins: Option<Pins>,
+    /// The one that the reader has picked, which is drawn heavier.
+    pub selected: bool,
+    /// Its colour, unless it is that of every other line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
+    /// What it lacks. Marked in front of the name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Status>,
+    /// Icons and words under the name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<Caption>,
+    /// The full name and more about it, for a tooltip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// Where a connection starts and ends that has pins.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+pub struct Pins {
+    /// The start.
+    pub a: Point,
+    /// The end.
+    pub b: Point,
+}
+
+/// A colour with a meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    /// What the reader has picked.
+    Accent,
+    /// Something is not as it should be.
+    Warning,
+    /// Nothing is missing.
+    Success,
+}
+
+/// Why a connection is not complete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// Something below it is not.
+    Incomplete,
+    /// It lacks something itself, which others can be waiting for.
+    Blocker,
+}
+
+/// Icons and words under the name of a connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+pub struct Caption {
+    /// From left to right.
+    pub parts: Vec<CaptionPart>,
+    /// To the right of the middle, where a line leaves the name.
+    pub beside: bool,
+}
+
+/// An icon, words, or an icon with words.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+pub struct CaptionPart {
+    /// Name of a Lucide icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<&'static str>,
+    /// What an icon without words says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spoken: Option<&'static str>,
+    /// The words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The words are a name from the model, and set like one.
+    pub mono: bool,
+    /// Their colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
+}
+
+/// A line that is no connection.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+pub struct Line {
+    /// Unique in the scene.
+    pub id: String,
+    /// What it stands for.
+    pub kind: LineKind,
+    /// Where it goes. It turns at right angles only.
+    pub points: Vec<Point>,
+    /// Its colour, unless it is that of every other line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
+}
+
+/// What a [`Line`] stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+#[serde(rename_all = "lowercase")]
+pub enum LineKind {
+    /// Leads from a component down to the connections that end there.
+    Guide,
+    /// Leads from a connection down to one that realizes it.
+    Realization,
 }
 
 /// Which ends of a connection have an arrowhead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
 pub enum Arrow {
     /// The end it runs to.
+    #[default]
     Forward,
     /// The end it starts from.
     Backward,
@@ -220,6 +348,20 @@ impl Frame {
     }
 }
 
+impl Node {
+    /// A box that only has the look that the model gives `component`.
+    pub(crate) fn look_of(component: &Component) -> Self {
+        let given = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
+        Self {
+            icon: given(&component.icon),
+            color: given(&component.color),
+            border: component.border,
+            font: given(&component.font),
+            ..Self::default()
+        }
+    }
+}
+
 impl Role {
     fn of(port: &ModelPort) -> Self {
         match raw_role(port).as_deref() {
@@ -232,11 +374,6 @@ impl Role {
 
 fn raw_role(port: &ModelPort) -> Option<String> {
     port.role.as_deref().map(str::to_lowercase)
-}
-
-/// A text that says something.
-fn given(text: Option<&String>) -> Option<String> {
-    text.filter(|text| !text.is_empty()).cloned()
 }
 
 impl Scene {
@@ -280,6 +417,7 @@ impl Scene {
                 to: to.component.0,
                 from_port: from.port_label(),
                 to_port: to.port_label(),
+                ..Edge::default()
             });
         }
 
@@ -299,6 +437,7 @@ impl Scene {
 
         Self {
             nodes: nodes.into_iter().map(|(_, node)| node).collect(),
+            lines: Vec::new(),
             edges,
             notes: view
                 .annotations
@@ -339,6 +478,7 @@ fn node<'a>(
         index: id.0,
         parent_index: scope.ancestors(id).next().map(|parent| parent.0),
         label: component.label.clone(),
+        title: None,
         frame: Frame {
             x: layout.x,
             y: layout.y,
@@ -351,11 +491,8 @@ fn node<'a>(
             },
             font_size: layout.font_size,
         },
-        icon: given(component.icon.as_ref()),
-        color: given(component.color.as_ref()),
-        border: component.border,
-        font: given(component.font.as_ref()),
         ports: own.chain(borrowed).collect(),
+        ..Node::look_of(component)
     })
 }
 
@@ -377,7 +514,7 @@ fn placed_port(layout: &NodeLayout, label: &str, port: &ModelPort) -> Port {
     Port {
         label: label.to_owned(),
         role: Role::of(port),
-        protocol: given(Some(&port.protocol)),
+        protocol: Some(port.protocol.clone()).filter(|protocol| !protocol.is_empty()),
         spot: entries().rev().find_map(|entry| {
             Some(Spot {
                 side: entry.side?,

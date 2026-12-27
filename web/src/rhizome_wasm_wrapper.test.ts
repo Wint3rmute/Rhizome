@@ -1,6 +1,7 @@
 import init from "rhizome";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   apply_model_op,
@@ -16,16 +17,49 @@ import {
   type WarningLevel,
 } from "./rhizome_wasm_wrapper";
 
+const pkg = path.resolve(__dirname, "../../crates/rhizome-wasm/pkg");
+
 beforeAll(async () => {
-  const wasmPath = path.resolve(
-    __dirname,
-    "../../crates/rhizome-wasm/pkg/rhizome_wasm_bg.wasm",
-  );
-  const buffer = await fs.readFile(wasmPath);
+  const buffer = await fs.readFile(path.join(pkg, "rhizome_wasm_bg.wasm"));
   await init({ module_or_path: buffer });
 });
 
 describe("rhizome_wasm_wrapper", () => {
+  // The app is checked with `skipLibCheck`, which takes any other for `any`.
+  it("has only types that exist", async () => {
+    const known = new Set([
+      "BufferSource",
+      "Promise",
+      "RequestInfo",
+      "Response",
+      "URL",
+      "WebAssembly.Memory",
+      "WebAssembly.Module",
+      "WebAssembly.Table",
+    ]);
+    const types = path.join(pkg, "rhizome_wasm.d.ts");
+    const text = await fs.readFile(types, "utf8");
+    // Only parsed: a check needs the whole standard library too, which takes
+    // seconds in CI.
+    const file = ts.createSourceFile(types, text, ts.ScriptTarget.ESNext);
+    const used = new Set<string>();
+    const read = (node: ts.Node): void => {
+      if (
+        ts.isInterfaceDeclaration(node) ||
+        ts.isTypeAliasDeclaration(node) ||
+        ts.isClassDeclaration(node)
+      ) {
+        if (node.name) known.add(node.name.text);
+      } else if (ts.isTypeReferenceNode(node)) {
+        used.add(node.typeName.getText(file));
+      }
+      ts.forEachChild(node, read);
+    };
+    read(file);
+    expect(used).toContain("Scene");
+    expect([...used].filter((name) => !known.has(name))).toEqual([]);
+  });
+
   it("compiles and serializes model via WASM", () => {
     const sources = [
       {

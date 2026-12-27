@@ -1,13 +1,7 @@
 <script lang="ts">
   import { renderMessage } from "../../../../../components/markdownRenderer";
   import { keyWithinRoot } from "../../../../../modelKeys";
-  import {
-    blocker,
-    pathOf,
-    reason,
-    type Breakdown,
-    type Occurrence,
-  } from "./breakdown";
+  import { pathOf, reason, type Breakdown, type Occurrence } from "./breakdown";
   import { codeHref, connectionHref } from "./connectionLink";
   let {
     graph,
@@ -24,8 +18,11 @@
   const entry = $derived(selected.entry);
   const payload = $derived(selected.parent?.entry.protocol);
   const protocol = $derived(graph.protocols.get(entry.protocol ?? ""));
-  const offRoute = $derived(selected.route.hops.filter((h) => !h.on_route));
+  const blocks = $derived(selected.status === "blocker");
+  // Only one use of a shared connection has the hops that realize it.
   const expanded = $derived(selected.copies[0]);
+  const hops = $derived(expanded?.children ?? []);
+  const offRoute = $derived(hops.filter((hop) => !hop.onRoute));
 </script>
 
 <!-- What is missing and where to fix it comes first: on a narrow screen the
@@ -33,13 +30,13 @@
 <div class="grid gap-5 @min-[600px]:grid-cols-3 text-sm wrap-anywhere">
   <section class="space-y-1">
     <h2 class="panel-section-title mb-2">
-      {blocker(entry)
+      {blocks
         ? "Why incomplete"
         : entry.realized_by.length
           ? "Realized by"
           : "Realization"}
     </h2>
-    {#if blocker(entry)}
+    {#if blocks}
       <p class="text-warning-ink">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
         {@html renderMessage(reason(graph, entry))}
@@ -59,7 +56,7 @@
         First blocked by <code class="inline-code">{entry.blocking.label}</code>
       </p>
     {/if}
-    {#if expanded && expanded !== selected && expanded.children.length}
+    {#if expanded && expanded !== selected && hops.length}
       <button class="link" type="button" onclick={() => select(expanded)}>
         Show shared realization
       </button>
@@ -74,10 +71,10 @@
           >
             · {child.entry.complete ? "Complete" : "Incomplete"}
           </span>
-          {#if !child.hop?.on_route}<span class="text-warning-ink">
+          {#if !child.onRoute}<span class="text-warning-ink">
               · Off route
             </span>{/if}
-          {#if child.hop?.compatible === false}<span class="text-warning-ink">
+          {#if child.compatible === false}<span class="text-warning-ink">
               · Incompatible
             </span>{/if}
         </p>
@@ -126,10 +123,10 @@
               </code>
             </p>
           {/if}
-          {#if selected.hop && graph.keys[selected.hop[side]] !== entry[side]}
+          {#if selected.parent && graph.keys[selected[side]] !== entry[side]}
             <p class="text-muted">
               Meets at <code class="inline-code">
-                {keyWithinRoot(graph.keys[selected.hop[side]] ?? "")}
+                {keyWithinRoot(graph.keys[selected[side]] ?? "")}
               </code> in this route
             </p>
           {/if}
@@ -161,10 +158,10 @@
     {:else}
       <p>No resolved protocol</p>
     {/if}
-    {#if selected.hop}
-      {#if selected.hop.compatible === undefined}
+    {#if selected.parent}
+      {#if selected.compatible === undefined}
         <p>Carrier check skipped because a protocol is unresolved.</p>
-      {:else if !selected.hop.compatible}
+      {:else if !selected.compatible}
         <p class="text-warning-ink">
           <code class="inline-code">{entry.protocol}</code> cannot carry
           <code class="inline-code">{payload}</code>. Check the carrier’s
@@ -178,15 +175,15 @@
           <code class="inline-code">{payload}</code>.
         </p>
       {/if}
-      {#if !selected.hop.on_route}
+      {#if !selected.onRoute}
         <p class="text-warning-ink">
           No route between the ends of <code class="inline-code">
-            {selected.parent?.entry.ref.label}
+            {selected.parent.entry.ref.label}
           </code> uses this hop.
         </p>
       {/if}
     {/if}
-    {#if offRoute.length === selected.route.hops.length && offRoute.length}
+    {#if offRoute.length && offRoute.length === hops.length}
       <p class="text-warning-ink">
         The listed hops leave a gap between <code class="inline-code">
           {keyWithinRoot(entry.from)}
@@ -195,11 +192,11 @@
       </p>
     {:else if offRoute.length}
       <p class="text-warning-ink">
-        {offRoute.length} of {selected.route.hops.length} hops are off route.
+        {offRoute.length} of {hops.length} hops are off route.
       </p>
-    {:else if selected.route.hops.length}
+    {:else if hops.length}
       <p>
-        {selected.route.hops.length === 1
+        {hops.length === 1
           ? "One hop links the endpoints."
           : "All hops lie on routes between the endpoints."}
       </p>

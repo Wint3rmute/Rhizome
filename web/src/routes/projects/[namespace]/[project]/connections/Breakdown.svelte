@@ -14,7 +14,6 @@
   import {
     ancestry,
     pathOf,
-    warning,
     type Breakdown,
     type Entry,
     type Occurrence,
@@ -216,12 +215,12 @@
         {/each}
       </nav>
       {@render status(selected.entry)}
-      {#if warning(selected)}
+      {#if selected.warning}
         <span
           class="flex shrink-0 items-center gap-1 font-medium text-warning-ink"
         >
           <Icon icon={builtin("triangle-exclamation-point")} class="size-3.5" />
-          {warning(selected)}
+          {selected.warning}
         </span>
       {/if}
     </div>

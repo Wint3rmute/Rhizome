@@ -149,17 +149,18 @@ excercise the new/changed functionality.
 There is one drawing engine for everything that looks like a Rhizome diagram: a
 `DiagramScene` (`modeling/scene.ts`) says what is on the canvas,
 `DiagramCanvas.svelte` draws it, and `blend.ts` animates the way from one scene
-to the next. A new kind of diagram is a function that builds a scene, like
-`connections/breakdownScene.ts`. If the scene cannot say something yet, extend
+to the next. A new kind of diagram is a function in `rhizome-render` that builds
+a scene, like `Breakdown::sheet`. If the scene cannot say something yet, extend
 the scene and the canvas. Never draw component boxes, ports, connections or
 their names anywhere else, so that they look and move the same in the whole app.
 
-What a view shows is decided in Rust only (`ViewScope` in `rhizome-core`,
-`Scene::of_view` in `rhizome-render`), and the web app asks for it with
-`view_scene`. Where lines and names go is still worked out twice, because
-`rhizome-render` draws for `rhizome render` and is to take over from the
-TypeScript step by step (see `SPEC/architecture.md`). Until then, make such a
-change in both. `modeling/rustDrawing.test.ts` fails when they differ.
+What a diagram shows is decided in Rust only (`ViewScope` in `rhizome-core`,
+`Scene::of_view` and `Breakdown` in `rhizome-render`), and the web app asks for
+it with `view_scene` and `breakdown_sheet`. Where lines and names go is still
+worked out twice, because `rhizome-render` draws for `rhizome render` and is to
+take over from the TypeScript step by step (see `SPEC/architecture.md`). Until
+then, make such a change in both. `modeling/rustDrawing.test.ts` fails when they
+differ.
 
 Draw strokes with the primitives in
 `web/src/routes/projects/[namespace]/[project]/modeling/primitives/`

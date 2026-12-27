@@ -17,7 +17,12 @@ const TOKENS = [
   "line-strong",
   "grid-line",
   "ink",
+  "muted",
+  "accent",
   "accent-fill",
+  "warning",
+  "warning-tint",
+  "success",
   ...COLOR_OPTIONS,
 ];
 

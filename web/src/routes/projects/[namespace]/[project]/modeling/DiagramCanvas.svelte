@@ -7,6 +7,7 @@
   // notes, and overlays, and reports which thing was hit. Paths are recomputed
   // from boxes on every render so a later tween can move boxes without morphing
   // path strings.
+  import type { SceneTone } from "rhizome";
   import AnnotationText from "./AnnotationText.svelte";
   import DiagramConnectionBody from "./DiagramConnectionBody.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
@@ -34,7 +35,6 @@
     DiagramEdge,
     DiagramNode,
     DiagramScene,
-    DiagramTone,
     DrawnEdge,
   } from "./scene";
   import {
@@ -43,7 +43,7 @@
     layoutScenePorts,
     portEdgeSummary,
   } from "./scene";
-  import { colorToSvgStroke } from "./visuals";
+  import { colorToSvgStroke, TONE_COLORS } from "./visuals";
 
   // Same hit-area sizes the modeling page used before this canvas existed.
   const CORNER_HANDLE_SIZE = 10;
@@ -218,12 +218,8 @@
     selected: new Set<string>(),
   };
 
-  const TONES: Record<DiagramTone, string> = {
-    accent: "var(--accent)",
-    warning: "var(--warning)",
-  };
-  function toneColor(tone: DiagramTone | undefined): string {
-    return tone ? TONES[tone] : "var(--line-strong)";
+  function toneColor(tone: SceneTone | undefined): string {
+    return tone ? TONE_COLORS[tone] : "var(--line-strong)";
   }
   function edgeColor(edge: DiagramEdge): string {
     return edge.selected
