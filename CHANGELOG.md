@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **server**: count API requests per user and for unauthenticated callers in the Prometheus metrics
 - **web**: show names and warnings in a connection breakdown as in the rest of the app
 - **web**: rename inventory description tab to docs
 - **web**: open the first Flow or connection when you enter Flows or Connections
