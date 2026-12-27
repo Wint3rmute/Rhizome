@@ -138,6 +138,16 @@ describe("Flow playback", () => {
     }
   });
 
+  it("gives a projected port the role of the port it stands for", () => {
+    const { scene } = play({ label: "x", view: "mission-projected" });
+    const ports = scene.nodes.flatMap((node) => node.ports);
+    const projected = ports.filter((port) => port.label.includes("/"));
+    expect(projected.map(({ label, role }) => [label, role])).toEqual([
+      ["radio-rx/crsf", "provider"],
+      ["transmitter/control-out", "provider"],
+    ]);
+  });
+
   it("spotlights highlighted instances instead of selecting them", () => {
     const { scene } = play({
       label: "sensor-input",

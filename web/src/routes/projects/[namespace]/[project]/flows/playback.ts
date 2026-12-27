@@ -335,7 +335,7 @@ export function buildFlowScene(
   };
   const portsOf = (key: string) => {
     const index = model.indexByKey.get(key);
-    return index === undefined ? undefined : model.components[index]?.ports;
+    return index === undefined ? undefined : view.portsByIndex[index];
   };
   for (const dot of projectedPortDots(
     refs.map(normalizeEndpointRef),
