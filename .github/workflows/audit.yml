@@ -1,6 +1,7 @@
 name: audit
 
 # Stage 1 of ci.yml: known vulnerabilities in the Rust and npm dependencies.
+# The app build, and so every deploy, waits for these jobs.
 
 on:
   workflow_call:
@@ -30,8 +31,8 @@ jobs:
   # Scans web/ and media/ package-lock.json against the npm advisory database:
   # the frontend counterpart of the job above. Reads the
   # lockfiles only, so it waits for no other job. Fails on high and critical
-  # advisories. Like the Rust one it has no schedule and does not hold back the
-  # image: Dependabot alerts cover advisories published between pushes.
+  # advisories. Like the Rust one it has no schedule: Dependabot alerts cover
+  # advisories published between pushes.
   npm:
     name: npm
     runs-on: ubuntu-latest

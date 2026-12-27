@@ -10,8 +10,7 @@ name: ci
 #   3. the `rhizome` binary with the frontend embedded, visual regressions
 #   4. end-to-end tests on that binary, then (main and tags) image and deploy
 #
-# Exceptions: the backend checks need nothing from stage 1, so they start at once,
-# and nothing waits for the audits.
+# Exception: the backend checks need nothing from stage 1, so they start at once.
 #
 # Toolchains come from flake.nix (pinned via flake.lock): jobs install Nix,
 # then run a Nix derivation or a task script (`nix run .#<task>`, see
@@ -46,8 +45,8 @@ jobs:
   wasm:
     uses: ./.github/workflows/wasm.yml
 
-  # Nothing waits for the audits: a newly published advisory turns the run red,
-  # but does not hide the test results or hold back a deploy.
+  # Stage 3 waits for the audits, so a known vulnerability also holds back the
+  # app build, the browser tests and any deploy.
   audit:
     uses: ./.github/workflows/audit.yml
 
@@ -62,11 +61,10 @@ jobs:
 
   # Stages 3 and 4
   app:
-    needs: [frontend, backend]
+    needs: [audit, frontend, backend]
     uses: ./.github/workflows/app.yml
 
-  # Only main and version tags ship, and only once everything above but the
-  # audits is green.
+  # Only main and version tags ship, and only once everything above is green.
   ship:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     needs: app
