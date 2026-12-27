@@ -100,7 +100,12 @@
       {diagnostic.message}
     </span>
   {:else}
-    <span class="truncate min-w-0 flex-1" title={diagnostic.message}>
+    <!-- A code span is taller than the line. The padding keeps its frame from
+         being cut off without making the row taller. -->
+    <span
+      class="truncate min-w-0 flex-1 -my-0.5 py-0.5"
+      title={diagnostic.message}
+    >
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
       {@html renderMessage(diagnostic.message)}
     </span>
