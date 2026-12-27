@@ -89,6 +89,7 @@ rhizome score [path]   # print completion report
 rhizome build [path]   # check + score (default)
 rhizome fmt [path]     # format .hcl files in place
 rhizome watch [path]   # rebuild on file changes
+rhizome render [path]  # draw the views as SVG or PNG files
 rhizome web            # serve the web editor over HTTP
 rhizome users          # manage the web server's accounts
 ```

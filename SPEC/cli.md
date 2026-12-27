@@ -26,6 +26,7 @@ rhizome <command> [options] [path]
 | `fmt`   | Canonically format the model `.hcl` files in place (or verify with `--check`). | `0` on success, `1` if files need formatting (with `--check`) or on error |
 | `watch` | Run `build`, then re-run on changes to `.hcl` files and scripts.            | `0` on clean exit (Ctrl-C)      |
 | `diff`  | Compare the models of two project directories (see [`diff`](#diff--model-changes)). | `0` on success (also when they differ), `1` if either cannot be compared |
+| `render` | Run `check`, then draw the views as SVG or PNG files (see [`render`](#render--views-as-pictures)). | `0` on success, `1` on error |
 | `web`   | Serve the web editor over HTTP (frontend + VFS persistence API).            | `0` on clean shutdown, `1` on error |
 | `users` | Manage the accounts of a database-mode instance (see [`users`](#users--accounts)). | `0` on success, `1` on error |
 
@@ -548,6 +549,40 @@ no `main.hcl` or its model does not resolve.
 
 ---
 
+## `render` — Views as pictures
+
+```
+rhizome render [--view LABEL]... [--out DIR] [--format svg|png]
+               [--theme light|dark|netrunner] [--scale N] [--no-grid] [path]
+```
+
+Draws views as the web app shows them, without a browser. Each view becomes a
+file named after its label, such as `overview.svg`, and the command prints the
+path of every file it writes. In CI, this keeps the pictures in a project's
+documentation up to date.
+
+| Flag        | Default | Description                                                             |
+| ----------- | ------- | ----------------------------------------------------------------------- |
+| `--view`    |         | Draw only the view with this label. Can be given several times. Unset: draw every view |
+| `--out`     | `.`     | Directory for the files, created when it does not exist yet. Older files of the same name are replaced |
+| `--format`  | `svg`   | `svg` or `png`                                                          |
+| `--theme`   | `light` | The colours: `light`, `dark` or `netrunner`, as in the web app          |
+| `--scale`   | `2`     | Pixels of a PNG for each unit of the canvas, from 1 to 255              |
+| `--no-grid` |         | Leave out the grid behind the diagram                                   |
+
+Text is drawn as shapes in the fonts of the web app, Inter and JetBrains Mono,
+so a picture looks the same everywhere. A character that neither font has,
+such as an emoji, is drawn as an empty box. The picture ends 40 units or more
+from the diagram, and a PNG has at most 100 million pixels.
+
+The project is checked first, and what is wrong with it is printed as `check`
+prints it. The exit code is `1` when it has errors, and then nothing is drawn. It
+is also `1` when the project has no views or no view with a given label. With
+`--strict`, warnings make it `1` too, but the pictures are still written, just as
+`score` still prints its report. With `--json`, the paths of the files are in the
+[JSON object](#--json-output-shape) as `files`.
+
+---
 ## `users` — Accounts
 
 ```
@@ -603,7 +638,9 @@ remains human-readable for fatal parse errors.
     "connections": { "complete": 3, "total": 7 },
     "messages": { "complete": 5, "total": 10 },
     "overall": { "complete": 20, "total": 37, "percent": 54.1 }
-  }
+  },
+  // present only for `render`, whose output has no score:
+  "files": ["pictures/overview.svg"]
 }
 ```
 
@@ -664,6 +701,7 @@ Each command maps to a sequence of pipeline stages:
 check → parse_all → merge → resolve (with validation) → run validators → filter by warning level
 score → check + compute_scores + print_report
 build → check + score
+render → check + draw_views
 ```
 
 Warnings below the selected `--warning-level` are dropped as soon as the

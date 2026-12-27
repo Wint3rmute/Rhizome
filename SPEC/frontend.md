@@ -129,7 +129,8 @@ impl CompileResultJS {
 5. Pan/zoom via mouse drag and scroll wheel.
 6. Hover hit-testing shows component details (full_name, tags, ports) in an
    overlay panel.
-7. "Export SVG" serialises the current SVG DOM to a downloadable file.
+
+SVG and PNG files come from [`rhizome render`](cli.md#render--views-as-pictures).
 
 ## Touch input
 

@@ -538,7 +538,7 @@ let
         export LLVM_COV="${pkgs.llvmPackages_23.llvm}/bin/llvm-cov"
         export LLVM_PROFDATA="${pkgs.llvmPackages_23.llvm}/bin/llvm-profdata"
         ${pkgs.cargo}/bin/cargo llvm-cov --workspace --all-features --exclude rhizome-wasm --ignore-filename-regex "crates/.*/tests/" --doctests --fail-under-lines 80 --lcov --output-path target/coverage/lcov.info
-        exec ${pkgs.cargo}/bin/cargo llvm-cov report -p rhizome-core -p rhizome-cli -p rhizome-server -p rhizome-book --ignore-filename-regex "crates/.*/tests/" --cobertura --output-path target/coverage/cobertura.xml
+        exec ${pkgs.cargo}/bin/cargo llvm-cov report -p rhizome-core -p rhizome-render -p rhizome-cli -p rhizome-server -p rhizome-book --ignore-filename-regex "crates/.*/tests/" --cobertura --output-path target/coverage/cobertura.xml
       '';
     };
 

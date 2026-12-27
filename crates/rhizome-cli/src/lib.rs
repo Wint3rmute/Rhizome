@@ -10,3 +10,5 @@
 /// Command-line interface: argument parsing, pipeline orchestration, and output
 /// formatting.
 pub mod cli;
+/// The `rhizome render` command.
+pub mod render;

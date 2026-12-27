@@ -29,7 +29,7 @@ frontend=$!
 # Keep frontend edits and generated WASM out of the Rust rebuild loop.
 cargo watch -w Cargo.toml -w Cargo.lock \
     -w crates/rhizome-cli -w crates/rhizome-server \
-    -w crates/rhizome-core -w crates/rhizome-lsp \
+    -w crates/rhizome-core -w crates/rhizome-lsp -w crates/rhizome-render \
     -x 'run -p rhizome-cli -- web' </dev/null &
 backend=$!
 
