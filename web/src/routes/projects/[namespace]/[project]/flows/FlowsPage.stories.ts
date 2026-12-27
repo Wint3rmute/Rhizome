@@ -287,7 +287,7 @@ export const HighlightSearch: Story = {
     );
     const results = await canvas.findByTestId("flow-highlight-results");
     await expect(
-      within(results).getByLabelText("quadcopter/drone/flight-controller/imu"),
+      within(results).getByLabelText("mission/drone/flight-controller/imu"),
     ).toBeChecked();
   },
 };

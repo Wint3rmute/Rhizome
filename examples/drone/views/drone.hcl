@@ -1,8 +1,8 @@
 view "drone" {
   full_name = "Top-level drone architecture"
-  system      = "quadcopter"
+  system      = "mission"
 
-  node "quadcopter/drone" {
+  node "mission/drone" {
     x          = -70
     y          = 810
     width      = 770
@@ -10,7 +10,7 @@ view "drone" {
     text_align = "top-center"
   }
 
-  node "quadcopter/drone/battery" {
+  node "mission/drone/battery" {
     x          = 70
     y          = 1090
     width      = 100
@@ -23,7 +23,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/camera" {
+  node "mission/drone/camera" {
     x          = 550
     y          = 840
     width      = 100
@@ -36,7 +36,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/esc" {
+  node "mission/drone/esc" {
     x          = 270
     y          = 1050
     width      = 100
@@ -59,7 +59,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/flight-controller" {
+  node "mission/drone/flight-controller" {
     x          = 300
     y          = 900
     width      = 200
@@ -87,7 +87,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/gps-rcvr" {
+  node "mission/drone/gps-rcvr" {
     x          = -30
     y          = 840
     width      = 100
@@ -100,7 +100,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/radio-rx" {
+  node "mission/drone/radio-rx" {
     x          = -30
     y          = 970
     width      = 100
@@ -113,7 +113,7 @@ view "drone" {
     }
   }
 
-  node "quadcopter/drone/vtx" {
+  node "mission/drone/vtx" {
     x          = 550
     y          = 1090
     width      = 100

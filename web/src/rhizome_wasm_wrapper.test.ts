@@ -380,13 +380,13 @@ system "demo" {
       "The MCU reads the **IMU** over SPI.\nIt reads the **barometer** over I2C.\n",
     );
     expect(flow.steps[4]?.highlight?.instances).toEqual([
-      "quadcopter/drone/flight-controller/mcu",
-      "quadcopter/drone/flight-controller/imu",
-      "quadcopter/drone/flight-controller/barometer",
+      "mission/drone/flight-controller/mcu",
+      "mission/drone/flight-controller/imu",
+      "mission/drone/flight-controller/barometer",
     ]);
     expect(flow.steps[4]?.highlight?.connections).toEqual([
-      "quadcopter/drone/flight-controller/spi-imu",
-      "quadcopter/drone/flight-controller/i2c-baro",
+      "mission/drone/flight-controller/spi-imu",
+      "mission/drone/flight-controller/i2c-baro",
     ]);
 
     const serialized = format_flow(flow);

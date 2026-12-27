@@ -14,6 +14,10 @@ flow {
     description = "The transmitter sends the command to the drone's radio receiver."
 
     highlight {
+      instances   = [
+        "mission/drone/radio-rx",
+        "mission/ground-station/transmitter",
+      ]
       connections = ["mission/drone-control"]
     }
   }
@@ -24,7 +28,8 @@ flow {
     description = "The radio receiver passes the pilot's commands to the flight controller."
 
     highlight {
-      connections = ["quadcopter/drone/rc-link"]
+      instances   = ["mission/drone/radio-rx"]
+      connections = ["mission/drone/rc-link"]
     }
   }
 
@@ -34,7 +39,8 @@ flow {
     description = "The flight controller sends DShot motor commands to the ESC."
 
     highlight {
-      connections = ["quadcopter/drone/motor-control"]
+      instances   = ["mission/drone/esc"]
+      connections = ["mission/drone/motor-control"]
     }
   }
 
@@ -48,13 +54,13 @@ flow {
 
     highlight {
       instances   = [
-        "quadcopter/drone/flight-controller/mcu",
-        "quadcopter/drone/flight-controller/imu",
-        "quadcopter/drone/flight-controller/barometer",
+        "mission/drone/flight-controller/mcu",
+        "mission/drone/flight-controller/imu",
+        "mission/drone/flight-controller/barometer",
       ]
       connections = [
-        "quadcopter/drone/flight-controller/spi-imu",
-        "quadcopter/drone/flight-controller/i2c-baro",
+        "mission/drone/flight-controller/spi-imu",
+        "mission/drone/flight-controller/i2c-baro",
       ]
     }
   }

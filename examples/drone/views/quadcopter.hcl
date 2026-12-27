@@ -1,7 +1,7 @@
 view "quadcopter" {
-  system      = "quadcopter"
+  system      = "mission"
 
-  node "quadcopter/drone/battery" {
+  node "mission/drone/battery" {
     x          = 90
     y          = 1200
     width      = 100
@@ -14,7 +14,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/camera" {
+  node "mission/drone/camera" {
     x          = 650
     y          = 850
     width      = 100
@@ -27,7 +27,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/esc" {
+  node "mission/drone/esc" {
     x          = 300
     y          = 1200
     width      = 100
@@ -50,7 +50,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/flight-controller" {
+  node "mission/drone/flight-controller" {
     x          = 100
     y          = 800
     width      = 500
@@ -78,7 +78,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/flight-controller/barometer" {
+  node "mission/drone/flight-controller/barometer" {
     x          = 380
     y          = 850
     width      = 130
@@ -86,7 +86,7 @@ view "quadcopter" {
     text_align = "center"
   }
 
-  node "quadcopter/drone/flight-controller/imu" {
+  node "mission/drone/flight-controller/imu" {
     x          = 380
     y          = 1010
     width      = 130
@@ -94,7 +94,7 @@ view "quadcopter" {
     text_align = "center"
   }
 
-  node "quadcopter/drone/flight-controller/mcu" {
+  node "mission/drone/flight-controller/mcu" {
     x          = 160
     y          = 930
     width      = 130
@@ -102,7 +102,7 @@ view "quadcopter" {
     text_align = "center"
   }
 
-  node "quadcopter/drone/gps-rcvr" {
+  node "mission/drone/gps-rcvr" {
     x          = -100
     y          = 800
     width      = 100
@@ -115,7 +115,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/radio-rx" {
+  node "mission/drone/radio-rx" {
     x          = -100
     y          = 1000
     width      = 100
@@ -128,7 +128,7 @@ view "quadcopter" {
     }
   }
 
-  node "quadcopter/drone/vtx" {
+  node "mission/drone/vtx" {
     x          = 650
     y          = 1050
     width      = 100

@@ -134,7 +134,7 @@ component "battery" {
 component "camera" {
   full_name = "FPV camera (analog)"
   icon        = "video"
-  color       = "teal"
+  color       = "green"
   tags        = ["electronics", "video"]
   leaf        = true
 

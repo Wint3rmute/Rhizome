@@ -142,12 +142,12 @@ describe("Flow playback", () => {
     const { scene } = play({
       label: "sensor-input",
       view: "flight-controller",
-      highlight: { instances: ["quadcopter/drone/flight-controller/imu"] },
+      highlight: { instances: ["mission/drone/flight-controller/imu"] },
     });
     const keys = flowModelOf(model).keys;
     const lit = scene.nodes.filter((node) => node.spotlight === true);
     expect(lit.map((node) => keys[node.index])).toEqual([
-      "quadcopter/drone/flight-controller/imu",
+      "mission/drone/flight-controller/imu",
     ]);
     expect(scene.nodes.some((node) => node.selected)).toBe(false);
   });

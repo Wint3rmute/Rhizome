@@ -1,12 +1,12 @@
 view "power-paths" {
   full_name = "Power distribution only"
-  system      = "quadcopter"
+  system      = "mission"
 
   filter {
     include_tags  = ["power"]
   }
 
-  node "quadcopter/drone" {
+  node "mission/drone" {
     x          = 220
     y          = 850
     width      = 580
@@ -14,7 +14,7 @@ view "power-paths" {
     text_align = "top-center"
   }
 
-  node "quadcopter/drone/battery" {
+  node "mission/drone/battery" {
     x          = 230
     y          = 890
     width      = 100
@@ -27,7 +27,7 @@ view "power-paths" {
     }
   }
 
-  node "quadcopter/drone/esc" {
+  node "mission/drone/esc" {
     x          = 430
     y          = 890
     width      = 100
@@ -50,7 +50,7 @@ view "power-paths" {
     }
   }
 
-  node "quadcopter/drone/flight-controller" {
+  node "mission/drone/flight-controller" {
     x          = 630
     y          = 890
     width      = 160
