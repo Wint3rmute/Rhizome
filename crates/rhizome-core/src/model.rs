@@ -691,6 +691,7 @@ pub fn unknown_color_message(color: &str) -> String {
 
 /// Optional rendering attributes for a component/connection box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "lowercase")]
 pub enum BorderStyle {
     /// Solid border (default).
@@ -722,6 +723,7 @@ impl std::fmt::Display for BorderStyle {
 
 /// Size of a node's label in one view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "lowercase")]
 pub enum FontSize {
     /// Smaller than the default.
@@ -765,6 +767,7 @@ impl std::fmt::Display for FontSize {
 
 /// The boundary side of a component box where a connection attaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectionSide {
     /// Top border midpoint.

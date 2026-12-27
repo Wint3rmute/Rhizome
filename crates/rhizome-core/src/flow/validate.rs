@@ -14,20 +14,16 @@
 //! - **W026**: a step has no description.
 //! - **W027**: a highlight exists, but the saved view does not show it.
 //!
-//! Visibility is judged on the saved view alone (placed nodes, hidden
-//! connections), the same rules the player applies: a connection whose ends
-//! sit inside placed ancestors is drawn between them, and a route that would
-//! start and end on one node (or on a node and its descendant) is not drawn.
+//! Visibility is judged on the saved view alone, by the rules that views are
+//! drawn with ([`ViewScope`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::FlowParseErrorKind;
 use crate::diagnostics::{Diagnostic, DiagnosticCode};
-use crate::model::{
-    ComponentId, ComponentParent, ConnectionId, FlowDefinition, FlowStep, Model, SourceLine,
-    ViewDefinition,
-};
+use crate::model::{FlowDefinition, FlowStep, Model, SourceLine, ViewDefinition};
+use crate::view::ViewScope;
 
 /// Diagnoses the Flow file `filename` (`flows/<label>.hcl`) with `content`,
 /// against the compiled `model` and the project's saved `views` by label.
@@ -146,8 +142,9 @@ fn validate_step(
     };
     let scope = ViewScope::new(model, view);
     for key in &highlight.instances {
-        match scope.instance(key) {
-            Target::Missing => diagnostics.push(diagnostic(
+        let shown = scope.component(key).map(|id| scope.places(id));
+        match shown {
+            None => diagnostics.push(diagnostic(
                 DiagnosticCode::E026,
                 file,
                 highlight.line,
@@ -156,7 +153,7 @@ fn validate_step(
                     view.system, view.label
                 ),
             )),
-            Target::Hidden => diagnostics.push(diagnostic(
+            Some(false) => diagnostics.push(diagnostic(
                 DiagnosticCode::W027,
                 file,
                 highlight.line,
@@ -165,12 +162,20 @@ fn validate_step(
                     view.label
                 ),
             )),
-            Target::Shown => {}
+            Some(true) => {}
         }
     }
+    let addresses = model.connection_addresses();
     for path in &highlight.connections {
-        match scope.connection(path) {
-            Target::Missing => diagnostics.push(diagnostic(
+        let shown = addresses
+            .iter()
+            .zip(&model.connections)
+            .find(|(address, connection)| {
+                *address == path && scope.contains(connection.from.component)
+            })
+            .map(|(_, connection)| !scope.hides(connection) && scope.ends(connection).is_some());
+        match shown {
+            None => diagnostics.push(diagnostic(
                 DiagnosticCode::E026,
                 file,
                 highlight.line,
@@ -179,7 +184,7 @@ fn validate_step(
                     view.system, view.label
                 ),
             )),
-            Target::Hidden => diagnostics.push(diagnostic(
+            Some(false) => diagnostics.push(diagnostic(
                 DiagnosticCode::W027,
                 file,
                 highlight.line,
@@ -188,166 +193,8 @@ fn validate_step(
                     view.label
                 ),
             )),
-            Target::Shown => {}
+            Some(true) => {}
         }
-    }
-}
-
-/// What a view makes of a name a step holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Target {
-    /// Names nothing in the view's system.
-    Missing,
-    /// Exists, but the saved view does not show it.
-    Hidden,
-    /// Drawn in the view.
-    Shown,
-}
-
-/// A view over the model: which components it places and which connections
-/// it hides, resolved once for all of a step's highlights.
-struct ViewScope<'a> {
-    model: &'a Model,
-    prefix: String,
-    keys: Vec<String>,
-    addresses: Vec<String>,
-    placed: HashSet<usize>,
-    hidden: HashSet<&'a str>,
-}
-
-impl<'a> ViewScope<'a> {
-    fn new(model: &'a Model, view: &'a ViewDefinition) -> Self {
-        let keys = model.component_keys();
-        let placed = view
-            .nodes
-            .iter()
-            .filter_map(|node| {
-                let key = node.component.trim_start_matches('/');
-                keys.iter().position(|candidate| candidate == key)
-            })
-            .collect();
-        Self {
-            model,
-            prefix: format!("{}/", view.system),
-            keys,
-            addresses: model.connection_addresses(),
-            placed,
-            hidden: view
-                .connections
-                .iter()
-                .filter(|layout| layout.hidden)
-                .map(|layout| layout.connection.as_str())
-                .collect(),
-        }
-    }
-
-    fn in_system(&self, index: usize) -> bool {
-        self.keys
-            .get(index)
-            .is_some_and(|key| key.starts_with(&self.prefix))
-    }
-
-    fn instance(&self, key: &str) -> Target {
-        let Some(index) = self.keys.iter().position(|candidate| candidate == key) else {
-            return Target::Missing;
-        };
-        if !self.in_system(index) {
-            return Target::Missing;
-        }
-        if self.placed.contains(&index) {
-            Target::Shown
-        } else {
-            Target::Hidden
-        }
-    }
-
-    fn connection(&self, path: &str) -> Target {
-        if !path.starts_with(&self.prefix) {
-            return Target::Missing;
-        }
-        let found = self
-            .addresses
-            .iter()
-            .position(|address| address == path)
-            .map(ConnectionId);
-        let Some(id) = found else {
-            return Target::Missing;
-        };
-        if self.is_drawn(id) {
-            Target::Shown
-        } else {
-            Target::Hidden
-        }
-    }
-
-    /// Walks from `owner` up to the first placed component of the system,
-    /// counting the steps taken (0 means the component itself is placed).
-    fn visible_ancestor(&self, owner: ComponentId) -> Option<(usize, usize)> {
-        let mut current = owner.0;
-        let mut depth = 0;
-        let mut visited = HashSet::new();
-        loop {
-            if !visited.insert(current) {
-                return None;
-            }
-            if self.placed.contains(&current) && self.in_system(current) {
-                return Some((current, depth));
-            }
-            match self.model.components.get(current)?.parent? {
-                ComponentParent::Component(parent) => current = parent.0,
-                ComponentParent::System(_) => return None,
-            }
-            depth = depth.saturating_add(1);
-        }
-    }
-
-    /// Whether `ancestor` lies strictly above `node`.
-    fn is_ancestor_of(&self, ancestor: usize, node: usize) -> bool {
-        let mut visited = HashSet::new();
-        let mut current = self
-            .model
-            .components
-            .get(node)
-            .and_then(|component| component.parent);
-        while let Some(ComponentParent::Component(parent)) = current {
-            if parent.0 == ancestor {
-                return true;
-            }
-            if !visited.insert(parent.0) {
-                return false;
-            }
-            current = self
-                .model
-                .components
-                .get(parent.0)
-                .and_then(|component| component.parent);
-        }
-        false
-    }
-
-    /// The projection rules of the Modeling canvas (`connectionProjection.ts`):
-    /// both ends need a placed ancestor; a delegation edge needs both ends
-    /// placed themselves; a projected route must join two unrelated nodes;
-    /// and the view may hide a (non-delegation) connection by name.
-    fn is_drawn(&self, id: ConnectionId) -> bool {
-        let Some(connection) = self.model.connection(id) else {
-            return false;
-        };
-        let from = self.visible_ancestor(connection.from.component);
-        let to = self.visible_ancestor(connection.to.component);
-        let (Some((from, from_depth)), Some((to, to_depth))) = (from, to) else {
-            return false;
-        };
-        if connection.is_delegation {
-            return from_depth == 0 && to_depth == 0;
-        }
-        if self.hidden.contains(connection.label.as_str()) {
-            return false;
-        }
-        if from_depth == 0 && to_depth == 0 {
-            return true;
-        }
-        from != to && !self.is_ancestor_of(from, to) && !self.is_ancestor_of(to, from)
     }
 }
 

@@ -497,6 +497,11 @@ component "box" {
   port "p" {}
 }
 
+# Its `a` has the same key as the one in the system.
+component "s" {
+  instance "a" { source = "box" }
+}
+
 system "s" {
   instance "a" { source = "box" }
   instance "b" { source = "box" }
