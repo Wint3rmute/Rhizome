@@ -156,6 +156,11 @@ excercise the new/changed functionality.
 - When UI (the looks) is added/changed - first check if it's not already covered
   via a story (VRT test). Only add a new story if it's not covered anywhere!
 
+### Writing Markdown
+
+There is one text box for Markdown: `web/src/components/editor/MarkdownEditor.svelte`.
+Use it wherever people write Markdown. If it cannot do something yet, extend it.
+
 ### Drawing on the diagram canvas
 
 There is one drawing engine for everything that looks like a Rhizome diagram: a

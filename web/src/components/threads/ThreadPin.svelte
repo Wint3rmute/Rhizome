@@ -506,11 +506,11 @@
               <p role="alert" class="px-3 py-1 text-xs text-error">{failure}</p>
             {/if}
             {#if canComment}
-              <!-- A long reply scrolls in its box: the popup only has the room
-                 beside the pin. -->
+              <!-- A long reply scrolls in its box, however far that is
+                 dragged: the popup only has the room beside the pin. -->
               <div
                 class={[
-                  "flex-none px-3 pb-2.5 [&_.textarea]:max-h-32",
+                  "flex-none px-3 pb-2.5 [&_.textarea]:max-h-32!",
                   newThread && "pt-2.5",
                 ]}
               >

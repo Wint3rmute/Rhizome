@@ -844,8 +844,10 @@ without changing the sidebar selection. Commenters can resolve or reopen the
 thread directly from the pin. Open in sidebar leads to the full
 thread for replies, editing and management.
 
-**Markdown editor** (`components/editor/MarkdownEditor.svelte`). The text box
-for Markdown has two modes, rich text (Tiptap, the default) and the Markdown
+**Markdown editor** (`components/editor/MarkdownEditor.svelte`). The app has one
+text box for Markdown: comments (the sidebar and the pin popup, also for a new
+thread), Flow step descriptions, component docs in Inventory and canvas notes
+all use it. It has two modes, rich text (Tiptap, the default) and the Markdown
 source, with a switch under the box. The choice is kept in `localStorage`
 (`RHIZOME_EDITOR_MODE`). The value is Markdown in both modes:
 
@@ -860,10 +862,8 @@ source, with a switch under the box. The choice is kept in `localStorage`
   then, or if it cannot load, the box is a plain Markdown one.
 - Name completion (`completion.ts`) is one interface for both modes: it reads
   the text before the caret and replaces the end of it with plain text.
-- Comments (the sidebar and the pin popup, also for a new thread), Flow step
-  descriptions, component docs in Inventory and canvas notes all use this
-  same box. For docs its Markdown mode is Monaco, passed in as a snippet; the
-  box then fills the pane and has a heading button.
+- The box grows with its text up to a limit; for docs it fills the pane
+  instead. Dragging its corner sets its height, in both modes at once.
 
 **Embed links** (database mode, proposal 0007). The Embed dialog of
 Modeling shows Editors the open view's embed links

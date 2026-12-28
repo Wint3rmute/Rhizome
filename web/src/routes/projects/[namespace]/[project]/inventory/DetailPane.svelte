@@ -9,18 +9,12 @@
   //
   // Fills the right `Pane` of the Inventory workspace, which owns the panel
   // header, width and hide/restore rail — this component only owns the tabs and
-  // their content. The Docs tab edits `docs/<label>.md` in the app's
-  // `MarkdownEditor`, whose Markdown mode here is the `MonacoEditor` the Code
-  // page uses for these very files.
+  // their content. The Docs tab edits `docs/<label>.md`.
   import DocumentationTags from "../../../../../components/DocumentationTags.svelte";
   import Markdown from "../../../../../components/Markdown.svelte";
   import MarkdownEditor from "../../../../../components/editor/MarkdownEditor.svelte";
-  import MonacoEditor from "../../../../../components/MonacoEditor.svelte";
   import ComponentStyleFields from "../../../../../components/ComponentStyleFields.svelte";
   import { SvelteSet } from "svelte/reactivity";
-  // Type-only: the editor *type* without dragging the editor itself in, so
-  // `DetailPane` does not become a second reason to load Monaco.
-  import type * as monaco from "monaco-editor";
   import { onDestroy } from "svelte";
   import { projectLock } from "../../../../../collab/projectLock.svelte";
   import type { ComponentPatch, SystemPatch } from "../../../../../actionLog";
@@ -127,32 +121,7 @@
     nameError = null;
   });
 
-  // Monaco options for the documentation editor, as one object so the identity is
-  // stable (see `MonacoEditor`: options are read at create time, untracked).
-  const DOC_EDITOR_OPTIONS = {
-    // Prose wraps; Monaco's markdown configuration sets no `wordWrap`, so
-    // without this a paragraph is one long horizontal scroll in a pane that is
-    // two fifths of a row.
-    wordWrap: "on",
-    // No minimap: it is a map of a file you cannot scroll in a pane this narrow,
-    // and for a document of a few paragraphs it is dots. The Code page keeps its
-    // own, where files are long and the pane is wide.
-    minimap: { enabled: false },
-    // No occurrence highlighting: in Markdown it paints every other instance of
-    // the word under the cursor, which is noise in a document rather than a
-    // signal in code. It also keeps Monaco's word highlighter from scheduling
-    // its debounce work, which rejects a promise nobody awaits when the editor
-    // is disposed — an unhandled rejection that fails the story suite.
-    occurrencesHighlight: "off",
-  } as const satisfies monaco.editor.IStandaloneEditorConstructionOptions;
-
   let activeTab = $state<Tab>("Docs");
-
-  // The live Monaco instance while the doc editor is mounted. Only used to put
-  // the cursor in the document when it opens — see the effect below.
-  let docEditor = $state<monaco.editor.IStandaloneCodeEditor | undefined>(
-    undefined,
-  );
 
   // Reset per-entity editor state when switching between definitions so a
   // half-typed doc edit or delete confirmation does not leak across
@@ -246,14 +215,6 @@
   let portCount = $derived(definition?.ports.length ?? 0);
   let depth = $derived(definition ? definitionDepth(definition) : 0);
 
-  // Opening the editor should put you *in* the document, not leave you to click
-  // into it first — the point of "Edit" is to start typing. The handle arrives a
-  // tick after `docMode` flips (the component mounts then), so this waits for
-  // whichever of the two is still missing.
-  $effect(() => {
-    if (docMode === "edit") docEditor?.focus();
-  });
-
   function startDocEdit(): void {
     editText = docContent ?? "";
     lastScheduledDocText = editText;
@@ -333,53 +294,31 @@
     <div class="flex-1 min-h-0 overflow-auto p-4 text-sm flex flex-col">
       {#if activeTab === "Docs"}
         {#if docMode === "edit"}
-          <div class="flex-1 min-h-0 flex flex-col gap-2">
-            <div
-              data-testid="inventory-doc-editor"
-              class="flex-1 min-h-[200px] flex flex-col"
+          <MarkdownEditor
+            bind:value={editText}
+            label="Documentation"
+            placeholder="Write the documentation…"
+            autofocus
+            fill
+          />
+          <div class="mt-2 flex gap-2 items-center">
+            <span
+              class="text-xs text-muted"
+              data-testid="inventory-doc-save-status"
             >
-              <MarkdownEditor
-                bind:value={editText}
-                label="Documentation"
-                placeholder="Write the documentation…"
-                autofocus
-              >
-                {#snippet source(text, edit)}
-                  <!-- Monaco, not a textarea: the Code page already edits
-                       Markdown in it, so docs read and write the same way
-                       wherever you open them. -->
-                  <div
-                    class="flex-1 min-h-0 overflow-hidden border border-base-300"
-                  >
-                    <MonacoEditor
-                      bind:value={() => text, edit}
-                      bind:editor={docEditor}
-                      language="markdown"
-                      options={DOC_EDITOR_OPTIONS}
-                    />
-                  </div>
-                {/snippet}
-              </MarkdownEditor>
-            </div>
-            <div class="flex gap-2 items-center">
-              <span
-                class="text-xs text-muted"
-                data-testid="inventory-doc-save-status"
-              >
-                {docDirty ? "Saving…" : "Saved"}
-              </span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                data-testid="inventory-doc-cancel-button"
-                onclick={() => {
-                  scheduleDocSave.flush();
-                  docMode = "view";
-                }}
-              >
-                Done
-              </button>
-            </div>
+              {docDirty ? "Saving…" : "Saved"}
+            </span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-testid="inventory-doc-cancel-button"
+              onclick={() => {
+                scheduleDocSave.flush();
+                docMode = "view";
+              }}
+            >
+              Done
+            </button>
           </div>
         {:else}
           <div data-testid="inventory-doc-viewer">

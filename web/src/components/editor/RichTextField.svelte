@@ -4,6 +4,8 @@
   // never rewrites it, and undoing every edit gives the original back.
   import type { Editor } from "@tiptap/core";
   import { onMount, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import type { ClassValue } from "svelte/elements";
   import { builtin } from "../../iconHelper";
   import Icon from "../Icon.svelte";
   import type { TextField } from "./completion";
@@ -20,8 +22,11 @@
     placeholder: string;
     disabled: boolean;
     autofocus: boolean;
-    /** Fill the height there is, instead of growing with the text. */
+    /** A long text, read from its top. */
     fill: boolean;
+    /** What the box shares with the one of the Markdown mode. */
+    boxClass: ClassValue;
+    keepHeight: Attachment<HTMLElement>;
     field: TextField | null;
     /** An edit by the person writing. */
     oninput: () => void;
@@ -38,6 +43,8 @@
     disabled,
     autofocus,
     fill,
+    boxClass,
+    keepHeight,
     field = $bindable(),
     oninput,
     oncaret,
@@ -66,20 +73,20 @@
 
   onMount(() => {
     const created = createEditor("", {
-      element: host,
+      element: { mount: host },
       editable: !disabled,
       editorProps: {
-        attributes: {
-          role: "textbox",
-          "aria-multiline": "true",
-          "aria-label": label,
-          class: `textarea textarea-sm markdown prose prose-sm rich-text block w-full max-w-none overflow-auto wrap-break-word min-h-20 ${fill ? "h-full" : "h-auto max-h-96"}`,
-        },
         handleDOMEvents: {
           // True keeps the key from the editor, which has a use for Escape
           // and would stop it from closing the popup around the box.
           keydown: (_view, event) =>
             !event.isComposing && (onkeydown(event) || event.key === "Escape"),
+          // True keeps the press from the editor too, which cancels every one:
+          // on the box's corner, the browser has to resize the box.
+          mousedown: (view, event) => {
+            const { right, bottom } = view.dom.getBoundingClientRect();
+            return event.clientX > right - 16 && event.clientY > bottom - 16;
+          },
         },
       },
       onTransaction: () => (revision = {}),
@@ -119,7 +126,6 @@
       },
     };
     field = own;
-    // A long text is read from its top.
     if (autofocus) created.commands.focus(fill ? "start" : "end");
     return () => {
       // Eager: a teardown reads state as it was before the change behind it,
@@ -143,20 +149,16 @@
 
   const empty = $derived((void revision, editor?.isEmpty ?? true));
 
-  const FORMATS = $derived([
-    // For long texts, which have sections. Lucide's set here has no icon for
-    // it, nor for bold: their first letters do.
-    ...(fill
-      ? [
-          {
-            label: "Heading",
-            icon: null,
-            name: "heading",
-            run: (target: Editor) =>
-              target.chain().focus().toggleHeading({ level: 2 }).run(),
-          },
-        ]
-      : []),
+  // Lucide's set here has no icon for headings nor for bold: their first
+  // letters do.
+  const FORMATS = [
+    {
+      label: "Heading",
+      icon: null,
+      name: "heading",
+      run: (target: Editor) =>
+        target.chain().focus().toggleHeading({ level: 2 }).run(),
+    },
     {
       label: "Bold",
       icon: null,
@@ -193,7 +195,7 @@
       name: "blockquote",
       run: (target: Editor) => target.chain().focus().toggleBlockquote().run(),
     },
-  ]);
+  ];
 </script>
 
 <div class="mb-1 flex gap-1" role="toolbar" aria-label="Formatting">
@@ -219,8 +221,18 @@
     </button>
   {/each}
 </div>
-<div class={["relative", fill && "flex-1 min-h-0", disabled && "opacity-40"]}>
-  <div bind:this={host} class={[fill && "h-full"]}></div>
+<div class={["relative flex grow flex-col", disabled && "opacity-40"]}>
+  <div
+    bind:this={host}
+    {@attach keepHeight}
+    class={[
+      "markdown prose prose-sm rich-text max-w-none overflow-auto wrap-break-word",
+      boxClass,
+    ]}
+    role="textbox"
+    aria-multiline="true"
+    aria-label={label}
+  ></div>
   {#if empty}
     <span
       class="rich-text-placeholder pointer-events-none absolute inset-x-0 top-0 truncate text-muted"
@@ -232,15 +244,14 @@
 </div>
 
 <style>
-  /* Tiptap makes the editable element itself. */
-  div :global(.rich-text > :first-child) {
+  .rich-text > :global(:first-child) {
     margin-top: 0;
   }
-  div :global(.rich-text > :last-child) {
+  .rich-text > :global(:last-child) {
     margin-bottom: 0;
   }
   /* Every item holds a paragraph here; readers see a tight list. */
-  div :global(.rich-text li > p) {
+  .rich-text :global(li > p) {
     margin-block: 0;
   }
   /* The text area's own padding and border (daisyUI `textarea-sm`). */

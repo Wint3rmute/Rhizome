@@ -369,22 +369,6 @@ export const ClickingANodeFocusesThatComponent: Story = {
   },
 };
 
-// Presses "Edit" on a text the rich mode cannot hold, and waits for Monaco to
-// exist. Its *content* is asserted in
-// e2e: this browser is ~414px wide, where the editor box collapses to zero and
-// Monaco paints nothing, so a content assertion here would pass vacuously.
-async function openDocEditor(canvas: ReturnType<typeof within>) {
-  await userEvent.click(await canvas.findByTestId("inventory-doc-edit-button"));
-  const host = canvas.getByTestId("inventory-doc-editor");
-  // Monaco's input, by the aria label it gives itself (the default of its
-  // `ariaLabel` option) — this version also keeps a hidden IME textarea.
-  await waitFor(() => {
-    void expect(
-      host.querySelector('[aria-label="Editor content"]'),
-    ).toBeTruthy();
-  });
-}
-
 export const DocumentationTab: Story = {
   // VRT duplicate of Desktop (byte-identical baselines: ends on Battery
   // viewer). Play still runs in vitest.
@@ -529,8 +513,7 @@ export const EveryTabFitsInThePane: Story = {
   },
 };
 
-// One of each construct the editor theme styles, so the screenshot below
-// covers Markdown highlighting too.
+// One of each construct the rich text mode can hold, for the screenshot below.
 const MARKDOWN_SAMPLE = [
   "# Battery",
   "",
@@ -539,10 +522,6 @@ const MARKDOWN_SAMPLE = [
   "",
   "- check the voltage",
   "> Do not short the pins.",
-  "",
-  "| Pin | Signal |",
-  "| --- | ------ |",
-  "| 1   | VBAT   |",
   "",
   "```",
   "cells = 4",
@@ -568,9 +547,15 @@ async function ensureProjectWithMarkdownSample(): Promise<Project> {
 export const DocumentationEditorOpen: Story = {
   args: { requestedLabel: "battery" },
   loaders: [ensureProjectWithMarkdownSample],
+  beforeEach: loadRichEditor,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openDocEditor(canvas);
+    await userEvent.click(
+      await canvas.findByTestId("inventory-doc-edit-button"),
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: "Documentation" }),
+    ).toHaveFocus();
     // The save status and Done stay reachable below it.
     await expect(canvas.getByTestId("inventory-doc-save-status")).toBeTruthy();
     await expect(
