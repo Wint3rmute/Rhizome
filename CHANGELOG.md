@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **media**: add fiber and satellite social previews
 - **web**: resize the text editor in rich text mode too, and use the same one for Inventory docs
 
 ### Perf
