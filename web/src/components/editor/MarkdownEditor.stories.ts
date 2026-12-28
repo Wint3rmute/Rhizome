@@ -120,6 +120,40 @@ export const WritesMarkdown: Story = {
   },
 };
 
+/** Dragging the box's corner sizes it in either mode, and in the other too. */
+export const Resizes: Story = {
+  args: { value: SAMPLE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Past the height the box stops growing at by itself.
+    for (const [height, next] of [
+      ["500px", "Markdown"],
+      ["450px", "rich text"],
+    ] as const) {
+      const box = canvas.getByRole("textbox", { name: "Text" });
+      const { right, bottom } = box.getBoundingClientRect();
+      const press = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: right - 5,
+        clientY: bottom - 5,
+      });
+      // The browser does the rest, unless the press is cancelled.
+      await expect(box.dispatchEvent(press)).toBe(true);
+      await expect(box).toHaveStyle({ resize: "vertical" });
+      box.style.height = height;
+      await userEvent.click(
+        canvas.getByRole("button", { name: `Switch to ${next}` }),
+      );
+      await waitFor(async () => {
+        const other = canvas.getByRole("textbox", { name: "Text" });
+        await expect(other).not.toBe(box);
+        await expect(other).toHaveStyle({ height });
+      });
+    }
+  },
+};
+
 /** Completion puts the same plain text in, in either mode. */
 export const CompletesNames: Story = {
   play: async ({ canvasElement, args }) => {

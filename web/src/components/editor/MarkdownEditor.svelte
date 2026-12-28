@@ -1,12 +1,12 @@
 <script lang="ts">
-  // A text box for Markdown with two modes: formatted text (Tiptap) and the
-  // Markdown source. The value is Markdown in both, and completion works the
-  // same in both. Rich is the default; the choice is remembered.
+  // The app's only editor for Markdown text, with two modes: formatted text
+  // (Tiptap) and the Markdown source. Both hold Markdown in the same box, with
+  // the same completion. Rich is the default; the choice is remembered.
   //
   // The rich mode loads on demand. Until it has, or if it cannot, the box is
   // the plain one, and it is not swapped under someone already typing. A text
   // the rich mode would damage opens as Markdown, with a note.
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Completion, CompletionItem, TextField } from "./completion";
   import { getEditorMode, setEditorMode } from "./editorMode";
   import { loadRichEditor, richEditor } from "./loadRichEditor";
@@ -24,10 +24,9 @@
     onkeydown?: (event: KeyboardEvent) => void;
     /** The focus left the box and its buttons. */
     onblur?: () => void;
-    /** For long texts: an editor for the source in place of the plain box,
-     * given the text and a function to call with every edit. The box then
-     * fills the height of its flex column. */
-    source?: Snippet<[value: string, edit: (value: string) => void]>;
+    /** For long texts: the box fills the height of the flex column around it,
+     * and opens at the top of the text. */
+    fill?: boolean;
   }
 
   let {
@@ -40,14 +39,12 @@
     oninput,
     onkeydown,
     onblur,
-    source,
+    fill = false,
   }: Props = $props();
 
   let mode = $state<"rich" | "markdown">("markdown");
   let unsupported = $state(false);
   let failed = $state(false);
-  /** The rich mode is on its way: nothing to put up yet for a long text. */
-  let preparing = $state(false);
   let typed = false;
   /** The text as last seen here, to tell a change made outside. */
   let seen = value;
@@ -58,6 +55,21 @@
   let focusNext = $state(autofocus);
 
   const Rich = $derived(mode === "rich" ? richEditor()?.RichTextField : null);
+
+  // The box of both modes. It finds its own height until someone drags its
+  // corner: the browser then writes one on it.
+  const boxClass = $derived([
+    "textarea textarea-sm w-full resize-y field-sizing-content",
+    fill
+      ? "min-h-36 grow [&:not([style*=height])]:basis-0"
+      : "[&:not([style*=height])]:max-h-96",
+  ]);
+  let height = "";
+  /** Gives one mode's box the height that the other's was dragged to. */
+  function keepHeight(box: HTMLElement): () => void {
+    box.style.height = height;
+    return () => (height = box.style.height);
+  }
 
   /** Shows the rich mode if it is loaded and can hold the text. */
   function showRich(): void {
@@ -99,11 +111,8 @@
   onMount(() => {
     if (mode === "rich" || unsupported || getEditorMode() !== "rich") return;
     let gone = false;
-    preparing = true;
     void prepareRich().then(() => {
-      if (gone) return;
-      preparing = false;
-      if (!typed) showRich();
+      if (!gone && !typed) showRich();
     });
     return () => (gone = true);
   });
@@ -143,6 +152,8 @@
     };
     field = own;
     if (untrack(() => focusNext)) {
+      // A long text is read from its top.
+      if (fill) target.setSelectionRange(0, 0);
       target.focus();
       focusNext = false;
     }
@@ -238,13 +249,13 @@
 </script>
 
 <div
-  class={["flex flex-col gap-1", source && "flex-1 min-h-0"]}
+  class="flex grow flex-col gap-1"
   onfocusout={(event) => {
     const to = event.relatedTarget;
     if (!(to instanceof Node && event.currentTarget.contains(to))) onblur?.();
   }}
 >
-  <div class={["relative", source && "flex-1 min-h-0 flex flex-col"]}>
+  <div class="relative flex grow flex-col">
     {#if Rich}
       <Rich
         bind:value
@@ -253,25 +264,17 @@
         {placeholder}
         {disabled}
         autofocus={focusNext}
-        fill={source !== undefined}
+        {fill}
+        {boxClass}
+        {keepHeight}
         oninput={edited}
         oncaret={track}
         onkeydown={keydown}
       />
-    {:else if source}
-      {#if preparing}
-        <span class="loading loading-spinner loading-sm" role="status">
-          Loading the editor…
-        </span>
-      {:else}
-        {@render source(value, (next) => {
-          value = next;
-          edited();
-        })}
-      {/if}
     {:else}
       <textarea
         bind:this={area}
+        {@attach keepHeight}
         bind:value={
           () => value,
           (next) => {
@@ -279,7 +282,7 @@
             value = next;
           }
         }
-        class="textarea textarea-sm w-full min-h-20"
+        class={boxClass}
         aria-label={label}
         {placeholder}
         {disabled}
