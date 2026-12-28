@@ -77,10 +77,7 @@
           craneLib = crane.mkLib pkgs;
           rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
         in
-        import ./nix/checks.nix { inherit (pkgs) cacert cargo-llvm-cov cargo-machete llvmPackages_23; inherit craneLib; src = rustSrc.full; }
-        // {
-          wasm-test = self.packages.${system}.rhizome-wasm.tests.node;
-        });
+        import ./nix/checks.nix { inherit (pkgs) cacert cargo-llvm-cov cargo-machete llvmPackages_23; inherit craneLib; src = rustSrc.full; });
 
       devShells = forAllSystems (system:
         let

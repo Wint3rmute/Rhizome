@@ -189,11 +189,3 @@ wasm-pack build crates/rhizome-wasm --target web
 ```
 
 Output lands in `crates/rhizome-wasm/pkg/` as a ready-to-publish npm package.
-
-### Tests
-
-The crate's tests run as wasm in Node. CI runs them on every change.
-
-```bash
-just test-wasm
-```

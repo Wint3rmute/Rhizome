@@ -81,7 +81,6 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.9.0",
     "eslint-plugin-svelte": "^3.24.1",
-    "fast-check": "^4.9.0",
     "globals": "^17.11.0",
     "knip": "^6.51.1",
     "playwright": "~1.65.2",

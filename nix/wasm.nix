@@ -5,7 +5,6 @@
   wasm-bindgen-cli,
   binaryen,
   lld,
-  nodejs,
   llvmPackages,
   src,
   dummy,
@@ -44,24 +43,6 @@ let
       buildPhaseCargoCommand = "cargoWithProfile build ${commonArgs.cargoExtraArgs}";
     }
   );
-
-  # The crate's tests, run in Node by wasm-bindgen's test runner. Built in
-  # release mode like the package, so both share `cargoArtifacts`.
-  node-tests = craneLib.mkCargoDerivation (
-    commonArgs
-    // {
-      inherit cargoArtifacts;
-      pname = "rhizome-wasm-tests";
-      nativeBuildInputs = [
-        wasm-bindgen-cli
-        nodejs
-      ] ++ commonArgs.nativeBuildInputs;
-      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER = "wasm-bindgen-test-runner";
-      buildPhaseCargoCommand = "cargoWithProfile test --locked -p rhizome-wasm --test wasm_test";
-      doInstallCargoArtifacts = false;
-      installPhaseCommand = "mkdir -p $out";
-    }
-  );
 in
 craneLib.mkCargoDerivation (
   commonArgs
@@ -89,8 +70,6 @@ craneLib.mkCargoDerivation (
       mkdir -p $out
       cp -r crates/rhizome-wasm/pkg/. $out/
     '';
-
-    passthru.tests.node = node-tests;
 
     meta = {
       description = "WebAssembly bindings for rhizome-core (npm package)";

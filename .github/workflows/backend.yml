@@ -52,7 +52,7 @@ jobs:
       # The only run of the Rust tests in CI (nix/checks.nix `coverage`): runs
       # them all (incl. doctests), so a failing test fails this step, enforces
       # the 80% line-coverage gate and produces the lcov report. rhizome-wasm is
-      # excluded (tested in `wasm-test`) and crates/*/tests are not counted as
+      # excluded (the web app tests it) and crates/*/tests are not counted as
       # source. --doctests is unstable, hence RUSTC_BOOTSTRAP=1.
       - run: |
           nix build -L --out-link coverage-result .#checks.x86_64-linux.coverage
@@ -70,18 +70,6 @@ jobs:
         with:
           name: rust-coverage
           path: target/coverage/lcov.info
-
-  # rhizome-wasm's tests, compiled to wasm and run in Node. Restores the cache of
-  # the wasm package's own job (wasm.yml), which needs the same dependencies and
-  # is the one that saves it.
-  wasm-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-nix
-        with:
-          cache: wasm
-      - run: nix build -L --no-link .#checks.x86_64-linux.wasm-test
 
   # The server's query cache (crates/rhizome-server/.sqlx/) must match its
   # queries and migrations: the `sqlx-prepare` task rebuilds it against a
