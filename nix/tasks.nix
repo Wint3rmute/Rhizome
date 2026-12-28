@@ -797,14 +797,16 @@ let
       '';
     };
 
-    # Renders the social-preview video + poster still
-    # (`media/renders/video/rhizome-remotion-social.mp4/.jpg`) from the
-    # SocialReveal Remotion composition (see media/remotion/README.md). Inputs
+    # Renders the nominal social previews from the SocialReveal Remotion
+    # compositions (see media/remotion/README.md): the original video + poster
+    # (`media/renders/video/rhizome-remotion-social.mp4/.jpg`), plus fiber and
+    # satellite light/dark posters (`rhizome-remotion-social-*.jpg`). Inputs
     # are the committed `remotion/public/` files: the lockup SVG (`assets`),
-    # the `intro-light.mp4` symlink to the intro render (`logo-intro`), and the drone screenshots
-    # (`logo-social-shots`). Not part of `assets`/CI since video encodes
-    # aren't byte-reproducible and can't be freshness-checked like the SVGs.
-    # Internal building block composed by `media`; it has no Justfile recipe.
+    # the `intro-light.mp4` symlink to the intro render (`logo-intro`), the
+    # drone screenshots (`logo-social-shots`), and the two selected backgrounds.
+    # Not part of `assets`/CI since video encodes aren't byte-reproducible and
+    # can't be freshness-checked like the SVGs. Internal building block composed
+    # by `media`; it has no Justfile recipe.
     logo-social = write {
       name = "logo-social";
       runtimeInputs = taskInputs."logo-social";
@@ -812,7 +814,9 @@ let
         set -euo pipefail
       '' + playwrightEnv + ''
         for f in media/remotion/public/lockup-ref.svg media/remotion/public/intro-light.mp4 \
-                 media/remotion/public/drone-inventory.png media/remotion/public/drone-main.png; do
+                 media/remotion/public/drone-inventory.png media/remotion/public/drone-main.png \
+                 media/remotion/public/social-backgrounds/fiber-optic-4373997.jpg \
+                 media/remotion/public/social-backgrounds/satellite-586056.jpg; do
           if [ ! -s "$f" ] || grep -aqx 'version https://git-lfs.github.com/spec/v1' "$f"; then
             echo "Missing input data for $f." >&2
             echo "Run just media (it regenerates every input in order)," >&2
@@ -841,6 +845,12 @@ let
           --frame=239 --image-format=png "''${EXTRA[@]}"
         ffmpeg -y -i "$STILL_DIR/still.png" -vf scale=1920:-1 -q:v 3 \
           "renders/video/rhizome-remotion-social.jpg"
+        for variant in fiber-light fiber-dark satellite-light satellite-dark; do
+          npm run -s remotion:still -- "SocialReveal-$variant" \
+            "renders/video/rhizome-remotion-social-$variant.jpg" \
+            --frame=239 --scale=0.75 --image-format=jpeg --jpeg-quality=92 \
+            "''${EXTRA[@]}"
+        done
       '';
     };
 
@@ -901,8 +911,8 @@ let
     # Regenerates every brand image/video in dependency order: colours, logo
     # SVGs and favicons (`assets`), app screenshots (`logo-social-shots`), intro
     # videos (`logo-intro`),
-    # then the social-preview video + poster (`logo-social`). Needs the wasm
-    # package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
+    # then the nominal social-preview video + five posters (`logo-social`).
+    # Needs the wasm package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
     # Not run in CI: video encodes aren't byte-reproducible, so they can't be
     # freshness-checked (see `logo-intro`). VRT baselines are excluded on
     # purpose: `vrt-accept` needs human review of every diff, so it must never
@@ -918,7 +928,7 @@ let
         ${scripts.logo-social-shots}/bin/logo-social-shots
         echo "== logo-intro (intro videos)"
         ${scripts.logo-intro}/bin/logo-intro
-        echo "== logo-social (social preview video + poster)"
+        echo "== logo-social (nominal social preview video + five posters)"
         ${scripts.logo-social}/bin/logo-social
       '';
     };

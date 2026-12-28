@@ -20,6 +20,26 @@ import { Video } from "@remotion/media";
 const W = 2560;
 const H = 1280;
 
+type SocialRevealProps = {
+  background: string;
+  backgroundPosition: string;
+  backgroundBlur?: number;
+  backgroundBrightness?: number;
+  backgroundFlipX?: boolean;
+  backgroundScrim?: "default" | "balanced-light" | "balanced-dark";
+  foreground?: "dark" | "light";
+};
+
+const BACKGROUND_SCRIMS = {
+  default:
+    "linear-gradient(90deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.2) 45%, rgba(255,255,255,0) 70%)",
+  // Keep the text side quiet without hiding the photo behind the screenshots.
+  "balanced-light":
+    "linear-gradient(90deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.66) 40%, rgba(255,255,255,0.3) 62%, rgba(255,255,255,0.05) 82%, rgba(255,255,255,0) 100%)",
+  "balanced-dark":
+    "linear-gradient(90deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.66) 40%, rgba(0,0,0,0.3) 62%, rgba(0,0,0,0.05) 82%, rgba(0,0,0,0) 100%)",
+} as const;
+
 const DOCK_START = 105;
 const DOCK_END = 130;
 const BACK_START = 140;
@@ -28,21 +48,47 @@ const SLIDE_DUR = 20;
 const TEXT_START = 180;
 const TEXT_END = 200;
 
-const Backdrop: React.FC = () => {
+const Backdrop: React.FC<
+  Pick<
+    SocialRevealProps,
+    | "background"
+    | "backgroundPosition"
+    | "backgroundFlipX"
+    | "backgroundBlur"
+    | "backgroundBrightness"
+    | "backgroundScrim"
+  >
+> = ({
+  background,
+  backgroundPosition,
+  backgroundFlipX = false,
+  backgroundBlur = 0,
+  backgroundBrightness = 1,
+  backgroundScrim = "default",
+}) => {
   const frame = useCurrentFrame();
+  const fade = interpolate(frame, [0, 12], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const transform = [
+    ...(backgroundFlipX ? ["scaleX(-1)"] : []),
+    ...(backgroundBlur > 0 ? ["scale(1.04)"] : []),
+  ].join(" ");
   return (
     <>
       <Img
-        src={staticFile("gradient.jpg")}
+        src={staticFile(background)}
         style={{
           position: "absolute",
           width: W,
           height: H,
           objectFit: "cover",
-          opacity: interpolate(frame, [0, 12], [0, 1], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
+          objectPosition: backgroundPosition,
+          filter: `blur(${backgroundBlur}px) brightness(${backgroundBrightness})`,
+          // Blur can expose transparent edges; overscan keeps the frame filled.
+          transform: transform || undefined,
+          opacity: fade,
         }}
       />
       <div
@@ -50,12 +96,8 @@ const Backdrop: React.FC = () => {
           position: "absolute",
           width: W,
           height: H,
-          background:
-            "linear-gradient(90deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.2) 45%, rgba(255,255,255,0) 70%)",
-          opacity: interpolate(frame, [0, 12], [0, 1], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
+          background: BACKGROUND_SCRIMS[backgroundScrim],
+          opacity: fade,
         }}
       />
     </>
@@ -67,13 +109,18 @@ const CLIP_FADE_IN_END = 12;
 // The real logo intro, replayed large and centered at 1.5x like the original
 // reveal does. Its background is flat white, so a multiply blend drops it
 // and the landing gradient shows through, while the black artwork stays.
+// Light foregrounds invert the monochrome clip and use screen instead: the
+// inverted black background disappears and the white artwork stays.
 // Past its 5 s runtime the clip freezes on the settled end frame — which
 // already is the lockup — and docks with it to the upper left, so there is
 // no SVG crossfade to mask a seam. The dock transform lives on the Video
 // element itself: a transformed ancestor would open a new stacking context
-// and trap the multiply blend inside it, leaving an opaque white box.
-const IntroClip: React.FC = () => {
+// and trap the blend inside it, leaving an opaque box.
+const IntroClip: React.FC<Pick<SocialRevealProps, "foreground">> = ({
+  foreground = "dark",
+}) => {
   const frame = useCurrentFrame();
+  const lightForeground = foreground === "light";
   const p = interpolate(frame, [DOCK_START, DOCK_END], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -88,7 +135,8 @@ const IntroClip: React.FC = () => {
         position: "absolute",
         width: W,
         height: H,
-        mixBlendMode: "multiply",
+        mixBlendMode: lightForeground ? "screen" : "multiply",
+        filter: lightForeground ? "invert(1)" : undefined,
         scale: String(1 - 0.468 * p),
         translate: `${-736 * p}px ${-155 * p}px`,
         opacity: interpolate(frame, [0, CLIP_FADE_IN_END], [0, 1], {
@@ -131,8 +179,10 @@ const Shot: React.FC<{
   );
 };
 
-// Dark ink, a shade lighter than the logo's pure black (#000).
-const TEXT_COLOR = "#262626";
+const FOREGROUND_COLORS = {
+  dark: { caption: "#111", motto: "#262626" },
+  light: { caption: "#fff", motto: "#fff" },
+} as const;
 
 // Fade-and-rise shared by the text under the lockup.
 const useTextIn = () => {
@@ -158,7 +208,9 @@ const useTextIn = () => {
 // Bold line under the lockup. Its font size is tuned so the text spans the
 // same width as the lockup above it (x 144 to 943 in the 2560px frame).
 const CAPTION_FONT_SIZE = 78;
-const Caption: React.FC = () => {
+const Caption: React.FC<Pick<SocialRevealProps, "foreground">> = ({
+  foreground = "dark",
+}) => {
   const { opacity, rise } = useTextIn();
   return (
     <div
@@ -172,7 +224,7 @@ const Caption: React.FC = () => {
         lineHeight: 1.25,
         fontWeight: 700,
         letterSpacing: "-0.4px",
-        color: "#111",
+        color: FOREGROUND_COLORS[foreground].caption,
         opacity,
         translate: rise,
       }}
@@ -183,7 +235,9 @@ const Caption: React.FC = () => {
 };
 
 // Small motto under the caption, sized to end where the lockup and caption do.
-const Motto: React.FC = () => {
+const Motto: React.FC<Pick<SocialRevealProps, "foreground">> = ({
+  foreground = "dark",
+}) => {
   const { opacity, rise } = useTextIn();
   return (
     <div
@@ -197,7 +251,7 @@ const Motto: React.FC = () => {
         lineHeight: 1.25,
         fontWeight: 400,
         letterSpacing: "-0.4px",
-        color: TEXT_COLOR,
+        color: FOREGROUND_COLORS[foreground].motto,
         opacity,
         translate: rise,
       }}
@@ -207,29 +261,120 @@ const Motto: React.FC = () => {
   );
 };
 
-export const SocialRevealCard: React.FC = () => {
+export const SocialRevealCard: React.FC<SocialRevealProps> = ({
+  background,
+  backgroundPosition,
+  backgroundBlur,
+  backgroundBrightness,
+  backgroundFlipX,
+  backgroundScrim,
+  foreground = "dark",
+}) => {
   return (
-    <AbsoluteFill style={{ backgroundColor: "#fff" }}>
-      <Backdrop />
-      <IntroClip />
+    <AbsoluteFill
+      style={{ backgroundColor: foreground === "light" ? "#0d1117" : "#fff" }}
+    >
+      <Backdrop
+        background={background}
+        backgroundPosition={backgroundPosition}
+        backgroundBlur={backgroundBlur}
+        backgroundBrightness={backgroundBrightness}
+        backgroundFlipX={backgroundFlipX}
+        backgroundScrim={backgroundScrim}
+      />
+      <IntroClip foreground={foreground} />
       <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
-      <Caption />
-      <Motto />
+      <Caption foreground={foreground} />
+      <Motto foreground={foreground} />
     </AbsoluteFill>
   );
 };
 
-export const SocialRevealComposition = () => {
-  return (
+export const SOCIAL_PREVIEW_VARIANTS: {
+  id: string;
+  props: SocialRevealProps;
+}[] = [
+  {
+    id: "fiber-light",
+    props: {
+      background: "social-backgrounds/fiber-optic-4373997.jpg",
+      backgroundPosition: "center",
+      backgroundBlur: 6,
+      backgroundBrightness: 1.04,
+      backgroundScrim: "balanced-light",
+      foreground: "dark",
+    },
+  },
+  {
+    id: "fiber-dark",
+    props: {
+      background: "social-backgrounds/fiber-optic-4373997.jpg",
+      backgroundPosition: "center",
+      backgroundBlur: 6,
+      backgroundBrightness: 0.78,
+      backgroundScrim: "balanced-dark",
+      foreground: "light",
+    },
+  },
+  {
+    id: "satellite-light",
+    props: {
+      background: "social-backgrounds/satellite-586056.jpg",
+      backgroundPosition: "center",
+      backgroundBlur: 6,
+      backgroundBrightness: 1.04,
+      backgroundFlipX: true,
+      backgroundScrim: "balanced-light",
+      foreground: "dark",
+    },
+  },
+  {
+    id: "satellite-dark",
+    props: {
+      background: "social-backgrounds/satellite-586056.jpg",
+      backgroundPosition: "center",
+      backgroundBlur: 6,
+      backgroundBrightness: 0.78,
+      backgroundFlipX: true,
+      backgroundScrim: "balanced-dark",
+      foreground: "light",
+    },
+  },
+];
+
+const DEFAULT_SOCIAL_REVEAL_PROPS: SocialRevealProps = {
+  background: "gradient.jpg",
+  backgroundPosition: "center",
+  backgroundBlur: 0,
+  backgroundBrightness: 1,
+  backgroundFlipX: false,
+  backgroundScrim: "default",
+  foreground: "dark",
+};
+
+const SOCIAL_REVEAL_COMPOSITION = {
+  component: SocialRevealCard,
+  durationInFrames: 240,
+  fps: 30,
+  width: W,
+  height: H,
+};
+
+export const SocialRevealComposition = () => (
+  <>
     <Composition
       id="SocialReveal"
-      component={SocialRevealCard}
-      durationInFrames={240}
-      fps={30}
-      width={W}
-      height={H}
-      defaultProps={{}}
+      {...SOCIAL_REVEAL_COMPOSITION}
+      defaultProps={DEFAULT_SOCIAL_REVEAL_PROPS}
     />
-  );
-};
+    {SOCIAL_PREVIEW_VARIANTS.map(({ id, props }) => (
+      <Composition
+        key={id}
+        id={`SocialReveal-${id}`}
+        {...SOCIAL_REVEAL_COMPOSITION}
+        defaultProps={props}
+      />
+    ))}
+  </>
+);
