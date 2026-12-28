@@ -2,31 +2,23 @@
   import * as monaco from "monaco-editor";
   import "./monacoWorker";
   import { untrack } from "svelte";
-  import { surfaceTheme, themeData } from "./monacoTheme";
+  import { THEME, themeData } from "./monacoTheme";
 
   interface Props {
     value: string;
     language?: string;
     /** Path of the file in the project, for a language that has imports. */
     path?: string | undefined;
-    /** Makes the editor non-editable (reactive, unlike `options`). */
+    /** Makes the editor non-editable (reactive). */
     readOnly?: boolean;
-    /** Monaco options merged over the defaults below. Create-time only. */
-    options?: monaco.editor.IStandaloneEditorConstructionOptions;
     /** The live editor, for callers that need `focus()` or a selection. */
     editor?: monaco.editor.IStandaloneCodeEditor | undefined;
-    /**
-     * Background tone. `"base-300"` is the recessed `sunken` tone, for an
-     * editor embedded in a panel; the others draw on `surface`, as the
-     * CodeEditor README asks. Create-time only, like `options`.
-     */
-    surface?: "base-100" | "base-200" | "base-300";
     /** Whole-line diagnostics to show as squiggles (reactive). */
     markers?: monaco.editor.IMarkerData[];
     /**
      * Hover contents for a 1-based line, or undefined for no hover.
      * Read at hover time (not tracked): a new callback every render never
-     * rebuilds the editor, the way `options` would.
+     * rebuilds the editor.
      */
     hoverForLine?: (lineNumber: number) => { value: string }[] | undefined;
   }
@@ -36,9 +28,7 @@
     language = "plaintext",
     path = undefined,
     readOnly = false,
-    options = {},
     editor = $bindable(undefined),
-    surface = "base-200",
     markers = [],
     hoverForLine = undefined,
   }: Props = $props();
@@ -46,10 +36,7 @@
   let editor_div: HTMLDivElement;
 
   $effect(() => {
-    // The surface is create-time (untracked, like `options`): each surface
-    // gets its own Monaco theme name with its own background.
-    const { themeName, background } = surfaceTheme(untrack(() => surface));
-    monaco.editor.defineTheme(themeName, themeData(background));
+    monaco.editor.defineTheme(THEME, themeData());
 
     const model =
       path === undefined
@@ -63,11 +50,10 @@
       ...(model && { model }),
       value: untrack(() => value),
       language,
-      lineNumbers: "off",
       roundedSelection: false,
       scrollBeyondLastLine: false,
       readOnly: untrack(() => readOnly),
-      theme: themeName,
+      theme: THEME,
       automaticLayout: true,
       // CodeEditor: JetBrains Mono 13/20, no minimap.
       fontFamily: getComputedStyle(document.documentElement)
@@ -76,14 +62,6 @@
       fontSize: 13,
       lineHeight: 20,
       minimap: { enabled: false },
-      // Untracked like `value`, and for a sharper reason: callers pass this
-      // inline — `options={{ wordWrap: "on" }}` — which hands us a *new* object
-      // on every render. Tracking it would tear the editor down and rebuild it
-      // on every keystroke (the parent re-renders on each one, since `value` is
-      // two-way bound), throwing away the cursor, the scroll position and the
-      // undo stack. So options are create-time only, and only `language` and
-      // `path` rebuild the editor.
-      ...untrack(() => options),
     });
     editor = created;
 
@@ -124,8 +102,8 @@
     // rather than the app's ThemeState so Storybook's theme switcher (which
     // sets `data-theme` directly) is followed the same way.
     const theme_observer = new MutationObserver(() => {
-      monaco.editor.defineTheme(themeName, themeData(background));
-      created.updateOptions({ theme: themeName });
+      monaco.editor.defineTheme(THEME, themeData());
+      created.updateOptions({ theme: THEME });
     });
     theme_observer.observe(document.documentElement, {
       attributes: true,

@@ -10,13 +10,11 @@
   let {
     value = $bindable(),
     language = "hcl",
-    options = {},
     markers = [],
     incoming,
   }: {
     value: string;
     language?: string;
-    options?: monaco.editor.IStandaloneEditorConstructionOptions;
     markers?: monaco.editor.IMarkerData[];
     /** A text that arrives later, at the press of a button. */
     incoming?: string;
@@ -25,7 +23,7 @@
 
 <div class="p-4">
   <div class="h-96 overflow-hidden border border-base-300">
-    <MonacoEditor bind:value {language} {options} {markers} />
+    <MonacoEditor bind:value {language} {markers} />
   </div>
   {#if incoming !== undefined}
     <button class="btn btn-sm" onclick={() => (value = incoming)}>Load</button>
