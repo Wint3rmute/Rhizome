@@ -38,7 +38,8 @@ const FOOT: f64 = 24.0;
 /// Space beside the boxes.
 const MARGIN: f64 = 10.0;
 
-/// Distances between columns: the least, a comfortable one and the most.
+/// Distances between columns: the least, a comfortable one, and the most for
+/// names that can be shortened.
 const LEAST_PITCH: f64 = 110.0;
 const COMFORTABLE_PITCH: f64 = 130.0;
 const MOST_PITCH: f64 = 200.0;
@@ -81,6 +82,8 @@ pub(super) struct Needs {
     pub(super) rows: usize,
     /// Distance between columns for the names of the hops.
     pub(super) pitch: f64,
+    /// The same for what cannot be shortened. There is always room for that.
+    pub(super) fixed: f64,
     /// Width of a box for the names of the components and their ports.
     pub(super) name: f64,
 }
@@ -135,6 +138,7 @@ impl Needs {
             .max(snap_up(self.pitch))
             .max(self.named() + BOX_GAP)
             .min(MOST_PITCH)
+            .max(snap_up(self.fixed))
     }
 
     fn box_width(&self, pitch: f64) -> f64 {
@@ -287,6 +291,7 @@ mod tests {
         columns: 7,
         rows: 5,
         pitch: 108.0,
+        fixed: 60.0,
         name: 90.0,
     };
 
@@ -361,6 +366,7 @@ mod tests {
             columns: 2,
             rows: 4,
             pitch: 80.0,
+            fixed: 60.0,
             name: 40.0,
         };
         let frame = Frame::fit(&needs, area(2200.0, 700.0));
@@ -385,6 +391,14 @@ mod tests {
         };
         assert!(Frame::fit(&absurd, room).pitch <= MOST_PITCH);
         assert!(Frame::comfortable(&absurd).pitch <= MOST_PITCH);
+        // What cannot be shortened has no limit.
+        let fixed = Needs {
+            fixed: 268.8,
+            ..absurd
+        };
+        for frame in [Frame::fit(&fixed, room), Frame::comfortable(&fixed)] {
+            assert!((frame.pitch - 270.0).abs() < 1e-9);
+        }
     }
 
     #[test]

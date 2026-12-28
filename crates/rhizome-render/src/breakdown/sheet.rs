@@ -154,19 +154,20 @@ impl Breakdown<'_> {
 
     /// What a drawing needs of its frame for every name to fit.
     fn needs(&self, layout: &Layout<'_>) -> Needs {
-        let pitch = |hop: &Placed<'_>| {
+        let (mut pitch, mut fixed) = (0.0_f64, 0.0_f64);
+        for hop in &layout.hops {
             let Hop {
                 declared, status, ..
             } = hop.hop;
+            let columns = count(hop.span());
             let name = name_width(&declared.label, status.is_some()) + WIRE_ENDS;
-            let caption = caption_width(&caption_parts(hop)) + CAPTION_END;
-            let caption = if hop.expanded {
-                2.0 * (CAPTION_ASIDE + caption)
-            } else {
-                CAPTION_END + caption
-            };
-            name.max(caption) / count(hop.span())
-        };
+            let (share, empty) = caption_place(hop);
+            let length = |parts: &[CaptionPart]| (caption_width(parts) + empty) / share;
+            let mut parts = caption_parts(hop);
+            pitch = pitch.max(name.max(length(&parts)) / columns);
+            shorten_caption(&mut parts, 0.0);
+            fixed = fixed.max(length(&parts) / columns);
+        }
         let component = |column: &Column| {
             let name = within_root(self.key(column.place));
             mono_width(name, LABEL_FONT) + NAME_SIDES
@@ -178,7 +179,8 @@ impl Breakdown<'_> {
         Needs {
             columns: layout.columns.len(),
             rows: layout.rows,
-            pitch: layout.hops.iter().map(pitch).fold(0.0, f64::max),
+            pitch,
+            fixed,
             name: layout
                 .columns
                 .iter()
@@ -349,24 +351,10 @@ impl<'a> Plan<'a> {
         let lacks_something = hop.status.is_some();
         let room = length - WIRE_ENDS - name_width("", lacks_something);
 
-        // Lines leave from the middle of a name to the hops below it.
-        let beside = placed.expanded;
+        let (share, empty) = caption_place(&placed);
+        let caption_length = length * share;
         let mut parts = caption_parts(&placed);
-        let caption_room = if beside {
-            length / 2.0 - CAPTION_ASIDE - CAPTION_END
-        } else {
-            length - CAPTION_END - CAPTION_END
-        };
-        let excess = caption_width(&parts) - caption_room;
-        if excess > 0.0 {
-            // The protocol gives way to what does not fit.
-            for part in parts.iter_mut().filter(|part| part.mono) {
-                if let Some(text) = &mut part.text {
-                    let room = mono_width(text, TAG_FONT) - excess;
-                    *text = shorten(text, room, TAG_FONT, Keep::Start);
-                }
-            }
-        }
+        shorten_caption(&mut parts, caption_length - empty);
 
         let edge = Edge {
             id: hop.id.clone(),
@@ -382,7 +370,10 @@ impl<'a> Plan<'a> {
                 (lacks_something || hop.warning.is_some()).then_some(Tone::Warning)
             },
             status: hop.status,
-            caption: (!parts.is_empty()).then_some(Caption { parts, beside }),
+            caption: (!parts.is_empty()).then_some(Caption {
+                parts,
+                beside: placed.expanded,
+            }),
             title: Some(breakdown.title(hop)),
             ..Edge::default()
         };
@@ -557,6 +548,31 @@ fn caption_parts(placed: &Placed<'_>) -> Vec<CaptionPart> {
     parts
 }
 
+/// The share of a hop's length that its caption can have, and how much of that
+/// stays empty. Lines leave from the middle of a name to the hops below it.
+const fn caption_place(placed: &Placed<'_>) -> (f64, f64) {
+    if placed.expanded {
+        (0.5, CAPTION_ASIDE + CAPTION_END)
+    } else {
+        (1.0, CAPTION_END + CAPTION_END)
+    }
+}
+
+/// Makes a caption fit into `room` as far as that is possible. Its protocol
+/// gives way to the rest.
+fn shorten_caption(parts: &mut [CaptionPart], room: f64) {
+    let excess = caption_width(parts) - room;
+    if excess <= 0.0 {
+        return;
+    }
+    for part in parts.iter_mut().filter(|part| part.mono) {
+        if let Some(text) = &mut part.text {
+            let room = mono_width(text, TAG_FONT) - excess;
+            *text = shorten(text, room, TAG_FONT, Keep::Start);
+        }
+    }
+}
+
 /// Where the line from `parent` down to `hop` runs past the rows in between.
 fn run_past(hops: &[Drawn<'_>], parent: &Drawn<'_>, hop: &Drawn<'_>) -> f64 {
     let (above, row) = (parent.placed.row, hop.placed.row);
@@ -624,7 +640,8 @@ fn clear_run(between: &[Rect], target: f64, parent: f64, taken: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::super::samples::{
-        NESTED, PARALLEL, WARNINGS, blocked_homelab, breakdown, edited, homelab, model,
+        ASTRAY, ASTRAY_TWICE, NESTED, PARALLEL, WARNINGS, blocked_homelab, breakdown, edited,
+        homelab, model,
     };
     use super::*;
     use crate::drawing::Drawing;
@@ -958,6 +975,21 @@ mod tests {
     }
 
     #[test]
+    fn a_warning_is_never_cut_short() {
+        let twice = edited(ASTRAY, &ASTRAY_TWICE);
+        for (main, pitch) in [(ASTRAY, 270.0), (&twice, 300.0)] {
+            let model = model(main);
+            let request = breakdown(&model, "request");
+            let scene = request.scene(0, usize::MAX).unwrap();
+            let caption = edge(&scene, "first").caption.as_ref().unwrap();
+            let warning = caption.parts.last().unwrap().text.as_deref();
+            assert_eq!(warning, Some("Off route · Incompatible"));
+            let [a, b] = [0, 1].map(|node: usize| scene.nodes[node].frame.x);
+            assert!((b - a - pitch).abs() < 1e-9, "{}", b - a);
+        }
+    }
+
+    #[test]
     fn a_line_goes_past_the_hops_above_its_target() {
         let part = |center: f64, width: f64| Rect {
             x: center - width / 2.0,
@@ -1005,6 +1037,8 @@ mod tests {
             NESTED.to_owned(),
             edited(NESTED, &WARNINGS),
             PARALLEL.to_owned(),
+            ASTRAY.to_owned(),
+            edited(ASTRAY, &ASTRAY_TWICE),
         ] {
             let model = model(&main);
             for index in 0..model.connections.len() {
@@ -1040,6 +1074,12 @@ mod tests {
                 } = hop.space;
                 for part in [a, b, head] {
                     assert!(distance(name, part) > 3.0, "{drawing}: {}", hop.edge.id);
+                }
+                // The next hop of its row starts where this one ends.
+                let [a, b] = [a, b].map(|pin| pin.center().x);
+                for text in [Some(name), caption].into_iter().flatten() {
+                    let inside = text.x > a.min(b) + 5.0 && text.right() < a.max(b) - 5.0;
+                    assert!(inside, "{drawing}: {}", hop.edge.id);
                 }
                 for (_, other) in hops.iter().enumerate().filter(|(j, _)| *j != i) {
                     for part in other.space.parts() {

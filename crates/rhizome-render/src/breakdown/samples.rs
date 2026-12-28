@@ -134,6 +134,56 @@ pub(super) const PARALLEL: &str = r#"
     }
 "#;
 
+/// A request with a route that ends at `c`, over connections that cannot carry
+/// it. The warning about `first` is beside the line down to `wifi`, where it has
+/// half as much room as the one about `second`.
+pub(super) const ASTRAY: &str = r#"
+    protocol "query" {}
+    protocol "ip" {}
+    protocol "ethernet" { leaf = true }
+    protocol "wifi" {
+      leaf         = true
+      encapsulates = ["ip"]
+    }
+    component "server" {
+      port "db" { protocol = "query" }
+      port "ip" { protocol = "ip" }
+      port "eth" { protocol = "ethernet" }
+      port "radio" { protocol = "wifi" }
+    }
+    system "rack" {
+      instance "a" { source = "server" }
+      instance "b" { source = "server" }
+      instance "c" { source = "server" }
+      instance "d" { source = "server" }
+      connection "request" {
+        from        = "a/db"
+        to          = "d/db"
+        realized_by = ["first", "second"]
+      }
+      connection "first" {
+        from        = "a/ip"
+        to          = "b/ip"
+        realized_by = ["wifi"]
+      }
+      connection "wifi" {
+        from = "a/radio"
+        to   = "b/radio"
+      }
+      connection "second" {
+        from = "b/eth"
+        to   = "c/eth"
+      }
+    }
+"#;
+
+/// What to change in [`ASTRAY`] so that `second` uses `first` again, which then
+/// has a mark for that in front of its warning.
+pub(super) const ASTRAY_TWICE: [(&str, &str); 2] = [
+    ("\"b/eth\"", "\"b/ip\""),
+    ("\"c/eth\"", "\"c/ip\"\n realized_by = [\"first\"]"),
+];
+
 /// The Homelab example: a VPN that uses some links on the way there and back.
 pub(super) fn homelab() -> String {
     let mut examples = example_projects().iter();
