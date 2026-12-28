@@ -23,7 +23,12 @@ brand generators; its sources live in `media/remotion/`.
   upper left, the two app screenshots slide up from the bottom (back
   first, then front), and the motto fades in below. `intro-light.mp4`
   in `public/` is a symlink to the Intro composition's light render, so it
-  is always current after re-rendering the intro.
+  is always current after re-rendering the intro. The nominal photo variants are
+  registered as `SocialReveal-fiber-light`, `SocialReveal-fiber-dark`,
+  `SocialReveal-satellite-light`, and `SocialReveal-satellite-dark`. They use
+  the selected balanced treatments; both satellite variants set
+  `backgroundFlipX` so only the backdrop is mirrored. `foreground` controls
+  the logo and text colors (`dark` or white `light`).
 - Composition `Tutorial` (`src/tutorial/`): 1920×1080, 30 fps, length
   from its capture bundle. Renders a video tutorial from a bundle recorded
   by `media/tutorials/` (props: `capture`, a folder under `public/`). See
@@ -31,13 +36,15 @@ brand generators; its sources live in `media/remotion/`.
 - Rendered output: `remotion/out/*.mp4` (gitignored — re-render with the
   command below, or `just media` from the repo root). The social video copy at
   `media/renders/video/rhizome-remotion-social.mp4` is also gitignored and
-  local-only; its `.jpg` poster still is committed alongside the other brand
-  videos. That poster doubles as the repo's social preview image: it is a
-  still of `SocialReveal`'s last frame, refreshed with the
-  `still` command below (`--frame=239`) and scaled to 1920px wide
-  (`ffmpeg -i still.png -vf scale=1920:-1 -q:v 3 poster.jpg`).
-  `just media` regenerates the whole chain (SVGs, screenshots, intros,
-  social preview) in dependency order.
+  local-only. The nominal set is five 1920×960 posters in `media/renders/video/`:
+  `rhizome-remotion-social.jpg` (the original),
+  `rhizome-remotion-social-fiber-light.jpg`,
+  `rhizome-remotion-social-fiber-dark.jpg`,
+  `rhizome-remotion-social-satellite-light.jpg`, and
+  `rhizome-remotion-social-satellite-dark.jpg`. They are stills of frame 239;
+  the original is scaled with ffmpeg and the photo variants use Remotion's
+  `--scale=0.75`. `just media` regenerates the whole chain (SVGs, screenshots,
+  intros, and the nominal social set) in dependency order.
 
 ## Commands
 
