@@ -22,7 +22,10 @@ export async function listRenderableViews(fs: ProjectFs): Promise<Dirent[]> {
   );
   const layouts = await Promise.all(
     files.map((file) =>
-      readDiagramLayoutFile(fs, `${VIEW_LAYOUT_DIR}/${file.path}`),
+      // A view that doesn't parse has no picture. The diagnostics report it.
+      readDiagramLayoutFile(fs, `${VIEW_LAYOUT_DIR}/${file.path}`).catch(
+        () => null,
+      ),
     ),
   );
   return files.filter(

@@ -394,34 +394,69 @@ export function viewsToLayout(views: ViewDefinition[]): DiagramLayout {
   return layout;
 }
 
+/** A view file: its text (`null` when there is no file) and what it places. */
+export interface ViewFile {
+  text: string | null;
+  layout: DiagramLayout;
+}
+
 /**
- * Reads and validates a diagram layout file from the project's VFS.
- * Strictly parses canonical HCL view definitions via `parse_views`.
+ * Reads a view file from the project's VFS. A missing file is an empty view.
+ *
+ * @throws when the text does not parse. It is someone's work, so a caller
+ * must not mistake it for an empty view and write over it.
  */
+export async function readViewFile(
+  fs: ProjectFs,
+  path: string,
+): Promise<ViewFile> {
+  let text: string;
+  try {
+    text = await fs.readFile(path);
+  } catch (error) {
+    if (error instanceof VfsError && error.code === "ENOENT") {
+      return { text: null, layout: emptyDiagramLayout() };
+    }
+    throw error;
+  }
+  return { text, layout: viewsToLayout(parse_views(text)) };
+}
+
+/** What the view file at `path` places, see {@link readViewFile}. */
 export async function readDiagramLayoutFile(
   fs: ProjectFs,
   path: string,
 ): Promise<DiagramLayout> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(path);
-  } catch (error) {
-    if (error instanceof VfsError && error.code === "ENOENT") {
-      return emptyDiagramLayout();
-    }
-    throw error;
-  }
+  return (await readViewFile(fs, path)).layout;
+}
 
-  try {
-    const views = parse_views(raw);
-    if (Array.isArray(views) && views.length > 0) {
-      return viewsToLayout(views);
-    }
-  } catch {
-    // Malformed HCL content
-  }
+/**
+ * The text for the view file at `path` once it holds `layout`. While
+ * `layout` places what `file` already does, that is the text the file has, so
+ * its comments and its formatting stay until someone edits the view.
+ */
+export function viewFileText(
+  file: ViewFile,
+  layout: DiagramLayout,
+  path: string,
+  systemName: string,
+): string | null {
+  const name = viewNameFromPath(path);
+  return layoutToHcl(layout, name) === layoutToHcl(file.layout, name)
+    ? file.text
+    : layoutToHcl(layout, name, systemName);
+}
 
-  return emptyDiagramLayout();
+/** Writes a view file, and the directory it is in. */
+export async function writeViewText(
+  fs: ProjectFs,
+  path: string,
+  text: string,
+): Promise<void> {
+  const lastSlash = path.lastIndexOf("/");
+  const dir = lastSlash !== -1 ? path.slice(0, lastSlash) : VIEW_LAYOUT_DIR;
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path, text);
 }
 
 /**
@@ -433,47 +468,8 @@ export async function writeDiagramLayoutFile(
   layout: DiagramLayout,
   systemName = "",
 ): Promise<void> {
-  const lastSlash = path.lastIndexOf("/");
-  const dir = lastSlash !== -1 ? path.slice(0, lastSlash) : VIEW_LAYOUT_DIR;
-  await fs.mkdir(dir, { recursive: true });
-
-  const viewName = viewNameFromPath(path);
-  const hclContent = layoutToHcl(layout, viewName, systemName);
-  const annotationBlocks = (hclContent.match(/annotation \{/g) ?? []).length;
-  // Data-loss guard: if annotations exist in memory but the compiled wasm
-  // serializer emitted none, the wasm pkg (crates/rhizome-wasm/pkg, a gitignored
-  // build artifact) is stale and would silently erase annotations from disk.
-  // Abort the write loudly instead of overwriting the file.
-  const layoutAnnotationCount = layout.annotations?.length ?? 0;
-  if (layoutAnnotationCount > 0 && annotationBlocks === 0) {
-    throw new Error(
-      `[PERSIST] DATALOSS-GUARD: ${String(
-        layoutAnnotationCount,
-      )} annotation(s) in memory ` +
-        `but 0 serialized into ${path}. The compiled rhizome wasm pkg is STALE — ` +
-        `rebuild it (wasm-pack build crates/rhizome-wasm --target web --release or ` +
-        `\`just build\`), then restart the dev server and hard-refresh the browser.`,
-    );
-  }
-  // Same guard for port spots: a stale serializer drops `port` blocks the
-  // same silent way. Count `port "` blocks (node blocks never contain that
-  // string otherwise).
-  const layoutPortCount = Object.values(layout.ports ?? {}).reduce(
-    (count, byPort) => count + Object.keys(byPort).length,
-    0,
-  );
-  const portBlocks = (hclContent.match(/port "/g) ?? []).length;
-  if (layoutPortCount > 0 && portBlocks === 0) {
-    throw new Error(
-      `[PERSIST] DATALOSS-GUARD: ${String(
-        layoutPortCount,
-      )} port spot(s) in memory ` +
-        `but 0 serialized into ${path}. The compiled rhizome wasm pkg is STALE — ` +
-        `rebuild it (wasm-pack build crates/rhizome-wasm --target web --release or ` +
-        `\`just build\`), then restart the dev server and hard-refresh the browser.`,
-    );
-  }
-  await fs.writeFile(path, hclContent);
+  const text = layoutToHcl(layout, viewNameFromPath(path), systemName);
+  await writeViewText(fs, path, text);
 }
 
 // Re-export so consumers/tests can parse canonical views HCL back.
