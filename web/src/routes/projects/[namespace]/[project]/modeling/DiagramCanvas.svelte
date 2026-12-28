@@ -415,15 +415,6 @@
               onNodeClick?.(node.index);
             }
           : undefined}
-        onmouseenter={onNodeHover
-          ? (event) => onNodeHover?.(node.index, event)
-          : undefined}
-        onmousemove={onNodeHover
-          ? (event) => onNodeHover?.(node.index, event)
-          : undefined}
-        onmouseleave={onNodeHover
-          ? (event) => onNodeHover?.(null, event)
-          : undefined}
       >
         {@render nodeGraphic(drawn)}
       </a>
