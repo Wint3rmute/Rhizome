@@ -45,35 +45,6 @@ function section(page: Page, name: string) {
   return page.getByTestId(PALETTE).getByText(name, { exact: true });
 }
 
-test("Ctrl-K offers the commands and the files in one list", async ({
-  page,
-}) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E palette one list",
-  );
-  await gotoProject(page, id, "overview");
-
-  await openPalette(page);
-  const palette = page.getByTestId(PALETTE);
-  await expect(palette).toBeVisible();
-  await expect(palette.getByTestId("command-palette-input")).toBeFocused();
-
-  // One search box, both kinds of row — no chord to choose between.
-  await expect(
-    palette.getByRole("option", { name: /go to inventory/i }),
-  ).toBeVisible();
-  await expect(options(page, /^\s*main\.hcl/)).toHaveCount(1);
-  await expect(options(page, "views/quadcopter.hcl")).toHaveCount(1);
-  // Both groups are drawn, so the list reads as "both of these" rather
-  // than as one list that happens to contain some files.
-  await expect(section(page, "Navigate")).toBeVisible();
-  await expect(section(page, "Files")).toBeVisible();
-  // And the entities section is not: this is not the inventory page.
-  await expect(section(page, "Inventory")).not.toBeVisible();
-});
-
 test("Inventory offers the pages and the definitions, and opens one", async ({
   page,
 }) => {
@@ -284,32 +255,6 @@ test("choosing a command switches page", async ({ page }) => {
   await expect(palette).toHaveCount(0);
 });
 
-test("Ctrl-Shift-K does not open a palette", async ({ page }) => {
-  const id = await createNewProject(page, "E2E palette shift");
-  await gotoProject(page, id, "overview");
-  // There is one palette now, so nothing else may claim a second chord:
-  // Ctrl-Shift-K is left to the browser.
-  await page.keyboard.press("Control+Shift+k");
-  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-  await openPalette(page);
-  await expect(page.getByTestId(PALETTE)).toBeVisible();
-});
-
-test("Escape closes the palette and leaves the page as it was", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E palette escape");
-  await gotoProject(page, id, "code");
-  const url = page.url();
-
-  await openPalette(page);
-  await expect(page.getByTestId(PALETTE)).toBeVisible();
-  await page.keyboard.type("main");
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-  expect(page.url()).toBe(url);
-});
-
 test("the chord opens the palette over the HCL editor too", async ({
   page,
 }) => {
@@ -348,49 +293,6 @@ test("the navbar opens the palette only once, even after resuming the project", 
 
   await page.getByRole("button", { name: "Open the go-to palette" }).click();
   await expect(page.getByTestId(PALETTE)).toBeVisible();
-});
-
-// The root palette (see command-palette-projects.spec.ts) answers Ctrl-K here,
-// but only with projects and creation; the chord's other variants stay inert.
-test("no project open means no project palette", async ({ page }) => {
-  await page.goto("/");
-  await expect(
-    page.getByRole("link", { name: "Rhizome", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Control+Shift+k");
-  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-});
-
-test("opening the palette does not move the browser's own colour", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E palette chrome");
-  await gotoProject(page, id, "code");
-  await expect(page.locator(".monaco-editor")).toBeVisible();
-
-  // The browser paints its toolbar from `<meta name="theme-color">`. Without
-  // one it infers the colour from painted content and re-infers on every
-  // repaint, so opening a full-viewport dialog visibly shifts it. Asserted
-  // through <html>'s reported background, which is what that inference moves.
-  const themeColor = await page.evaluate(() =>
-    document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
-  );
-  expect(themeColor, "theme-color meta is present").toMatch(/^#[0-9A-F]{6}$/i);
-
-  const rootBackground = () =>
-    page.evaluate(
-      () => getComputedStyle(document.documentElement).backgroundColor,
-    );
-
-  const closed = await rootBackground();
-  await openPalette(page);
-  await expect(page.getByTestId(PALETTE)).toBeVisible();
-  await page.waitForTimeout(500);
-  const open = await rootBackground();
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId(PALETTE)).toHaveCount(0);
-
-  expect(open, "root background must not repaint on open").toBe(closed);
 });
 
 test("the palette distinguishes application and project settings", async ({

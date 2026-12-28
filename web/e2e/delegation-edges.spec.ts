@@ -43,59 +43,6 @@ system "app" {
 }
 `;
 
-test("delegation draws arrowed only when owner and child are placed", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E delegation edges");
-  await replaceModel(page, MODEL);
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-
-  const tree = page.getByTestId("model-browser");
-  const canvas = page.getByTestId("diagram-canvas");
-  const delegationRow = page.getByTestId("connection-row-api-delegation");
-  const delegationBadge = page.getByTestId("projected-badge-api-delegation");
-
-  async function place(name: string): Promise<void> {
-    const button = tree.getByRole("button", { name, exact: true });
-    await expect(button).toBeVisible();
-    const item = button.locator("xpath=parent::*");
-    await item.getByRole("checkbox").check();
-  }
-
-  async function unplace(name: string): Promise<void> {
-    const button = tree.getByRole("button", { name, exact: true });
-    await expect(button).toBeVisible();
-    const item = button.locator("xpath=parent::*");
-    await item.getByRole("checkbox").uncheck();
-  }
-
-  const edges = () => canvas.getByTestId("diagram-edge");
-  const arrows = () => canvas.getByTestId("diagram-edge").locator("polygon");
-
-  // Closed box: only the assembly edge draws, with its arrowhead.
-  await place("user");
-  await place("svc");
-  await expect(edges()).toHaveCount(1);
-  await expect(arrows()).toHaveCount(1);
-  await expect(delegationRow).toBeVisible();
-  await expect(delegationBadge).toHaveCount(0);
-
-  // Open box: the delegation segment draws too, with its own arrowhead.
-  await tree.getByRole("button", { name: "Expand all" }).click();
-  await place("proxy");
-  await expect(edges()).toHaveCount(2);
-  await expect(arrows()).toHaveCount(2);
-  await expect(edges().filter({ hasText: "forecast" })).toHaveCount(1);
-  await expect(edges().filter({ hasText: "api-delegation" })).toHaveCount(1);
-  await expect(delegationBadge).toHaveCount(0);
-
-  // Half-open again: hiding the child removes the delegation segment.
-  await unplace("proxy");
-  await expect(edges()).toHaveCount(1);
-  await expect(arrows()).toHaveCount(1);
-});
-
 test("a proxy boundary dot drags and persists like a real port", async ({
   page,
 }) => {

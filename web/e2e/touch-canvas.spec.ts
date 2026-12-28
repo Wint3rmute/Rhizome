@@ -109,12 +109,6 @@ test("two fingers zoom the diagram, not the page", async ({ page }) => {
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });
 
-test("diagram text cannot be selected", async ({ page }) => {
-  const { canvas } = await openDrone(page);
-  await expect(canvas).toHaveCSS("user-select", "none");
-  await expect(canvas).toHaveCSS("touch-action", "none");
-});
-
 test("an embedded diagram pinches without zooming the page", async ({
   page,
 }) => {

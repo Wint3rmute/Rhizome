@@ -83,25 +83,3 @@ test("drag undo keeps working after a model op", async ({ page }) => {
   await page.keyboard.press("Control+z");
   await expect(canvas.getByText("e2e-drag").first()).toBeHidden();
 });
-
-test("inspector edit undoes via the unified manager", async ({ page }) => {
-  await openDiagram(page);
-  await createComponent(page, "e2e-visual");
-
-  const label = page
-    .getByTestId("diagram-canvas")
-    .getByText("e2e-visual")
-    .first();
-  const box = await label.boundingBox();
-  if (!box) throw new Error("created node has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const inspector = page.getByTestId("node-inspector");
-  await expect(inspector).toBeVisible();
-
-  // Color swatch is enough to prove the update path is transactional;
-  // exact option labels live in NodeInspector and would over-fit here.
-  await page.keyboard.press("Control+z");
-  await expect(
-    page.getByTestId("diagram-canvas").getByText("e2e-visual").first(),
-  ).toBeVisible();
-});

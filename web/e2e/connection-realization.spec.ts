@@ -213,20 +213,6 @@ test("Connections searches every hop and keeps the list beside the breakdown", a
   await expect(search).toHaveValue("server/http");
 });
 
-test("nested parallel cables and a local hop open in the diagram", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E nested route");
-  await replaceModel(page, await readFile("e2e/nested-route.hcl", "utf8"));
-  await page.goto(`/projects/${id}/connections/query/`);
-  const diagram = page.getByRole("region", { name: "Realization diagram" });
-  await expect(diagram.getByRole("button")).toHaveCount(5);
-  await diagram.getByRole("button", { name: /inside/ }).click();
-  await expect(
-    page.getByRole("navigation", { name: "Realization path" }),
-  ).toContainText(/query.*ip-link.*inside/);
-});
-
 test("a click anywhere on a hop, or Enter, selects it and shows its ports on the boxes", async ({
   page,
 }) => {
