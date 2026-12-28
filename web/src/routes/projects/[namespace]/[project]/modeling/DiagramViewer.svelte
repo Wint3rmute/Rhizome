@@ -9,9 +9,7 @@
   import { type Dirent, openProjectFs } from "../../../../../vfs/fs";
   import { componentKeyAt } from "../../../../../modelKeys";
   import { view_scene } from "../../../../../rhizome_wasm_wrapper";
-  import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
-  import { ComponentDocs } from "./componentDocs.svelte";
-  import { screenZoom } from "../../../../../components/hoverRest";
+  import { ComponentDocs, type HoverDoc } from "./componentDocs.svelte";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import {
     type DiagramLayout,
@@ -31,7 +29,7 @@
   export interface DiagramView {
     scene: DiagramScene;
     onnodeclick: (index: number) => void;
-    onnodehover: (index: number | null, event?: MouseEvent) => void;
+    docOf: (index: number) => HoverDoc | null;
   }
 
   let {
@@ -176,52 +174,8 @@
     linkedComponentIndexes(components, componentKeys, diagramEntries),
   );
 
-  let hoveredIndex = $state<number | null>(null);
-  let hoverClient = $state<{ x: number; y: number } | null>(null);
-  let hoverPos = $state<{ x: number; y: number } | null>(null);
-  let hoverZoom = $state(1);
-  let container = $state<HTMLDivElement | undefined>();
-
-  function positionPopup(): void {
-    if (hoveredIndex === null || hoverClient === null || !container) {
-      hoverPos = null;
-      return;
-    }
-    const rect = container.getBoundingClientRect();
-    hoverPos = {
-      x: hoverClient.x - rect.left,
-      y: hoverClient.y - rect.top,
-    };
-  }
-
-  function onnodehover(index: number | null, event?: MouseEvent) {
-    hoveredIndex = index;
-    if (index === null || !event) {
-      hoverClient = null;
-      positionPopup();
-      return;
-    }
-    hoverClient = { x: event.clientX, y: event.clientY };
-    hoverZoom = screenZoom(event);
-    positionPopup();
-  }
-
-  // Re-anchor when a sidebar or the page scrolls under a stationary cursor.
-  // Capture phase, because `scroll` does not bubble.
-  $effect(() => {
-    const onScroll = () => positionPopup();
-    document.addEventListener("scroll", onScroll, true);
-    return () => document.removeEventListener("scroll", onScroll, true);
-  });
-
-  // The doc card keeps itself inside the canvas (see DocHoverCard).
-  let containerSize = $state({ w: 0, h: 0 });
-
-  let hoveredDoc = $derived(
-    hoveredIndex === null
-      ? null
-      : componentDocs.hoverDoc(components[hoveredIndex]),
-  );
+  // A component's documentation, by the cursor over its box.
+  const docOf = (index: number) => componentDocs.hoverDoc(components[index]);
 
   function onnodeclick(index: number) {
     // A surface that says what a click means wins: it has already decided, and
@@ -265,12 +219,7 @@
   );
 </script>
 
-<div
-  bind:this={container}
-  bind:clientWidth={containerSize.w}
-  bind:clientHeight={containerSize.h}
-  class="relative flex h-full min-h-0 w-full flex-1 flex-col"
->
+<div class="relative flex h-full min-h-0 w-full flex-1 flex-col">
   {#if !layoutLoaded && pending}
     {@render pending()}
   {:else if layoutMissing && whenMissing}
@@ -278,7 +227,7 @@
   {:else if vacant && whenEmpty}
     {@render whenEmpty()}
   {:else if children}
-    {@render children({ scene: desiredScene, onnodeclick, onnodehover })}
+    {@render children({ scene: desiredScene, onnodeclick, docOf })}
   {:else}
     <DiagramSceneView
       bind:this={sceneView}
@@ -287,15 +236,9 @@
       linkNodes={clickable}
       {linkLabel}
       onNodeClick={clickable ? onnodeclick : undefined}
-      onNodeHover={onnodehover}
+      {docOf}
       {gridVisible}
       {cinematic}
     />
   {/if}
-  <DocHoverCard
-    doc={hoveredDoc}
-    at={hoverPos}
-    container={containerSize}
-    zoom={hoverZoom}
-  />
 </div>

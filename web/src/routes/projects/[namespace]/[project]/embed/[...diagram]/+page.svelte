@@ -68,7 +68,7 @@
         {projectId}
         diagramPath={normalizedDiagramPath}
         onnodeclick={view.onnodeclick}
-        onnodehover={view.onnodehover}
+        docOf={view.docOf}
       />
     {/snippet}
   </DiagramViewer>

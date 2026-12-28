@@ -1,9 +1,11 @@
 <script lang="ts">
   import { projectParams } from "../../../../../vfs/projectId";
   import { resolve } from "$app/paths";
-  import DiagramViewport from "./DiagramViewport.svelte";
-  import DiagramCanvas from "./DiagramCanvas.svelte";
-  import { sceneBounds } from "./blend";
+  import Icon from "../../../../../components/Icon.svelte";
+  import Toolbar from "../../../../../components/Toolbar.svelte";
+  import { builtin } from "../../../../../iconHelper";
+  import DiagramSceneView from "./DiagramSceneView.svelte";
+  import type { HoverDoc } from "./componentDocs.svelte";
   import type { DiagramScene } from "./scene";
 
   let {
@@ -11,19 +13,19 @@
     projectId = null,
     diagramPath = null,
     onnodeclick,
-    onnodehover,
+    docOf,
   }: {
     scene: DiagramScene;
     projectId?: string | null;
     diagramPath?: string | null;
     /** Optional node interaction — wired to drill-down navigation by the embed page. */
     onnodeclick?: ((index: number) => void) | undefined;
-    /** Optional hover callback — fired with the component index + mouse event on enter, then with `null` on leave. */
-    onnodehover?:
-      ((index: number | null, event?: MouseEvent) => void) | undefined;
+    /** A component's documentation, shown by the cursor over its box. */
+    docOf?: ((index: number) => HoverDoc | null) | undefined;
   } = $props();
 
-  let bounds = $derived(sceneBounds(scene));
+  let sceneView = $state<DiagramSceneView | undefined>();
+  let zoom = $state(1);
 
   // The interactive editor, opened on this very diagram. `diagramPath` is the
   // path relative to `views/`, which is exactly what the modeling route's rest
@@ -37,18 +39,40 @@
   });
 </script>
 
-<DiagramViewport stateKey={undefined} {bounds} viewportIdentity={diagramPath}>
-  {#snippet content()}
-    <DiagramCanvas
-      {scene}
-      markerId="embed-arrow"
-      linkNodes
-      onNodeClick={onnodeclick}
-      onNodeHover={onnodehover}
-    />
-  {/snippet}
+<div class="relative flex-1 w-full h-full bg-base-200 overflow-hidden">
+  <DiagramSceneView
+    bind:this={sceneView}
+    bind:shownZoom={zoom}
+    {scene}
+    viewKey={diagramPath ?? ""}
+    pannable
+    linkNodes
+    onNodeClick={onnodeclick}
+    {docOf}
+  />
 
-  {#snippet toolbarExtra()}
+  <Toolbar label="View" class="absolute bottom-4 left-1/2 -translate-x-1/2">
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm"
+      onclick={() => sceneView?.zoomToFill()}
+      title="Zoom to fill (fit content in view)"
+    >
+      <Icon icon={builtin("scan")} />
+      Fit
+    </button>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm"
+      onclick={() => sceneView?.resetZoom()}
+      title="Reset view (100% zoom)"
+    >
+      <Icon icon={builtin("rotate-ccw")} />
+      Reset
+    </button>
+    <span class="toolbar-text text-muted" aria-label="Zoom">
+      {Math.round(zoom * 100)}%
+    </span>
     {#if fullDiagramUrl}
       <a
         href={fullDiagramUrl}
@@ -61,5 +85,5 @@
         <span aria-hidden="true">↗</span>
       </a>
     {/if}
-  {/snippet}
-</DiagramViewport>
+  </Toolbar>
+</div>

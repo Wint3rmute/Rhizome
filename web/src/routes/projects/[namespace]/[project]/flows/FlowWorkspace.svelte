@@ -33,11 +33,9 @@
   import type { CinematicOptions } from "../modeling/cinematic";
   import { createCinematicOptions } from "../modeling/cinematicOptions.svelte";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
-  import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
   import { ThreadsUi } from "../../../../../threads/threadsUi.svelte";
   import { ComponentDocs } from "../modeling/componentDocs.svelte";
-  import { screenZoom } from "../../../../../components/hoverRest";
   import ThreadPinsLayer from "../modeling/ThreadPinsLayer.svelte";
   import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
 
@@ -213,32 +211,8 @@
   let cinematic: CinematicOptions = createCinematicOptions();
   const componentDocs = new ComponentDocs();
   $effect(() => componentDocs.load(projectModel.fs));
-  let stageEl = $state<HTMLDivElement | null>(null);
-  let stageSize = $state({ w: 0, h: 0 });
-  let hovered = $state<{
-    index: number;
-    x: number;
-    y: number;
-    zoom: number;
-  } | null>(null);
-  function onNodeHover(index: number | null, event?: MouseEvent): void {
-    if (index === null || !event || !stageEl) {
-      hovered = null;
-      return;
-    }
-    const rect = stageEl.getBoundingClientRect();
-    hovered = {
-      index,
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-      zoom: screenZoom(event),
-    };
-  }
-  let hoveredDoc = $derived(
-    hovered === null
-      ? null
-      : componentDocs.hoverDoc(projectModel.components[hovered.index]),
-  );
+  const docOf = (index: number) =>
+    componentDocs.hoverDoc(projectModel.components[index]);
 
   /** How long after the camera lands the step's highlights start fading in
    * (they stay hidden while it glides; see the styles below). */
@@ -341,9 +315,6 @@
   <div
     class="relative flex-1 min-w-0 min-h-0 overflow-hidden bg-base-200"
     data-testid="flow-stage"
-    bind:this={stageEl}
-    bind:clientWidth={stageSize.w}
-    bind:clientHeight={stageSize.h}
   >
     {#if !projectModel.ready || (flowLabel === undefined && firstFlow !== undefined)}
       <EmptyHint centered>Loading…</EmptyHint>
@@ -442,7 +413,7 @@
             linkLabel={edit.nodeLinkLabel}
             onNodeClick={edit.canEdit ? edit.onNodeClick : undefined}
             onEdgeClick={edit.canEdit ? edit.onEdgeClick : undefined}
-            {onNodeHover}
+            docOf={docPopups ? docOf : undefined}
             zoom={playback.framed.zoom}
             bind:moving={playback.cameraMoving}
             covered={playback.cardWidth > 0
@@ -474,12 +445,6 @@
               {/if}
             {/snippet}
           </DiagramSceneView>
-          <DocHoverCard
-            doc={docPopups ? hoveredDoc : null}
-            at={hovered}
-            container={stageSize}
-            zoom={hovered?.zoom ?? 1}
-          />
         {:else}
           <div
             class="flex h-full items-center justify-center p-4"
