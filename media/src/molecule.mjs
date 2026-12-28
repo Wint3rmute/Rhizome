@@ -13,11 +13,6 @@
 // (edges), so its silhouette is a single closed curve that can be traced
 // exactly with arcs and lines. No marching squares (polyline soup), no boolean
 // ops (sharp corners), no filters.
-//
-//   node src/molecule.mjs --preset reference --out renders/molecule-ref.svg
-//   node src/molecule.mjs --seed 1 --seed-end 6 --outdir renders/molecule
-//   node src/molecule.mjs --set dotR=44,barW=24,fillet=8,jointFillet=18 --out x.svg
-//   node src/molecule.mjs --preset reference --fill '#fff' --out x.svg   (for dark backgrounds)
 
 export const MOLECULE_DEFAULTS = {
   size: 512,
@@ -30,15 +25,6 @@ export const MOLECULE_DEFAULTS = {
                     // radius (r = t*tan(gap/2)), so every hub corner blends into its bars
                     // at the same distance from the corner. 0 = legacy fixed-radius (jointFillet).
   margin: 24,       // auto-fit padding inside the box
-  // --- generative knobs (ignored when --preset reference) ---
-  arms: 4,          // bars leaving the junction
-  chains: 2,        // how many arms carry a second, chained terminal
-  armLen: 150,      // junction -> terminal distance
-  chainLen: 128,    // terminal -> chained terminal distance
-  spread: 0.55,     // angular jitter within each arm's slot (radians)
-  chainTurn: 1.0,   // how far a chained bar bends off its parent direction (rad)
-  minSep: 0.95,     // minimum angular separation between arms (radians)
-  clearance: 1.15,  // min centre distance between unrelated dots, x (r_a + r_b)
 };
 
 export function mulberry32(seed) {
@@ -71,62 +57,6 @@ export function referenceGraph(cfg) {
     { a: 0, b: 1 }, { a: 0, b: 2 }, { a: 2, b: 3 },
     { a: 0, b: 4 }, { a: 0, b: 5 }, { a: 5, b: 6 },
   ].map((e) => ({ ...e, w: cfg.barW }));
-  return { nodes, edges };
-}
-
-// Seeded graph in the reference's structural language: a hub fan of `arms`,
-// `chains` of which continue into a second terminal.
-export function generateGraph(rng, cfg) {
-  const c = cfg.size / 2;
-  const nodes = [{ x: c, y: c, r: cfg.hubR, kind: 'hub' }];
-  const edges = [];
-  const slot = TAU / cfg.arms;
-  const jit = Math.max(0, Math.min(cfg.spread, slot - cfg.minSep) / 2);
-  const start = rng() * TAU;
-  const armIds = [];
-  const armAngles = [];
-  for (let i = 0; i < cfg.arms; i++) {
-    const a = start + i * slot + (rng() * 2 - 1) * jit;
-    const len = cfg.armLen * (0.88 + rng() * 0.24);
-    const id = nodes.length;
-    nodes.push({ x: c + Math.cos(a) * len, y: c + Math.sin(a) * len, r: cfg.dotR, kind: 'terminal' });
-    edges.push({ a: 0, b: id, w: cfg.barW });
-    armIds.push(id); armAngles.push(a);
-  }
-  // pick which arms chain: spread them out so the mark stays lopsided but balanced
-  const order = armIds.map((_, i) => i).sort(() => rng() - 0.5).slice(0, Math.min(cfg.chains, cfg.arms));
-
-  // A chained dot that drifts back toward the cluster makes the silhouette
-  // enclose negative space (seed 4 closed a ring before this guard) — the walk
-  // assumes a TREE, so any near-collision is a layout bug, not a tracer bug.
-  const clears = (x, y, skipId) => {
-    let worst = Infinity;
-    for (let k = 0; k < nodes.length; k++) {
-      if (k === skipId || nodes[k].kind === 'hub') continue;
-      const need = (nodes[k].r + cfg.dotR) * cfg.clearance;
-      worst = Math.min(worst, Math.hypot(nodes[k].x - x, nodes[k].y - y) - need);
-    }
-    worst = Math.min(worst, Math.hypot(nodes[0].x - x, nodes[0].y - y) - (cfg.dotR + cfg.barW) * cfg.clearance);
-    return worst;
-  };
-  for (const i of order) {
-    const pid = armIds[i];
-    const parent = nodes[pid];
-    let bestPt = null, bestClear = -Infinity;
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const sign = attempt % 2 === 0 ? 1 : -1;
-      const mag = cfg.chainTurn * (0.55 + (attempt / 24) * 0.9);
-      const a = armAngles[i] + sign * mag + (rng() - 0.5) * 0.25;
-      const len = cfg.chainLen * (0.85 + rng() * 0.3);
-      const x = parent.x + Math.cos(a) * len, y = parent.y + Math.sin(a) * len;
-      const c2 = clears(x, y, pid);
-      if (c2 > bestClear) { bestClear = c2; bestPt = { x, y }; }
-      if (c2 > 0) break;
-    }
-    const id = nodes.length;
-    nodes.push({ x: bestPt.x, y: bestPt.y, r: cfg.dotR, kind: 'terminal' });
-    edges.push({ a: pid, b: id, w: cfg.barW });
-  }
   return { nodes, edges };
 }
 
@@ -325,13 +255,11 @@ export function traceOutline(graph, cfg, guides = null) {
 }
 
 // --------------------------------------------------------------- render ---
-export function renderMolecule({ seed = 1, preset = null, fill = '#000', ...overrides } = {}) {
-  const cfg = { ...MOLECULE_DEFAULTS, ...overrides };
-  const graph = preset === 'reference'
-    ? referenceGraph(cfg)
-    : generateGraph(mulberry32(seed), cfg);
+export function renderMolecule({ fill = '#000' } = {}) {
+  const cfg = { ...MOLECULE_DEFAULTS };
+  const graph = referenceGraph(cfg);
 
-  // auto-fit the ink into the box (seeds can overflow; the lockup needs bounds)
+  // auto-fit the ink into the box (the lockup needs the bounds)
   {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const nd of graph.nodes) {
@@ -367,43 +295,4 @@ export function renderMolecule({ seed = 1, preset = null, fill = '#000', ...over
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cfg.size} ${cfg.size}">\n` +
     `<path d="${d}" fill="${fill}"/>\n</svg>\n`;
   return { svg, bounds, graph, cfg, d, guides };
-}
-
-// ------------------------------------------------------------------ CLI ---
-const isCLI = typeof process !== 'undefined' && process.argv && import.meta.url === `file://${process.argv[1]}`;
-if (isCLI) {
-  const args = process.argv.slice(2);
-  const get = (k, d) => {
-    const i = args.indexOf(`--${k}`);
-    return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d;
-  };
-  // webpackIgnore: the Remotion bundle imports this module for the pure
-  // geometry, and rspack cannot handle "node:" schemes — the CLI's fs/path
-  // stay as runtime imports, never bundled (the block below is browser-dead).
-  const fs = await import(/* webpackIgnore: true */ 'node:fs');
-  const path = await import(/* webpackIgnore: true */ 'node:path');
-  const overrides = {};
-  for (const kv of get('set', '').split(',').filter(Boolean)) {
-    const [k, v] = kv.split('=');
-    if (k && v !== undefined && k in MOLECULE_DEFAULTS) overrides[k] = parseFloat(v);
-  }
-  const preset = get('preset', null);
-  const fill = get('fill', '#000');
-  const seedEnd = parseInt(get('seed-end', get('seed', '1')), 10);
-  const seedStart = args.includes('--seed-end') ? parseInt(get('seed', '1'), 10) : seedEnd;
-  const outdir = get('outdir', null);
-  const single = get('out', null);
-
-  const jobs = [];
-  if (outdir) for (let s = seedStart; s <= seedEnd; s++) jobs.push([s, `${outdir}/molecule-${String(s).padStart(3, '0')}.svg`]);
-  else if (single) jobs.push([seedEnd, single]);
-  else { process.stdout.write(renderMolecule({ seed: seedEnd, preset, fill, ...overrides }).svg); process.exit(0); }
-
-  for (const [s, file] of jobs) {
-    fs.mkdirSync(path.dirname(file) || '.', { recursive: true });
-    const { svg, bounds } = renderMolecule({ seed: s, preset, fill, ...overrides });
-    fs.writeFileSync(file, svg);
-    fs.writeFileSync(file.replace(/\.svg$/, '.bounds.json'), JSON.stringify({ seed: s, preset, ...overrides, bounds }) + '\n');
-    console.log(`wrote ${file} (seed ${s}${preset ? ', preset ' + preset : ''})`);
-  }
 }

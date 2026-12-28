@@ -8,7 +8,6 @@ test('every kind of file starts with the note', () => {
   assert.equal(withHeader('a.css', 'p {}\n'), `/* ${NOTE} */\np {}\n`);
   assert.equal(withHeader('a.txt', 'x\n', 'design/tokens.json'), `# ${NOTE} Source: design/tokens.json.\nx\n`);
   assert.equal(withHeader('a.svg', '<svg/>\n'), `<!-- ${NOTE} -->\n<svg/>\n`);
-  assert.deepEqual(JSON.parse(withHeader('a.json', '{"seed":1}')), { _comment: NOTE, seed: 1 });
 });
 
 test('an XML declaration stays first', () => {

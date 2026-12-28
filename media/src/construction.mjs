@@ -6,9 +6,6 @@
 // decorative guesswork — every guide comes out of molecule.mjs, so if the
 // parameters change, the drawing stays truthful. Plain white background, no
 // frame or text: just the mark and its geometry.
-//
-//   node src/construction.mjs --out renders/molecule/construction-ref.svg
-//   node src/construction.mjs --theme dark --out renders/molecule/construction-ref-dark.svg
 
 import { renderMolecule } from './molecule.mjs';
 
@@ -23,7 +20,7 @@ export const THEMES = {
 export function renderConstruction({ theme = 'light' } = {}) {
   const PALETTE = THEMES[theme];
   if (!PALETTE) throw new Error(`unknown theme ${theme}`);
-  const { d, guides, graph, bounds } = renderMolecule({ preset: 'reference' });
+  const { d, guides, graph, bounds } = renderMolecule();
   const PAD = 48; // white space around the enclosing circle
 
   // Enclosing circle: centred on the ink, just containing every dot. It sets
@@ -104,22 +101,4 @@ export function renderConstruction({ theme = 'light' } = {}) {
     ``,
   ].join('\n');
   return { svg };
-}
-
-// ------------------------------------------------------------------ CLI ---
-const isCLI = typeof process !== 'undefined' && process.argv && import.meta.url === `file://${process.argv[1]}`;
-if (isCLI) {
-  const args = process.argv.slice(2);
-  const get = (k, d) => {
-    const i = args.indexOf(`--${k}`);
-    return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d;
-  };
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const { svg } = renderConstruction({ theme: get('theme', 'light') });
-  const file = get('out', null);
-  if (!file) { process.stdout.write(svg); process.exit(0); }
-  fs.mkdirSync(path.dirname(file) || '.', { recursive: true });
-  fs.writeFileSync(file, svg);
-  console.log(`wrote ${file}`);
 }

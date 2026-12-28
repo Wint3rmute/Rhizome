@@ -149,7 +149,7 @@ export interface Sim {
 }
 
 function buildSim(fps: number): Sim {
-  const { d, graph, bounds, cfg } = renderMolecule({ preset: "reference" });
+  const { d, graph, bounds, cfg } = renderMolecule();
   const rng = mulberry32(SEED);
   const nodes = graph.nodes;
   const hubId = nodes.findIndex((n) => n.kind === "hub");
