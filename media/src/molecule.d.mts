@@ -29,10 +29,7 @@ export interface MoleculeBounds {
 export type MoleculeCfg = Record<string, number>;
 
 export interface RenderMoleculeOpts {
-  seed?: number;
-  preset?: string | null;
   fill?: string;
-  [key: string]: number | string | null | undefined;
 }
 
 export interface RenderMoleculeResult {

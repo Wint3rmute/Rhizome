@@ -30,15 +30,12 @@ const write = (rel, content, source) => {
   console.log(`wrote ${rel}`);
 };
 
-// Mark and lockup, in black and in white for dark backgrounds. The `bounds`
-// sidecar is what the Remotion compositions read to size the mark.
+// Mark and lockup, in black and in white for dark backgrounds.
 let blackMark;
 for (const [suffix, fill] of [['', '#000'], ['-white', '#fff']]) {
-  const mark = renderMolecule({ preset: 'reference', fill });
-  const base = `remotion/public/molecule-ref${suffix}`;
-  write(`${base}.svg`, mark.svg);
-  write(`${base}.bounds.json`, JSON.stringify({ seed: 1, preset: 'reference', bounds: mark.bounds }) + '\n');
-  write(`remotion/public/lockup-ref${suffix}.svg`, renderLockup({ markSvg: mark.svg, bounds: mark.bounds, fontPath, fill }).lockup);
+  const mark = renderMolecule({ fill });
+  write(`remotion/public/molecule-ref${suffix}.svg`, mark.svg);
+  write(`remotion/public/lockup-ref${suffix}.svg`, renderLockup({ markSvg: mark.svg, bounds: mark.bounds, fontPath, fill }));
   if (!suffix) blackMark = mark;
 }
 
