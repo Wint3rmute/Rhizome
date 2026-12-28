@@ -11,11 +11,10 @@ const tokens = {
 };
 
 test('the web app gets a block of variables for each theme', () => {
-  const css = renderTokensCss(tokens);
-  assert.match(css, /^\/\* .*just assets.*\*\/\n/s);
   assert.equal(
-    css.slice(css.indexOf('*/') + 4),
-    `[data-theme="light"] {
+    renderTokensCss(tokens),
+    `
+[data-theme="light"] {
   --bg: #f7f7f7;
   --line-strong: #8f8f8f;
 }

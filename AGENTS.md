@@ -132,6 +132,8 @@ name) rather than entering a devshell.
     `media/renders/molecule/`), the web app's copy of the mark
     (`web/assets/logo-mark.svg`) and the favicons (`web/static/favicon.svg` and
     `favicon.ico`).
+- Every generated file says so in a comment at its top (`media/src/header.mjs`
+  adds it). Only `favicon.ico` can't hold one.
 - CI runs `just assets-verify`, which tests the generators and fails if any of
   these files is stale.
 - `just media` runs `just assets`, then regenerates the drone screenshots
