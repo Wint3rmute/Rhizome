@@ -114,7 +114,9 @@ test("Enter creates the connection with the prefilled ports", async ({
   ).toBeChecked();
 
   // The preview names the connection under its line, live.
-  const previewName = dialog.getByTestId("new-connection-preview-name");
+  const previewName = dialog
+    .getByTestId("new-connection-preview")
+    .getByTestId("diagram-connection-label");
   await expect(previewName).toHaveText("alpha-to-beta");
   await name.fill("power");
   await expect(previewName).toHaveText("power");
