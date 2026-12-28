@@ -2,7 +2,7 @@
   import * as monaco from "monaco-editor";
   import "./monacoWorker";
   import { untrack } from "svelte";
-  import { surfaceTheme, themeData } from "./monacoTheme";
+  import { THEME, themeData } from "./monacoTheme";
 
   // Two versions of a file side by side, read-only: Monaco's diff editor in
   // the same theme as the code editor (./MonacoEditor.svelte). The Code page
@@ -13,16 +13,9 @@
     /** The newer text, on the right. */
     modified: string;
     language?: string;
-    /** Background tone, as MonacoEditor's. Create-time only. */
-    surface?: "base-100" | "base-200" | "base-300";
   }
 
-  let {
-    original,
-    modified,
-    language = "plaintext",
-    surface = "base-100",
-  }: Props = $props();
+  let { original, modified, language = "plaintext" }: Props = $props();
 
   let host: HTMLDivElement;
   let models = $state<{
@@ -31,14 +24,13 @@
   } | null>(null);
 
   $effect(() => {
-    const { themeName, background } = surfaceTheme(untrack(() => surface));
-    monaco.editor.defineTheme(themeName, themeData(background));
+    monaco.editor.defineTheme(THEME, themeData());
     const diff = monaco.editor.createDiffEditor(host, {
       readOnly: true,
       originalEditable: false,
       renderSideBySide: true,
       automaticLayout: true,
-      theme: themeName,
+      theme: THEME,
       fontFamily: getComputedStyle(document.documentElement)
         .getPropertyValue("--font-mono")
         .trim(),
@@ -62,8 +54,8 @@
 
     // Follow the page's theme, as the code editor does.
     const observer = new MutationObserver(() => {
-      monaco.editor.defineTheme(themeName, themeData(background));
-      monaco.editor.setTheme(themeName);
+      monaco.editor.defineTheme(THEME, themeData());
+      monaco.editor.setTheme(THEME);
     });
     observer.observe(document.documentElement, {
       attributes: true,

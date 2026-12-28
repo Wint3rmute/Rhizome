@@ -4,16 +4,18 @@
 import type * as monaco from "monaco-editor";
 import { cssVarToHex } from "../css_var_to_hex";
 
-// One theme per surface, snapshotted from the live design tokens so the
-// editor matches the page around it (the CodeEditor README's table). The
-// snapshot is a function, not a one-off: the tokens change under us
+/** The name both editors define their theme under. */
+export const THEME = "rhizome";
+
+// Snapshotted from the live design tokens so the editor matches the page around
+// it. The snapshot is a function, not a one-off: the tokens change under us
 // whenever `<html data-theme>` changes (a user theme toggle, the OS
 // preference flipping under "auto", Storybook's theme switcher), and
 // Monaco never re-reads them on its own — without re-snapshotting, the
 // editor keeps the theme it mounted with while the page around it moves on.
-export function themeColors(backgroundVar: string): monaco.editor.IColors {
+export function themeColors(): monaco.editor.IColors {
   return {
-    "editor.background": cssVarToHex(backgroundVar),
+    "editor.background": cssVarToHex("--surface"),
     "editor.foreground": cssVarToHex("--ink"),
     "editor.lineHighlightBackground": cssVarToHex("--sunken"),
     "editorLineNumber.foreground": cssVarToHex("--muted"),
@@ -27,7 +29,7 @@ export function themeColors(backgroundVar: string): monaco.editor.IColors {
     "editorWidget.border": cssVarToHex("--line-strong"),
     "editorHoverWidget.background": cssVarToHex("--surface"),
     "editorHoverWidget.border": cssVarToHex("--line-strong"),
-    "input.background": cssVarToHex(backgroundVar),
+    "input.background": cssVarToHex("--surface"),
     "input.foreground": cssVarToHex("--ink"),
   };
 }
@@ -71,30 +73,11 @@ export function tokenRules(): monaco.editor.ITokenThemeRule[] {
 
 // Light and dark need their own Monaco base so widgets and scrollbars
 // follow the page.
-export function themeData(
-  backgroundVar: string,
-): monaco.editor.IStandaloneThemeData {
+export function themeData(): monaco.editor.IStandaloneThemeData {
   return {
     base: document.documentElement.dataset.theme === "light" ? "vs" : "vs-dark",
     inherit: true,
     rules: tokenRules(),
-    colors: themeColors(backgroundVar),
-  };
-}
-
-/** Where an editor sits: its Monaco theme name and background token. */
-export function surfaceTheme(surface: "base-100" | "base-200" | "base-300"): {
-  themeName: string;
-  background: string;
-} {
-  // CodeEditor: `surface`, or `sunken` when recessed into a panel.
-  return {
-    themeName:
-      surface === "base-300"
-        ? "daisy-recessed"
-        : surface === "base-100"
-          ? "daisy-panel"
-          : "daisy",
-    background: surface === "base-300" ? "--sunken" : "--surface",
+    colors: themeColors(),
   };
 }

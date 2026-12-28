@@ -837,7 +837,6 @@ for (const instance of project.instances) {
       </div>
     {:else}
       <div class="flex-1 min-h-0 w-full">
-        <!-- Line numbers on: diagnostics name a line (`main.hcl:14`). -->
         <MonacoEditor
           bind:value={content}
           bind:editor
@@ -845,11 +844,9 @@ for (const instance of project.instances) {
           path={language === "javascript"
             ? (loadedPath ?? undefined)
             : undefined}
-          surface="base-100"
           readOnly={readonly}
           {markers}
           {hoverForLine}
-          options={{ lineNumbers: "on" }}
         />
       </div>
     {/if}
