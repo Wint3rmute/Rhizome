@@ -56,6 +56,23 @@ export default defineConfig(({ mode }) => {
     },
   };
 
+  // The page and the script worker load the same WebAssembly module, but Vite
+  // bundles workers on their own, and SvelteKit names the files of the two
+  // bundles differently: the module would be in the build, and be downloaded,
+  // twice. With one naming scheme both emit the very same file. After
+  // `sveltekit()`, which would overwrite the setting anywhere else.
+  const shareWorkerAssets: Plugin = {
+    name: "rhizome:share-worker-assets",
+    apply: "build",
+    config(config) {
+      const output = config.build?.rolldownOptions?.output;
+      if (output === undefined || Array.isArray(output))
+        this.error("SvelteKit no longer names the build's assets");
+      const { assetFileNames } = output;
+      return { worker: { rolldownOptions: { output: { assetFileNames } } } };
+    },
+  };
+
   return {
     plugins: [
       requireBackend,
@@ -65,6 +82,7 @@ export default defineConfig(({ mode }) => {
       // Before `sveltekit()`: rewrites `<enhanced:img>` and `?enhanced` imports.
       enhancedImages(),
       sveltekit(sveltekitConfig),
+      shareWorkerAssets,
     ],
     server: {
       host: env.RHIZOME_DEV_API ? "127.0.0.1" : undefined,

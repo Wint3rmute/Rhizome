@@ -13,16 +13,31 @@ const run = (page: Page): Promise<void> =>
 test("a script checks the model, and its findings lead to their lines", async ({
   page,
 }) => {
+  const modules: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith(".wasm")) modules.push(response.url());
+  });
+  // The WebAssembly loader says so when it can't stream.
+  const fallbacks: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("instantiateStreaming"))
+      fallbacks.push(message.text());
+  });
   const id = await createFromExample(
     page,
     /Quadcopter Drone/,
     "E2E script check",
   );
   await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
+  const loadedByPages = modules.length;
   await run(page);
 
   const output = outputPanel(page);
   await expect(output.getByText("Passed")).toBeVisible();
+  // The script's worker streams the file that the page did, not a copy.
+  expect(modules.length).toBeGreaterThan(loadedByPages);
+  expect(new Set(modules).size).toBe(1);
+  expect(fallbacks).toEqual([]);
   await expect(output.getByText("9 warnings")).toBeVisible();
   await expect(output.getByLabel("Log")).toHaveText("Checked 28 parts");
 
