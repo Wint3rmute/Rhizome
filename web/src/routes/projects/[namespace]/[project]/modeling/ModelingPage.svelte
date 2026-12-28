@@ -113,9 +113,8 @@
     type DiagramLayout,
     emptyDiagramLayout,
     layoutFromSelection,
-    layoutToHcl,
     layoutToView,
-    readDiagramLayoutFile,
+    readViewFile,
     relabelView,
     type StoredBox,
     type StoredConnection,
@@ -124,7 +123,10 @@
     viewNameFromPath,
     viewPathFromName,
     viewWithName,
+    viewFileText,
+    type ViewFile,
     writeDiagramLayoutFile,
+    writeViewText,
   } from "./persistence";
   import type { ViewFilterDefinition } from "../../../../../rhizome_wasm_wrapper";
   import {
@@ -293,7 +295,9 @@
   // read-only: model transactions refuse up front, layout/view writes are
   // caught at the write, and the toolbar/FileTree hide their mutating
   // buttons. Canvas drags still move nodes locally but never persist.
-  const readonly = $derived(projectLock.readonly);
+  // So does a view file that can't be read: an edit would have nowhere to go.
+  let viewError = $state<string | null>(null);
+  const readonly = $derived(projectLock.readonly || viewError !== null);
 
   // Runs when a write is refused (or the page was already read-only): drops
   // the layout write still waiting and the undo history (both belong to the
@@ -938,6 +942,11 @@
   // layout.
   let diagramLayoutLoaded = $state(false);
   let loadedDiagramPath: string | null = null;
+  // The open view's file as it was read. Merely opening a view never writes it.
+  let openFile: ViewFile = { text: null, layout: emptyDiagramLayout() };
+  // The text the file has once every write so far is done. `undefined` after
+  // a failed write.
+  let writtenText: string | null | undefined = null;
   // Monotonic stamp bumped on any user diagram mutation (adding/moving a node,
   // editing an annotation). The load effect records the stamp when a read
   // starts and only applies the result if no mutation happened in the meantime
@@ -974,7 +983,10 @@
       // Checked at fire time, not schedule time: a drag that starts free
       // can end locked, and only the write must be refused.
       if (projectLock.readonly) return;
-      void writeDiagramLayoutFile(file, path, layout, systemName)
+      const text = viewFileText(openFile, layout, path, systemName);
+      if (text === null || text === writtenText) return;
+      writtenText = text;
+      void writeViewText(file, path, text)
         .then(() => {
           // The lock badge only refreshes on poll: re-read now so holding
           // the project shows promptly instead of up to one poll late.
@@ -982,6 +994,7 @@
           if (!projectLock.holding) void projectLock.refresh();
         })
         .catch((error: unknown) => {
+          if (writtenText === text) writtenText = undefined;
           if (isLockRefusal(error)) void handleModelingLockLost();
           else console.error("Failed to persist diagram layout:", error);
         });
@@ -1023,21 +1036,15 @@
     resetDiagramHistory();
     loadedDiagramPath = path;
     diagramLayoutLoaded = false;
+    viewError = null;
     loadStartStamp = diagramEditStamp;
 
     if (path === null) {
-      checked = {};
-      savedLayout = {};
-      savedConnections = {};
-      portPositions = {};
-      visiblePorts = {};
-      annotations = [];
-      carriedMeta = {};
-      selectedSystem = "";
+      clearLayout();
       return;
     }
 
-    void readDiagramLayoutFile(fs, path).then((layout) => {
+    void readViewFile(fs, path).then((file) => {
       // A stale load (e.g. rapid switching between diagrams) could resolve
       // after a newer one already changed the selection — guard against
       // overwriting the newer selection's state with the older one.
@@ -1051,22 +1058,11 @@
       seenDiagram = true;
       if (!editedDuringLoad) {
         presentMode = mode;
-        checked = layout.checked;
-        // `DiagramLayout` no longer persists the editor's remembered layout;
-        // seed the page-local memory from the placed nodes.
-        savedLayout = { ...layout.checked };
-        savedConnections = layout.connections ?? {};
-        portPositions = layout.ports ?? {};
-        visiblePorts = layout.visiblePorts ?? {};
-        annotations = layout.annotations ?? [];
-        carriedMeta = {
-          fullName: layout.fullName,
-          tags: layout.tags,
-          filter: layout.filter,
-        };
-        selectedSystem = layout.system ?? "";
+        applyLayoutFile(file);
+      } else {
+        rememberFile(file);
+        diagramLayoutLoaded = true;
       }
-      diagramLayoutLoaded = true;
       // First open cuts to a fit. Later switches let the transition glide
       // the camera from wherever the user left it.
       if (mode !== "cut") return;
@@ -1084,7 +1080,7 @@
       } else {
         zoomToFill();
       }
-    });
+    }, unreadableLayout(path));
   });
 
   // Performs the cut the load effect had to arm — see the comment there.
@@ -1107,9 +1103,6 @@
     // `checked`/`savedLayout`'s own top-level references, never to writes
     // into them.
     const snapshot = currentLayout();
-    // Subscribe to the effective system so legacy migration ("" -> first
-    // system) persists even before any canvas edit touches checked/etc.
-    void effectiveSystem;
     const file = fs;
     const path = fullDiagramPath;
     // `loadedDiagramPath` is compared, not depended on: it is the plain
@@ -1128,8 +1121,39 @@
     return $state.snapshot(openLayout);
   }
 
-  // Shows `layout`, read from the open view's file, on the canvas.
-  function applyLayoutFile(layout: DiagramLayout): void {
+  function rememberFile(file: ViewFile): void {
+    openFile = { text: file.text, layout: structuredClone(file.layout) };
+    writtenText = file.text;
+  }
+
+  // Shows what the open view's file holds on the canvas.
+  function applyLayoutFile(file: ViewFile): void {
+    rememberFile(file);
+    showLayout(file.layout);
+    diagramLayoutLoaded = true;
+    viewError = null;
+  }
+
+  // For a view file that can't be read, usually because of a syntax error: a
+  // message instead of the canvas, and nothing is saved. The view comes back
+  // with the next reload after someone fixes the file.
+  function unreadableLayout(path: string): (error: unknown) => void {
+    return (error) => {
+      if (loadedDiagramPath !== path) return;
+      scheduleLayoutWrite.cancel();
+      resetDiagramHistory();
+      clearLayout();
+      viewError = error instanceof Error ? error.message : String(error);
+    };
+  }
+
+  function clearLayout(): void {
+    diagramLayoutLoaded = false;
+    viewError = null;
+    showLayout(emptyDiagramLayout());
+  }
+
+  function showLayout(layout: DiagramLayout): void {
     checked = layout.checked;
     savedLayout = { ...layout.checked };
     savedConnections = layout.connections ?? {};
@@ -1142,7 +1166,6 @@
       filter: layout.filter,
     };
     selectedSystem = layout.system ?? "";
-    diagramLayoutLoaded = true;
   }
 
   // The text the open view's file holds (or is about to hold), or null when
@@ -1152,11 +1175,8 @@
     if (path === null || !diagramLayoutLoaded || loadedDiagramPath !== path) {
       return null;
     }
-    return layoutToHcl(
-      currentLayout(),
-      viewNameFromPath(path),
-      effectiveSystem || "main",
-    );
+    const system = effectiveSystem || "main";
+    return viewFileText(openFile, currentLayout(), path, system);
   }
 
   function reportDiagramError(error: unknown): void {
@@ -1894,8 +1914,9 @@
     await projectModel.reload();
     const path = fullDiagramPath;
     if (path !== null) {
-      const layout = await readDiagramLayoutFile(fs, path).catch(() => null);
-      if (layout !== null && fullDiagramPath === path) applyLayoutFile(layout);
+      await readViewFile(fs, path).then((file) => {
+        if (fullDiagramPath === path) applyLayoutFile(file);
+      }, unreadableLayout(path));
     }
     presentMode = "nodes";
     clearSelection();
@@ -4861,12 +4882,12 @@
     }
     if (pathAtStart === null) return;
     const stampAtStart = diagramEditStamp;
-    const layout = await readDiagramLayoutFile(fs, pathAtStart).catch(
-      () => null,
+    const file = await readViewFile(fs, pathAtStart).catch(
+      unreadableLayout(pathAtStart),
     );
     if (projectId !== idAtStart) return;
     if (loadedDiagramPath !== pathAtStart) return;
-    if (layout === null) return;
+    if (!file) return;
     // A gesture that started while the read was in flight owns the canvas
     // now: keep its state so the save effect can persist it (last-writer
     // wins), rather than yanking it away mid-drag.
@@ -4877,7 +4898,7 @@
     // and fades added/removed ones, so this is the same transition path as
     // every other scene change. Reduced-motion users still cut (see advance).
     presentMode = "nodes";
-    applyLayoutFile(layout);
+    applyLayoutFile(file);
     // Layout-only undo steps hold the canvas from before the remote change;
     // keeping them would let Ctrl+Z paint it over the new one. The shared
     // history checks its files itself.
@@ -4936,10 +4957,12 @@
             }
           }
         }
-        oncreatefile={readonly ? undefined : handleCreateDiagram}
-        oncreatedirectory={readonly ? undefined : handleCreateDiagramFolder}
-        onrename={readonly ? undefined : handleRenameDiagram}
-        ondelete={readonly ? undefined : handleDeleteDiagram}
+        oncreatefile={projectLock.readonly ? undefined : handleCreateDiagram}
+        oncreatedirectory={projectLock.readonly
+          ? undefined
+          : handleCreateDiagramFolder}
+        onrename={projectLock.readonly ? undefined : handleRenameDiagram}
+        ondelete={projectLock.readonly ? undefined : handleDeleteDiagram}
       />
     </details>
     <div
@@ -5376,6 +5399,31 @@
               <a
                 href={resolve(
                   "/projects/[namespace]/[project]/code",
+                  projectParams(projectId),
+                )}
+                class="btn btn-sm btn-error"
+              >
+                Open code to fix
+              </a>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {:else if viewError !== null}
+        <div
+          class="absolute inset-0 flex items-center justify-center bg-base-200 z-20"
+        >
+          <EmptyState
+            icon={compileErrorIcon}
+            tone="error"
+            card
+            level={3}
+            title="This view can't be read"
+            description={viewError}
+          >
+            {#snippet actions()}
+              <a
+                href={resolve(
+                  `/projects/[namespace]/[project]/code?file=${encodeURIComponent(fullDiagramPath ?? "")}`,
                   projectParams(projectId),
                 )}
                 class="btn btn-sm btn-error"

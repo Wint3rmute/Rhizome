@@ -10,6 +10,7 @@ import {
   layoutToHcl,
   parse_views,
   readDiagramLayoutFile,
+  readViewFile,
   relabelView,
   type StoredBox,
   VIEW_LAYOUT_DIR,
@@ -17,6 +18,7 @@ import {
   viewPathFromName,
   viewWithName,
   viewsToLayout,
+  viewFileText,
   writeDiagramLayoutFile,
 } from "./persistence";
 
@@ -475,13 +477,38 @@ describe("HCL View conversion and persistence", () => {
     );
   });
 
-  it("returns an empty layout for unparseable garbage", async () => {
+  it("refuses a file that doesn't parse, which is not an empty view", async () => {
     const fs = await projectFs();
     await fs.mkdir(VIEW_LAYOUT_DIR, { recursive: true });
     await fs.writeFile(MAIN_DIAGRAM_PATH, "invalid { garbage !@#");
-    expect(await readDiagramLayoutFile(fs, MAIN_DIAGRAM_PATH)).toEqual(
-      emptyDiagramLayout(),
-    );
+    await expect(
+      readDiagramLayoutFile(fs, MAIN_DIAGRAM_PATH),
+    ).rejects.toThrow();
+  });
+
+  it("reads a missing file as an empty view", async () => {
+    expect(await readViewFile(await projectFs(), MAIN_DIAGRAM_PATH)).toEqual({
+      text: null,
+      layout: emptyDiagramLayout(),
+    });
+  });
+
+  it("keeps the text of a view that nobody edited", async () => {
+    const fs = await projectFs();
+    await fs.mkdir(VIEW_LAYOUT_DIR, { recursive: true });
+    const text = `# Mine.\nview "main" {\n  node "a" {\n    x = 1\n    y = 2\n  }\n}\n`;
+    await fs.writeFile(MAIN_DIAGRAM_PATH, text);
+    const file = await readViewFile(fs, MAIN_DIAGRAM_PATH);
+    const textOf = (x: number) =>
+      viewFileText(
+        file,
+        { ...file.layout, checked: { a: { x, y: 2 } } },
+        MAIN_DIAGRAM_PATH,
+        "sys",
+      );
+    expect(textOf(1)).toBe(text);
+    expect(textOf(3)).toMatch(/system\s+= "sys"/);
+    expect(textOf(3)).not.toContain("Mine");
   });
 });
 

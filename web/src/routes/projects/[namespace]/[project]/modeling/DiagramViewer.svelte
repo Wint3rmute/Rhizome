@@ -160,7 +160,10 @@
     // Probe first: readDiagramLayoutFile turns a missing file into an empty
     // layout, and Inventory must tell "no file yet" from "file, nothing placed".
     fs.readFile(fullPath)
-      .then(() => readDiagramLayoutFile(fs, fullPath))
+      .then(() =>
+        // A file that doesn't parse shows nothing, but it is there.
+        readDiagramLayoutFile(fs, fullPath).catch(() => emptyDiagramLayout()),
+      )
       .then((loaded) => {
         if (cancelled) return;
         layout = loaded;
