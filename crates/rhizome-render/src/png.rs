@@ -12,11 +12,11 @@ impl Picture {
     /// canvas.
     ///
     /// # Errors
-    /// Fails if the picture is too large at this scale.
+    /// Fails if the picture is too large at this scale, or can't be drawn.
     pub fn png(&self, scale: u8) -> Result<Vec<u8>, PictureError> {
         let scale = f32::from(scale);
         let tree = Tree::from_str(&self.svg, &Options::default(), &Resolvers::default())
-            .map_err(|_| PictureError::Size)?;
+            .map_err(|error| PictureError::Png(error.to_string()))?;
         let size = tree
             .size()
             .to_int_size()
@@ -29,7 +29,9 @@ impl Picture {
         let mut pixels = Pixmap::new(size.width(), size.height()).ok_or(PictureError::Size)?;
         let transform = Transform::from_scale(scale, scale);
         resvg::render(&tree, transform, &mut pixels.as_mut());
-        pixels.encode_png().map_err(|_| PictureError::Size)
+        pixels
+            .encode_png()
+            .map_err(|error| PictureError::Png(error.to_string()))
     }
 }
 
@@ -65,6 +67,14 @@ mod tests {
             assert_eq!((pixels.width(), pixels.height()), (size, size));
             assert_eq!(color(&pixels, 0, 0), "#0a0a0a");
         }
+    }
+
+    #[test]
+    fn a_damaged_picture_is_not_called_too_large() {
+        let picture = Picture {
+            svg: "<svg".to_owned(),
+        };
+        assert!(matches!(picture.png(1), Err(PictureError::Png(_))));
     }
 
     #[test]
