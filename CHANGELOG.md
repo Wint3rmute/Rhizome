@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Feat
+
+- **web**: resize the text editor in rich text mode too, and use the same one for Inventory docs
+
 ### Perf
 
 - **web**: download the compiler only once when you run project scripts
