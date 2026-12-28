@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor } from "storybook/test";
-import { sceneOf } from "../../../../../testing/sceneOf";
+import { type NodeDraft, sceneOf } from "../../../../../testing/sceneOf";
+import { blendScenes } from "./blend";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
 import { computeDirectionalHandles, computeResizeHandles } from "./geometry";
 import { buildReadOnlyScene, type DiagramScene } from "./scene";
@@ -472,31 +473,28 @@ export const PortFadeRidesEdgeTween: Story = {
   },
 };
 
+/** A frame of the transition between two views of the same components. */
+const frameBetween = (from: NodeDraft[], to: NodeDraft[], t: number) =>
+  blendScenes(
+    buildReadOnlyScene(sceneOf({ nodes: from })),
+    buildReadOnlyScene(sceneOf({ nodes: to })),
+    t,
+  );
+
 // A node whose text alignment changes between views slides its label from
 // the old placement to the new one instead of jumping at the start of the
 // tween. Frozen halfway from "center" to "top-left" on a 200×100 box.
-const labelSlideScene: DiagramScene = {
-  nodes: [
-    {
-      id: "sys/fc",
-      index: 0,
-      label: "Flight controller",
-      box: { x: 0, y: 0, width: 200, height: 100, textAlign: "top-left" },
-      selected: false,
-      dimmed: false,
-      reparentTarget: false,
-      ports: [],
-      handles: "none",
-      labelTween: { from: "center", t: 0.5 },
-    },
-  ],
-  edges: [],
-  notes: [],
-  overlays: [],
+const inCenter: NodeDraft = {
+  label: "Flight controller",
+  box: { x: 0, y: 0, width: 200, height: 100 },
+};
+const inCorner: NodeDraft = {
+  ...inCenter,
+  box: { ...inCenter.box, textAlign: "top-left" },
 };
 
 export const LabelSlidesBetweenAlignments: Story = {
-  args: { scene: labelSlideScene },
+  args: { scene: frameBetween([inCenter], [inCorner], 0.5) },
   play: async ({ canvasElement }) => {
     const text = canvasElement.querySelector<SVGTextElement>(
       "[data-testid=diagram-node] text",
@@ -511,39 +509,18 @@ export const LabelSlidesBetweenAlignments: Story = {
 };
 
 // The first frame of a label slide must draw the label exactly where the
-// previous view rested it: no jump. Left: a node at t = 0 of a slide from
-// "center" (with its icon) to "top-center". Right: the same node resting at
-// "center". The labels must sit at the same spot inside their boxes.
-const restingFrom = (x: number) => ({
-  id: `sys/${String(x)}`,
-  index: x,
-  label: "flight-controller",
-  icon: "computer",
-  selected: false,
-  dimmed: false,
-  reparentTarget: false,
-  ports: [],
-  handles: "none" as const,
-});
-const firstFrameScene: DiagramScene = {
-  nodes: [
-    {
-      ...restingFrom(0),
-      box: { x: 0, y: 0, width: 200, height: 100, textAlign: "top-center" },
-      labelTween: { from: "center", t: 0 },
-    },
-    {
-      ...restingFrom(1),
-      box: { x: 300, y: 0, width: 200, height: 100, textAlign: "center" },
-    },
-  ],
-  edges: [],
-  notes: [],
-  overlays: [],
+// previous view rested it: no jump. Left: a node that has just left "center"
+// (with its icon) for "top-center". Right: the same node resting at "center".
+// The labels must sit at the same spot inside their boxes.
+const leaving: NodeDraft = { ...inCenter, icon: "computer" };
+const staying: NodeDraft = { ...leaving, box: { ...leaving.box, x: 300 } };
+const left: NodeDraft = {
+  ...leaving,
+  box: { ...leaving.box, textAlign: "top-center" },
 };
 
 export const LabelDoesNotJumpOnFirstFrame: Story = {
-  args: { scene: firstFrameScene },
+  args: { scene: frameBetween([leaving, staying], [left, staying], 1e-6) },
   play: async ({ canvasElement }) => {
     const nodes = Array.from(
       canvasElement.querySelectorAll("[data-testid=diagram-node]"),
@@ -567,37 +544,16 @@ export const LabelDoesNotJumpOnFirstFrame: Story = {
 };
 
 // A node whose font size changes between views grows its label and icon
-// instead of snapping. Frozen halfway from "small" to "xl".
-const labelGrowScene: DiagramScene = {
-  nodes: [
-    {
-      id: "sys/fc",
-      index: 0,
-      label: "Flight controller",
-      icon: "microchip",
-      box: {
-        x: 0,
-        y: 0,
-        width: 360,
-        height: 140,
-        textAlign: "center",
-        fontSize: "xl",
-      },
-      selected: false,
-      dimmed: false,
-      reparentTarget: false,
-      ports: [],
-      handles: "none",
-      labelTween: { from: "center", fromFontSize: "small", t: 0.5 },
-    },
-  ],
-  edges: [],
-  notes: [],
-  overlays: [],
-};
+// instead of snapping. Frozen halfway from "small" to "xl". The label stays in
+// the middle, whatever the font makes of its emoji.
+const crew = (fontSize: "small" | "xl"): NodeDraft => ({
+  label: "Crew 👩‍🚀",
+  icon: "microchip",
+  box: { x: 0, y: 0, width: 360, height: 140, fontSize },
+});
 
 export const LabelGrowsBetweenFontSizes: Story = {
-  args: { scene: labelGrowScene },
+  args: { scene: frameBetween([crew("small")], [crew("xl")], 0.5) },
   play: async ({ canvasElement }) => {
     const text = canvasElement.querySelector<SVGTextElement>(
       "[data-testid=diagram-node] text",
@@ -613,5 +569,11 @@ export const LabelGrowsBetweenFontSizes: Story = {
       (15.3 + 45) / 2,
       5,
     );
+    const middle = (element: Element | null): number => {
+      const { left, width } = element?.getBoundingClientRect() ?? new DOMRect();
+      return left + width / 2;
+    };
+    const box = canvasElement.querySelector("[data-testid=diagram-node-box]");
+    await expect(Math.abs(middle(text) - middle(box))).toBeLessThan(0.5);
   },
 };

@@ -70,12 +70,12 @@ export const LabelsHalfwayThroughViewSwitch: Story = {
         canvasElement.querySelectorAll("[data-testid=diagram-node]"),
       ).map((node) => [node.getAttribute("data-node-id"), node]),
     );
-    // Both re-aligned labels are halfway from the middle of their box, 350 by
-    // 230 and 120 by 80 by now, to the top.
+    // Both re-aligned labels are halfway from the middle of their old box to the
+    // top of the new one.
     const fc = labels.get("drone/fc")?.querySelector("text");
     const gps = labels.get("drone/gps")?.querySelector("text");
     await expect(Number(fc?.getAttribute("x"))).toBeCloseTo(113.2, 3);
-    await expect(Number(fc?.getAttribute("y"))).toBeCloseTo(73.694, 3);
+    await expect(Number(fc?.getAttribute("y"))).toBeCloseTo(41.194, 3);
     await expect(Number(gps?.getAttribute("x"))).toBeCloseTo(28.15, 3);
     await expect(Number(gps?.getAttribute("y"))).toBeCloseTo(31.194, 3);
     // The children arriving with the container are half faded in.

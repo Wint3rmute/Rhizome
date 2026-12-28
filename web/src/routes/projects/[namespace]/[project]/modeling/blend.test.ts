@@ -396,93 +396,65 @@ describe("blendScenes", () => {
     ]);
   });
 
-  it("hands a changed text alignment to the renderer to slide", () => {
-    const from = scene({ nodes: [node("fc", 0, 0)] });
-    const to = scene({
-      nodes: [
-        node("fc", 0, 0, {
-          box: { x: 0, y: 0, width: 100, height: 40, textAlign: "top-left" },
-        }),
-      ],
-    });
-    const mid = blendScenes(from, to, 0.25);
-    expect(mid.nodes[0]?.box.textAlign).toBe("top-left");
-    expect(mid.nodes[0]?.labelTween).toEqual({
-      from: "center",
-      fromFontSize: "medium",
-      t: 0.25,
-    });
-  });
+  describe("with a label", () => {
+    const view = (box: Partial<DiagramScene["nodes"][number]["box"]> = {}) => {
+      const usual = { x: 0, y: 0, width: 100, height: 40 };
+      const label = { ...usual, textAlign: "center" as const, ...box };
+      return scene({ nodes: [node("fc", 0, 0, { icon: "cpu", box: label })] });
+    };
+    const labelOf = (shown: DiagramScene) => {
+      const label = drawingOf(shown).nodes[0]?.label;
+      if (!label?.icon) throw new Error("expected a label with an icon");
+      return { ...label, icon: label.icon };
+    };
+    const middle = view();
+    const corner = view({ textAlign: "top-left" });
+    const larger = view({ width: 300, fontSize: "xl" });
 
-  it("hands a changed font size to the renderer to grow", () => {
-    const from = scene({
-      nodes: [
-        node("fc", 0, 0, {
-          box: { x: 0, y: 0, width: 100, height: 40, textAlign: "center" },
-        }),
-      ],
-    });
-    const to = scene({
-      nodes: [
-        node("fc", 0, 0, {
-          box: {
-            x: 0,
-            y: 0,
-            width: 100,
-            height: 40,
-            textAlign: "center",
-            fontSize: "xl",
-          },
-        }),
-      ],
-    });
-    const mid = blendScenes(from, to, 0.5);
-    expect(mid.nodes[0]?.box.fontSize).toBe("xl");
-    expect(mid.nodes[0]?.labelTween).toEqual({
-      from: "center",
-      fromFontSize: "medium",
-      t: 0.5,
+    it("sends it to its new place or size", () => {
+      for (const to of [corner, larger]) {
+        const mid = blendScenes(middle, to, 0.25);
+        expect(mid.nodes[0]?.labelTween).toEqual({
+          from: labelOf(middle),
+          to: labelOf(to),
+          t: 0.25,
+        });
+      }
     });
 
-    // ...and back down, remembering the size it is leaving.
-    const back = blendScenes(to, from, 0.5);
-    expect(back.nodes[0]?.labelTween).toEqual({
-      from: "center",
-      fromFontSize: "xl",
-      t: 0.5,
+    it("leaves it to the box when neither changes", () => {
+      for (const to of [view({ x: 50 }), view({ fontSize: "medium" })]) {
+        const [blended] = blendScenes(middle, to, 0.5).nodes;
+        expect(blended?.labelTween).toBeUndefined();
+      }
     });
-  });
 
-  it("treats an unset font size as medium", () => {
-    const from = scene({ nodes: [node("fc", 0, 0)] });
-    const to = scene({
-      nodes: [
-        node("fc", 0, 0, {
-          box: {
-            x: 0,
-            y: 0,
-            width: 100,
-            height: 40,
-            textAlign: "center",
-            fontSize: "medium",
-          },
-        }),
-      ],
+    it("goes on from where it was when a switch was interrupted", () => {
+      // From the left end of its two letters.
+      const numbers = (shown: DiagramScene): number[] => {
+        const { icon, text } = labelOf(shown);
+        const half = text.anchor === "middle" ? 0.6 * text.font : 0;
+        const { x, y, size } = icon;
+        return [text.x - half, text.y, text.font, x, y, size];
+      };
+      const interrupted = blendScenes(middle, corner, 0.5);
+      const from = numbers(interrupted);
+      for (const next of [middle, corner, larger]) {
+        const to = numbers(next);
+        for (const t of [1e-6, 0.25, 0.5, 1 - 1e-6]) {
+          const now = numbers(blendScenes(interrupted, next, t));
+          for (const [i, a] of from.entries()) {
+            expect(now[i]).toBeCloseTo(a + ((to[i] ?? NaN) - a) * t, 3);
+          }
+        }
+      }
     });
-    expect(blendScenes(from, to, 0.5).nodes[0]?.labelTween).toBeUndefined();
-  });
 
-  it("fades a leaving label out where an interrupted transition left it", () => {
-    const labelTween = { from: "top-left" as const, t: 0.5 };
-    const from = scene({ nodes: [node("fc", 0, 0, { labelTween })] });
-    const mid = blendScenes(from, scene(), 0.2);
-    expect(mid.nodes[0]?.labelTween).toEqual(labelTween);
-  });
-
-  it("leaves the label alone when the alignment does not change", () => {
-    const from = scene({ nodes: [node("fc", 0, 0)] });
-    const to = scene({ nodes: [node("fc", 50, 0)] });
-    expect(blendScenes(from, to, 0.5).nodes[0]?.labelTween).toBeUndefined();
+    it("fades it out where an interrupted switch left it", () => {
+      const interrupted = blendScenes(middle, corner, 0.5);
+      const leaving = blendScenes(interrupted, scene(), 0.2);
+      expect(labelOf(leaving)).toEqual(labelOf(interrupted));
+    });
   });
 
   it("returns the destination scene unchanged at t = 1", () => {

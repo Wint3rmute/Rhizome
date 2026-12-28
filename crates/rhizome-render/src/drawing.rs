@@ -237,30 +237,19 @@ fn draw_note(note: &Note) -> DrawnNote<'_> {
     }
 }
 
-/// Places the icon and the label of a box, also on the way from where they
-/// were.
+/// Places the icon and the label of a box, also on their way.
 fn place_label(node: &Node) -> LabelLayout {
-    let (frame, has_icon) = (node.frame, node.icon.is_some());
-    let layout = |align, size: Option<_>| {
-        let size = size.unwrap_or_default();
-        label_layout(
-            &node.label,
-            align,
-            size,
-            frame.width,
-            frame.height,
-            has_icon,
-        )
-    };
-    let to = layout(frame.text_align, frame.font_size);
-    node.label_tween.map_or(to, |tween| {
-        let LabelTween {
-            from,
-            from_font_size,
-            t,
-        } = tween;
-        layout(from, from_font_size).toward(to, &node.label, t)
-    })
+    if let Some(LabelTween { from, to, t }) = node.label_tween {
+        return from.toward(to, &node.label, t);
+    }
+    label_layout(
+        &node.label,
+        node.frame.text_align,
+        node.frame.font_size.unwrap_or_default(),
+        node.frame.width,
+        node.frame.height,
+        node.icon.is_some(),
+    )
 }
 
 /// The ports of a box with their places on its outline: those that the view
@@ -364,9 +353,8 @@ fn draw_edge<'a>(edge: &'a Edge, targets: &HashMap<usize, Target<'_>>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{TextAlign, TextSpot};
+    use crate::geometry::{TextAlign, TextAnchor, TextSpot};
     use crate::scene::{Arrow, Caption, Frame, Spot};
-    use rhizome_core::FontSize;
 
     fn node(index: usize, x: f64, ports: &[(&str, Role, bool)]) -> Node {
         Node {
@@ -637,17 +625,21 @@ mod tests {
         };
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
         assert!(near(place(&node), [8.0, 18.608, 13.0]));
+        let spot = |x, font| LabelLayout {
+            icon: None,
+            text: TextSpot {
+                x,
+                y: 20.0,
+                anchor: TextAnchor::Start,
+                font,
+            },
+        };
         node.label_tween = Some(LabelTween {
-            from: TextAlign::TopCenter,
-            from_font_size: Some(FontSize::Large),
+            from: spot(10.0, 12.0),
+            to: spot(50.0, 20.0),
             t: 0.75,
         });
-        // From 25.04, where it is 49.92 wide and starts in the middle.
-        assert!(
-            near(place(&node), [12.26, 20.199, 14.95]),
-            "{:?}",
-            place(&node)
-        );
+        assert!(near(place(&node), [40.0, 20.0, 18.0]));
     }
 
     #[test]
