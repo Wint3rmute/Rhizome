@@ -615,6 +615,7 @@ pub fn duplicate_view_label(view: &ViewDefinition, filename: &str, first: &str) 
 /// - **W017** — every `node` path must belong to the view's own system.
 /// - **W023** — every component of the view's system carrying one of the
 ///   filter's `include_tags` must be placed as a `node`.
+/// - **W029** — boxes and notes must have a size above zero.
 #[must_use]
 pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -710,8 +711,40 @@ pub fn validate_view(model: &Model, views: &[ViewDefinition], filename: &str) ->
         validate_view_nodes(model, view, &file, filename, &mut diagnostics);
         validate_view_filter(model, view, &file, filename, &mut diagnostics);
     }
+    validate_view_sizes(view, &file, filename, &mut diagnostics);
 
     diagnostics
+}
+
+/// Emit **W029** for boxes and notes that have no size to draw them at.
+fn validate_view_sizes(
+    view: &ViewDefinition,
+    file: &Path,
+    filename: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let boxes = view.nodes.iter().flat_map(|node| {
+        [("width", node.width), ("height", node.height)]
+            .map(|(name, size)| (format!("node `{}`", node.component), node.line, name, size))
+    });
+    // Annotations carry no line of their own.
+    let notes = view.annotations.iter().map(|note| {
+        let what = format!("annotation at {}, {}", note.x, note.y);
+        (what, view.line, "scale", Some(note.scale))
+    });
+    for (what, line, name, size) in boxes.chain(notes) {
+        if let Some(size) = size.filter(|size| *size <= 0.0) {
+            diagnostics.push(view_diagnostic(
+                DiagnosticCode::W029,
+                file,
+                line,
+                format!(
+                    "{filename}: view `{}` {what} has a {name} of {size}, which must be above zero",
+                    view.label
+                ),
+            ));
+        }
+    }
 }
 
 /// Emit **W016** for `node` blocks whose component path does not resolve to a
@@ -2580,6 +2613,30 @@ system "spare" {
             .filter(|d| d.code == DiagnosticCode::W023)
             .map(|d| d.message.as_str())
             .collect()
+    }
+
+    #[test]
+    fn boxes_and_notes_without_a_size_emit_w029() {
+        let model = model_with_components();
+        let mut view = view_with_nodes("overview", "computer-setup", &["cpu"]);
+        view.nodes[0].width = Some(-5.0);
+        view.nodes[0].height = Some(1.0);
+        view.annotations = [0.0, 0.5]
+            .map(|scale| crate::model::Annotation {
+                text: "note".to_owned(),
+                x: 1.0,
+                y: 2.0,
+                scale,
+            })
+            .to_vec();
+        let found = validate_view(&model, &[view], "views/overview.hcl");
+        assert_eq!(warning_codes(&found), ["W029", "W029"]);
+        assert!(found[0].message.contains("node `cpu` has a width of -5"));
+        assert!(
+            found[1]
+                .message
+                .contains("annotation at 1, 2 has a scale of 0")
+        );
     }
 
     #[test]

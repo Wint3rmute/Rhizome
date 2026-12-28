@@ -521,7 +521,7 @@ Defines a visual perspective on a system: which components are placed on the
 canvas and where. Each file under `views/` holds exactly one `view` block
 whose label matches the filename (`views/overview.hcl` -> `view "overview"`).
 Every `node` path is resolved against the model (see §3); dangling paths emit a
-warning (W016). `annotation` blocks are used to add additional comments to the view.
+warning (W016), and so do boxes and notes without a size (W029). `annotation` blocks are used to add additional comments to the view.
 
 ```hcl
 view "overview" {
