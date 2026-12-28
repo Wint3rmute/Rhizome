@@ -2,12 +2,13 @@
 // this app and for `rhizome render` alike. Here each place is put next to what
 // is drawn there.
 import {
+  draw_note,
   draw_scene,
   type DrawnEdge as EdgePlace,
   type DrawnLine as LinePlace,
   type DrawnNode as NodePlace,
   type DrawnPort as PortPlace,
-  note_bounds,
+  type NoteDrawing,
 } from "rhizome";
 import type { Box } from "./geometry";
 import type {
@@ -58,7 +59,7 @@ export function drawingOf(scene: DiagramScene): Drawing {
 }
 
 function draw({ nodes, lines = [], edges }: DiagramScene): Drawing {
-  // The canvas reads the notes one by one, when their text changes.
+  // Notes have a drawing of their own (`noteDrawing`).
   const places = draw_scene({ nodes, lines, edges, notes: [] });
   return {
     nodes: join(nodes, places.nodes, (node, { label, ports }) => ({
@@ -101,12 +102,42 @@ export function portOpacity(
   return (node.opacity ?? 1) * own;
 }
 
+// What is drawn for a note depends on its text alone, so it is laid out once
+// and kept while the note is dragged, scaled or faded and the camera moves.
+// Every letter typed into a note makes a new text, so the oldest ones go.
+const MAX_NOTES = 1000;
+const notes = new Map<string, NoteDrawing>();
+
+/** What is drawn for a note that says `text`, at scale 1 and from (0, 0). */
+export function noteDrawing(text: string): NoteDrawing {
+  const known = notes.get(text);
+  if (known) return known;
+  const drawing = draw_note(text);
+  for (const oldest of notes.keys()) {
+    if (notes.size < MAX_NOTES) break;
+    notes.delete(oldest);
+  }
+  notes.set(text, drawing);
+  return drawing;
+}
+
 /** The area of a note, to frame it and to grab it by. */
-export function noteBounds(note: {
+export function noteBounds({
+  text,
+  x,
+  y,
+  scale = 1,
+}: {
   text: string;
   x: number;
   y: number;
   scale?: number;
 }): Box {
-  return note_bounds(note.text, note.x, note.y, note.scale ?? 1);
+  const { bounds } = noteDrawing(text);
+  return {
+    x: x + bounds.x * scale,
+    y: y + bounds.y * scale,
+    width: bounds.width * scale,
+    height: bounds.height * scale,
+  };
 }

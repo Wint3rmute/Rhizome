@@ -262,17 +262,16 @@ body {
 }
 
 /* One look for inline code spans, shared by every Markdown renderer: the HTML
-   path (`markdownRenderer.ts`, which tags `<code>` with `.inline-code`) and the
-   SVG annotation path (`AnnotationText.svelte`, whose background <rect> fills
-   with the same `--inline-code-bg`). Kept in app.css because the HTML is
-   injected with `{@html}`, so Svelte's scoped styles never reach it. */
+   path (`markdownRenderer.ts`, which tags `<code>` with `.inline-code`) and,
+   in the same colour, notes on a diagram, which Rust lays out (`draw_note`).
+   Kept in app.css because the HTML is injected with `{@html}`, so Svelte's
+   scoped styles never reach it. */
 :root {
-  --inline-code-bg: var(--sunken);
   --inline-code-radius: 2px;
 }
 
 .inline-code {
-  background-color: var(--inline-code-bg);
+  background-color: var(--sunken);
   border: var(--hairline) solid var(--line);
   border-radius: var(--inline-code-radius);
   padding: 0.1em 0.35em;

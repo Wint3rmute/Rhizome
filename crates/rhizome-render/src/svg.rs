@@ -4,11 +4,10 @@ use crate::PictureError;
 use crate::drawing::{Drawing, DrawnCaption, DrawnEdge, DrawnLine, DrawnNode, DrawnNote, DrawnTag};
 use crate::geometry::{IconSpot, Num, Point, Rect, TextAnchor};
 use crate::icons;
-use crate::notes::{Mark, NoteLine, Run};
+use crate::notes::{NoteColor, NoteGround, NoteText};
 use crate::scene::{Caption, Edge, LineKind, Status, Tone};
-use crate::text::{Face, Fonts, Glyph, Line, Piece, Stroke};
+use crate::text::{Face, Fonts, Glyph, Line, Piece};
 use crate::theme::{Palette, Theme};
-use harfrust::GlyphId;
 use rhizome_core::model::BorderStyle;
 use std::collections::BTreeSet;
 use std::fmt;
@@ -57,7 +56,7 @@ struct Style<'a> {
     color: &'static str,
     italic: bool,
     /// A line under or through the text.
-    stroke: Option<Stroke>,
+    stroke: Option<Rect>,
     /// Where the text leads.
     href: Option<&'a str>,
 }
@@ -76,12 +75,12 @@ impl Style<'_> {
 
 /// A picture in the making.
 struct Canvas {
-    fonts: Fonts,
+    fonts: &'static Fonts,
     colors: &'static Palette,
     /// The elements in the order they are painted.
     body: Vec<String>,
     /// The letters in the texts.
-    letters: BTreeSet<(Face, GlyphId)>,
+    letters: BTreeSet<(Face, u32)>,
     /// The area that the texts cover, with the ground behind code.
     texts: Option<Rect>,
 }
@@ -94,7 +93,7 @@ impl Picture {
     /// read.
     pub fn new(title: &str, drawing: &Drawing<'_>, look: Look) -> Result<Self, PictureError> {
         let mut canvas = Canvas {
-            fonts: Fonts::load()?,
+            fonts: Fonts::get()?,
             colors: Palette::of(look.theme),
             body: Vec::new(),
             letters: BTreeSet::new(),
@@ -117,7 +116,7 @@ impl Picture {
             }
         }
         for note in &drawing.notes {
-            canvas.note(note)?;
+            canvas.note(note);
         }
         canvas.finish(title, drawing.bounds(), look)
     }
@@ -175,7 +174,7 @@ impl Canvas {
             size: label.text.font,
             color: self.colors.ink,
             italic: font == Some("italic"),
-            stroke: (font == Some("underline")).then(|| self.fonts.underline(face)),
+            stroke: None,
             href: None,
         };
         let before = match label.text.anchor {
@@ -185,6 +184,12 @@ impl Canvas {
         let at = Point {
             x: frame.x + label.text.x - before,
             y: frame.y + label.text.y,
+        };
+        let underlined = font == Some("underline");
+        let style = Style {
+            stroke: underlined
+                .then(|| self.fonts.underline(face).along(at, line.width, style.size)),
+            ..style
         };
         self.text(&name, &line, at, style);
         Ok(())
@@ -318,81 +323,57 @@ impl Canvas {
         Ok(())
     }
 
-    fn note(&mut self, drawn: &DrawnNote<'_>) -> Result<(), PictureError> {
-        let note = drawn.note;
-        for line in &drawn.lines {
-            let right = line.start.x * note.scale;
-            let down = line.start.y * note.scale;
-            let start = Point {
+    fn note(&mut self, drawn: &DrawnNote<'_>) {
+        let DrawnNote { note, drawing, .. } = drawn;
+        let scale = note.scale;
+        let place = |Point { x, y }| {
+            let (right, down) = (x * scale, y * scale);
+            Point {
                 x: note.x + right,
                 y: note.y + down,
-            };
-            self.note_line(line, start, note.scale)?;
-        }
-        Ok(())
-    }
-
-    fn note_line(&mut self, line: &NoteLine, start: Point, scale: f64) -> Result<(), PictureError> {
-        let size = line.font * scale;
-        let mut at = start;
-        let mut after_space = true;
-        let mut texts = Vec::with_capacity(line.runs.len());
-        for run in &line.runs {
-            let code = run.has(Mark::Code);
-            let text = if code {
-                after_space = false;
-                run.text.replace('\t', "    ")
-            } else {
-                single_spaces(&run.text, &mut after_space)
-            };
-            let face = Face::new(code, run.has(Mark::Bold));
-            let set = self.fonts.set(&text, face)?;
-            let width = set.width * size;
-            if code && !line.code_block {
-                self.code_marker(at, width, size, scale);
             }
-            texts.push((text, set, at, self.note_style(run, face, size)));
-            at.x += width;
-        }
-        // The text of a run can lean over the ground of the next one.
-        for (text, set, at, style) in texts {
-            self.text(&text, &set, at, style);
-        }
-        Ok(())
-    }
-
-    fn note_style<'a>(&self, run: &'a Run, face: Face, size: f64) -> Style<'a> {
-        let link = run.has(Mark::Link);
-        Style {
-            size,
-            color: if link {
-                self.colors.accent_fill
-            } else {
-                self.colors.ink
-            },
-            italic: run.has(Mark::Italic),
-            stroke: if run.has(Mark::Strike) {
-                Some(self.fonts.strike(face))
-            } else {
-                link.then(|| self.fonts.underline(face))
-            },
-            href: run.href.as_deref(),
-        }
-    }
-
-    /// The ground behind code that starts at `at`.
-    fn code_marker(&mut self, at: Point, width: f64, size: f64, scale: f64) {
-        let (beside, above, radius) = (3.0 * scale, 2.0 * scale, Num(4.0 * scale));
-        let ascent = ASCENT_EM * size;
-        let height = HEIGHT_EM * size;
-        let rect = Rect {
-            x: at.x - beside,
-            y: at.y - ascent - above,
-            width: beside + width + beside,
-            height: above + height + above,
         };
-        self.rect(rect, self.colors.sunken, &format!(r#" rx="{radius}""#));
-        self.cover(rect);
+        let place_rect = |rect: Rect| {
+            let Point { x, y } = place(Point {
+                x: rect.x,
+                y: rect.y,
+            });
+            Rect {
+                x,
+                y,
+                width: rect.width * scale,
+                height: rect.height * scale,
+            }
+        };
+        for NoteGround {
+            rect,
+            radius,
+            color,
+        } in &drawing.grounds
+        {
+            let radius = Num(radius * scale);
+            let color = self.note_color(*color);
+            self.rect(place_rect(*rect), color, &format!(r#" rx="{radius}""#));
+        }
+        for piece in &drawing.texts {
+            let NoteText { text, letters, .. } = piece;
+            let style = Style {
+                size: piece.size * scale,
+                color: self.note_color(piece.color),
+                italic: piece.italic,
+                stroke: piece.stroke.map(place_rect),
+                href: piece.href.as_deref(),
+            };
+            self.text(text, letters, place(piece.at), style);
+        }
+    }
+
+    const fn note_color(&self, color: NoteColor) -> &'static str {
+        match color {
+            NoteColor::Ink => self.colors.ink,
+            NoteColor::AccentFill => self.colors.accent_fill,
+            NoteColor::Sunken => self.colors.sunken,
+        }
     }
 
     /// Makes room for a part of a text in the picture.
@@ -423,16 +404,7 @@ impl Canvas {
             .map(|piece| self.piece(piece, at, style))
             .collect();
         let width = line.width * size;
-        if let Some(Stroke { top, thickness }) = style.stroke {
-            let down = top * size;
-            let rect = Rect {
-                x: at.x,
-                y: at.y + down,
-                width,
-                height: thickness * size,
-            };
-            shapes.extend(rect_element(rect, color, ""));
-        }
+        shapes.extend(style.stroke.and_then(|line| rect_element(line, color, "")));
         let shapes = shapes.concat();
         let label = escaped(text);
         let text = format!(r#"<g fill="{color}" role="img" aria-label="{label}">{shapes}</g>"#);
@@ -471,7 +443,6 @@ impl Canvas {
         let mut letters = Vec::with_capacity(piece.glyphs.len());
         for Glyph { id, x, y } in &piece.glyphs {
             self.letters.insert((face, *id));
-            let id = id.to_u32();
             letters.push(format!(
                 r##"<use xlink:href="#{name}-{id}" x="{x}" y="{y}"/>"##
             ));
@@ -502,7 +473,7 @@ impl Canvas {
         ];
         for (face, id) in self.letters {
             let shape = self.fonts.outline(face, id)?;
-            let (name, id) = (face.name(), id.to_u32());
+            let name = face.name();
             document.push(format!(r#"<path id="{name}-{id}" d="{shape}"/>"#));
         }
         let ground = rect_element(area, self.colors.bg, "");
@@ -595,22 +566,6 @@ fn tidy(text: &str) -> String {
     words.join(" ")
 }
 
-/// Like [`tidy`], for a part of a text. `after_space` says whether the text
-/// before it ends in a space, or there is none.
-fn single_spaces(text: &str, after_space: &mut bool) -> String {
-    let mut single = String::with_capacity(text.len());
-    for letter in text.chars() {
-        let space = letter.is_ascii_whitespace();
-        if !space {
-            single.push(letter);
-        } else if !*after_space {
-            single.push(' ');
-        }
-        *after_space = space;
-    }
-    single
-}
-
 /// `text` as it can stand in an XML document.
 fn escaped(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
@@ -686,7 +641,7 @@ mod tests {
     }
 
     fn try_draw(scene: &Scene, look: Look) -> Result<String, PictureError> {
-        Ok(Picture::new("Overview", &Drawing::of(scene), look)?.svg)
+        Ok(Picture::new("Overview", &Drawing::of(scene).unwrap(), look)?.svg)
     }
 
     fn draw(scene: &Scene) -> String {
@@ -1104,7 +1059,7 @@ mod tests {
             beside: false,
         });
         scene.edges.push(edge);
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let svg = Picture::new(hostile, &drawing, LIGHT).unwrap().svg;
         let document = Document::parse(&svg).unwrap();
         for element in document.descendants().filter(roxmltree::Node::is_element) {

@@ -82,18 +82,27 @@ and [connection breakdowns](frontend.md#connection-breakdown):
 - `Breakdown::new(&model, connection)` is what realizes a connection, layer by
   layer. `Breakdown::sheet(selected, layers, area)` is the scene for a page of
   that size, and `Breakdown::scene(selected, layers)` the one without a page.
-- `Drawing::of(&scene)` is where all of it goes: lines, arrowheads, name tags
-  and labels.
+- `Drawing::of(&scene)` is where all of it goes: lines, arrowheads, name tags,
+  labels and notes.
+- `NoteDrawing::new(text)` is the Markdown of one note, laid out: every piece of
+  text with its place and look, the ground behind code, the lines under
+  and through text, and the area of it all. It is at scale 1 and says nothing
+  about where the note is, so it can be kept while the note or the camera moves.
 - `Picture::new(title, &drawing, look)` is an SVG document, and
   `Picture::png(scale)` the same as a PNG file.
 
-`Picture` needs fonts, icons and a rasterizer, so it is behind the feature
-`pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--diagrams-as-pictures).
+`Picture` needs the shapes of letters, icons and a rasterizer, so it is behind the
+feature `pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--diagrams-as-pictures).
+Laying out text needs neither: without the feature, `build.rs` takes the shapes
+out of the fonts and leaves what says how wide letters are and how they go
+together.
 
 The web app uses the same crate through `rhizome-wasm`: `view_scene` and
 `breakdown_sheet` give it a scene, and `draw_scene` where all of it goes, also
-while someone drags a box or a diagram animates. Its canvas paints that, as
-`Picture` does for a file. Both draw with the same icons and with the theme
+while someone drags a box or a diagram animates. `draw_note` gives it the drawing
+of a note, once for each text. Its canvas paints all that, as `Picture` does for
+a file. The text of notes stays text there, which the browser draws with its own
+fonts at the places that Rust gives. Both draw with the same icons and with the theme
 colours of `design/tokens.json`: `just assets` writes them to the crate's
 [`assets/`](../crates/rhizome-render/assets/README.md), and its `build.rs` turns
 them into Rust.

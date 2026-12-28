@@ -94,9 +94,8 @@ export const Empty: Story = {
 
 // The pipeline with free-standing view annotations rendered at absolute
 // canvas positions — including a multi-line annotation (newline in text)
-// and a Markdown-styled one (**bold** and `code` runs). Each Markdown line
-// is its own outer <tspan>; styled runs nest one level deeper, so the two
-// lines share a grandparent <text>.
+// and a Markdown-styled one (**bold** and `code` runs). Each piece of text is a
+// <tspan>, and those of a note share a <text>.
 export const WithAnnotations: Story = {
   args: {
     scene: drawn({
@@ -110,35 +109,34 @@ export const WithAnnotations: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // The multi-line annotation renders one outer <tspan> per line, with
-    // the text in a nested run tspan.
     const firstLine = await canvas.findByText("Processed here");
     const secondLine = await canvas.findByText("(2 workers)");
     await expect(firstLine.tagName.toLowerCase()).toBe("tspan");
     await expect(secondLine.tagName.toLowerCase()).toBe("tspan");
-    await expect(firstLine.parentElement?.parentElement).toBe(
-      secondLine.parentElement?.parentElement,
-    );
+    await expect(firstLine.closest("text")).toBe(secondLine.closest("text"));
     // The Markdown annotation renders a bold run, never raw `**` source.
     const bold = await canvas.findByText("Note");
     await expect(bold.getAttribute("font-weight")).toBe("bold");
     await expect(canvas.queryByText("**Note**")).toBeNull();
-    // Its `code` run gets a tinted background <rect>, filled from the same
-    // `--inline-code-bg` the HTML renderer's `.inline-code` uses (app.css).
-    // The marker paints before (under) the text.
+    // Its `code` run gets a tinted ground, which is painted before (under) the
+    // text.
     const code = await canvas.findByText("queue");
     await expect(code.tagName.toLowerCase()).toBe("tspan");
-    const markers = canvasElement.querySelectorAll(
-      'rect[fill="var(--inline-code-bg)"]',
-    );
-    await expect(markers.length).toBe(1);
-    await expect(markers[0]?.nextElementSibling).toBe(code.closest("text"));
-    // The marker hugs `queue` alone, never the whole note (WebKit's getBBox
-    // on a <tspan> reports the enclosing <text>, which once tinted it all).
-    const marker = markers[0] as SVGRectElement;
     const note = code.closest("text");
-    if (note === null) throw new Error("code run is outside a <text>");
-    await expect(marker.getBBox().width).toBeLessThan(note.getBBox().width / 2);
+    const marker = canvasElement.querySelector<SVGRectElement>(
+      'rect[fill="var(--sunken)"]',
+    );
+    if (!note || !marker) throw new Error("the code has no ground");
+    await expect(marker.parentElement?.nextElementSibling).toBe(note);
+    // Rust places the ground and the letters. In the browser the ground reaches
+    // 3 beyond the code on either side, and it ends the note.
+    const ground = marker.getBBox();
+    const text = note.getBBox();
+    await expect(ground.width).toBeCloseTo(5 * 7.2 + 6, 1);
+    await expect(ground.x + ground.width - 3).toBeCloseTo(
+      text.x + text.width,
+      0,
+    );
   },
 };
 

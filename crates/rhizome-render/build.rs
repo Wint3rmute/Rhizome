@@ -3,7 +3,12 @@
 //! Turns the colours and icons in `assets/` into Rust, for `src/theme.rs` and
 //! `src/icons.rs`. `just assets` writes those tables from the design tokens and
 //! the web app's icons, so a build needs neither Node nor the web app.
+//!
+//! Without the feature `pictures`, `src/text.rs` only lays text out. For that it
+//! gets the fonts without the shapes of their letters, which are most of them.
 
+#[path = "build/fonts.rs"]
+mod fonts;
 #[path = "build/tables.rs"]
 mod tables;
 
@@ -16,6 +21,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     if env::var_os("CARGO_FEATURE_PICTURES").is_some() {
         generate("assets/colors.txt", tables::palettes, "palettes.rs")?;
         generate("assets/icons.txt", tables::icons, "icons.rs")?;
+    } else {
+        for font in ["Inter.ttf", "JetBrainsMono.ttf"] {
+            let path = format!("assets/{font}");
+            println!("cargo::rerun-if-changed={path}");
+            let layout = fonts::without_shapes(&fs::read(&path)?)
+                .ok_or_else(|| format!("{path} is not a TrueType font"))?;
+            fs::write(Path::new(&env::var("OUT_DIR")?).join(font), layout)?;
+        }
     }
     Ok(())
 }
