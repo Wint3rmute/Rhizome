@@ -23,6 +23,13 @@ pub mod serialize;
 pub mod validate;
 pub mod view;
 
+/// The build's release tag and commit (`0.27.0 (cc66576)`), or just the commit
+/// when untagged. Nix sets it (`nix/backend.nix`); a plain Cargo build is `dev`.
+pub const VERSION: &str = match option_env!("RHIZOME_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
 /// Hostname of the public deployment. The single Rust source for it: the
 /// server allow-lists it and the book embeds examples from it.
 pub const PUBLIC_HOST: &str = "rhizome.fly.dev";

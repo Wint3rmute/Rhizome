@@ -15,7 +15,9 @@
 let
   commonArgs = {
     pname = "rhizome-wasm";
-    version = "0.1.0";
+    # Crane requires one (it warns and invents one otherwise). Not the release
+    # number, which comes from git.
+    version = "0.0.0";
     inherit src;
     cargoVendorDir = vendorDir;
     strictDeps = true;

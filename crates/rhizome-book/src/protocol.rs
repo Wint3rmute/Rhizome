@@ -31,7 +31,7 @@ use std::path::Path;
 /// Compiler version string stored in `book.lock` (mirrors `rhizome --version`).
 #[must_use]
 pub fn version_string() -> String {
-    format!("rhizome {}", env!("CARGO_PKG_VERSION"))
+    format!("rhizome {}", rhizome_core::VERSION)
 }
 
 /// True when `args` describe a `supports <renderer>` probe invocation.
@@ -597,7 +597,10 @@ mod tests {
 
     #[test]
     fn version_string_matches_lock_convention() {
-        assert!(version_string().starts_with("rhizome "));
+        assert_eq!(
+            version_string(),
+            format!("rhizome {}", rhizome_core::VERSION)
+        );
     }
 
     #[test]

@@ -34,7 +34,7 @@ fn build(tools: &[(String, String)]) -> Value {
                 "description": "Read and edit Rhizome systems engineering models \
                     (components, systems, protocols, connections) over the Model \
                     Context Protocol.",
-                "version": env!("CARGO_PKG_VERSION"),
+                "version": rhizome_core::VERSION,
                 "representativeQueries": [
                     "list my Rhizome projects",
                     "add a component definition to a Rhizome model",
@@ -47,7 +47,7 @@ fn build(tools: &[(String, String)]) -> Value {
                     "serverInfo": {
                         "name": "rhizome",
                         "title": "Rhizome",
-                        "version": env!("CARGO_PKG_VERSION")
+                        "version": rhizome_core::VERSION
                     },
                     "transport": {
                         "type": "streamable-http",
@@ -97,6 +97,17 @@ mod tests {
             && parts[0]
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    }
+
+    #[test]
+    fn the_mcp_server_reports_the_build_version() {
+        let manifest: Value = serde_json::from_str(render()).unwrap();
+        let server = &manifest["entries"][0];
+        assert_eq!(server["version"], rhizome_core::VERSION);
+        assert_eq!(
+            server["data"]["serverInfo"]["version"],
+            rhizome_core::VERSION
+        );
     }
 
     #[test]
