@@ -1,3 +1,9 @@
+## Unreleased
+
+### Perf
+
+- **web**: download the compiler only once when you run project scripts
+
 ## 0.27.0 (2026-12-28)
 
 ### Feat
