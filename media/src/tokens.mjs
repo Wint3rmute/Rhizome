@@ -39,7 +39,7 @@ export function renderTokensCss(tokens) {
     const fallback = theme === DEFAULT_THEME ? ':where(:root),\n' : '';
     return `\n${fallback}[data-theme="${theme}"] {\n${variables.join('')}}\n`;
   });
-  return `/* The theme colours of design/tokens.json. Written by \`just assets\`. */\n${blocks.join('')}`;
+  return blocks.join('');
 }
 
 /**

@@ -12,6 +12,7 @@ import { renderMolecule } from './molecule.mjs';
 import { renderLockup } from './lockup.mjs';
 import { renderConstruction } from './construction.mjs';
 import { renderFavicon } from './favicon.mjs';
+import { withHeader } from './header.mjs';
 import { renderIconsTable } from './icons.mjs';
 import { renderTokensCss, renderTokensTable } from './tokens.mjs';
 
@@ -22,10 +23,10 @@ const iconsPath = process.env.LUCIDE_ICONS;
 if (!iconsPath) throw new Error("Set LUCIDE_ICONS to lucide-static's icon-nodes.json (`nix run .#assets` does).");
 
 const read = (file) => JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8'));
-const write = (rel, content) => {
+const write = (rel, content, source) => {
   const file = path.join(root, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  fs.writeFileSync(file, withHeader(rel, content, source));
   console.log(`wrote ${rel}`);
 };
 
@@ -53,6 +54,6 @@ write('../web/static/favicon.svg', renderFavicon({ markSvg: blackMark.svg, bound
 // renderer's icons. It is built from these two tables, so a Rust build needs
 // neither Node nor the web app's packages.
 const tokens = read('../design/tokens.json');
-write('../web/assets/tokens.css', renderTokensCss(tokens));
-write('../crates/rhizome-render/assets/colors.txt', renderTokensTable(tokens));
-write('../crates/rhizome-render/assets/icons.txt', renderIconsTable(read(iconsPath)));
+write('../web/assets/tokens.css', renderTokensCss(tokens), 'design/tokens.json');
+write('../crates/rhizome-render/assets/colors.txt', renderTokensTable(tokens), 'design/tokens.json');
+write('../crates/rhizome-render/assets/icons.txt', renderIconsTable(read(iconsPath)), 'lucide-static');
