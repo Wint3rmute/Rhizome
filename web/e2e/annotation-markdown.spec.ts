@@ -94,15 +94,20 @@ test("annotation scale input resizes the rendered note", async ({ page }) => {
   const scaleInput = page.getByTestId("annotation-scale-input");
   await expect(scaleInput).toBeVisible();
   await expect(scaleInput).toHaveValue("1");
-  const note = canvas.locator("tspan[font-size]", { hasText: "New note" });
-  await expect(note).toHaveAttribute("font-size", "12");
+  const note = canvas.locator("g[transform]", { hasText: "New note" });
+  const expectScale = (scale: number) =>
+    expect(note).toHaveAttribute(
+      "transform",
+      new RegExp(` scale\\(${String(scale)}\\)$`),
+    );
+  await expectScale(1);
 
   await scaleInput.fill("2");
   // Live: the canvas updates on keypress, before the field loses focus.
-  await expect(note).toHaveAttribute("font-size", "24");
+  await expectScale(2);
   await page.keyboard.press("Tab");
   await expect(scaleInput).toHaveValue("2");
-  await expect(note).toHaveAttribute("font-size", "24");
+  await expectScale(2);
 
   // Extra decimals round to 2 places: the draft keeps showing what was
   // typed until blur canonicalizes the field.
@@ -116,16 +121,16 @@ test("annotation scale input resizes the rendered note", async ({ page }) => {
   await scaleInput.fill("0.1");
   await page.keyboard.press("Tab");
   await expect(scaleInput).toHaveValue("0.5");
-  await expect(note).toHaveAttribute("font-size", "6");
+  await expectScale(0.5);
   await scaleInput.fill("");
   await page.keyboard.press("Tab");
   await expect(scaleInput).toHaveValue("0.5");
-  await expect(note).toHaveAttribute("font-size", "6");
+  await expectScale(0.5);
 
   // Above the 100 ceiling clamps.
   await scaleInput.fill("250");
-  await expect(note).toHaveAttribute("font-size", "1200");
+  await expectScale(100);
   await page.keyboard.press("Tab");
   await expect(scaleInput).toHaveValue("100");
-  await expect(note).toHaveAttribute("font-size", "1200");
+  await expectScale(100);
 });

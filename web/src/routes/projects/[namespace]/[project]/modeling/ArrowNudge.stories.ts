@@ -10,6 +10,8 @@ import {
 } from "../../../../../ProjectState.svelte";
 import {
   nodeOrigin,
+  noteGroup,
+  noteHitBox,
   pinCanvasSize,
   placeCheckbox,
   placedNode,
@@ -192,18 +194,11 @@ export const SelectedNote: Story = {
 
     const note = await scoped.findByText(...NOTE);
     // `N` focuses the note's editor; click the note so the canvas (not a text
-    // field) has focus, the way a mouse user would before nudging. The note's
-    // text is `pointer-events: none` — its hit box (the transparent rect) is
-    // what a click lands on.
-    const hitBox = note.closest("g")?.querySelector("rect");
-    if (!hitBox) throw new Error("note has no hit box");
-    await userEvent.click(hitBox);
+    // field) has focus, the way a mouse user would before nudging.
+    await userEvent.click(noteHitBox(note));
     // Re-queried every time: the canvas keys its notes by position, so moving
     // one swaps in a brand new <text> and a captured reference would go stale.
-    const anchor = () => {
-      const line = scoped.getByText(...NOTE).closest("[x]");
-      return Number(line?.getAttribute("x") ?? Number.NaN);
-    };
+    const anchor = () => nodeOrigin(noteGroup(scoped.getByText(...NOTE))).x;
 
     const start = anchor();
     await userEvent.keyboard("{ArrowRight}");

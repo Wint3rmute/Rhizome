@@ -13,18 +13,19 @@ workspace = true
 ignored = ["wasm-bindgen"]
 
 [features]
-# Writes SVG and PNG. Brings fonts and icons, which the web app has of its own.
-pictures = ["dep:harfrust", "dep:resvg", "dep:thiserror"]
+# Writes SVG and PNG. Brings the shapes of letters and icons, which the web app
+# has of its own, and a rasterizer.
+pictures = ["dep:resvg"]
 # TypeScript types for the values the WASM bindings hand to the web app.
 typescript = ["dep:tsify", "dep:wasm-bindgen", "rhizome-core/typescript"]
 
 [dependencies]
 rhizome-core = { path = "../rhizome-core" }
-harfrust = { version = "0.16", optional = true }
+harfrust = "0.16"
 pulldown-cmark = { version = "0.13", default-features = false }
 resvg = { version = "0.51", default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
-thiserror = { version = "2", optional = true }
+thiserror = "2"
 tsify = { version = "0.5", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 zmij = "1"

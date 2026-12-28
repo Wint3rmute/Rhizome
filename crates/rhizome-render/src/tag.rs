@@ -93,10 +93,10 @@ pub struct DrawnCaptionPart {
     pub words: Option<Point>,
 }
 
-/// Width of `letter`, with most of them 1 wide. Chinese, Japanese and Korean
-/// ones and emoji are about twice as wide.
-const fn letter_width(letter: char) -> f64 {
-    let wide = matches!(
+/// Whether `letter` is about twice as wide as most: a Chinese, Japanese or
+/// Korean one or an emoji.
+pub(crate) const fn is_wide(letter: char) -> bool {
+    matches!(
         letter,
         '\u{1100}'..='\u{115f}'
             | '\u{2e80}'..='\u{a4cf}'
@@ -105,8 +105,12 @@ const fn letter_width(letter: char) -> f64 {
             | '\u{fe30}'..='\u{fe6f}'
             | '\u{ff00}'..='\u{ff60}'
             | '\u{10000}'..
-    );
-    if wide { 2.0 } else { 1.0 }
+    )
+}
+
+/// Width of `letter`, with most of them 1 wide.
+const fn letter_width(letter: char) -> f64 {
+    if is_wide(letter) { 2.0 } else { 1.0 }
 }
 
 /// Length of `text` in letters, where a wide one counts as two.

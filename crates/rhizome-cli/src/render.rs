@@ -265,7 +265,7 @@ fn draw(diagram: &Diagram<'_>, args: &RenderArgs) -> anyhow::Result<Vec<u8>> {
         theme: args.theme.into(),
         grid: !args.no_grid,
     };
-    let picture = Picture::new(diagram.title, &Drawing::of(&diagram.scene), look)?;
+    let picture = Picture::new(diagram.title, &Drawing::of(&diagram.scene)?, look)?;
     Ok(match args.format {
         Format::Svg => picture.svg.into_bytes(),
         Format::Png => picture.png(args.scale)?,

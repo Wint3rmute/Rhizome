@@ -1,8 +1,19 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { draw_note } from "rhizome";
+import { render } from "svelte/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { sceneOf } from "../../../../../testing/sceneOf";
 import { initWasmForTests } from "../../../../../testing/wasmInit";
-import { drawingOf, noteBounds, portOpacity } from "./drawing";
+import { advance, frameAt, sceneBounds } from "./blend";
+import DiagramCanvas from "./DiagramCanvas.svelte";
+import { drawingOf, noteBounds, noteDrawing, portOpacity } from "./drawing";
 import { buildReadOnlyScene, type DiagramPort } from "./scene";
+
+// Counts how often Rust lays out a note.
+vi.mock("rhizome", async (importOriginal) => {
+  const wasm = await importOriginal<typeof import("rhizome")>();
+  return { ...wasm, draw_note: vi.fn(wasm.draw_note) };
+});
+const layouts = vi.mocked(draw_note);
 
 beforeAll(initWasmForTests);
 
@@ -107,11 +118,56 @@ describe("portOpacity", () => {
   });
 });
 
-describe("noteBounds", () => {
-  it("takes a note without a scale at its normal size", () => {
-    const note = { text: "a note", x: 10, y: 20 };
+describe("a note", () => {
+  it("is as large as its text and its scale say", () => {
+    const note = { text: "# Ingest\n`path`", x: 10, y: 20 };
     const normal = noteBounds(note);
     expect(normal).toEqual(noteBounds({ ...note, scale: 1 }));
-    expect(noteBounds({ ...note, scale: 2 })).not.toEqual(normal);
+    const large = noteBounds({ ...note, scale: 2 });
+    expect(large.width).toBeCloseTo(normal.width * 2);
+    expect(large.x - note.x).toBeCloseTo((normal.x - note.x) * 2);
+    const wider = noteBounds({ ...note, text: "# WWWWWW\n`path`" });
+    expect(wider.width).toBeGreaterThan(normal.width);
+  });
+
+  it("is laid out once, however it is moved, scaled and faded", () => {
+    layouts.mockClear();
+    const notes = (text: string, x: number, scale: number) =>
+      buildReadOnlyScene(sceneOf({ notes: [{ text, x, y: 0, scale }] }));
+    const from = notes("**here** at first", 0, 1);
+    const to = notes("`there` at last", 500, 3);
+    const { tween } = advance(
+      { scene: from, camera: { x: 0, y: 0, zoom: 1 } },
+      { scene: to, camera: { x: 100, y: 50, zoom: 0.5 } },
+      {
+        transition: true,
+        moveCamera: true,
+        reducedMotion: false,
+        now: 0,
+        tween: null,
+        durationMs: 400,
+      },
+    );
+    if (!tween) throw new Error("expected a tween");
+    let html = "";
+    for (let now = 0; now <= 400; now += 16) {
+      const { scene } = frameAt(tween, now);
+      html += render(DiagramCanvas, { props: { scene } }).body;
+      sceneBounds(scene);
+    }
+    expect(html).toContain("at first");
+    expect(html).toContain("at last");
+    expect(layouts.mock.calls).toEqual([
+      ["**here** at first"],
+      ["`there` at last"],
+    ]);
+  });
+
+  it("is laid out again only after a thousand others", () => {
+    const first = noteDrawing("first");
+    for (let i = 0; i < 999; i += 1) noteDrawing(`note ${String(i)}`);
+    expect(noteDrawing("first")).toBe(first);
+    noteDrawing("one more");
+    expect(noteDrawing("first")).not.toBe(first);
   });
 });

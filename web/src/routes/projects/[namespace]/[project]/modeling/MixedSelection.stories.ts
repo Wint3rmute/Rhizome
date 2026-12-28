@@ -13,6 +13,8 @@ import {
   canvasTexts,
   centerOf,
   nodeOrigin,
+  noteGroup,
+  noteHitBox,
   pinCanvasSize,
   placeCheckbox,
   placedNode,
@@ -86,14 +88,6 @@ type Story = StoryObj<typeof meta>;
 // The note on the canvas; the inspector's text box says the same.
 const NOTE = ["New note", { selector: "tspan" }] as const;
 
-// The note's hit box: its text is `pointer-events: none`, so a click has to
-// land on the transparent rect behind it (as a real one does).
-function noteHitBox(note: Element): Element {
-  const rect = note.closest("g")?.querySelector("rect");
-  if (!rect) throw new Error("note has no hit box");
-  return rect;
-}
-
 // A component on the canvas and a selected note — the starting point for
 // extending the selection with a shift-click. A note is selected as it
 // spawns, and selecting a note drops a selected component, so the mixed
@@ -152,18 +146,13 @@ export const ArrowsMoveBoth: Story = {
     // Counted from the grid the first press pulls the off-grid note onto
     // (both were placed on the raw viewport center).
     const grid = (value: number) => Math.round(value / 10) * 10;
-    const before = Number(note.closest("[x]")?.getAttribute("x") ?? "NaN");
+    const before = nodeOrigin(noteGroup(note)).x;
 
     await user.keyboard("{ArrowRight}");
 
     // The canvas keys its notes by position, so a moved note is a brand new
     // <text> — re-query instead of holding on to the old element.
-    const after = Number(
-      scoped
-        .getByText(...NOTE)
-        .closest("[x]")
-        ?.getAttribute("x") ?? "NaN",
-    );
+    const after = nodeOrigin(noteGroup(scoped.getByText(...NOTE))).x;
     await expect(after - grid(before)).toBe(10);
   },
 };

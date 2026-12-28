@@ -446,3 +446,17 @@ fn format_flow_via_wasm_writes_the_drone_flow_unchanged() {
     let text = rhizome_wasm::format_flow(js).expect("format_flow should succeed");
     assert_eq!(text, hcl);
 }
+
+/// The package has fonts without the shapes of their letters.
+#[wasm_bindgen_test]
+fn a_note_is_laid_out_via_wasm() {
+    let note = rhizome_wasm::draw_note("AVATAR `imu`").expect("a note should be laid out");
+    let get = |value: &JsValue, name: &str| {
+        js_sys::Reflect::get(value, &name.into()).expect("a drawing should be an object")
+    };
+    let texts = js_sys::Array::from(&get(&note, "texts"));
+    let code = get(&get(&texts.get(1), "at"), "x").as_f64().unwrap();
+    // In font sizes, 3.7422 for the letters and 0.2814 for the space.
+    assert!((code / 12.0 - 4.0236).abs() < 0.001, "{code}");
+    assert_eq!(js_sys::Array::from(&get(&note, "grounds")).length(), 1);
+}

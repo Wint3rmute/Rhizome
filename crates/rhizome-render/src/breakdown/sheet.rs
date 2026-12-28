@@ -753,7 +753,7 @@ mod tests {
             .replace("/wan\"", "/w\"");
         let model = model(&main);
         let scene = draw(&breakdown(&model, "photos"), "ethernet");
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let beside = drawing.nodes[1..3].iter().map(|node| {
             let rect = node.node.frame.rect();
             let [left, right] = [0, 1].map(|port: usize| node.ports[port].tag.rect);
@@ -854,7 +854,7 @@ mod tests {
             let sheet = photos.sheet(wifi, 5, room).unwrap();
             assert!(sheet.width >= room.width && sheet.height >= room.height);
             let Camera { x, y, zoom } = sheet.camera;
-            let drawing = Drawing::of(&sheet.scene);
+            let drawing = Drawing::of(&sheet.scene).unwrap();
             let mut edges = drawing.edges.iter().flatten();
             let name = edges.find(|drawn| drawn.edge.selected).unwrap().tag.rect;
             let expected = [name.x - x, name.y - y, name.width, name.height];
@@ -1130,7 +1130,7 @@ mod tests {
     fn ports_fit_into_their_box_below_its_name() {
         in_every_drawing(|plan, drawing| {
             let scene = plan.scene(plan.hops());
-            for node in Drawing::of(&scene).nodes {
+            for node in Drawing::of(&scene).unwrap().nodes {
                 let rect = node.node.frame.rect();
                 let label = &node.label;
                 let below_baseline = 0.2 * LABEL_FONT;

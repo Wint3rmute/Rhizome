@@ -40,7 +40,7 @@ mod tests {
 
     fn picture(theme: Theme, grid: bool) -> Picture {
         let scene = Scene::default();
-        Picture::new("", &Drawing::of(&scene), Look { theme, grid }).unwrap()
+        Picture::new("", &Drawing::of(&scene).unwrap(), Look { theme, grid }).unwrap()
     }
 
     /// The colour of a pixel, such as `#0a0a0a`.

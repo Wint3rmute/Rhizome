@@ -12,7 +12,8 @@ web app.
 
 `just assets` writes the two text files, and CI fails when they are out of date.
 `build.rs` turns them into static Rust tables, so that nothing reads them while a
-picture is drawn.
+picture is drawn. For the web app, which draws letters with fonts of its own, it
+also makes copies of the two fonts without the shapes, to lay out notes with.
 
 [Google Fonts]: https://github.com/google/fonts
 [Lucide]: https://lucide.dev

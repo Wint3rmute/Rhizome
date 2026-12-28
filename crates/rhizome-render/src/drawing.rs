@@ -1,10 +1,11 @@
 //! Where everything in a scene goes on the canvas.
 
+use crate::FontError;
 use crate::geometry::{
     Anchor, End, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect, port_anchor,
     spread_anchor, tip,
 };
-use crate::notes::{self, NoteLine};
+use crate::notes::NoteDrawing;
 use crate::scene::{Edge, LabelTween, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
 use crate::tag::tag_width;
 pub use crate::tag::{DrawnCaption, DrawnCaptionPart, DrawnTag};
@@ -28,9 +29,8 @@ pub struct Drawing<'a> {
     /// at its ends is missing.
     #[cfg_attr(feature = "typescript", tsify(type = "(DrawnEdge | null)[]"))]
     pub edges: Vec<Option<DrawnEdge<'a>>>,
-    /// The notes, for a picture. The web app reads a note with
-    /// [`notes::lines`] when its text changes, and not whenever something
-    /// moves.
+    /// The notes, for a picture. The web app asks for a [`NoteDrawing`] when
+    /// the text of a note changes, and not whenever something moves.
     #[serde(skip)]
     pub notes: Vec<DrawnNote<'a>>,
 }
@@ -113,9 +113,9 @@ pub struct DrawnEdge<'a> {
 pub struct DrawnNote<'a> {
     /// What is drawn.
     pub note: &'a Note,
-    /// Its text.
-    pub lines: Vec<NoteLine>,
-    /// The area it covers, with a letter taken to be as wide as any other.
+    /// Its text, as it is at scale 1.
+    pub drawing: NoteDrawing,
+    /// The area it covers.
     pub bounds: Rect,
 }
 
@@ -140,8 +140,10 @@ impl DrawnEdge<'_> {
 
 impl<'a> Drawing<'a> {
     /// Places everything in `scene`.
-    #[must_use]
-    pub fn of(scene: &'a Scene) -> Self {
+    ///
+    /// # Errors
+    /// Fails if there are notes and the built-in fonts cannot be read.
+    pub fn of(scene: &'a Scene) -> Result<Self, FontError> {
         let ports: Vec<Vec<PlacedPort<'a>>> = scene.nodes.iter().map(place_ports).collect();
         // While a diagram turns into another one, two boxes can have the same
         // index. The last one counts, but its ports only if it has any.
@@ -181,12 +183,16 @@ impl<'a> Drawing<'a> {
                 ports: ports_that_show(node, ports, &used),
             })
             .collect();
-        Self {
+        Ok(Self {
             nodes,
             lines: scene.lines.iter().map(draw_line).collect(),
             edges,
-            notes: scene.notes.iter().map(draw_note).collect(),
-        }
+            notes: scene
+                .notes
+                .iter()
+                .map(draw_note)
+                .collect::<Result<_, _>>()?,
+        })
     }
 
     /// The area that all of this covers, or `None` if there is nothing.
@@ -228,13 +234,13 @@ fn draw_line(line: &Line) -> DrawnLine<'_> {
     }
 }
 
-fn draw_note(note: &Note) -> DrawnNote<'_> {
-    let lines = notes::lines(&note.text);
-    DrawnNote {
+fn draw_note(note: &Note) -> Result<DrawnNote<'_>, FontError> {
+    let drawing = NoteDrawing::new(&note.text)?;
+    Ok(DrawnNote {
         note,
-        bounds: notes::bounds(&lines, note.x, note.y, note.scale),
-        lines,
-    }
+        bounds: drawing.area(note.x, note.y, note.scale),
+        drawing,
+    })
 }
 
 /// Places the icon and the label of a box, also on their way.
@@ -420,7 +426,7 @@ mod tests {
             edges: vec![edge((1, "out"), (2, "in"), Arrow::Forward)],
             ..Scene::default()
         };
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let [wire] = wires(&drawing)[..] else {
             panic!("{drawing:?}");
         };
@@ -457,7 +463,7 @@ mod tests {
             ],
             ..Scene::default()
         };
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let [there, back] = wires(&drawing)[..] else {
             panic!("{drawing:?}");
         };
@@ -487,7 +493,7 @@ mod tests {
             lines: vec![line(LineKind::Realization), line(LineKind::Guide)],
             ..Scene::default()
         };
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let path = "M 50,0 L 50,20 A 10,10 0 0,0 60,30 L 140,30 A 10,10 0 0,1 150,40 L 150,60";
         let paths = drawing.lines.iter().map(|line| line.path.as_str());
         assert_eq!(paths.collect::<Vec<_>>(), [path, path]);
@@ -506,7 +512,7 @@ mod tests {
                 edges: vec![edge((1, "a"), (2, "b"), arrow)],
                 ..Scene::default()
             };
-            wires(&Drawing::of(&scene))[0].heads.clone()
+            wires(&Drawing::of(&scene).unwrap())[0].heads.clone()
         };
         let (at_1, at_2) = ("100,30 108,27 108,33", "300,30 292,33 292,27");
         assert_eq!(heads(Arrow::Forward), [at_2]);
@@ -540,7 +546,7 @@ mod tests {
             ],
             ..Scene::default()
         };
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         assert_eq!(
             tags(&drawing),
             [
@@ -575,7 +581,7 @@ mod tests {
             ],
             ..Scene::default()
         };
-        let drawing = Drawing::of(&scene);
+        let drawing = Drawing::of(&scene).unwrap();
         let users = drawing.nodes.iter().map(|node| &node.ports[0].edges[..]);
         assert_eq!(users.collect::<Vec<_>>(), [&[0, 2][..], &[0, 3, 3], &[2]]);
     }
@@ -593,7 +599,7 @@ mod tests {
                 edges: vec![edge((1, "out"), (2, "in"), Arrow::Forward)],
                 ..Scene::default()
             };
-            let drawing = Drawing::of(&scene);
+            let drawing = Drawing::of(&scene).unwrap();
             (
                 wires(&drawing)[0].path.clone(),
                 drawing.nodes[0].ports.len(),
@@ -620,7 +626,7 @@ mod tests {
                 nodes: vec![node.clone()],
                 ..Scene::default()
             };
-            let TextSpot { x, y, font, .. } = Drawing::of(&scene).nodes[0].label.text;
+            let TextSpot { x, y, font, .. } = Drawing::of(&scene).unwrap().nodes[0].label.text;
             [x, y, font]
         };
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
@@ -649,7 +655,7 @@ mod tests {
             nodes: vec![node(1, 0.0, &[(long, Role::Provider, true)])],
             ..Scene::default()
         };
-        let area = Drawing::of(&scene).bounds().unwrap();
+        let area = Drawing::of(&scene).unwrap().bounds().unwrap();
         assert!(area.x < -100.0, "{area:?}");
         assert!((area.right() - 100.0).abs() < 1e-9, "{area:?}");
 
@@ -660,9 +666,9 @@ mod tests {
             y: 500.0,
             scale: 1.0,
         });
-        let area = Drawing::of(&scene).bounds().unwrap();
-        assert!((area.bottom() - 508.0).abs() < 1e-9, "{area:?}");
+        let area = Drawing::of(&scene).unwrap().bounds().unwrap();
+        assert!(area.bottom() > 500.0 && area.bottom() < 510.0, "{area:?}");
 
-        assert_eq!(Drawing::of(&Scene::default()).bounds(), None);
+        assert_eq!(Drawing::of(&Scene::default()).unwrap().bounds(), None);
     }
 }

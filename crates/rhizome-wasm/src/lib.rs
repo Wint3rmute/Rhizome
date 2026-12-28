@@ -5,7 +5,7 @@
 use rhizome_core::{ConnectionId, ViewDefinition, ViewScope};
 use rhizome_render::breakdown::{Area, Breakdown};
 use rhizome_render::geometry::Point;
-use rhizome_render::{Drawing, Scene, notes};
+use rhizome_render::{Drawing, NoteDrawing, Scene};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -1125,7 +1125,7 @@ impl ModelJS {
 }
 
 /// Where everything in `scene` goes on the canvas. For its notes, see
-/// [`note_lines`].
+/// [`draw_note`].
 ///
 /// # Errors
 /// Returns an error if `scene` is not a scene.
@@ -1133,25 +1133,17 @@ impl ModelJS {
 pub fn draw_scene(
     #[wasm_bindgen(unchecked_param_type = "Scene")] scene: &JsValue,
 ) -> Result<JsValue, JsError> {
-    to_js(&Drawing::of(&from_js::<Scene>(scene)?))
+    to_js(&Drawing::of(&from_js::<Scene>(scene)?)?)
 }
 
-/// The Markdown of a note as lines of text, each of them with its look.
+/// Everything that is drawn for a note with the Markdown `text`, at scale 1 and
+/// from where the note is. It stays the same while the note moves.
 ///
 /// # Errors
-/// Returns an error if serialization fails.
-#[wasm_bindgen(unchecked_return_type = "NoteLine[]")]
-pub fn note_lines(text: &str) -> Result<JsValue, JsError> {
-    to_js(&notes::lines(text))
-}
-
-/// The area that the note `text` covers whose first line starts at (`x`, `y`).
-///
-/// # Errors
-/// Returns an error if serialization fails.
-#[wasm_bindgen(unchecked_return_type = "SceneRect")]
-pub fn note_bounds(text: &str, x: f64, y: f64, scale: f64) -> Result<JsValue, JsError> {
-    to_js(&notes::bounds(&notes::lines(text), x, y, scale))
+/// Returns an error if the built-in fonts cannot be read.
+#[wasm_bindgen(unchecked_return_type = "NoteDrawing")]
+pub fn draw_note(text: &str) -> Result<JsValue, JsError> {
+    to_js(&NoteDrawing::new(text)?)
 }
 
 /// The line that follows the pointer while someone draws a connection, as an

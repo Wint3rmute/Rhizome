@@ -16,6 +16,7 @@
     type DrawnNode,
     drawingOf,
     noteBounds,
+    noteDrawing,
     portOpacity,
   } from "./drawing";
   import { selectionMark } from "./selectionTransition";
@@ -656,14 +657,13 @@
           : undefined}
       />
     {/if}
-    <AnnotationText
-      text={note.text}
-      x={note.x}
-      y={note.y}
-      scale={note.scale}
-      fill={note.selected ? "var(--accent)" : "var(--ink)"}
-      linksNeedModifier={notesInteractive}
-    />
+    <g transform="translate({note.x} {note.y}) scale({note.scale})">
+      <AnnotationText
+        drawing={noteDrawing(note.text)}
+        ink={note.selected ? "var(--accent)" : "var(--ink)"}
+        linksNeedModifier={notesInteractive}
+      />
+    </g>
   </g>
 {/each}
 

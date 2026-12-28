@@ -153,7 +153,8 @@ export function placedNode(
   throw new Error(`no placed node labeled "${label}"`);
 }
 
-// The node group's `translate(x, y)` — the box's world-space top-left, read
+// The `translate(x, y)` of a node's or a note's group: the world-space top-left
+// of the box, or where the note's text starts, read
 // straight off the transform, so a position assertion needs no view math.
 export function nodeOrigin(node: SVGGElement): { x: number; y: number } {
   const match = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(
@@ -161,6 +162,21 @@ export function nodeOrigin(node: SVGGElement): { x: number; y: number } {
   );
   if (!match) throw new Error("node has no translate transform");
   return { x: Number(match[1]), y: Number(match[2]) };
+}
+
+// The group that moves and scales a note, from a piece of its text.
+export function noteGroup(text: Element): SVGGElement {
+  const group = text.closest<SVGGElement>("g[transform]");
+  if (!group) throw new Error("the text is not in a note");
+  return group;
+}
+
+// What a click on a note lands on: its text is `pointer-events: none`, so that
+// is the transparent rect behind it.
+export function noteHitBox(text: Element): SVGRectElement {
+  const rect = noteGroup(text).parentElement?.querySelector("rect");
+  if (!rect) throw new Error("note has no hit box");
+  return rect;
 }
 
 // Every label rendered on the canvas itself. Stories assert against this
