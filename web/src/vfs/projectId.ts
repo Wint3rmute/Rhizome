@@ -20,12 +20,6 @@ export function localProjectId(slug: string): string {
   return `${LOCAL_NAMESPACE}/${slug}`;
 }
 
-/** Whether `id` is a namespaced project id: two non-empty parts. */
-export function isProjectId(id: string): boolean {
-  const parts = id.split("/");
-  return parts.length === 2 && parts.every((part) => part !== "");
-}
-
 /**
  * The route params of project `id`, for `resolve("/projects/[namespace]/
  * [project]/…")`. An id without a namespace (from before namespaces) is read

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { ViewOverlay } from "./transition.svelte";
   // Shared read-only diagram session for embed, Inventory and the Overview gallery.
   // Loads the project, compiles it, reads one layout, and draws the doc card.
   // Callers own chrome and, when a node click should navigate, onOpenDiagram.
@@ -47,7 +46,6 @@
     children,
     gridVisible = false,
     cinematic = DEFAULT_CINEMATIC,
-    overlay,
   }: {
     projectId?: string | null;
     /** Path relative to `views/`, e.g. `overview.hcl`. */
@@ -79,19 +77,6 @@
      * inventory, embed and book previews keep their flat picture; explore
      * opts in and wires it to the re-used Viewer panel. */
     cinematic?: CinematicOptions;
-    /** SVG drawn over the read-only picture (thread pins), given the scene
-     * on screen and the label of the system the view shows. */
-    overlay?:
-      | Snippet<
-          [
-            {
-              scene: DiagramScene;
-              system: string;
-              viewOverlay: ViewOverlay;
-            },
-          ]
-        >
-      | undefined;
   } = $props();
 
   let sceneView = $state<{ zoomToFill: () => void } | undefined>(undefined);
@@ -280,10 +265,6 @@
   );
 </script>
 
-{#snippet sceneOverlay(scene: DiagramScene, viewOverlay: ViewOverlay)}
-  {@render overlay?.({ scene, viewOverlay, system: layout.system ?? "" })}
-{/snippet}
-
 <div
   bind:this={container}
   bind:clientWidth={containerSize.w}
@@ -309,7 +290,6 @@
       onNodeHover={onnodehover}
       {gridVisible}
       {cinematic}
-      overlay={overlay ? sceneOverlay : undefined}
     />
   {/if}
   <DocHoverCard

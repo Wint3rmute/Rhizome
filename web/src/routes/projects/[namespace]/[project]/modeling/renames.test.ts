@@ -17,7 +17,6 @@ import {
   renamePortEntries,
   renameSavedConnections,
   renameVisiblePorts,
-  unfollowRenames,
 } from "./renames";
 
 beforeAll(async () => {
@@ -219,16 +218,9 @@ describe("followRenames", () => {
     expect(await fs.readFile("views/open.hcl")).toBe(view("open", "home"));
     expect(await fs.readFile("views/away.hcl")).toBe(view("away", "away"));
     expect(await fs.readFile("views/broken.hcl")).toBe("view {");
-
-    await unfollowRenames(fs, followed);
-    expect(await fs.readFile("views/nested/other.hcl")).toBe(
-      view("other", "home"),
-    );
-    expect(await fs.readFile("docs/home.md")).toBe("# Home\n");
-    await expect(fs.readFile("docs/house.md")).rejects.toThrow();
   });
 
-  it("moves a doc kept in a subfolder of docs/, and undoes it", async () => {
+  it("moves a doc kept in a subfolder of docs/", async () => {
     await fs.mkdir("docs/sites", { recursive: true });
     await fs.writeFile("docs/sites/home.md", "# Site\n");
     const followed = await followRenames(fs, systemRename, null);
@@ -237,9 +229,6 @@ describe("followRenames", () => {
       { from: "docs/sites/home.md", to: "docs/sites/house.md" },
     ]);
     expect(await fs.readFile("docs/sites/house.md")).toBe("# Site\n");
-    await unfollowRenames(fs, followed);
-    expect(await fs.readFile("docs/sites/home.md")).toBe("# Site\n");
-    await expect(fs.readFile("docs/sites/house.md")).rejects.toThrow();
   });
 
   it("re-keys the filter list of views over the system", async () => {
@@ -329,8 +318,5 @@ flow {
         .replace(`"home/ethernet"`, `"house/lan"`),
     );
     expect(await fs.readFile("flows/broken.hcl")).toBe("flow {");
-
-    await unfollowRenames(fs, followed);
-    expect(await fs.readFile("flows/tour.hcl")).toBe(flow);
   });
 });

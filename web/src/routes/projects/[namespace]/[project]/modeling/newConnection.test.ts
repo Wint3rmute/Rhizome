@@ -10,7 +10,6 @@ import {
   delegationOuterSide,
   delegationPreviewDirection,
   initialDraft,
-  isDelegationRequest,
   isExternalEnd,
   needsOuterConversion,
   orderProtocols,
@@ -530,13 +529,6 @@ describe("delegation", () => {
           }),
         ),
       ).toBeNull();
-    });
-  });
-
-  describe("isDelegationRequest", () => {
-    it("is true only for the delegation shape", () => {
-      expect(isDelegationRequest(delegationRequest())).toBe(true);
-      expect(isDelegationRequest(request())).toBe(false);
     });
   });
 

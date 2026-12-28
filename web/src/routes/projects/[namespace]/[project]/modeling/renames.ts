@@ -270,18 +270,6 @@ export async function followRenames(
   return followed;
 }
 
-/** Puts back what `followRenames` changed: the view and Flow files'
- * previous content, and each moved doc file. */
-export async function unfollowRenames(
-  fs: ProjectFs,
-  followed: FollowedRenames,
-): Promise<void> {
-  for (const [path, content] of followed.files) {
-    await fs.writeFile(path, content);
-  }
-  for (const { from, to } of followed.docs) await moveDoc(fs, to, from);
-}
-
 async function moveDoc(
   fs: ProjectFs,
   from: string,

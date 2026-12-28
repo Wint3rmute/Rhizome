@@ -79,10 +79,6 @@ export function isColorOption(c: string): c is ColorOption {
   return (COLOR_OPTIONS as readonly string[]).includes(c);
 }
 
-export function isFontStyle(f: string): f is FontStyle {
-  return f === "bold" || f === "italic" || f === "underline";
-}
-
 /**
  * Narrows a stored border attribute to the closed enum. Anything else — an
  * absent attribute, the empty string hand-written HCL predates, a typo —

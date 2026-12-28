@@ -10,7 +10,6 @@ import {
   FONT_OPTIONS,
   fontStyleToSvg,
   isColorOption,
-  isFontStyle,
 } from "./visuals";
 
 describe("colorToSvgStroke", () => {
@@ -48,14 +47,11 @@ describe("colorToSvgStroke", () => {
     expect(colorToSvgStroke(DEFAULT_COLOR)).toBeUndefined();
   });
 
-  it("guards theme tokens and font styles", () => {
+  it("guards theme tokens", () => {
     expect(isColorOption("teal")).toBe(true);
     expect(isColorOption("warning")).toBe(false);
     expect(isColorOption(DEFAULT_COLOR)).toBe(false);
     expect(isColorOption("#ff0000")).toBe(false);
-    expect(isFontStyle("bold")).toBe(true);
-    expect(isFontStyle(DEFAULT_FONT)).toBe(false);
-    expect(isFontStyle("fancy")).toBe(false);
   });
 });
 
@@ -95,7 +91,6 @@ describe("borderStyleToDasharray", () => {
     ]);
     for (const option of FONT_OPTIONS) {
       if (option === DEFAULT_FONT) continue;
-      expect(isFontStyle(option)).toBe(true);
       expect(Object.keys(fontStyleToSvg(option)).length).toBe(1);
     }
   });

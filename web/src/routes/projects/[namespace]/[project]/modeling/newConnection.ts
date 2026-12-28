@@ -151,11 +151,6 @@ export function delegationOuterSide(
   return null;
 }
 
-/** True when the dialog must offer the delegation variant. */
-export function isDelegationRequest(request: NewConnectionRequest): boolean {
-  return delegationOuterSide(request) !== null;
-}
-
 /**
  * Roles for a delegation draft: the outer port always inherits (stays blank)
  * while the inner port takes the protocol's first role, if any.

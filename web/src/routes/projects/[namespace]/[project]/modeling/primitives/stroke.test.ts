@@ -1,48 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  centredTile,
-  cornerSquare,
-  crosshairPath,
-  HAIRLINE,
-  outlineRect,
-  pinRect,
-} from "./stroke";
+import { centredTile, cornerSquare, crosshairPath, HAIRLINE } from "./stroke";
 
 const box = { x: 100, y: 200, width: 80, height: 40 };
-
-describe("outlineRect", () => {
-  it("runs along the box's own edges at offset 0", () => {
-    expect(outlineRect(box)).toEqual(box);
-  });
-
-  it("keeps a frame's centre line a constant distance outside the box", () => {
-    expect(outlineRect(box, 4.5)).toEqual({
-      x: 95.5,
-      y: 195.5,
-      width: 89,
-      height: 49,
-    });
-  });
-
-  it("insets with a negative offset", () => {
-    expect(outlineRect(box, -2)).toEqual({
-      x: 102,
-      y: 202,
-      width: 76,
-      height: 36,
-    });
-  });
-});
-
-describe("pinRect", () => {
-  it("centres the square on its point", () => {
-    const r = pinRect(10, 20, 7);
-    expect(r.x + r.width / 2).toBe(10);
-    expect(r.y + r.height / 2).toBe(20);
-    expect(r.width).toBe(7);
-    expect(r.height).toBe(7);
-  });
-});
 
 describe("crosshairPath", () => {
   it("draws two strokes through the centre with four equal arms", () => {

@@ -11,7 +11,6 @@ import {
   parse_views as wasm_parse_views,
   removed_flow_targets as wasm_removed_flow_targets,
   rename_view_in_flows as wasm_rename_view_in_flows,
-  serialize_model as wasm_serialize_model,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
 import type { FlowDefinition, Scene, ViewConnection } from "rhizome";
@@ -97,10 +96,6 @@ export function compile_system(
   warning_level: WarningLevel = DEFAULT_WARNING_LEVEL,
 ): CompileResultJS {
   return CompileResultJS.compile_with_warning_level(sources, warning_level);
-}
-
-export function serialize_model(model: ModelJS): string {
-  return wasm_serialize_model(model);
 }
 
 export interface MutationDiagnostic {
