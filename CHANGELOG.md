@@ -2,11 +2,15 @@
 
 ### Feat
 
+- **web**: let users collapse the diagram list in Modeling
+- **web**: keep browsing on the left and inspection on the right
 - **cli**: draw connection breakdowns with `rhizome render --connection`
 - **cli**: draw views as SVG or PNG files with `rhizome render`
 
 ### Fix
 
+- **web**: keep inventory tour controls reachable and allow undo after filtering
+- **web**: move cinematic controls to the bottom of the left sidebar
 - **web**: keep component names from jumping when a view switch is interrupted
 - **web**: stop some protocols from breaking the connection breakdown
 - **web**: make room for long warnings in a connection breakdown
