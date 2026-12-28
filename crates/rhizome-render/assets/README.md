@@ -11,6 +11,8 @@ web app.
 | `colors.txt`        | The theme colours of `design/tokens.json`                              |                                                        |
 
 `just assets` writes the two text files, and CI fails when they are out of date.
+`build.rs` turns them into static Rust tables, so that nothing reads them while a
+picture is drawn.
 
 [Google Fonts]: https://github.com/google/fonts
 [Lucide]: https://lucide.dev

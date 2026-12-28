@@ -17,6 +17,10 @@ mod icons;
 mod png;
 #[cfg(feature = "pictures")]
 mod svg;
+// From the build script, to test it.
+#[cfg(all(test, feature = "pictures"))]
+#[path = "../build/tables.rs"]
+mod tables;
 #[cfg(feature = "pictures")]
 mod text;
 #[cfg(feature = "pictures")]

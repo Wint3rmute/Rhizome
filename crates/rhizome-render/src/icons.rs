@@ -1,8 +1,8 @@
 //! The icons that components can have: the Lucide set of the web app.
 
-/// One line for each icon: its name and its SVG elements, on a grid of 24 by
-/// 24. Written by `just assets`.
-const ICONS: &str = include_str!("../assets/icons.txt");
+// `ICONS`, sorted by name: every icon with its SVG elements, on a grid of 24 by
+// 24. Written by `build.rs`.
+include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 /// What a component with an unknown icon is drawn with.
 const UNKNOWN: &str = "package";
@@ -15,8 +15,9 @@ pub(crate) fn elements(name: &str) -> &'static str {
 }
 
 fn find(name: &str) -> Option<&'static str> {
-    let mut lines = ICONS.lines().filter_map(|line| line.split_once(' '));
-    lines.find_map(|(icon, elements)| (icon == name).then_some(elements))
+    let place = ICONS.binary_search_by(|(icon, _)| (*icon).cmp(name));
+    let (_, elements) = ICONS.get(place.ok()?)?;
+    Some(elements)
 }
 
 #[cfg(test)]
@@ -27,14 +28,25 @@ mod tests {
     fn an_icon_is_found_by_its_name() {
         assert_eq!(elements("minus"), r#"<path d="M5 12h14"/>"#);
         assert_eq!(elements(" minus "), elements("minus"));
-        assert_ne!(elements("cpu"), elements("package"));
+        for (name, shape) in ICONS {
+            assert_eq!(find(name), Some(*shape), "{name}");
+        }
     }
 
     #[test]
     fn an_unknown_icon_is_drawn_as_a_package() {
         assert_ne!(elements("package"), "");
-        for name in ["no-such-icon", "minu", "", "minus <path"] {
+        for name in ["no-such-icon", "minu", "", "minus <path", "MINUS", "zzz"] {
+            assert_eq!(find(name), None, "{name}");
             assert_eq!(elements(name), elements("package"), "{name}");
+        }
+    }
+
+    #[test]
+    fn icons_are_sorted_and_have_names_of_their_own() {
+        assert!(ICONS.len() > 2000);
+        for pair in ICONS.windows(2) {
+            assert!(pair[0].0 < pair[1].0, "{pair:?}");
         }
     }
 }
