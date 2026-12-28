@@ -1,8 +1,9 @@
 name: app
 
 # Stages 3 and 4 of ci.yml: builds the shipped `rhizome` binary once, next to the
-# visual regression tests, then runs the end-to-end tests and the video tutorials
-# against it. Expects the artifacts of wasm.yml and frontend.yml in the same run.
+# visual regression tests, then runs the end-to-end tests, the video tutorials and
+# Lighthouse against it. Expects the artifacts of wasm.yml and frontend.yml in the
+# same run.
 
 on:
   workflow_call:
@@ -142,6 +143,30 @@ jobs:
         with:
           name: tutorials-report
           path: media/tutorials-report/
+
+  # Lighthouse on the shipped binary. A page that scores below its minimum in
+  # web/lighthouserc.yml fails the job. The reports are kept as an artifact.
+  lighthouse:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-linux-x86_64
+          path: release-bin/
+
+      # Artifacts lose the executable bit.
+      - run: |
+          chmod +x release-bin/rhizome
+          echo "RHIZOME_BIN=$PWD/release-bin/rhizome" >> "$GITHUB_ENV"
+
+      - uses: treosh/lighthouse-ci-action@v13
+        with:
+          configPath: web/lighthouserc.yml
+          runs: 3
+          uploadArtifacts: true
+          artifactName: lighthouse-reports
 
   # Visual regression tests over every Storybook story (web/vrt). Split out
   # of `e2e` so a story diff doesn't queue behind the full browser suite. The

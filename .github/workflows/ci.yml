@@ -8,7 +8,8 @@ name: ci
 #   1. wasm, audits
 #   2. frontend and backend checks, frontend build
 #   3. the `rhizome` binary with the frontend embedded, visual regressions
-#   4. end-to-end tests on that binary, then (main and tags) image and deploy
+#   4. end-to-end tests and Lighthouse on that binary, then (main and tags) image
+#      and deploy
 #
 # Exception: the backend checks need nothing from stage 1, so they start at once.
 #

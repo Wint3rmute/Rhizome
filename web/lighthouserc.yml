@@ -1,0 +1,36 @@
+# Minimum Lighthouse scores, checked by the `lighthouse` job of
+# .github/workflows/app.yml against the shipped binary and the projects in
+# examples/. Paths are relative to the repository root.
+#
+# The scores are those of December 2026, rounded down to a multiple of 10. Raise
+# them when a page improves; a PR that falls below one fails.
+ci:
+  collect:
+    startServerCommand: "$RHIZOME_BIN web --folder examples --addr 127.0.0.1:4173"
+    startServerReadyPattern: "127.0.0.1:4173"
+    url:
+      - http://127.0.0.1:4173/
+      - http://127.0.0.1:4173/projects
+      - http://127.0.0.1:4173/projects/local/drone/overview
+      - http://127.0.0.1:4173/projects/local/drone/modeling
+    settings:
+      preset: desktop
+  assert:
+    # The median of a page's runs counts. Every pattern that matches a page
+    # applies, so each page is matched by one pattern per category.
+    assertMatrix:
+      - matchingUrlPattern: ".*"
+        assertions:
+          categories:accessibility:
+            - error
+            - { minScore: 0.9, aggregationMethod: median }
+      - matchingUrlPattern: "^http://[^/]+/$"
+        assertions:
+          categories:performance:
+            - error
+            - { minScore: 1, aggregationMethod: median }
+      - matchingUrlPattern: "/projects"
+        assertions:
+          categories:performance:
+            - error
+            - { minScore: 0.7, aggregationMethod: median }
