@@ -132,6 +132,7 @@ export function tourSteps(projectId: string): OnboardingStep[] {
       description: `Browse every component — definitions, instances, ports and
         protocols — without opening the canvas.`,
       target: "inventory",
+      placement: "right",
       href: page(projectId, "inventory"),
     },
     {

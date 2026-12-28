@@ -105,8 +105,8 @@ export async function openNewDiagram(
   await page.goto(`/projects/${id}/modeling`);
   await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
   // The canvas can mount before the initial layout replaces its contents.
-  // View filters appear only once the selected layout has loaded.
-  await expect(page.getByTestId("view-filters")).toBeVisible();
+  // Filters mount once the layout loads, even in a closed Inspector drawer.
+  await expect(page.getByTestId("view-filters")).toBeAttached();
   const canvas = page.getByTestId("diagram-canvas");
   await expect(canvas).toBeVisible();
   return canvas;

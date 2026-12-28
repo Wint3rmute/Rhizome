@@ -102,7 +102,10 @@ const pages: Readonly<Partial<Record<string, Capture | false>>> = {
     themes: BOTH,
     target: detail,
   },
-  "pages-inventory--protocol-detail": { themes: BOTH, target: detail },
+  "pages-inventory--protocol-detail": {
+    themes: BOTH,
+    target: '[data-testid="protocol-detail-pane"]',
+  },
   "pages-inventory--style-tab-edits-the-component": {
     themes: BOTH,
     target: detail,
