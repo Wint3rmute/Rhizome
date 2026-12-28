@@ -18,6 +18,9 @@ export const sveltekitConfig: Config = {
     pages: process.env.RHIZOME_BUILD_DIR ?? "build",
     assets: process.env.RHIZOME_BUILD_DIR ?? "build",
     fallback: "404.html",
+    // Adds a `.br` and a `.gz` copy of each file, which `rhizome web` sends to
+    // browsers that accept them (`asset_response` in rhizome-server).
+    precompress: true,
   }),
   paths: {
     // BASE_PATH is set when the app is served under a sub-path (see

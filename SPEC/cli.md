@@ -478,7 +478,8 @@ internet.
   take an optional `revision` or `baseline` to read the project as it was
   then, and `list_revisions` and `list_baselines` list them.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side
-  routes)
+  routes). Its files are compressed at build time and sent with Brotli or gzip
+  to clients that accept it. API responses are not compressed.
 
 **The audit trail** (database mode, proposal 0007). Every change appends one
 row to the `events` table, in the same transaction as the change: who acted

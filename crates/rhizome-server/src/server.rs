@@ -19,7 +19,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Query, Request, State};
 use axum::http::request::Parts;
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json, Router, middleware, routing::get, routing::post};
 use rmcp::transport::streamable_http_server::{
@@ -1507,12 +1507,12 @@ async fn release_lock(
 /// Serves the embedded frontend: real files as-is, everything else gets
 /// the SPA shell (`404.html`) so client-side routes work at any path.
 /// `/api/*` paths are never the shell — they 404 until a handler exists.
-async fn spa_fallback(uri: Uri) -> Response {
+async fn spa_fallback(uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path();
     if path.starts_with("/api/") {
         return error_response(StatusCode::NOT_FOUND, "not found");
     }
-    serve_path(path)
+    serve_path(path, &headers)
 }
 
 /// Serves `path` from the embedded assets. Any path that isn't a real
@@ -1521,34 +1521,36 @@ async fn spa_fallback(uri: Uri) -> Response {
 /// guess which paths are "real" routes: client-side routes can contain
 /// dots in path segments (e.g. `/diagrams/embed/main.hcl`), so a
 /// "contains a dot ⇒ 404" heuristic would break them.
-fn serve_path(path: &str) -> Response {
+fn serve_path(path: &str, headers: &HeaderMap) -> Response {
     let relative = path.trim_start_matches('/');
     if relative.is_empty() {
-        return spa_shell();
+        return spa_shell(headers);
     }
     if let Some(file) = StaticAssets::get(relative) {
-        return asset_response(file, relative);
+        return asset_response(file, relative, headers);
     }
-    spa_shell()
+    spa_shell(headers)
 }
 
 /// The SPA shell page — the app entry the frontend build emits as
 /// `404.html` (there is no `index.html` in a pure-SPA build).
-fn spa_shell() -> Response {
+fn spa_shell(headers: &HeaderMap) -> Response {
     StaticAssets::get("404.html").map_or_else(
         || error_response(StatusCode::NOT_FOUND, "frontend not embedded"),
-        |file| asset_response(file, "404.html"),
+        |file| asset_response(file, "404.html", headers),
     )
 }
 
 /// Builds a response for one embedded file with its guessed mime type.
-/// Hashed `_app` assets are immutable; the shell is revalidated.
+/// Hashed `_app` assets are immutable; the shell is revalidated. Sends the
+/// compressed copy the frontend build made of the file (`precompress` in
+/// `web/sveltekit.config.ts`), if there is one the browser accepts.
 ///
 /// HTML documents additionally carry `Document-Policy: js-profiling`: the
 /// browser JS self-profiler (see `web/src/hooks.client.ts`) only starts when
 /// the document response includes it. Dev documents go through `SvelteKit`'s
 /// `hooks.server.ts`, which sets the same header there.
-fn asset_response(file: EmbeddedFile, path: &str) -> Response {
+fn asset_response(file: EmbeddedFile, path: &str, headers: &HeaderMap) -> Response {
     let cache_control = if path.starts_with("_app/") {
         "public, max-age=31536000, immutable"
     } else {
@@ -1557,7 +1559,20 @@ fn asset_response(file: EmbeddedFile, path: &str) -> Response {
     let content_type = mime_guess::from_path(path).first_or_octet_stream();
     let mut builder = Response::builder()
         .header(header::CONTENT_TYPE, content_type.as_ref())
-        .header(header::CACHE_CONTROL, cache_control);
+        .header(header::CACHE_CONTROL, cache_control)
+        .header(header::VARY, "accept-encoding");
+    let compressed = [("br", "br"), ("gzip", "gz")]
+        .into_iter()
+        .filter(|(encoding, _)| accepts_encoding(headers, encoding))
+        .find_map(|(encoding, extension)| {
+            Some((encoding, StaticAssets::get(&format!("{path}.{extension}"))?))
+        });
+    let file = if let Some((encoding, compressed)) = compressed {
+        builder = builder.header(header::CONTENT_ENCODING, encoding);
+        compressed
+    } else {
+        file
+    };
     if content_type == mime_guess::mime::TEXT_HTML {
         builder = builder.header("Document-Policy", "js-profiling");
     }
@@ -1568,6 +1583,24 @@ fn asset_response(file: EmbeddedFile, path: &str) -> Response {
             error_response(StatusCode::INTERNAL_SERVER_ERROR, "internal server error")
         }
     }
+}
+
+/// Whether the `Accept-Encoding` header names `encoding`, and not with `q=0`.
+fn accepts_encoding(headers: &HeaderMap, encoding: &str) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|item| {
+            let (name, quality) = item.split_once(';').unwrap_or((item, ""));
+            let refused = quality
+                .trim()
+                .strip_prefix("q=")
+                .and_then(|q| q.parse::<f32>().ok())
+                .is_some_and(|q| q <= 0.0);
+            name.trim().eq_ignore_ascii_case(encoding) && !refused
+        })
 }
 
 /// Plain-text error response, used for paths outside the served app.
@@ -1971,6 +2004,58 @@ mod tests {
             response.headers().get(header::CACHE_CONTROL).unwrap(),
             "public, max-age=31536000, immutable"
         );
+    }
+
+    #[test]
+    fn accept_encoding_names_what_the_browser_takes() {
+        for (header, brotli, gzip) in [
+            ("gzip, deflate, br, zstd", true, true),
+            ("gzip, deflate", false, true),
+            ("BR;q=1.0, gzip;q=0", true, false),
+            ("identity", false, false),
+            ("", false, false),
+        ] {
+            let headers = HeaderMap::from_iter([(
+                header::ACCEPT_ENCODING,
+                header::HeaderValue::from_static(header),
+            )]);
+            assert_eq!(accepts_encoding(&headers, "br"), brotli, "{header:?}");
+            assert_eq!(accepts_encoding(&headers, "gzip"), gzip, "{header:?}");
+        }
+    }
+
+    #[cfg(rhizome_has_embedded_assets)]
+    #[tokio::test]
+    async fn embedded_asset_is_served_compressed_when_accepted() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (accept, encoding, file) in [
+            ("gzip, br", Some("br"), "404.html.br"),
+            ("gzip", Some("gzip"), "404.html.gz"),
+            ("identity", None, "404.html"),
+        ] {
+            let response = app_at(&tmp)
+                .oneshot(
+                    Request::get("/projects")
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_content_type(&response, "text/html");
+            assert_eq!(response.headers()[header::VARY], "accept-encoding");
+            assert_eq!(
+                response
+                    .headers()
+                    .get(header::CONTENT_ENCODING)
+                    .map(|value| value.to_str().unwrap()),
+                encoding
+            );
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(body, StaticAssets::get(file).unwrap().data.as_ref());
+        }
     }
 
     // ── Instance, sessions and the project API (proposal 0007) ──────────
