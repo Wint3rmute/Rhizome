@@ -2,10 +2,13 @@
 
 ### Feat
 
+- **cli**: draw connection breakdowns with `rhizome render --connection`
 - **cli**: draw views as SVG or PNG files with `rhizome render`
 
 ### Fix
 
+- **web**: stop some protocols from breaking the connection breakdown
+- **web**: make room for long warnings in a connection breakdown
 - **web**: keep the box that was placed last on top after a reload
 - **web**: show projected connections in embeds, the overview gallery and inventory
 - **web**: draw arrows from the provider to the consumer, and both ways between peers
