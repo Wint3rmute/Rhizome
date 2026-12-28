@@ -149,6 +149,16 @@ export function createDiagramTransition() {
     redraw(tween);
   }
 
+  /** The host moved the camera itself (a pan, a zoom): it goes there at
+   * once, and a glide that is under way ends where it is. */
+  function place(nextCamera: Camera): void {
+    if (tween) scene = frameAt(tween, performance.now()).scene;
+    tween = null;
+    settling = false;
+    stop();
+    camera = nextCamera;
+  }
+
   function redraw(current: Tween): void {
     const frame = frameAt(current, performance.now());
     publish(frame.scene, frame.camera, current.moveCamera);
@@ -173,6 +183,7 @@ export function createDiagramTransition() {
     show,
     retarget,
     hold,
+    place,
     destroy: stop,
   };
 }

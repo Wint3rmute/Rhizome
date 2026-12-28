@@ -11,6 +11,15 @@
   // DiagramViewer, the book-example embed and a connection's breakdown. Hosts
   // keep chrome, empty/crash states, and hover/navigation callbacks.
   import { untrack, type Snippet } from "svelte";
+  import DocHoverCard from "../../../../../components/DocHoverCard.svelte";
+  import { screenZoom } from "../../../../../components/hoverRest";
+  import type { HoverDoc } from "./componentDocs.svelte";
+  import {
+    type Fingers,
+    pinchCamera,
+    touchGestures,
+  } from "../../../../../touchGestures";
+  import { clampZoom } from "../../../../../zoom";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import {
     type Camera,
@@ -47,6 +56,9 @@
     covered,
     zoom = 1,
     moving = $bindable(false),
+    pannable = false,
+    shownZoom = $bindable(1),
+    docOf,
   }: {
     /** The scene to present; tweens to it when `viewKey` changes. */
     scene: DiagramScene;
@@ -107,7 +119,46 @@
     zoom?: number;
     /** True while the camera or scene is tweening (bind to wait for it). */
     moving?: boolean;
+    /** Whether a drag pans, and the wheel or two fingers zoom (an embed). */
+    pannable?: boolean;
+    /** The zoom on screen, where 1 draws a unit as a pixel (bind to show it). */
+    shownZoom?: number;
+    /** The documentation of a component, shown by the cursor over its box. */
+    docOf?: ((index: number) => HoverDoc | null) | undefined;
   } = $props();
+
+  let hovered = $state<{
+    index: number;
+    client: { x: number; y: number };
+    zoom: number;
+  } | null>(null);
+  let viewportEl = $state<HTMLDivElement | undefined>();
+  // Read again when the page scrolls under a cursor that stays.
+  let scrolled = $state(0);
+  $effect(() => {
+    if (!docOf) return;
+    const onScroll = () => (scrolled += 1);
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  });
+  const hoverAt = $derived.by(() => {
+    void scrolled;
+    if (!hovered || !viewportEl) return null;
+    const rect = viewportEl.getBoundingClientRect();
+    return { x: hovered.client.x - rect.left, y: hovered.client.y - rect.top };
+  });
+
+  function nodeHover(index: number | null, event?: MouseEvent): void {
+    onNodeHover?.(index, event);
+    hovered =
+      index === null || !event
+        ? null
+        : {
+            index,
+            client: { x: event.clientX, y: event.clientY },
+            zoom: screenZoom(event),
+          };
+  }
 
   /** Whether two camera targets frame (about) the same thing. */
   function sameFit(a: Camera | null, b: Camera | null): boolean {
@@ -137,6 +188,55 @@
         fromCamera: untrack(() => stage.camera),
       });
     });
+  }
+
+  /** Back to a zoom of 1, with the top-left corner at the origin. */
+  export function resetZoom(): void {
+    stage.place({ x: 0, y: 0, zoom: 1 });
+  }
+
+  let panFrom = $state<{ x: number; y: number } | null>(null);
+
+  function onPointerDown(event: PointerEvent): void {
+    if (!pannable || (event.button !== 0 && event.button !== 1)) return;
+    event.preventDefault();
+    panFrom = { x: event.clientX, y: event.clientY };
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (!panFrom) return;
+    const { x, y, zoom } = stage.camera;
+    stage.place({
+      x: x - (event.clientX - panFrom.x) / zoom,
+      y: y - (event.clientY - panFrom.y) / zoom,
+      zoom,
+    });
+    panFrom = { x: event.clientX, y: event.clientY };
+  }
+
+  function stopPanning(): void {
+    panFrom = null;
+  }
+
+  // Zooms about the pointer, so the point under it stays.
+  function onWheel(event: WheelEvent): void {
+    if (!pannable) return;
+    event.preventDefault();
+    const { x, y, zoom } = stage.camera;
+    const next = clampZoom(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+    if (next === zoom) return;
+    const rect = (event.currentTarget as Element).getBoundingClientRect();
+    const px = event.clientX - rect.left;
+    const py = event.clientY - rect.top;
+    stage.place({
+      x: x + px / zoom - px / next,
+      y: y + py / zoom - py / next,
+      zoom: next,
+    });
+  }
+
+  function onPinch(from: Fingers, to: Fingers): void {
+    stage.place(pinchCamera(stage.camera, from, to));
   }
 
   /** Tell a view that glides that its host has scrolled by so many pixels
@@ -225,23 +325,39 @@
     moving = stage.settling;
   });
 
+  $effect(() => {
+    shownZoom = stage.camera.zoom;
+  });
+
   $effect(() => () => stage.destroy());
 </script>
 
 <div
+  bind:this={viewportEl}
   class="relative h-full min-h-0 w-full flex-1"
   bind:clientWidth={viewportWidth}
   bind:clientHeight={viewportHeight}
 >
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <svg
     class={[
       "diagram-stage diagram-text",
       cinematic.enabled && "diagram-cinematic",
+      pannable && "diagram-surface select-none",
     ]}
+    onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={stopPanning}
+    onpointerleave={stopPanning}
+    onwheel={onWheel}
+    {@attach pannable
+      ? touchGestures({ onPinch, onInterrupt: stopPanning })
+      : undefined}
     width="100%"
     height="100%"
     viewBox="{stage.camera.x} {stage.camera.y} {Math.max(viewportWidth, 1) /
       stage.camera.zoom} {Math.max(viewportHeight, 1) / stage.camera.zoom}"
+    style:cursor={pannable ? (panFrom ? "grabbing" : "grab") : undefined}
     style="--cinematic-ms: {getTransitionMs()}ms; {cinematic.enabled
       ? `--cinematic-rx: ${cinematic.rotateX}deg; --cinematic-rz: ${cinematic.rotateZ}deg; --cinematic-scale: ${cinematic.scale};`
       : ''}"
@@ -255,7 +371,7 @@
       {linkLabel}
       frozen={stage.settling}
       {onNodeClick}
-      {onNodeHover}
+      onNodeHover={onNodeHover || docOf ? nodeHover : undefined}
       {onEdgeClick}
       {edgeLabel}
       extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
@@ -264,4 +380,12 @@
     />
     {@render overlay?.(stage.shown ? stage.scene : scene, stage.overlay)}
   </svg>
+  {#if docOf}
+    <DocHoverCard
+      doc={hovered ? docOf(hovered.index) : null}
+      at={hoverAt}
+      container={{ w: viewportWidth, h: viewportHeight }}
+      zoom={hovered?.zoom ?? 1}
+    />
+  {/if}
 </div>

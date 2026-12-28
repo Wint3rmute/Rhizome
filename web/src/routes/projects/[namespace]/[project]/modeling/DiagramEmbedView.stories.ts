@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type SceneDraft, sceneOf } from "../../../../../testing/sceneOf";
 import DiagramEmbedView from "./DiagramEmbedView.svelte";
 import { buildReadOnlyScene } from "./scene";
@@ -90,5 +90,51 @@ export const WithDistantAnnotations: Story = {
     await expect(bold.getAttribute("font-weight")).toBe("bold");
     await expect(canvas.queryByText("**far above**")).toBeNull();
     await canvas.findByText("far below");
+  },
+};
+
+// A drag pans, the wheel zooms about the pointer, and the toolbar fits the
+// diagram or goes back to 100%.
+export const PansAndZooms: Story = {
+  tags: ["no-vrt"],
+  args: Default.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const svg = canvasElement.querySelector<SVGSVGElement>(
+      "svg.diagram-surface",
+    );
+    if (!svg) throw new Error("no canvas");
+    const zoom = canvas.getByLabelText("Zoom");
+    const box = () => {
+      const [x = 0, y = 0, width = 0] = (svg.getAttribute("viewBox") ?? "")
+        .split(" ")
+        .map(Number);
+      return { x, y, width };
+    };
+    await waitFor(() => expect(box().width).toBeGreaterThan(0));
+    const fitted = zoom.textContent;
+    const { x, y, width } = box();
+
+    const at = { clientX: 300, clientY: 300, button: 0, bubbles: true };
+    svg.dispatchEvent(new PointerEvent("pointerdown", at));
+    svg.dispatchEvent(
+      new PointerEvent("pointermove", { ...at, clientX: 350, clientY: 320 }),
+    );
+    svg.dispatchEvent(new PointerEvent("pointerup", at));
+    const zoomNow = svg.clientWidth / width;
+    await waitFor(() => expect(box().x).toBeCloseTo(x - 50 / zoomNow));
+    await expect(box().y).toBeCloseTo(y - 20 / zoomNow);
+
+    svg.dispatchEvent(
+      new WheelEvent("wheel", { ...at, deltaY: -100, cancelable: true }),
+    );
+    await waitFor(() => expect(box().width).toBeCloseTo(width / 1.1));
+    await expect(zoom.textContent).not.toBe(fitted);
+
+    await userEvent.click(canvas.getByRole("button", { name: /Reset/ }));
+    await expect(zoom).toHaveTextContent("100%");
+    await waitFor(() => expect([box().x, box().y]).toEqual([0, 0]));
+    await userEvent.click(canvas.getByRole("button", { name: /Fit/ }));
+    await waitFor(() => expect(zoom.textContent).toBe(fitted));
   },
 };
