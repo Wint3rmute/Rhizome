@@ -7,6 +7,7 @@
 
 ### Fix
 
+- **web**: keep component names from jumping when a view switch is interrupted
 - **web**: stop some protocols from breaking the connection breakdown
 - **web**: make room for long warnings in a connection breakdown
 - **web**: keep the box that was placed last on top after a reload
