@@ -13,17 +13,16 @@
   // The decision logic (defaults, validation, the op sent) lives in
   // `newConnection.ts`; this file is the form around it.
   import { untrack } from "svelte";
-  import Outline from "./primitives/Outline.svelte";
-  import { BOLD, EMPHASIS } from "./primitives/stroke";
+  import { draft_scene } from "rhizome";
+  import DiagramSceneView from "./DiagramSceneView.svelte";
+  import { buildReadOnlyScene } from "./scene";
   import type { ModelMutationOp } from "../../../../../history/applyMutation";
   import type { ProtocolData } from "../../../../../modelView";
   import {
     type ConnectionDraft,
     type NewConnectionRequest,
     buildConnectOp,
-    connectionDirection,
     delegationOuterSide,
-    delegationPreviewDirection,
     initialDraft,
     needsOuterConversion,
     orderProtocols,
@@ -278,30 +277,31 @@
 
   // ── Preview ────────────────────────────────────────────────────────────────
 
-  function shorten(text: string, max: number): string {
-    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-  }
-
-  let fromPort = $derived(
-    fromEnd?.existingPort ?? (draft?.from.name.trim() || "…"),
-  );
-  let toPort = $derived(toEnd?.existingPort ?? (draft?.to.name.trim() || "…"));
-  let connectionName = $derived(draft?.label.trim() || "…");
-  let direction = $derived(
-    delegationSide !== null
-      ? delegationPreviewDirection(
-          delegationSide,
-          innerEnd?.existingPort !== undefined
-            ? (innerEnd.existingPortRole ?? "")
-            : ((delegationSide === "from"
-                ? draft?.to.role
-                : draft?.from.role) ?? ""),
-        )
-      : connectionDirection(
-          fromEnd?.existingPort === undefined ? (draft?.from.role ?? "") : "",
-          toEnd?.existingPort === undefined ? (draft?.to.role ?? "") : "",
-        ),
-  );
+  // The two boxes and the line between them, drawn as the canvas will draw
+  // the connection: the arrowheads follow the roles of the ports.
+  let preview = $derived.by(() => {
+    if (draft === null || fromEnd === undefined || toEnd === undefined)
+      return null;
+    const end = (
+      info: typeof fromEnd,
+      port: { name: string; role: string },
+      outer: boolean,
+    ) => ({
+      component: info.label,
+      port: info.existingPort ?? (port.name.trim() || "…"),
+      role:
+        (info.existingPort !== undefined ? info.existingPortRole : port.role) ||
+        null,
+      outer,
+    });
+    return buildReadOnlyScene(
+      draft_scene({
+        label: draft.label.trim() || "…",
+        from: end(fromEnd, draft.from, delegationSide === "from"),
+        to: end(toEnd, draft.to, delegationSide === "to"),
+      }),
+    );
+  });
 </script>
 
 {#if request !== null && draft !== null && fromEnd !== undefined && toEnd !== undefined}
@@ -322,110 +322,16 @@
     {#snippet heading()}<span class="text-muted">+</span> New connection{/snippet}
 
     <div class="overflow-y-auto flex-1 py-4 pr-1 flex flex-col gap-4">
-      <svg
-        viewBox="0 0 560 120"
-        class="w-full h-28 shrink-0 text-base-content"
-        role="img"
-        aria-label="{fromEnd.label} connected to {toEnd.label}"
-        data-testid="new-connection-preview"
-      >
-        <defs>
-          <marker
-            id="new-conn-arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-          </marker>
-        </defs>
-        {#each [{ x: 10, end: fromEnd }, { x: 390, end: toEnd }] as box (box.x)}
-          <Outline
-            box={{ x: box.x, y: 25, width: 160, height: 70 }}
-            rx={6}
-            style="fill: var(--color-base-200); stroke: var(--color-base-300);"
-            strokeWidth={EMPHASIS}
-          />
-          <text
-            x={box.x + 80}
-            y="56"
-            text-anchor="middle"
-            font-size="14"
-            font-weight="600"
-            fill="currentColor"
-          >
-            {shorten(box.end.label, 20)}
-          </text>
-          <text
-            x={box.x + 80}
-            y="75"
-            text-anchor="middle"
-            font-size="10"
-            fill="currentColor"
-            opacity="0.55"
-          >
-            {shorten(box.end.key, 28)}
-          </text>
-        {/each}
-        <line
-          x1="170"
-          y1="60"
-          x2="390"
-          y2="60"
-          stroke="currentColor"
-          stroke-width={BOLD}
-          stroke-dasharray="6 4"
-          class="new-connection-flow"
-          data-testid="new-connection-preview-line"
-          marker-end={isDelegation
-            ? direction === "forward" || direction === "both"
-              ? "url(#new-conn-arrow)"
-              : undefined
-            : direction === "backward"
-              ? undefined
-              : "url(#new-conn-arrow)"}
-          marker-start={isDelegation
-            ? direction === "backward" || direction === "both"
-              ? "url(#new-conn-arrow)"
-              : undefined
-            : direction === "backward"
-              ? "url(#new-conn-arrow)"
-              : undefined}
-        />
-        <text
-          x="182"
-          y="48"
-          font-size="11"
-          fill="currentColor"
-          data-testid="new-connection-preview-from-port"
+      {#if preview !== null}
+        <div
+          class="h-28 shrink-0"
+          role="img"
+          aria-label="{fromEnd.label} connected to {toEnd.label}"
+          data-testid="new-connection-preview"
         >
-          {shorten(fromPort, 18)}
-        </text>
-        <text
-          x="378"
-          y="48"
-          text-anchor="end"
-          font-size="11"
-          fill="currentColor"
-          data-testid="new-connection-preview-to-port"
-        >
-          {shorten(toPort, 18)}
-        </text>
-        <text
-          x="280"
-          y="82"
-          text-anchor="middle"
-          font-size="12"
-          font-weight="600"
-          fill="currentColor"
-          data-testid="new-connection-preview-name"
-        >
-          {shorten(connectionName, 30)}
-        </text>
-      </svg>
+          <DiagramSceneView scene={preview} viewKey="draft" />
+        </div>
+      {/if}
 
       {#if isDelegation && outerEnd !== undefined && innerEnd !== undefined}
         {const outerPortName = $derived(
@@ -669,26 +575,3 @@
     {/if}
   </Modal>
 {/if}
-
-<style>
-  /* A dashed preview that slowly flows from the connection origin (left) to
-     the target (right). The line is 220 units long; one dash period is 10
-     units, so animating the offset by one period loops seamlessly. Negative
-     offsets move the dashes towards the end of the path. */
-  .new-connection-flow {
-    stroke-dashoffset: 0;
-    animation: new-connection-flow 1s linear infinite;
-  }
-
-  @keyframes new-connection-flow {
-    to {
-      stroke-dashoffset: -10;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .new-connection-flow {
-      animation: none;
-    }
-  }
-</style>

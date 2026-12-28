@@ -5,6 +5,7 @@
 use rhizome_core::{ConnectionId, ViewDefinition, ViewScope};
 use rhizome_render::breakdown::{Area, Breakdown};
 use rhizome_render::geometry::Point;
+use rhizome_render::scene::Draft;
 use rhizome_render::{Drawing, NoteDrawing, Scene};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -651,6 +652,18 @@ pub fn draw_scene(
     #[wasm_bindgen(unchecked_param_type = "Scene")] scene: &JsValue,
 ) -> Result<JsValue, JsError> {
     to_js(&Drawing::of(&from_js::<Scene>(scene)?)?)
+}
+
+/// The two boxes and the connection between them that the New Connection
+/// dialog shows, with the arrowheads where the canvas will put them.
+///
+/// # Errors
+/// Returns an error if `draft` is not a draft.
+#[wasm_bindgen(unchecked_return_type = "Scene")]
+pub fn draft_scene(
+    #[wasm_bindgen(unchecked_param_type = "Draft")] draft: &JsValue,
+) -> Result<JsValue, JsError> {
+    to_js(&Scene::of_draft(&from_js::<Draft>(draft)?))
 }
 
 /// Everything that is drawn for a note with the Markdown `text`, at scale 1 and

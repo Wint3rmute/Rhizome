@@ -4,11 +4,9 @@ import {
   type ConnectionEndInfo,
   type NewConnectionRequest,
   buildConnectOp,
-  connectionDirection,
   defaultConnectionLabel,
   defaultPortName,
   delegationOuterSide,
-  delegationPreviewDirection,
   initialDraft,
   isExternalEnd,
   needsOuterConversion,
@@ -442,42 +440,6 @@ describe("protocol ordering", () => {
       "c",
       "d",
     ]);
-  });
-});
-
-describe("connectionDirection", () => {
-  it("points from the provider to the consumer", () => {
-    expect(connectionDirection("provider", "consumer")).toBe("forward");
-    expect(connectionDirection("consumer", "provider")).toBe("backward");
-  });
-
-  it("is bidirectional between peers", () => {
-    expect(connectionDirection("peer", "peer")).toBe("both");
-  });
-
-  it("is unknown when a role is missing or the pair is ambiguous", () => {
-    expect(connectionDirection("", "consumer")).toBe("none");
-    expect(connectionDirection("provider", "provider")).toBe("none");
-    expect(connectionDirection("peer", "provider")).toBe("none");
-    expect(connectionDirection("master", "slave")).toBe("none");
-  });
-});
-
-describe("delegationPreviewDirection", () => {
-  it("provider inner supplies outward", () => {
-    expect(delegationPreviewDirection("from", "provider")).toBe("backward");
-    expect(delegationPreviewDirection("to", "provider")).toBe("forward");
-  });
-
-  it("consumer inner sinks inward", () => {
-    expect(delegationPreviewDirection("from", "consumer")).toBe("forward");
-    expect(delegationPreviewDirection("to", "consumer")).toBe("backward");
-  });
-
-  it("peer inner is bidirectional, untyped is none", () => {
-    expect(delegationPreviewDirection("from", "peer")).toBe("both");
-    expect(delegationPreviewDirection("to", "peer")).toBe("both");
-    expect(delegationPreviewDirection("from", "")).toBe("none");
   });
 });
 

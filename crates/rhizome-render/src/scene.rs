@@ -516,12 +516,122 @@ fn node<'a>(
     })
 }
 
+/// A connection that someone is about to make, as the New Connection dialog
+/// shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct Draft {
+    /// The connection's name.
+    pub label: String,
+    /// The end it starts at.
+    pub from: DraftEnd,
+    /// The end it runs to.
+    pub to: DraftEnd,
+}
+
+/// One end of a [`Draft`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct DraftEnd {
+    /// The component's name.
+    pub component: String,
+    /// The port's name.
+    pub port: String,
+    /// The port's role, if it has one.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// The component is the one that holds the other: the connection
+    /// delegates a port of its own to a part.
+    #[serde(default)]
+    pub outer: bool,
+}
+
+/// Width of a box of a [`Draft`].
+const DRAFT_WIDTH: f64 = 200.0;
+/// Room between the two boxes of a [`Draft`].
+const DRAFT_GAP: f64 = 220.0;
+
+impl Scene {
+    /// Two boxes and the connection between them, with its arrowheads where
+    /// the canvas will put them.
+    #[must_use]
+    pub fn of_draft(draft: &Draft) -> Self {
+        let role = |end: &DraftEnd| end.role.as_deref().map(str::to_lowercase);
+        let (from_role, to_role) = (role(&draft.from), role(&draft.to));
+        let arrow = match (draft.from.outer, draft.to.outer) {
+            (true, false) => delegation_arrow_of(to_role.as_deref(), true),
+            (false, true) => delegation_arrow_of(from_role.as_deref(), false),
+            _ => arrow_between(from_role.as_deref(), to_role.as_deref()),
+        };
+        let node = |index: usize, x: f64, end: &DraftEnd, role: Option<&str>, side| Node {
+            id: format!("draft-{index}"),
+            index,
+            label: end.component.clone(),
+            frame: Frame {
+                x,
+                width: DRAFT_WIDTH,
+                height: 80.0,
+                text_align: TextAlign::TopCenter,
+                ..Frame::default()
+            },
+            ports: vec![Port {
+                label: end.port.clone(),
+                role: match role {
+                    Some("provider") => Role::Provider,
+                    Some("consumer") => Role::Consumer,
+                    _ => Role::Peer,
+                },
+                protocol: None,
+                spot: Some(Spot { side, offset: 0.5 }),
+                visible: true,
+            }],
+            ..Node::default()
+        };
+        Self {
+            nodes: vec![
+                node(
+                    0,
+                    0.0,
+                    &draft.from,
+                    from_role.as_deref(),
+                    ConnectionSide::Right,
+                ),
+                node(
+                    1,
+                    DRAFT_WIDTH + DRAFT_GAP,
+                    &draft.to,
+                    to_role.as_deref(),
+                    ConnectionSide::Left,
+                ),
+            ],
+            lines: Vec::new(),
+            edges: vec![Edge {
+                id: "draft".to_owned(),
+                label: draft.label.clone(),
+                from: 0,
+                to: 1,
+                from_port: Some(draft.from.port.clone()),
+                to_port: Some(draft.to.port.clone()),
+                arrow,
+                ..Edge::default()
+            }],
+            notes: Vec::new(),
+        }
+    }
+}
+
 /// Out of a provider, into a consumer, and both ways between peers. The ports
 /// that the connection names decide, also where a box stands for their
 /// component. If their roles give no direction, the arrow points at `to`.
 fn arrow(from: &ViewEnd<'_>, to: &ViewEnd<'_>) -> Arrow {
     let role = |end: &ViewEnd<'_>| end.port.and_then(raw_role);
-    match (role(from).as_deref(), role(to).as_deref()) {
+    arrow_between(role(from).as_deref(), role(to).as_deref())
+}
+
+/// Where the arrowheads of a connection between two ports with these roles
+/// go: from provider to consumer, both ways between peers.
+fn arrow_between(from: Option<&str>, to: Option<&str>) -> Arrow {
+    match (from, to) {
         (Some("consumer"), Some("provider")) => Arrow::Backward,
         (Some("peer"), Some("peer")) => Arrow::Both,
         _ => Arrow::Forward,
@@ -549,14 +659,26 @@ fn placed_port(layout: &NodeLayout, label: &str, port: &ModelPort) -> Port {
 /// Both have the same role, so the arrow follows the inner port: out of a
 /// provider, into a consumer.
 fn delegation_arrow(scope: &ViewScope<'_>, from: &ViewEnd<'_>, to: &ViewEnd<'_>) -> Arrow {
-    let (inner, outwards, inwards) = if scope.is_inside(to.component, from.component) {
-        (to, Arrow::Backward, Arrow::Forward)
+    let (inner, inner_is_to) = if scope.is_inside(to.component, from.component) {
+        (to, true)
     } else if scope.is_inside(from.component, to.component) {
-        (from, Arrow::Forward, Arrow::Backward)
+        (from, false)
     } else {
         return Arrow::None;
     };
-    match inner.port.and_then(raw_role).as_deref() {
+    delegation_arrow_of(inner.port.and_then(raw_role).as_deref(), inner_is_to)
+}
+
+/// Where the arrowheads of a delegation go: the outer port takes the role of
+/// the inner one, so a provider inside supplies outwards and a consumer inside
+/// takes inwards.
+fn delegation_arrow_of(inner_role: Option<&str>, inner_is_to: bool) -> Arrow {
+    let (outwards, inwards) = if inner_is_to {
+        (Arrow::Backward, Arrow::Forward)
+    } else {
+        (Arrow::Forward, Arrow::Backward)
+    };
+    match inner_role {
         Some("provider") => outwards,
         Some("consumer") => inwards,
         Some("peer") => Arrow::Both,
@@ -915,6 +1037,48 @@ mod tests {
         );
         // Its port keeps its place, as in the editor.
         assert_eq!(scene.nodes[1].ports[0].label, "chip/data");
+    }
+
+    #[test]
+    fn a_draft_has_the_arrowheads_of_the_connection_it_makes() {
+        let end = |role: Option<&str>, outer: bool| DraftEnd {
+            component: "box".to_owned(),
+            port: "port".to_owned(),
+            role: role.map(str::to_owned),
+            outer,
+        };
+        let arrow = |from: DraftEnd, to: DraftEnd| {
+            Scene::of_draft(&Draft {
+                label: "link".to_owned(),
+                from,
+                to,
+            })
+            .edges[0]
+                .arrow
+        };
+        let (provider, consumer, peer) = (Some("Provider"), Some("consumer"), Some("peer"));
+        assert_eq!(
+            arrow(end(provider, false), end(consumer, false)),
+            Arrow::Forward
+        );
+        assert_eq!(
+            arrow(end(consumer, false), end(provider, false)),
+            Arrow::Backward
+        );
+        assert_eq!(arrow(end(peer, false), end(peer, false)), Arrow::Both);
+        assert_eq!(arrow(end(None, false), end(None, false)), Arrow::Forward);
+        // A delegation: only the role of the part counts.
+        assert_eq!(
+            arrow(end(None, true), end(provider, false)),
+            Arrow::Backward
+        );
+        assert_eq!(arrow(end(None, true), end(consumer, false)), Arrow::Forward);
+        assert_eq!(
+            arrow(end(consumer, false), end(None, true)),
+            Arrow::Backward
+        );
+        assert_eq!(arrow(end(None, true), end(peer, false)), Arrow::Both);
+        assert_eq!(arrow(end(None, true), end(None, false)), Arrow::None);
     }
 
     #[test]

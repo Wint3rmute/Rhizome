@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import type { ProtocolData } from "../../../../../modelView";
 import NewConnectionModal from "./NewConnectionModal.svelte";
 import type { NewConnectionRequest } from "./newConnection";
@@ -58,6 +58,20 @@ async function protocolOption(
   return found;
 }
 
+// Where the preview's arrowheads point: at the box the connection starts
+// from, or at the one it runs to. The second box starts at x 420.
+function heads(root: HTMLElement): ("from" | "to")[] {
+  const preview = within(root).getByTestId("new-connection-preview");
+  return [...preview.querySelectorAll(".diagram-edge-head")].map((head) => {
+    const xs = (head.getAttribute("points") ?? "")
+      .trim()
+      .split(/\s+/)
+      .map((point) => Number(point.split(",")[0]));
+    const middle = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+    return middle < 310 ? "from" : "to";
+  });
+}
+
 const meta = {
   title: "Diagrams/NewConnectionModal",
   component: NewConnectionModal,
@@ -79,11 +93,51 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const modal = within(canvasElement);
-    const line = await modal.findByTestId("new-connection-preview-line");
-    await expect(line).toHaveAttribute("stroke-dasharray", "6 4");
-    // A single arrowhead marks the connection's direction.
-    await expect(line).toHaveAttribute("marker-end", "url(#new-conn-arrow)");
-    await expect(line).not.toHaveAttribute("marker-start");
+    const preview = within(await modal.findByTestId("new-connection-preview"));
+    // Named as the connection will be, with one arrowhead as on the canvas.
+    await expect(
+      await preview.findByTestId("diagram-connection-label"),
+    ).toHaveTextContent("battery-to-flight-controller");
+    await waitFor(() => expect(heads(canvasElement)).toEqual(["to"]));
+  },
+};
+
+// Two peers talk both ways: two arrowheads, as on the canvas.
+export const PeersPointBothWays: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const modal = within(canvasElement);
+    await userEvent.click(await modal.findByTestId("new-connection-protocol"));
+    await userEvent.click(await protocolOption(canvasElement, "can"));
+    await waitFor(() =>
+      expect(heads(canvasElement).sort()).toEqual(["from", "to"]),
+    );
+  },
+};
+
+// Dragged from a consumer to a provider that both exist: the arrow points
+// from the provider to the consumer, whatever way it was dragged.
+export const ExistingPortsKeepTheirRoles: Story = {
+  tags: ["no-vrt"],
+  args: {
+    request: {
+      ...siblings,
+      from: {
+        ...siblings.from,
+        portLabels: ["power-in"],
+        existingPort: "power-in",
+        existingPortRole: "consumer",
+      },
+      to: {
+        ...siblings.to,
+        portLabels: ["power-out"],
+        existingPort: "power-out",
+        existingPortRole: "provider",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(heads(canvasElement)).toEqual(["from"]));
   },
 };
 
@@ -245,12 +299,14 @@ export const DelegationVariant: Story = {
       modal.getByTestId("new-connection-to-role"),
     ).toBeInTheDocument();
     // No arrowhead on the untyped preview: the inner role is still blank.
-    await expect(
-      modal.getByTestId("new-connection-preview-line"),
-    ).not.toHaveAttribute("marker-end");
-    await expect(
-      modal.getByTestId("new-connection-preview-line"),
-    ).not.toHaveAttribute("marker-start");
+    await waitFor(() =>
+      expect(
+        within(canvasElement)
+          .getByTestId("new-connection-preview")
+          .querySelectorAll("[data-testid=diagram-edge]"),
+      ).toHaveLength(1),
+    );
+    await expect(heads(canvasElement)).toEqual([]);
   },
 };
 
