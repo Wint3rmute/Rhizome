@@ -8,6 +8,7 @@ use rhizome_render::geometry::Point;
 use rhizome_render::{Drawing, NoteDrawing, Scene};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
 /// Source excerpts for the connection inspector, keyed by declaration line.
@@ -16,87 +17,39 @@ use wasm_bindgen::prelude::*;
 /// Returns an error if serialization fails.
 #[wasm_bindgen]
 pub fn declaration_blocks(text: &str) -> Result<JsValue, JsError> {
-    serde_wasm_bindgen::to_value(&rhizome_core::parse::declaration_blocks(text))
-        .map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(
+        &rhizome_core::parse::declaration_blocks(text),
+    )?)
 }
 
 // ── DiagnosticJS ──────────────────────────────────────────────────────────────
 
 /// A single diagnostic (error or warning) exposed to JavaScript.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct DiagnosticJS {
-    code: String,
-    message: String,
-    level: String,
-    file: Option<String>,
-    line: Option<u32>,
-    anchor_line: u32,
-    hover: String,
-    doc: String,
-}
-
-#[wasm_bindgen]
-impl DiagnosticJS {
     /// Short code string, e.g. `"E001"` or `"W003"`.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn code(&self) -> String {
-        self.code.clone()
-    }
-
+    pub code: String,
     /// Human-readable diagnostic message.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn message(&self) -> String {
-        self.message.clone()
-    }
-
+    pub message: String,
     /// Severity level as a string (`"Error"`, `"Warning"`, `"Note"`, `"Help"`).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn level(&self) -> String {
-        self.level.clone()
-    }
-
+    pub level: String,
     /// Project-relative path of the file the diagnostic points at, if any.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn file(&self) -> Option<String> {
-        self.file.clone()
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub file: Option<String>,
     /// 1-based line of the block the diagnostic is about, if known.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn line(&self) -> Option<u32> {
-        self.line
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub line: Option<u32>,
     /// 1-based line an editor should mark the diagnostic on: `line`, or the
     /// top of the file when it has none.
-    #[wasm_bindgen(getter, js_name = anchorLine)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn anchor_line(&self) -> u32 {
-        self.anchor_line
-    }
-
+    #[serde(rename = "anchorLine")]
+    pub anchor_line: u32,
     /// Markdown hover body: code, message, then the full reference doc.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn hover(&self) -> String {
-        self.hover.clone()
-    }
-
+    pub hover: String,
     /// Full Markdown reference for the diagnostic's code (the
     /// `SPEC/diagnostics/*.md` document it was generated from).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn doc(&self) -> String {
-        self.doc.clone()
-    }
+    pub doc: String,
 }
 
 impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
@@ -117,48 +70,16 @@ impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
 // ── CategoryScoreJS ───────────────────────────────────────────────────────────
 
 /// Aggregated scoring statistics for one category.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct CategoryScoreJS {
-    complete: usize,
-    partial: usize,
-    incomplete: usize,
-    percentage: f64,
-}
-
-#[wasm_bindgen]
-impl CategoryScoreJS {
     /// Number of entities that scored 1.0 ("fully complete").
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn complete(&self) -> usize {
-        self.complete
-    }
-
+    pub complete: usize,
     /// Number of entities that scored 0.5 ("partial").
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn partial(&self) -> usize {
-        self.partial
-    }
-
+    pub partial: usize,
     /// Number of entities that scored 0.0 ("incomplete").
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn incomplete(&self) -> usize {
-        self.incomplete
-    }
-
+    pub incomplete: usize,
     /// Aggregate percentage (0–100).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn percentage(&self) -> f64 {
-        self.percentage
-    }
+    pub percentage: f64,
 }
 
 impl From<&rhizome_core::CategoryScore> for CategoryScoreJS {
@@ -175,61 +96,20 @@ impl From<&rhizome_core::CategoryScore> for CategoryScoreJS {
 // ── ScoreReportJS ─────────────────────────────────────────────────────────────
 
 /// Full completion report for the model.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct ScoreReportJS {
-    project_name: String,
-    overall_percentage: f64,
-    components: CategoryScoreJS,
-    ports: CategoryScoreJS,
-    connections: CategoryScoreJS,
-    messages: CategoryScoreJS,
-}
-
-#[wasm_bindgen]
-impl ScoreReportJS {
     /// Project name.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn project_name(&self) -> String {
-        self.project_name.clone()
-    }
-
+    pub project_name: String,
     /// Overall aggregate percentage (0–100).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn overall_percentage(&self) -> f64 {
-        self.overall_percentage
-    }
-
+    pub overall_percentage: f64,
     /// Component scoring breakdown.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn components(&self) -> CategoryScoreJS {
-        self.components.clone()
-    }
-
+    pub components: CategoryScoreJS,
     /// Port scoring breakdown.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn ports(&self) -> CategoryScoreJS {
-        self.ports.clone()
-    }
-
+    pub ports: CategoryScoreJS,
     /// Connection scoring breakdown.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn connections(&self) -> CategoryScoreJS {
-        self.connections.clone()
-    }
-
+    pub connections: CategoryScoreJS,
     /// Message scoring breakdown.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn messages(&self) -> CategoryScoreJS {
-        self.messages.clone()
-    }
+    pub messages: CategoryScoreJS,
 }
 
 impl From<&rhizome_core::ScoreReport> for ScoreReportJS {
@@ -245,78 +125,17 @@ impl From<&rhizome_core::ScoreReport> for ScoreReportJS {
     }
 }
 
-// ── ProjectJS ─────────────────────────────────────────────────────────────────
-
-/// Project-level metadata.
-#[derive(Clone)]
-#[wasm_bindgen]
-pub struct ProjectJS {
-    name: String,
-    version: String,
-    authors: Vec<String>,
-}
-
-#[wasm_bindgen]
-impl ProjectJS {
-    /// Human-readable project name.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn name(&self) -> String {
-        self.name.clone()
-    }
-
-    /// Semantic version string.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn version(&self) -> String {
-        self.version.clone()
-    }
-
-    /// List of author strings.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn authors(&self) -> Vec<String> {
-        self.authors.clone()
-    }
-}
-
-impl From<&rhizome_core::Project> for ProjectJS {
-    fn from(p: &rhizome_core::Project) -> Self {
-        Self {
-            name: p.name.clone(),
-            version: p.version.clone(),
-            authors: p.authors.clone(),
-        }
-    }
-}
-
 // ── ConnectionJS ───────────────────────────────────────────────────────────────
 
 /// Address of one connection (`scope_path` + `label`), as used by
 /// `update_connection` and `realized_by`. See [`rhizome_core::ConnectionRef`]
 /// for how `scope_path` is built.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct ConnectionRefJS {
-    scope_path: String,
-    label: String,
-}
-
-#[wasm_bindgen]
-impl ConnectionRefJS {
     /// Container path of the connection (system, instance path or definition).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn scope_path(&self) -> String {
-        self.scope_path.clone()
-    }
-
+    pub scope_path: String,
     /// Connection label.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
+    pub label: String,
 }
 
 impl From<rhizome_core::ConnectionRef> for ConnectionRefJS {
@@ -330,47 +149,67 @@ impl From<rhizome_core::ConnectionRef> for ConnectionRefJS {
 
 /// A connection that can be added to a `realized_by` list. See
 /// [`rhizome_core::validate::RealizationCandidate`].
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct RealizationCandidateJS {
     /// Index of the connection in [`ModelJS::connections`].
     pub connection: usize,
-    fit: rhizome_core::validate::RealizationFit,
-}
-
-#[wasm_bindgen]
-impl RealizationCandidateJS {
     /// How it fits in the list: `completes_route`, `continues_route`,
     /// `elsewhere` or `cannot_carry`.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn fit(&self) -> String {
-        self.fit.as_str().to_owned()
-    }
+    pub fit: &'static str,
 }
 
 /// A connection exposed to JavaScript, with the model context the inspector
 /// needs: its address, its derived protocol, what realizes it, and whether
 /// its realization chain is complete.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct ConnectionJS {
-    label: String,
-    scope_path: String,
-    full_name: String,
-    tags: Vec<String>,
-    level: i32,
-    from_port: Option<String>,
-    to_port: Option<String>,
-    protocol: Option<String>,
-    realized_by: Vec<ConnectionRefJS>,
-    complete: bool,
-    blocking: Option<ConnectionRefJS>,
+    /// Connection label.
+    pub label: String,
+    /// Address of this connection, usable as `update_connection` target and
+    /// as a `realized_by` entry.
+    pub scope_path: String,
+    /// Full official name, expanding abbreviations.
+    pub full_name: String,
+    /// Filtering tags.
+    pub tags: Vec<String>,
+    /// Abstraction level.
+    pub level: i32,
+    /// Label of the source endpoint's port, when the endpoint names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub from_port: Option<String>,
+    /// Label of the target endpoint's port, when the endpoint names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub to_port: Option<String>,
+    /// Label of the protocol this connection travels over, derived from its
+    /// endpoint ports. `None` when the endpoint ports share no defined
+    /// protocol, use mismatched protocols, or name an undefined protocol.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub protocol: Option<String>,
+    /// Connections that realize this one.
+    pub realized_by: Vec<ConnectionRefJS>,
+    /// Whether this connection's realization chain is complete (see W019).
+    pub complete: bool,
+    /// Root cause of an incomplete chain, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub blocking: Option<ConnectionRefJS>,
     pub from: usize,
     pub to: usize,
-    is_delegation: bool,
-    file: Option<String>,
-    line: Option<u32>,
+    /// Whether this connection is a delegation edge (exactly one `./port`
+    /// self endpoint): it draws with a flow-direction arrowhead and only
+    /// when both ends are directly placed (see SPEC/view-rendering.md §6.9).
+    pub is_delegation: bool,
+    /// Project-relative path of the file the connection is declared in, if known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub file: Option<String>,
+    /// 1-based line of the connection's block, if known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub line: Option<u32>,
 }
 
 impl ConnectionJS {
@@ -424,209 +263,37 @@ impl ConnectionJS {
     }
 }
 
-#[wasm_bindgen]
-impl ConnectionJS {
-    /// Connection label.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
-
-    /// Address of this connection, usable as `update_connection` target and
-    /// as a `realized_by` entry.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn scope_path(&self) -> String {
-        self.scope_path.clone()
-    }
-
-    /// Full official name, expanding abbreviations.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn full_name(&self) -> String {
-        self.full_name.clone()
-    }
-
-    /// Filtering tags.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn tags(&self) -> Vec<String> {
-        self.tags.clone()
-    }
-
-    /// Abstraction level.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn level(&self) -> i32 {
-        self.level
-    }
-
-    /// Label of the source endpoint's port, when the endpoint names one.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn from_port(&self) -> Option<String> {
-        self.from_port.clone()
-    }
-
-    /// Label of the target endpoint's port, when the endpoint names one.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn to_port(&self) -> Option<String> {
-        self.to_port.clone()
-    }
-
-    /// Label of the protocol this connection travels over, derived from its
-    /// endpoint ports. `None` when the endpoint ports share no defined
-    /// protocol, use mismatched protocols, or name an undefined protocol.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn protocol(&self) -> Option<String> {
-        self.protocol.clone()
-    }
-
-    /// Connections that realize this one.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn realized_by(&self) -> Vec<ConnectionRefJS> {
-        self.realized_by.clone()
-    }
-
-    /// Whether this connection's realization chain is complete (see W019).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn complete(&self) -> bool {
-        self.complete
-    }
-
-    /// Root cause of an incomplete chain, when there is one.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn blocking(&self) -> Option<ConnectionRefJS> {
-        self.blocking.clone()
-    }
-
-    /// Whether this connection is a delegation edge (exactly one `./port`
-    /// self endpoint): it draws with a flow-direction arrowhead and only
-    /// when both ends are directly placed (see SPEC/view-rendering.md §6.9).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn is_delegation(&self) -> bool {
-        self.is_delegation
-    }
-
-    /// Project-relative path of the file the connection is declared in, if known.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn file(&self) -> Option<String> {
-        self.file.clone()
-    }
-
-    /// 1-based line of the connection's block, if known.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn line(&self) -> Option<u32> {
-        self.line
-    }
-}
-
 // ── PortJS ───────────────────────────────────────────────────────────────────
 
 /// A port exposed to JavaScript.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct PortJS {
-    label: String,
-    full_name: String,
-    protocol: String,
-    role: Option<String>,
-    external: bool,
-    required: bool,
-    tags: Vec<String>,
-    owner_component_index: usize,
-    file: Option<String>,
-    line: Option<u32>,
-}
-
-#[wasm_bindgen]
-impl PortJS {
     /// Port label.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
-
+    pub label: String,
     /// Full official name, expanding abbreviations.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn full_name(&self) -> String {
-        self.full_name.clone()
-    }
-
+    pub full_name: String,
     /// Referenced protocol name.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn protocol(&self) -> String {
-        self.protocol.clone()
-    }
-
+    pub protocol: String,
     /// Port role.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn role(&self) -> Option<String> {
-        self.role.clone()
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub role: Option<String>,
     /// Whether this port is an external boundary interface.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn external(&self) -> bool {
-        self.external
-    }
-
+    pub external: bool,
     /// Whether this port is required when instantiated in a system.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn required(&self) -> bool {
-        self.required
-    }
-
+    pub required: bool,
     /// Filtering tags.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn tags(&self) -> Vec<String> {
-        self.tags.clone()
-    }
-
+    pub tags: Vec<String>,
     /// Index of the owning component in `model.components()`.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn owner_component_index(&self) -> usize {
-        self.owner_component_index
-    }
-
+    pub owner_component_index: usize,
     /// Project-relative path of the file the port is declared in, if known.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn file(&self) -> Option<String> {
-        self.file.clone()
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub file: Option<String>,
     /// 1-based line of the port's block, if known.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn line(&self) -> Option<u32> {
-        self.line
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub line: Option<u32>,
 }
 
 impl From<&rhizome_core::Port> for PortJS {
@@ -652,64 +319,24 @@ impl From<&rhizome_core::Port> for PortJS {
 // ── ProtocolJS ───────────────────────────────────────────────────────────────
 
 /// A top-level protocol definition exposed to JavaScript.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct ProtocolJS {
     /// One-based line of the protocol in main.hcl.
-    #[wasm_bindgen(readonly)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
     pub line: Option<u32>,
-    label: String,
-    full_name: String,
-    tags: Vec<String>,
-    roles: Vec<String>,
-    leaf: bool,
-    encapsulates: Vec<String>,
-}
-
-#[wasm_bindgen]
-impl ProtocolJS {
     /// Protocol label.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
-
+    pub label: String,
     /// Full official name, expanding abbreviations.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn full_name(&self) -> String {
-        self.full_name.clone()
-    }
-
+    pub full_name: String,
     /// Filtering tags.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn tags(&self) -> Vec<String> {
-        self.tags.clone()
-    }
-
+    pub tags: Vec<String>,
     /// Permitted port roles.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn roles(&self) -> Vec<String> {
-        self.roles.clone()
-    }
-
+    pub roles: Vec<String>,
     /// Whether the protocol needs no further realization.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn leaf(&self) -> bool {
-        self.leaf
-    }
-
+    pub leaf: bool,
     /// Labels of the protocols this one can carry, as declared.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn encapsulates(&self) -> Vec<String> {
-        self.encapsulates.clone()
-    }
+    pub encapsulates: Vec<String>,
 }
 
 impl From<&rhizome_core::Protocol> for ProtocolJS {
@@ -733,20 +360,10 @@ impl From<&rhizome_core::Protocol> for ProtocolJS {
 /// Systems (unlike components, whose labels are only unique within their
 /// parent scope) have globally-unique labels, so `label` is suitable as a
 /// stable identifier even across `ModelJS::systems()` re-ordering.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct SystemJS {
-    label: String,
-}
-
-#[wasm_bindgen]
-impl SystemJS {
     /// Globally-unique system identifier.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
+    pub label: String,
 }
 
 impl From<&rhizome_core::System> for SystemJS {
@@ -760,117 +377,47 @@ impl From<&rhizome_core::System> for SystemJS {
 // ── ComponentJS ───────────────────────────────────────────────────────────────
 
 /// A resolved component exposed to JavaScript.
-#[derive(Clone)]
-#[wasm_bindgen]
+#[derive(Serialize, Tsify)]
 pub struct ComponentJS {
-    label: String,
-    full_name: String,
-    icon: Option<String>,
-    tags: Vec<String>,
-    level: i32,
-    leaf: bool,
-    color: Option<String>,
-    border: Option<String>,
-    font: Option<String>,
-    /// The top-level definition this component was instantiated from via
-    /// `source = "..."`, if any. `None` for definitions and inline components.
-    source: Option<String>,
-    /// Set when the parent is another component; `None` when the parent is a system.
-    parent_component_index: Option<usize>,
-    /// Set when the parent is a top-level system; `None` when the parent is a component.
-    parent_system_index: Option<usize>,
-}
-
-#[wasm_bindgen]
-impl ComponentJS {
     /// Unique label within its parent scope.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn label(&self) -> String {
-        self.label.clone()
-    }
-
+    pub label: String,
     /// Full official name, expanding abbreviations.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn full_name(&self) -> String {
-        self.full_name.clone()
-    }
-
+    pub full_name: String,
     /// Optional Lucide icon name.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn icon(&self) -> Option<String> {
-        self.icon.clone()
-    }
-
-    /// Optional model color: one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn color(&self) -> Option<String> {
-        self.color.clone()
-    }
-
-    /// Optional border style (solid, dashed, dotted).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn border(&self) -> Option<String> {
-        self.border.clone()
-    }
-
-    /// Optional single-word font style (bold, italic).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn font(&self) -> Option<String> {
-        self.font.clone()
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub icon: Option<String>,
     /// Filtering tags.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn tags(&self) -> Vec<String> {
-        self.tags.clone()
-    }
-
+    pub tags: Vec<String>,
     /// Abstraction level.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn level(&self) -> i32 {
-        self.level
-    }
-
+    pub level: i32,
     /// Whether the component is atomic (no further decomposition).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn leaf(&self) -> bool {
-        self.leaf
-    }
-
+    pub leaf: bool,
+    /// Optional model color: one of `blue`, `teal`, `green`, `amber`, `red`, `violet`, `magenta`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub color: Option<String>,
+    /// Optional border style (solid, dashed, dotted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub border: Option<String>,
+    /// Optional single-word font style (bold, italic).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub font: Option<String>,
     /// The top-level definition this component was instantiated from via
     /// `source = "..."`, if any (`undefined` for definitions / inline comps).
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn source(&self) -> Option<String> {
-        self.source.clone()
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub source: Option<String>,
     /// Arena index into `model.components()` for the parent component, or `undefined` if the parent is a system.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn parent_component_index(&self) -> Option<usize> {
-        self.parent_component_index
-    }
-
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub parent_component_index: Option<usize>,
     /// Arena index into `model.systems()` for the parent system, or `undefined` if the parent is a component.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // wasm_bindgen forbids const fns
-    pub fn parent_system_index(&self) -> Option<usize> {
-        self.parent_system_index
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub parent_system_index: Option<usize>,
 }
 
 impl From<&rhizome_core::Component> for ComponentJS {
@@ -918,26 +465,29 @@ impl ModelJS {
         }
     }
 
-    /// Returns the project metadata.
-    #[must_use]
-    pub fn project(&self) -> ProjectJS {
-        ProjectJS::from(&self.inner.project)
-    }
-
     /// Returns all top-level systems as typed wrappers.
-    #[must_use]
-    pub fn systems(&self) -> Vec<SystemJS> {
-        self.inner.systems.iter().map(SystemJS::from).collect()
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "SystemJS[]")]
+    pub fn systems(&self) -> Result<JsValue, JsError> {
+        let all: Vec<SystemJS> = self.inner.systems.iter().map(SystemJS::from).collect();
+        to_js(&all)
     }
 
     /// Returns all components as typed wrappers.
-    #[must_use]
-    pub fn components(&self) -> Vec<ComponentJS> {
-        self.inner
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "ComponentJS[]")]
+    pub fn components(&self) -> Result<JsValue, JsError> {
+        let all: Vec<ComponentJS> = self
+            .inner
             .components
             .iter()
             .map(ComponentJS::from)
-            .collect()
+            .collect();
+        to_js(&all)
     }
 
     /// Structurally-stable diagram keys for every component, index-aligned
@@ -955,10 +505,14 @@ impl ModelJS {
     }
 
     /// Returns all connections as typed wrappers.
-    #[must_use]
-    pub fn connections(&self) -> Vec<ConnectionJS> {
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "ConnectionJS[]")]
+    pub fn connections(&self) -> Result<JsValue, JsError> {
         let completeness = rhizome_core::validate::connection_completeness(&self.inner);
-        self.inner
+        let all: Vec<ConnectionJS> = self
+            .inner
             .connections
             .iter()
             .enumerate()
@@ -966,24 +520,29 @@ impl ModelJS {
             .map(|((index, conn), state)| {
                 ConnectionJS::new(&self.inner, rhizome_core::ConnectionId(index), conn, state)
             })
-            .collect()
+            .collect();
+        to_js(&all)
     }
 
     /// The connections that can be added to the `realized_by` list of the
     /// connection at `index` in [`ModelJS::connections`], best fit first. The
     /// compiler accepts every one of them.
-    #[must_use]
-    pub fn realization_candidates(&self, index: usize) -> Vec<RealizationCandidateJS> {
-        rhizome_core::validate::realization_candidates(
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "RealizationCandidateJS[]")]
+    pub fn realization_candidates(&self, index: usize) -> Result<JsValue, JsError> {
+        let all: Vec<RealizationCandidateJS> = rhizome_core::validate::realization_candidates(
             &self.inner,
             rhizome_core::ConnectionId(index),
         )
         .into_iter()
         .map(|candidate| RealizationCandidateJS {
             connection: candidate.connection.0,
-            fit: candidate.fit,
+            fit: candidate.fit.as_str(),
         })
-        .collect()
+        .collect();
+        to_js(&all)
     }
 
     /// What `view`, one of those from [`parse_views`], shows of the model.
@@ -1043,75 +602,33 @@ impl ModelJS {
     }
 
     /// Returns all top-level protocols as typed wrappers.
-    #[must_use]
-    pub fn protocols(&self) -> Vec<ProtocolJS> {
-        self.inner.protocols.iter().map(ProtocolJS::from).collect()
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "ProtocolJS[]")]
+    pub fn protocols(&self) -> Result<JsValue, JsError> {
+        let all: Vec<ProtocolJS> = self.inner.protocols.iter().map(ProtocolJS::from).collect();
+        to_js(&all)
     }
 
     /// Returns all ports as typed wrappers.
-    #[must_use]
-    pub fn ports(&self) -> Vec<PortJS> {
-        self.inner.ports.iter().map(PortJS::from).collect()
-    }
-
-    /// Returns the component with the given label, or `undefined` if not found.
-    #[must_use]
-    pub fn component_by_name(&self, name: &str) -> Option<ComponentJS> {
-        self.inner
-            .components
-            .iter()
-            .find(|c| c.label == name)
-            .map(ComponentJS::from)
-    }
-
-    /// Returns the component with the given id, or `undefined` if not found.
-    #[must_use]
-    pub fn component_by_id(&self, id: usize) -> Option<ComponentJS> {
-        self.inner.components.get(id).map(ComponentJS::from)
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "PortJS[]")]
+    pub fn ports(&self) -> Result<JsValue, JsError> {
+        let all: Vec<PortJS> = self.inner.ports.iter().map(PortJS::from).collect();
+        to_js(&all)
     }
 
     /// Computes and returns the completion score report.
-    #[must_use]
-    pub fn score(&self) -> ScoreReportJS {
-        ScoreReportJS::from(&rhizome_core::score(&self.inner))
-    }
-
-    /// Serializes the model into a canonical HCL string.
-    #[must_use]
-    pub fn to_hcl(&self) -> String {
-        rhizome_core::serialize_model(&self.inner)
-    }
-
-    /// Creates a `ModelJS` from a JSON string representation of `Model`.
     ///
     /// # Errors
-    ///
-    /// Returns a `JsError` if the JSON does not match the `Model` schema.
-    pub fn from_json(json: &str) -> Result<Self, JsError> {
-        let model: rhizome_core::Model = serde_json::from_str(json)
-            .map_err(|e| JsError::new(&format!("invalid model JSON: {e}")))?;
-        Ok(Self { inner: model })
-    }
-
-    /// Exports the model to a JSON string.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `JsError` if serialization fails.
-    pub fn to_json(&self) -> Result<String, JsError> {
-        serde_json::to_string(&self.inner)
-            .map_err(|e| JsError::new(&format!("failed to serialize model to JSON: {e}")))
-    }
-
-    /// Creates a `ModelJS` directly from a JS object matching the `Model` schema.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `JsError` if the JS object does not match the `Model` schema.
-    pub fn from_js(val: JsValue) -> Result<Self, JsError> {
-        let model: rhizome_core::Model =
-            serde_wasm_bindgen::from_value(val).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(Self { inner: model })
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "ScoreReportJS")]
+    pub fn score(&self) -> Result<JsValue, JsError> {
+        let value: ScoreReportJS = ScoreReportJS::from(&rhizome_core::score(&self.inner));
+        to_js(&value)
     }
 
     /// Exports the model as a plain JS object.
@@ -1120,7 +637,7 @@ impl ModelJS {
     ///
     /// Returns a `JsError` if serialization fails.
     pub fn to_js(&self) -> Result<JsValue, JsError> {
-        serde_wasm_bindgen::to_value(&self.inner).map_err(|e| JsError::new(&e.to_string()))
+        Ok(serde_wasm_bindgen::to_value(&self.inner)?)
     }
 }
 
@@ -1176,15 +693,6 @@ fn from_js<T: DeserializeOwned>(value: &JsValue) -> Result<T, JsError> {
     Ok(serde_json::from_str(&json)?)
 }
 
-// ── Serialization functions ───────────────────────────────────────────────────
-
-/// Serializes a resolved model to canonical HCL.
-#[wasm_bindgen]
-#[must_use]
-pub fn serialize_model(model: &ModelJS) -> String {
-    model.to_hcl()
-}
-
 // ── Model mutations ───────────────────────────────────────────────────────────
 
 /// Result of applying one [`rhizome_core::ModelOp`] to a primary file.
@@ -1211,8 +719,7 @@ struct ApplyOpResultJS {
 /// Returns a `JsError` when the op JSON or the result fails to serialize.
 #[wasm_bindgen]
 pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsValue, JsError> {
-    let op: rhizome_core::ModelOp =
-        serde_wasm_bindgen::from_value(op).map_err(|e| JsError::new(&e.to_string()))?;
+    let op: rhizome_core::ModelOp = serde_wasm_bindgen::from_value(op)?;
     let outcome = match rhizome_core::mutate_to_hcl(filename, content, &op) {
         Ok(result) => ApplyOpResultJS {
             applied: result.applied,
@@ -1231,7 +738,7 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
             renames: Vec::new(),
         },
     };
-    serde_wasm_bindgen::to_value(&outcome).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&outcome)?)
 }
 
 /// What Flow steps can no longer address once `op` is applied to the model
@@ -1243,14 +750,13 @@ pub fn apply_model_op(filename: &str, content: &str, op: JsValue) -> Result<JsVa
 /// Returns a `JsError` when the op does not deserialize.
 #[wasm_bindgen]
 pub fn removed_flow_targets(content: &str, op: JsValue) -> Result<JsValue, JsError> {
-    let op: rhizome_core::ModelOp =
-        serde_wasm_bindgen::from_value(op).map_err(|e| JsError::new(&e.to_string()))?;
+    let op: rhizome_core::ModelOp = serde_wasm_bindgen::from_value(op)?;
     let targets = rhizome_core::mutate_to_hcl(rhizome_core::PROJECT_MARKER, content, &op)
         .ok()
         .and_then(|result| result.hcl)
         .map(|after| rhizome_core::removed_flow_targets_between(content, &after))
         .unwrap_or_default();
-    serde_wasm_bindgen::to_value(&targets).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&targets)?)
 }
 
 /// Carries the effects of a rename or a move to the view and Flow files.
@@ -1264,17 +770,15 @@ pub fn removed_flow_targets(content: &str, op: JsValue) -> Result<JsValue, JsErr
 /// Returns a `JsError` when the files or renames do not deserialize.
 #[wasm_bindgen]
 pub fn follow_renames(files: JsValue, renames: JsValue) -> Result<JsValue, JsError> {
-    let files: Vec<rhizome_core::Source> =
-        serde_wasm_bindgen::from_value(files).map_err(|e| JsError::new(&e.to_string()))?;
-    let renames: Vec<rhizome_core::RenameEffect> =
-        serde_wasm_bindgen::from_value(renames).map_err(|e| JsError::new(&e.to_string()))?;
+    let files: Vec<rhizome_core::Source> = serde_wasm_bindgen::from_value(files)?;
+    let renames: Vec<rhizome_core::RenameEffect> = serde_wasm_bindgen::from_value(renames)?;
     let followed = rhizome_core::follow_renames(
         files
             .iter()
             .map(|file| (file.filename.as_str(), file.content.as_str())),
         &renames,
     );
-    serde_wasm_bindgen::to_value(&followed).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&followed)?)
 }
 
 /// Points every step of one Flow file that opens view `from` at view `to`.
@@ -1303,11 +807,10 @@ pub fn rename_view_in_flows(hcl: &str, from: &str, to: &str) -> Result<Option<St
 /// does not parse.
 #[wasm_bindgen]
 pub fn flow_steps_using(hcl: &str, label: &str, targets: JsValue) -> Result<JsValue, JsError> {
-    let targets: Vec<rhizome_core::FlowTarget> =
-        serde_wasm_bindgen::from_value(targets).map_err(|e| JsError::new(&e.to_string()))?;
+    let targets: Vec<rhizome_core::FlowTarget> = serde_wasm_bindgen::from_value(targets)?;
     let uses = rhizome_core::flow_steps_using(hcl, label, &targets)
         .map_err(|e| JsError::new(&format!("failed to parse flows HCL: {e}")))?;
-    serde_wasm_bindgen::to_value(&uses).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&uses)?)
 }
 
 /// Serializes an array of [`rhizome_core::ViewDefinition`] JS objects into canonical HCL for a view file (`views/<label>.hcl`).
@@ -1317,8 +820,7 @@ pub fn flow_steps_using(hcl: &str, label: &str, targets: JsValue) -> Result<JsVa
 /// Returns a `JsError` if the JS value does not match the `ViewDefinition` schema.
 #[wasm_bindgen]
 pub fn serialize_views(views: JsValue) -> Result<String, JsError> {
-    let views: Vec<rhizome_core::ViewDefinition> =
-        serde_wasm_bindgen::from_value(views).map_err(|e| JsError::new(&e.to_string()))?;
+    let views: Vec<rhizome_core::ViewDefinition> = serde_wasm_bindgen::from_value(views)?;
     Ok(rhizome_core::serialize_views(&views))
 }
 
@@ -1331,7 +833,7 @@ pub fn serialize_views(views: JsValue) -> Result<String, JsError> {
 pub fn parse_views(hcl: &str) -> Result<JsValue, JsError> {
     let views = rhizome_core::parse_views(hcl)
         .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))?;
-    serde_wasm_bindgen::to_value(&views).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&views)?)
 }
 
 /// Canonical text of one Flow file (`flows/<id>.hcl`).
@@ -1345,8 +847,7 @@ pub fn parse_views(hcl: &str) -> Result<JsValue, JsError> {
 /// Returns a `JsError` if the JS value does not match the `FlowDefinition` schema.
 #[wasm_bindgen]
 pub fn format_flow(flow: JsValue) -> Result<String, JsError> {
-    let flow: rhizome_core::FlowDefinition =
-        serde_wasm_bindgen::from_value(flow).map_err(|e| JsError::new(&e.to_string()))?;
+    let flow: rhizome_core::FlowDefinition = serde_wasm_bindgen::from_value(flow)?;
     Ok(rhizome_core::format_flow(&flow))
 }
 
@@ -1362,7 +863,7 @@ pub fn format_flow(flow: JsValue) -> Result<String, JsError> {
 pub fn parse_flow(hcl: &str, label: &str) -> Result<JsValue, JsError> {
     let flow = rhizome_core::parse_flow(hcl, label)
         .map_err(|e| JsError::new(&format!("failed to parse flows HCL: {e}")))?;
-    serde_wasm_bindgen::to_value(&flow).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&flow)?)
 }
 
 // ── Scripts ───────────────────────────────────────────────────────────────────
@@ -1407,8 +908,7 @@ fn script_sources(sources: JsValue) -> Result<Vec<rhizome_core::Source>, JsError
 
 fn script_run(run: &rhizome_core::ScriptRun) -> Result<JsValue, JsError> {
     // As in JSON: null where there is nothing, not undefined.
-    run.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|e| JsError::new(&e.to_string()))
+    Ok(run.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
 }
 
 /// The problems of `run`, a [`rhizome_core::ScriptRun`] of the validator
@@ -1417,20 +917,27 @@ fn script_run(run: &rhizome_core::ScriptRun) -> Result<JsValue, JsError> {
 /// # Errors
 ///
 /// Returns a `JsError` when `run` does not deserialize.
-#[wasm_bindgen]
-pub fn validator_warnings(path: &str, run: JsValue) -> Result<Vec<DiagnosticJS>, JsError> {
-    let run = serde_wasm_bindgen::from_value(run).map_err(|e| JsError::new(&e.to_string()))?;
-    let warnings = rhizome_core::validator_warnings(path, &run);
-    Ok(warnings.iter().map(DiagnosticJS::from).collect())
+#[wasm_bindgen(unchecked_return_type = "DiagnosticJS[]")]
+pub fn validator_warnings(path: &str, run: JsValue) -> Result<JsValue, JsError> {
+    let run = serde_wasm_bindgen::from_value(run)?;
+    diagnostics_js(&rhizome_core::validator_warnings(path, &run))
 }
 
 /// The compiler warning for the validators `paths` that did not run: one, or
 /// none without any.
-#[wasm_bindgen]
-#[must_use]
-pub fn skipped_validators(paths: Vec<String>) -> Vec<DiagnosticJS> {
+///
+/// # Errors
+///
+/// Returns a `JsError` if serialization fails.
+#[wasm_bindgen(unchecked_return_type = "DiagnosticJS[]")]
+pub fn skipped_validators(paths: Vec<String>) -> Result<JsValue, JsError> {
     let warning = rhizome_core::skipped_validators(paths.into_iter());
-    warning.iter().map(DiagnosticJS::from).collect()
+    diagnostics_js(warning.as_slice())
+}
+
+fn diagnostics_js(diagnostics: &[rhizome_core::Diagnostic]) -> Result<JsValue, JsError> {
+    let all: Vec<DiagnosticJS> = diagnostics.iter().map(DiagnosticJS::from).collect();
+    to_js(&all)
 }
 
 /// The TypeScript declarations of what a script can use, for an editor to
@@ -1483,7 +990,7 @@ pub fn get_example_projects() -> Result<JsValue, JsError> {
                 .collect(),
         })
         .collect();
-    serde_wasm_bindgen::to_value(&list).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&list)?)
 }
 
 /// The seed layout of a brand-new empty project.
@@ -1513,20 +1020,18 @@ pub fn get_empty_project() -> Result<JsValue, JsError> {
             .map(|d| (*d).to_owned())
             .collect(),
     };
-    serde_wasm_bindgen::to_value(&seed).map_err(|e| JsError::new(&e.to_string()))
+    Ok(serde_wasm_bindgen::to_value(&seed)?)
 }
 
 // ── CompileResultJS ───────────────────────────────────────────────────────────
 
 /// A compiled result exposed as a JS class with callable Rust methods.
 ///
-/// Construct with [`CompileResultJS::compile`] (or
-/// [`CompileResultJS::compile_with_warning_level`] to gate warnings), then
-/// inspect diagnostics and optionally access the model via
-/// [`CompileResultJS::model`].
+/// Construct with [`CompileResultJS::compile_with_warning_level`], then inspect
+/// diagnostics and optionally access the model via [`CompileResultJS::model`].
 ///
 /// ```js
-/// const result = CompileResultJS.compile(sources);
+/// const result = CompileResultJS.compile_with_warning_level(sources);
 /// const diags = result.diagnostics();
 /// const model = result.model();   // ModelJS | undefined
 /// if (model) {
@@ -1542,23 +1047,6 @@ pub struct CompileResultJS {
 
 #[wasm_bindgen]
 impl CompileResultJS {
-    /// Compile one or more HCL sources and return a [`CompileResultJS`].
-    ///
-    /// # Arguments
-    /// * `sources` – a JS array of `{ filename: string, content: string }` objects.
-    ///
-    /// # Errors
-    /// Returns a [`JsError`] if `sources` cannot be deserialised.
-    pub fn compile(sources: JsValue) -> Result<Self, JsError> {
-        let sources: Vec<rhizome_core::Source> =
-            serde_wasm_bindgen::from_value(sources).map_err(|e| JsError::new(&e.to_string()))?;
-        let result = rhizome_core::compile(&sources);
-        Ok(Self {
-            diagnostics: result.diagnostics,
-            model: result.model,
-        })
-    }
-
     /// Compile one or more HCL sources at an explicit warning level.
     ///
     /// # Arguments
@@ -1577,12 +1065,9 @@ impl CompileResultJS {
         sources: JsValue,
         warning_level: Option<String>,
     ) -> Result<Self, JsError> {
-        let sources: Vec<rhizome_core::Source> =
-            serde_wasm_bindgen::from_value(sources).map_err(|e| JsError::new(&e.to_string()))?;
+        let sources: Vec<rhizome_core::Source> = serde_wasm_bindgen::from_value(sources)?;
         let level = match warning_level {
-            Some(level) => level
-                .parse::<rhizome_core::WarningLevel>()
-                .map_err(|e| JsError::new(&e.to_string()))?,
+            Some(level) => level.parse::<rhizome_core::WarningLevel>()?,
             None => rhizome_core::WarningLevel::default(),
         };
         let result = rhizome_core::compile_with_warning_level(&sources, level);
@@ -1593,20 +1078,18 @@ impl CompileResultJS {
     }
 
     /// Returns all diagnostics (errors and warnings) as typed wrappers.
-    pub fn diagnostics(&self) -> Vec<DiagnosticJS> {
-        self.diagnostics.iter().map(DiagnosticJS::from).collect()
+    ///
+    /// # Errors
+    /// Returns an error if they cannot be handed over.
+    #[wasm_bindgen(unchecked_return_type = "DiagnosticJS[]")]
+    pub fn diagnostics(&self) -> Result<JsValue, JsError> {
+        diagnostics_js(&self.diagnostics)
     }
 
     /// Returns the number of error-level diagnostics.
     #[must_use]
     pub fn error_count(&self) -> usize {
         self.diagnostics.iter().filter(|d| d.is_error()).count()
-    }
-
-    /// Returns the number of warning-level diagnostics.
-    #[must_use]
-    pub fn warning_count(&self) -> usize {
-        self.diagnostics.iter().filter(|d| !d.is_error()).count()
     }
 
     /// Returns the resolved model, or `undefined` if there were hard errors.
