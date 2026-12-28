@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import AppContentShell from "../../../../../components/AppContentShell.svelte";
 import { type SceneDraft, sceneOf } from "../../../../../testing/sceneOf";
 import DiagramEmbedView from "./DiagramEmbedView.svelte";
 import { buildReadOnlyScene } from "./scene";
@@ -10,6 +11,8 @@ const meta = {
   parameters: {
     layout: "fullscreen",
   },
+  // The embed page fills the screen, and so does the view.
+  decorators: [() => ({ Component: AppContentShell })],
 } satisfies Meta<typeof DiagramEmbedView>;
 
 export default meta;
