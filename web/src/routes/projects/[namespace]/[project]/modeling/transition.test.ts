@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { initWasmForTests } from "../../../../../testing/wasmInit";
 import type { DiagramNote, DiagramScene } from "./scene";
 import { createDiagramTransition } from "./transition.svelte";
 
@@ -7,6 +8,8 @@ const camera = { x: 0, y: 0, zoom: 1 };
 
 let now = 0;
 let frame: FrameRequestCallback | null = null;
+
+beforeAll(initWasmForTests);
 
 beforeEach(() => {
   now = 0;

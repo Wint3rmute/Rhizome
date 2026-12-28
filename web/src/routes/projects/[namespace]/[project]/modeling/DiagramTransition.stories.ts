@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { blendScenes } from "./blend";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
 import { type NodeDraft, sceneOf } from "../../../../../testing/sceneOf";
@@ -70,19 +70,14 @@ export const LabelsHalfwayThroughViewSwitch: Story = {
         canvasElement.querySelectorAll("[data-testid=diagram-node]"),
       ).map((node) => [node.getAttribute("data-node-id"), node]),
     );
-    // Both re-aligned labels are mid-slide: drawn in their target's
-    // anchor/baseline, between the two resting placements.
+    // Both re-aligned labels are halfway from the middle of their box, 350 by
+    // 230 and 120 by 80 by now, to the top.
     const fc = labels.get("drone/fc")?.querySelector("text");
     const gps = labels.get("drone/gps")?.querySelector("text");
-    await expect(fc?.getAttribute("dominant-baseline")).toBe("hanging");
-    await expect(gps?.getAttribute("text-anchor")).toBe("start");
-    // ...slid (by a translate) down/right from their top placements.
-    await waitFor(async () => {
-      const slide = (el: SVGTextElement | null | undefined) =>
-        el?.transform.baseVal.consolidate()?.matrix;
-      await expect(slide(fc)?.f ?? 0).toBeGreaterThan(0);
-      await expect(slide(gps)?.e ?? 0).toBeGreaterThan(0);
-    });
+    await expect(Number(fc?.getAttribute("x"))).toBeCloseTo(113.2, 3);
+    await expect(Number(fc?.getAttribute("y"))).toBeCloseTo(73.694, 3);
+    await expect(Number(gps?.getAttribute("x"))).toBeCloseTo(28.15, 3);
+    await expect(Number(gps?.getAttribute("y"))).toBeCloseTo(31.194, 3);
     // The children arriving with the container are half faded in.
     await expect(
       Number(labels.get("drone/fc/mcu")?.getAttribute("opacity")),

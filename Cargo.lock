@@ -2625,6 +2625,7 @@ dependencies = [
  "thiserror",
  "tsify",
  "wasm-bindgen",
+ "zmij",
 ]
 
 [[package]]

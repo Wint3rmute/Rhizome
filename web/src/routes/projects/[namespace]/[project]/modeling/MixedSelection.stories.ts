@@ -152,7 +152,7 @@ export const ArrowsMoveBoth: Story = {
     // Counted from the grid the first press pulls the off-grid note onto
     // (both were placed on the raw viewport center).
     const grid = (value: number) => Math.round(value / 10) * 10;
-    const before = Number(note.closest("text")?.getAttribute("x") ?? "NaN");
+    const before = Number(note.closest("[x]")?.getAttribute("x") ?? "NaN");
 
     await user.keyboard("{ArrowRight}");
 
@@ -161,7 +161,7 @@ export const ArrowsMoveBoth: Story = {
     const after = Number(
       scoped
         .getByText(...NOTE)
-        .closest("text")
+        .closest("[x]")
         ?.getAttribute("x") ?? "NaN",
     );
     await expect(after - grid(before)).toBe(10);

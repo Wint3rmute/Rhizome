@@ -21,26 +21,15 @@
   // animates there and the line inherits.
   import DiagramCaption from "./DiagramCaption.svelte";
   import DiagramTag from "./DiagramTag.svelte";
-  import type { DiagramEdge } from "./scene";
+  import type { DrawnEdge } from "./drawing";
 
   let {
-    edge,
-    path,
-    heads,
-    x,
-    y,
+    drawn,
     color,
     interactive = false,
     focusFrame = false,
   }: {
-    edge: DiagramEdge;
-    /** SVG path of the line. */
-    path: string;
-    /** The arrowheads, as `points` (see arrowheadPoints). */
-    heads: readonly string[];
-    /** Centre of the name. */
-    x: number;
-    y: number;
+    drawn: DrawnEdge;
     /** Colour of the line, the arrowheads and the name's frame. */
     color: string;
     /** Let clicks on the line and the name select the connection. */
@@ -49,6 +38,7 @@
     focusFrame?: boolean;
   } = $props();
 
+  let { edge, path, heads, tag, caption } = $derived(drawn);
   let mark = $derived(edge.status && STATUS[edge.status]);
 </script>
 
@@ -71,8 +61,12 @@
   />
 {/each}
 <!-- Before the name, whose focus frame reaches over it. -->
-{#if edge.caption}
-  <DiagramCaption {...edge.caption} {x} {y} />
+{#if edge.caption && caption}
+  <DiagramCaption
+    parts={edge.caption.parts}
+    opacity={edge.caption.opacity}
+    place={caption}
+  />
 {/if}
 <g
   data-testid="diagram-connection-label"
@@ -80,8 +74,7 @@
 >
   <DiagramTag
     label={edge.label}
-    {x}
-    {y}
+    {tag}
     stroke={color}
     fill={mark?.fill}
     icon={mark?.icon}

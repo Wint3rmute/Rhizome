@@ -252,13 +252,13 @@ fn warning_of(place: &RealizationHop) -> Option<String> {
 /// uses the connection more than once.
 fn traits_of(model: &Model, hop: &Hop<'_>) -> Vec<CaptionPart> {
     let leaf = CaptionPart {
-        icon: Some("leaf"),
-        spoken: Some("Leaf"),
+        icon: Some("leaf".to_owned()),
+        spoken: Some("Leaf".to_owned()),
         tone: Some(Tone::Success),
         ..CaptionPart::default()
     };
     let layers = CaptionPart {
-        icon: Some("layers"),
+        icon: Some("layers".to_owned()),
         ..CaptionPart::default()
     };
     let complete = hop.status.is_none();
@@ -279,8 +279,8 @@ fn traits_of(model: &Model, hop: &Hop<'_>) -> Vec<CaptionPart> {
 /// What marks a connection that the route uses more than once.
 fn shared() -> CaptionPart {
     CaptionPart {
-        icon: Some("link-2"),
-        spoken: Some("Shared"),
+        icon: Some("link-2".to_owned()),
+        spoken: Some("Shared".to_owned()),
         ..CaptionPart::default()
     }
 }
@@ -293,7 +293,7 @@ fn in_words(hop: &Hop<'_>) -> String {
     let traits = hop.traits.iter();
     std::iter::once(hop.declared.label.as_str())
         .chain(status)
-        .chain(traits.filter_map(|part| part.text.as_deref().or(part.spoken)))
+        .chain(traits.filter_map(|part| part.text.as_deref().or(part.spoken.as_deref())))
         .chain(hop.warning.as_deref())
         .collect::<Vec<_>>()
         .join(", ")

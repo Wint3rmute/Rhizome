@@ -94,7 +94,7 @@ test("annotation scale input resizes the rendered note", async ({ page }) => {
   const scaleInput = page.getByTestId("annotation-scale-input");
   await expect(scaleInput).toBeVisible();
   await expect(scaleInput).toHaveValue("1");
-  const note = canvas.locator("text").filter({ hasText: "New note" });
+  const note = canvas.locator("tspan[font-size]", { hasText: "New note" });
   await expect(note).toHaveAttribute("font-size", "12");
 
   await scaleInput.fill("2");

@@ -7,12 +7,6 @@ import {
   sceneOf,
 } from "../../../../../testing/sceneOf";
 import DiagramStaticView from "./DiagramStaticView.svelte";
-import {
-  elbowPath,
-  labelHangingY,
-  nodeFontSizePx,
-  nodeLabelLayout,
-} from "./geometry";
 import { buildReadOnlyScene, type DiagramScene } from "./scene";
 
 // Renders "fullscreen" so the auto-fit viewBox has real room to work
@@ -172,9 +166,7 @@ export const AnnotationsOnly: Story = {
 // ---------------------------------------------------------------------------
 // DiagramNodeBody — the box + selection outline + icon/label block shared by
 // this renderer and the interactive canvas. Exercised through DiagramStaticView
-// (its root is a bare <g>, so it only renders inside a host <svg>), with the
-// rendered geometry asserted against geometry.nodeLabelLayout so the two
-// renderers can never drift apart again.
+// (its root is a bare <g>, so it only renders inside a host <svg>).
 // ---------------------------------------------------------------------------
 
 const iconNodes: NodeDraft[] = [
@@ -207,90 +199,63 @@ const iconNodes: NodeDraft[] = [
   },
 ];
 
-// The three icon-bearing nodes, in render order, with the placement
-// nodeLabelLayout says they must get. Spelled out (rather than recomputed
-// from the boxes above) so a change to the layout function shows up here as
-// a deliberate edit, not a silently-updated expectation.
-const expectedIconNodes = [
-  { align: "top-left", label: "top-left", width: 200, height: 120 },
-  { align: "top-center", label: "top-center", width: 200, height: 120 },
-  { align: "center", label: "center", width: 200, height: 120 },
-] as const;
+// Where the icon (x, y, size) and the label (x, baseline, anchor) of each node
+// go.
+const expectedLayouts = [
+  { icon: [8, 8, 14], text: [26, 18.608, "start"] },
+  // The label is 78 wide, and the icon with the space after it 18.
+  { icon: [52, 8, 14], text: [70, 18.608, "start"] },
+  { icon: [91, 40, 18], text: [100, 73.78, "middle"] },
+  { icon: null, text: [8, 18.608, "start"] },
+  { icon: null, text: [100, 18.608, "middle"] },
+  { icon: null, text: [100, 63.78, "middle"] },
+];
 
 export const IconsAndTextAlignments: Story = {
   args: { scene: drawn({ nodes: iconNodes }) },
   play: async ({ canvasElement }) => {
     // DiagramStaticView -> DiagramCanvas -> DiagramNodeBody,
     // whose root is the <g> holding the body rect, the icon glyph and the label.
-    const bodies = canvasElement.querySelectorAll("a > g > g");
-    await expect(bodies.length).toBe(6);
+    const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
+    const number = (element: Element, name: string) =>
+      Math.round(Number(element.getAttribute(name)) * 1000) / 1000;
+    const layouts = bodies.map((body) => {
+      const icon = body.querySelector(":scope > svg");
+      const text = body.querySelector("text");
+      if (!text) throw new Error("node label not rendered");
+      return {
+        icon: icon && ["x", "y", "width"].map((name) => number(icon, name)),
+        text: [
+          number(text, "x"),
+          number(text, "y"),
+          text.getAttribute("text-anchor"),
+        ],
+      };
+    });
+    await expect(layouts).toEqual(expectedLayouts);
 
-    // Only the three icon-bearing nodes render a nested <svg> glyph.
-    const glyphs = canvasElement.querySelectorAll("a > g > g > svg");
-    await expect(glyphs.length).toBe(3);
-
-    // Labels are measured in a web font; once it has loaded the nodes
-    // re-measure (FontLoadState), so compare against the settled layout.
+    // The icon and the label at the top centre are centred as one row, if the
+    // font that the page has loaded is as wide as Rust takes it to be.
     await document.fonts.ready;
     await waitFor(async () => {
-      for (const [i, node] of expectedIconNodes.entries()) {
-        const glyph = glyphs[i];
-        const text = bodies[i]?.querySelector("text");
-        // The renderer measures the label from the DOM, so the expectation must
-        // use the same measured width to match.
-        const measured = text?.getComputedTextLength() ?? 0;
-        const expected = nodeLabelLayout(
-          node.align,
-          node.label,
-          node.width,
-          node.height,
-          true,
-          measured,
-        );
-        await expect(glyph?.getAttribute("x")).toBe(String(expected.icon?.x));
-        await expect(glyph?.getAttribute("y")).toBe(String(expected.icon?.y));
-        await expect(glyph?.getAttribute("width")).toBe(
-          String(expected.icon?.size),
-        );
-        await expect(text?.getAttribute("x")).toBe(String(expected.text.x));
-        // Labels are drawn in the "hanging" baseline (labelHangingY).
-        await expect(text?.getAttribute("y")).toBe(
-          String(labelHangingY(expected.text, 13)),
-        );
-        await expect(text?.getAttribute("text-anchor")).toBe(
-          expected.text.anchor,
-        );
-        await expect(text?.getAttribute("dominant-baseline")).toBe("hanging");
-
-        // top-center: the icon+label row, measured as rendered, must be centered
-        // on the box (this is the regression the measurement fixes).
-        if (node.align === "top-center") {
-          const iconX = Number(glyph?.getAttribute("x"));
-          const rowLeft = iconX;
-          const rowRight = Number(text?.getAttribute("x")) + measured;
-          await expect(
-            Math.abs((rowLeft + rowRight) / 2 - node.width / 2),
-          ).toBeLessThan(0.5);
-        }
-      }
+      const label = bodies[1]?.querySelector("text");
+      const right = 70 + (label?.getComputedTextLength() ?? 0);
+      await expect(Math.abs((52 + right) / 2 - 100)).toBeLessThan(0.5);
     });
-
-    // Icon-less nodes fall back to the plain textPosition placement.
-    const plain = nodeLabelLayout("center", "plain center", 200, 120, false);
-    const plainText = bodies[5]?.querySelector("text");
-    await expect(plainText?.getAttribute("x")).toBe(String(plain.text.x));
-    await expect(plainText?.getAttribute("y")).toBe(
-      String(labelHangingY(plain.text, 13)),
-    );
   },
 };
 
 // The per-view `font_size` reaches the shared node body: the four sizes side
 // by side, each label drawn at its own size and centred in an equal box.
 // Every font size (rows) in every label placement (columns), with an icon,
-// plus an icon-less centred node, so a change to NODE_FONT_SCALE or
-// NODE_ICON_SCALE shows up as one deliberate VRT diff.
-const fontSizeRows = ["small", "medium", "large", "xl"] as const;
+// plus an icon-less centred node, so a change to how sizes scale shows up as
+// one deliberate VRT diff.
+const fontSizeRows = [
+  { size: "small", font: 11.05, iconBeside: 11.9, iconAbove: 15.3 },
+  { size: "medium", font: 13, iconBeside: 14, iconAbove: 18 },
+  { size: "large", font: 20.8, iconBeside: 22.4, iconAbove: 28.8 },
+  { size: "xl", font: 32.5, iconBeside: 35, iconAbove: 45 },
+] as const;
 const fontSizeColumns = [
   { align: "top-left", icon: "microchip" },
   { align: "top-center", icon: "server" },
@@ -299,7 +264,7 @@ const fontSizeColumns = [
 ] as const;
 const FONT_GRID_WIDTH = 220;
 const FONT_GRID_HEIGHT = 140;
-const fontGrid = fontSizeRows.flatMap((size, row) =>
+const fontGrid = fontSizeRows.flatMap(({ size }, row) =>
   fontSizeColumns.map((column, col) => ({
     label: size,
     ...(column.icon === undefined ? {} : { icon: column.icon }),
@@ -319,29 +284,16 @@ export const NodeFontSizes: Story = {
   play: async ({ canvasElement }) => {
     const bodies = Array.from(canvasElement.querySelectorAll("a > g > g"));
     await expect(bodies.length).toBe(fontGrid.length);
-    for (const [i, cell] of fontGrid.entries()) {
+    const expected = fontSizeRows.flatMap(({ font, iconBeside, iconAbove }) =>
+      [iconBeside, iconBeside, iconAbove, null].map((icon) => ({ font, icon })),
+    );
+    for (const [i, { font, icon }] of expected.entries()) {
       const text = bodies[i]?.querySelector("text");
-      await expect(Number(text?.getAttribute("font-size"))).toBe(
-        nodeFontSizePx(cell.box.fontSize),
-      );
-      // The icon grows with its label (NODE_ICON_SCALE).
+      await expect(Number(text?.getAttribute("font-size"))).toBeCloseTo(font);
+      // The icon grows with its label.
       const glyph = bodies[i]?.querySelector("svg");
-      if (cell.icon === undefined) {
-        await expect(glyph).toBeNull();
-        continue;
-      }
-      const expected = nodeLabelLayout(
-        cell.box.textAlign,
-        cell.label,
-        cell.box.width,
-        cell.box.height,
-        true,
-        undefined,
-        cell.box.fontSize,
-      );
-      await expect(glyph?.getAttribute("width")).toBe(
-        String(expected.icon?.size),
-      );
+      if (icon === null) await expect(glyph).toBeNull();
+      else await expect(Number(glyph?.getAttribute("width"))).toBeCloseTo(icon);
     }
   },
 };
@@ -542,7 +494,7 @@ export const SingleKnee: Story = {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
     await expect(path?.getAttribute("d")).toBe(
-      elbowPath(100, 30, 250, 200, "horizontal", 10, "vertical"),
+      "M 100,30 L 240,30 A 10,10 0 0,1 250,40 L 250,200",
     );
     await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
       "250,200 247,192 253,192",
@@ -557,7 +509,7 @@ export const DoubleKnee: Story = {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
     await expect(path?.getAttribute("d")).toBe(
-      elbowPath(100, 30, 200, 45, "horizontal", 10, "horizontal"),
+      "M 100,30 L 142.5,30 A 7.5,7.5 0 0,1 150,37.5 L 150,37.5 A 7.5,7.5 0 0,0 157.5,45 L 200,45",
     );
     await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
       "200,45 192,48 192,42",

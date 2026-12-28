@@ -59,11 +59,8 @@
     <dt>
       <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
         <Route
-          points={[
-            { x: 8, y: 0 },
-            { x: 8, y: 15 },
-          ]}
-          tip
+          path="M 8,0 L 8,15"
+          tip="M 4,10 L 8,15 L 12,10"
           stroke="var(--muted)"
           dasharray="4 2"
         />

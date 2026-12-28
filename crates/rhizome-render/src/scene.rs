@@ -7,7 +7,7 @@ use rhizome_core::{
     Component, ComponentId, ConnectionSide, FontSize, Model, NodeLayout, Port as ModelPort,
     ViewDefinition, ViewEnd, ViewScope,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Width and height of a box that the view gives no size.
@@ -15,7 +15,7 @@ const DEFAULT_SIZE: f64 = 100.0;
 
 /// Everything there is to draw for a view, or for the breakdown of a
 /// connection.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Scene {
     /// The boxes, each after the one it stands in, and else in the order of
@@ -24,7 +24,7 @@ pub struct Scene {
     pub nodes: Vec<Node>,
     /// The lines that are no connections, over the boxes and under the
     /// connections. The last one is on top.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typescript", tsify(optional, type = "SceneLine[]"))]
     pub lines: Vec<Line>,
     /// The connections between the boxes.
@@ -36,7 +36,7 @@ pub struct Scene {
 }
 
 /// A component's box.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
@@ -72,13 +72,18 @@ pub struct Node {
     /// How the label is set: `bold`, `italic` or `underline`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Only while one diagram turns into another: the label is on its way to
+    /// where `frame` puts it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "SceneLabelTween"))]
+    pub label_tween: Option<LabelTween>,
     /// Its own ports, then those of the connections that end here because the
     /// component they belong to is not in the view.
     pub ports: Vec<Port>,
 }
 
 /// Position and size of a box, and how the label is placed inside.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
@@ -100,8 +105,25 @@ pub struct Frame {
     pub font_size: Option<FontSize>,
 }
 
+/// How far a label has moved that changes its place or its size.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
+#[serde(rename_all = "camelCase")]
+pub struct LabelTween {
+    /// Where it was.
+    #[cfg_attr(feature = "typescript", tsify(type = "TextAlign"))]
+    pub from: TextAlign,
+    /// Its size there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "FontSize"))]
+    pub from_font_size: Option<FontSize>,
+    /// 0 where it was, 1 where it is going.
+    pub t: f64,
+}
+
 /// A port of a box.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Port {
@@ -121,7 +143,7 @@ pub struct Port {
 }
 
 /// What a port does in a connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
@@ -135,7 +157,7 @@ pub enum Role {
 }
 
 /// A place on the outline of a box.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Spot {
@@ -147,7 +169,7 @@ pub struct Spot {
 }
 
 /// A connection between two boxes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "camelCase")]
@@ -191,7 +213,7 @@ pub struct Edge {
 }
 
 /// Where a connection starts and ends that has pins.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Pins {
@@ -202,7 +224,7 @@ pub struct Pins {
 }
 
 /// A colour with a meaning.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
@@ -216,7 +238,7 @@ pub enum Tone {
 }
 
 /// Why a connection is not complete.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
@@ -228,7 +250,7 @@ pub enum Status {
 }
 
 /// Icons and words under the name of a connection.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Caption {
@@ -239,16 +261,16 @@ pub struct Caption {
 }
 
 /// An icon, words, or an icon with words.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct CaptionPart {
     /// Name of a Lucide icon.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon: Option<&'static str>,
+    pub icon: Option<String>,
     /// What an icon without words says.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub spoken: Option<&'static str>,
+    pub spoken: Option<String>,
     /// The words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -260,7 +282,7 @@ pub struct CaptionPart {
 }
 
 /// A line that is no connection.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Line {
@@ -276,7 +298,7 @@ pub struct Line {
 }
 
 /// What a [`Line`] stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
@@ -288,7 +310,7 @@ pub enum LineKind {
 }
 
 /// Which ends of a connection have an arrowhead.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 #[serde(rename_all = "lowercase")]
@@ -305,7 +327,7 @@ pub enum Arrow {
 }
 
 /// A text on the canvas.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Note {

@@ -158,11 +158,9 @@
     type LayoutNode,
   } from "./forceLayout";
   import {
-    annotationBounds,
     boxContains,
     clampWithin,
     computeLcaScope,
-    computePortPositions,
     computeResizedBox,
     depthOf,
     findConnectTarget,
@@ -198,7 +196,8 @@
   import { cinematicCoverRect, type CinematicOptions } from "./cinematic";
   import { createCinematicOptions } from "./cinematicOptions.svelte";
   import { fitCamera, sceneBounds } from "./blend";
-  import { buildEditorScene, portsUsedByEdges } from "./scene";
+  import { drawingOf, noteBounds } from "./drawing";
+  import { buildEditorScene } from "./scene";
   import { connectionRows, findViewConnection } from "./connectionVisibility";
   import { createDiagramTransition } from "./transition.svelte";
   import {
@@ -1615,11 +1614,11 @@
 
   // Extra padding reserved at a parent's *top* edge specifically, on top of
   // CHILD_CONTAINMENT_MARGIN, so a child can never be dragged/laid out over
-  // the area where the parent's own title text is rendered (see
-  // textPosition() in geometry.ts — the label sits near the top of the box
-  // for the "top-center"/"top-left" alignments, and even for "center" a
-  // child overlapping the exact middle would still obscure it). Sized to
-  // comfortably clear a label line plus its own padding.
+  // the area where the parent's own title text is rendered (the label sits
+  // near the top of the box for the "top-center"/"top-left" alignments, and
+  // even for "center" a child overlapping the exact middle would still
+  // obscure it). Sized to comfortably clear a label line plus its own
+  // padding.
   const CHILD_CONTAINMENT_TOP_MARGIN = 28;
 
   // Boxes of every currently-placed descendant of `parentIndex` (children,
@@ -3020,14 +3019,17 @@
 
   // Ports named by a drawn edge in the open view, per arena index: these
   // show regardless of the shown flag, so their tree checkbox is locked on.
-  // (Read through a closure: `renderOrder`/`editorScene` are declared below.)
+  // (Read through a closure: `editorScene` is declared below.)
   let connectedPortsByIndex = $derived.by(
     () =>
       new Map(
-        renderOrder.map(
-          (index) =>
-            [index, portsUsedByEdges(editorScene.edges, index)] as const,
-        ),
+        drawingOf(editorScene).nodes.map(({ node, ports }) => {
+          const connected = ports.filter(({ edges }) => edges.length > 0);
+          return [
+            node.index,
+            new Set(connected.map(({ port }) => port.label)),
+          ] as const;
+        }),
       ),
   );
 
@@ -3055,39 +3057,16 @@
     point: { x: number; y: number },
     sourceIndex: number,
   ): { compIndex: number; portLabel: string | null } | null {
-    const candidates = renderOrder.flatMap((i) => {
-      if (i === sourceIndex) return [];
-      const box = nodeBox(i);
-      if (!box) return [];
-      const key = getComponentKey(i);
-      const compData = componentData.get(key);
-      const spots = portPositions[key];
-      const ports =
-        compData && compData.ports.length > 0
-          ? computePortPositions(
-              box.width,
-              box.height,
-              compData.ports.map((p) => ({
-                ...p,
-                ...(spots?.[p.label] !== undefined
-                  ? { spot: spots[p.label] }
-                  : {}),
-              })),
-            ).map((p) => ({
-              label: p.label,
-              x: p.x,
-              y: p.y,
-            }))
-          : [];
-      return [
-        {
-          index: i,
-          box,
-          depth: depthOf(i, parentOf),
-          ports,
-        },
-      ];
-    });
+    // While a connection is being drawn, the canvas shows every port.
+    const candidates = drawingOf(editorScene).nodes.map(({ node, ports }) => ({
+      index: node.index,
+      box: node.box,
+      depth: depthOf(node.index, parentOf),
+      // One whose label is a path is of a part that the view leaves out.
+      ports: ports
+        .filter(({ port }) => !port.label.includes("/"))
+        .map(({ port, at }) => ({ label: port.label, ...at })),
+    }));
 
     return findConnectTarget(point, sourceIndex, candidates);
   }
@@ -4440,19 +4419,6 @@
     return candidates;
   });
 
-  // Hit-box of an annotation, matching the geometry used for rendering and
-  // click hit-testing exactly (so marquee selection, the highlight state and
-  // the visible box all agree). Delegates to the shared annotationBounds so
-  // "zoom to fill" and the static renderers can't drift from hit-testing.
-  function annotationHitBox(ann: Annotation): {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  } {
-    return annotationBounds(ann);
-  }
-
   // Annotations caught by the current marquee box (live preview), parallel to
   // marqueeCandidates for nodes.
   let marqueeAnnotationCandidates: Set<number> = $derived.by(() => {
@@ -4461,7 +4427,7 @@
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const candidates = new Set<number>();
     annotations.forEach((ann, i) => {
-      if (boxContains(box, annotationHitBox(ann))) candidates.add(i);
+      if (boxContains(box, noteBounds(ann))) candidates.add(i);
     });
     return candidates;
   });
@@ -4566,7 +4532,7 @@
       .filter(
         (box): box is NonNullable<ReturnType<typeof nodeBox>> => box !== null,
       );
-    const annotationBoxes = annotations.map(annotationBounds);
+    const annotationBoxes = annotations.map(noteBounds);
     const boxes = [...nodeBoxes, ...annotationBoxes];
     if (boxes.length === 0) return;
     const bounds = unionBox(boxes);
@@ -5157,7 +5123,6 @@
           extrusionSpinDeg={cinematic.enabled ? cinematic.rotateZ : 0}
           busy={autoLayoutRunning}
           frozen={stage.settling}
-          revealAllPorts={interaction.type === "connecting"}
           translucentNodeIds={dragGhostIds}
           onNodePointerDown={onNodeMouseDown}
           {onNodeDblClick}

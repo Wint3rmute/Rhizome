@@ -201,8 +201,8 @@ export const SelectedNote: Story = {
     // Re-queried every time: the canvas keys its notes by position, so moving
     // one swaps in a brand new <text> and a captured reference would go stale.
     const anchor = () => {
-      const text = scoped.getByText(...NOTE).closest("text");
-      return Number(text?.getAttribute("x") ?? Number.NaN);
+      const line = scoped.getByText(...NOTE).closest("[x]");
+      return Number(line?.getAttribute("x") ?? Number.NaN);
     };
 
     const start = anchor();

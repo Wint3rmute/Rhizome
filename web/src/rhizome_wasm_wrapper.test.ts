@@ -288,20 +288,6 @@ system "demo" {
     expect(wasmConns[0]?.from).toBe(c1Idx);
     expect(wasmConns[0]?.to).toBe(c2Idx);
     expect(wasmConns[0]?.label).toBe("link");
-
-    // Explicit mapping to plain object for computeVisibleConnections
-    const mappedConns = wasmConns.map(
-      (c: { from: number; to: number; label: string }) => ({
-        from: c.from,
-        to: c.to,
-        label: c.label,
-      }),
-    );
-    expect(mappedConns[0]).toEqual({
-      from: c1Idx,
-      to: c2Idx,
-      label: "link",
-    });
   });
 
   it("applies model ops to canonical HCL with logged actions", () => {

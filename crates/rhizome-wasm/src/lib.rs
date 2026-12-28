@@ -3,8 +3,10 @@
 #![deny(clippy::all)]
 
 use rhizome_core::{ConnectionId, ViewDefinition, ViewScope};
-use rhizome_render::breakdown::{Area, Breakdown, Sheet};
-use rhizome_render::{Drawing, Scene};
+use rhizome_render::breakdown::{Area, Breakdown};
+use rhizome_render::geometry::Point;
+use rhizome_render::{Drawing, Scene, notes};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -1002,16 +1004,6 @@ impl ModelJS {
         to_js(&ViewScope::new(&self.inner, &view_from(view)?).connections())
     }
 
-    /// Where everything that `view` shows goes on the canvas. The web app
-    /// still works this out by itself; its tests compare the two.
-    ///
-    /// # Errors
-    /// Returns an error if `view` is not a view definition.
-    pub fn view_drawing(&self, view: JsValue) -> Result<JsValue, JsError> {
-        let scene = Scene::of_view(&self.inner, &view_from(view)?);
-        to_js(&Drawing::of(&scene))
-    }
-
     /// What realizes the connection at `index` in [`ModelJS::connections`],
     /// layer by layer.
     ///
@@ -1038,42 +1030,16 @@ impl ModelJS {
         width: f64,
         height: f64,
     ) -> Result<JsValue, JsError> {
-        to_js(&self.sheet_of(index, selected, layers, Area { width, height })?)
-    }
-
-    /// Where everything goes that [`ModelJS::breakdown_sheet`] shows, like
-    /// [`ModelJS::view_drawing`] for a view.
-    ///
-    /// # Errors
-    /// Returns an error if the model has no such connection, or the breakdown no
-    /// such hop.
-    pub fn breakdown_drawing(
-        &self,
-        index: usize,
-        selected: usize,
-        layers: usize,
-        width: f64,
-        height: f64,
-    ) -> Result<JsValue, JsError> {
-        let sheet = self.sheet_of(index, selected, layers, Area { width, height })?;
-        to_js(&Drawing::of(&sheet.scene))
+        let sheet = self
+            .breakdown_of(index)?
+            .sheet(selected, layers, Area { width, height })
+            .ok_or_else(|| JsError::new("no such hop"))?;
+        to_js(&sheet)
     }
 
     fn breakdown_of(&self, connection: usize) -> Result<Breakdown<'_>, JsError> {
         Breakdown::new(&self.inner, ConnectionId(connection))
             .ok_or_else(|| JsError::new("no such connection"))
-    }
-
-    fn sheet_of(
-        &self,
-        connection: usize,
-        selected: usize,
-        layers: usize,
-        area: Area,
-    ) -> Result<Sheet, JsError> {
-        self.breakdown_of(connection)?
-            .sheet(selected, layers, area)
-            .ok_or_else(|| JsError::new("no such hop"))
     }
 
     /// Returns all top-level protocols as typed wrappers.
@@ -1158,6 +1124,48 @@ impl ModelJS {
     }
 }
 
+/// Where everything in `scene` goes on the canvas. For its notes, see
+/// [`note_lines`].
+///
+/// # Errors
+/// Returns an error if `scene` is not a scene.
+#[wasm_bindgen(unchecked_return_type = "Drawing")]
+pub fn draw_scene(
+    #[wasm_bindgen(unchecked_param_type = "Scene")] scene: &JsValue,
+) -> Result<JsValue, JsError> {
+    to_js(&Drawing::of(&from_js::<Scene>(scene)?))
+}
+
+/// The Markdown of a note as lines of text, each of them with its look.
+///
+/// # Errors
+/// Returns an error if serialization fails.
+#[wasm_bindgen(unchecked_return_type = "NoteLine[]")]
+pub fn note_lines(text: &str) -> Result<JsValue, JsError> {
+    to_js(&notes::lines(text))
+}
+
+/// The area that the note `text` covers whose first line starts at (`x`, `y`).
+///
+/// # Errors
+/// Returns an error if serialization fails.
+#[wasm_bindgen(unchecked_return_type = "SceneRect")]
+pub fn note_bounds(text: &str, x: f64, y: f64, scale: f64) -> Result<JsValue, JsError> {
+    to_js(&notes::bounds(&notes::lines(text), x, y, scale))
+}
+
+/// The line that follows the pointer while someone draws a connection, as an
+/// SVG path.
+#[wasm_bindgen]
+#[must_use]
+pub fn draft_path(from_x: f64, from_y: f64, to_x: f64, to_y: f64) -> String {
+    let from = Point {
+        x: from_x,
+        y: from_y,
+    };
+    rhizome_render::geometry::draft_path(from, Point { x: to_x, y: to_y })
+}
+
 fn view_from(view: JsValue) -> Result<ViewDefinition, JsError> {
     serde_wasm_bindgen::from_value(view).map_err(|e| JsError::new(&e.to_string()))
 }
@@ -1167,6 +1175,13 @@ fn view_from(view: JsValue) -> Result<ViewDefinition, JsError> {
 fn to_js(value: &impl Serialize) -> Result<JsValue, JsError> {
     js_sys::JSON::parse(&serde_json::to_string(value)?)
         .map_err(|_| JsError::new("a value has no JSON"))
+}
+
+/// `value` from JavaScript, by way of JSON too.
+fn from_js<T: DeserializeOwned>(value: &JsValue) -> Result<T, JsError> {
+    let json = js_sys::JSON::stringify(value).ok();
+    let json = json.and_then(|json| json.as_string()).unwrap_or_default();
+    Ok(serde_json::from_str(&json)?)
 }
 
 // ── Serialization functions ───────────────────────────────────────────────────
